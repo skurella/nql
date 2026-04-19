@@ -1,3 +1,3 @@
 type Scalar = int | float | str | bool
-
-type Value = Scalar
+type Struct = dict[str, Value]
+type Value = Scalar | Struct

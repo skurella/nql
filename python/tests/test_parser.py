@@ -1,7 +1,7 @@
 import pytest
 
 from nql.errors import ParseError
-from nql.planner.ast import Literal
+from nql.planner.ast import FieldLiteral, Literal, StructLiteral
 from nql.planner.parser import Parser
 
 # --- Integer literals --------------------------------------------------------
@@ -75,6 +75,53 @@ def test_bool_value_is_bool_not_int(parser: Parser) -> None:
     node = parser.parse("true")
     assert isinstance(node, Literal)
     assert type(node.value) is bool
+
+
+# --- Struct literals ---------------------------------------------------------
+
+
+def test_empty_struct(parser: Parser) -> None:
+    node = parser.parse("{}")
+    assert isinstance(node, StructLiteral)
+    assert node.fields == []
+
+
+def test_single_field_struct(parser: Parser) -> None:
+    node = parser.parse('{name: "Alice"}')
+    assert isinstance(node, StructLiteral)
+    assert len(node.fields) == 1
+    assert isinstance(node.fields[0], FieldLiteral)
+    assert node.fields[0].name == "name"
+    assert isinstance(node.fields[0].value, Literal)
+    assert node.fields[0].value.value == "Alice"
+
+
+def test_multi_field_struct(parser: Parser) -> None:
+    node = parser.parse('{name: "Alice", age: 42}')
+    assert isinstance(node, StructLiteral)
+    assert len(node.fields) == 2
+    assert node.fields[0].name == "name"
+    assert node.fields[1].name == "age"
+
+
+def test_trailing_comma_struct(parser: Parser) -> None:
+    node = parser.parse('{name: "Alice", age: 42,}')
+    assert isinstance(node, StructLiteral)
+    assert len(node.fields) == 2
+
+
+def test_nested_struct(parser: Parser) -> None:
+    node = parser.parse("{outer: {inner: 1}}")
+    assert isinstance(node, StructLiteral)
+    assert isinstance(node.fields[0].value, StructLiteral)
+
+
+def test_struct_span_covers_braces(parser: Parser) -> None:
+    source = "{x: 1}"
+    node = parser.parse(source)
+    assert isinstance(node, StructLiteral)
+    assert node.span.start == 0
+    assert node.span.end == len(source)
 
 
 # --- Errors ------------------------------------------------------------------

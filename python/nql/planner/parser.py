@@ -2,11 +2,17 @@ import ast as _ast
 from pathlib import Path
 from typing import cast
 
-from lark import Lark, Transformer, UnexpectedInput
+from lark import (
+    Lark,
+    Transformer,
+    UnexpectedInput,
+    v_args,  # pyright: ignore[reportUnknownVariableType]
+)
 from lark.lexer import Token
+from lark.tree import Meta
 
 from nql.errors import ParseError
-from nql.planner.ast import Expression, Literal
+from nql.planner.ast import Expression, FieldLiteral, Literal, StructLiteral
 from nql.span import Span
 
 
@@ -33,6 +39,15 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         tok = children[0]
         return Literal(span=self._to_span(tok), value=str(tok) == "true")
 
+    def field_literal(self, children: list[object]) -> FieldLiteral:
+        name_tok = cast(Token, children[0])
+        value = cast(Expression, children[1])
+        return FieldLiteral(span=self._to_span(name_tok), name=str(name_tok), value=value)
+
+    @v_args(meta=True)
+    def struct_literal(self, meta: Meta, children: list[FieldLiteral]) -> StructLiteral:
+        return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children))
+
 
 class Parser:
     def __init__(self) -> None:
@@ -40,14 +55,15 @@ class Parser:
             (Path(__file__).parent / "grammar.lark").read_text(),
             parser="lalr",
             propagate_positions=True,
-            transformer=_Transformer(),
         )
+        self._transformer = _Transformer()
 
     def parse(self, source: str) -> Expression:
         if not source.strip():
             raise ParseError("empty input", Span(0, 0))
         try:
-            return cast(Expression, self._lark.parse(source))  # pyright: ignore[reportUnknownMemberType]
+            tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
+            return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
             pos: int = getattr(e, "pos_in_stream", None) or len(source)
             raise ParseError(e.get_context(source), Span(pos, pos)) from e

@@ -26,3 +26,19 @@ def _run(parser: Parser, source: str) -> object:
 )
 def test_execute_scalar(parser: Parser, source: str, expected: object) -> None:
     assert _run(parser, source) == expected
+
+
+def test_execute_bool_is_not_int(parser: Parser) -> None:
+    assert type(_run(parser, "true")) is bool
+
+
+def test_execute_empty_struct(parser: Parser) -> None:
+    assert _run(parser, "{}") == {}
+
+
+def test_execute_struct(parser: Parser) -> None:
+    assert _run(parser, '{name: "Alice", age: 42}') == {"name": "Alice", "age": 42}
+
+
+def test_execute_nested_struct(parser: Parser) -> None:
+    assert _run(parser, "{point: {x: 1, y: 2}}") == {"point": {"x": 1, "y": 2}}

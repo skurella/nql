@@ -8,6 +8,8 @@ def build(node: ast.Expression) -> lqp.LQPNode:
     match node:
         case ast.Literal():
             return _build_literal(node)
+        case ast.StructLiteral():
+            return _build_struct_literal(node)
         case _:
             assert_never(node)
 
@@ -15,3 +17,9 @@ def build(node: ast.Expression) -> lqp.LQPNode:
 def _build_literal(node: ast.Literal) -> lqp.LiteralNode:
     assert node.output_type is not None, "annotate() must run before build()"
     return lqp.LiteralNode(output_type=node.output_type, value=node.value)
+
+
+def _build_struct_literal(node: ast.StructLiteral) -> lqp.StructNode:
+    assert node.output_type is not None, "annotate() must run before build()"
+    fields = tuple((f.name, build(f.value)) for f in node.fields)
+    return lqp.StructNode(output_type=node.output_type, fields=fields)

@@ -19,4 +19,20 @@ class Literal(Node):
     output_type: NqlType | None = field(default=None, init=False)
 
 
-Expression = Literal
+@dataclass
+class FieldLiteral(Node):
+    """A named field inside a struct literal."""
+
+    name: str
+    value: Expression
+
+
+@dataclass
+class StructLiteral(Node):
+    """An AST node for a struct literal, e.g. {name: "Alice", age: 42}."""
+
+    fields: list[FieldLiteral]
+    output_type: NqlType | None = field(default=None, init=False)
+
+
+Expression = Literal | StructLiteral

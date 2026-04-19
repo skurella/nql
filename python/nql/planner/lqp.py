@@ -15,4 +15,9 @@ class LiteralNode(AbstractLQPNode):
     value: int | float | str | bool
 
 
-LQPNode = LiteralNode
+@dataclass
+class StructNode(AbstractLQPNode):
+    fields: tuple[tuple[str, LQPNode], ...]
+
+
+LQPNode = LiteralNode | StructNode
