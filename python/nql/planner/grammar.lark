@@ -1,0 +1,17 @@
+// NQL grammar — LALR(1)
+
+?start: expression
+
+expression: FLOAT          -> float_literal
+          | INT            -> int_literal
+          | ESCAPED_STRING -> text_literal
+          | TRUE           -> bool_literal
+          | FALSE          -> bool_literal
+
+TRUE: "true"
+FALSE: "false"
+
+%import common.INT
+%import common.FLOAT
+%import common.ESCAPED_STRING
+%ignore /\s+/

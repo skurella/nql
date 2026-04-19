@@ -1,0 +1,9 @@
+# Claude Code
+.claude/
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store

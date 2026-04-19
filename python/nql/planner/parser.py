@@ -1,0 +1,53 @@
+import ast as _ast
+from pathlib import Path
+from typing import cast
+
+from lark import Lark, Transformer, UnexpectedInput
+from lark.lexer import Token
+
+from nql.errors import ParseError
+from nql.planner.ast import Expression, Literal
+from nql.span import Span
+
+
+class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
+    @staticmethod
+    def _to_span(tok: Token) -> Span:
+        assert tok.start_pos is not None
+        assert tok.end_pos is not None
+        return Span(tok.start_pos, tok.end_pos)
+
+    def int_literal(self, children: list[Token]) -> Literal:
+        tok = children[0]
+        return Literal(span=self._to_span(tok), value=int(tok))
+
+    def float_literal(self, children: list[Token]) -> Literal:
+        tok = children[0]
+        return Literal(span=self._to_span(tok), value=float(tok))
+
+    def text_literal(self, children: list[Token]) -> Literal:
+        tok = children[0]
+        return Literal(span=self._to_span(tok), value=cast(str, _ast.literal_eval(str(tok))))
+
+    def bool_literal(self, children: list[Token]) -> Literal:
+        tok = children[0]
+        return Literal(span=self._to_span(tok), value=str(tok) == "true")
+
+
+class Parser:
+    def __init__(self) -> None:
+        self._lark = Lark(
+            (Path(__file__).parent / "grammar.lark").read_text(),
+            parser="lalr",
+            propagate_positions=True,
+            transformer=_Transformer(),
+        )
+
+    def parse(self, source: str) -> Expression:
+        if not source.strip():
+            raise ParseError("empty input", Span(0, 0))
+        try:
+            return cast(Expression, self._lark.parse(source))  # pyright: ignore[reportUnknownMemberType]
+        except UnexpectedInput as e:
+            pos: int = getattr(e, "pos_in_stream", None) or len(source)
+            raise ParseError(e.get_context(source), Span(pos, pos)) from e
