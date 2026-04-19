@@ -1,7 +1,8 @@
 from typing import assert_never
 
 from nql.errors import AnnotationError
-from nql.planner.ast import Expression, FieldAccess, Literal, StructLiteral
+from nql.exec.ops import BINARY_OPS, UNARY_OPS
+from nql.planner.ast import BinaryExpr, Expression, FieldAccess, Literal, StructLiteral, UnaryExpr
 from nql.types import BoolType, FieldDef, FloatType, IntType, StructType, TextType
 
 
@@ -14,6 +15,10 @@ def annotate(node: Expression) -> None:
             _annotate_struct_literal(node)
         case FieldAccess():
             _annotate_field_access(node)
+        case BinaryExpr():
+            _annotate_binary_expr(node)
+        case UnaryExpr():
+            _annotate_unary_expr(node)
         case _:
             assert_never(node)
 
@@ -41,6 +46,31 @@ def _annotate_field_access(node: FieldAccess) -> None:
     if not obj_type.has_field(node.name):
         raise AnnotationError(f"no field {node.name!r}", node.span)
     node.output_type = obj_type.get_field(node.name).field_type
+
+
+def _annotate_binary_expr(node: BinaryExpr) -> None:
+    annotate(node.left)
+    annotate(node.right)
+    lt, rt = node.left.output_type, node.right.output_type
+    assert lt is not None and rt is not None
+    op = BINARY_OPS.get(node.op)
+    assert op is not None
+    result = op.resolve(lt, rt)
+    if result is None:
+        raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
+    node.output_type = result
+
+
+def _annotate_unary_expr(node: UnaryExpr) -> None:
+    annotate(node.operand)
+    t = node.operand.output_type
+    assert t is not None
+    op = UNARY_OPS.get(node.op)
+    assert op is not None
+    result = op.resolve(t)
+    if result is None:
+        raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
+    node.output_type = result
 
 
 def _annotate_struct_literal(node: StructLiteral) -> None:

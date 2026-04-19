@@ -1,7 +1,14 @@
 from typing import assert_never
 
 from nql.exec.values import Value
-from nql.planner.lqp import FieldAccessNode, LiteralNode, LQPNode, StructNode
+from nql.planner.lqp import (
+    BinaryExprNode,
+    FieldAccessNode,
+    LiteralNode,
+    LQPNode,
+    StructNode,
+    UnaryExprNode,
+)
 
 
 def execute(node: LQPNode) -> Value:
@@ -15,5 +22,9 @@ def execute(node: LQPNode) -> Value:
             result = execute(obj)
             assert isinstance(result, dict)
             return result[field]
+        case BinaryExprNode(op=op, left=left, right=right):
+            return op.apply(execute(left), execute(right))
+        case UnaryExprNode(op=op, operand=operand):
+            return op.apply(execute(operand))
         case _:
             assert_never(node)

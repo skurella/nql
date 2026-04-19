@@ -12,7 +12,15 @@ from lark.lexer import Token
 from lark.tree import Meta
 
 from nql.errors import ParseError
-from nql.planner.ast import Expression, FieldAccess, FieldLiteral, Literal, StructLiteral
+from nql.planner.ast import (
+    BinaryExpr,
+    Expression,
+    FieldAccess,
+    FieldLiteral,
+    Literal,
+    StructLiteral,
+    UnaryExpr,
+)
 from nql.span import Span
 
 
@@ -47,6 +55,28 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def struct_literal(self, meta: Meta, children: list[FieldLiteral]) -> StructLiteral:
         return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children))
+
+    def _binary(self, op: str, children: list[object]) -> BinaryExpr:
+        left = cast(Expression, children[0])
+        right = cast(Expression, children[1])
+        return BinaryExpr(span=Span(left.span.start, right.span.end), op=op, left=left, right=right)
+
+    def add(self, children: list[object]) -> BinaryExpr:
+        return self._binary("+", children)
+
+    def sub(self, children: list[object]) -> BinaryExpr:
+        return self._binary("-", children)
+
+    def mul(self, children: list[object]) -> BinaryExpr:
+        return self._binary("*", children)
+
+    def div(self, children: list[object]) -> BinaryExpr:
+        return self._binary("/", children)
+
+    @v_args(meta=True)
+    def neg(self, meta: Meta, children: list[object]) -> UnaryExpr:
+        operand = cast(Expression, children[0])
+        return UnaryExpr(span=Span(meta.start_pos, operand.span.end), op="-", operand=operand)
 
     def field_access(self, children: list[object]) -> FieldAccess:
         obj = cast(Expression, children[0])

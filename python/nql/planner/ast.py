@@ -44,4 +44,19 @@ class FieldAccess(Node):
     output_type: NqlType | None = field(default=None, init=False)
 
 
-Expression = Literal | StructLiteral | FieldAccess
+@dataclass
+class BinaryExpr(Node):
+    op: str  # "+", "-", "*", "/"
+    left: Expression
+    right: Expression
+    output_type: NqlType | None = field(default=None, init=False)
+
+
+@dataclass
+class UnaryExpr(Node):
+    op: str  # "-"
+    operand: Expression
+    output_type: NqlType | None = field(default=None, init=False)
+
+
+Expression = Literal | StructLiteral | FieldAccess | BinaryExpr | UnaryExpr

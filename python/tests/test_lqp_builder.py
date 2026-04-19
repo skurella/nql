@@ -65,3 +65,16 @@ def test_field_access_builds_field_access_node(parser: Parser) -> None:
     assert lqp.field == "x"
     assert isinstance(lqp.obj, StructNode)
     assert lqp.output_type == IntType()
+
+
+def test_binary_expr_builds_binary_expr_node(parser: Parser) -> None:
+    from nql.exec.ops import BinaryOp
+    from nql.planner.lqp import BinaryExprNode
+
+    node = parser.parse("1 + 2")
+    annotate(node)
+    result = build(node)
+    assert isinstance(result, BinaryExprNode)
+    assert isinstance(result.op, BinaryOp)
+    assert result.op.symbol == "+"
+    assert result.output_type == IntType()

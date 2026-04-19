@@ -54,3 +54,26 @@ def test_execute_field_access_text(parser: Parser) -> None:
 
 def test_execute_field_access_chained(parser: Parser) -> None:
     assert _run(parser, "{a: {b: 99}}.a.b") == 99
+
+
+@pytest.mark.parametrize(
+    "source,expected",
+    [
+        ("1 + 2", 3),
+        ("1 + 2.0", 3.0),
+        ("10 - 3", 7),
+        ("2 * 3", 6),
+        ("2 * 3 + 1", 7),
+        ("(1 + 2) * 3", 9),
+        ("11 / 2", 5),
+        ("10 / -4.0", -2.5),
+        ("-5", -5),
+        ("-(2 + 3)", -5),
+    ],
+)
+def test_execute_arithmetic(parser: Parser, source: str, expected: object) -> None:
+    assert _run(parser, source) == expected
+
+
+def test_execute_field_access_with_arithmetic(parser: Parser) -> None:
+    assert _run(parser, "{x: 3}.x * 2") == 6

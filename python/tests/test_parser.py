@@ -156,6 +156,53 @@ def test_field_access_span(parser: Parser) -> None:
     assert node.span.end == len(source)
 
 
+# --- Arithmetic expressions --------------------------------------------------
+
+
+def test_parse_binary_add(parser: Parser) -> None:
+    from nql.planner.ast import BinaryExpr
+
+    node = parser.parse("1 + 2")
+    assert isinstance(node, BinaryExpr)
+    assert node.op == "+"
+
+
+def test_parse_precedence_mul_over_add(parser: Parser) -> None:
+    from nql.planner.ast import BinaryExpr
+
+    node = parser.parse("1 + 2 * 3")
+    assert isinstance(node, BinaryExpr)
+    assert node.op == "+"
+    assert isinstance(node.right, BinaryExpr)
+    assert node.right.op == "*"
+
+
+def test_parse_parens_override_precedence(parser: Parser) -> None:
+    from nql.planner.ast import BinaryExpr
+
+    node = parser.parse("(1 + 2) * 3")
+    assert isinstance(node, BinaryExpr)
+    assert node.op == "*"
+    assert isinstance(node.left, BinaryExpr)
+    assert node.left.op == "+"
+
+
+def test_parse_unary_neg(parser: Parser) -> None:
+    from nql.planner.ast import UnaryExpr
+
+    node = parser.parse("-5")
+    assert isinstance(node, UnaryExpr)
+    assert node.op == "-"
+
+
+def test_parse_unary_neg_of_expr(parser: Parser) -> None:
+    from nql.planner.ast import BinaryExpr, UnaryExpr
+
+    node = parser.parse("-(1 + 2)")
+    assert isinstance(node, UnaryExpr)
+    assert isinstance(node.operand, BinaryExpr)
+
+
 # --- Errors ------------------------------------------------------------------
 
 

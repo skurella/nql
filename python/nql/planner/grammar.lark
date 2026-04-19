@@ -2,13 +2,27 @@
 
 ?start: expression
 
-?expression: FLOAT          -> float_literal
-           | INT            -> int_literal
-           | ESCAPED_STRING -> text_literal
-           | TRUE           -> bool_literal
-           | FALSE          -> bool_literal
-           | struct_literal
-           | expression "." IDENT -> field_access
+?expression: expression "+" term -> add
+           | expression "-" term -> sub
+           | term
+
+?term: term "*" factor -> mul
+     | term "/" factor -> div
+     | factor
+
+?factor: "-" factor -> neg
+       | postfix
+
+?postfix: postfix "." IDENT -> field_access
+        | atom
+
+?atom: FLOAT          -> float_literal
+     | INT            -> int_literal
+     | ESCAPED_STRING -> text_literal
+     | TRUE           -> bool_literal
+     | FALSE          -> bool_literal
+     | struct_literal
+     | "(" expression ")"
 
 struct_literal: "{" (field_literal ("," field_literal)* ","?)? "}"
 field_literal:  IDENT ":" expression

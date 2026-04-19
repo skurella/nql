@@ -71,3 +71,42 @@ def test_field_access_on_non_struct_raises(parser: Parser) -> None:
     node = parser.parse("{x: 1}.x.z")
     with pytest.raises(AnnotationError):
         annotate(node)
+
+
+@pytest.mark.parametrize(
+    "source,expected_type",
+    [
+        ("1 + 2", IntType()),
+        ("1 - 2", IntType()),
+        ("2 * 3", IntType()),
+        ("1 + 2.0", FloatType()),
+        ("1.0 + 2", FloatType()),
+        ("10 / 4.0", FloatType()),
+        ("10.0 / 4", FloatType()),
+        ("1 / 1", IntType()),
+    ],
+)
+def test_binary_expr_type(parser: Parser, source: str, expected_type: object) -> None:
+    node = parser.parse(source)
+    annotate(node)
+    assert node.output_type == expected_type
+
+
+@pytest.mark.parametrize("source", ['"x" + 1', "true + 1", '"a" * 2'])
+def test_binary_expr_type_error(parser: Parser, source: str) -> None:
+    node = parser.parse(source)
+    with pytest.raises(AnnotationError):
+        annotate(node)
+
+
+@pytest.mark.parametrize("source,expected_type", [("-1", IntType()), ("-1.0", FloatType())])
+def test_unary_neg_type(parser: Parser, source: str, expected_type: object) -> None:
+    node = parser.parse(source)
+    annotate(node)
+    assert node.output_type == expected_type
+
+
+def test_unary_neg_type_error(parser: Parser) -> None:
+    node = parser.parse('-"x"')
+    with pytest.raises(AnnotationError):
+        annotate(node)

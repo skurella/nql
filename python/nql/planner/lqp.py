@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from nql.exec.ops import BinaryOp, UnaryOp
 from nql.types import NqlType
 
 
@@ -26,4 +27,17 @@ class FieldAccessNode(AbstractLQPNode):
     field: str
 
 
-LQPNode = LiteralNode | StructNode | FieldAccessNode
+@dataclass
+class BinaryExprNode(AbstractLQPNode):
+    op: BinaryOp
+    left: LQPNode
+    right: LQPNode
+
+
+@dataclass
+class UnaryExprNode(AbstractLQPNode):
+    op: UnaryOp
+    operand: LQPNode
+
+
+LQPNode = LiteralNode | StructNode | FieldAccessNode | BinaryExprNode | UnaryExprNode
