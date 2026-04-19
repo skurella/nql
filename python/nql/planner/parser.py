@@ -12,7 +12,7 @@ from lark.lexer import Token
 from lark.tree import Meta
 
 from nql.errors import ParseError
-from nql.planner.ast import Expression, FieldLiteral, Literal, StructLiteral
+from nql.planner.ast import Expression, FieldAccess, FieldLiteral, Literal, StructLiteral
 from nql.span import Span
 
 
@@ -47,6 +47,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def struct_literal(self, meta: Meta, children: list[FieldLiteral]) -> StructLiteral:
         return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children))
+
+    def field_access(self, children: list[object]) -> FieldAccess:
+        obj = cast(Expression, children[0])
+        name_tok = cast(Token, children[1])
+        assert name_tok.end_pos is not None
+        return FieldAccess(span=Span(obj.span.start, name_tok.end_pos), obj=obj, name=str(name_tok))
 
 
 class Parser:

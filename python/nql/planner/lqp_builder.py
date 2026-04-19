@@ -10,6 +10,8 @@ def build(node: ast.Expression) -> lqp.LQPNode:
             return _build_literal(node)
         case ast.StructLiteral():
             return _build_struct_literal(node)
+        case ast.FieldAccess():
+            return _build_field_access(node)
         case _:
             assert_never(node)
 
@@ -17,6 +19,11 @@ def build(node: ast.Expression) -> lqp.LQPNode:
 def _build_literal(node: ast.Literal) -> lqp.LiteralNode:
     assert node.output_type is not None, "annotate() must run before build()"
     return lqp.LiteralNode(output_type=node.output_type, value=node.value)
+
+
+def _build_field_access(node: ast.FieldAccess) -> lqp.FieldAccessNode:
+    assert node.output_type is not None, "annotate() must run before build()"
+    return lqp.FieldAccessNode(output_type=node.output_type, obj=build(node.obj), field=node.name)
 
 
 def _build_struct_literal(node: ast.StructLiteral) -> lqp.StructNode:

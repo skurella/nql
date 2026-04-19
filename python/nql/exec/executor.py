@@ -1,7 +1,7 @@
 from typing import assert_never
 
 from nql.exec.values import Value
-from nql.planner.lqp import LiteralNode, LQPNode, StructNode
+from nql.planner.lqp import FieldAccessNode, LiteralNode, LQPNode, StructNode
 
 
 def execute(node: LQPNode) -> Value:
@@ -11,5 +11,9 @@ def execute(node: LQPNode) -> Value:
             return v
         case StructNode(fields=fields):
             return {name: execute(child) for name, child in fields}
+        case FieldAccessNode(obj=obj, field=field):
+            result = execute(obj)
+            assert isinstance(result, dict)
+            return result[field]
         case _:
             assert_never(node)

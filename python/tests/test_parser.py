@@ -124,6 +124,38 @@ def test_struct_span_covers_braces(parser: Parser) -> None:
     assert node.span.end == len(source)
 
 
+# --- Field access ------------------------------------------------------------
+
+
+def test_field_access_simple(parser: Parser) -> None:
+    from nql.planner.ast import FieldAccess, StructLiteral
+
+    node = parser.parse("{x: 1}.x")
+    assert isinstance(node, FieldAccess)
+    assert node.name == "x"
+    assert isinstance(node.obj, StructLiteral)
+
+
+def test_field_access_chained(parser: Parser) -> None:
+    from nql.planner.ast import FieldAccess
+
+    node = parser.parse("{a: {b: 2}}.a.b")
+    assert isinstance(node, FieldAccess)
+    assert node.name == "b"
+    assert isinstance(node.obj, FieldAccess)
+    assert node.obj.name == "a"
+
+
+def test_field_access_span(parser: Parser) -> None:
+    from nql.planner.ast import FieldAccess
+
+    source = "{x: 1}.x"
+    node = parser.parse(source)
+    assert isinstance(node, FieldAccess)
+    assert node.span.start == 0
+    assert node.span.end == len(source)
+
+
 # --- Errors ------------------------------------------------------------------
 
 

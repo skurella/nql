@@ -3,11 +3,12 @@
 ?start: expression
 
 ?expression: FLOAT          -> float_literal
-          | INT            -> int_literal
-          | ESCAPED_STRING -> text_literal
-          | TRUE           -> bool_literal
-          | FALSE          -> bool_literal
-          | struct_literal
+           | INT            -> int_literal
+           | ESCAPED_STRING -> text_literal
+           | TRUE           -> bool_literal
+           | FALSE          -> bool_literal
+           | struct_literal
+           | expression "." IDENT -> field_access
 
 struct_literal: "{" (field_literal ("," field_literal)* ","?)? "}"
 field_literal:  IDENT ":" expression

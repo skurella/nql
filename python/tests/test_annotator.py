@@ -47,3 +47,27 @@ def test_duplicate_field_raises(parser: Parser) -> None:
     node = parser.parse("{x: 1, x: 2}")
     with pytest.raises(AnnotationError, match="x"):
         annotate(node)
+
+
+def test_field_access_annotates_scalar(parser: Parser) -> None:
+    node = parser.parse("{x: 1}.x")
+    annotate(node)
+    assert node.output_type == IntType()
+
+
+def test_field_access_annotates_nested(parser: Parser) -> None:
+    node = parser.parse("{a: {b: 2}}.a.b")
+    annotate(node)
+    assert node.output_type == IntType()
+
+
+def test_field_access_unknown_field_raises(parser: Parser) -> None:
+    node = parser.parse("{x: 1}.y")
+    with pytest.raises(AnnotationError, match="y"):
+        annotate(node)
+
+
+def test_field_access_on_non_struct_raises(parser: Parser) -> None:
+    node = parser.parse("{x: 1}.x.z")
+    with pytest.raises(AnnotationError):
+        annotate(node)

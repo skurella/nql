@@ -20,4 +20,10 @@ class StructNode(AbstractLQPNode):
     fields: tuple[tuple[str, LQPNode], ...]
 
 
-LQPNode = LiteralNode | StructNode
+@dataclass
+class FieldAccessNode(AbstractLQPNode):
+    obj: LQPNode
+    field: str
+
+
+LQPNode = LiteralNode | StructNode | FieldAccessNode

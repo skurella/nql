@@ -35,4 +35,13 @@ class StructLiteral(Node):
     output_type: NqlType | None = field(default=None, init=False)
 
 
-Expression = Literal | StructLiteral
+@dataclass
+class FieldAccess(Node):
+    """A dot-access into a struct value, e.g. `{x: 1}.x`."""
+
+    obj: Expression
+    name: str
+    output_type: NqlType | None = field(default=None, init=False)
+
+
+Expression = Literal | StructLiteral | FieldAccess

@@ -1,7 +1,7 @@
 from typing import assert_never
 
 from nql.errors import AnnotationError
-from nql.planner.ast import Expression, Literal, StructLiteral
+from nql.planner.ast import Expression, FieldAccess, Literal, StructLiteral
 from nql.types import BoolType, FieldDef, FloatType, IntType, StructType, TextType
 
 
@@ -12,6 +12,8 @@ def annotate(node: Expression) -> None:
             _annotate_literal(node)
         case StructLiteral():
             _annotate_struct_literal(node)
+        case FieldAccess():
+            _annotate_field_access(node)
         case _:
             assert_never(node)
 
@@ -29,6 +31,16 @@ def _annotate_literal(node: Literal) -> None:
             node.output_type = TextType()
         case _ as unreachable:
             raise AnnotationError(f"unexpected literal type: {type(unreachable)}", node.span)
+
+
+def _annotate_field_access(node: FieldAccess) -> None:
+    annotate(node.obj)
+    obj_type = node.obj.output_type
+    if not isinstance(obj_type, StructType):
+        raise AnnotationError("cannot access field on non-struct type", node.span)
+    if not obj_type.has_field(node.name):
+        raise AnnotationError(f"no field {node.name!r}", node.span)
+    node.output_type = obj_type.get_field(node.name).field_type
 
 
 def _annotate_struct_literal(node: StructLiteral) -> None:

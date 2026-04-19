@@ -53,3 +53,15 @@ def test_nested_struct_builds_nested_nodes(parser: Parser) -> None:
     lqp = build(node)
     assert isinstance(lqp, StructNode)
     assert isinstance(lqp.fields[0][1], StructNode)
+
+
+def test_field_access_builds_field_access_node(parser: Parser) -> None:
+    from nql.planner.lqp import FieldAccessNode
+
+    node = parser.parse("{x: 1}.x")
+    annotate(node)
+    lqp = build(node)
+    assert isinstance(lqp, FieldAccessNode)
+    assert lqp.field == "x"
+    assert isinstance(lqp.obj, StructNode)
+    assert lqp.output_type == IntType()

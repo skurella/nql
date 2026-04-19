@@ -42,3 +42,15 @@ def test_execute_struct(parser: Parser) -> None:
 
 def test_execute_nested_struct(parser: Parser) -> None:
     assert _run(parser, "{point: {x: 1, y: 2}}") == {"point": {"x": 1, "y": 2}}
+
+
+def test_execute_field_access(parser: Parser) -> None:
+    assert _run(parser, "{x: 1}.x") == 1
+
+
+def test_execute_field_access_text(parser: Parser) -> None:
+    assert _run(parser, '{name: "Alice"}.name') == "Alice"
+
+
+def test_execute_field_access_chained(parser: Parser) -> None:
+    assert _run(parser, "{a: {b: 99}}.a.b") == 99
