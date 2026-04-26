@@ -212,7 +212,47 @@ def test_empty_input_raises(parser: Parser, query: str) -> None:
         parser.parse(query)
 
 
-@pytest.mark.parametrize("query", ["ident", "1 2", "@"])
+@pytest.mark.parametrize("query", ["1 2", "@"])
 def test_invalid_input_raises(parser: Parser, query: str) -> None:
     with pytest.raises(ParseError):
         parser.parse(query)
+
+
+# --- Field ref / projection --------------------------------------------------
+
+
+def test_bare_ident_parses_as_field_ref(parser: Parser) -> None:
+    from nql.planner.ast import FieldRef
+
+    node = parser.parse("ident")
+    assert isinstance(node, FieldRef)
+    assert node.name == "ident"
+
+
+def test_projection_bare_field(parser: Parser) -> None:
+    from nql.planner.ast import BareField, Projection
+
+    node = parser.parse("{x: 1}{x}")
+    assert isinstance(node, Projection)
+    assert len(node.items) == 1
+    assert isinstance(node.items[0], BareField)
+    assert node.items[0].name == "x"
+
+
+def test_projection_computed_field(parser: Parser) -> None:
+    from nql.planner.ast import BinaryExpr, ComputedField, FieldRef, Projection
+
+    node = parser.parse("{x: 1}{y: x + 1}")
+    assert isinstance(node, Projection)
+    assert isinstance(node.items[0], ComputedField)
+    assert node.items[0].name == "y"
+    assert isinstance(node.items[0].expr, BinaryExpr)
+    assert isinstance(node.items[0].expr.left, FieldRef)
+
+
+def test_projection_star(parser: Parser) -> None:
+    from nql.planner.ast import Projection, Star
+
+    node = parser.parse("{x: 1}{*}")
+    assert isinstance(node, Projection)
+    assert isinstance(node.items[0], Star)

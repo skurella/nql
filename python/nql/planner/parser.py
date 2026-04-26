@@ -13,11 +13,17 @@ from lark.tree import Meta
 
 from nql.errors import ParseError
 from nql.planner.ast import (
+    BareField,
     BinaryExpr,
+    ComputedField,
     Expression,
     FieldAccess,
     FieldLiteral,
+    FieldRef,
     Literal,
+    Projection,
+    ProjectionItem,
+    Star,
     StructLiteral,
     UnaryExpr,
 )
@@ -83,6 +89,35 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         name_tok = cast(Token, children[1])
         assert name_tok.end_pos is not None
         return FieldAccess(span=Span(obj.span.start, name_tok.end_pos), obj=obj, name=str(name_tok))
+
+    def field_ref(self, children: list[Token]) -> FieldRef:
+        tok = children[0]
+        return FieldRef(span=self._to_span(tok), name=str(tok))
+
+    def bare_field(self, children: list[Token]) -> BareField:
+        tok = children[0]
+        return BareField(span=self._to_span(tok), name=str(tok))
+
+    def computed_field(self, children: list[object]) -> ComputedField:
+        name_tok = cast(Token, children[0])
+        expr = cast(Expression, children[1])
+        assert name_tok.start_pos is not None
+        return ComputedField(
+            span=Span(name_tok.start_pos, expr.span.end), name=str(name_tok), expr=expr
+        )
+
+    @v_args(meta=True)
+    def star(self, meta: Meta, children: list[object]) -> Star:
+        return Star(span=Span(meta.start_pos, meta.end_pos))
+
+    def projection_items(self, children: list[ProjectionItem]) -> list[ProjectionItem]:
+        return list(children)
+
+    @v_args(meta=True)
+    def projection(self, meta: Meta, children: list[object]) -> Projection:
+        obj = cast(Expression, children[0])
+        items = cast("list[ProjectionItem]", children[1])
+        return Projection(span=Span(obj.span.start, meta.end_pos), obj=obj, items=items)
 
 
 class Parser:

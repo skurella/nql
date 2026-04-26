@@ -1,0 +1,169 @@
+# Scope
+
+How identifiers in an NQL expression resolve to the entries declared by
+surrounding constructs (struct literals, projections). The same model
+governs both annotation (resolving a name to a field definition) and
+execution (resolving a name to a value).
+
+> **Scope of this document.** Only struct-typed inputs are covered.
+> Tables, `ordered_table`, relationships and per-row scope (`.rel`),
+> wildcard projection (`*`) semantics beyond the current
+> skip-already-seen rule, and frame aliasing / qualified lookup (the
+> `as`-label mechanism in the language spec, e.g.
+> `combined.all_time_best`) are **not currently supported** and will
+> be specified here when they land.
+
+## Terminology
+
+- **Entry** — a named item contributed by a construct. At annotation time
+  an entry is a field definition (name + type); at execution time an entry
+  is a value (name + value).
+- **Frame** — an ordered list of entries contributed by a single construct
+  (a struct literal body, or a projection's output / input).
+- **Scope** — a stack of frames flowing into a node from its lexical
+  context; everything visible to the node. The top of the stack is the
+  innermost frame. Scope only flows downward; a node never returns one.
+- **Walk-frame resolution** — name lookup walks frames innermost to
+  outermost. A single-line policy knob: tightening this (e.g. requiring
+  `^x` for outer references) does not change the scope plumbing.
+
+## What a node contributes
+
+A node does **not** return a scope to its caller. It returns a single
+**phase-specific result**:
+
+- At annotation, the result is the node's type (e.g. a `StructType` for
+  a struct literal or projection, a scalar type otherwise).
+- At execution, the result is the node's value.
+
+Anything in the caller that needs to know "what does this node make
+available" reads that result. In particular, a projection derives its
+input frame purely from the result of visiting its input — at annotation
+that means walking the struct type's fields, at execution it means
+walking the produced dict's entries. The shape of the recursion is
+identical in both phases.
+
+This is the key asymmetry: **scope flows down (as a stack), the result
+flows up.** Sibling expressions in a body do not see each other's
+entries via "child scope plumbing" — they see them because the enclosing
+body mutates a shared frame in the scope it passes to each sibling.
+
+## Invariants
+
+These apply uniformly to annotation and execution.
+
+- Within a single body, an item sees only the items lexically before
+  it. `{a: 1, b: a + 1}` is fine; `{b: a + 1, a: 1}` is a compile-time
+  error — `a` is not yet declared when `b` is checked. Mechanically,
+  this falls out of the frame discipline: a frame contains only entries
+  whose phase has completed on them (annotated at annotation, materialized
+  at execution), so a forward-referenced sibling is simply not in the
+  frame yet.
+- Resolution walks innermost to outermost. The policy is isolated;
+  changing it does not touch scope construction.
+- Within a sequential body, the active frame is mutated in place as
+  siblings complete. Later siblings see the mutations because the scope
+  list passed to each child holds a reference to the same frame.
+- A struct literal extends scope with one growing frame for its body. A
+  projection extends scope with two frames: an *input frame* (derived
+  from the result of visiting the input expression) and a growing
+  *output frame*. Both frames are visible inside item expressions via
+  walk-frame.
+- Only literals, arithmetic, unary, field access, and field reference
+  expressions pass scope to their children unchanged.
+- Names visible *across* a projection boundary are bounded by the input
+  expression's result — there is no automatic walk-through to
+  grandparent frames. If you want such a name to remain visible, plumb
+  it through.
+
+## The two phases
+
+Annotation and execution apply the same primitives; they differ only in
+*what* populates a frame.
+
+- **Annotation** — `visit` returns the node's type; may push frames onto
+  scope when descending into a body. Failure modes: name not in scope,
+  type error.
+- **Execution** — `visit` returns the node's value; may push frames onto
+  scope when descending into a body. Failure modes: runtime errors
+  (division by zero, etc.). By construction, a name that annotated
+  cannot be missing at runtime — both phases push and walk the same
+  frames.
+
+## Example: scope flow
+
+Worked example: `{x: 1, y: 2}{a: x + y}{b: a * 2}`. Scope at the top
+level is `P = []`. Solid arrows are scopes flowing down.
+Nothing flows back up — each node simply attaches its type (annotation)
+or yields its value (execution). The shape is identical at both phases;
+only the contents of each frame differ (`FieldDef`s vs. values).
+
+```mermaid
+flowchart TD
+    OP["OUTER_PROJ<br/>({x:1,y:2}{a:x+y}){b: a*2}"]
+    MP["MIDDLE_PROJ<br/>{x:1,y:2}{a: x+y}"]
+    SL["STRUCT_LIT<br/>{x:1, y:2}"]
+    BX1["BinaryExpr<br/>x + y"]
+    BX2["BinaryExpr<br/>a * 2"]
+
+    OP -- "scope = P" --> MP
+    MP -- "scope = P" --> SL
+    SL -- "scope = [*P, F_xy_growing]" --> SLfields["x:1, then y:2"]
+    MP -- "scope = [*P, F_xy_input, F_a_growing]" --> BX1
+    OP -- "scope = [*P, F_a_input, F_b_growing]" --> BX2
+
+    classDef node fill:#eef,stroke:#558,stroke-width:1px
+    classDef expr fill:#efe,stroke:#585,stroke-width:1px
+    class OP,MP,SL node
+    class BX1,BX2,SLfields expr
+```
+
+Note that the outer projection's scope contains only its input
+frame (`F_a_input` from the middle projection's type) and its own
+growing output frame. `F_xy_input` is not present — it does not leak
+across the middle projection. So `{x:1}{a: x+1}{b: x}` would error at
+annotation: `x` is not in scope inside the outer projection.
+
+## Core primitives (pseudocode)
+
+```python
+type Frame = list[Entry]   # FieldDef at annotation; (name, value) at execution
+type Scope = list[Frame]
+
+def resolve(scope: Scope, name: str) -> Entry | None:
+    for frame in reversed(scope):          # innermost → outermost
+        for entry in frame:
+            if entry.name == name:
+                return entry
+    return None
+
+def visit(node, scope: Scope) -> Result:
+    # Returns the phase-specific result (type at annotation, value at
+    # execution). Scope is not returned.
+    match node:
+        case Literal | Arithmetic | FieldAccess | FieldRef:
+            return ... # uses scope, contributes nothing
+
+        case StructLiteral(fields):
+            frame = Frame()
+            inner = [*scope, frame]
+            for f in fields:
+                child_result = visit(f.expr, inner)
+                frame.append(Entry(f.name, child_result))   # mutated in place
+            return frame_to_result(frame)                   # struct type / value
+
+        case Projection(input, items):
+            input_result = visit(input, scope)
+            input_frame = frame_of(input_result)            # pure function
+            output_frame = Frame()
+            inner = [*scope, input_frame, output_frame]
+            for it in items:
+                child_result = visit(it.expr, inner)
+                output_frame.append(Entry(it.name, child_result))
+            return frame_to_result(output_frame)            # struct type / value
+```
+
+`frame_of` and `frame_to_result` are phase-specific projections of the
+shared `Result` type — at annotation they go through `StructType.fields`,
+at execution they go through dict entries. The recursion shape itself
+is identical.

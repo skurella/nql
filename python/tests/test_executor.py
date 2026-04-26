@@ -1,15 +1,16 @@
 import pytest
 
-from nql.exec.executor import execute
-from nql.planner.annotator import annotate
-from nql.planner.lqp_builder import build
+from nql.exec.executor import Executor
+from nql.planner.annotator import Annotator
+from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
 
 
 def _run(parser: Parser, source: str) -> object:
     node = parser.parse(source)
-    annotate(node)
-    return execute(build(node))
+    annotator = Annotator()
+    annotator.visit(node, [])
+    return Executor().execute(Builder(annotator).build(node))
 
 
 @pytest.mark.parametrize(
@@ -77,3 +78,26 @@ def test_execute_arithmetic(parser: Parser, source: str, expected: object) -> No
 
 def test_execute_field_access_with_arithmetic(parser: Parser) -> None:
     assert _run(parser, "{x: 3}.x * 2") == 6
+
+
+@pytest.mark.parametrize(
+    "source,expected",
+    [
+        ("{x: 1, y: 2}{x}", {"x": 1}),
+        ("{x: 2}{z: x * 3}", {"z": 6}),
+        ("{x: 1, y: 2}{*}", {"x": 1, "y": 2}),
+        ("{x: 1}{*, y: x + 1}", {"x": 1, "y": 2}),
+        ("{a: 1, b: a + 1}", {"a": 1, "b": 2}),
+        ("{x: 1}{a: 2, b: a * x}", {"a": 2, "b": 2}),
+        ("{a: 1, b: {c: a + 1}}", {"a": 1, "b": {"c": 2}}),
+        ("{x: 1, y: 2}{a: x + y}{b: a * 2}", {"b": 6}),
+        ("{x: 1}{}", {}),
+        ("{x: 1, y: 2}{x: 99, *}", {"x": 99, "y": 2}),
+    ],
+)
+def test_execute_projection(parser: Parser, source: str, expected: object) -> None:
+    assert _run(parser, source) == expected
+
+
+def test_execute_nested_struct_walk_frame(parser: Parser) -> None:
+    assert _run(parser, "{a: 1, b: {c: a}}") == {"a": 1, "b": {"c": 1}}

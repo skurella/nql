@@ -6,38 +6,55 @@ from nql.exec.ops import BinaryOp, UnaryOp
 from nql.types import NqlType
 
 
-@dataclass
+@dataclass(eq=False)
 class AbstractLQPNode:
     output_type: NqlType
 
 
-@dataclass
+@dataclass(eq=False)
 class LiteralNode(AbstractLQPNode):
     value: int | float | str | bool
 
 
-@dataclass
+@dataclass(eq=False)
 class StructNode(AbstractLQPNode):
     fields: tuple[tuple[str, LQPNode], ...]
 
 
-@dataclass
+@dataclass(eq=False)
+class ProjectionNode(AbstractLQPNode):
+    """A projection's output. Same field shape as StructNode but a distinct
+    node kind: once streams land, projection over a stream is per-row while
+    a struct literal is one-shot. The input is reachable through the
+    FieldAccessNodes that bindings reference; no separate input edge."""
+
+    fields: tuple[tuple[str, LQPNode], ...]
+
+
+@dataclass(eq=False)
 class FieldAccessNode(AbstractLQPNode):
-    obj: LQPNode
-    field: str
+    """Reads one field of a complex-typed producer. Appears wherever a
+    consumer crosses an operator boundary to destructure a complex value
+    (per docs/lqp.md). Sibling refs inside a struct/projection body
+    resolve to the bound node directly and do not produce one of these."""
+
+    producer: LQPNode
+    field_name: str
 
 
-@dataclass
+@dataclass(eq=False)
 class BinaryExprNode(AbstractLQPNode):
     op: BinaryOp
     left: LQPNode
     right: LQPNode
 
 
-@dataclass
+@dataclass(eq=False)
 class UnaryExprNode(AbstractLQPNode):
     op: UnaryOp
     operand: LQPNode
 
 
-LQPNode = LiteralNode | StructNode | FieldAccessNode | BinaryExprNode | UnaryExprNode
+type LQPNode = (
+    LiteralNode | StructNode | ProjectionNode | FieldAccessNode | BinaryExprNode | UnaryExprNode
+)

@@ -1,30 +1,34 @@
+import functools
 from typing import assert_never
 
 from nql.exec.values import Value
-from nql.planner.lqp import (
-    BinaryExprNode,
-    FieldAccessNode,
-    LiteralNode,
-    LQPNode,
-    StructNode,
-    UnaryExprNode,
-)
+from nql.planner import lqp
 
 
-def execute(node: LQPNode) -> Value:
-    """Execute an LQP node and return the resulting Python value."""
-    match node:
-        case LiteralNode(value=v):
-            return v
-        case StructNode(fields=fields):
-            return {name: execute(child) for name, child in fields}
-        case FieldAccessNode(obj=obj, field=field):
-            result = execute(obj)
-            assert isinstance(result, dict)
-            return result[field]
-        case BinaryExprNode(op=op, left=left, right=right):
-            return op.apply(execute(left), execute(right))
-        case UnaryExprNode(op=op, operand=operand):
-            return op.apply(execute(operand))
-        case _:
-            assert_never(node)
+class Executor:
+    """Memoizes node values, so any LQP node shared between multiple
+    parents (a sibling-ref direct edge, or a FieldAccessNode shared
+    across uses within a projection) is evaluated once."""
+
+    @functools.cache  # noqa: B019  -- Executor is query-scoped; leak is bounded.
+    def execute(self, node: lqp.LQPNode) -> Value:
+        return self._eval(node)
+
+    def _eval(self, node: lqp.LQPNode) -> Value:
+        match node:
+            case lqp.LiteralNode(value=value):
+                return value
+            case lqp.StructNode(fields=fields):
+                return {name: self.execute(child) for name, child in fields}
+            case lqp.ProjectionNode(fields=fields):
+                return {name: self.execute(child) for name, child in fields}
+            case lqp.FieldAccessNode(producer=producer, field_name=field_name):
+                value = self.execute(producer)
+                assert isinstance(value, dict)
+                return value[field_name]
+            case lqp.BinaryExprNode(op=operator, left=left, right=right):
+                return operator.apply(self.execute(left), self.execute(right))
+            case lqp.UnaryExprNode(op=operator, operand=operand):
+                return operator.apply(self.execute(operand))
+            case _:
+                assert_never(node)

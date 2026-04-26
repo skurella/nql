@@ -14,6 +14,7 @@
        | postfix
 
 ?postfix: postfix "." IDENT -> field_access
+        | postfix "{" projection_items "}" -> projection
         | atom
 
 ?atom: FLOAT          -> float_literal
@@ -23,9 +24,15 @@
      | FALSE          -> bool_literal
      | struct_literal
      | "(" expression ")"
+     | IDENT          -> field_ref
 
 struct_literal: "{" (field_literal ("," field_literal)* ","?)? "}"
 field_literal:  IDENT ":" expression
+
+projection_items: (projection_item ("," projection_item)* ","?)?
+projection_item: "*"                   -> star
+               | IDENT ":" expression  -> computed_field
+               | IDENT                 -> bare_field
 
 TRUE:  "true"
 FALSE: "false"
