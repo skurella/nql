@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import assert_never
+
 from nql import types
 from nql.planner import lqp
 
@@ -72,7 +74,7 @@ def format_lqp(root: lqp.LQPNode) -> str:
             case lqp.UnaryExprNode(op=operator, operand=operand, output_type=t):
                 line = f"%{idx} = unary_expr {operator.symbol} {ref(operand)} : {_fmt_type(t)}"
             case _:
-                raise NotImplementedError(f"unhandled node kind: {type(n)}")
+                assert_never(n)
 
         lines.append(line)
 

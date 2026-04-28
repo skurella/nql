@@ -1,0 +1,226 @@
+# serializer version: 1
+# name: test_bare_ident_parses_as_field_ref
+  '''
+  field_ref "ident" @0:5
+  
+  '''
+# ---
+# name: test_bool_value_is_bool_not_int
+  '''
+  literal True @0:4
+  
+  '''
+# ---
+# name: test_empty_struct
+  '''
+  struct @0:2
+  
+  '''
+# ---
+# name: test_field_access_chained
+  '''
+  field_access "b" @0:15
+    field_access "a" @0:13
+      struct @0:11
+        field_literal "a" @1:2
+          struct @4:10
+            field_literal "b" @5:6
+              literal 2 @8:9
+  
+  '''
+# ---
+# name: test_field_access_simple
+  '''
+  field_access "x" @0:8
+    struct @0:6
+      field_literal "x" @1:2
+        literal 1 @4:5
+  
+  '''
+# ---
+# name: test_field_access_span
+  '''
+  field_access "x" @0:8
+    struct @0:6
+      field_literal "x" @1:2
+        literal 1 @4:5
+  
+  '''
+# ---
+# name: test_float_is_not_int
+  '''
+  literal 3.14 @0:4
+  
+  '''
+# ---
+# name: test_integer_span
+  '''
+  literal 42 @0:2
+  
+  '''
+# ---
+# name: test_integer_span_with_leading_whitespace
+  '''
+  literal 42 @2:4
+  
+  '''
+# ---
+# name: test_multi_field_struct
+  '''
+  struct @0:24
+    field_literal "name" @1:5
+      literal 'Alice' @7:14
+    field_literal "age" @16:19
+      literal 42 @21:23
+  
+  '''
+# ---
+# name: test_nested_struct
+  '''
+  struct @0:19
+    field_literal "outer" @1:6
+      struct @8:18
+        field_literal "inner" @9:14
+          literal 1 @16:17
+  
+  '''
+# ---
+# name: test_parse_binary_add
+  '''
+  binary_expr + @0:5
+    literal 1 @0:1
+    literal 2 @4:5
+  
+  '''
+# ---
+# name: test_parse_false
+  '''
+  literal False @0:5
+  
+  '''
+# ---
+# name: test_parse_float
+  '''
+  literal 3.14 @0:4
+  
+  '''
+# ---
+# name: test_parse_integer
+  '''
+  literal 42 @0:2
+  
+  '''
+# ---
+# name: test_parse_parens_override_precedence
+  '''
+  binary_expr * @1:11
+    binary_expr + @1:6
+      literal 1 @1:2
+      literal 2 @5:6
+    literal 3 @10:11
+  
+  '''
+# ---
+# name: test_parse_precedence_mul_over_add
+  '''
+  binary_expr + @0:9
+    literal 1 @0:1
+    binary_expr * @4:9
+      literal 2 @4:5
+      literal 3 @8:9
+  
+  '''
+# ---
+# name: test_parse_text
+  '''
+  literal 'hello' @0:7
+  
+  '''
+# ---
+# name: test_parse_true
+  '''
+  literal True @0:4
+  
+  '''
+# ---
+# name: test_parse_unary_neg
+  '''
+  unary_expr - @0:2
+    literal 5 @1:2
+  
+  '''
+# ---
+# name: test_parse_unary_neg_of_expr
+  '''
+  unary_expr - @0:7
+    binary_expr + @2:7
+      literal 1 @2:3
+      literal 2 @6:7
+  
+  '''
+# ---
+# name: test_projection_bare_field
+  '''
+  projection @0:9
+    struct @0:6
+      field_literal "x" @1:2
+        literal 1 @4:5
+    bare_field "x" @7:8
+  
+  '''
+# ---
+# name: test_projection_computed_field
+  '''
+  projection @0:16
+    struct @0:6
+      field_literal "x" @1:2
+        literal 1 @4:5
+    computed_field "y" @7:15
+      binary_expr + @10:15
+        field_ref "x" @10:11
+        literal 1 @14:15
+  
+  '''
+# ---
+# name: test_projection_star
+  '''
+  projection @0:9
+    struct @0:6
+      field_literal "x" @1:2
+        literal 1 @4:5
+    star @7:8
+  
+  '''
+# ---
+# name: test_single_field_struct
+  '''
+  struct @0:15
+    field_literal "name" @1:5
+      literal 'Alice' @7:14
+  
+  '''
+# ---
+# name: test_struct_span_covers_braces
+  '''
+  struct @0:6
+    field_literal "x" @1:2
+      literal 1 @4:5
+  
+  '''
+# ---
+# name: test_text_with_escape
+  '''
+  literal 'say "hi"' @0:12
+  
+  '''
+# ---
+# name: test_trailing_comma_struct
+  '''
+  struct @0:25
+    field_literal "name" @1:5
+      literal 'Alice' @7:14
+    field_literal "age" @16:19
+      literal 42 @21:23
+  
+  '''
+# ---
