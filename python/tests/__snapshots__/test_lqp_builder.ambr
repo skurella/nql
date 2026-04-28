@@ -1,0 +1,146 @@
+# serializer version: 1
+# name: test_bare_field_and_computed_field_self_ref_lower_identically
+  '''
+  %0 = literal 1 : int
+  %1 = struct {x: %0} : {x: int}
+  %2 = field_access %1 "x" : int
+  %3 = projection {x: %2} : {x: int}
+  
+  '''
+# ---
+# name: test_bare_field_and_computed_field_self_ref_lower_identically.1
+  '''
+  %0 = literal 1 : int
+  %1 = struct {x: %0} : {x: int}
+  %2 = field_access %1 "x" : int
+  %3 = projection {x: %2} : {x: int}
+  
+  '''
+# ---
+# name: test_binary_expr_builds_binary_expr_node
+  '''
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = binary_expr + %0 %1 : int
+  
+  '''
+# ---
+# name: test_field_access_lowers_to_field_access_node
+  '''
+  %0 = literal 1 : int
+  %1 = struct {x: %0} : {x: int}
+  %2 = field_access %1 "x" : int
+  
+  '''
+# ---
+# name: test_literal_node["hello"]
+  '''
+  %0 = literal 'hello' : text
+  
+  '''
+# ---
+# name: test_literal_node[3.14]
+  '''
+  %0 = literal 3.14 : float
+  
+  '''
+# ---
+# name: test_literal_node[42]
+  '''
+  %0 = literal 42 : int
+  
+  '''
+# ---
+# name: test_literal_node[false]
+  '''
+  %0 = literal False : bool
+  
+  '''
+# ---
+# name: test_literal_node[true]
+  '''
+  %0 = literal True : bool
+  
+  '''
+# ---
+# name: test_nested_struct_builds_nested_nodes
+  '''
+  %0 = literal 1 : int
+  %1 = struct {inner: %0} : {inner: int}
+  %2 = struct {outer: %1} : {outer: {inner: int}}
+  
+  '''
+# ---
+# name: test_projection_bare_lowers_to_field_access
+  '''
+  %0 = literal 1 : int
+  %1 = struct {x: %0} : {x: int}
+  %2 = field_access %1 "x" : int
+  %3 = projection {x: %2} : {x: int}
+  
+  '''
+# ---
+# name: test_projection_field_access_shared_within_projection
+  '''
+  %0 = literal 1 : int
+  %1 = struct {a: %0} : {a: int}
+  %2 = field_access %1 "a" : int
+  %3 = literal 2 : int
+  %4 = binary_expr + %2 %3 : int
+  %5 = projection {b: %2, c: %4} : {b: int, c: int}
+  
+  '''
+# ---
+# name: test_projection_input_is_built_once
+  '''
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = struct {a: %0, b: %1} : {a: int, b: int}
+  %3 = field_access %2 "a" : int
+  %4 = field_access %2 "b" : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  
+  '''
+# ---
+# name: test_projection_lowers_to_projection_node
+  '''
+  %0 = literal 1 : int
+  %1 = struct {x: %0} : {x: int}
+  %2 = field_access %1 "x" : int
+  %3 = projection {x: %2} : {x: int}
+  
+  '''
+# ---
+# name: test_projection_star_lowers_to_field_accesses
+  '''
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = struct {x: %0, y: %1} : {x: int, y: int}
+  %3 = field_access %2 "x" : int
+  %4 = field_access %2 "y" : int
+  %5 = projection {x: %3, y: %4} : {x: int, y: int}
+  
+  '''
+# ---
+# name: test_struct_builds_struct_node
+  '''
+  %0 = literal 'Alice' : text
+  %1 = literal 42 : int
+  %2 = struct {name: %0, age: %1} : {name: text, age: int}
+  
+  '''
+# ---
+# name: test_struct_output_type
+  '''
+  %0 = literal 1 : int
+  %1 = struct {x: %0} : {x: int}
+  
+  '''
+# ---
+# name: test_struct_sibling_ref_shares_producer
+  '''
+  %0 = literal 1 : int
+  %1 = struct {a: %0, b: %0} : {a: int, b: int}
+  
+  '''
+# ---
