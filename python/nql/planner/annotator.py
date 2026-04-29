@@ -14,8 +14,6 @@ from nql.planner.scope import (
 )
 from nql.types import BoolType, FieldDef, FloatType, IntType, NqlType, StructType, TextType
 
-# A struct-typed expression's full set of fields, indexed by name.
-type FieldProducerMap = dict[str, ast.Node]
 # Names that a `*` projection item expands to, in input field order
 # (skipping fields the projection has already emitted).
 type StarExpansion = tuple[str, ...]
@@ -38,10 +36,6 @@ class Annotator:
         # The LQP builder wraps each in a FieldAccessNode against the
         # projection's input.
         self.star_expansions: dict[int, StarExpansion] = {}
-        # For each struct-typed expression, its field name → producer AST
-        # node map. Used internally to type-check chained access (`a.b.c`)
-        # and to enumerate a projection's input field names.
-        self._field_producers: dict[int, FieldProducerMap] = {}
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
@@ -92,11 +86,6 @@ class Annotator:
             raise AnnotationError("cannot access field on non-struct type", node.span)
         if not obj_type.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
-        # Propagate field-producer info so chained access (`.a.b`) can
-        # type-check `b` against `a`'s producer.
-        producers = self._field_producers.get(id(node.obj))
-        if producers is not None:
-            self._inherit_producers(node, producers[node.name])
         return obj_type.get_field(node.name).field_type
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> NqlType:
@@ -122,7 +111,6 @@ class Annotator:
         frame = BodyFrame()
         inner_scope: Scope = [*scope, frame]
         out_fields: list[FieldDef] = []
-        producers: FieldProducerMap = {}
         seen: set[str] = set()
         for field_literal in node.fields:
             if field_literal.name in seen:
@@ -130,9 +118,7 @@ class Annotator:
             seen.add(field_literal.name)
             field_type = self.visit(field_literal.value, inner_scope)
             frame.entries.append((field_literal.name, SiblingResolution(field_literal.value)))
-            producers[field_literal.name] = field_literal.value
             out_fields.append(FieldDef(name=field_literal.name, field_type=field_type))
-        self._field_producers[id(node)] = producers
         return StructType(fields=tuple(out_fields))
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
@@ -140,28 +126,24 @@ class Annotator:
         if resolution is None:
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         self.resolutions[id(node)] = resolution
-        producer = self._producer_for(resolution)
-        self._inherit_producers(node, producer)
-        return self.types[id(producer)]
-
-    def _producer_for(self, resolution: Resolution) -> ast.Node:
         match resolution:
             case SiblingResolution(producer=producer):
-                return producer
+                return self.types[id(producer)]
             case InputResolution(input_expr=input_expr, field_name=field_name):
-                return self._field_producers[id(input_expr)][field_name]
+                input_type = self.types[id(input_expr)]
+                assert isinstance(input_type, StructType)
+                return input_type.get_field(field_name).field_type
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
         if not isinstance(input_type, StructType):
             raise AnnotationError("projection requires a struct", node.span)
-        input_producers = self._field_producers[id(node.obj)]
-        input_frame = InputFrame(input_expr=node.obj, field_names=frozenset(input_producers.keys()))
+        field_names = frozenset(f.name for f in input_type.fields)
+        input_frame = InputFrame(input_expr=node.obj, field_names=field_names)
 
         output_frame = BodyFrame()
         item_scope: Scope = [*scope, input_frame, output_frame]
         out_fields: list[FieldDef] = []
-        out_producers: FieldProducerMap = {}
         seen: set[str] = set()
 
         for item in node.items:
@@ -174,16 +156,12 @@ class Annotator:
                         expansion.append(field_def.name)
                         out_fields.append(field_def)
                         seen.add(field_def.name)
-                        # Sibling refs to a `*`-emitted name should also
-                        # become FieldAccess on the input — the LQP node
-                        # bound to the name is a FieldAccessNode.
                         output_frame.entries.append(
                             (
                                 field_def.name,
                                 InputResolution(input_expr=node.obj, field_name=field_def.name),
                             )
                         )
-                        out_producers[field_def.name] = input_producers[field_def.name]
                     self.star_expansions[id(item)] = tuple(expansion)
                 case ast.BareField(name=name):
                     if not input_frame.has(name):
@@ -192,11 +170,9 @@ class Annotator:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     resolution = InputResolution(input_expr=node.obj, field_name=name)
                     self.resolutions[id(item)] = resolution
-                    field_def = input_type.get_field(name)
-                    out_fields.append(field_def)
+                    out_fields.append(input_type.get_field(name))
                     seen.add(name)
                     output_frame.entries.append((name, resolution))
-                    out_producers[name] = input_producers[name]
                 case ast.ComputedField(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
@@ -204,12 +180,5 @@ class Annotator:
                     out_fields.append(FieldDef(name=name, field_type=expr_type))
                     seen.add(name)
                     output_frame.entries.append((name, SiblingResolution(expr)))
-                    out_producers[name] = expr
 
-        self._field_producers[id(node)] = out_producers
         return StructType(fields=tuple(out_fields))
-
-    def _inherit_producers(self, node: ast.Node, producer: ast.Node) -> None:
-        producers = self._field_producers.get(id(producer))
-        if producers is not None:
-            self._field_producers[id(node)] = producers
