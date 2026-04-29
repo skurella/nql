@@ -2,31 +2,48 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+
+# --- Cardinality ------------------------------------------------------------
+
+
+@dataclass(eq=False)
+class Alignment:
+    pass
+
+
+type Cardinality = tuple[Alignment, ...]
+
+
 # --- Scalar types -----------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class IntType:
+class AbstractScalarType:
+    cardinality: Cardinality = ()
+
+
+@dataclass(frozen=True)
+class IntType(AbstractScalarType):
     pass
 
 
 @dataclass(frozen=True)
-class TextType:
+class TextType(AbstractScalarType):
     pass
 
 
 @dataclass(frozen=True)
-class FloatType:
+class FloatType(AbstractScalarType):
     pass
 
 
 @dataclass(frozen=True)
-class BoolType:
+class BoolType(AbstractScalarType):
     pass
 
 
 @dataclass(frozen=True)
-class TimestampType:
+class TimestampType(AbstractScalarType):
     pass
 
 
@@ -45,6 +62,7 @@ class FieldDef:
 @dataclass(frozen=True)
 class StructType:
     fields: tuple[FieldDef, ...]
+    cardinality: Cardinality = ()
 
     def has_field(self, name: str) -> bool:
         return any(f.name == name for f in self.fields)

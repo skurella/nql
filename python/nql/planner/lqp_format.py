@@ -6,26 +6,46 @@ from nql import types
 from nql.planner import lqp
 
 
-def _fmt_type(t: types.NqlType) -> str:
-    match t:
-        case types.IntType():
-            return "int"
-        case types.FloatType():
-            return "float"
-        case types.TextType():
-            return "text"
-        case types.BoolType():
-            return "bool"
-        case types.TimestampType():
-            return "timestamp"
-        case types.StructType(fields=fields):
-            inner = [f"{f.name}: {_fmt_type(f.field_type)}" for f in fields]
-            return "{" + ", ".join(inner) + "}"
-
-
 def format_lqp(root: lqp.LQPNode) -> str:
     """Serialize an LQP to SSA-style text: one node per line, post-order DFS,
     shared nodes emitted once and referenced by %N elsewhere."""
+    alignment_names: dict[int, str] = {}
+
+    def _alignment_name(a: types.Alignment) -> str:
+        key = id(a)
+        if key not in alignment_names:
+            n = len(alignment_names) + 1
+            name = ""
+            while n > 0:
+                n, rem = divmod(n - 1, 26)
+                name = chr(ord("A") + rem) + name
+            alignment_names[key] = name
+        return alignment_names[key]
+
+    def _fmt_cardinality(card: types.Cardinality) -> str:
+        if not card:
+            return ""
+        parts = ", ".join(_alignment_name(a) for a in card)
+        suffix = f"({parts},)" if len(card) == 1 else f"({parts})"
+        return f" @ {suffix}"
+
+    def _fmt_type(t: types.NqlType) -> str:
+        match t:
+            case types.IntType():
+                base = "int"
+            case types.FloatType():
+                base = "float"
+            case types.TextType():
+                base = "text"
+            case types.BoolType():
+                base = "bool"
+            case types.TimestampType():
+                base = "timestamp"
+            case types.StructType(fields=fields):
+                inner = [f"{f.name}: {_fmt_type(f.field_type)}" for f in fields]
+                base = "{" + ", ".join(inner) + "}"
+        return base + _fmt_cardinality(t.cardinality)
+
     ids: dict[int, int] = {}
     lines: list[str] = []
 
