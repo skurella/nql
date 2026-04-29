@@ -16,7 +16,7 @@ def test_literal_node(lqp_matches_snapshot: LqpChecker, source: str) -> None:
     assert lqp_matches_snapshot(source)
 
 
-def test_struct_builds_struct_node(lqp_matches_snapshot: LqpChecker) -> None:
+def test_struct_literal_builds_projection_node(lqp_matches_snapshot: LqpChecker) -> None:
     assert lqp_matches_snapshot('{name: "Alice", age: 42}')
 
 

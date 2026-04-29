@@ -24,8 +24,6 @@ class Executor:
                 return value
             case lqp.ScanNode(key=key):
                 return self._catalog.get_value(key)
-            case lqp.StructNode(fields=fields):
-                return {name: self.execute(child) for name, child in fields}
             case lqp.ProjectionNode(fields=fields):
                 return {name: self.execute(child) for name, child in fields}
             case lqp.FieldAccessNode(producer=producer, field_name=field_name):

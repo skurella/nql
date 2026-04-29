@@ -37,7 +37,7 @@ class Builder:
             case ast.Literal():
                 return lqp.LiteralNode(output_type=self._type_of(node), value=node.value)
             case ast.StructLiteral():
-                return lqp.StructNode(
+                return lqp.ProjectionNode(
                     output_type=self._type_of(node),
                     fields=tuple((field.name, self.build(field.value)) for field in node.fields),
                 )

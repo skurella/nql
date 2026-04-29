@@ -37,9 +37,6 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 pass
             case lqp.ScanNode():
                 pass
-            case lqp.StructNode(fields=fields):
-                for _, child in fields:
-                    walk(child)
             case lqp.ProjectionNode(fields=fields):
                 for _, child in fields:
                     walk(child)
@@ -62,9 +59,6 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 line = f"%{idx} = literal {repr(v)} : {_fmt_type(t)}"
             case lqp.ScanNode(key=key, output_type=t):
                 line = f"%{idx} = scan {key!r} : {_fmt_type(t)}"
-            case lqp.StructNode(fields=fields, output_type=t):
-                fields_str = ", ".join(f"{name}: {ref(child)}" for name, child in fields)
-                line = f"%{idx} = struct {{{fields_str}}} : {_fmt_type(t)}"
             case lqp.ProjectionNode(fields=fields, output_type=t):
                 fields_str = ", ".join(f"{name}: {ref(child)}" for name, child in fields)
                 line = f"%{idx} = projection {{{fields_str}}} : {_fmt_type(t)}"

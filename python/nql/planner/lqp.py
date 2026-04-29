@@ -17,16 +17,13 @@ class LiteralNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
-class StructNode(AbstractLQPNode):
-    fields: tuple[tuple[str, LQPNode], ...]
-
-
-@dataclass(eq=False)
 class ProjectionNode(AbstractLQPNode):
-    """A projection's output. Same field shape as StructNode but a distinct
-    node kind: once streams land, projection over a stream is per-row while
-    a struct literal is one-shot. The input is reachable through the
-    FieldAccessNodes that bindings reference; no separate input edge."""
+    """Assembles a struct from a set of named bindings. Covers both struct
+    literals and projections over a named input — both lower to this node.
+    The input (if any) is reachable through the FieldAccessNodes that
+    bindings reference; there is no separate input edge. Execution behaviour
+    is determined by output_type.cardinality: singleton stack → one-shot
+    evaluation; non-empty stack → per-row once tables land."""
 
     fields: tuple[tuple[str, LQPNode], ...]
 
@@ -66,11 +63,5 @@ class UnaryExprNode(AbstractLQPNode):
 
 
 type LQPNode = (
-    LiteralNode
-    | StructNode
-    | ProjectionNode
-    | FieldAccessNode
-    | BinaryExprNode
-    | UnaryExprNode
-    | ScanNode
+    LiteralNode | ProjectionNode | FieldAccessNode | BinaryExprNode | UnaryExprNode | ScanNode
 )

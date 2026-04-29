@@ -88,7 +88,7 @@ top-level LQP node in one DAG. There is no separate "expression"
 tier nested inside operators. Concretely:
 
 - **One node kind, one DAG.** `LiteralNode`, `BinaryExprNode`,
-  `StructNode`, `ProjectionNode`, etc. are all peers in the same
+  `ProjectionNode`, etc. are all peers in the same
   graph; references between them are direct edges.
 - **Edges are slots-on-consumers; field/column reads go through
   access nodes.** A consumer slot holds a direct reference to
@@ -271,11 +271,11 @@ Properties of this design:
 **Expected rewrite passes** (none implemented yet) shorten this:
 
 - *Static field-access shortcut*: when a `FieldAccess(producer,
-  "a")` reads from a producer whose `a` binding is statically
-  known (a struct literal, an upstream projection's binding),
-  replace the access with the bound node directly. Here that
-  rewrites `FieldAccess(Struct{a: Lit(1)}, "a")` to `Lit(1)`,
-  collapsing both the access and the struct dependence.
+  "a")` reads from a `ProjectionNode` whose `a` binding is
+  statically known, replace the access with the bound node
+  directly. Here that rewrites
+  `FieldAccess(Projection{a: Lit(1)}, "a")` to `Lit(1)`,
+  collapsing both the access and the projection dependence.
 - *Constant folding*: `BinaryExpr(+, Lit(1), Lit(2)) → Lit(3)`.
 - *Projection elimination*: a passthrough projection whose
   bindings are all single-source can be replaced by its input.
