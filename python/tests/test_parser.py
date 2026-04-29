@@ -142,7 +142,7 @@ def test_invalid_input_raises(parser: Parser, query: str) -> None:
 # --- Field ref / projection --------------------------------------------------
 
 
-def test_bare_ident_parses_as_field_ref(ast_matches_snapshot: Callable[[str], bool]) -> None:
+def test_bare_ident_parses_as_name_ref(ast_matches_snapshot: Callable[[str], bool]) -> None:
     assert ast_matches_snapshot("ident")
 
 

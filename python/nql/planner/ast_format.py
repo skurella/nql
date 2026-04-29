@@ -35,8 +35,8 @@ def format_ast(root: ast.Expression) -> str:
             case ast.UnaryExpr(op=operator, operand=operand):
                 lines.append(f"{prefix}unary_expr {operator} {span(node)}")
                 walk(operand, indent + 2)
-            case ast.FieldRef(name=name):
-                lines.append(f'{prefix}field_ref "{name}" {span(node)}')
+            case ast.NameRef(name=name):
+                lines.append(f'{prefix}name_ref "{name}" {span(node)}')
             case ast.BareField(name=name):
                 lines.append(f'{prefix}bare_field "{name}" {span(node)}')
             case ast.ComputedField(name=name, expr=expr):

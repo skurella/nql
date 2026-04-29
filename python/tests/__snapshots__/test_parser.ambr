@@ -1,7 +1,7 @@
 # serializer version: 1
-# name: test_bare_ident_parses_as_field_ref
+# name: test_bare_ident_parses_as_name_ref
   '''
-  field_ref "ident" @0:5
+  name_ref "ident" @0:5
   
   '''
 # ---
@@ -177,7 +177,7 @@
         literal 1 @4:5
     computed_field "y" @7:15
       binary_expr + @10:15
-        field_ref "x" @10:11
+        name_ref "x" @10:11
         literal 1 @14:15
   
   '''

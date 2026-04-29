@@ -108,7 +108,7 @@ def test_unary_neg_type_error(parser: Parser) -> None:
 # --- Field refs & projections -----------------------------------------------
 
 
-def test_field_ref_without_scope_raises(parser: Parser) -> None:
+def test_name_ref_without_scope_raises(parser: Parser) -> None:
     with pytest.raises(AnnotationError, match="x"):
         annotate(parser.parse("x"))
 

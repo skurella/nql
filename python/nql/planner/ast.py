@@ -65,7 +65,7 @@ class UnaryExpr(Node):
 
 
 @dataclass(eq=False)
-class FieldRef(Node):
+class NameRef(Node):
     """A bare identifier used as an expression (e.g. `a` in `{a: 1, b: a + 1}`).
     Resolves by walking the full scope stack innermost → outermost."""
 
@@ -111,4 +111,4 @@ class Projection(Node):
     items: list[ProjectionItem]
 
 
-Expression = Literal | StructLiteral | FieldAccess | BinaryExpr | UnaryExpr | FieldRef | Projection
+Expression = Literal | StructLiteral | FieldAccess | BinaryExpr | UnaryExpr | NameRef | Projection

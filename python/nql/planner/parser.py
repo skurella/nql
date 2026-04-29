@@ -19,8 +19,8 @@ from nql.planner.ast import (
     Expression,
     FieldAccess,
     FieldLiteral,
-    FieldRef,
     Literal,
+    NameRef,
     Projection,
     ProjectionItem,
     Star,
@@ -90,9 +90,9 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         assert name_tok.end_pos is not None
         return FieldAccess(span=Span(obj.span.start, name_tok.end_pos), obj=obj, name=str(name_tok))
 
-    def field_ref(self, children: list[Token]) -> FieldRef:
+    def name_ref(self, children: list[Token]) -> NameRef:
         tok = children[0]
-        return FieldRef(span=self._to_span(tok), name=str(tok))
+        return NameRef(span=self._to_span(tok), name=str(tok))
 
     def bare_field(self, children: list[Token]) -> BareField:
         tok = children[0]

@@ -30,7 +30,7 @@ class Annotator:
     def __init__(self) -> None:
         # Inferred output type per AST node.
         self.types: dict[int, NqlType] = {}
-        # For each name reference (FieldRef and projection BareField),
+        # For each name reference (NameRef and projection BareField),
         # the tagged Resolution. ast.FieldAccess (`.foo`) has no entry —
         # the LQP builder lowers it to a FieldAccessNode unconditionally.
         self.resolutions: dict[int, Resolution] = {}
@@ -64,8 +64,8 @@ class Annotator:
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
                 result = self._visit_unary_expr(node, scope)
-            case ast.FieldRef():
-                result = self._visit_field_ref(node, scope)
+            case ast.NameRef():
+                result = self._visit_name_ref(node, scope)
             case ast.Projection():
                 result = self._visit_projection(node, scope)
             case _:
@@ -135,10 +135,10 @@ class Annotator:
         self._field_producers[id(node)] = producers
         return StructType(fields=tuple(out_fields))
 
-    def _visit_field_ref(self, node: ast.FieldRef, scope: Scope) -> NqlType:
+    def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
         resolution = resolve(scope, node.name)
         if resolution is None:
-            raise AnnotationError(f"field {node.name!r} not in scope", node.span)
+            raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         self.resolutions[id(node)] = resolution
         producer = self._producer_for(resolution)
         self._inherit_producers(node, producer)

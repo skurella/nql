@@ -60,7 +60,7 @@ class Builder:
                     op=UNARY_OPS[node.op],
                     operand=self.build(node.operand),
                 )
-            case ast.FieldRef():
+            case ast.NameRef():
                 return self._lower_resolution(self._annotator.resolution_of(node))
             case ast.Projection():
                 return self._build_projection(node)

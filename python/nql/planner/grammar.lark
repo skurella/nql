@@ -24,7 +24,7 @@
      | FALSE          -> bool_literal
      | struct_literal
      | "(" expression ")"
-     | IDENT          -> field_ref
+     | IDENT          -> name_ref
 
 struct_literal: "{" (field_literal ("," field_literal)* ","?)? "}"
 field_literal:  IDENT ":" expression
