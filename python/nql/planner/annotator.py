@@ -1,5 +1,6 @@
 from typing import assert_never
 
+from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
 from nql.exec.ops import BINARY_OPS, UNARY_OPS
 from nql.planner import ast
@@ -8,6 +9,8 @@ from nql.planner.scope import (
     InputFrame,
     InputResolution,
     Resolution,
+    SchemaFrame,
+    SchemaResolution,
     Scope,
     SiblingResolution,
     resolve,
@@ -25,7 +28,9 @@ class Annotator:
     while an input-frame reference records the input expression plus the
     field name so the LQP builder can wrap it in a FieldAccessNode."""
 
-    def __init__(self) -> None:
+    def __init__(self, catalog: SchemaCatalog) -> None:
+        self._catalog = catalog
+
         # Inferred output type per AST node.
         self.types: dict[int, NqlType] = {}
         # For each name reference (NameRef and projection BareField),
@@ -45,6 +50,9 @@ class Annotator:
 
     def star_expansion_of(self, node: ast.Star) -> StarExpansion:
         return self.star_expansions[id(node)]
+
+    def annotate(self, node: ast.Expression) -> NqlType:
+        return self.visit(node, [SchemaFrame(self._catalog)])
 
     def visit(self, node: ast.Expression, scope: Scope) -> NqlType:
         match node:
@@ -133,6 +141,8 @@ class Annotator:
                 input_type = self.types[id(input_expr)]
                 assert isinstance(input_type, StructType)
                 return input_type.get_field(field_name).field_type
+            case SchemaResolution(nql_type=nql_type):
+                return nql_type
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)

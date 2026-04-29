@@ -4,7 +4,7 @@ from typing import assert_never
 from nql.exec.ops import BINARY_OPS, UNARY_OPS
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
-from nql.planner.scope import InputResolution, Resolution, SiblingResolution
+from nql.planner.scope import InputResolution, Resolution, SchemaResolution, SiblingResolution
 from nql.types import NqlType, StructType
 
 
@@ -73,6 +73,8 @@ class Builder:
                 return self.build(producer)
             case InputResolution(input_expr=input_expr, field_name=field_name):
                 return self._field_access(input_expr, field_name)
+            case SchemaResolution(key=key, nql_type=nql_type):
+                return lqp.ScanNode(output_type=nql_type, key=key)
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
     def _field_access(self, input_expr: ast.Expression, field_name: str) -> lqp.FieldAccessNode:

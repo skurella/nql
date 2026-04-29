@@ -1,5 +1,6 @@
 import pytest
 
+from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
 from nql.planner import ast
 from nql.planner.annotator import Annotator
@@ -8,8 +9,8 @@ from nql.types import BoolType, FieldDef, FloatType, IntType, StructType, TextTy
 
 
 def annotate(node: ast.Expression) -> Annotator:
-    annotator = Annotator()
-    annotator.visit(node, [])
+    annotator = Annotator(SchemaCatalog())
+    annotator.annotate(node)
     return annotator
 
 
@@ -208,3 +209,24 @@ def test_projection_duplicate_bare_raises(parser: Parser) -> None:
 def test_walk_frame_does_not_cross_projection_boundary(parser: Parser, source: str) -> None:
     with pytest.raises(AnnotationError):
         annotate(parser.parse(source))
+
+
+# --- SchemaFrame / catalog resolution -----------------------------------------
+
+
+def test_catalog_name_resolves_to_registered_type(parser: Parser) -> None:
+    catalog = SchemaCatalog()
+    catalog.register("x", IntType(), 42)
+    node = parser.parse("x")
+    ann = Annotator(catalog)
+    ann.annotate(node)
+    assert ann.type_of(node) == IntType()
+
+
+def test_catalog_local_binding_shadows_catalog(parser: Parser) -> None:
+    catalog = SchemaCatalog()
+    catalog.register("x", IntType(), 99)
+    node = parser.parse("{x: 1, y: x + 1}.y")
+    ann = Annotator(catalog)
+    ann.annotate(node)
+    assert ann.type_of(node) == IntType()

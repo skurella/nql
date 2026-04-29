@@ -1,16 +1,19 @@
 import pytest
 
+from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
+from nql.types import FieldDef, IntType, StructType
 
 
-def _run(parser: Parser, source: str) -> object:
+def _run(parser: Parser, source: str, catalog: SchemaCatalog | None = None) -> object:
+    catalog = catalog or SchemaCatalog()
     node = parser.parse(source)
-    annotator = Annotator()
-    annotator.visit(node, [])
-    return Executor().execute(Builder(annotator).build(node))
+    annotator = Annotator(catalog)
+    annotator.annotate(node)
+    return Executor(catalog).execute(Builder(annotator).build(node))
 
 
 @pytest.mark.parametrize(
@@ -101,3 +104,35 @@ def test_execute_projection(parser: Parser, source: str, expected: object) -> No
 
 def test_execute_nested_struct_walk_frame(parser: Parser) -> None:
     assert _run(parser, "{a: 1, b: {c: a}}") == {"a": 1, "b": {"c": 1}}
+
+
+# --- Catalog-backed entries ---------------------------------------------------
+
+
+def test_execute_catalog_scalar(parser: Parser) -> None:
+    catalog = SchemaCatalog()
+    catalog.register("x", IntType(), 42)
+    assert _run(parser, "x * 2", catalog) == 84
+
+
+@pytest.mark.parametrize(
+    "source,expected",
+    [
+        ("pt.x", 3),
+        ("pt.x + pt.y", 7),
+        ("pt{x}", {"x": 3}),
+        ("pt{doubled_x: x * 2}", {"doubled_x": 6}),
+        ("pt{*}", {"x": 3, "y": 4}),
+    ],
+)
+def test_execute_catalog_struct(parser: Parser, source: str, expected: object) -> None:
+    catalog = SchemaCatalog()
+    pt_type = StructType(fields=(FieldDef("x", IntType()), FieldDef("y", IntType())))
+    catalog.register("pt", pt_type, {"x": 3, "y": 4})
+    assert _run(parser, source, catalog) == expected
+
+
+def test_execute_catalog_local_binding_shadows_catalog(parser: Parser) -> None:
+    catalog = SchemaCatalog()
+    catalog.register("x", IntType(), 99)
+    assert _run(parser, "{x: 1, y: x + 1}.y", catalog) == 2

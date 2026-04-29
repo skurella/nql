@@ -1,6 +1,7 @@
 import functools
 from typing import assert_never
 
+from nql.catalog import SchemaCatalog
 from nql.exec.values import Value
 from nql.planner import lqp
 
@@ -10,6 +11,9 @@ class Executor:
     parents (a sibling-ref direct edge, or a FieldAccessNode shared
     across uses within a projection) is evaluated once."""
 
+    def __init__(self, catalog: SchemaCatalog) -> None:
+        self._catalog = catalog
+
     @functools.cache  # noqa: B019  -- Executor is query-scoped; leak is bounded.
     def execute(self, node: lqp.LQPNode) -> Value:
         return self._eval(node)
@@ -18,6 +22,8 @@ class Executor:
         match node:
             case lqp.LiteralNode(value=value):
                 return value
+            case lqp.ScanNode(key=key):
+                return self._catalog.get_value(key)
             case lqp.StructNode(fields=fields):
                 return {name: self.execute(child) for name, child in fields}
             case lqp.ProjectionNode(fields=fields):

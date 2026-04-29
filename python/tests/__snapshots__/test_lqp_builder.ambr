@@ -122,6 +122,19 @@
   
   '''
 # ---
+# name: test_scan_node_for_scalar
+  '''
+  %0 = scan 'x' : int
+  
+  '''
+# ---
+# name: test_scan_node_for_struct_field_access
+  '''
+  %0 = scan 'pt' : {x: int, y: int}
+  %1 = field_access %0 "x" : int
+  
+  '''
+# ---
 # name: test_struct_builds_struct_node
   '''
   %0 = literal 'Alice' : text

@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 
+from nql.catalog import SchemaCatalog
 from nql.planner.annotator import Annotator
 from nql.planner.ast_format import format_ast
 from nql.planner.lqp_builder import Builder
@@ -24,11 +25,13 @@ def ast_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[[str], bool]
 
 
 @pytest.fixture
-def lqp_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[[str], bool]:
-    def check(nql: str) -> bool:
+def lqp_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[..., bool]:
+    def check(nql: str, catalog: SchemaCatalog | None = None) -> bool:
+        if catalog is None:
+            catalog = SchemaCatalog()
         node = parser.parse(nql)
-        annotator = Annotator()
-        annotator.visit(node, [])
+        annotator = Annotator(catalog)
+        annotator.annotate(node)
         return format_lqp(Builder(annotator).build(node)) == snapshot
 
     return check

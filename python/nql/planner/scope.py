@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from nql.catalog import SchemaCatalog
 from nql.planner import ast
+from nql.types import NqlType
 
 
 @dataclass
@@ -24,7 +26,16 @@ class InputResolution:
     field_name: str
 
 
-type Resolution = SiblingResolution | InputResolution
+@dataclass(frozen=True)
+class SchemaResolution:
+    """A name resolved to a catalog entry. Carries the type directly so the
+    annotator does not need to reach back into the catalog."""
+
+    key: str
+    nql_type: NqlType
+
+
+type Resolution = SiblingResolution | InputResolution | SchemaResolution
 
 
 @dataclass
@@ -60,7 +71,20 @@ class InputFrame:
         return name in self.field_names
 
 
-type Frame = BodyFrame | InputFrame
+@dataclass
+class SchemaFrame:
+    """Root frame backed by a SchemaCatalog. Sits at the bottom of the initial
+    scope and is checked last, so local bindings always shadow catalog names."""
+
+    _catalog: SchemaCatalog
+
+    def lookup(self, name: str) -> SchemaResolution | None:
+        if name in self._catalog:
+            return SchemaResolution(key=name, nql_type=self._catalog.get_type(name))
+        return None
+
+
+type Frame = BodyFrame | InputFrame | SchemaFrame
 type Scope = list[Frame]
 
 

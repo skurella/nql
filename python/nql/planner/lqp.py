@@ -43,6 +43,16 @@ class FieldAccessNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class ScanNode(AbstractLQPNode):
+    """Leaf node representing a named catalog lookup. The value is resolved at
+    execution time, keeping the LQP data-independent. For singleton entries
+    (scalars, structs) output_type has empty cardinality; for table entries
+    (future) the annotator will mint a fresh alignment into output_type."""
+
+    key: str
+
+
+@dataclass(eq=False)
 class BinaryExprNode(AbstractLQPNode):
     op: BinaryOp
     left: LQPNode
@@ -56,5 +66,11 @@ class UnaryExprNode(AbstractLQPNode):
 
 
 type LQPNode = (
-    LiteralNode | StructNode | ProjectionNode | FieldAccessNode | BinaryExprNode | UnaryExprNode
+    LiteralNode
+    | StructNode
+    | ProjectionNode
+    | FieldAccessNode
+    | BinaryExprNode
+    | UnaryExprNode
+    | ScanNode
 )
