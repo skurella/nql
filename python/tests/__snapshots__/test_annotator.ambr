@@ -1,4 +1,49 @@
 # serializer version: 1
+# name: test_binary_expr_type_error["a" * 2]
+  "operator '*' not supported for these types"
+# ---
+# name: test_binary_expr_type_error["x" + 1]
+  "operator '+' not supported for these types"
+# ---
+# name: test_binary_expr_type_error[true + 1]
+  "operator '+' not supported for these types"
+# ---
+# name: test_computed_after_star_raises_duplicate
+  "duplicate output field 'x'"
+# ---
+# name: test_duplicate_field_raises
+  "duplicate field 'x'"
+# ---
+# name: test_field_access_on_non_struct_raises
+  'cannot access field on non-struct type'
+# ---
+# name: test_field_access_unknown_field_raises
+  "no field 'y'"
+# ---
+# name: test_name_ref_without_scope_raises
+  "name 'x' not in scope"
+# ---
+# name: test_projection_bare_field_is_structural
+  "no field 'z'"
+# ---
+# name: test_projection_duplicate_bare_raises
+  "duplicate output field 'x'"
+# ---
+# name: test_projection_duplicate_computed_raises
+  "duplicate output field 'x'"
+# ---
+# name: test_projection_forward_reference_raises
+  "name 'c' not in scope"
+# ---
+# name: test_projection_on_non_struct_raises
+  'projection requires a struct'
+# ---
+# name: test_projection_unknown_bare_field_raises
+  "no field 'y'"
+# ---
+# name: test_struct_forward_reference_raises
+  "name 'a' not in scope"
+# ---
 # name: test_table_projection_rejects_cross_table_binding
   "binding 'x' has cardinality incompatible with the projection's input (lifting cardinality is not yet supported)"
 # ---
@@ -10,4 +55,13 @@
 # ---
 # name: test_table_projection_rejects_lift_required_bindings[customers{tag: 1}]
   "binding 'tag' has cardinality incompatible with the projection's input (lifting cardinality is not yet supported)"
+# ---
+# name: test_unary_neg_type_error
+  "unary '-' not supported for this type"
+# ---
+# name: test_walk_frame_does_not_cross_projection_boundary[{a: 1}{}{b: a}]
+  "name 'a' not in scope"
+# ---
+# name: test_walk_frame_does_not_cross_projection_boundary[{x: 1}{a: x + 1}{b: x}]
+  "name 'x' not in scope"
 # ---

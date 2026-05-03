@@ -3,11 +3,18 @@ from collections.abc import Callable
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError
 from nql.planner import ast
 from nql.planner.annotator import Annotator
 from nql.planner.parser import Parser
-from nql.types import Alignment, BoolType, FieldDef, FloatType, IntType, StructType, TextType
+from nql.types import (
+    Alignment,
+    BoolType,
+    FieldDef,
+    FloatType,
+    IntType,
+    StructType,
+    TextType,
+)
 
 type AnnotationErrorChecker = Callable[..., bool]
 
@@ -54,9 +61,8 @@ def test_nested_struct_annotates(parser: Parser) -> None:
     )
 
 
-def test_duplicate_field_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError, match="x"):
-        annotate(parser.parse("{x: 1, x: 2}"))
+def test_duplicate_field_raises(annotation_error_matches_snapshot: AnnotationErrorChecker) -> None:
+    assert annotation_error_matches_snapshot("{x: 1, x: 2}")
 
 
 def test_field_access_annotates_scalar(parser: Parser) -> None:
@@ -67,14 +73,16 @@ def test_field_access_annotates_nested(parser: Parser) -> None:
     assert _type_of(parser, "{a: {b: 2}}.a.b") == IntType()
 
 
-def test_field_access_unknown_field_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError, match="y"):
-        annotate(parser.parse("{x: 1}.y"))
+def test_field_access_unknown_field_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("{x: 1}.y")
 
 
-def test_field_access_on_non_struct_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse("{x: 1}.x.z"))
+def test_field_access_on_non_struct_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("{x: 1}.x.z")
 
 
 @pytest.mark.parametrize(
@@ -95,9 +103,10 @@ def test_binary_expr_type(parser: Parser, source: str, expected_type: object) ->
 
 
 @pytest.mark.parametrize("source", ['"x" + 1', "true + 1", '"a" * 2'])
-def test_binary_expr_type_error(parser: Parser, source: str) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse(source))
+def test_binary_expr_type_error(
+    annotation_error_matches_snapshot: AnnotationErrorChecker, source: str
+) -> None:
+    assert annotation_error_matches_snapshot(source)
 
 
 @pytest.mark.parametrize("source,expected_type", [("-1", IntType()), ("-1.0", FloatType())])
@@ -105,17 +114,19 @@ def test_unary_neg_type(parser: Parser, source: str, expected_type: object) -> N
     assert _type_of(parser, source) == expected_type
 
 
-def test_unary_neg_type_error(parser: Parser) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse('-"x"'))
+def test_unary_neg_type_error(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot('-"x"')
 
 
 # --- Field refs & projections -----------------------------------------------
 
 
-def test_name_ref_without_scope_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError, match="x"):
-        annotate(parser.parse("x"))
+def test_name_ref_without_scope_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("x")
 
 
 def test_projection_bare_field(parser: Parser) -> None:
@@ -138,43 +149,49 @@ def test_struct_sequential_scoping_works(parser: Parser) -> None:
     )
 
 
-def test_struct_forward_reference_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError, match="a"):
-        annotate(parser.parse("{b: a, a: 1}"))
+def test_struct_forward_reference_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("{b: a, a: 1}")
 
 
 def test_projection_sequential_scoping_works(parser: Parser) -> None:
     annotate(parser.parse("{x: 1}{a: 1, b: a}"))
 
 
-def test_projection_forward_reference_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse("{x: 1}{b: c, c: 1}"))
+def test_projection_forward_reference_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("{x: 1}{b: c, c: 1}")
 
 
 def test_walk_frame_across_nested_struct(parser: Parser) -> None:
     annotate(parser.parse("{a: 1, b: {c: a}}"))
 
 
-def test_projection_on_non_struct_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse("42{x}"))
+def test_projection_on_non_struct_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("42{x}")
 
 
-def test_projection_unknown_bare_field_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError, match="y"):
-        annotate(parser.parse("{x: 1}{y}"))
+def test_projection_unknown_bare_field_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("{x: 1}{y}")
 
 
-def test_projection_duplicate_computed_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse("{x: 1}{x: 1, x: 2}"))
+def test_projection_duplicate_computed_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("{x: 1}{x: 1, x: 2}")
 
 
-def test_projection_bare_field_is_structural(parser: Parser) -> None:
+def test_projection_bare_field_is_structural(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
     # z exists via walk-frame in inner struct, but BareField requires input_frame hit
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse("{x: 1, y: {z: 2}}{z}"))
+    assert annotation_error_matches_snapshot("{x: 1, y: {z: 2}}{z}")
 
 
 def test_empty_projection(parser: Parser) -> None:
@@ -193,14 +210,16 @@ def test_star_skips_already_seen(parser: Parser) -> None:
     )
 
 
-def test_computed_after_star_raises_duplicate(parser: Parser) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse("{x: 1, y: 2}{*, x: 99}"))
+def test_computed_after_star_raises_duplicate(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("{x: 1, y: 2}{*, x: 99}")
 
 
-def test_projection_duplicate_bare_raises(parser: Parser) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse("{x: 1}{x, x}"))
+def test_projection_duplicate_bare_raises(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot("{x: 1}{x, x}")
 
 
 @pytest.mark.parametrize(
@@ -210,9 +229,10 @@ def test_projection_duplicate_bare_raises(parser: Parser) -> None:
         "{x: 1}{a: x + 1}{b: x}",
     ],
 )
-def test_walk_frame_does_not_cross_projection_boundary(parser: Parser, source: str) -> None:
-    with pytest.raises(AnnotationError):
-        annotate(parser.parse(source))
+def test_walk_frame_does_not_cross_projection_boundary(
+    annotation_error_matches_snapshot: AnnotationErrorChecker, source: str
+) -> None:
+    assert annotation_error_matches_snapshot(source)
 
 
 # --- SchemaFrame / catalog resolution -----------------------------------------
