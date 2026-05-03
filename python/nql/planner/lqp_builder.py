@@ -5,7 +5,7 @@ from nql.exec.ops import BINARY_OPS, UNARY_OPS
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
 from nql.planner.scope import InputResolution, Resolution, SchemaResolution, SiblingResolution
-from nql.types import NqlType, StructType
+from nql.types import NqlType
 
 
 class Builder:
@@ -40,6 +40,7 @@ class Builder:
                 return lqp.ProjectionNode(
                     output_type=self._type_of(node),
                     fields=tuple((field.name, self.build(field.value)) for field in node.fields),
+                    input=None,
                 )
             case ast.FieldAccess():
                 return lqp.FieldAccessNode(
@@ -71,19 +72,20 @@ class Builder:
         match resolution:
             case SiblingResolution(producer=producer):
                 return self.build(producer)
-            case InputResolution(input_expr=input_expr, field_name=field_name):
-                return self._field_access(input_expr, field_name)
+            case InputResolution():
+                return self._field_access(resolution)
             case SchemaResolution(key=key, nql_type=nql_type):
                 return lqp.ScanNode(output_type=nql_type, key=key)
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
-    def _field_access(self, input_expr: ast.Expression, field_name: str) -> lqp.FieldAccessNode:
-        input_type = self._type_of(input_expr)
-        assert isinstance(input_type, StructType)
+    def _field_access(self, resolution: InputResolution) -> lqp.FieldAccessNode:
+        # Two InputResolutions for the same logical access compare equal
+        # (field_type is compare=False), so this cache produces one
+        # FieldAccessNode per (input_expr, field_name).
         return lqp.FieldAccessNode(
-            output_type=input_type.get_field(field_name).field_type,
-            producer=self.build(input_expr),
-            field_name=field_name,
+            output_type=resolution.field_type,
+            producer=self.build(resolution.input_expr),
+            field_name=resolution.field_name,
         )
 
     def _type_of(self, node: ast.Node) -> NqlType:
@@ -91,18 +93,24 @@ class Builder:
 
     def _build_projection(self, node: ast.Projection) -> lqp.ProjectionNode:
         # Build the input first so subsequent _field_access calls can
-        # reuse the cached input LQP.
-        self.build(node.obj)
+        # reuse the cached input LQP, and so the projection can carry
+        # an input edge as a uniform shape source for table cases.
+        input_lqp = self.build(node.obj)
         items: list[tuple[str, lqp.LQPNode]] = []
         for item in node.items:
             match item:
                 case ast.Star():
-                    for name in self._annotator.star_expansion_of(item):
-                        items.append((name, self._field_access(node.obj, name)))
+                    for resolution in self._annotator.star_expansion_of(item):
+                        items.append((resolution.field_name, self._field_access(resolution)))
                 case ast.BareField(name=name):
                     items.append(
                         (name, self._lower_resolution(self._annotator.resolution_of(item)))
                     )
                 case ast.ComputedField(name=name, expr=expr):
                     items.append((name, self.build(expr)))
-        return lqp.ProjectionNode(output_type=self._type_of(node), fields=tuple(items))
+        output_type = self._type_of(node)
+        return lqp.ProjectionNode(
+            output_type=output_type,
+            fields=tuple(items),
+            input=input_lqp if output_type.cardinality else None,
+        )

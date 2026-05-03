@@ -5,7 +5,7 @@ from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
-from nql.types import FieldDef, IntType, StructType
+from nql.types import Alignment, FieldDef, IntType, StructType, TextType
 
 
 def _run(parser: Parser, source: str, catalog: SchemaCatalog | None = None) -> object:
@@ -136,3 +136,89 @@ def test_execute_catalog_local_binding_shadows_catalog(parser: Parser) -> None:
     catalog = SchemaCatalog()
     catalog.register("x", IntType(), 99)
     assert _run(parser, "{x: 1, y: x + 1}.y", catalog) == 2
+
+
+# --- Tables --------------------------------------------------------------------
+
+
+def _customer_catalog() -> SchemaCatalog:
+    catalog = SchemaCatalog()
+    catalog.register(
+        "customers",
+        StructType(
+            fields=(FieldDef("name", TextType()), FieldDef("age", IntType())),
+            cardinality=(Alignment(),),
+        ),
+        [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}],
+    )
+    return catalog
+
+
+def _two_table_catalog() -> SchemaCatalog:
+    catalog = _customer_catalog()
+    catalog.register(
+        "sales",
+        StructType(
+            fields=(FieldDef("total", IntType()),),
+            cardinality=(Alignment(),),
+        ),
+        [{"total": 100}, {"total": 50}, {"total": 75}],
+    )
+    return catalog
+
+
+@pytest.mark.parametrize(
+    "source,expected",
+    [
+        ("customers", [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}]),
+        ("customers.name", ["Alice", "Bob"]),
+        ("customers.age", [30, 25]),
+        (
+            "customers{name, age}",
+            [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}],
+        ),
+        ("customers{a: age}", [{"a": 30}, {"a": 25}]),
+        ("customers{a: age, b: age}", [{"a": 30, "b": 30}, {"a": 25, "b": 25}]),
+        ("customers{a: age + age}", [{"a": 60}, {"a": 50}]),
+        ("customers{*}", [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}]),
+        ("customers{x: age}{y: x}", [{"y": 30}, {"y": 25}]),
+        ("customers{}", [dict[str, object](), dict[str, object]()]),
+        ("customers{name}.name", ["Alice", "Bob"]),
+        # Same-source reference without `as`: per docs/cardinality.md
+        # §Reference-Site Lift, the inner `customers` reads at the input's
+        # own alignment, pointwise per row. The fresh-alignment + nesting
+        # case requires `as` (and a LiftNode at runtime).
+        (
+            "customers{c: customers.name}",
+            [{"c": "Alice"}, {"c": "Bob"}],
+        ),
+    ],
+)
+def test_execute_customer_table(parser: Parser, source: str, expected: object) -> None:
+    assert _run(parser, source, _customer_catalog()) == expected
+
+
+@pytest.mark.parametrize(
+    "source,expected",
+    [
+        (
+            "{c: customers, s: sales}",
+            {
+                "c": [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}],
+                "s": [{"total": 100}, {"total": 50}, {"total": 75}],
+            },
+        ),
+        ("{c_name: customers.name}", {"c_name": ["Alice", "Bob"]}),
+        (
+            "{a: customers, b: customers}",
+            {
+                "a": [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}],
+                "b": [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}],
+            },
+        ),
+    ],
+)
+def test_execute_top_level_struct_holding_tables(
+    parser: Parser, source: str, expected: object
+) -> None:
+    assert _run(parser, source, _two_table_catalog()) == expected

@@ -15,11 +15,23 @@ from nql.planner.scope import (
     SiblingResolution,
     resolve,
 )
-from nql.types import BoolType, FieldDef, FloatType, IntType, NqlType, StructType, TextType
+from nql.types import (
+    BoolType,
+    FieldDef,
+    FloatType,
+    IntType,
+    NqlType,
+    StructType,
+    TextType,
+    lift_cardinality,
+    lower_cardinality,
+)
 
-# Names that a `*` projection item expands to, in input field order
-# (skipping fields the projection has already emitted).
-type StarExpansion = tuple[str, ...]
+# InputResolutions for the names a `*` expands to, in input field order
+# (skipping fields the projection has already emitted). Each carries the
+# field's effective type so the LQP builder can lower without re-doing
+# cardinality work.
+type StarExpansion = tuple[InputResolution, ...]
 
 
 class Annotator:
@@ -94,7 +106,7 @@ class Annotator:
             raise AnnotationError("cannot access field on non-struct type", node.span)
         if not obj_type.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
-        return obj_type.get_field(node.name).field_type
+        return lift_cardinality(obj_type.get_field(node.name).field_type, obj_type.cardinality)
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> NqlType:
         left_type = self.visit(node.left, scope)
@@ -137,10 +149,8 @@ class Annotator:
         match resolution:
             case SiblingResolution(producer=producer):
                 return self.types[id(producer)]
-            case InputResolution(input_expr=input_expr, field_name=field_name):
-                input_type = self.types[id(input_expr)]
-                assert isinstance(input_type, StructType)
-                return input_type.get_field(field_name).field_type
+            case InputResolution(field_type=field_type):
+                return field_type
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
 
@@ -148,8 +158,7 @@ class Annotator:
         input_type = self.visit(node.obj, scope)
         if not isinstance(input_type, StructType):
             raise AnnotationError("projection requires a struct", node.span)
-        field_names = frozenset(f.name for f in input_type.fields)
-        input_frame = InputFrame(input_expr=node.obj, field_names=field_names)
+        input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
 
         output_frame = BodyFrame()
         item_scope: Scope = [*scope, input_frame, output_frame]
@@ -159,26 +168,24 @@ class Annotator:
         for item in node.items:
             match item:
                 case ast.Star():
-                    expansion: list[str] = []
+                    expansion: list[InputResolution] = []
                     for field_def in input_type.fields:
                         if field_def.name in seen:
                             continue
-                        expansion.append(field_def.name)
+                        resolution = input_frame.lookup(field_def.name)
+                        assert isinstance(resolution, InputResolution)
+                        expansion.append(resolution)
                         out_fields.append(field_def)
                         seen.add(field_def.name)
-                        output_frame.entries.append(
-                            (
-                                field_def.name,
-                                InputResolution(input_expr=node.obj, field_name=field_def.name),
-                            )
-                        )
+                        output_frame.entries.append((field_def.name, resolution))
                     self.star_expansions[id(item)] = tuple(expansion)
                 case ast.BareField(name=name):
-                    if not input_frame.has(name):
+                    resolution = input_frame.lookup(name)
+                    if resolution is None:
                         raise AnnotationError(f"no field {name!r}", item.span)
+                    assert isinstance(resolution, InputResolution)
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
-                    resolution = InputResolution(input_expr=node.obj, field_name=name)
                     self.resolutions[id(item)] = resolution
                     out_fields.append(input_type.get_field(name))
                     seen.add(name)
@@ -187,8 +194,16 @@ class Annotator:
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     expr_type = self.visit(expr, item_scope)
-                    out_fields.append(FieldDef(name=name, field_type=expr_type))
+                    if expr_type.cardinality != input_type.cardinality:
+                        raise AnnotationError(
+                            f"binding {name!r} has cardinality "
+                            "incompatible with the projection's input "
+                            "(lifting cardinality is not yet supported)",
+                            item.span,
+                        )
+                    relative_type = lower_cardinality(expr_type, input_type.cardinality)
+                    out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)
                     output_frame.entries.append((name, SiblingResolution(expr)))
 
-        return StructType(fields=tuple(out_fields))
+        return StructType(fields=tuple(out_fields), cardinality=input_type.cardinality)

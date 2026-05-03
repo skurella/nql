@@ -20,12 +20,15 @@ class LiteralNode(AbstractLQPNode):
 class ProjectionNode(AbstractLQPNode):
     """Assembles a struct from a set of named bindings. Covers both struct
     literals and projections over a named input — both lower to this node.
-    The input (if any) is reachable through the FieldAccessNodes that
-    bindings reference; there is no separate input edge. Execution behaviour
-    is determined by output_type.cardinality: singleton stack → one-shot
-    evaluation; non-empty stack → per-row once tables land."""
+    For singleton output (output_type.cardinality is empty), `input` is
+    None and the bindings reach their data through FieldAccessNodes (or
+    direct edges for sibling refs). For table output, `input` carries
+    the producing LQP node and serves as a uniform shape source — used
+    by the executor when bindings don't naturally cover the input
+    (`customers{}`) and as the donor for any future lifts."""
 
     fields: tuple[tuple[str, LQPNode], ...]
+    input: LQPNode | None
 
 
 @dataclass(eq=False)

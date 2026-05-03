@@ -57,7 +57,9 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 pass
             case lqp.ScanNode():
                 pass
-            case lqp.ProjectionNode(fields=fields):
+            case lqp.ProjectionNode(fields=fields, input=input_node):
+                if input_node is not None:
+                    walk(input_node)
                 for _, child in fields:
                     walk(child)
             case lqp.FieldAccessNode(producer=producer):
@@ -79,9 +81,10 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 line = f"%{idx} = literal {repr(v)} : {_fmt_type(t)}"
             case lqp.ScanNode(key=key, output_type=t):
                 line = f"%{idx} = scan {key!r} : {_fmt_type(t)}"
-            case lqp.ProjectionNode(fields=fields, output_type=t):
+            case lqp.ProjectionNode(fields=fields, input=input_node, output_type=t):
                 fields_str = ", ".join(f"{name}: {ref(child)}" for name, child in fields)
-                line = f"%{idx} = projection {{{fields_str}}} : {_fmt_type(t)}"
+                input_str = f" from {ref(input_node)}" if input_node is not None else ""
+                line = f"%{idx} = projection{input_str} {{{fields_str}}} : {_fmt_type(t)}"
             case lqp.FieldAccessNode(producer=producer, field_name=name, output_type=t):
                 line = f'%{idx} = field_access {ref(producer)} "{name}" : {_fmt_type(t)}'
             case lqp.BinaryExprNode(op=operator, left=left, right=right, output_type=t):

@@ -20,10 +20,12 @@ class UnaryOp:
 
 
 def _numeric(lt: NqlType, rt: NqlType) -> NqlType | None:
+    if lt.cardinality != rt.cardinality:
+        return None
     if isinstance(lt, IntType) and isinstance(rt, IntType):
-        return IntType()
+        return IntType(cardinality=lt.cardinality)
     if isinstance(lt, (IntType, FloatType)) and isinstance(rt, (IntType, FloatType)):
-        return FloatType()
+        return FloatType(cardinality=lt.cardinality)
     return None
 
 
@@ -37,13 +39,37 @@ def _neg(t: NqlType) -> NqlType | None:
     return t if isinstance(t, (IntType, FloatType)) else None
 
 
+def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value], Value]:
+    """Lifts a scalar binary op to support same-length list operands.
+    Stage-1 typing rejects mixed-K operands, so the only mixed shape that
+    can reach apply is list×list (both columns at the same alignment)."""
+
+    def wrapped(a: Value, b: Value) -> Value:
+        if isinstance(a, list) and isinstance(b, list):
+            return [scalar(x, y) for x, y in zip(a, b, strict=True)]
+        assert not isinstance(a, list) and not isinstance(b, list)
+        return scalar(a, b)
+
+    return wrapped
+
+
+def _unary(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]:
+    def wrapped(a: Value) -> Value:
+        if isinstance(a, list):
+            return [scalar(x) for x in a]
+        assert not isinstance(a, list)
+        return scalar(a)
+
+    return wrapped
+
+
 BINARY_OPS: dict[str, BinaryOp] = {
-    "+": BinaryOp("+", _numeric, lambda a, b: a + b),  # type: ignore[operator]
-    "-": BinaryOp("-", _numeric, lambda a, b: a - b),  # type: ignore[operator]
-    "*": BinaryOp("*", _numeric, lambda a, b: a * b),  # type: ignore[operator]
-    "/": BinaryOp("/", _numeric, _apply_div),
+    "+": BinaryOp("+", _numeric, _binary(lambda a, b: a + b)),  # type: ignore[operator]
+    "-": BinaryOp("-", _numeric, _binary(lambda a, b: a - b)),  # type: ignore[operator]
+    "*": BinaryOp("*", _numeric, _binary(lambda a, b: a * b)),  # type: ignore[operator]
+    "/": BinaryOp("/", _numeric, _binary(_apply_div)),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {
-    "-": UnaryOp("-", _neg, lambda a: -a),  # type: ignore[operator]
+    "-": UnaryOp("-", _neg, _unary(lambda a: -a)),  # type: ignore[operator]
 }

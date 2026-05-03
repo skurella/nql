@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from dataclasses import dataclass, replace
 
 # --- Cardinality ------------------------------------------------------------
 
@@ -12,6 +11,25 @@ class Alignment:
 
 
 type Cardinality = tuple[Alignment, ...]
+
+
+def lift_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
+    """Compose `prefix ++ t.cardinality`. Used to convert a field's
+    relative type (as stored in a FieldDef) to its effective type when
+    reading through a producer of that prefix cardinality."""
+    if not prefix:
+        return t
+    return replace(t, cardinality=prefix + t.cardinality)
+
+
+def lower_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
+    """Strip `prefix` from the start of `t.cardinality`. Used to convert
+    a binding's effective type to its relative type before storing in a
+    FieldDef under a struct of that prefix cardinality."""
+    if not prefix:
+        return t
+    assert t.cardinality[: len(prefix)] == prefix
+    return replace(t, cardinality=t.cardinality[len(prefix) :])
 
 
 # --- Scalar types -----------------------------------------------------------

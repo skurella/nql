@@ -19,8 +19,9 @@ discussion that motivated this doc) to an **operator graph** model:
 
 - An LQP node is an **operator** producing a single value. The
   value's *type* may be scalar (a literal, a scalar `BinaryExpr`)
-  or complex (a struct with several fields; later, a table with
-  several columns).
+  or complex (a struct with several fields, or a table — a struct
+  whose own type carries non-empty cardinality, materialized as a
+  list of row-shaped values).
 - A consumer that wants the whole produced value holds a direct
   reference to the producer node. That works regardless of type:
   scalar consumers read scalars, and consumers that operate on a
@@ -28,10 +29,13 @@ discussion that motivated this doc) to an **operator graph** model:
   table-to-struct conversion) read it as a unit.
 - A consumer that wants to *destructure* a complex value — pull
   out one field of a struct, one column of a table — does so via
-  an **access node** (`FieldAccessNode(producer, "a")` for
-  structs; `ColumnAccessNode(producer, "a")` for tables). Access
-  nodes are how field/column reads enter the graph; they are not
-  the only way to consume a complex-typed producer.
+  a **`FieldAccessNode`**. The same node kind handles both: when
+  the producer is a singleton struct it reads one field; when the
+  producer is a table (struct with non-empty cardinality), it
+  extracts the corresponding column. The dispatch falls out of
+  the producer's `output_type.cardinality`. (We may split this
+  into `FieldAccessNode` + `ColumnAccessNode` later if a pass
+  benefits from the distinction; today they're one node.)
 - References never reach into a producer's interior in any case.
 - This makes "what does this node consume from each input?" a
   *local* question, which is the precondition for column-flow
@@ -83,32 +87,49 @@ their conclusions:
 ## Decision: single-tier with type-driven dispatch
 
 We've gone with **single-tier**: every computation — scalars,
-struct constructors, projections, future filters/scans — is a
-top-level LQP node in one DAG. There is no separate "expression"
-tier nested inside operators. Concretely:
+struct constructors, projections, scans, future filters and lifts
+— is a top-level LQP node in one DAG. There is no separate
+"expression" tier nested inside operators. Concretely:
 
 - **One node kind, one DAG.** `LiteralNode`, `BinaryExprNode`,
   `ProjectionNode`, etc. are all peers in the same
   graph; references between them are direct edges.
 - **Edges are slots-on-consumers; field/column reads go through
-  access nodes.** A consumer slot holds a direct reference to
-  another LQP node, regardless of that node's value type. When
-  the consumer wants one field/column of a complex-typed producer
-  (a struct field, later a table column), it points at an
-  **access node** that names the part:
-  `FieldAccessNode(producer, "a")`, and later
-  `ColumnAccessNode(producer, "a")`. When the consumer wants the
-  whole value (a scalar consumer reading a scalar, or an operator
-  that takes a struct/table as a unit — e.g. a future `sort` or
-  table↔struct conversion), it references the producer directly
-  with no wrapper. The graph is what you derive by walking every
-  node's slots; there is no separate edge relation and no
-  separate `PortRef` value type.
+  one access node kind.** A consumer slot holds a direct reference
+  to another LQP node, regardless of that node's value type. When
+  the consumer wants one field/column of a complex-typed producer,
+  it points at a **`FieldAccessNode(producer, "a")`** — the same
+  node kind for both struct field reads and table column reads.
+  Execution dispatches on the producer's `output_type.cardinality`:
+  empty → struct dict lookup, non-empty → column extraction. When
+  the consumer wants the whole value (a scalar consumer reading a
+  scalar, or an operator that takes a struct/table as a unit —
+  e.g. a future `sort` or table↔struct conversion), it references
+  the producer directly with no wrapper. The graph is what you
+  derive by walking every node's slots; there is no separate edge
+  relation and no separate `PortRef` value type.
+- **`ProjectionNode` carries an explicit `input` edge when its
+  output cardinality is non-empty.** Singleton struct literals
+  (cardinality `()`) leave it `None` and reach their data through
+  `FieldAccessNode` children or sibling-ref direct edges, as the
+  bullet above describes. A table projection at cardinality `(A,)`
+  always points at its input — even when every binding already
+  references it through a `FieldAccessNode`. The duplicate edge is
+  execution-free (memoization de-dupes) but gives the executor a
+  uniform shape source for cases where bindings don't naturally
+  cover the input (`customers{}`) and serves as a donor for any
+  future broadcast lifts. This isn't a retreat from "no row-context
+  marker"; the executor still dispatches on
+  `output_type.cardinality`, not on the edge's presence.
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
-  the *types* of its inputs (scalar+scalar → scalar add;
-  column+column → pointwise; column+scalar → broadcast). The
-  annotator's existing type inference is the dispatch table.
+  the *types* of its inputs. Today's dispatch is strict: scalar
+  +scalar → scalar add, column+column at the same alignment →
+  pointwise, anything else → annotation error. Column+scalar
+  broadcast is a planned extension via an explicit `LiftNode`
+  inserted by the LQP builder, so the BinaryExpr itself still only
+  sees matching cardinalities — keeping the dispatch table small.
+  The annotator's existing type inference is the dispatch table.
 
 ### Why
 
@@ -140,26 +161,29 @@ tier nested inside operators. Concretely:
   semantics don't change, only the cost of inverse queries.
   Standard LLVM/MLIR pattern; defer until a pass actually needs
   it.
-- **Static-shortcut pass for access nodes.** Building everything
-  through `FieldAccessNode` keeps construction uniform: every
-  consumer of a struct field goes through one. A later pass can
+- **Static-shortcut pass for `FieldAccessNode`.** Building
+  everything through `FieldAccessNode` keeps construction uniform:
+  every field/column read goes through one. A later pass can
   shortcut the statically-resolvable cases — when a
   `FieldAccessNode(struct, "a")` reads a field whose binding is
   already a known LQP node, replace the access with that node
-  directly. Table accesses (`ColumnAccessNode`) generally cannot
-  be shortcut at build time because the column values aren't
-  materialized until execution; struct accesses generally can.
-  This is a **performance/cleanup pass**, not part of the IR
-  semantics.
+  directly. The struct-field case (singleton-cardinality producer)
+  is the easy one because both sides are concrete at build time.
+  The table-column case (non-empty-cardinality producer) generally
+  cannot be shortcut at build time because the column values
+  aren't materialized until execution. This is a **performance/
+  cleanup pass**, not part of the IR semantics.
 - **Revisit two-tier.** If column-flow rewrites become the
   majority of optimizer work and the global-walk pattern is the
   bottleneck, evaluate two-tier or a hybrid (e.g. operator-scope
   annotations on scalar nodes).
-- **Concrete nested-table queries.** Once table primitives land,
-  work through a handful of realistic nested queries (per-user
-  stats over nested `orders`, then aggregate; see
-  `docs/query-language.md` §`.flatten` and §relationships) to see
-  what genuinely bends in single-tier.
+- **Concrete nested-table queries.** Flat tables have landed
+  (scan + projection + field access). Once nested-table primitives
+  follow (`.rel` traversal, `.flatten`, aggregates), work through a
+  handful of realistic nested queries (per-user stats over nested
+  `orders`, then aggregate; see `docs/query-language.md`
+  §`.flatten` and §relationships) to see what genuinely bends in
+  single-tier.
 
 The remainder of this document records the design space we
 considered, since the comparison stays useful for the follow-up
@@ -180,7 +204,7 @@ is just a **gatherer**: it names some other nodes as its outputs.
 Scalar nodes (`BinaryExpr`, literals, function calls) sit in the same
 DAG; each consumer slot holds a direct reference to the producer
 node, with destructuring reads (one field of a struct, one column
-of a future table) going through an access node.
+of a table) going through a `FieldAccessNode`.
 
 The diagram below is the **literal AST-built form** for
 `{a: 1}{b: a, c: b + 2}` — what the LQP builder produces before any
@@ -253,20 +277,20 @@ Properties of this design:
   — two-tier doesn't, regardless of pass.
 - The projection holds only `(name → node)` bindings — no nested
   expression tree.
-- Destructuring reads of complex-typed producers go through an
-  access node: `FieldAccessNode(struct, "a")` for one field of a
-  struct, `ColumnAccessNode(table, "a")` for one column of a
-  table. Whole-value reads — a scalar consumer reading a scalar,
-  or an operator that consumes a struct/table as a unit (e.g. a
-  future `sort`, `flatten`, or table↔struct conversion) —
-  reference the producer directly with no wrapper. This makes
-  "what does this consumer read?" a single uniform answer: look
-  at its slots; if the slot points at an access node, the
-  field/column name is on that node, otherwise the consumer
-  takes the whole value. (Calcite uses a flat `RexInputRef`
-  value for the same job; we get the same effect with a regular
-  LQP node, which keeps the substrate uniform — pattern matchers
-  and rewrites only ever see nodes.)
+- Destructuring reads of complex-typed producers go through a
+  `FieldAccessNode` — one node kind for both struct field reads
+  and table column reads, dispatched at execution by the
+  producer's `output_type.cardinality`. Whole-value reads — a
+  scalar consumer reading a scalar, or an operator that consumes
+  a struct/table as a unit (e.g. a future `sort`, `flatten`, or
+  table↔struct conversion) — reference the producer directly
+  with no wrapper. This makes "what does this consumer read?" a
+  single uniform answer: look at its slots; if the slot points at
+  a `FieldAccessNode`, the field/column name is on that node,
+  otherwise the consumer takes the whole value. (Calcite uses a
+  flat `RexInputRef` value for the same job; we get the same
+  effect with a regular LQP node, which keeps the substrate
+  uniform — pattern matchers and rewrites only ever see nodes.)
 
 **Expected rewrite passes** (none implemented yet) shorten this:
 
@@ -525,8 +549,8 @@ users{name, doubled_age: age * 2}
   `BinaryExpr(*, users.age, Lit(2))` node. It carries no marker
   saying which row context it runs in. Behavior is decided by
   **types**: the annotator already knows `users.age` is a
-  `column<int>` and `Lit(2)` is `int`. The dispatch table is a
-  small overload set on `BinaryExpr +`:
+  `column<int>` and `Lit(2)` is `int`. The conceptual dispatch
+  table is a small overload set on `BinaryExpr +`:
 
   | lhs type | rhs type | semantics |
   | --- | --- | --- |
@@ -535,12 +559,22 @@ users{name, doubled_age: age * 2}
   | scalar | column | broadcast (mirror) |
   | column | column | pointwise: per-row add over aligned columns |
 
+  *Implementation note:* today the actual `BinaryExpr` only
+  supports the scalar+scalar and column+column-at-same-alignment
+  rows. The two broadcast rows are handled by inserting an
+  explicit `LiftNode` above the shorter-cardinality operand at
+  build time — so what the executor sees at the `BinaryExpr` is
+  always a matching pair. The end-to-end behaviour matches the
+  table above; the conceptual dispatch and the runtime dispatch
+  agree.
+
   No global "row context" inference, no LCA walk over the
   operator DAG. The same `BinaryExpr` node kind handles both
   `{x: 5}{a: x + 1}` (scalar+scalar → one-shot) and
-  `users{a: age + 1}` (column+scalar → per-row). The annotator
-  has already pinned the operand types, so executor dispatch is
-  a local lookup at the node.
+  `users{a: age + 1}` (column+scalar → per-row, after the
+  builder's lift insertion). The annotator has already pinned
+  the operand types, so executor dispatch is a local lookup at
+  the node.
 
   Multi-column cases (`users{name, total: price * qty}` where
   `price` and `qty` are both columns of `users`) are column+column

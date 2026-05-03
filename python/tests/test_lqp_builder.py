@@ -3,7 +3,7 @@ from collections.abc import Callable
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.types import FieldDef, IntType, StructType
+from nql.types import Alignment, FieldDef, IntType, StructType, TextType
 
 type LqpChecker = Callable[..., bool]
 
@@ -102,3 +102,60 @@ def test_scan_node_for_struct_field_access(lqp_matches_snapshot: LqpChecker) -> 
     pt_type = StructType(fields=(FieldDef("x", IntType()), FieldDef("y", IntType())))
     catalog.register("pt", pt_type, {"x": 3, "y": 4})
     assert lqp_matches_snapshot("pt.x", catalog)
+
+
+# --- Tables -------------------------------------------------------------------
+
+
+def _customer_catalog() -> SchemaCatalog:
+    catalog = SchemaCatalog()
+    catalog.register(
+        "customers",
+        StructType(
+            fields=(FieldDef("name", TextType()), FieldDef("age", IntType())),
+            cardinality=(Alignment(),),
+        ),
+        [],
+    )
+    return catalog
+
+
+def _two_table_catalog() -> SchemaCatalog:
+    catalog = _customer_catalog()
+    catalog.register(
+        "sales",
+        StructType(
+            fields=(FieldDef("price", IntType()),),
+            cardinality=(Alignment(),),
+        ),
+        [],
+    )
+    return catalog
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "customers",
+        "customers.name",
+        "customers{name, age}",
+        "customers{a: age}",
+        "customers{a: age + age}",
+        "customers{*}",
+        "customers{}",
+        "customers{x: age}{y: x}",
+    ],
+)
+def test_customer_table_lqp(lqp_matches_snapshot: LqpChecker, source: str) -> None:
+    assert lqp_matches_snapshot(source, _customer_catalog())
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{c: customers, s: sales}",
+        "{c_name: customers.name}",
+    ],
+)
+def test_top_level_struct_with_tables_lqp(lqp_matches_snapshot: LqpChecker, source: str) -> None:
+    assert lqp_matches_snapshot(source, _two_table_catalog())

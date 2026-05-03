@@ -25,6 +25,71 @@
   
   '''
 # ---
+# name: test_customer_table_lqp[customers.name]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  
+  '''
+# ---
+# name: test_customer_table_lqp[customers]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  
+  '''
+# ---
+# name: test_customer_table_lqp[customers{*}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "age" : int @ (A,)
+  %3 = projection from %0 {name: %1, age: %2} : {name: text, age: int} @ (A,)
+  
+  '''
+# ---
+# name: test_customer_table_lqp[customers{a: age + age}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = field_access %0 "age" : int @ (A,)
+  %2 = binary_expr + %1 %1 : int @ (A,)
+  %3 = projection from %0 {a: %2} : {a: int} @ (A,)
+  
+  '''
+# ---
+# name: test_customer_table_lqp[customers{a: age}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = field_access %0 "age" : int @ (A,)
+  %2 = projection from %0 {a: %1} : {a: int} @ (A,)
+  
+  '''
+# ---
+# name: test_customer_table_lqp[customers{name, age}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "age" : int @ (A,)
+  %3 = projection from %0 {name: %1, age: %2} : {name: text, age: int} @ (A,)
+  
+  '''
+# ---
+# name: test_customer_table_lqp[customers{x: age}{y: x}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = field_access %0 "age" : int @ (A,)
+  %2 = projection from %0 {x: %1} : {x: int} @ (A,)
+  %3 = field_access %2 "x" : int @ (A,)
+  %4 = projection from %2 {y: %3} : {y: int} @ (A,)
+  
+  '''
+# ---
+# name: test_customer_table_lqp[customers{}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = projection from %0 {} : {} @ (A,)
+  
+  '''
+# ---
 # name: test_field_access_lowers_to_field_access_node
   '''
   %0 = literal 1 : int
@@ -154,6 +219,22 @@
   '''
   %0 = literal 1 : int
   %1 = projection {a: %0, b: %0} : {a: int, b: int}
+  
+  '''
+# ---
+# name: test_top_level_struct_with_tables_lqp[{c: customers, s: sales}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = scan 'sales' : {price: int} @ (B,)
+  %2 = projection {c: %0, s: %1} : {c: {name: text, age: int} @ (A,), s: {price: int} @ (B,)}
+  
+  '''
+# ---
+# name: test_top_level_struct_with_tables_lqp[{c_name: customers.name}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection {c_name: %1} : {c_name: text @ (A,)}
   
   '''
 # ---

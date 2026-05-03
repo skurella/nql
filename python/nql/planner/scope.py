@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast
-from nql.types import NqlType
+from nql.types import NqlType, StructType, lift_cardinality
 
 
 @dataclass
@@ -16,14 +16,20 @@ class SiblingResolution:
     producer: ast.Expression
 
 
-@dataclass
+@dataclass(frozen=True)
 class InputResolution:
     """A name resolved through a projection's input frame. Names a field
     of the projection's input expression; the LQP builder lowers it to a
-    FieldAccessNode wrapping the input."""
+    FieldAccessNode wrapping the input. `field_type` is the field's
+    *effective* type (lifted by the input's cardinality) — precomputed
+    here so the builder doesn't need cardinality logic. It's excluded
+    from equality/hashing because it's a derived function of
+    `(input_expr, field_name)`; two InputResolutions for the same
+    logical access dedupe to one cached FieldAccessNode."""
 
     input_expr: ast.Expression
     field_name: str
+    field_type: NqlType = field(compare=False)
 
 
 @dataclass(frozen=True)
@@ -57,18 +63,26 @@ class BodyFrame:
 class InputFrame:
     """A frame contributed by a projection's input expression. Lookups
     through it produce InputResolution values pinned to the input
-    expression so the LQP builder can wrap them in FieldAccessNodes."""
+    expression so the LQP builder can wrap them in FieldAccessNodes.
+    The full StructType is held so resolutions can carry the lifted
+    field type — the builder reads that and never touches cardinality."""
 
     input_expr: ast.Expression
-    field_names: frozenset[str]
+    input_type: StructType
 
     def lookup(self, name: str) -> Resolution | None:
-        if name in self.field_names:
-            return InputResolution(input_expr=self.input_expr, field_name=name)
-        return None
+        if not self.input_type.has_field(name):
+            return None
+        return InputResolution(
+            input_expr=self.input_expr,
+            field_name=name,
+            field_type=lift_cardinality(
+                self.input_type.get_field(name).field_type, self.input_type.cardinality
+            ),
+        )
 
     def has(self, name: str) -> bool:
-        return name in self.field_names
+        return self.input_type.has_field(name)
 
 
 @dataclass
