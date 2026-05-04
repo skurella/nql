@@ -30,6 +30,7 @@ def format_lqp(root: lqp.LQPNode) -> str:
         return f" @ {suffix}"
 
     def _fmt_type(t: types.NqlType) -> str:
+        cardinality = _fmt_cardinality(t.cardinality)
         match t:
             case types.IntType():
                 base = "int"
@@ -44,7 +45,7 @@ def format_lqp(root: lqp.LQPNode) -> str:
             case types.StructType(fields=fields):
                 inner = [f"{f.name}: {_fmt_type(f.field_type)}" for f in fields]
                 base = "{" + ", ".join(inner) + "}"
-        return base + _fmt_cardinality(t.cardinality)
+        return base + cardinality
 
     ids: dict[int, int] = {}
     lines: list[str] = []
