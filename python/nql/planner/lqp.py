@@ -43,6 +43,18 @@ class FieldAccessNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class LiftNode(AbstractLQPNode):
+    """Materializes a producer at the cardinality of `donor`.
+
+    The executor reads only the donor value's length; the donor's data is
+    otherwise irrelevant to the lifted result.
+    """
+
+    producer: LQPNode
+    donor: LQPNode
+
+
+@dataclass(eq=False)
 class ScanNode(AbstractLQPNode):
     """Leaf node representing a named catalog lookup. The value is resolved at
     execution time, keeping the LQP data-independent. For singleton entries
@@ -66,5 +78,11 @@ class UnaryExprNode(AbstractLQPNode):
 
 
 type LQPNode = (
-    LiteralNode | ProjectionNode | FieldAccessNode | BinaryExprNode | UnaryExprNode | ScanNode
+    LiteralNode
+    | ProjectionNode
+    | FieldAccessNode
+    | LiftNode
+    | BinaryExprNode
+    | UnaryExprNode
+    | ScanNode
 )

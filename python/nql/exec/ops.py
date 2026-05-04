@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from nql.exec.values import Value
-from nql.types import FloatType, IntType, NqlType
+from nql.types import FloatType, IntType, NqlType, common_cardinality
 
 
 @dataclass(frozen=True)
@@ -19,13 +19,14 @@ class UnaryOp:
     apply: Callable[[Value], Value]
 
 
-def _numeric(lt: NqlType, rt: NqlType) -> NqlType | None:
-    if lt.cardinality != rt.cardinality:
+def _numeric(left_type: NqlType, right_type: NqlType) -> NqlType | None:
+    cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
+    if cardinality is None:
         return None
-    if isinstance(lt, IntType) and isinstance(rt, IntType):
-        return IntType(cardinality=lt.cardinality)
-    if isinstance(lt, (IntType, FloatType)) and isinstance(rt, (IntType, FloatType)):
-        return FloatType(cardinality=lt.cardinality)
+    if isinstance(left_type, IntType) and isinstance(right_type, IntType):
+        return IntType(cardinality=cardinality)
+    if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
+        return FloatType(cardinality=cardinality)
     return None
 
 
@@ -35,8 +36,8 @@ def _apply_div(a: Value, b: Value) -> Value:
     return a / b  # type: ignore[operator]
 
 
-def _neg(t: NqlType) -> NqlType | None:
-    return t if isinstance(t, (IntType, FloatType)) else None
+def _neg(nql_type: NqlType) -> NqlType | None:
+    return nql_type if isinstance(nql_type, (IntType, FloatType)) else None
 
 
 def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value], Value]:
@@ -46,7 +47,7 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
 
     def wrapped(a: Value, b: Value) -> Value:
         if isinstance(a, list) and isinstance(b, list):
-            return [scalar(x, y) for x, y in zip(a, b, strict=True)]
+            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         assert not isinstance(a, list) and not isinstance(b, list)
         return scalar(a, b)
 
@@ -56,7 +57,7 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
 def _unary(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]:
     def wrapped(a: Value) -> Value:
         if isinstance(a, list):
-            return [scalar(x) for x in a]
+            return [wrapped(x) for x in a]
         assert not isinstance(a, list)
         return scalar(a)
 

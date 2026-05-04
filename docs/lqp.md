@@ -118,17 +118,38 @@ struct constructors, projections, scans, future filters and lifts
   execution-free (memoization de-dupes) but gives the executor a
   uniform shape source for cases where bindings don't naturally
   cover the input (`customers{}`) and serves as a donor for any
-  future broadcast lifts. This isn't a retreat from "no row-context
-  marker"; the executor still dispatches on
+  binding-site fit lifts. A struct literal embedded inside a table projection
+  also lowers to a `ProjectionNode` with this input edge: for
+  `customers{report: {name: name, totals: sales.total}}`, the inner
+  `report` projection uses `customers` as its input edge so it can
+  assemble one report per customer. Any child that does not naturally
+  have the right outer shape is fixed before it reaches the
+  `ProjectionNode`, typically by an explicit `LiftNode`. This isn't a
+  retreat from "no row-context marker"; the executor still dispatches on
   `output_type.cardinality`, not on the edge's presence.
+
+  The builder threads this shape source explicitly while lowering the
+  AST. Its public `build(expr)` starts with no parent LQP. When it
+  lowers a projection, it first builds the projection input, then passes
+  that input LQP as the parent for every projection item. Input-frame
+  name resolutions lower to `FieldAccessNode(parent_lqp, field)`.
+  Struct literals use the same parent LQP as a lift donor only when the
+  struct literal itself has non-empty cardinality. So
+  `customers{report: {name: name}}` gives the inner `report`
+  projection an input edge to `customers`, while `{report: {x: 1}}`
+  outside any table remains a singleton projection with no input edge.
+  Direct divergent bindings use the same mechanism: in
+  `customers{name, totals: sales.total}`, the `totals` item is lowered
+  through `LiftNode(FieldAccess(sales, "total"), donor=customers)` so
+  each customer row receives the full sales-shaped inner value.
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
   the *types* of its inputs. Today's dispatch is strict: scalar
   +scalar → scalar add, column+column at the same alignment →
   pointwise, anything else → annotation error. Column+scalar
-  broadcast is a planned extension via an explicit `LiftNode`
-  inserted by the LQP builder, so the BinaryExpr itself still only
-  sees matching cardinalities — keeping the dispatch table small.
+  broadcast is represented by an explicit `LiftNode` inserted by the
+  LQP builder, so the BinaryExpr itself still only sees matching
+  cardinalities — keeping the dispatch table small.
   The annotator's existing type inference is the dispatch table.
 
 ### Why
@@ -236,29 +257,31 @@ flowchart BT
 
 How this falls out of scope.md plus build-time memoization:
 
-- `b: a` is a `ComputedField` whose `expr` is a `FieldRef("a")`.
-  When the annotator visits this `FieldRef` it walks the scope and
+- `b: a` is a `ComputedField` whose `expr` is a `NameRef("a")`.
+  When the annotator visits this `NameRef` it walks the scope and
   finds `a` in the projection's `input_frame`, recording the
   resolution as `InputResolution(input_expr=struct, field_name="a")`.
   The builder lowers `InputResolution` to a
-  `FieldAccessNode(struct, "a")` via a per-projection
-  `(input_expr, field_name)` cache, so this lookup interns one
-  access node per `(input, field)` pair.
+  `FieldAccessNode(struct, "a")` using the already-built projection
+  input LQP as producer. `_field_access` is cached by
+  `(InputResolution, input_lqp)`, so this lookup interns one access
+  node per `(input expression, field, input LQP)` context.
 - Visiting `b: a` also enters `b` into the projection's
   `output_frame` as a `SiblingResolution` pointing at the *AST*
-  node `FieldRef("a")` — the body of the ComputedField, not its
+  node `NameRef("a")` — the body of the ComputedField, not its
   built LQP yet.
-- When `c: b + 2` is annotated, the inner `FieldRef("b")` walks
+- When `c: b + 2` is annotated, the inner `NameRef("b")` walks
   scope, hits the output_frame, and gets back the
-  `SiblingResolution(FieldRef("a"))` recorded for `b`.
+  `SiblingResolution(NameRef("a"))` recorded for `b`.
 - The builder lowers that `SiblingResolution` by recursively
-  building its producer — the `FieldRef("a")` AST node. `build`
-  is memoized on AST identity, so the second visit returns the
-  *same* `FieldAccessNode(struct, "a")` produced the first time.
+  building its producer — the `NameRef("a")` AST node — with the same
+  parent LQP. `_build` is memoized on `(AST identity, parent LQP)`, so
+  the second visit returns the *same* `FieldAccessNode(struct, "a")`
+  produced the first time.
   That's why `BinExpr.left` and `Proj.b:` point at one shared
   node in the diagram: shared by construction, via two layers of
-  memoization (`build` on AST identity, and `_field_access` on
-  `(input_expr, field_name)`).
+  memoization (`_build` on `(AST identity, parent LQP)`, and
+  `_field_access` on `(InputResolution, input LQP)`).
 - `Lit(2)` is consumed whole (no destructuring), so
   `BinExpr.right` references it directly without a wrapper.
 

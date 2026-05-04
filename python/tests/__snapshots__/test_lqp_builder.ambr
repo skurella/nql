@@ -128,6 +128,54 @@
   
   '''
 # ---
+# name: test_good_query_lqp[customers.orders.total]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "orders" : {order_id: int, total: int} @ (A, B)
+  %2 = field_access %1 "total" : int @ (A, B)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers.orders{order_id, doubled: total * 2}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "orders" : {order_id: int, total: int} @ (A, B)
+  %2 = field_access %1 "order_id" : int @ (A, B)
+  %3 = field_access %1 "total" : int @ (A, B)
+  %4 = literal 2 : int
+  %5 = lift %4 to %3 : int @ (A, B)
+  %6 = binary_expr * %3 %5 : int @ (A, B)
+  %7 = projection from %1 {order_id: %2, doubled: %6} : {order_id: int, doubled: int} @ (A, B)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers.orders{order_id, return_ids: customers.returns.return_id}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "orders" : {order_id: int, total: int} @ (A, B)
+  %2 = field_access %1 "order_id" : int @ (A, B)
+  %3 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %4 = field_access %3 "returns" : {return_id: int} @ (A, C)
+  %5 = field_access %4 "return_id" : int @ (A, C)
+  %6 = lift %5 to %1 : int @ (A, B, C)
+  %7 = projection from %1 {order_id: %2, return_ids: %6} : {order_id: int, return_ids: int @ (C,)} @ (A, B)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers.orders{wrapped: {id: order_id, doubled: total * 2}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "orders" : {order_id: int, total: int} @ (A, B)
+  %2 = field_access %1 "order_id" : int @ (A, B)
+  %3 = field_access %1 "total" : int @ (A, B)
+  %4 = literal 2 : int
+  %5 = lift %4 to %3 : int @ (A, B)
+  %6 = binary_expr * %3 %5 : int @ (A, B)
+  %7 = projection from %1 {id: %2, doubled: %6} : {id: int, doubled: int} @ (A, B)
+  %8 = projection from %1 {wrapped: %7} : {wrapped: {id: int, doubled: int}} @ (A, B)
+  
+  '''
+# ---
 # name: test_good_query_lqp[customers]
   '''
   %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
@@ -170,12 +218,76 @@
   
   '''
 # ---
+# name: test_good_query_lqp[customers{all_sales: {global: sales.total, doubled: sales.total * 2}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = scan 'sales' : {total: int} @ (D,)
+  %2 = field_access %1 "total" : int @ (D,)
+  %3 = lift %2 to %0 : int @ (A, D)
+  %4 = scan 'sales' : {total: int} @ (D,)
+  %5 = field_access %4 "total" : int @ (D,)
+  %6 = literal 2 : int
+  %7 = lift %6 to %5 : int @ (D,)
+  %8 = binary_expr * %5 %7 : int @ (D,)
+  %9 = lift %8 to %0 : int @ (A, D)
+  %10 = projection from %0 {global: %3, doubled: %9} : {global: int @ (D,), doubled: int @ (D,)} @ (A,)
+  %11 = projection from %0 {all_sales: %10} : {all_sales: {global: int @ (D,), doubled: int @ (D,)}} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{all_sales: {global: sales.total}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = scan 'sales' : {total: int} @ (D,)
+  %2 = field_access %1 "total" : int @ (D,)
+  %3 = lift %2 to %0 : int @ (A, D)
+  %4 = projection from %0 {global: %3} : {global: int @ (D,)} @ (A,)
+  %5 = projection from %0 {all_sales: %4} : {all_sales: {global: int @ (D,)}} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{all_sales: {rows: sales{total}}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = scan 'sales' : {total: int} @ (D,)
+  %2 = field_access %1 "total" : int @ (D,)
+  %3 = projection from %1 {total: %2} : {total: int} @ (D,)
+  %4 = lift %3 to %0 : {total: int} @ (A, D)
+  %5 = projection from %0 {rows: %4} : {rows: {total: int} @ (D,)} @ (A,)
+  %6 = projection from %0 {all_sales: %5} : {all_sales: {rows: {total: int} @ (D,)}} @ (A,)
+  
+  '''
+# ---
 # name: test_good_query_lqp[customers{c: customers.name}]
   '''
   %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
   %1 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
   %2 = field_access %1 "name" : text @ (A,)
   %3 = projection from %0 {c: %2} : {c: text} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{doubled: age * 2}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "age" : int @ (A,)
+  %2 = literal 2 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr * %1 %3 : int @ (A,)
+  %5 = projection from %0 {doubled: %4} : {doubled: int} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{meta: {n: name, c: age * 2}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "age" : int @ (A,)
+  %3 = literal 2 : int
+  %4 = lift %3 to %2 : int @ (A,)
+  %5 = binary_expr * %2 %4 : int @ (A,)
+  %6 = projection from %0 {n: %1, c: %5} : {n: text, c: int} @ (A,)
+  %7 = projection from %0 {meta: %6} : {meta: {n: text, c: int}} @ (A,)
   
   '''
 # ---
@@ -202,6 +314,64 @@
   %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
   %1 = field_access %0 "orders" : {order_id: int, total: int} @ (A, B)
   %2 = projection from %0 {orders: %1} : {orders: {order_id: int, total: int} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{profile: {name: name, orders: orders}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "orders" : {order_id: int, total: int} @ (A, B)
+  %3 = projection from %0 {name: %1, orders: %2} : {name: text, orders: {order_id: int, total: int} @ (B,)} @ (A,)
+  %4 = projection from %0 {profile: %3} : {profile: {name: text, orders: {order_id: int, total: int} @ (B,)}} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{report: {customer: name, global: {rows: sales{total}}}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = scan 'sales' : {total: int} @ (D,)
+  %3 = field_access %2 "total" : int @ (D,)
+  %4 = projection from %2 {total: %3} : {total: int} @ (D,)
+  %5 = lift %4 to %0 : {total: int} @ (A, D)
+  %6 = projection from %0 {rows: %5} : {rows: {total: int} @ (D,)} @ (A,)
+  %7 = projection from %0 {customer: %1, global: %6} : {customer: text, global: {rows: {total: int} @ (D,)}} @ (A,)
+  %8 = projection from %0 {report: %7} : {report: {customer: text, global: {rows: {total: int} @ (D,)}}} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{report: {customer: name, global: {totals: sales.total}}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = scan 'sales' : {total: int} @ (D,)
+  %3 = field_access %2 "total" : int @ (D,)
+  %4 = lift %3 to %0 : int @ (A, D)
+  %5 = projection from %0 {totals: %4} : {totals: int @ (D,)} @ (A,)
+  %6 = projection from %0 {customer: %1, global: %5} : {customer: text, global: {totals: int @ (D,)}} @ (A,)
+  %7 = projection from %0 {report: %6} : {report: {customer: text, global: {totals: int @ (D,)}}} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{report: {name: name, totals: sales.total}}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = scan 'sales' : {total: int} @ (D,)
+  %3 = field_access %2 "total" : int @ (D,)
+  %4 = lift %3 to %0 : int @ (A, D)
+  %5 = projection from %0 {name: %1, totals: %4} : {name: text, totals: int @ (D,)} @ (A,)
+  %6 = projection from %0 {report: %5} : {report: {name: text, totals: int @ (D,)}} @ (A,)
+  
+  '''
+# ---
+# name: test_good_query_lqp[customers{tag: 1}]
+  '''
+  %0 = scan 'customers' : {name: text, age: int, orders: {order_id: int, total: int} @ (B,), returns: {return_id: int} @ (C,)} @ (A,)
+  %1 = literal 1 : int
+  %2 = lift %1 to %0 : int @ (A,)
+  %3 = projection from %0 {tag: %2} : {tag: int} @ (A,)
   
   '''
 # ---

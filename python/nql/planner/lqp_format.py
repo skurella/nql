@@ -65,6 +65,9 @@ def format_lqp(root: lqp.LQPNode) -> str:
                     walk(child)
             case lqp.FieldAccessNode(producer=producer):
                 walk(producer)
+            case lqp.LiftNode(producer=producer, donor=donor):
+                walk(producer)
+                walk(donor)
             case lqp.BinaryExprNode(left=left, right=right):
                 walk(left)
                 walk(right)
@@ -88,6 +91,8 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 line = f"%{idx} = projection{input_str} {{{fields_str}}} : {_fmt_type(t)}"
             case lqp.FieldAccessNode(producer=producer, field_name=name, output_type=t):
                 line = f'%{idx} = field_access {ref(producer)} "{name}" : {_fmt_type(t)}'
+            case lqp.LiftNode(producer=producer, donor=donor, output_type=t):
+                line = f"%{idx} = lift {ref(producer)} to {ref(donor)} : {_fmt_type(t)}"
             case lqp.BinaryExprNode(op=operator, left=left, right=right, output_type=t):
                 line = (
                     f"%{idx} = binary_expr {operator.symbol}"

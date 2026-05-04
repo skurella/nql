@@ -16,8 +16,8 @@ requirements:
 2. A type must say whether two many-shaped values correspond row by row.
    Two `int` columns are only valid operands for `+` if their rows line
    up exactly after explicit lifts have been inserted.
-3. The answer must fit the existing commitments in `docs/scope.md` and
-   `docs/lqp.md`: scope flows down, results flow up, and scalar
+3. The answer must fit the existing commitments in [scope.md](scope.md)
+   and [lqp.md](lqp.md): scope flows down, results flow up, and scalar
    expressions are ordinary LQP nodes rather than expressions owned by a
    table operator.
 
@@ -30,15 +30,16 @@ pointwise inside nested rows.
 
 Three earlier design choices shape the model:
 
-- **Single-tier LQP.** Per `docs/lqp.md`, `BinaryExprNode(+, l, r)` is a
+- **Single-tier LQP.** Per [lqp.md](lqp.md),
+  `BinaryExprNode(+, l, r)` is a
   normal LQP node. It does not live inside a projection operator. So the
   node's own input and output types must say whether it is scalar or
   pointwise addition. If one operand starts at a shorter cardinality, the
   builder inserts a `LiftNode` before the binary node; the binary node
   itself receives exact-cardinality inputs.
-- **Scope symmetry.** Per `docs/scope.md`, annotation and execution both
-  use `visit(node, scope) -> result`. Tables cannot require a second
-  hidden row-context scope that only one phase understands.
+- **Scope symmetry.** Per [scope.md](scope.md), annotation and execution
+  both use `visit(node, scope) -> result`. Tables cannot require a
+  second hidden row-context scope that only one phase understands.
 - **NQL nests.** A struct field can itself be many-shaped. A table is not
   a separate island in the planner; it is a struct value whose
   cardinality says "many rows".
@@ -49,24 +50,24 @@ Three earlier design choices shape the model:
 
 An **alignment** is a nominal row axis. Two values with the same
 alignment in the same stack position correspond pointwise at that level.
-Object identity is enough for the prototype.
+Nominal identity is enough for this design; two alignments match only
+when they carry the same compiler-created token. The token has no
+runtime payload; it is just a stable name for one row axis.
 
 Operators that create or change row sets mint alignments:
 
-- In the current prototype, catalog registration creates the alignment
-  for a table's rows, and `ScanNode(customer)` surfaces that
-  catalog-stored alignment.
+- Catalog registration creates the alignment for a table's rows, and
+  `ScanNode(customer)` surfaces that catalog-stored alignment.
 - A future filter over `customer @ (A,)` will produce `customer @ (A',)`
   because the row set changed.
 - A future relationship traversal from `customer @ (A,)` to orders will
   produce an inner alignment, giving orders type `struct{...} @ (A, B)`.
 
 Alignments are compile-time identities — meaning "not runtime data,"
-not "per-query." In our prototype an alignment is created once when a
-table is registered with the catalog and persists for the catalog's
-lifetime; every scan of that table surfaces it. Operators that change
-row sets (filter, future aggregates, etc.) mint fresh alignments when
-they do.
+not "per-query." An alignment is created once when a table is
+registered with the catalog and persists for the catalog's lifetime;
+every scan of that table surfaces it. Operators that change row sets
+(filter, future aggregates, etc.) mint fresh alignments when they do.
 
 Alignments are not row counts. A one-row table still has cardinality
 `(A,)`, not `()`.
@@ -243,21 +244,22 @@ producer.f : T @ (K ++ R)
 This rule is used by dot access, projection input-frame references,
 bare projection fields, and `*`.
 
-The helpers in `nql/types.py` give names to the two directions and
-to the type relation that decides whether two operands can be
-combined:
+Two useful operations show up throughout the design:
 
-- **`lift_cardinality(t, prefix)`** — composes `prefix ++ t.cardinality`.
-  Used wherever a relative field type needs to become effective
-  (field access, input-frame resolution).
-- **`lower_cardinality(t, prefix)`** — strips `prefix` from
-  `t.cardinality`. Used by the projection rule when storing a
-  binding's effective type as a relative field type.
-- **`common_cardinality(x, y)`** *(Stage 2)* — pure type relation
-  returning the longer of two prefix-related stacks (the target
-  both can be lifted to), or `None` if neither is a prefix of the
-  other. The annotator uses it; the LQP builder consults its result
-  to decide where to insert `LiftNode`s.
+- **Lift** fits a value into a parent cardinality. For ordinary field
+  access, where field types are relative to their producer, this has the
+  same result as composing `parent ++ field_cardinality`. For projection
+  bindings and embedded struct fields, lift also handles singleton
+  values, natural nesting, and divergent embedding such as fitting
+  `(A, C)` into `(A, B)` as `(A, B, C)`.
+- **Lower** strips a parent cardinality from an effective type before
+  storing that type as a relative field type.
+
+Binary operators use a stricter compatibility relation: two operand
+cardinalities are compatible only when one is a prefix of the other.
+Lifts can make those operands exact before the `BinaryExprNode`, but
+binary operators do not accept divergent axes such as `(A, B)` and
+`(A, C)`.
 
 ### Singleton vs Many-with-One-Alignment Are Distinct Types
 
@@ -295,24 +297,140 @@ cardinality. So `customer{*}` produces a struct whose fields are
 to `(A,)` for free, then relativized back to `()` when stored. No
 new mechanism.
 
+### Cardinality Fit (Current Implementation)
+
+The current implementation uses one conservative fit rule everywhere it
+puts a value of cardinality `C` into a context at cardinality `K`
+(projection bindings, embedded struct fields, reference-site lifts,
+binary-operator alignment). The rule is parameterized by
+`P = lcp(K, C)`, the longest common prefix of `K` and `C`.
+
+Write `K = P ++ K'` and `C = P ++ C'`. Then:
+
+- The **effective** cardinality of the value in its new context is
+  `K ++ C'` (equivalently `P ++ K' ++ C'`).
+- The **relative** cardinality at which it stores under `K` is `C'`,
+  the suffix beyond the shared prefix `P`. Equivalently,
+  `C' = effective[len(K):]` — exactly what's left of `C` after `P`
+  is absorbed by `K`'s leading `P`.
+- A `LiftNode` is needed iff `K' ≠ ()` (i.e., the effective
+  cardinality differs from `C`). When `K' = ()` and `C' ≠ ()`, the
+  value is already row-shaped at the right depth ("natural
+  nesting"); when `K' = C' = ()`, no transform is needed.
+
+This formula handles the relationships the current implementation
+supports:
+
+| `K` | `C` | `P` | `K'` | `C'` | Effective | Relative |
+| --- | --- | --- | --- | --- | --- | --- |
+| `(A,)` | `(A,)` | `(A,)` | `()` | `()` | `(A,)` | `()` |
+| `(A,)` | `()` | `()` | `(A,)` | `()` | `(A,)` | `()` |
+| `(A,)` | `(A, B)` | `(A,)` | `()` | `(B,)` | `(A, B)` | `(B,)` |
+| `(A,)` | `(B,)` | `()` | `(A,)` | `(B,)` | `(A, B)` | `(B,)` |
+| `(A, B)` | `(A, D)` | `(A,)` | `(B,)` | `(D,)` | `(A, B, D)` | `(D,)` |
+
+The last row is the load-bearing case: when `K` and `C` share an
+outer prefix but diverge after it, only the divergent tail `C'` is
+embedded under `K`'s full depth. The shared `P` is *absorbed* by
+`K`'s leading `P` rather than duplicated. Embedding a value at
+cardinality `(A, D)` under `K = (A, B)` produces effective
+`(A, B, D)`, **not** `(A, B, A, D)`.
+
+The suffixes after the shared prefix must be disjoint in this
+implementation. Fitting `C = (A, C, D)` into `K = (A, B, C)` would
+otherwise produce `(A, B, C, C, D)`, duplicating `C` after the stacks
+have already diverged. The current system reports this as a cardinality
+error rather than silently reordering or double-counting axes.
+
+This disjoint-suffix restriction is not meant to describe every lift a
+future query language could make meaningful. For example, a language
+with explicit axis reordering or richer nesting operators might allow a
+value at `(A, C, E)` to be placed under `(A, B, C, D)` with effective
+cardinality `(A, B, C, D, E)`: the shared `C` would be recognized after
+entering the parent suffix, rather than rejected merely because it is
+not part of the longest common prefix. That could be legal with clear
+syntax and semantics. NQL does not do that today; its fit rule only
+absorbs the longest common prefix and requires the remaining suffixes to
+be disjoint.
+
+Whether the fit is *allowed* in a given site is policy that
+depends on the syntactic context:
+
+- **Projection bindings and embedded struct literals** allow all
+  four cases. They are the same site syntactically (a struct body
+  whose enclosing context has cardinality `K`), and per invariance
+  they must accept the same fits: a divergent binding inside a
+  struct literal that the user could have written `{name: ..., x:
+  divergent}` cannot become illegal just by being unwrapped to
+  `name, x: divergent`. Any case with `K' ≠ ()` triggers a
+  `LiftNode` whose target is `K ++ C'`.
+- **Binary operators** require fit at exactly the operands'
+  effective cardinalities, which forces `K' = ()` or `C' = ()`.
+
+### Invariance Under Outer Prefix
+
+Every cardinality manipulation must commute with extension under a
+shared outer prefix:
+
+> A cardinality change `C₁ → C₂` is legal iff `Q ++ C₁ → Q ++ C₂`
+> is legal, for every prefix `Q`. The same applies to fit, lift,
+> and binary-operator compatibility.
+
+This falls out of the LCP formulation because
+`lcp(Q ++ K, Q ++ C) = Q ++ lcp(K, C)`. The divergent tails `K'`
+and `C'` are unchanged when both sides are raised under `Q`, so the
+fit rule produces the same effective and relative cardinalities
+relative to the larger context.
+
+Concretely: if `(b,)` lifts to `(b, c)` when placed under
+`K = (b,)`, then `(a, b)` lifts to `(a, b, c)` when placed under
+`K = (a, b)`. If `(b,) + (c,)` is rejected as unrelated, then
+`(a, b) + (a, c)` is also rejected. The shared outer alignment
+never changes the answer.
+
+Every operation on cardinality stacks must preserve this invariant. In
+particular, projection fit and binary-operator compatibility both reduce
+to operations on the divergent suffixes `K'`, `C'` beyond the longest
+common prefix — which is exactly why the LCP, not "is one a prefix of
+the other", is the right primitive for fit.
+
 ### Projection Relativizes Bindings
 
 A projection over input `e : struct{...} @ K` preserves `K`.
 
-Each binding expression is annotated with an effective type. Before it
-is stored as an output field, its cardinality is checked against `K` and
-then relativized:
+Each binding expression is annotated with an effective type `C`.
+Direct projection bindings and embedded struct literals are the
+same site under the fit rule (see "Cardinality Fit" above): both
+accept all four cases of `K' / C'` divergence, with parent
+cardinality `K` and splitting `K = P ++ K'`, `C = P ++ C'`:
 
-| Binding effective cardinality | Allowed? | Stored field cardinality |
-| --- | --- | --- |
-| `K` | yes | `()` |
-| shorter prefix of `K` | yes, after lift | `()` |
-| strict extension of `K`, such as `K ++ (B,)` | yes for nested fields | `(B,)` |
-| unrelated to `K` | no | n/a |
+| Case | Stored relative |
+| --- | --- |
+| `K' = ()`, `C' = ()` (`C = K`) | `()` |
+| `K' = ()`, `C' ≠ ()` (`C` strictly extends `K` — natural nesting) | `C'` |
+| `K' ≠ ()`, `C' = ()` (`C` is a strict prefix of `K`) | `()` after a prefix `LiftNode` to `K` |
+| `K' ≠ ()`, `C' ≠ ()` (divergent tails — embedding required) | `C'` after an embedding `LiftNode` to `K ++ C'` |
 
-The first prototype may reject some rows in this table until the
-corresponding lift or nested-field operation exists. The invariant above
-is still the target shape.
+The divergent case broadcasts the binding's value across the
+projection's row shape: for each `K`-row, the field stores the full
+`C'`-shaped value of the binding for that row's slice. For example,
+`customers{name, totals: sales.total}` has `K = (A,)` and `C = (B,)`,
+so `P = ()`, `K' = (A,)`, `C' = (B,)`, and LQP construction inserts a
+`LiftNode` materializing `int @ (B,)` at `int @ (A, B)`. Each
+customer row stores `totals : int @ (B,)` — the full sales array.
+
+Per invariance, the same construction works at any deeper outer
+context. In a projection at `K = (A, B)`, a binding at `(A, D)` (so
+`P = (A,)`, `K' = (B,)`, `C' = (D,)`) lifts to `(A, B) ++ (D,) =
+(A, B, D)` — the shared `(A,)` is absorbed by `K`'s outer level
+rather than duplicated — and stores as `(D,)`-shaped under each
+`(A, B)` row.
+
+Wrapping or unwrapping a binding in a struct literal is a no-op
+under fit: `customers{report: {name: name, totals: sales.total}}`
+and `customers{name, totals: sales.total}` produce the same shape
+for `name` and `totals`, just nested under `report` or not. This is
+why direct bindings and embedded struct literals share one rule.
 
 Worked example:
 
@@ -353,17 +471,23 @@ cardinality.
 
 Users still get the expected behavior for expressions like `age * 2`,
 but not because `BinaryExprNode` performs hidden cardinality widening. The
-annotator accepts operands whose cardinalities are in a prefix
-relationship, computes the longer cardinality as the target, and the
-builder inserts `LiftNode`s for any operand whose cardinality is shorter
-than the target.
+static typing accepts operands whose cardinalities are in a prefix
+relationship, computes the longer cardinality as the target, and LQP
+construction inserts `LiftNode`s for any operand whose cardinality is
+shorter than the target. In fit-rule terms: binary ops require either
+operand to be a (non-strict) prefix of the other, equivalently
+`K' = ()` or `C' = ()` after splitting on the LCP. The divergent
+case (both rests non-empty) is rejected; per the invariance
+principle, this rejection is independent of any shared outer
+prefix, so `(A, B) + (A, D)` is rejected for the same reason
+`(B,) + (D,)` is.
 
 So there are two distinct checks:
 
-- **Annotation compatibility:** original operand cardinalities must be
+- **Static compatibility:** original operand cardinalities must be
   equal or prefix-related. This determines the target cardinality and the
   scalar result type.
-- **LQP validity:** after the builder inserts lifts, the actual
+- **LQP validity:** after LQP construction inserts lifts, the actual
   `BinaryExprNode` operands must have exactly the target cardinality.
 
 | original left | original right | LQP inputs to binary op | result | Meaning |
@@ -376,7 +500,7 @@ So there are two distinct checks:
 | `(A,)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | same, reversed |
 | `(A, B)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | pointwise nested operation |
 | `(A,)` | `(B,)` | error | error | unrelated row axes |
-| `(A, B)` | `(A, C)` | error | error | shared outer axis, divergent inner axes |
+| `(A, B)` | `(A, D)` | error | error | shared outer axis, divergent inner axes |
 
 The error cases are deliberate. NQL's table model is nesting-shaped, not
 Cartesian-shaped. Combining unrelated tables requires an explicit
@@ -413,39 +537,74 @@ output   : struct{tag: int} @ (A,)
 The LQP contains a lift from `int @ ()` to `int @ (A,)`. The output field
 is still stored as `int @ ()` relative to the output table.
 
-For the first table prototype, a lift can be implemented with a donor
-edge: the lift reads the donor's row count and repeats the producer's
-value to match it.
+In the LQP, a lift has a producer edge and a donor edge. The producer is
+the value being materialized at a new effective cardinality. The donor
+supplies only row shape. It is not a join input, and runtime evaluation
+does not inspect donor fields.
 
 ```text
 LiftNode(producer=Lit(1), donor=Scan(customer)) : int @ (A,)
 ```
 
-That donor-edge form is enough for singleton lifts and struct lifts
-inside a projection. Later reference-site lifts will need more metadata:
-the target outer stack, fresh alignment minting for `as`, and an
-explicit syntactic opt-in for nesting unrelated sources. (Same-source
-references don't need a "drop the matching alignment" dedup step at
-the lift, because the catalog-shared alignment scheme means same-source
-values already arrive carrying the outer scope's alignment by
-identity.) The narrow prototype lift should either be named
-accordingly or be designed so those fields can be added without
-changing the meaning of existing nodes.
+The same node also handles unrelated values embedded in row-shaped
+projection bindings or struct literals:
 
-Lift insertion sites in the first useful table prototype:
+```nql
+customers{report: {totals: sales.total}}
+```
 
-- **Projection binding.** If a binding's effective cardinality is a
-  shorter prefix of the projection input cardinality, lift it to the
-  projection input cardinality before wiring it into the output
-  `ProjectionNode`.
-- **Binary expression.** If the operands are prefix-compatible but not
-  equal, lift the shorter operand to the longer operand's cardinality.
-  The `BinaryExprNode` then receives two exact-cardinality inputs.
-- **Struct literal in a table projection.** If a struct literal adopts
-  the enclosing projection's cardinality, lift each field to that
-  cardinality before assembling the struct. This keeps the runtime value
-  row-shaped at every row rather than lifting a whole singleton struct
-  after construction.
+Here `sales.total` is `int @ (B,)` and the donor `customers` is
+`struct{...} @ (A,)`. The lift materializes the producer at
+`int @ (A, B)` by repeating the whole sales array once per customer row:
+
+```text
+LiftNode(producer=FieldAccess(Scan(sales), "total"),
+         donor=Scan(customers)) : int @ (A, B)
+```
+
+Runtime evaluation does not interpret this as an optimized join or
+physical query plan. It materializes the explicit LQP shape by walking
+producer and donor values together:
+
+- while producer and donor have the same outer alignment, zip those
+  levels together;
+- when the donor has an outer alignment the producer lacks, broadcast
+  the producer across that donor level;
+- when donor levels are exhausted, keep whatever producer suffix remains
+  as the field's inner value.
+
+For `customers.orders{order_id, return_ids:
+customers.returns.return_id}`, the producer has cardinality `(A, C)` and
+the donor has `(A, B)`. Evaluation zips on `A`. For each customer, it
+keeps that customer's full `(C,)` return ID list and attaches the list to
+every `(B,)` order row for that customer, yielding cardinality
+`(A, B, C)`.
+
+Later reference-site lifts will need more metadata: the target outer
+stack, fresh alignment minting for `as`, and an explicit syntactic
+opt-in for nesting unrelated sources. (Same-source references don't
+need a "drop the matching alignment" dedup step at the lift, because
+the catalog-shared alignment scheme means same-source values already
+arrive carrying the outer scope's alignment by identity.)
+
+Lift insertion sites, phrased in terms of the fit rule (see
+"Cardinality Fit" above) with parent cardinality `K` and producer
+cardinality `C`, `P = lcp(K, C)`, `K = P ++ K'`, `C = P ++ C'`:
+
+- **Projection binding or embedded struct field.** Both are the
+  same site under the fit rule. Any field with `K' ≠ ()` gets a
+  `LiftNode` whose target is `K ++ C'`. A literal `1` inside
+  `customers @ (A,){...}` has `K' = (A,)`, `C' = ()`, so it lifts
+  to `(A,)`. `sales.total @ (B,)` inside the same projection has
+  `K' = (A,)`, `C' = (B,)`, so it lifts to `(A, B)`. A field whose
+  `C` shares an outer prefix with `K` but diverges (e.g.,
+  `K = (A, B)`, `C = (A, D)`, giving `P = (A,)`, `K' = (B,)`,
+  `C' = (D,)`) lifts to `(A, B, D)` — the shared `(A,)` is
+  absorbed by `K`'s outer level rather than duplicated.
+- **Binary expression.** If the operands' cardinalities are
+  prefix-compatible but not equal (one is a strict prefix of the
+  other), lift the shorter operand to the longer. The
+  `BinaryExprNode` then receives two exact-cardinality inputs.
 
 For:
 
@@ -468,9 +627,9 @@ BinaryExpr(
 ) : int @ (A,)
 ```
 
-The exact-input invariant gives the executor a simpler contract: binary
-operators zip or map over already-aligned values. They do not decide how
-to lift shorter inputs.
+The exact-input invariant gives runtime evaluation a simpler contract:
+binary operators zip or map over already-aligned values. They do not
+decide how to lift shorter inputs.
 
 ## Reference-Site Lift
 
@@ -489,17 +648,21 @@ cardinality is `(A, B)`. Reading `name` should produce `text @ (A, B)`:
 the customer name is repeated for each order of that customer.
 
 The future reference-site lift rule is an ordered stack operation, not
-a set subtraction:
+a set subtraction. It is the fit rule (see "Cardinality Fit") with
+`S` as parent and `V` as field, plus an axis-ordering guard:
 
 1. Compute the active projection cardinality `S` from input frames in
    scope.
 2. Read the referenced value's effective cardinality `V`.
-3. Let `pfx` be the longest prefix of `V` that is also covered by `S`
-   in the same order.
+3. Let `pfx = lcp(S, V)`, the longest prefix of `V` that is also
+   a prefix of `S` (i.e., `P` in the fit rule's notation).
 4. If any alignment from `S` appears in `V` outside that prefix, reject
    the reference; that would mean the value already contains an active
-   axis in the wrong position.
-5. Insert a lift whose target cardinality is `S ++ V[len(pfx):]`.
+   axis in the wrong position. (This guard is stricter than the
+   projection fit rule and keeps `as` from accidentally producing a
+   lift target with duplicated alignments.)
+5. Insert a lift whose target cardinality is `S ++ V[len(pfx):]`
+   (the fit rule's effective cardinality, `S ++ V'`).
 
 For the example, active `S = (A, B)` and value `V = (A,)` give
 `pfx = (A,)`, so the target is `(A, B) ++ () = (A, B)`, not
@@ -532,11 +695,11 @@ Three cases that this rule handles uniformly:
   has target `(B, A)`. The outer alignment is preserved at its natural
   position; no double-counting.
 
-This is not required for the first flat-table prototype, but the
-cardinality model should leave room for it. In particular, a same-
-source reference such as `customer{name: customer.name}` should not
-mint a new alignment merely because the catalog name is mentioned
-again — and under catalog-shared alignment, it doesn't.
+This is not required for basic table projection, but the cardinality
+model should leave room for it. In particular, a same-source reference
+such as `customer{name: customer.name}` should not mint a new alignment
+merely because the catalog name is mentioned again — and under
+catalog-shared alignment, it doesn't.
 
 A **self-join** is the case where the user *does* want a fresh
 alignment for a second reference to the same source. Two opt-ins:
@@ -555,9 +718,9 @@ Detailed surface syntax is deferred.
 
 ## Execution Representation
 
-The LQP type model is independent of runtime layout. For the POC
-executor, use row-major values because they match the language
-semantics directly. Conceptually:
+The LQP type model is independent of runtime layout. A reference
+row-major evaluator can use row-major values because they match the
+language semantics directly. Conceptually:
 
 ```text
 Scalar = int | float | str | bool
@@ -567,7 +730,7 @@ Struct = dict[str, Value]
 Value  = Scalar | Struct | Table
 ```
 
-The actual implementation collapses Row/Table/Struct into one
+One compact representation collapses Row/Table/Struct into one
 polymorphic union:
 
 ```python
@@ -588,16 +751,18 @@ Under row-major execution:
 - `customer{}` evaluates to `[{}, {}, ...]`; the row list carries the
   length even with no fields. This requires `ProjectionNode` to carry
   an explicit `input` edge whenever its output cardinality is
-  non-empty (see [docs/lqp.md](lqp.md)) — without it, an empty-bindings
+  non-empty — without it, an empty-bindings
   projection has no path to its input and can't size the output.
-  The same edge is the canonical donor for binding-site lifts.
+  The same edge is the canonical donor for binding-site lifts. LQP
+  construction passes this input LQP down while lowering projection
+  items, so input-frame references and embedded struct literals use the
+  exact same shape source.
 - Nested tables are ordinary fields whose values are lists of rows.
 
-The type system and builder still control behavior. A binary op whose
-output type is `int @ (A,)` receives operands that are already both
+The type system and LQP still control behavior. A binary op whose output
+type is `int @ (A,)` receives operands that are already both
 `int @ (A,)`, so it can be executed by zipping rows or by extracting
-columns. The prototype does not need column-major storage to validate
-the language model.
+columns. The language model does not require column-major storage.
 
 A future optimized backend can lower the same LQP to column-major
 vectors. That is an execution choice, not a different type model.
@@ -612,7 +777,7 @@ operators. Not all operators exist yet.
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
 | Field access | `struct{f: T @ R} @ K -> T @ (K ++ R)` | Composes producer and relative field cardinality. |
 | Projection | preserves input `K` | Bindings are relativized into output fields. Carries an explicit `input` edge when `K` is non-empty. |
-| Lift | `producer @ K -> producer @ donor.cardinality` | Materializes a value at a larger cardinality. Donor's value is read only for its row count (`len`). Stage 2 introduces this for binding-site and operand-site lifts; reference-site lifts add `as` freshness and nesting authorization later. |
+| Lift | `producer @ C -> producer @ (donor.cardinality ++ C')` where `C' = C[len(lcp(donor.cardinality, C)):]` | Materializes a value per the fit rule (see "Cardinality Fit"). Subsumes prefix lifts (when one of `donor.cardinality`, `C` is a prefix of the other, in which case `C' = ()` or no lift is needed) and embedding lifts (when their tails diverge after a shared prefix `P`). Donor's value is read only for shape. LQP construction inserts this for binding-site, operand-site, and embedded-struct field lifts; reference-site lifts add `as` freshness and nesting authorization later. |
 | Binary scalar op | exact input cardinality | Prefix-compatible original operands are made exact by `LiftNode`s before the binary node. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
@@ -789,7 +954,7 @@ Walk-through:
 - Filter `[l_id = r_id]`:
   - Input is the lifted right_table at `(A, B)`.
   - Predicate: `l_id @ (A,)` from outer scope, `r_id @ (A, B)` via
-    field access on the lifted right_table. The predicate builder
+    field access on the lifted right_table. Predicate lowering
     lifts `l_id` to `(A, B)` before constructing the equality node, so
     the equality receives exact-cardinality operands and returns
     `bool @ (A, B)`.
@@ -824,7 +989,7 @@ Walk-through:
 - Filter `[c2.age = age]`:
   - Input `customer @ (A, C)`.
   - Predicate: `c2.age @ (A, C)` (field access on the lifted
-    binding); `age @ (A,)` from outer scope. The predicate builder
+    binding); `age @ (A,)` from outer scope. Predicate lowering
     lifts `age` to `(A, C)` before constructing equality, so the
     predicate returns `bool @ (A, C)`.
   - Filter: `(A, C) → (A, C')`.
@@ -875,22 +1040,17 @@ pruning. But as the primary POC runtime model, it obscures semantics:
 empty projections need out-of-band row counts, nested rows need custom
 materialization, and user-facing results require conversion.
 
-Row-major execution makes the semantic prototype simpler. The LQP still
+Row-major execution makes the semantics easy to inspect. The LQP still
 has enough type information for a future column-major backend.
 
-## Prototype Milestones
+## Current Status
 
-The first implementation can land in reviewable commits without making
-each commit a complete user-facing language slice.
+The first table slice now has the core cardinality machinery:
+cardinality stacks, relative field-type helpers, scans, row-major table
+execution, `LiftNode` insertion, nested table field access, and
+divergent projection embedding such as `(A, C)` under `(A, B)` as
+`(A, B, C)`.
 
-1. Add cardinality stacks, relative field-type helpers, scans, and
-   row-major table execution. This checkpoint may reject singleton lifts
-   such as `customer{tag: 1}`.
-2. Add basic `LiftNode` insertion for singleton-to-table lift and scalar
-   operations such as `age * 2`; binary operators continue to require
-   exact-cardinality inputs.
-3. Add nested table producers, reference-site lifts, and explicit syntax
-   for nesting and alias freshness.
-
-The important invariant across all milestones is that `StructType.fields`
-remain relative, while LQP node `output_type`s remain effective.
+The remaining near-term gaps are language features rather than a
+different type model: reference-site lifts, explicit syntax for nesting
+unrelated sources, and alias freshness via `as`.

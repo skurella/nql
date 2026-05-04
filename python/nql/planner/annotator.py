@@ -15,8 +15,10 @@ from nql.planner.scope import (
     SiblingResolution,
     resolve,
 )
+from nql.span import Span
 from nql.types import (
     BoolType,
+    Cardinality,
     FieldDef,
     FloatType,
     IntType,
@@ -66,12 +68,14 @@ class Annotator:
     def annotate(self, node: ast.Expression) -> NqlType:
         return self.visit(node, [SchemaFrame(self._catalog)])
 
-    def visit(self, node: ast.Expression, scope: Scope) -> NqlType:
+    def visit(
+        self, node: ast.Expression, scope: Scope, parent_cardinality: Cardinality = ()
+    ) -> NqlType:
         match node:
             case ast.Literal():
                 result = self._visit_literal(node)
             case ast.StructLiteral():
-                result = self._visit_struct_literal(node, scope)
+                result = self._visit_struct_literal(node, scope, parent_cardinality)
             case ast.FieldAccess():
                 result = self._visit_field_access(node, scope)
             case ast.BinaryExpr():
@@ -127,19 +131,47 @@ class Annotator:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return result
 
-    def _visit_struct_literal(self, node: ast.StructLiteral, scope: Scope) -> NqlType:
+    def _visit_struct_literal(
+        self, node: ast.StructLiteral, scope: Scope, parent_cardinality: Cardinality
+    ) -> NqlType:
+        """
+        A struct literal inherits its parent cardinality: projection bodies pass the projection
+        input K, while top-level and non-projection contexts pass ().
+
+        Field types are visited in effective form, then fitted into K before being stored
+        relative to K:
+
+        - field `name: text @ K` stores as `text @ ()`
+        - field `tag: int @ ()` lifts to `int @ K`, then stores as `int @ ()`
+        - nested field `orders: {...} @ (K, B)` stores as `{...} @ (B,)`
+        - divergent field `returns: int @ (A, C)` in a struct at `(A, B)`
+          lifts to `int @ (A, B, C)`, then stores as `int @ (C,)`
+        """
+
         frame = BodyFrame()
         inner_scope: Scope = [*scope, frame]
-        out_fields: list[FieldDef] = []
+        field_items: list[tuple[ast.FieldLiteral, NqlType]] = []
         seen: set[str] = set()
         for field_literal in node.fields:
             if field_literal.name in seen:
                 raise AnnotationError(f"duplicate field {field_literal.name!r}", field_literal.span)
             seen.add(field_literal.name)
-            field_type = self.visit(field_literal.value, inner_scope)
+            field_type = self.visit(field_literal.value, inner_scope, parent_cardinality)
             frame.entries.append((field_literal.name, SiblingResolution(field_literal.value)))
+            field_items.append((field_literal, field_type))
+
+        out_fields: list[FieldDef] = []
+        for field_literal, field_type in field_items:
+            if parent_cardinality:
+                field_type = self._lift_or_error(
+                    field_type,
+                    parent_cardinality,
+                    f"field {field_literal.name!r} has incompatible cardinality",
+                    field_literal.span,
+                )
+                field_type = lower_cardinality(field_type, parent_cardinality)
             out_fields.append(FieldDef(name=field_literal.name, field_type=field_type))
-        return StructType(fields=tuple(out_fields))
+        return StructType(fields=tuple(out_fields), cardinality=parent_cardinality)
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
         resolution = resolve(scope, node.name)
@@ -193,17 +225,27 @@ class Annotator:
                 case ast.ComputedField(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
-                    expr_type = self.visit(expr, item_scope)
-                    if expr_type.cardinality != input_type.cardinality:
-                        raise AnnotationError(
-                            f"binding {name!r} has cardinality "
-                            "incompatible with the projection's input "
-                            "(lifting cardinality is not yet supported)",
-                            item.span,
-                        )
-                    relative_type = lower_cardinality(expr_type, input_type.cardinality)
+                    expr_type = self.visit(expr, item_scope, input_type.cardinality)
+                    lifted_type = self._lift_or_error(
+                        expr_type,
+                        input_type.cardinality,
+                        f"binding {name!r} has incompatible cardinality",
+                        item.span,
+                    )
+                    relative_type = lower_cardinality(lifted_type, input_type.cardinality)
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)
                     output_frame.entries.append((name, SiblingResolution(expr)))
 
         return StructType(fields=tuple(out_fields), cardinality=input_type.cardinality)
+
+    @staticmethod
+    def _lift_or_error(
+        nql_type: NqlType, parent_cardinality: Cardinality, message: str, span: Span
+    ) -> NqlType:
+        try:
+            return lift_cardinality(nql_type, parent_cardinality)
+        except AssertionError as exc:
+            if detail := str(exc):
+                message = f"{message}: {detail}"
+            raise AnnotationError(message, span) from None

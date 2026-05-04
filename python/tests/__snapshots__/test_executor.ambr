@@ -62,6 +62,103 @@
   ]
   '''
 # ---
+# name: test_execute_good_query[customers.orders.total]
+  '''
+  [
+    [
+      12,
+      8
+    ],
+    [
+      5
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers.orders{order_id, doubled: total * 2}]
+  '''
+  [
+    [
+      {
+        "doubled": 24,
+        "order_id": 101
+      },
+      {
+        "doubled": 16,
+        "order_id": 102
+      }
+    ],
+    [
+      {
+        "doubled": 10,
+        "order_id": 201
+      }
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers.orders{order_id, return_ids: customers.returns.return_id}]
+  '''
+  [
+    [
+      {
+        "order_id": 101,
+        "return_ids": [
+          1001,
+          1002
+        ]
+      },
+      {
+        "order_id": 102,
+        "return_ids": [
+          1001,
+          1002
+        ]
+      }
+    ],
+    [
+      {
+        "order_id": 201,
+        "return_ids": [
+          2001
+        ]
+      }
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers.orders{wrapped: {id: order_id, doubled: total * 2}}]
+  '''
+  [
+    [
+      {
+        "wrapped": {
+          "doubled": 24,
+          "id": 101
+        }
+      },
+      {
+        "wrapped": {
+          "doubled": 16,
+          "id": 102
+        }
+      }
+    ],
+    [
+      {
+        "wrapped": {
+          "doubled": 10,
+          "id": 201
+        }
+      }
+    ],
+    []
+  ]
+  '''
+# ---
 # name: test_execute_good_query[customers]
   '''
   [
@@ -208,6 +305,138 @@
   ]
   '''
 # ---
+# name: test_execute_good_query[customers{all_sales: {global: sales.total, doubled: sales.total * 2}}]
+  '''
+  [
+    {
+      "all_sales": {
+        "doubled": [
+          200,
+          100,
+          150
+        ],
+        "global": [
+          100,
+          50,
+          75
+        ]
+      }
+    },
+    {
+      "all_sales": {
+        "doubled": [
+          200,
+          100,
+          150
+        ],
+        "global": [
+          100,
+          50,
+          75
+        ]
+      }
+    },
+    {
+      "all_sales": {
+        "doubled": [
+          200,
+          100,
+          150
+        ],
+        "global": [
+          100,
+          50,
+          75
+        ]
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{all_sales: {global: sales.total}}]
+  '''
+  [
+    {
+      "all_sales": {
+        "global": [
+          100,
+          50,
+          75
+        ]
+      }
+    },
+    {
+      "all_sales": {
+        "global": [
+          100,
+          50,
+          75
+        ]
+      }
+    },
+    {
+      "all_sales": {
+        "global": [
+          100,
+          50,
+          75
+        ]
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{all_sales: {rows: sales{total}}}]
+  '''
+  [
+    {
+      "all_sales": {
+        "rows": [
+          {
+            "total": 100
+          },
+          {
+            "total": 50
+          },
+          {
+            "total": 75
+          }
+        ]
+      }
+    },
+    {
+      "all_sales": {
+        "rows": [
+          {
+            "total": 100
+          },
+          {
+            "total": 50
+          },
+          {
+            "total": 75
+          }
+        ]
+      }
+    },
+    {
+      "all_sales": {
+        "rows": [
+          {
+            "total": 100
+          },
+          {
+            "total": 50
+          },
+          {
+            "total": 75
+          }
+        ]
+      }
+    }
+  ]
+  '''
+# ---
 # name: test_execute_good_query[customers{c: customers.name}]
   '''
   [
@@ -219,6 +448,45 @@
     },
     {
       "c": "Cara"
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{doubled: age * 2}]
+  '''
+  [
+    {
+      "doubled": 60
+    },
+    {
+      "doubled": 50
+    },
+    {
+      "doubled": 82
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{meta: {n: name, c: age * 2}}]
+  '''
+  [
+    {
+      "meta": {
+        "c": 60,
+        "n": "Alice"
+      }
+    },
+    {
+      "meta": {
+        "c": 50,
+        "n": "Bob"
+      }
+    },
+    {
+      "meta": {
+        "c": 82,
+        "n": "Cara"
+      }
     }
   ]
   '''
@@ -275,6 +543,197 @@
     },
     {
       "orders": []
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{profile: {name: name, orders: orders}}]
+  '''
+  [
+    {
+      "profile": {
+        "name": "Alice",
+        "orders": [
+          {
+            "order_id": 101,
+            "total": 12
+          },
+          {
+            "order_id": 102,
+            "total": 8
+          }
+        ]
+      }
+    },
+    {
+      "profile": {
+        "name": "Bob",
+        "orders": [
+          {
+            "order_id": 201,
+            "total": 5
+          }
+        ]
+      }
+    },
+    {
+      "profile": {
+        "name": "Cara",
+        "orders": []
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{report: {customer: name, global: {rows: sales{total}}}}]
+  '''
+  [
+    {
+      "report": {
+        "customer": "Alice",
+        "global": {
+          "rows": [
+            {
+              "total": 100
+            },
+            {
+              "total": 50
+            },
+            {
+              "total": 75
+            }
+          ]
+        }
+      }
+    },
+    {
+      "report": {
+        "customer": "Bob",
+        "global": {
+          "rows": [
+            {
+              "total": 100
+            },
+            {
+              "total": 50
+            },
+            {
+              "total": 75
+            }
+          ]
+        }
+      }
+    },
+    {
+      "report": {
+        "customer": "Cara",
+        "global": {
+          "rows": [
+            {
+              "total": 100
+            },
+            {
+              "total": 50
+            },
+            {
+              "total": 75
+            }
+          ]
+        }
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{report: {customer: name, global: {totals: sales.total}}}]
+  '''
+  [
+    {
+      "report": {
+        "customer": "Alice",
+        "global": {
+          "totals": [
+            100,
+            50,
+            75
+          ]
+        }
+      }
+    },
+    {
+      "report": {
+        "customer": "Bob",
+        "global": {
+          "totals": [
+            100,
+            50,
+            75
+          ]
+        }
+      }
+    },
+    {
+      "report": {
+        "customer": "Cara",
+        "global": {
+          "totals": [
+            100,
+            50,
+            75
+          ]
+        }
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{report: {name: name, totals: sales.total}}]
+  '''
+  [
+    {
+      "report": {
+        "name": "Alice",
+        "totals": [
+          100,
+          50,
+          75
+        ]
+      }
+    },
+    {
+      "report": {
+        "name": "Bob",
+        "totals": [
+          100,
+          50,
+          75
+        ]
+      }
+    },
+    {
+      "report": {
+        "name": "Cara",
+        "totals": [
+          100,
+          50,
+          75
+        ]
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_execute_good_query[customers{tag: 1}]
+  '''
+  [
+    {
+      "tag": 1
+    },
+    {
+      "tag": 1
+    },
+    {
+      "tag": 1
     }
   ]
   '''

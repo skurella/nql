@@ -38,23 +38,17 @@
 # name: test_projection_on_non_struct_raises
   'projection requires a struct'
 # ---
+# name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
+  "binding 'x' has incompatible cardinality: alignment combination is not supported"
+# ---
 # name: test_projection_unknown_bare_field_raises
   "no field 'y'"
 # ---
 # name: test_struct_forward_reference_raises
   "name 'a' not in scope"
 # ---
-# name: test_table_projection_rejects_cross_table_binding
-  "binding 'x' has cardinality incompatible with the projection's input (lifting cardinality is not yet supported)"
-# ---
-# name: test_table_projection_rejects_lift_required_bindings[customers{doubled: age * 2}]
-  "operator '*' not supported for these types"
-# ---
-# name: test_table_projection_rejects_lift_required_bindings[customers{meta: {n: name}}]
-  "binding 'meta' has cardinality incompatible with the projection's input (lifting cardinality is not yet supported)"
-# ---
-# name: test_table_projection_rejects_lift_required_bindings[customers{tag: 1}]
-  "binding 'tag' has cardinality incompatible with the projection's input (lifting cardinality is not yet supported)"
+# name: test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error
+  "field 'x' has incompatible cardinality: alignment combination is not supported"
 # ---
 # name: test_unary_neg_type_error
   "unary '-' not supported for this type"

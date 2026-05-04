@@ -284,6 +284,89 @@ def _two_table_catalog() -> tuple[SchemaCatalog, Alignment, Alignment]:
     return catalog, a, b
 
 
+def _customer_orders_catalog() -> tuple[SchemaCatalog, Alignment, Alignment]:
+    catalog = SchemaCatalog()
+    customer_alignment = Alignment()
+    order_alignment = Alignment()
+    order_type = StructType(
+        fields=(FieldDef("order_id", IntType()), FieldDef("total", IntType())),
+        cardinality=(order_alignment,),
+    )
+    catalog.register(
+        "customers",
+        StructType(
+            fields=(FieldDef("name", TextType()), FieldDef("orders", order_type)),
+            cardinality=(customer_alignment,),
+        ),
+        [],
+    )
+    return catalog, customer_alignment, order_alignment
+
+
+def _customer_orders_returns_catalog() -> tuple[SchemaCatalog, Alignment, Alignment, Alignment]:
+    catalog = SchemaCatalog()
+    customer_alignment = Alignment()
+    order_alignment = Alignment()
+    return_alignment = Alignment()
+    order_type = StructType(
+        fields=(FieldDef("order_id", IntType()),),
+        cardinality=(order_alignment,),
+    )
+    return_type = StructType(
+        fields=(FieldDef("return_id", IntType()),),
+        cardinality=(return_alignment,),
+    )
+    catalog.register(
+        "customers",
+        StructType(
+            fields=(
+                FieldDef("orders", order_type),
+                FieldDef("returns", return_type),
+            ),
+            cardinality=(customer_alignment,),
+        ),
+        [],
+    )
+    return catalog, customer_alignment, order_alignment, return_alignment
+
+
+def _overlapping_suffix_catalog() -> SchemaCatalog:
+    catalog = SchemaCatalog()
+    customer_alignment = Alignment()
+    order_alignment = Alignment()
+    item_alignment = Alignment()
+    return_alignment = item_alignment
+    return_line_alignment = Alignment()
+    order_item_type = StructType(
+        fields=(FieldDef("sku", IntType()),),
+        cardinality=(item_alignment,),
+    )
+    order_type = StructType(
+        fields=(FieldDef("items", order_item_type),),
+        cardinality=(order_alignment,),
+    )
+    return_line_type = StructType(
+        fields=(FieldDef("id", IntType()),),
+        cardinality=(return_line_alignment,),
+    )
+    return_type = StructType(
+        fields=(FieldDef("lines", return_line_type),),
+        cardinality=(return_alignment,),
+    )
+    catalog.register(
+        "customers",
+        StructType(
+            fields=(
+                FieldDef("orders", order_type),
+                FieldDef("returns", return_type),
+            ),
+            cardinality=(customer_alignment,),
+        ),
+        [],
+    )
+    return catalog
+
+
 def _annotate(parser: Parser, source: str, catalog: SchemaCatalog) -> object:
     node = parser.parse(source)
     ann = Annotator(catalog)
@@ -366,28 +449,216 @@ def test_top_level_struct_holds_unrelated_tables(parser: Parser) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "source",
-    [
-        "customers{tag: 1}",  # literal in table projection
-        "customers{doubled: age * 2}",  # mixed-K binary op
-        "customers{meta: {n: name}}",  # struct literal stays at ()
-    ],
-)
-def test_table_projection_rejects_lift_required_bindings(
-    annotation_error_matches_snapshot: AnnotationErrorChecker, source: str
-) -> None:
-    catalog, _ = _customer_catalog()
-    assert annotation_error_matches_snapshot(source, catalog)
+def test_table_projection_lifts_literal_binding(parser: Parser) -> None:
+    catalog, alignment = _customer_catalog()
+    assert _annotate(parser, "customers{tag: 1}", catalog) == StructType(
+        fields=(FieldDef("tag", IntType()),), cardinality=(alignment,)
+    )
 
 
-def test_table_projection_rejects_cross_table_binding(
-    annotation_error_matches_snapshot: AnnotationErrorChecker,
+def test_table_projection_lifts_scalar_binary_operand(parser: Parser) -> None:
+    catalog, alignment = _customer_catalog()
+    assert _annotate(parser, "customers{doubled: age * 2}", catalog) == StructType(
+        fields=(FieldDef("doubled", IntType()),), cardinality=(alignment,)
+    )
+
+
+def test_table_projection_lifts_nested_struct(parser: Parser) -> None:
+    catalog, alignment = _customer_catalog()
+    assert _annotate(parser, "customers{meta: {n: name, c: age * 2}}", catalog) == StructType(
+        fields=(
+            FieldDef(
+                "meta",
+                StructType(fields=(FieldDef("n", TextType()), FieldDef("c", IntType()))),
+            ),
+        ),
+        cardinality=(alignment,),
+    )
+
+
+def test_table_projection_lifts_unrelated_direct_column_binding(parser: Parser) -> None:
+    catalog, customer_alignment, sales_alignment = _two_table_catalog()
+    assert _annotate(parser, "customers{x: sales.price}", catalog) == StructType(
+        fields=(FieldDef("x", IntType(cardinality=(sales_alignment,))),),
+        cardinality=(customer_alignment,),
+    )
+
+
+def test_table_projection_lifts_unrelated_direct_column_binding_after_bare_field(
+    parser: Parser,
 ) -> None:
-    catalog, _, _ = _two_table_catalog()
-    assert annotation_error_matches_snapshot("customers{x: sales.price}", catalog)
+    catalog, customer_alignment, sales_alignment = _two_table_catalog()
+    assert _annotate(parser, "customers{name, totals: sales.price}", catalog) == StructType(
+        fields=(
+            FieldDef("name", TextType()),
+            FieldDef("totals", IntType(cardinality=(sales_alignment,))),
+        ),
+        cardinality=(customer_alignment,),
+    )
+
+
+def test_table_projection_lifts_unrelated_direct_table_binding(parser: Parser) -> None:
+    catalog, customer_alignment, sales_alignment = _two_table_catalog()
+    assert _annotate(parser, "customers{name, sales: sales}", catalog) == StructType(
+        fields=(
+            FieldDef("name", TextType()),
+            FieldDef(
+                "sales",
+                StructType(fields=(FieldDef("price", IntType()),), cardinality=(sales_alignment,)),
+            ),
+        ),
+        cardinality=(customer_alignment,),
+    )
+
+
+def test_table_projection_struct_can_embed_unrelated_table_field(parser: Parser) -> None:
+    catalog, customer_alignment, sales_alignment = _two_table_catalog()
+    assert _annotate(parser, "customers{report: {name: name, totals: sales.price}}", catalog) == (
+        StructType(
+            fields=(
+                FieldDef(
+                    "report",
+                    StructType(
+                        fields=(
+                            FieldDef("name", TextType()),
+                            FieldDef("totals", IntType(cardinality=(sales_alignment,))),
+                        )
+                    ),
+                ),
+            ),
+            cardinality=(customer_alignment,),
+        )
+    )
 
 
 def test_empty_table_projection(parser: Parser) -> None:
     catalog, a = _customer_catalog()
     assert _annotate(parser, "customers{}", catalog) == StructType(fields=(), cardinality=(a,))
+
+
+def test_nested_table_field_access_composes_cardinality(parser: Parser) -> None:
+    catalog, customer_alignment, order_alignment = _customer_orders_catalog()
+    assert _annotate(parser, "customers.orders.total", catalog) == IntType(
+        cardinality=(customer_alignment, order_alignment)
+    )
+
+
+def test_outer_projection_stores_nested_table_relative_to_row(parser: Parser) -> None:
+    catalog, customer_alignment, order_alignment = _customer_orders_catalog()
+    assert _annotate(parser, "customers{orders}", catalog) == StructType(
+        fields=(
+            FieldDef(
+                "orders",
+                StructType(
+                    fields=(FieldDef("order_id", IntType()), FieldDef("total", IntType())),
+                    cardinality=(order_alignment,),
+                ),
+            ),
+        ),
+        cardinality=(customer_alignment,),
+    )
+
+
+def test_outer_projection_constructs_struct_with_nested_table(parser: Parser) -> None:
+    catalog, customer_alignment, order_alignment = _customer_orders_catalog()
+    assert _annotate(
+        parser, "customers{profile: {name: name, orders: orders}}", catalog
+    ) == StructType(
+        fields=(
+            FieldDef(
+                "profile",
+                StructType(
+                    fields=(
+                        FieldDef("name", TextType()),
+                        FieldDef(
+                            "orders",
+                            StructType(
+                                fields=(
+                                    FieldDef("order_id", IntType()),
+                                    FieldDef("total", IntType()),
+                                ),
+                                cardinality=(order_alignment,),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        cardinality=(customer_alignment,),
+    )
+
+
+def test_nested_table_projection_constructs_struct(parser: Parser) -> None:
+    catalog, customer_alignment, order_alignment = _customer_orders_catalog()
+    assert _annotate(
+        parser,
+        "customers.orders{wrapped: {id: order_id, doubled: total * 2}}",
+        catalog,
+    ) == StructType(
+        fields=(
+            FieldDef(
+                "wrapped",
+                StructType(fields=(FieldDef("id", IntType()), FieldDef("doubled", IntType()))),
+            ),
+        ),
+        cardinality=(customer_alignment, order_alignment),
+    )
+
+
+def test_nested_struct_field_fit_absorbs_shared_outer_prefix(parser: Parser) -> None:
+    catalog, customer_alignment, order_alignment, return_alignment = (
+        _customer_orders_returns_catalog()
+    )
+    assert _annotate(
+        parser,
+        "customers.orders{mix: {order_id: order_id, returns: customers.returns.return_id}}",
+        catalog,
+    ) == StructType(
+        fields=(
+            FieldDef(
+                "mix",
+                StructType(
+                    fields=(
+                        FieldDef("order_id", IntType()),
+                        FieldDef("returns", IntType(cardinality=(return_alignment,))),
+                    ),
+                ),
+            ),
+        ),
+        cardinality=(customer_alignment, order_alignment),
+    )
+
+
+def test_nested_projection_field_fit_absorbs_shared_outer_prefix(parser: Parser) -> None:
+    catalog, customer_alignment, order_alignment, return_alignment = (
+        _customer_orders_returns_catalog()
+    )
+    assert _annotate(
+        parser,
+        "customers.orders{order_id, return_ids: customers.returns.return_id}",
+        catalog,
+    ) == StructType(
+        fields=(
+            FieldDef("order_id", IntType()),
+            FieldDef("return_ids", IntType(cardinality=(return_alignment,))),
+        ),
+        cardinality=(customer_alignment, order_alignment),
+    )
+
+
+def test_projection_reports_overlapping_cardinality_suffix_as_annotation_error(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    catalog = _overlapping_suffix_catalog()
+    assert annotation_error_matches_snapshot(
+        "customers.orders.items{x: customers.returns.lines.id}", catalog
+    )
+
+
+def test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    catalog = _overlapping_suffix_catalog()
+    assert annotation_error_matches_snapshot(
+        "customers.orders.items{wrapped: {x: customers.returns.lines.id}}", catalog
+    )
