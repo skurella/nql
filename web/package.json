@@ -1,0 +1,36 @@
+{
+  "name": "nql-playground-next",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stage-assets": "node scripts/stage-assets.mjs",
+    "predev": "npm run stage-assets",
+    "dev": "next dev",
+    "prebuild": "npm run stage-assets",
+    "build": "next build --webpack",
+    "cf-build": "opennextjs-cloudflare build",
+    "preview": "npm run cf-build && opennextjs-cloudflare preview",
+    "deploy": "npm run cf-build && wrangler deploy --var GIT_SHA:$(git rev-parse --short HEAD)",
+    "upload": "npm run cf-build && opennextjs-cloudflare upload",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/theme-one-dark": "^6.1.2",
+    "@opennextjs/cloudflare": "^1.19.8",
+    "@uiw/react-codemirror": "^4.23.7",
+    "next": "^16.2.6",
+    "pyodide": "^0.27.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "typescript": "^5.6.3",
+    "wrangler": "^4.90.0"
+  }
+}

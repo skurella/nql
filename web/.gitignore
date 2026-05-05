@@ -1,0 +1,12 @@
+.next
+.open-next
+node_modules
+.data
+.generated
+.wrangler
+public/pyodide
+lib/.generated
+tsconfig.tsbuildinfo
+cloudflare-env.d.ts
+.dev.vars
+.env.local

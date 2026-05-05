@@ -6,6 +6,46 @@ on:
   pull_request:
 
 jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Install Python dependencies
+        run: uv sync
+        working-directory: python
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Stage assets
+        run: npm run stage-assets
+
+      - name: Generate Cloudflare types
+        run: npm run cf-typegen
+
+      - name: Type check
+        run: npm run typecheck
+
   python:
     runs-on: ubuntu-latest
     defaults:

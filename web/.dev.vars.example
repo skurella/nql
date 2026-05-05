@@ -1,0 +1,9 @@
+# Wrangler reads this file for `wrangler dev` / `npm run preview`.
+# Next.js reads `.env.local` for `npm run dev` — symlink it once:
+#   ln -s .dev.vars .env.local
+#
+# Generate SPEC_SIGNING_KEY with:
+#   python -c 'import secrets; print(secrets.token_hex(32))'
+
+SPEC_PASSWORD=your-passphrase-here
+SPEC_SIGNING_KEY=your-32-byte-hex-signing-key-here
