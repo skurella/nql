@@ -1,0 +1,377 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #101218;
+  color: #e7e9ef;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+button,
+textarea {
+  font: inherit;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+code,
+pre,
+.mono {
+  font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, monospace;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100vh;
+  padding: 22px 18px;
+  background: #171b24;
+  border-right: 1px solid #2b3140;
+}
+
+.sidebarHeader {
+  display: grid;
+  gap: 4px;
+}
+
+.eyebrow {
+  color: #8a92a6;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.runtimeBadge {
+  width: fit-content;
+  padding: 3px 7px;
+  border: 1px solid #3e4a60;
+  border-radius: 6px;
+  color: #a9b3ca;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.schemaList {
+  display: grid;
+  gap: 20px;
+}
+
+.schemaName {
+  margin-bottom: 5px;
+  color: #83c7ff;
+  font-weight: 800;
+}
+
+.schemaType {
+  margin-bottom: 10px;
+  color: #98a1b5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.exampleList {
+  display: grid;
+  gap: 6px;
+}
+
+.exampleButton {
+  width: 100%;
+  min-height: 31px;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 1px solid #303746;
+  border-radius: 6px;
+  background: #11141b;
+  color: #cad0de;
+  cursor: pointer;
+  font-size: 11px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exampleButton:hover {
+  border-color: #4c5c75;
+  color: #ffffff;
+}
+
+.workspace {
+  display: grid;
+  grid-template-rows: auto auto minmax(260px, 1fr) auto;
+  gap: 16px;
+  min-width: 0;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.toolbarText {
+  margin: 0;
+  color: #98a1b5;
+  font-size: 13px;
+}
+
+.runButton,
+.feedbackButton {
+  min-height: 34px;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.runButton {
+  padding: 0 18px;
+  background: #91db8f;
+  color: #11141b;
+}
+
+.feedbackButton {
+  padding: 0 14px;
+  background: #83c7ff;
+  color: #11141b;
+}
+
+.runButton:disabled,
+.feedbackButton:disabled,
+.feedbackText:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.editorFrame,
+.panel,
+.planFrame,
+.feedbackText {
+  border: 1px solid #2f3747;
+  border-radius: 8px;
+  background: #171b24;
+}
+
+.editorFrame {
+  overflow: hidden;
+}
+
+.outputGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
+  gap: 14px;
+  min-height: 0;
+}
+
+.panel {
+  min-height: 180px;
+  min-width: 0;
+  overflow: auto;
+  padding: 13px;
+}
+
+.label {
+  margin-bottom: 9px;
+  color: #8a92a6;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.emptyState {
+  color: #8992a8;
+}
+
+.resultPre,
+.errorPre,
+.planPre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.resultPre {
+  color: #91db8f;
+}
+
+.errorPre {
+  color: #ff8aa0;
+  font-family: inherit;
+}
+
+.errorBadge {
+  display: inline-block;
+  margin-bottom: 7px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #3a2430;
+  color: #ffb0bf;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.spanNote {
+  margin-bottom: 7px;
+  color: #98a1b5;
+  font-size: 12px;
+}
+
+.planFrame {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.planToggle {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  background: #171b24;
+  color: #a8b1c7;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.planPre {
+  padding: 13px;
+  overflow: auto;
+  border-top: 1px solid #2f3747;
+  background: #0d1016;
+  color: #83c7ff;
+  font-size: 12px;
+}
+
+.feedback {
+  display: grid;
+  gap: 8px;
+}
+
+.feedbackText {
+  min-height: 78px;
+  padding: 10px;
+  color: #e7e9ef;
+  outline: none;
+  resize: vertical;
+}
+
+.feedbackActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.thanks {
+  color: #91db8f;
+  font-size: 13px;
+}
+
+.loginShell {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.loginCard {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 360px;
+  padding: 24px;
+  border: 1px solid #2f3747;
+  border-radius: 10px;
+  background: #171b24;
+}
+
+.loginText {
+  margin: 0 0 4px;
+  color: #98a1b5;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.loginInput {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid #303746;
+  border-radius: 7px;
+  background: #11141b;
+  color: #e7e9ef;
+  font: inherit;
+}
+
+.loginInput:focus {
+  border-color: #4c5c75;
+  outline: none;
+}
+
+.loginError {
+  margin: 0;
+  color: #ff8aa0;
+  font-size: 13px;
+}
+
+.loadingPanel,
+.errorPanel {
+  padding: 12px 14px;
+  border: 1px solid #2f3747;
+  border-radius: 8px;
+  background: #171b24;
+  color: #98a1b5;
+  font-size: 13px;
+}
+
+.errorPanel {
+  border-color: #4a2733;
+  color: #ff8aa0;
+}
+
+@media (max-width: 900px) {
+  .shell,
+  .outputGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    min-height: auto;
+    border-right: 0;
+    border-bottom: 1px solid #2b3140;
+  }
+
+  .workspace {
+    min-height: auto;
+    padding: 18px;
+  }
+}
