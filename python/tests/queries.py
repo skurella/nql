@@ -79,6 +79,24 @@ GROUP_BY_QUERIES = [
     "staff.group_by()",
 ]
 
+AGGREGATE_QUERIES = [
+    "count(students)",
+    "count(students.cohort)",
+    "count(students.name)",
+    "count(courses.lectures)",
+    "sum(students.cohort)",
+    "sum(courses.lectures.week)",
+    "min(students.cohort)",
+    "max(students.cohort)",
+    "avg(students.cohort)",
+    "avg(students.cohort * 1.0)",
+    "courses{lecture_count: count(lectures)}",
+    "courses[count(lectures) > 2]",
+    "sum(sum(courses.lectures.week))",
+    "sum(students.cohort) / count(students)",
+    "courses{avg_week: sum(lectures.week) / count(lectures)}",
+]
+
 ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1}.x",
     '{name: "Alice"}.name',

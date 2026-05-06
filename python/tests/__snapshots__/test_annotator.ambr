@@ -95,6 +95,51 @@
 # name: test_access_and_projection_annotations[{x: 2}{z: x * 3}]
   '{z: int}'
 # ---
+# name: test_aggregate_annotations[avg(students.cohort * 1.0)]
+  'float'
+# ---
+# name: test_aggregate_annotations[avg(students.cohort)]
+  'float'
+# ---
+# name: test_aggregate_annotations[count(courses.lectures)]
+  'int @ (A,)'
+# ---
+# name: test_aggregate_annotations[count(students)]
+  'int'
+# ---
+# name: test_aggregate_annotations[count(students.cohort)]
+  'int'
+# ---
+# name: test_aggregate_annotations[count(students.name)]
+  'int'
+# ---
+# name: test_aggregate_annotations[courses[count(lectures) > 2]]
+  '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses{avg_week: sum(lectures.week) / count(lectures)}]
+  '{avg_week: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses{lecture_count: count(lectures)}]
+  '{lecture_count: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[max(students.cohort)]
+  'int'
+# ---
+# name: test_aggregate_annotations[min(students.cohort)]
+  'int'
+# ---
+# name: test_aggregate_annotations[sum(courses.lectures.week)]
+  'int @ (A,)'
+# ---
+# name: test_aggregate_annotations[sum(students.cohort) / count(students)]
+  'int'
+# ---
+# name: test_aggregate_annotations[sum(students.cohort)]
+  'int'
+# ---
+# name: test_aggregate_annotations[sum(sum(courses.lectures.week))]
+  'int'
+# ---
 # name: test_annotation_error["a" * 2]
   "operator '*' not supported for these types"
 # ---
@@ -125,6 +170,33 @@
 # name: test_annotation_error[42{x}]
   'projection requires a struct'
 # ---
+# name: test_annotation_error[avg(42)]
+  "aggregate 'avg' not supported for this type"
+# ---
+# name: test_annotation_error[avg(students)]
+  "aggregate 'avg' not supported for this type"
+# ---
+# name: test_annotation_error[avg(students.name)]
+  "aggregate 'avg' not supported for this type"
+# ---
+# name: test_annotation_error[avg(students{flag: cohort >= 2024}.flag)]
+  "aggregate 'avg' not supported for this type"
+# ---
+# name: test_annotation_error[avg({a: 1})]
+  "aggregate 'avg' not supported for this type"
+# ---
+# name: test_annotation_error[count(42)]
+  "aggregate 'count' not supported for this type"
+# ---
+# name: test_annotation_error[count(cohort)]
+  "name 'cohort' not in scope"
+# ---
+# name: test_annotation_error[count(lectures)]
+  "name 'lectures' not in scope"
+# ---
+# name: test_annotation_error[count({a: 1})]
+  "aggregate 'count' not supported for this type"
+# ---
 # name: test_annotation_error[courses.group_by(*)]
   "group key 'lectures' cannot be a nested value"
 # ---
@@ -133,6 +205,36 @@
 # ---
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
   "operator '+' not supported for these types"
+# ---
+# name: test_annotation_error[max(42)]
+  "aggregate 'max' not supported for this type"
+# ---
+# name: test_annotation_error[max(students)]
+  "aggregate 'max' not supported for this type"
+# ---
+# name: test_annotation_error[max(students.name)]
+  "aggregate 'max' not supported for this type"
+# ---
+# name: test_annotation_error[max(students{flag: cohort >= 2024}.flag)]
+  "aggregate 'max' not supported for this type"
+# ---
+# name: test_annotation_error[max({a: 1})]
+  "aggregate 'max' not supported for this type"
+# ---
+# name: test_annotation_error[min(42)]
+  "aggregate 'min' not supported for this type"
+# ---
+# name: test_annotation_error[min(students)]
+  "aggregate 'min' not supported for this type"
+# ---
+# name: test_annotation_error[min(students.name)]
+  "aggregate 'min' not supported for this type"
+# ---
+# name: test_annotation_error[min(students{flag: cohort >= 2024}.flag)]
+  "aggregate 'min' not supported for this type"
+# ---
+# name: test_annotation_error[min({a: 1})]
+  "aggregate 'min' not supported for this type"
 # ---
 # name: test_annotation_error[not "x"]
   "unary 'not' not supported for this type"
@@ -172,6 +274,21 @@
 # ---
 # name: test_annotation_error[students[results.grade > 90]]
   'filter predicate has incompatible cardinality'
+# ---
+# name: test_annotation_error[sum(42)]
+  "aggregate 'sum' not supported for this type"
+# ---
+# name: test_annotation_error[sum(students)]
+  "aggregate 'sum' not supported for this type"
+# ---
+# name: test_annotation_error[sum(students.name)]
+  "aggregate 'sum' not supported for this type"
+# ---
+# name: test_annotation_error[sum(students{flag: cohort >= 2024}.flag)]
+  "aggregate 'sum' not supported for this type"
+# ---
+# name: test_annotation_error[sum({a: 1})]
+  "aggregate 'sum' not supported for this type"
 # ---
 # name: test_annotation_error[true + 1]
   "operator '+' not supported for these types"
