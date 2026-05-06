@@ -113,14 +113,23 @@
 # name: test_aggregate_annotations[count(students.name)]
   'int'
 # ---
+# name: test_aggregate_annotations[count(students[false])]
+  'int'
+# ---
 # name: test_aggregate_annotations[courses[count(lectures) > 2]]
   '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses[count(lectures) > 2]{title}]
+  '{title: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[courses{avg_week: sum(lectures.week) / count(lectures)}]
   '{avg_week: int} @ (A,)'
 # ---
 # name: test_aggregate_annotations[courses{lecture_count: count(lectures)}]
   '{lecture_count: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses{total_weeks: sum(lectures.week)}]
+  '{total_weeks: int} @ (A,)'
 # ---
 # name: test_aggregate_annotations[max(students.cohort)]
   'int'
@@ -135,6 +144,9 @@
   'int'
 # ---
 # name: test_aggregate_annotations[sum(students.cohort)]
+  'int'
+# ---
+# name: test_aggregate_annotations[sum(students[false].cohort)]
   'int'
 # ---
 # name: test_aggregate_annotations[sum(sum(courses.lectures.week))]

@@ -91,10 +91,14 @@ AGGREGATE_QUERIES = [
     "avg(students.cohort)",
     "avg(students.cohort * 1.0)",
     "courses{lecture_count: count(lectures)}",
+    "courses{total_weeks: sum(lectures.week)}",
     "courses[count(lectures) > 2]",
+    "courses[count(lectures) > 2]{title}",
     "sum(sum(courses.lectures.week))",
     "sum(students.cohort) / count(students)",
     "courses{avg_week: sum(lectures.week) / count(lectures)}",
+    "count(students[false])",
+    "sum(students[false].cohort)",
 ]
 
 ACCESS_AND_PROJECTION_QUERIES = [

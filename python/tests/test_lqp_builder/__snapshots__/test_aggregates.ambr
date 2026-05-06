@@ -49,6 +49,16 @@
   
   '''
 # ---
+# name: test_aggregate_queries[count(students[false])]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
+  %4 = aggregate count %3 : int
+  
+  '''
+# ---
 # name: test_aggregate_queries[courses[count(lectures) > 2]]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -58,6 +68,20 @@
   %4 = lift %3 to %2 : int @ (A,)
   %5 = binary_expr > %2 %4 : bool @ (A,)
   %6 = filter %0 by %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  
+  '''
+# ---
+# name: test_aggregate_queries[courses[count(lectures) > 2]{title}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = literal 2 : int
+  %4 = lift %3 to %2 : int @ (A,)
+  %5 = binary_expr > %2 %4 : bool @ (A,)
+  %6 = filter %0 by %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  %7 = field_access %6 "title" : text @ (D,)
+  %8 = projection from %6 {title: %7} : {title: text} @ (D,)
   
   '''
 # ---
@@ -79,6 +103,16 @@
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = aggregate count %1 : int @ (A,)
   %3 = projection from %0 {lecture_count: %2} : {lecture_count: int} @ (A,)
+  
+  '''
+# ---
+# name: test_aggregate_queries[courses{total_weeks: sum(lectures.week)}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = aggregate sum %2 : int @ (A,)
+  %4 = projection from %0 {total_weeks: %3} : {total_weeks: int} @ (A,)
   
   '''
 # ---
@@ -123,6 +157,17 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = aggregate sum %1 : int
+  
+  '''
+# ---
+# name: test_aggregate_queries[sum(students[false].cohort)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
+  %4 = field_access %3 "cohort" : int @ (B,)
+  %5 = aggregate sum %4 : int
   
   '''
 # ---
