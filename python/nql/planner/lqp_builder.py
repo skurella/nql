@@ -85,6 +85,8 @@ class Builder:
                 return self._build_filter(node, parent_lqp)
             case ast.GroupBy():
                 return self._build_group_by(node, parent_lqp)
+            case ast.Aggregate():
+                raise NotImplementedError("Aggregate lowering not implemented yet")
             case ast.NameRef():
                 return self._lower_resolution(self._annotator.resolution_of(node), parent_lqp)
             case ast.Projection():

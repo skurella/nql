@@ -242,3 +242,43 @@ def test_projection_star(ast_matches_snapshot: Callable[[str], bool]) -> None:
 )
 def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
+
+
+# --- Aggregates --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "count(customers)",
+        "sum(customers)",
+        "min(customers)",
+        "max(customers)",
+        "avg(customers)",
+        "sum(customers.age)",
+        "sum(customers.orders.total)",
+        "customers{c: count(orders)}",
+        "customers[count(orders) > 5]",
+        "sum(sum(customers.orders.total))",
+        "sum(orders.total) / count(orders)",
+        "-sum(customers.age)",
+        "not count(customers) > 0",
+    ],
+)
+def test_parse_aggregate(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "count()",
+        "sum()",
+        "count",  # bare aggregate name without parens
+        "sum(",
+        "sum(x,",
+    ],
+)
+def test_aggregate_parse_errors(parser: Parser, query: str) -> None:
+    with pytest.raises(ParseError):
+        parser.parse(query)

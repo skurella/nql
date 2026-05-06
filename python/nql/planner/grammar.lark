@@ -39,6 +39,7 @@ group_by_args: (group_by_arg ("," group_by_arg)* ","?)?
      | ESCAPED_STRING -> text_literal
      | TRUE           -> bool_literal
      | FALSE          -> bool_literal
+     | AGGREGATE_NAME "(" expression ")" -> aggregate_call
      | struct_literal
      | "(" expression ")"
      | IDENT          -> name_ref
@@ -59,6 +60,7 @@ FALSE: "false"
 AND: "and"
 OR: "or"
 NOT: "not"
+AGGREGATE_NAME.2: "count" | "sum" | "min" | "max" | "avg"
 COMPARE: "=" | "!=" | "<=" | ">=" | "<" | ">"
 IDENT: /[a-zA-Z_][a-zA-Z0-9_]*/
 

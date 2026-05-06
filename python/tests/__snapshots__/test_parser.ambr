@@ -85,6 +85,121 @@
   
   '''
 # ---
+# name: test_parse_aggregate[-sum(customers.age)]
+  '''
+  unary_expr - @0:19
+    aggregate sum @1:19
+      field_access "age" @5:18
+        name_ref "customers" @5:14
+  
+  '''
+# ---
+# name: test_parse_aggregate[avg(customers)]
+  '''
+  aggregate avg @0:14
+    name_ref "customers" @4:13
+  
+  '''
+# ---
+# name: test_parse_aggregate[count(customers)]
+  '''
+  aggregate count @0:16
+    name_ref "customers" @6:15
+  
+  '''
+# ---
+# name: test_parse_aggregate[customers[count(orders) > 5]]
+  '''
+  filter @0:28
+    obj:
+      name_ref "customers" @0:9
+    predicate:
+      binary_expr > @10:27
+        aggregate count @10:23
+          name_ref "orders" @16:22
+        literal 5 @26:27
+  
+  '''
+# ---
+# name: test_parse_aggregate[customers{c: count(orders)}]
+  '''
+  projection @0:27
+    name_ref "customers" @0:9
+    computed_field "c" @10:26
+      aggregate count @13:26
+        name_ref "orders" @19:25
+  
+  '''
+# ---
+# name: test_parse_aggregate[max(customers)]
+  '''
+  aggregate max @0:14
+    name_ref "customers" @4:13
+  
+  '''
+# ---
+# name: test_parse_aggregate[min(customers)]
+  '''
+  aggregate min @0:14
+    name_ref "customers" @4:13
+  
+  '''
+# ---
+# name: test_parse_aggregate[not count(customers) > 0]
+  '''
+  binary_expr > @0:24
+    unary_expr not @0:20
+      aggregate count @4:20
+        name_ref "customers" @10:19
+    literal 0 @23:24
+  
+  '''
+# ---
+# name: test_parse_aggregate[sum(customers)]
+  '''
+  aggregate sum @0:14
+    name_ref "customers" @4:13
+  
+  '''
+# ---
+# name: test_parse_aggregate[sum(customers.age)]
+  '''
+  aggregate sum @0:18
+    field_access "age" @4:17
+      name_ref "customers" @4:13
+  
+  '''
+# ---
+# name: test_parse_aggregate[sum(customers.orders.total)]
+  '''
+  aggregate sum @0:27
+    field_access "total" @4:26
+      field_access "orders" @4:20
+        name_ref "customers" @4:13
+  
+  '''
+# ---
+# name: test_parse_aggregate[sum(orders.total) / count(orders)]
+  '''
+  binary_expr / @0:33
+    aggregate sum @0:17
+      field_access "total" @4:16
+        name_ref "orders" @4:10
+    aggregate count @20:33
+      name_ref "orders" @26:32
+  
+  '''
+# ---
+# name: test_parse_aggregate[sum(sum(customers.orders.total))]
+  '''
+  aggregate sum @0:32
+    aggregate sum @4:31
+      field_access "total" @8:30
+        field_access "orders" @8:24
+          name_ref "customers" @8:17
+  
+  '''
+# ---
 # name: test_parse_binary_add
   '''
   binary_expr + @0:5

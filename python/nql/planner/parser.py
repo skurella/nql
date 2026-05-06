@@ -13,6 +13,7 @@ from lark.tree import Meta
 
 from nql.errors import ParseError
 from nql.planner.ast import (
+    Aggregate,
     BareField,
     BinaryExpr,
     ComputedField,
@@ -151,6 +152,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         obj = cast(Expression, children[0])
         keys = cast("list[GroupByKey]", children[1])
         return GroupBy(span=Span(obj.span.start, meta.end_pos), obj=obj, keys=keys)
+
+    @v_args(meta=True)
+    def aggregate_call(self, meta: Meta, children: list[object]) -> Aggregate:
+        op_tok = cast(Token, children[0])
+        operand = cast(Expression, children[1])
+        return Aggregate(span=Span(meta.start_pos, meta.end_pos), op=str(op_tok), operand=operand)
 
 
 class Parser:

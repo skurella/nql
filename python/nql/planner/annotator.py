@@ -95,6 +95,8 @@ class Annotator:
                 result = self._visit_filter(node, scope)
             case ast.GroupBy():
                 result = self._visit_group_by(node, scope)
+            case ast.Aggregate():
+                raise NotImplementedError("Aggregate annotation not implemented yet")
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
