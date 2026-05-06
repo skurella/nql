@@ -1,6 +1,15 @@
 # serializer version: 1
+# name: test_scalar_expression_queries["hello" != "world"]
+  'true'
+# ---
+# name: test_scalar_expression_queries["hello" = "world"]
+  'false'
+# ---
 # name: test_scalar_expression_queries[(1 + 2) * 3]
   '9'
+# ---
+# name: test_scalar_expression_queries[(1 < 2) and (3 > 1)]
+  'true'
 # ---
 # name: test_scalar_expression_queries[-(2 + 3)]
   '-5'
@@ -8,11 +17,26 @@
 # name: test_scalar_expression_queries[-5]
   '-5'
 # ---
+# name: test_scalar_expression_queries[1 != 2]
+  'true'
+# ---
 # name: test_scalar_expression_queries[1 + 2.0]
   '3.0'
 # ---
 # name: test_scalar_expression_queries[1 + 2]
   '3'
+# ---
+# name: test_scalar_expression_queries[1 < 2 or 3 > 4]
+  'true'
+# ---
+# name: test_scalar_expression_queries[1 < 2]
+  'true'
+# ---
+# name: test_scalar_expression_queries[1 = 1.0]
+  'true'
+# ---
+# name: test_scalar_expression_queries[1 = 1]
+  'true'
 # ---
 # name: test_scalar_expression_queries[10 - 3]
   '7'
@@ -29,11 +53,33 @@
 # name: test_scalar_expression_queries[2 * 3]
   '6'
 # ---
+# name: test_scalar_expression_queries[2 <= 2]
+  'true'
+# ---
+# name: test_scalar_expression_queries[3 > 2]
+  'true'
+# ---
 # name: test_scalar_expression_queries[grading.distinction_mark - grading.pass_mark]
   '20'
 # ---
 # name: test_scalar_expression_queries[grading.pass_mark + grading.distinction_mark]
   '120'
+# ---
+# name: test_scalar_expression_queries[not (1 = 1)]
+  'false'
+# ---
+# name: test_scalar_expression_queries[not true]
+  'false'
+# ---
+# name: test_scalar_expression_queries[results.grade > 90]
+  '''
+  [
+    true,
+    false,
+    true,
+    false
+  ]
+  '''
 # ---
 # name: test_scalar_expression_queries[results{adjusted: grade + 5}]
   '''
@@ -53,8 +99,26 @@
   ]
   '''
 # ---
+# name: test_scalar_expression_queries[students.cohort >= 2024]
+  '''
+  [
+    true,
+    false,
+    true
+  ]
+  '''
+# ---
 # name: test_scalar_expression_queries[term.weeks * 2]
   '24'
+# ---
+# name: test_scalar_expression_queries[true = false]
+  'false'
+# ---
+# name: test_scalar_expression_queries[true and false]
+  'false'
+# ---
+# name: test_scalar_expression_queries[true or false]
+  'true'
 # ---
 # name: test_scalar_expression_queries[{x: 3}.x * 2]
   '6'

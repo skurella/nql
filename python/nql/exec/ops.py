@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from nql.exec.values import Value
-from nql.types import FloatType, IntType, NqlType, common_cardinality
+from nql.types import BoolType, FloatType, IntType, NqlType, TextType, common_cardinality
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,36 @@ def _numeric(left_type: NqlType, right_type: NqlType) -> NqlType | None:
     return None
 
 
+def _numeric_comparison(left_type: NqlType, right_type: NqlType) -> NqlType | None:
+    cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
+    if cardinality is None:
+        return None
+    if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
+        return BoolType(cardinality=cardinality)
+    return None
+
+
+def _equality(left_type: NqlType, right_type: NqlType) -> NqlType | None:
+    cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
+    if cardinality is None:
+        return None
+    scalar_types = (IntType, FloatType, TextType, BoolType)
+    if isinstance(left_type, scalar_types) and isinstance(right_type, type(left_type)):
+        return BoolType(cardinality=cardinality)
+    if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
+        return BoolType(cardinality=cardinality)
+    return None
+
+
+def _bool(left_type: NqlType, right_type: NqlType) -> NqlType | None:
+    cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
+    if cardinality is None:
+        return None
+    if isinstance(left_type, BoolType) and isinstance(right_type, BoolType):
+        return BoolType(cardinality=cardinality)
+    return None
+
+
 def _apply_div(a: Value, b: Value) -> Value:
     if isinstance(a, int) and isinstance(b, int):
         return a // b
@@ -38,6 +68,10 @@ def _apply_div(a: Value, b: Value) -> Value:
 
 def _neg(nql_type: NqlType) -> NqlType | None:
     return nql_type if isinstance(nql_type, (IntType, FloatType)) else None
+
+
+def _not(nql_type: NqlType) -> NqlType | None:
+    return nql_type if isinstance(nql_type, BoolType) else None
 
 
 def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value], Value]:
@@ -69,8 +103,17 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "-": BinaryOp("-", _numeric, _binary(lambda a, b: a - b)),  # type: ignore[operator]
     "*": BinaryOp("*", _numeric, _binary(lambda a, b: a * b)),  # type: ignore[operator]
     "/": BinaryOp("/", _numeric, _binary(_apply_div)),
+    "=": BinaryOp("=", _equality, _binary(lambda a, b: a == b)),
+    "!=": BinaryOp("!=", _equality, _binary(lambda a, b: a != b)),
+    "<": BinaryOp("<", _numeric_comparison, _binary(lambda a, b: a < b)),  # type: ignore[operator]
+    "<=": BinaryOp("<=", _numeric_comparison, _binary(lambda a, b: a <= b)),  # type: ignore[operator]
+    ">": BinaryOp(">", _numeric_comparison, _binary(lambda a, b: a > b)),  # type: ignore[operator]
+    ">=": BinaryOp(">=", _numeric_comparison, _binary(lambda a, b: a >= b)),  # type: ignore[operator]
+    "and": BinaryOp("and", _bool, _binary(lambda a, b: a and b)),
+    "or": BinaryOp("or", _bool, _binary(lambda a, b: a or b)),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {
     "-": UnaryOp("-", _neg, _unary(lambda a: -a)),  # type: ignore[operator]
+    "not": UnaryOp("not", _not, _unary(lambda a: not a)),
 }

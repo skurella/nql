@@ -98,17 +98,44 @@
 # name: test_annotation_error["a" * 2]
   "operator '*' not supported for these types"
 # ---
+# name: test_annotation_error["a" < "b"]
+  "operator '<' not supported for these types"
+# ---
 # name: test_annotation_error["x" + 1]
   "operator '+' not supported for these types"
 # ---
 # name: test_annotation_error[-"x"]
   "unary '-' not supported for this type"
 # ---
+# name: test_annotation_error[1 < "a"]
+  "operator '<' not supported for these types"
+# ---
+# name: test_annotation_error[1 = "a"]
+  "operator '=' not supported for these types"
+# ---
+# name: test_annotation_error[1 = true]
+  "operator '=' not supported for these types"
+# ---
+# name: test_annotation_error[1 and true]
+  "operator 'and' not supported for these types"
+# ---
+# name: test_annotation_error[1 or true]
+  "operator 'or' not supported for these types"
+# ---
 # name: test_annotation_error[42{x}]
   'projection requires a struct'
 # ---
+# name: test_annotation_error[not "x"]
+  "unary 'not' not supported for this type"
+# ---
+# name: test_annotation_error[not 1]
+  "unary 'not' not supported for this type"
+# ---
 # name: test_annotation_error[true + 1]
   "operator '+' not supported for these types"
+# ---
+# name: test_annotation_error[true < false]
+  "operator '<' not supported for these types"
 # ---
 # name: test_annotation_error[x]
   "name 'x' not in scope"
@@ -127,6 +154,9 @@
 # ---
 # name: test_annotation_error[{x: 1, y: {z: 2}}{z}]
   "no field 'z'"
+# ---
+# name: test_annotation_error[{x: 1} = {x: 1}]
+  "operator '=' not supported for these types"
 # ---
 # name: test_annotation_error[{x: 1}.x.z]
   'cannot access field on non-struct type'
@@ -167,8 +197,17 @@
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
   "binding 'x' has incompatible cardinality: alignment combination is not supported"
 # ---
+# name: test_scalar_expression_annotations["hello" != "world"]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations["hello" = "world"]
+  'bool'
+# ---
 # name: test_scalar_expression_annotations[(1 + 2) * 3]
   'int'
+# ---
+# name: test_scalar_expression_annotations[(1 < 2) and (3 > 1)]
+  'bool'
 # ---
 # name: test_scalar_expression_annotations[-(2 + 3)]
   'int'
@@ -182,6 +221,9 @@
 # name: test_scalar_expression_annotations[-5]
   'int'
 # ---
+# name: test_scalar_expression_annotations[1 != 2]
+  'bool'
+# ---
 # name: test_scalar_expression_annotations[1 + 2.0]
   'float'
 # ---
@@ -193,6 +235,18 @@
 # ---
 # name: test_scalar_expression_annotations[1 / 1]
   'int'
+# ---
+# name: test_scalar_expression_annotations[1 < 2 or 3 > 4]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations[1 < 2]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations[1 = 1.0]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations[1 = 1]
+  'bool'
 # ---
 # name: test_scalar_expression_annotations[1.0 + 2]
   'float'
@@ -218,17 +272,44 @@
 # name: test_scalar_expression_annotations[2 * 3]
   'int'
 # ---
+# name: test_scalar_expression_annotations[2 <= 2]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations[3 > 2]
+  'bool'
+# ---
 # name: test_scalar_expression_annotations[grading.distinction_mark - grading.pass_mark]
   'int'
 # ---
 # name: test_scalar_expression_annotations[grading.pass_mark + grading.distinction_mark]
   'int'
 # ---
+# name: test_scalar_expression_annotations[not (1 = 1)]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations[not true]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations[results.grade > 90]
+  'bool @ (A,)'
+# ---
 # name: test_scalar_expression_annotations[results{adjusted: grade + 5}]
   '{adjusted: int} @ (A,)'
 # ---
+# name: test_scalar_expression_annotations[students.cohort >= 2024]
+  'bool @ (A,)'
+# ---
 # name: test_scalar_expression_annotations[term.weeks * 2]
   'int'
+# ---
+# name: test_scalar_expression_annotations[true = false]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations[true and false]
+  'bool'
+# ---
+# name: test_scalar_expression_annotations[true or false]
+  'bool'
 # ---
 # name: test_scalar_expression_annotations[{x: 3}.x * 2]
   'int'

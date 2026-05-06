@@ -34,6 +34,23 @@ SCALAR_EXPRESSION_QUERIES = [
     "grading.pass_mark + grading.distinction_mark",
     "grading.distinction_mark - grading.pass_mark",
     "results{adjusted: grade + 5}",
+    "1 = 1",
+    "1 != 2",
+    "1 < 2",
+    "2 <= 2",
+    "3 > 2",
+    "1 = 1.0",
+    "students.cohort >= 2024",
+    "results.grade > 90",
+    '"hello" = "world"',
+    '"hello" != "world"',
+    "true = false",
+    "true and false",
+    "true or false",
+    "not true",
+    "not (1 = 1)",
+    "(1 < 2) and (3 > 1)",
+    "1 < 2 or 3 > 4",
 ]
 
 ACCESS_AND_PROJECTION_QUERIES = [

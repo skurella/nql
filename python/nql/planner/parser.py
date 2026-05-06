@@ -79,10 +79,25 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def div(self, children: list[object]) -> BinaryExpr:
         return self._binary("/", children)
 
+    def comparison_expr(self, children: list[object]) -> BinaryExpr:
+        operator = cast(Token, children[1])
+        return self._binary(str(operator), [children[0], children[2]])
+
+    def and_expr(self, children: list[object]) -> BinaryExpr:
+        return self._binary("and", [children[0], children[2]])
+
+    def or_expr(self, children: list[object]) -> BinaryExpr:
+        return self._binary("or", [children[0], children[2]])
+
     @v_args(meta=True)
     def neg(self, meta: Meta, children: list[object]) -> UnaryExpr:
         operand = cast(Expression, children[0])
         return UnaryExpr(span=Span(meta.start_pos, operand.span.end), op="-", operand=operand)
+
+    @v_args(meta=True)
+    def not_expr(self, meta: Meta, children: list[object]) -> UnaryExpr:
+        operand = cast(Expression, children[1])
+        return UnaryExpr(span=Span(meta.start_pos, operand.span.end), op="not", operand=operand)
 
     def field_access(self, children: list[object]) -> FieldAccess:
         obj = cast(Expression, children[0])

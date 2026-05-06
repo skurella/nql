@@ -124,6 +124,48 @@ def test_parse_unary_neg_of_expr(ast_matches_snapshot: Callable[[str], bool]) ->
     assert ast_matches_snapshot("-(1 + 2)")
 
 
+# --- Comparison / boolean expressions ----------------------------------------
+
+
+@pytest.mark.parametrize("source", ["1 = 2", "1 != 2", "1 < 2", "1 <= 2", "1 > 2", "1 >= 2"])
+def test_parse_comparison_operator(
+    ast_matches_snapshot: Callable[[str], bool], source: str
+) -> None:
+    assert ast_matches_snapshot(source)
+
+
+def test_parse_logical_and(ast_matches_snapshot: Callable[[str], bool]) -> None:
+    assert ast_matches_snapshot("true and false")
+
+
+def test_parse_logical_or(ast_matches_snapshot: Callable[[str], bool]) -> None:
+    assert ast_matches_snapshot("true or false")
+
+
+def test_parse_unary_not(ast_matches_snapshot: Callable[[str], bool]) -> None:
+    assert ast_matches_snapshot("not true")
+
+
+def test_parse_unary_not_of_expr(ast_matches_snapshot: Callable[[str], bool]) -> None:
+    assert ast_matches_snapshot("not (1 = 1)")
+
+
+def test_parse_precedence_and_over_or(ast_matches_snapshot: Callable[[str], bool]) -> None:
+    assert ast_matches_snapshot("true or false and false")
+
+
+def test_parse_precedence_comparison_over_and(
+    ast_matches_snapshot: Callable[[str], bool],
+) -> None:
+    assert ast_matches_snapshot("1 < 2 and 3 > 4")
+
+
+def test_parse_precedence_arithmetic_over_comparison(
+    ast_matches_snapshot: Callable[[str], bool],
+) -> None:
+    assert ast_matches_snapshot("1 + 2 < 3 * 4")
+
+
 # --- Errors ------------------------------------------------------------------
 
 
@@ -135,6 +177,14 @@ def test_empty_input_raises(parser: Parser, query: str) -> None:
 
 @pytest.mark.parametrize("query", ["1 2", "@"])
 def test_invalid_input_raises(parser: Parser, query: str) -> None:
+    with pytest.raises(ParseError):
+        parser.parse(query)
+
+
+@pytest.mark.parametrize(
+    "query", ["1 < 2 < 3", "1 = 2 = 3", "1 != 2 != 3", "1 <= 2 <= 3", "1 < 2 = 3"]
+)
+def test_comparison_chaining_is_parse_error(parser: Parser, query: str) -> None:
     with pytest.raises(ParseError):
         parser.parse(query)
 
