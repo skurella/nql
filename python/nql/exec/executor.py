@@ -65,6 +65,19 @@ def _lift(
     ]
 
 
+def _filter(value: Value, predicate: Value, depth: int) -> Value:
+    assert depth >= 0
+    assert isinstance(value, list)
+    assert isinstance(predicate, list)
+    if depth == 0:
+        assert all(type(keep) is bool for keep in predicate)
+        return [value_item for value_item, keep in zip(value, predicate, strict=True) if keep]
+    return [
+        _filter(value_item, predicate_item, depth - 1)
+        for value_item, predicate_item in zip(value, predicate, strict=True)
+    ]
+
+
 class Executor:
     """Memoizes node values, so any LQP node shared between multiple
     parents (a sibling-ref direct edge, or a FieldAccessNode shared
@@ -103,6 +116,14 @@ class Executor:
                     producer.output_type.cardinality,
                     donor_value,
                     donor.output_type.cardinality,
+                )
+            case lqp.FilterNode(input=input_node, predicate=predicate):
+                input_value = self.execute(input_node)
+                predicate_value = self.execute(predicate)
+                return _filter(
+                    input_value,
+                    predicate_value,
+                    len(input_node.output_type.cardinality) - 1,
                 )
             case lqp.BinaryExprNode(op=operator, left=left, right=right):
                 return operator.apply(self.execute(left), self.execute(right))

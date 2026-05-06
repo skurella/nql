@@ -19,6 +19,7 @@ from nql.planner.ast import (
     Expression,
     FieldAccess,
     FieldLiteral,
+    Filter,
     Literal,
     NameRef,
     Projection,
@@ -133,6 +134,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         obj = cast(Expression, children[0])
         items = cast("list[ProjectionItem]", children[1])
         return Projection(span=Span(obj.span.start, meta.end_pos), obj=obj, items=items)
+
+    @v_args(meta=True)
+    def filter_expr(self, meta: Meta, children: list[object]) -> Filter:
+        obj = cast(Expression, children[0])
+        predicate = cast(Expression, children[1])
+        return Filter(span=Span(obj.span.start, meta.end_pos), obj=obj, predicate=predicate)
 
 
 class Parser:

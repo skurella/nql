@@ -55,6 +55,18 @@ class LiftNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class FilterNode(AbstractLQPNode):
+    """Selects elements from `input` using a bool predicate at the same
+    cardinality. The output type preserves the input type's outer
+    cardinality prefix and mints a fresh alignment in place of the last
+    axis, so a filtered result cannot be used pointwise with the
+    unfiltered input."""
+
+    input: LQPNode
+    predicate: LQPNode
+
+
+@dataclass(eq=False)
 class ScanNode(AbstractLQPNode):
     """Leaf node representing a named catalog lookup. The value is resolved at
     execution time, keeping the LQP data-independent. For singleton entries
@@ -82,6 +94,7 @@ type LQPNode = (
     | ProjectionNode
     | FieldAccessNode
     | LiftNode
+    | FilterNode
     | BinaryExprNode
     | UnaryExprNode
     | ScanNode

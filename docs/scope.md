@@ -69,6 +69,10 @@ These apply uniformly to annotation and execution.
   from the result of visiting the input expression) and a growing
   *output frame*. Both frames are visible inside item expressions via
   walk-frame.
+- A filter extends scope only for its predicate. It requires a
+  non-singleton struct-typed input and pushes an input frame derived from
+  that input, like a projection without an output frame. Filters do not
+  contribute entries visible to later expressions.
 - Only literals, arithmetic, unary, field access, and field reference
   expressions pass scope to their children unchanged.
 - Names visible *across* a projection boundary are bounded by the input
@@ -161,9 +165,18 @@ def visit(node, scope: Scope) -> Result:
                 child_result = visit(it.expr, inner)
                 output_frame.append(Entry(it.name, child_result))
             return frame_to_result(output_frame)            # struct type / value
+
+        case Filter(input, predicate):
+            input_result = visit(input, scope)
+            predicate_frame = frame_of(input_result)
+            predicate_scope = [*scope, predicate_frame]
+            visit(predicate, predicate_scope)
+            return filter_result(input_result)
 ```
 
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
-at execution they go through dict entries. The recursion shape itself
-is identical.
+at execution they go through dict entries. `filter_result` keeps the
+input's value shape but mints a fresh alignment for the filtered axis, so
+later expressions cannot assume the filtered rows are aligned with the
+unfiltered input. The recursion shape itself is identical.

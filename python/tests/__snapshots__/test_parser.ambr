@@ -147,6 +147,88 @@
   
   '''
 # ---
+# name: test_parse_filter[courses.lectures[week > 1]]
+  '''
+  filter @0:26
+    obj:
+      field_access "lectures" @0:16
+        name_ref "courses" @0:7
+    predicate:
+      binary_expr > @17:25
+        name_ref "week" @17:21
+        literal 1 @24:25
+  
+  '''
+# ---
+# name: test_parse_filter[students[cohort >= 2024].name]
+  '''
+  field_access "name" @0:29
+    filter @0:24
+      obj:
+        name_ref "students" @0:8
+      predicate:
+        binary_expr >= @9:23
+          name_ref "cohort" @9:15
+          literal 2024 @19:23
+  
+  '''
+# ---
+# name: test_parse_filter[students[cohort >= 2024][name = "Ada"]]
+  '''
+  filter @0:38
+    obj:
+      filter @0:24
+        obj:
+          name_ref "students" @0:8
+        predicate:
+          binary_expr >= @9:23
+            name_ref "cohort" @9:15
+            literal 2024 @19:23
+    predicate:
+      binary_expr = @25:37
+        name_ref "name" @25:29
+        literal 'Ada' @32:37
+  
+  '''
+# ---
+# name: test_parse_filter[students[cohort >= 2024]]
+  '''
+  filter @0:24
+    obj:
+      name_ref "students" @0:8
+    predicate:
+      binary_expr >= @9:23
+        name_ref "cohort" @9:15
+        literal 2024 @19:23
+  
+  '''
+# ---
+# name: test_parse_filter[students[cohort >= 2024]{name}]
+  '''
+  projection @0:30
+    filter @0:24
+      obj:
+        name_ref "students" @0:8
+      predicate:
+        binary_expr >= @9:23
+          name_ref "cohort" @9:15
+          literal 2024 @19:23
+    bare_field "name" @25:29
+  
+  '''
+# ---
+# name: test_parse_filter[students[true] + 1]
+  '''
+  binary_expr + @0:18
+    filter @0:14
+      obj:
+        name_ref "students" @0:8
+      predicate:
+        literal True @9:13
+    literal 1 @17:18
+  
+  '''
+# ---
 # name: test_parse_float
   '''
   literal 3.14 @0:4

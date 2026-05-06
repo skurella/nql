@@ -125,11 +125,32 @@
 # name: test_annotation_error[42{x}]
   'projection requires a struct'
 # ---
+# name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
+  "operator '+' not supported for these types"
+# ---
 # name: test_annotation_error[not "x"]
   "unary 'not' not supported for this type"
 # ---
 # name: test_annotation_error[not 1]
   "unary 'not' not supported for this type"
+# ---
+# name: test_annotation_error[students.cohort + students[cohort >= 2024].cohort]
+  "operator '+' not supported for these types"
+# ---
+# name: test_annotation_error[students.cohort[cohort >= 2024]]
+  'filter requires a struct'
+# ---
+# name: test_annotation_error[students.cohort[students.cohort >= 2024]]
+  'filter requires a struct'
+# ---
+# name: test_annotation_error[students.cohort[value >= 2024]]
+  'filter requires a struct'
+# ---
+# name: test_annotation_error[students[cohort]]
+  'filter predicate must be bool'
+# ---
+# name: test_annotation_error[students[results.grade > 90]]
+  'filter predicate has incompatible cardinality'
 # ---
 # name: test_annotation_error[true + 1]
   "operator '+' not supported for these types"
@@ -164,6 +185,9 @@
 # name: test_annotation_error[{x: 1}.y]
   "no field 'y'"
 # ---
+# name: test_annotation_error[{x: 1}[x = 1]]
+  'filter requires a non-singleton input'
+# ---
 # name: test_annotation_error[{x: 1}{a: x + 1}{b: x}]
   "name 'x' not in scope"
 # ---
@@ -178,6 +202,45 @@
 # ---
 # name: test_annotation_error[{x: 1}{y}]
   "no field 'y'"
+# ---
+# name: test_filter_annotations[courses.lectures[courses.staff_name = "Mead"]]
+  '{week: int, title: text} @ (A, B)'
+# ---
+# name: test_filter_annotations[courses.lectures[week > 1]]
+  '{week: int, title: text} @ (A, B)'
+# ---
+# name: test_filter_annotations[courses.lectures[week > 1]{title}]
+  '{title: text} @ (A, B)'
+# ---
+# name: test_filter_annotations[students[cohort >= 2024 and name != "Ada"]]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_filter_annotations[students[cohort >= 2024][name = "Ada"]]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_filter_annotations[students[cohort >= 2024]]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_filter_annotations[students[cohort >= 2024]{name, next_cohort: cohort + 1}]
+  '{name: text, next_cohort: int} @ (A,)'
+# ---
+# name: test_filter_annotations[students[cohort >= 2024]{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_filter_annotations[students[name = "Ada"]{cohort}]
+  '{cohort: int} @ (A,)'
+# ---
+# name: test_filter_annotations[students[not (cohort < 2024)]]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_filter_annotations[students[true]]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_filter_annotations[students{n: name, c: cohort}[c >= 2024]]
+  '{n: text, c: int} @ (A,)'
+# ---
+# name: test_filter_annotations[{filtered: students[cohort >= 2024]}]
+  '{filtered: {name: text, cohort: int} @ (A,)}'
 # ---
 # name: test_nested_cardinality_annotations[courses.lectures.title]
   'text @ (A, B)'

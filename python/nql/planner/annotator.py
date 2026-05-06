@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -17,6 +18,7 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import (
+    Alignment,
     BoolType,
     Cardinality,
     FieldDef,
@@ -82,6 +84,8 @@ class Annotator:
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
                 result = self._visit_unary_expr(node, scope)
+            case ast.Filter():
+                result = self._visit_filter(node, scope)
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
@@ -185,6 +189,35 @@ class Annotator:
                 return field_type
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
+
+    def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
+        input_type = self.visit(node.obj, scope)
+        if not isinstance(input_type, StructType):
+            raise AnnotationError("filter requires a struct", node.obj.span)
+        input_cardinality = input_type.cardinality
+        if not input_cardinality:
+            raise AnnotationError("filter requires a non-singleton input", node.obj.span)
+
+        input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
+        predicate_scope: Scope = [*scope, input_frame]
+        predicate_type = self.visit(node.predicate, predicate_scope)
+        lifted_predicate_type = self._lift_or_error(
+            predicate_type,
+            input_cardinality,
+            "filter predicate has incompatible cardinality",
+            node.predicate.span,
+        )
+        # The predicate must align exactly to the input. lift_cardinality will
+        # extend cardinality with disjoint axes (e.g. predicate over an unrelated
+        # table), so an explicit equality check is needed beyond _lift_or_error.
+        if lifted_predicate_type.cardinality != input_cardinality:
+            raise AnnotationError(
+                "filter predicate has incompatible cardinality", node.predicate.span
+            )
+        if not isinstance(lifted_predicate_type, BoolType):
+            raise AnnotationError("filter predicate must be bool", node.predicate.span)
+        # Output cardinality contract is documented on lqp.FilterNode.
+        return replace(input_type, cardinality=(*input_cardinality[:-1], Alignment()))
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)

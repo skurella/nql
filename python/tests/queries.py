@@ -53,6 +53,22 @@ SCALAR_EXPRESSION_QUERIES = [
     "1 < 2 or 3 > 4",
 ]
 
+FILTER_QUERIES = [
+    "students[cohort >= 2024]",
+    "students[cohort >= 2024]{name}",
+    'students[name = "Ada"]{cohort}',
+    "courses.lectures[week > 1]",
+    "courses.lectures[week > 1]{title}",
+    "students[true]",
+    'students[cohort >= 2024 and name != "Ada"]',
+    "students[not (cohort < 2024)]",
+    "students[cohort >= 2024]{name, next_cohort: cohort + 1}",
+    'students[cohort >= 2024][name = "Ada"]',
+    "students{n: name, c: cohort}[c >= 2024]",
+    'courses.lectures[courses.staff_name = "Mead"]',
+    "{filtered: students[cohort >= 2024]}",
+]
+
 ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1}.x",
     '{name: "Alice"}.name',

@@ -166,6 +166,24 @@ def test_parse_precedence_arithmetic_over_comparison(
     assert ast_matches_snapshot("1 + 2 < 3 * 4")
 
 
+# --- Filter ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "students[cohort >= 2024]",
+        'students[cohort >= 2024][name = "Ada"]',
+        "students[cohort >= 2024].name",
+        "students[cohort >= 2024]{name}",
+        "courses.lectures[week > 1]",
+        "students[true] + 1",
+    ],
+)
+def test_parse_filter(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
 # --- Errors ------------------------------------------------------------------
 
 

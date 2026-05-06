@@ -215,7 +215,9 @@ customer{ coords: address.location.coords }   -- arbitrary depth
 
 #### Filter `[ ]`
 
-Retain only rows matching a boolean predicate. Applied to a `table` or `ordered_table`.
+Retain only rows matching a boolean predicate. Applied to tables and
+ordered tables. Struct-shaped inputs expose their fields directly inside
+the predicate.
 
 | Input | Output |
 |-------|--------|
@@ -224,6 +226,7 @@ Retain only rows matching a boolean predicate. Applied to a `table` or `ordered_
 
 ```
 T[condition]
+customers[age >= 30]
 ```
 
 ---

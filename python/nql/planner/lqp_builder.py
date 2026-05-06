@@ -81,6 +81,8 @@ class Builder:
                     op=UNARY_OPS[node.op],
                     operand=self._build(node.operand, parent_lqp),
                 )
+            case ast.Filter():
+                return self._build_filter(node, parent_lqp)
             case ast.NameRef():
                 return self._lower_resolution(self._annotator.resolution_of(node), parent_lqp)
             case ast.Projection():
@@ -179,4 +181,15 @@ class Builder:
             output_type=output_type,
             fields=tuple(items),
             input=input_lqp if output_type.cardinality else None,
+        )
+
+    def _build_filter(self, node: ast.Filter, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
+        input_lqp = self._build(node.obj, parent_lqp)
+        predicate_lqp = self._build(node.predicate, input_lqp)
+        predicate_lqp = self._lift_to(predicate_lqp, input_lqp.output_type.cardinality, input_lqp)
+        self._assert_fitted(predicate_lqp, input_lqp.output_type.cardinality)
+        return lqp.FilterNode(
+            output_type=self._type_of(node),
+            input=input_lqp,
+            predicate=predicate_lqp,
         )

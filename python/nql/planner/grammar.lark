@@ -27,6 +27,7 @@
 
 ?postfix: postfix "." IDENT -> field_access
         | postfix "{" projection_items "}" -> projection
+        | postfix "[" expression "]" -> filter_expr
         | atom
 
 ?atom: FLOAT          -> float_literal

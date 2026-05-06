@@ -9,6 +9,7 @@ from nql.types import Alignment, FieldDef, IntType, StructType, TextType
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
+    FILTER_QUERIES,
     NESTED_CARDINALITY_QUERIES,
     SCALAR_EXPRESSION_QUERIES,
     SCOPE_QUERIES,
@@ -59,6 +60,14 @@ ANNOTATION_ERROR_QUERIES = [
     '1 = "a"',
     "1 = true",
     "{x: 1} = {x: 1}",
+    "{x: 1}[x = 1]",
+    "students[cohort]",
+    "students.cohort[students.cohort >= 2024]",
+    "students.cohort + students[cohort >= 2024].cohort",
+    "courses.lectures.week + courses.lectures[week > 1].week",
+    "students.cohort[cohort >= 2024]",
+    "students.cohort[value >= 2024]",
+    "students[results.grade > 90]",
 ]
 
 
@@ -104,6 +113,63 @@ def test_nested_cardinality_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", FILTER_QUERIES)
+def test_filter_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+def test_filter_mints_fresh_alignment_for_filtered_axis(
+    parser: Parser, catalog: SchemaCatalog
+) -> None:
+    node = parser.parse("students[cohort >= 2024]")
+    annotator = Annotator(catalog)
+    result_type = annotator.annotate(node)
+    input_type = catalog.get_type("students")
+    assert isinstance(result_type, StructType)
+    assert isinstance(input_type, StructType)
+    assert result_type.cardinality[0] is not input_type.cardinality[0]
+
+
+def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
+    parser: Parser, catalog: SchemaCatalog
+) -> None:
+    node = parser.parse("courses.lectures[week > 1]")
+    annotator = Annotator(catalog)
+    result_type = annotator.annotate(node)
+    assert isinstance(node, ast.Filter)
+    input_type = annotator.type_of(node.obj)
+    assert isinstance(result_type, StructType)
+    assert isinstance(input_type, StructType)
+    assert result_type.cardinality[0] is input_type.cardinality[0]
+    assert result_type.cardinality[1] is not input_type.cardinality[1]
+
+
+def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
+    parser: Parser, catalog: SchemaCatalog
+) -> None:
+    node = parser.parse('courses.lectures[week > 1][title = "Layout"]')
+    annotator = Annotator(catalog)
+    outer_result = annotator.annotate(node)
+    assert isinstance(node, ast.Filter)
+    inner_filter = node.obj
+    inner_result = annotator.type_of(inner_filter)
+    assert isinstance(inner_filter, ast.Filter)
+    pre_filter = annotator.type_of(inner_filter.obj)
+    assert isinstance(outer_result, StructType)
+    assert isinstance(inner_result, StructType)
+    assert isinstance(pre_filter, StructType)
+    assert pre_filter.cardinality[0] is inner_result.cardinality[0]
+    assert inner_result.cardinality[0] is outer_result.cardinality[0]
+    inner_axes = {
+        pre_filter.cardinality[1],
+        inner_result.cardinality[1],
+        outer_result.cardinality[1],
+    }
+    assert len(inner_axes) == 3
 
 
 def test_catalog_name_resolves_to_registered_type(parser: Parser, catalog: SchemaCatalog) -> None:

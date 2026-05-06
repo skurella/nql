@@ -87,7 +87,7 @@ their conclusions:
 ## Decision: single-tier with type-driven dispatch
 
 We've gone with **single-tier**: every computation — scalars,
-struct constructors, projections, scans, future filters and lifts
+struct constructors, projections, scans, filters and lifts
 — is a top-level LQP node in one DAG. There is no separate
 "expression" tier nested inside operators. Concretely:
 
@@ -142,6 +142,16 @@ struct constructors, projections, scans, future filters and lifts
   `customers{name, totals: sales.total}`, the `totals` item is lowered
   through `LiftNode(FieldAccess(sales, "total"), donor=customers)` so
   each customer row receives the full sales-shaped inner value.
+- **`FilterNode` carries an explicit `input` edge and a predicate edge.**
+  The predicate is another top-level LQP node, not an expression owned by
+  the filter. For `customers[age >= 30]{name}`, the predicate's `age`
+  reference lowers to `FieldAccess(customers, "age")`; the projection
+  above the filter then reads `FieldAccess(filter, "name")`, so consumers
+  above the filter are wired to the filtered value. Filters require
+  struct-typed inputs. A filter mints a fresh alignment for the filtered
+  axis. Filtering `customers @ (A,)` produces a value at a new alignment
+  `(B,)`; filtering nested `orders @ (A, B)` preserves the outer `A` and
+  produces `(A, C)`.
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
   the *types* of its inputs. Today's dispatch is strict: scalar

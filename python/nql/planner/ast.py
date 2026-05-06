@@ -65,6 +65,16 @@ class UnaryExpr(Node):
 
 
 @dataclass(eq=False)
+class Filter(Node):
+    """A postfix filter expression, e.g. `customers[age >= 18]`.
+    The predicate is evaluated against the input's cardinality and
+    selects matching rows."""
+
+    obj: Expression
+    predicate: Expression
+
+
+@dataclass(eq=False)
 class NameRef(Node):
     """A bare identifier used as an expression (e.g. `a` in `{a: 1, b: a + 1}`).
     Resolves by walking the full scope stack innermost → outermost."""
@@ -111,4 +121,6 @@ class Projection(Node):
     items: list[ProjectionItem]
 
 
-Expression = Literal | StructLiteral | FieldAccess | BinaryExpr | UnaryExpr | NameRef | Projection
+Expression = (
+    Literal | StructLiteral | FieldAccess | BinaryExpr | UnaryExpr | Filter | NameRef | Projection
+)
