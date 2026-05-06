@@ -162,6 +162,18 @@ struct constructors, projections, scans, filters and lifts
   with a fresh grouped alignment and gives `value` its own fresh nested
   alignment, so later pointwise expressions cannot accidentally align
   grouped rows with ungrouped rows.
+- **`AggregateNode` is the only depth-reducing operator.** It carries a
+  single `operand` edge — the value being folded — and an `op`
+  (`count`, `sum`, `min`, `max`, `avg`). Output cardinality is
+  `operand.output_type.cardinality[:-1]`: `count(customers)` reduces
+  `(A,)` to `()`, `sum(customers.orders.total)` reduces `(A, B)` to
+  `(A,)`. Compare with `LiftNode` (depth-additive), `FilterNode`
+  (depth-preserving, alignment-replacing), `ProjectionNode`
+  and `UnaryExprNode` (depth-preserving, alignment-preserving).
+  `count` accepts any element type; `sum`, `min`, `max` preserve the
+  numeric scalar kind; `avg` always returns `float`. Lowering is
+  one-armed: build the operand under the same parent and wrap it in an
+  `AggregateNode`.
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
   the *types* of its inputs. Today's dispatch is strict: scalar

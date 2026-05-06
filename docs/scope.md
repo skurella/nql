@@ -78,8 +78,14 @@ These apply uniformly to annotation and execution.
   not by walking the surrounding scope. The result's fields are the key
   fields plus `value`, so later projections see only those names; non-key
   input fields are available only under `value`.
-- Only literals, arithmetic, unary, field access, and field reference
-  expressions pass scope to their children unchanged.
+- An aggregate (`count(x)`, `sum(x)`, `min(x)`, `max(x)`, `avg(x)`) does
+  **not** push any scope frame. Its operand is visited in the current
+  scope. For example, `count(lectures)` can resolve `lectures` inside
+  `courses{lecture_count: count(lectures)}` because the surrounding
+  projection has already pushed the `courses` input frame; top-level
+  `count(lectures)` is still out of scope.
+- Literals, arithmetic, unary, aggregate, field access, and field
+  reference expressions pass scope to their children unchanged.
 - Names visible *across* a projection boundary are bounded by the input
   expression's result — there is no automatic walk-through to
   grandparent frames. If you want such a name to remain visible, plumb
