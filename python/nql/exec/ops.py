@@ -19,6 +19,21 @@ class UnaryOp:
     apply: Callable[[Value], Value]
 
 
+@dataclass(frozen=True)
+class AggregateOp:
+    """A unary-shaped reducer that contracts the innermost cardinality
+    axis. `resolve` takes the operand's element type
+    (cardinality stripped) and returns the result element type
+    (also with empty cardinality); the annotator re-attaches the
+    contracted cardinality. `apply` folds a flat list of element
+    values to one result value — no broadcasting wrapper, since the
+    executor handles outer-list recursion explicitly."""
+
+    name: str
+    resolve: Callable[[NqlType], NqlType | None]
+    apply: Callable[[list[Value]], Value]
+
+
 def _numeric(left_type: NqlType, right_type: NqlType) -> NqlType | None:
     cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
     if cardinality is None:
@@ -116,4 +131,66 @@ BINARY_OPS: dict[str, BinaryOp] = {
 UNARY_OPS: dict[str, UnaryOp] = {
     "-": UnaryOp("-", _neg, _unary(lambda a: -a)),  # type: ignore[operator]
     "not": UnaryOp("not", _not, _unary(lambda a: not a)),
+}
+
+
+def _count_resolve(_element: NqlType) -> NqlType:
+    return IntType()
+
+
+def _sum_min_max_resolve(element: NqlType) -> NqlType | None:
+    if isinstance(element, IntType):
+        return IntType()
+    if isinstance(element, FloatType):
+        return FloatType()
+    return None
+
+
+def _avg_resolve(element: NqlType) -> NqlType | None:
+    if isinstance(element, (IntType, FloatType)):
+        return FloatType()
+    return None
+
+
+def _apply_count(values: list[Value]) -> Value:
+    return len(values)
+
+
+def _apply_sum(values: list[Value]) -> Value:
+    total: int | float = 0
+    for v in values:
+        assert isinstance(v, (int, float)) and not isinstance(v, bool)
+        total += v
+    return total
+
+
+def _apply_min(values: list[Value]) -> Value:
+    assert values, "min of empty input"
+    for v in values:
+        assert isinstance(v, (int, float)) and not isinstance(v, bool)
+    return min(values)  # type: ignore[type-var]
+
+
+def _apply_max(values: list[Value]) -> Value:
+    assert values, "max of empty input"
+    for v in values:
+        assert isinstance(v, (int, float)) and not isinstance(v, bool)
+    return max(values)  # type: ignore[type-var]
+
+
+def _apply_avg(values: list[Value]) -> Value:
+    assert values, "avg of empty input"
+    total: float = 0.0
+    for v in values:
+        assert isinstance(v, (int, float)) and not isinstance(v, bool)
+        total += v
+    return total / len(values)
+
+
+AGGREGATE_OPS: dict[str, AggregateOp] = {
+    "count": AggregateOp("count", _count_resolve, _apply_count),
+    "sum": AggregateOp("sum", _sum_min_max_resolve, _apply_sum),
+    "min": AggregateOp("min", _sum_min_max_resolve, _apply_min),
+    "max": AggregateOp("max", _sum_min_max_resolve, _apply_max),
+    "avg": AggregateOp("avg", _avg_resolve, _apply_avg),
 }
