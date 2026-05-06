@@ -166,5 +166,7 @@ class Executor:
                 return operator.apply(self.execute(left), self.execute(right))
             case lqp.UnaryExprNode(op=operator, operand=operand):
                 return operator.apply(self.execute(operand))
+            case lqp.AggregateNode():
+                raise NotImplementedError("AggregateNode execution not implemented yet")
             case _:
                 assert_never(node)

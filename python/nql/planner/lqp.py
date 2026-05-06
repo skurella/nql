@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nql.exec.ops import BinaryOp, UnaryOp
+from nql.exec.ops import AggregateOp, BinaryOp, UnaryOp
 from nql.types import NqlType
 
 
@@ -98,6 +98,17 @@ class UnaryExprNode(AbstractLQPNode):
     operand: LQPNode
 
 
+@dataclass(eq=False)
+class AggregateNode(AbstractLQPNode):
+    """Reduces `operand` along its innermost cardinality axis. The output
+    type's cardinality is `operand.output_type.cardinality[:-1]`. This is
+    the only LQP operator that lowers cardinality depth — `LiftNode`
+    raises it, `FilterNode` and `ProjectionNode` preserve it."""
+
+    op: AggregateOp
+    operand: LQPNode
+
+
 type LQPNode = (
     LiteralNode
     | ProjectionNode
@@ -107,5 +118,6 @@ type LQPNode = (
     | GroupByNode
     | BinaryExprNode
     | UnaryExprNode
+    | AggregateNode
     | ScanNode
 )

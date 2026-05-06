@@ -82,6 +82,8 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 walk(right)
             case lqp.UnaryExprNode(operand=operand):
                 walk(operand)
+            case lqp.AggregateNode(operand=operand):
+                walk(operand)
 
         idx = len(ids)
         ids[id(n)] = idx
@@ -114,6 +116,8 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 )
             case lqp.UnaryExprNode(op=operator, operand=operand, output_type=t):
                 expr = f"unary_expr {operator.symbol} {ref(operand)} : {type_formatter.format(t)}"
+            case lqp.AggregateNode(op=operator, operand=operand, output_type=t):
+                expr = f"aggregate {operator.name} {ref(operand)} : {type_formatter.format(t)}"
             case _:
                 assert_never(n)
 
