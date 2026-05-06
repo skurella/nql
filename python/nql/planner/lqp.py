@@ -32,6 +32,16 @@ class ProjectionNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class CastNode(AbstractLQPNode):
+    """Asserts that `operand`'s runtime value matches the cast's static
+    output type. For typed → typed (matching kind) and any → dyn casts the
+    executor passes the value through. For dyn → typed it walks every
+    leaf and raises if the Python value doesn't match the target."""
+
+    operand: LQPNode
+
+
+@dataclass(eq=False)
 class FieldAccessNode(AbstractLQPNode):
     """Reads one field of a complex-typed producer. Appears wherever a
     consumer crosses an operator boundary to destructure a complex value
@@ -101,6 +111,7 @@ class UnaryExprNode(AbstractLQPNode):
 type LQPNode = (
     LiteralNode
     | ProjectionNode
+    | CastNode
     | FieldAccessNode
     | LiftNode
     | FilterNode

@@ -26,6 +26,8 @@ class TypeFormatter:
             case types.StructType(fields=fields):
                 inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
                 base = "{" + ", ".join(inner) + "}"
+            case types.DynType():
+                base = "dyn"
         return base + cardinality
 
     def _format_cardinality(self, cardinality: types.Cardinality) -> str:
@@ -69,6 +71,8 @@ def format_lqp(root: lqp.LQPNode) -> str:
                     walk(child)
             case lqp.FieldAccessNode(producer=producer):
                 walk(producer)
+            case lqp.CastNode(operand=operand):
+                walk(operand)
             case lqp.LiftNode(producer=producer, donor=donor):
                 walk(producer)
                 walk(donor)
@@ -100,6 +104,8 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 expr = f"projection{input_str} {{{fields_str}}} : {type_formatter.format(t)}"
             case lqp.FieldAccessNode(producer=producer, field_name=name, output_type=t):
                 expr = f'field_access {ref(producer)} "{name}" : {type_formatter.format(t)}'
+            case lqp.CastNode(operand=operand, output_type=t):
+                expr = f"cast {ref(operand)} : {type_formatter.format(t)}"
             case lqp.LiftNode(producer=producer, donor=donor, output_type=t):
                 expr = f"lift {ref(producer)} to {ref(donor)} : {type_formatter.format(t)}"
             case lqp.FilterNode(input=input_node, predicate=predicate, output_type=t):

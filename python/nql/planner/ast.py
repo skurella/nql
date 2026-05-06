@@ -47,6 +47,56 @@ class FieldAccess(Node):
 
 
 @dataclass(eq=False)
+class ScalarTypeExpr(Node):
+    """A bare type name — `int`, `float`, `text`, `bool`, `dyn`."""
+
+    name: str
+
+
+@dataclass(eq=False)
+class FieldTypeExpr:
+    """A `name: type` entry inside a struct type expression."""
+
+    span: Span
+    name: str
+    type_expr: TypeExpr
+
+
+@dataclass(eq=False)
+class StructTypeExpr(Node):
+    """A struct type expression `{name: type, ...}`. Mirrors struct value
+    syntax so the cast target reads like a worked example: `{name: text,
+    age: int}` casts to a struct with those exact fields."""
+
+    fields: list[FieldTypeExpr]
+
+
+@dataclass(eq=False)
+class ArrayTypeExpr(Node):
+    """A list/table type expression `[T]`. Represents "a list of T". When
+    the operand has cardinality, the outermost `[]` consumes that axis;
+    otherwise the annotator mints a fresh alignment. A typed table is
+    just the array-of-struct case `[{...}]`."""
+
+    element: TypeExpr
+
+
+TypeExpr = ScalarTypeExpr | StructTypeExpr | ArrayTypeExpr
+
+
+@dataclass(eq=False)
+class Cast(Node):
+    """A postfix type cast `expr::type`. The annotator decides whether the
+    cast is a static no-op (matching types), a widen to dyn (any → dyn),
+    or a runtime-checked narrow (dyn → typed). The LQP builder emits a
+    CastNode either way; the executor only does work for the narrowing
+    case."""
+
+    operand: Expression
+    target: TypeExpr
+
+
+@dataclass(eq=False)
 class BinaryExpr(Node):
     """An infix arithmetic expression. `op` is the source operator symbol;
     the annotator looks it up in `BINARY_OPS` to find the typing rule."""
@@ -141,6 +191,7 @@ Expression = (
     Literal
     | StructLiteral
     | FieldAccess
+    | Cast
     | BinaryExpr
     | UnaryExpr
     | Filter

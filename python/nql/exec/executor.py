@@ -2,8 +2,19 @@ import functools
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
+from nql.errors import ExecutionError
 from nql.exec.values import Scalar, Value
 from nql.planner import lqp
+from nql.types import (
+    BoolType,
+    DynType,
+    FloatType,
+    IntType,
+    NqlType,
+    StructType,
+    TextType,
+    TimestampType,
+)
 
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
@@ -27,6 +38,62 @@ def _project(input_value: Value, columns: dict[str, Value], depth: int) -> Value
             for value_index, value_item in enumerate(input_value)
         ]
     return columns
+
+
+def _check_cast(value: Value, target: NqlType, depth: int) -> Value:
+    """Walks `depth` levels of list (the cast's cardinality) and at each
+    leaf asserts the runtime Python value matches `target`.
+
+    A struct leaf recursively checks each field at the field's own
+    relative cardinality. Array shapes (`[int]`, `[{...}]`) are encoded
+    as additional cardinality axes on `target`, so the outer walk
+    naturally descends into them. Used only for dyn → typed casts;
+    other casts bypass this entirely."""
+    if depth > 0:
+        if not isinstance(value, list):
+            raise ExecutionError(
+                f"cast expected list at cardinality depth {depth}, "
+                f"got {type(value).__name__}: {value!r}"
+            )
+        return [_check_cast(item, target, depth - 1) for item in value]
+    match target:
+        case IntType():
+            # `bool` is an `int` subclass in Python — exclude it explicitly
+            # so `true::int` doesn't silently succeed.
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ExecutionError(f"expected int, got {type(value).__name__}: {value!r}")
+            return value
+        case FloatType():
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ExecutionError(f"expected float, got {type(value).__name__}: {value!r}")
+            return float(value)
+        case TextType():
+            if not isinstance(value, str):
+                raise ExecutionError(f"expected text, got {type(value).__name__}: {value!r}")
+            return value
+        case BoolType():
+            if not isinstance(value, bool):
+                raise ExecutionError(f"expected bool, got {type(value).__name__}: {value!r}")
+            return value
+        case DynType():
+            return value
+        case StructType(fields=fields):
+            if not isinstance(value, dict):
+                raise ExecutionError(f"expected struct, got {type(value).__name__}: {value!r}")
+            checked: dict[str, Value] = {}
+            for field in fields:
+                if field.name not in value:
+                    raise ExecutionError(f"missing field {field.name!r} in {value!r}")
+                checked[field.name] = _check_cast(
+                    value[field.name],
+                    field.field_type,
+                    len(field.field_type.cardinality),
+                )
+            return checked
+        case TimestampType():
+            raise ExecutionError("casts to timestamp not implemented")
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 def _lift(
@@ -138,6 +205,14 @@ class Executor:
                     field_name,
                     len(producer.output_type.cardinality),
                 )
+            case lqp.CastNode(operand=operand, output_type=output_type):
+                operand_value = self.execute(operand)
+                # The only cast that does runtime work is dyn → typed.
+                # Typed → dyn is a static widen and same-kind casts are
+                # no-ops; both pass the value through unchanged.
+                if isinstance(output_type, DynType) or not isinstance(operand.output_type, DynType):
+                    return operand_value
+                return _check_cast(operand_value, output_type, len(output_type.cardinality))
             case lqp.LiftNode(producer=producer, donor=donor):
                 producer_value = self.execute(producer)
                 donor_value = self.execute(donor)

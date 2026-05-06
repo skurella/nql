@@ -13,12 +13,15 @@ from lark.tree import Meta
 
 from nql.errors import ParseError
 from nql.planner.ast import (
+    ArrayTypeExpr,
     BareField,
     BinaryExpr,
+    Cast,
     ComputedField,
     Expression,
     FieldAccess,
     FieldLiteral,
+    FieldTypeExpr,
     Filter,
     GroupBy,
     GroupByKey,
@@ -26,8 +29,11 @@ from nql.planner.ast import (
     NameRef,
     Projection,
     ProjectionItem,
+    ScalarTypeExpr,
     Star,
     StructLiteral,
+    StructTypeExpr,
+    TypeExpr,
     UnaryExpr,
 )
 from nql.span import Span
@@ -107,6 +113,41 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         name_tok = cast(Token, children[1])
         assert name_tok.end_pos is not None
         return FieldAccess(span=Span(obj.span.start, name_tok.end_pos), obj=obj, name=str(name_tok))
+
+    def cast(self, children: list[object]) -> Cast:
+        operand = cast(Expression, children[0])
+        target = cast(TypeExpr, children[1])
+        return Cast(
+            span=Span(operand.span.start, target.span.end),
+            operand=operand,
+            target=target,
+        )
+
+    def scalar_type_expr(self, children: list[Token]) -> ScalarTypeExpr:
+        tok = children[0]
+        return ScalarTypeExpr(span=self._to_span(tok), name=str(tok))
+
+    def field_type_expr(self, children: list[object]) -> FieldTypeExpr:
+        name_tok = cast(Token, children[0])
+        type_expr = cast(TypeExpr, children[1])
+        assert name_tok.start_pos is not None
+        return FieldTypeExpr(
+            span=Span(name_tok.start_pos, type_expr.span.end),
+            name=str(name_tok),
+            type_expr=type_expr,
+        )
+
+    @v_args(meta=True)
+    def struct_type_expr(self, meta: Meta, children: list[FieldTypeExpr]) -> StructTypeExpr:
+        return StructTypeExpr(
+            span=Span(meta.start_pos, meta.end_pos),
+            fields=list(children),
+        )
+
+    @v_args(meta=True)
+    def array_type_expr(self, meta: Meta, children: list[object]) -> ArrayTypeExpr:
+        element = cast(TypeExpr, children[0])
+        return ArrayTypeExpr(span=Span(meta.start_pos, meta.end_pos), element=element)
 
     def name_ref(self, children: list[Token]) -> NameRef:
         tok = children[0]

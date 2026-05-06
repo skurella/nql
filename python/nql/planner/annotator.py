@@ -7,6 +7,7 @@ from nql.exec.ops import BINARY_OPS, UNARY_OPS
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
+    DynFrame,
     InputFrame,
     InputResolution,
     Resolution,
@@ -21,6 +22,7 @@ from nql.types import (
     Alignment,
     BoolType,
     Cardinality,
+    DynType,
     FieldDef,
     FloatType,
     IntType,
@@ -30,6 +32,74 @@ from nql.types import (
     lift_cardinality,
     lower_cardinality,
 )
+
+type _ScalarBuilder = type[IntType | FloatType | TextType | BoolType | DynType]
+_SCALAR_TYPE_BUILDERS: dict[str, _ScalarBuilder] = {
+    "int": IntType,
+    "float": FloatType,
+    "text": TextType,
+    "bool": BoolType,
+    "dyn": DynType,
+}
+
+
+def _resolve_type_expr(expr: ast.TypeExpr, available: tuple[Alignment, ...]) -> NqlType:
+    """Lower a TypeExpr to an NqlType. `available` is the operand's outer
+    cardinality, consumed left-to-right by enclosing `[]` in the cast
+    type — so casting a `dyn @ (E,)` value to `[{...}]` produces a typed
+    table at `(E,)` rather than introducing a phantom inner axis.
+
+    - **Scalar** (`int`, `text`, `dyn`, ...) — claims all of `available`
+      as its cardinality.
+    - **Struct** `{name: T, ...}` — claims all of `available` as its own
+      cardinality; each field's type is resolved at empty `available`,
+      matching how StructType.fields stores types relative to their
+      parent struct.
+    - **Array** `[T]` — consumes ONE axis from `available` (the
+      outermost), or mints a fresh `Alignment` if none remain. The
+      element T is resolved with the rest of `available`; the consumed
+      axis is then prepended to the element type's cardinality.
+
+    Worked examples (operand cardinality shown in parens):
+      blob (())    `::int`                 -> IntType
+      blob (())    `::[int]`               -> IntType @ (F,)
+      events ((E,))`::{x: text}`           -> StructType{x: text} @ (E,)
+      events ((E,))`::[{x: text}]`         -> StructType{x: text} @ (E,)
+      events ((E,))`::[[int]]`             -> IntType @ (E, F)
+      blob (())    `::{xs: [int]}`         -> Struct{xs: IntType @ (F,)}
+
+    Raises AnnotationError on unknown scalar names or duplicate fields.
+    """
+    match expr:
+        case ast.ScalarTypeExpr(name=name):
+            builder = _SCALAR_TYPE_BUILDERS.get(name)
+            if builder is None:
+                raise AnnotationError(f"unknown cast target {name!r}", expr.span)
+            return builder(cardinality=available)
+        case ast.StructTypeExpr(fields=fields):
+            seen: set[str] = set()
+            field_defs: list[FieldDef] = []
+            for field_expr in fields:
+                if field_expr.name in seen:
+                    raise AnnotationError(f"duplicate field {field_expr.name!r}", field_expr.span)
+                seen.add(field_expr.name)
+                # Field types in StructType.fields are stored relative to
+                # the struct, so resolve them at empty `available`.
+                field_type = _resolve_type_expr(field_expr.type_expr, ())
+                field_defs.append(FieldDef(name=field_expr.name, field_type=field_type))
+            return StructType(fields=tuple(field_defs), cardinality=available)
+        case ast.ArrayTypeExpr(element=element):
+            if available:
+                consumed = available[0]
+                rest = available[1:]
+            else:
+                consumed = Alignment()
+                rest = ()
+            inner = _resolve_type_expr(element, rest)
+            return replace(inner, cardinality=(consumed, *inner.cardinality))
+        case _ as unreachable:
+            assert_never(unreachable)
+
 
 # InputResolutions for the names a `*` expands to, in input field order
 # (skipping fields the projection has already emitted). Each carries the
@@ -87,6 +157,8 @@ class Annotator:
                 result = self._visit_struct_literal(node, scope, parent_cardinality)
             case ast.FieldAccess():
                 result = self._visit_field_access(node, scope)
+            case ast.Cast():
+                result = self._visit_cast(node, scope)
             case ast.BinaryExpr():
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
@@ -119,11 +191,36 @@ class Annotator:
 
     def _visit_field_access(self, node: ast.FieldAccess, scope: Scope) -> NqlType:
         obj_type = self.visit(node.obj, scope)
+        if isinstance(obj_type, DynType):
+            # Walking through dyn produces dyn — the runtime checks
+            # whether the field actually exists.
+            return DynType(cardinality=obj_type.cardinality)
         if not isinstance(obj_type, StructType):
             raise AnnotationError("cannot access field on non-struct type", node.span)
         if not obj_type.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
         return lift_cardinality(obj_type.get_field(node.name).field_type, obj_type.cardinality)
+
+    def _visit_cast(self, node: ast.Cast, scope: Scope) -> NqlType:
+        operand_type = self.visit(node.operand, scope)
+        target = _resolve_type_expr(node.target, operand_type.cardinality)
+        if isinstance(operand_type, DynType):
+            # Dyn → typed: the executor will assert the runtime shape
+            # matches `target` at every leaf.
+            return target
+        if isinstance(target, DynType):
+            # Typed → dyn: lossy widen, no runtime work.
+            return target
+        if isinstance(operand_type, StructType):
+            raise AnnotationError("cast from struct not supported", node.span)
+        if type(operand_type) is type(target) and operand_type.cardinality == target.cardinality:
+            # Same scalar kind — accept as a no-op so users can write
+            # explicit casts for documentation.
+            return target
+        raise AnnotationError(
+            f"cast from {type(operand_type).__name__} not supported",
+            node.span,
+        )
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> NqlType:
         left_type = self.visit(node.left, scope)
@@ -201,13 +298,17 @@ class Annotator:
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        if not isinstance(input_type, StructType):
-            raise AnnotationError("filter requires a struct", node.obj.span)
+        input_frame: InputFrame | DynFrame
+        if isinstance(input_type, DynType):
+            input_frame = DynFrame(input_expr=node.obj, cardinality=input_type.cardinality)
+        elif isinstance(input_type, StructType):
+            input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
+        else:
+            raise AnnotationError("filter requires a struct or dyn", node.obj.span)
         input_cardinality = input_type.cardinality
         if not input_cardinality:
             raise AnnotationError("filter requires a non-singleton input", node.obj.span)
 
-        input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
         predicate_scope: Scope = [*scope, input_frame]
         predicate_type = self.visit(node.predicate, predicate_scope)
         lifted_predicate_type = self._lift_or_error(
@@ -223,7 +324,7 @@ class Annotator:
             raise AnnotationError(
                 "filter predicate has incompatible cardinality", node.predicate.span
             )
-        if not isinstance(lifted_predicate_type, BoolType):
+        if not isinstance(lifted_predicate_type, (BoolType, DynType)):
             raise AnnotationError("filter predicate must be bool", node.predicate.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return replace(input_type, cardinality=(*input_cardinality[:-1], Alignment()))
@@ -292,9 +393,13 @@ class Annotator:
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        if not isinstance(input_type, StructType):
-            raise AnnotationError("projection requires a struct", node.span)
-        input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
+        input_frame: InputFrame | DynFrame
+        if isinstance(input_type, DynType):
+            input_frame = DynFrame(input_expr=node.obj, cardinality=input_type.cardinality)
+        elif isinstance(input_type, StructType):
+            input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
+        else:
+            raise AnnotationError("projection requires a struct or dyn", node.span)
 
         output_frame = BodyFrame()
         item_scope: Scope = [*scope, input_frame, output_frame]
@@ -304,8 +409,15 @@ class Annotator:
         for item in node.items:
             match item:
                 case ast.Star():
+                    if isinstance(input_frame, DynFrame):
+                        # Without a known field set there's no meaningful
+                        # expansion. The user has to spell the fields out
+                        # or cast the input to a typed struct first.
+                        raise AnnotationError(
+                            "'*' not supported on dyn input — list fields explicitly", item.span
+                        )
                     expansion: list[InputResolution] = []
-                    for field_def in input_type.fields:
+                    for field_def in input_frame.input_type.fields:
                         if field_def.name in seen:
                             continue
                         resolution = input_frame.lookup(field_def.name)
@@ -323,7 +435,13 @@ class Annotator:
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     self.resolutions[id(item)] = resolution
-                    out_fields.append(input_type.get_field(name))
+                    if isinstance(input_frame, DynFrame):
+                        # Field type is dyn relative to the projection's
+                        # cardinality — strip the cardinality the same
+                        # way StructType does.
+                        out_fields.append(FieldDef(name=name, field_type=DynType()))
+                    else:
+                        out_fields.append(input_frame.input_type.get_field(name))
                     seen.add(name)
                     output_frame.entries.append((name, resolution))
                 case ast.ComputedField(name=name, expr=expr):

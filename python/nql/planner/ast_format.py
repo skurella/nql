@@ -5,6 +5,22 @@ from typing import assert_never
 from nql.planner import ast
 
 
+def format_type_expr(expr: ast.TypeExpr) -> str:
+    """Render a cast's type expression in NQL surface syntax."""
+    match expr:
+        case ast.ScalarTypeExpr(name=name):
+            return name
+        case ast.StructTypeExpr(fields=fields):
+            inner = ", ".join(
+                f"{field.name}: {format_type_expr(field.type_expr)}" for field in fields
+            )
+            return "{" + inner + "}"
+        case ast.ArrayTypeExpr(element=element):
+            return "[" + format_type_expr(element) + "]"
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
 def format_ast(root: ast.Expression) -> str:
     """Serialize an AST to an indented tree. Each node shows its kind, any
     name/value/op it carries, and its source span. Children are indented."""
@@ -28,6 +44,9 @@ def format_ast(root: ast.Expression) -> str:
             case ast.FieldAccess(obj=obj, name=name):
                 lines.append(f'{prefix}field_access "{name}" {span(node)}')
                 walk(obj, indent + 2)
+            case ast.Cast(operand=operand, target=target):
+                lines.append(f"{prefix}cast {format_type_expr(target)} {span(node)}")
+                walk(operand, indent + 2)
             case ast.BinaryExpr(op=operator, left=left, right=right):
                 lines.append(f"{prefix}binary_expr {operator} {span(node)}")
                 walk(left, indent + 2)

@@ -61,6 +61,11 @@ class Builder:
                     producer=self._build(node.obj, parent_lqp),
                     field_name=node.name,
                 )
+            case ast.Cast():
+                return lqp.CastNode(
+                    output_type=self._type_of(node),
+                    operand=self._build(node.operand, parent_lqp),
+                )
             case ast.BinaryExpr():
                 left = self._build(node.left, parent_lqp)
                 right = self._build(node.right, parent_lqp)

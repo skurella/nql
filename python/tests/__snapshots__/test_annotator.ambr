@@ -123,7 +123,7 @@
   "operator 'or' not supported for these types"
 # ---
 # name: test_annotation_error[42{x}]
-  'projection requires a struct'
+  'projection requires a struct or dyn'
 # ---
 # name: test_annotation_error[courses.group_by(*)]
   "group key 'lectures' cannot be a nested value"
@@ -159,13 +159,13 @@
   'group_by requires a struct'
 # ---
 # name: test_annotation_error[students.cohort[cohort >= 2024]]
-  'filter requires a struct'
+  'filter requires a struct or dyn'
 # ---
 # name: test_annotation_error[students.cohort[students.cohort >= 2024]]
-  'filter requires a struct'
+  'filter requires a struct or dyn'
 # ---
 # name: test_annotation_error[students.cohort[value >= 2024]]
-  'filter requires a struct'
+  'filter requires a struct or dyn'
 # ---
 # name: test_annotation_error[students[cohort]]
   'filter predicate must be bool'

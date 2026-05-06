@@ -111,6 +111,25 @@ class TimestampType(AbstractScalarType):
 type ScalarType = IntType | TextType | FloatType | BoolType | TimestampType
 
 
+# --- Dynamic type -----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DynType:
+    """A value of statically unknown shape — primitive, struct, or list. The
+    annotator pretends to know nothing about it: field access, projection,
+    and operators all produce dyn again. The only way out is an explicit
+    cast (`expr::int`, `expr::text`, ...), which the executor enforces at
+    runtime.
+
+    Carries cardinality like every other type, so a JSON file is
+    `DynType @ (K,)` and a VARIANT column inside a typed table is just a
+    field of `DynType` at the table's row alignment.
+    """
+
+    cardinality: Cardinality = ()
+
+
 # --- Composite types --------------------------------------------------------
 
 
@@ -135,4 +154,4 @@ class StructType:
         raise KeyError(name)
 
 
-type NqlType = ScalarType | StructType
+type NqlType = ScalarType | StructType | DynType

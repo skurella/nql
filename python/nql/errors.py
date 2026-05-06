@@ -13,3 +13,11 @@ class ParseError(NqlError):
 
 class AnnotationError(NqlError):
     pass
+
+
+class ExecutionError(Exception):
+    """Raised when runtime data fails an assertion the static type system
+    couldn't make on its own — e.g. a dyn cast hits a Python value of the
+    wrong shape."""
+
+    pass

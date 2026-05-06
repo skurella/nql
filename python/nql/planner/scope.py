@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast
-from nql.types import NqlType, StructType, lift_cardinality
+from nql.types import Cardinality, DynType, NqlType, StructType, lift_cardinality
 
 
 @dataclass
@@ -86,6 +86,26 @@ class InputFrame:
 
 
 @dataclass
+class DynFrame:
+    """A frame contributed by a projection's dyn-typed input. Resolves any
+    name to a dyn-typed InputResolution at the input's cardinality — the
+    annotator can't know which names are valid, so the runtime check at
+    field-access time is the only authority. Surrounding-scope names are
+    therefore unreachable from inside a dyn projection body; the user
+    must rebind via a sibling computed field if they need them."""
+
+    input_expr: ast.Expression
+    cardinality: Cardinality
+
+    def lookup(self, name: str) -> InputResolution:
+        return InputResolution(
+            input_expr=self.input_expr,
+            field_name=name,
+            field_type=DynType(cardinality=self.cardinality),
+        )
+
+
+@dataclass
 class SchemaFrame:
     """Root frame backed by a SchemaCatalog. Sits at the bottom of the initial
     scope and is checked last, so local bindings always shadow catalog names."""
@@ -98,7 +118,7 @@ class SchemaFrame:
         return None
 
 
-type Frame = BodyFrame | InputFrame | SchemaFrame
+type Frame = BodyFrame | InputFrame | DynFrame | SchemaFrame
 type Scope = list[Frame]
 
 
