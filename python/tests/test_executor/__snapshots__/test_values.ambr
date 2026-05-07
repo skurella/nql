@@ -1,0 +1,98 @@
+# serializer version: 1
+# name: test_value_construction_queries["hello"]
+  '"hello"'
+# ---
+# name: test_value_construction_queries[0.5]
+  '0.5'
+# ---
+# name: test_value_construction_queries[0]
+  '0'
+# ---
+# name: test_value_construction_queries[3.14]
+  '3.14'
+# ---
+# name: test_value_construction_queries[42]
+  '42'
+# ---
+# name: test_value_construction_queries[department]
+  '"Electronic Engineering"'
+# ---
+# name: test_value_construction_queries[false]
+  'false'
+# ---
+# name: test_value_construction_queries[term]
+  '''
+  {
+    "name": "Spring 2026",
+    "weeks": 12
+  }
+  '''
+# ---
+# name: test_value_construction_queries[true]
+  'true'
+# ---
+# name: test_value_construction_queries[{a: 1, b: a + 1}]
+  '''
+  {
+    "a": 1,
+    "b": 2
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{a: 1, b: {c: a + 1}}]
+  '''
+  {
+    "a": 1,
+    "b": {
+      "c": 2
+    }
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{a: 1, b: {c: a}}]
+  '''
+  {
+    "a": 1,
+    "b": {
+      "c": 1
+    }
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{name: "Alice", age: 42}]
+  '''
+  {
+    "age": 42,
+    "name": "Alice"
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{outer: {inner: 1}}]
+  '''
+  {
+    "outer": {
+      "inner": 1
+    }
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{point: {x: 1, y: 2}}]
+  '''
+  {
+    "point": {
+      "x": 1,
+      "y": 2
+    }
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{x: 1}]
+  '''
+  {
+    "x": 1
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{}]
+  '{}'
+# ---

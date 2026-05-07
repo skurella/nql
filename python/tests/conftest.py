@@ -10,8 +10,15 @@ from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.ast_format import format_ast
 from nql.planner.lqp_builder import Builder
-from nql.planner.lqp_format import format_lqp
+from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
+from tests.catalog import CatalogAlignments, build_catalog_alignments, build_test_catalog
+
+type AstChecker = Callable[[str], bool]
+type AnnotationChecker = Callable[[str, SchemaCatalog], bool]
+type AnnotationErrorChecker = Callable[[str, SchemaCatalog], bool]
+type LqpChecker = Callable[[str, SchemaCatalog], bool]
+type ExecutorChecker = Callable[[str, SchemaCatalog], bool]
 
 
 @pytest.fixture(scope="session")
@@ -19,8 +26,18 @@ def parser() -> Parser:
     return Parser()
 
 
+@pytest.fixture(scope="session")
+def catalog_alignments() -> CatalogAlignments:
+    return build_catalog_alignments()
+
+
+@pytest.fixture(scope="session")
+def catalog(catalog_alignments: CatalogAlignments) -> SchemaCatalog:
+    return build_test_catalog(catalog_alignments)
+
+
 @pytest.fixture
-def ast_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[[str], bool]:
+def ast_matches_snapshot(parser: Parser, snapshot: Any) -> AstChecker:
     def check(nql: str) -> bool:
         return format_ast(parser.parse(nql)) == snapshot
 
@@ -28,26 +45,32 @@ def ast_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[[str], bool]
 
 
 @pytest.fixture
-def lqp_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[..., bool]:
-    def check(nql: str, catalog: SchemaCatalog | None = None) -> bool:
-        if catalog is None:
-            catalog = SchemaCatalog()
+def annotation_matches_snapshot(parser: Parser, snapshot: Any) -> AnnotationChecker:
+    def check(nql: str, catalog: SchemaCatalog) -> bool:
         node = parser.parse(nql)
         annotator = Annotator(catalog)
-        annotator.annotate(node)
-        builder = Builder(annotator)
-        lqp_root = builder.build(node)
-        formatted = format_lqp(lqp_root)
-        return formatted == snapshot
+        nql_type = annotator.annotate(node)
+        return TypeFormatter().format(nql_type) == snapshot
 
     return check
 
 
 @pytest.fixture
-def executor_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[..., bool]:
-    def check(nql: str, catalog: SchemaCatalog | None = None) -> bool:
-        if catalog is None:
-            catalog = SchemaCatalog()
+def lqp_matches_snapshot(parser: Parser, snapshot: Any) -> LqpChecker:
+    def check(nql: str, catalog: SchemaCatalog) -> bool:
+        node = parser.parse(nql)
+        annotator = Annotator(catalog)
+        annotator.annotate(node)
+        builder = Builder(annotator)
+        lqp_root = builder.build(node)
+        return format_lqp(lqp_root) == snapshot
+
+    return check
+
+
+@pytest.fixture
+def executor_matches_snapshot(parser: Parser, snapshot: Any) -> ExecutorChecker:
+    def check(nql: str, catalog: SchemaCatalog) -> bool:
         node = parser.parse(nql)
         annotator = Annotator(catalog)
         annotator.annotate(node)
@@ -55,17 +78,14 @@ def executor_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[..., bo
         lqp_root = builder.build(node)
         executor = Executor(catalog)
         result = executor.execute(lqp_root)
-        serialized = json.dumps(result, indent=2, sort_keys=True)
-        return serialized == snapshot
+        return json.dumps(result, indent=2, sort_keys=True) == snapshot
 
     return check
 
 
 @pytest.fixture
-def annotation_error_matches_snapshot(parser: Parser, snapshot: Any) -> Callable[..., bool]:
-    def check(nql: str, catalog: SchemaCatalog | None = None) -> bool:
-        if catalog is None:
-            catalog = SchemaCatalog()
+def annotation_error_matches_snapshot(parser: Parser, snapshot: Any) -> AnnotationErrorChecker:
+    def check(nql: str, catalog: SchemaCatalog) -> bool:
         node = parser.parse(nql)
         with pytest.raises(AnnotationError) as exc_info:
             Annotator(catalog).annotate(node)

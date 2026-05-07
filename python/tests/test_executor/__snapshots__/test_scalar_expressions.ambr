@@ -1,0 +1,61 @@
+# serializer version: 1
+# name: test_scalar_expression_queries[(1 + 2) * 3]
+  '9'
+# ---
+# name: test_scalar_expression_queries[-(2 + 3)]
+  '-5'
+# ---
+# name: test_scalar_expression_queries[-5]
+  '-5'
+# ---
+# name: test_scalar_expression_queries[1 + 2.0]
+  '3.0'
+# ---
+# name: test_scalar_expression_queries[1 + 2]
+  '3'
+# ---
+# name: test_scalar_expression_queries[10 - 3]
+  '7'
+# ---
+# name: test_scalar_expression_queries[10 / -4.0]
+  '-2.5'
+# ---
+# name: test_scalar_expression_queries[11 / 2]
+  '5'
+# ---
+# name: test_scalar_expression_queries[2 * 3 + 1]
+  '7'
+# ---
+# name: test_scalar_expression_queries[2 * 3]
+  '6'
+# ---
+# name: test_scalar_expression_queries[grading.distinction_mark - grading.pass_mark]
+  '20'
+# ---
+# name: test_scalar_expression_queries[grading.pass_mark + grading.distinction_mark]
+  '120'
+# ---
+# name: test_scalar_expression_queries[results{adjusted: grade + 5}]
+  '''
+  [
+    {
+      "adjusted": 96
+    },
+    {
+      "adjusted": 93
+    },
+    {
+      "adjusted": 99
+    },
+    {
+      "adjusted": 94
+    }
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[term.weeks * 2]
+  '24'
+# ---
+# name: test_scalar_expression_queries[{x: 3}.x * 2]
+  '6'
+# ---

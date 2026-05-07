@@ -1,0 +1,265 @@
+# serializer version: 1
+# name: test_nested_cardinality_queries[courses.lectures.title]
+  '''
+  [
+    [
+      "Continuous-Time Signals",
+      "Fourier Series",
+      "Laplace Transforms"
+    ],
+    [
+      "Entropy",
+      "Mutual Information",
+      "Channel Capacity"
+    ],
+    [
+      "CMOS Logic",
+      "Layout",
+      "Timing"
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.lectures{meta: {week: week, course_title: title}}]
+  '''
+  [
+    [
+      {
+        "meta": {
+          "course_title": "Continuous-Time Signals",
+          "week": 1
+        }
+      },
+      {
+        "meta": {
+          "course_title": "Fourier Series",
+          "week": 2
+        }
+      },
+      {
+        "meta": {
+          "course_title": "Laplace Transforms",
+          "week": 3
+        }
+      }
+    ],
+    [
+      {
+        "meta": {
+          "course_title": "Entropy",
+          "week": 1
+        }
+      },
+      {
+        "meta": {
+          "course_title": "Mutual Information",
+          "week": 2
+        }
+      },
+      {
+        "meta": {
+          "course_title": "Channel Capacity",
+          "week": 3
+        }
+      }
+    ],
+    [
+      {
+        "meta": {
+          "course_title": "CMOS Logic",
+          "week": 1
+        }
+      },
+      {
+        "meta": {
+          "course_title": "Layout",
+          "week": 2
+        }
+      },
+      {
+        "meta": {
+          "course_title": "Timing",
+          "week": 3
+        }
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.lectures{week, course_titles: courses.title}]
+  '''
+  [
+    [
+      {
+        "course_titles": "Signals and Systems",
+        "week": 1
+      },
+      {
+        "course_titles": "Signals and Systems",
+        "week": 2
+      },
+      {
+        "course_titles": "Signals and Systems",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "course_titles": "Information Theory",
+        "week": 1
+      },
+      {
+        "course_titles": "Information Theory",
+        "week": 2
+      },
+      {
+        "course_titles": "Information Theory",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "course_titles": "VLSI Design",
+        "week": 1
+      },
+      {
+        "course_titles": "VLSI Design",
+        "week": 2
+      },
+      {
+        "course_titles": "VLSI Design",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.lectures{week, lab_rooms: courses.labs.room}]
+  '''
+  [
+    [
+      {
+        "lab_rooms": [
+          "Analog Lab",
+          "Signals Lab"
+        ],
+        "week": 1
+      },
+      {
+        "lab_rooms": [
+          "Analog Lab",
+          "Signals Lab"
+        ],
+        "week": 2
+      },
+      {
+        "lab_rooms": [
+          "Analog Lab",
+          "Signals Lab"
+        ],
+        "week": 3
+      }
+    ],
+    [
+      {
+        "lab_rooms": [
+          "Comms Lab",
+          "Networks Lab"
+        ],
+        "week": 1
+      },
+      {
+        "lab_rooms": [
+          "Comms Lab",
+          "Networks Lab"
+        ],
+        "week": 2
+      },
+      {
+        "lab_rooms": [
+          "Comms Lab",
+          "Networks Lab"
+        ],
+        "week": 3
+      }
+    ],
+    [
+      {
+        "lab_rooms": [
+          "Clean Room",
+          "CAD Lab"
+        ],
+        "week": 1
+      },
+      {
+        "lab_rooms": [
+          "Clean Room",
+          "CAD Lab"
+        ],
+        "week": 2
+      },
+      {
+        "lab_rooms": [
+          "Clean Room",
+          "CAD Lab"
+        ],
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses{lectures}]
+  '''
+  [
+    {
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ]
+    },
+    {
+      "lectures": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ]
+    },
+    {
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ]
+    }
+  ]
+  '''
+# ---

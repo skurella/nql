@@ -1,0 +1,346 @@
+# serializer version: 1
+# name: test_scope_queries[courses{all_results: {grades: results.grade, curved: results.grade + 5}}]
+  '''
+  [
+    {
+      "all_results": {
+        "curved": [
+          96,
+          93,
+          99,
+          94
+        ],
+        "grades": [
+          91,
+          88,
+          94,
+          89
+        ]
+      }
+    },
+    {
+      "all_results": {
+        "curved": [
+          96,
+          93,
+          99,
+          94
+        ],
+        "grades": [
+          91,
+          88,
+          94,
+          89
+        ]
+      }
+    },
+    {
+      "all_results": {
+        "curved": [
+          96,
+          93,
+          99,
+          94
+        ],
+        "grades": [
+          91,
+          88,
+          94,
+          89
+        ]
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[courses{all_results: {grades: results.grade}}]
+  '''
+  [
+    {
+      "all_results": {
+        "grades": [
+          91,
+          88,
+          94,
+          89
+        ]
+      }
+    },
+    {
+      "all_results": {
+        "grades": [
+          91,
+          88,
+          94,
+          89
+        ]
+      }
+    },
+    {
+      "all_results": {
+        "grades": [
+          91,
+          88,
+          94,
+          89
+        ]
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[courses{all_results: {rows: results{student_name, grade}}}]
+  '''
+  [
+    {
+      "all_results": {
+        "rows": [
+          {
+            "grade": 91,
+            "student_name": "Ada"
+          },
+          {
+            "grade": 88,
+            "student_name": "Grace"
+          },
+          {
+            "grade": 94,
+            "student_name": "Katherine"
+          },
+          {
+            "grade": 89,
+            "student_name": "Ada"
+          }
+        ]
+      }
+    },
+    {
+      "all_results": {
+        "rows": [
+          {
+            "grade": 91,
+            "student_name": "Ada"
+          },
+          {
+            "grade": 88,
+            "student_name": "Grace"
+          },
+          {
+            "grade": 94,
+            "student_name": "Katherine"
+          },
+          {
+            "grade": 89,
+            "student_name": "Ada"
+          }
+        ]
+      }
+    },
+    {
+      "all_results": {
+        "rows": [
+          {
+            "grade": 91,
+            "student_name": "Ada"
+          },
+          {
+            "grade": 88,
+            "student_name": "Grace"
+          },
+          {
+            "grade": 94,
+            "student_name": "Katherine"
+          },
+          {
+            "grade": 89,
+            "student_name": "Ada"
+          }
+        ]
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[courses{department: department, course: title}]
+  '''
+  [
+    {
+      "course": "Signals and Systems",
+      "department": "Electronic Engineering"
+    },
+    {
+      "course": "Information Theory",
+      "department": "Electronic Engineering"
+    },
+    {
+      "course": "VLSI Design",
+      "department": "Electronic Engineering"
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[courses{report: {course: title, term: term.name}}]
+  '''
+  [
+    {
+      "report": {
+        "course": "Signals and Systems",
+        "term": "Spring 2026"
+      }
+    },
+    {
+      "report": {
+        "course": "Information Theory",
+        "term": "Spring 2026"
+      }
+    },
+    {
+      "report": {
+        "course": "VLSI Design",
+        "term": "Spring 2026"
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students{department: department}]
+  '''
+  [
+    {
+      "department": "Electronic Engineering"
+    },
+    {
+      "department": "Electronic Engineering"
+    },
+    {
+      "department": "Electronic Engineering"
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students{report: {name: name, department: department}}]
+  '''
+  [
+    {
+      "report": {
+        "department": "Electronic Engineering",
+        "name": "Ada"
+      }
+    },
+    {
+      "report": {
+        "department": "Electronic Engineering",
+        "name": "Grace"
+      }
+    },
+    {
+      "report": {
+        "department": "Electronic Engineering",
+        "name": "Katherine"
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students{term_name: term.name}]
+  '''
+  [
+    {
+      "term_name": "Spring 2026"
+    },
+    {
+      "term_name": "Spring 2026"
+    },
+    {
+      "term_name": "Spring 2026"
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[{a: students, b: students}]
+  '''
+  {
+    "a": [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ],
+    "b": [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ]
+  }
+  '''
+# ---
+# name: test_scope_queries[{student_names: students.name}]
+  '''
+  {
+    "student_names": [
+      "Ada",
+      "Grace",
+      "Katherine"
+    ]
+  }
+  '''
+# ---
+# name: test_scope_queries[{students: students, results: results}]
+  '''
+  {
+    "results": [
+      {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "student_name": "Ada"
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 88,
+        "student_name": "Grace"
+      },
+      {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine"
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 89,
+        "student_name": "Ada"
+      }
+    ],
+    "students": [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ]
+  }
+  '''
+# ---

@@ -1,0 +1,120 @@
+# serializer version: 1
+# name: test_value_construction_queries["hello"]
+  '''
+  %0 = literal 'hello' : text
+  
+  '''
+# ---
+# name: test_value_construction_queries[0.5]
+  '''
+  %0 = literal 0.5 : float
+  
+  '''
+# ---
+# name: test_value_construction_queries[0]
+  '''
+  %0 = literal 0 : int
+  
+  '''
+# ---
+# name: test_value_construction_queries[3.14]
+  '''
+  %0 = literal 3.14 : float
+  
+  '''
+# ---
+# name: test_value_construction_queries[42]
+  '''
+  %0 = literal 42 : int
+  
+  '''
+# ---
+# name: test_value_construction_queries[department]
+  '''
+  %0 = scan 'department' : text
+  
+  '''
+# ---
+# name: test_value_construction_queries[false]
+  '''
+  %0 = literal False : bool
+  
+  '''
+# ---
+# name: test_value_construction_queries[term]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  
+  '''
+# ---
+# name: test_value_construction_queries[true]
+  '''
+  %0 = literal True : bool
+  
+  '''
+# ---
+# name: test_value_construction_queries[{a: 1, b: a + 1}]
+  '''
+  %0 = literal 1 : int
+  %1 = literal 1 : int
+  %2 = binary_expr + %0 %1 : int
+  %3 = projection {a: %0, b: %2} : {a: int, b: int}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{a: 1, b: {c: a + 1}}]
+  '''
+  %0 = literal 1 : int
+  %1 = literal 1 : int
+  %2 = binary_expr + %0 %1 : int
+  %3 = projection {c: %2} : {c: int}
+  %4 = projection {a: %0, b: %3} : {a: int, b: {c: int}}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{a: 1, b: {c: a}}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {c: %0} : {c: int}
+  %2 = projection {a: %0, b: %1} : {a: int, b: {c: int}}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{name: "Alice", age: 42}]
+  '''
+  %0 = literal 'Alice' : text
+  %1 = literal 42 : int
+  %2 = projection {name: %0, age: %1} : {name: text, age: int}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{outer: {inner: 1}}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {inner: %0} : {inner: int}
+  %2 = projection {outer: %1} : {outer: {inner: int}}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{point: {x: 1, y: 2}}]
+  '''
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {x: %0, y: %1} : {x: int, y: int}
+  %3 = projection {point: %2} : {point: {x: int, y: int}}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{x: 1}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {x: %0} : {x: int}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{}]
+  '''
+  %0 = projection {} : {}
+  
+  '''
+# ---

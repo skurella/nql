@@ -6,32 +6,13 @@ from nql import types
 from nql.planner import lqp
 
 
-def format_lqp(root: lqp.LQPNode) -> str:
-    """Serialize an LQP to SSA-style text: one node per line, post-order DFS,
-    shared nodes emitted once and referenced by %N elsewhere."""
-    alignment_names: dict[int, str] = {}
+class TypeFormatter:
+    def __init__(self) -> None:
+        self._alignment_names: dict[int, str] = {}
 
-    def _alignment_name(a: types.Alignment) -> str:
-        key = id(a)
-        if key not in alignment_names:
-            n = len(alignment_names) + 1
-            name = ""
-            while n > 0:
-                n, rem = divmod(n - 1, 26)
-                name = chr(ord("A") + rem) + name
-            alignment_names[key] = name
-        return alignment_names[key]
-
-    def _fmt_cardinality(card: types.Cardinality) -> str:
-        if not card:
-            return ""
-        parts = ", ".join(_alignment_name(a) for a in card)
-        suffix = f"({parts},)" if len(card) == 1 else f"({parts})"
-        return f" @ {suffix}"
-
-    def _fmt_type(t: types.NqlType) -> str:
-        cardinality = _fmt_cardinality(t.cardinality)
-        match t:
+    def format(self, nql_type: types.NqlType) -> str:
+        cardinality = self._format_cardinality(nql_type.cardinality)
+        match nql_type:
             case types.IntType():
                 base = "int"
             case types.FloatType():
@@ -43,10 +24,33 @@ def format_lqp(root: lqp.LQPNode) -> str:
             case types.TimestampType():
                 base = "timestamp"
             case types.StructType(fields=fields):
-                inner = [f"{f.name}: {_fmt_type(f.field_type)}" for f in fields]
+                inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
                 base = "{" + ", ".join(inner) + "}"
         return base + cardinality
 
+    def _format_cardinality(self, cardinality: types.Cardinality) -> str:
+        if not cardinality:
+            return ""
+        parts = ", ".join(self._alignment_name(alignment) for alignment in cardinality)
+        suffix = f"({parts},)" if len(cardinality) == 1 else f"({parts})"
+        return f" @ {suffix}"
+
+    def _alignment_name(self, alignment: types.Alignment) -> str:
+        key = id(alignment)
+        if key not in self._alignment_names:
+            n = len(self._alignment_names) + 1
+            name = ""
+            while n > 0:
+                n, remainder = divmod(n - 1, 26)
+                name = chr(ord("A") + remainder) + name
+            self._alignment_names[key] = name
+        return self._alignment_names[key]
+
+
+def format_lqp(root: lqp.LQPNode) -> str:
+    """Serialize an LQP to SSA-style text: one node per line, post-order DFS,
+    shared nodes emitted once and referenced by %N elsewhere."""
+    type_formatter = TypeFormatter()
     ids: dict[int, int] = {}
     lines: list[str] = []
 
@@ -82,28 +86,28 @@ def format_lqp(root: lqp.LQPNode) -> str:
 
         match n:
             case lqp.LiteralNode(value=v, output_type=t):
-                line = f"%{idx} = literal {repr(v)} : {_fmt_type(t)}"
+                expr = f"literal {repr(v)} : {type_formatter.format(t)}"
             case lqp.ScanNode(key=key, output_type=t):
-                line = f"%{idx} = scan {key!r} : {_fmt_type(t)}"
+                expr = f"scan {key!r} : {type_formatter.format(t)}"
             case lqp.ProjectionNode(fields=fields, input=input_node, output_type=t):
                 fields_str = ", ".join(f"{name}: {ref(child)}" for name, child in fields)
                 input_str = f" from {ref(input_node)}" if input_node is not None else ""
-                line = f"%{idx} = projection{input_str} {{{fields_str}}} : {_fmt_type(t)}"
+                expr = f"projection{input_str} {{{fields_str}}} : {type_formatter.format(t)}"
             case lqp.FieldAccessNode(producer=producer, field_name=name, output_type=t):
-                line = f'%{idx} = field_access {ref(producer)} "{name}" : {_fmt_type(t)}'
+                expr = f'field_access {ref(producer)} "{name}" : {type_formatter.format(t)}'
             case lqp.LiftNode(producer=producer, donor=donor, output_type=t):
-                line = f"%{idx} = lift {ref(producer)} to {ref(donor)} : {_fmt_type(t)}"
+                expr = f"lift {ref(producer)} to {ref(donor)} : {type_formatter.format(t)}"
             case lqp.BinaryExprNode(op=operator, left=left, right=right, output_type=t):
-                line = (
-                    f"%{idx} = binary_expr {operator.symbol}"
-                    f" {ref(left)} {ref(right)} : {_fmt_type(t)}"
+                expr = (
+                    f"binary_expr {operator.symbol}"
+                    f" {ref(left)} {ref(right)} : {type_formatter.format(t)}"
                 )
             case lqp.UnaryExprNode(op=operator, operand=operand, output_type=t):
-                line = f"%{idx} = unary_expr {operator.symbol} {ref(operand)} : {_fmt_type(t)}"
+                expr = f"unary_expr {operator.symbol} {ref(operand)} : {type_formatter.format(t)}"
             case _:
                 assert_never(n)
 
-        lines.append(line)
+        lines.append(f"%{idx} = {expr}")
 
     walk(root)
     return "\n".join(lines) + "\n"

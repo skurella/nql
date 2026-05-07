@@ -1,61 +1,328 @@
 # serializer version: 1
-# name: test_binary_expr_type_error["a" * 2]
+# name: test_access_and_projection_annotations[courses{title, staff_name}]
+  '{title: text, staff_name: text} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[grading.pass_mark]
+  'int'
+# ---
+# name: test_access_and_projection_annotations[results{student_name, course_title, grade}]
+  '{student_name: text, course_title: text, grade: int} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[staff{name, title}]
+  '{name: text, title: text} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students.cohort]
+  'int @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students.name]
+  'text @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students{*}]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students{name, cohort}]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students{name}.name]
+  'text @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students{next_cohort: cohort + 1}]
+  '{next_cohort: int} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students{student: name, cohort_copy: cohort}]
+  '{student: text, cohort_copy: int} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students{student: name}]
+  '{student: text} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students{x: cohort}{y: x}]
+  '{y: int} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students{}]
+  '{} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[term.name]
+  'text'
+# ---
+# name: test_access_and_projection_annotations[{a: 1, b: 2}{a, b}]
+  '{a: int, b: int}'
+# ---
+# name: test_access_and_projection_annotations[{a: 1}{b: a, c: b + 2}]
+  '{b: int, c: int}'
+# ---
+# name: test_access_and_projection_annotations[{a: {b: 99}}.a.b]
+  'int'
+# ---
+# name: test_access_and_projection_annotations[{name: "Alice"}.name]
+  'text'
+# ---
+# name: test_access_and_projection_annotations[{x: 1, y: 2}{*}]
+  '{x: int, y: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1, y: 2}{a: x + y}{b: a * 2}]
+  '{b: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1, y: 2}{x: 99, *}]
+  '{x: int, y: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1, y: 2}{x}]
+  '{x: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1, y: x + 1}.y]
+  'int'
+# ---
+# name: test_access_and_projection_annotations[{x: 1}.x]
+  'int'
+# ---
+# name: test_access_and_projection_annotations[{x: 1}{*, y: x + 1}]
+  '{x: int, y: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1}{a: 2, b: a * x}]
+  '{a: int, b: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1}{x: x}]
+  '{x: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1}{x}]
+  '{x: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1}{}]
+  '{}'
+# ---
+# name: test_access_and_projection_annotations[{x: 2}{z: x * 3}]
+  '{z: int}'
+# ---
+# name: test_annotation_error["a" * 2]
   "operator '*' not supported for these types"
 # ---
-# name: test_binary_expr_type_error["x" + 1]
+# name: test_annotation_error["x" + 1]
   "operator '+' not supported for these types"
 # ---
-# name: test_binary_expr_type_error[true + 1]
+# name: test_annotation_error[-"x"]
+  "unary '-' not supported for this type"
+# ---
+# name: test_annotation_error[42{x}]
+  'projection requires a struct'
+# ---
+# name: test_annotation_error[true + 1]
   "operator '+' not supported for these types"
 # ---
-# name: test_computed_after_star_raises_duplicate
-  "duplicate output field 'x'"
-# ---
-# name: test_duplicate_field_raises
-  "duplicate field 'x'"
-# ---
-# name: test_field_access_on_non_struct_raises
-  'cannot access field on non-struct type'
-# ---
-# name: test_field_access_unknown_field_raises
-  "no field 'y'"
-# ---
-# name: test_name_ref_without_scope_raises
+# name: test_annotation_error[x]
   "name 'x' not in scope"
 # ---
-# name: test_projection_bare_field_is_structural
+# name: test_annotation_error[{a: 1}{}{b: a}]
+  "name 'a' not in scope"
+# ---
+# name: test_annotation_error[{b: a, a: 1}]
+  "name 'a' not in scope"
+# ---
+# name: test_annotation_error[{x: 1, x: 2}]
+  "duplicate field 'x'"
+# ---
+# name: test_annotation_error[{x: 1, y: 2}{*, x: 99}]
+  "duplicate output field 'x'"
+# ---
+# name: test_annotation_error[{x: 1, y: {z: 2}}{z}]
   "no field 'z'"
 # ---
-# name: test_projection_duplicate_bare_raises
-  "duplicate output field 'x'"
+# name: test_annotation_error[{x: 1}.x.z]
+  'cannot access field on non-struct type'
 # ---
-# name: test_projection_duplicate_computed_raises
-  "duplicate output field 'x'"
+# name: test_annotation_error[{x: 1}.y]
+  "no field 'y'"
 # ---
-# name: test_projection_forward_reference_raises
+# name: test_annotation_error[{x: 1}{a: x + 1}{b: x}]
+  "name 'x' not in scope"
+# ---
+# name: test_annotation_error[{x: 1}{b: c, c: 1}]
   "name 'c' not in scope"
 # ---
-# name: test_projection_on_non_struct_raises
-  'projection requires a struct'
+# name: test_annotation_error[{x: 1}{x, x}]
+  "duplicate output field 'x'"
+# ---
+# name: test_annotation_error[{x: 1}{x: 1, x: 2}]
+  "duplicate output field 'x'"
+# ---
+# name: test_annotation_error[{x: 1}{y}]
+  "no field 'y'"
+# ---
+# name: test_nested_cardinality_annotations[courses.lectures.title]
+  'text @ (A, B)'
+# ---
+# name: test_nested_cardinality_annotations[courses.lectures{meta: {week: week, course_title: title}}]
+  '{meta: {week: int, course_title: text}} @ (A, B)'
+# ---
+# name: test_nested_cardinality_annotations[courses.lectures{week, course_titles: courses.title}]
+  '{week: int, course_titles: text} @ (A, B)'
+# ---
+# name: test_nested_cardinality_annotations[courses.lectures{week, lab_rooms: courses.labs.room}]
+  '{week: int, lab_rooms: text @ (C,)} @ (A, B)'
+# ---
+# name: test_nested_cardinality_annotations[courses{lectures}]
+  '{lectures: {week: int, title: text} @ (B,)} @ (A,)'
 # ---
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
   "binding 'x' has incompatible cardinality: alignment combination is not supported"
 # ---
-# name: test_projection_unknown_bare_field_raises
-  "no field 'y'"
+# name: test_scalar_expression_annotations[(1 + 2) * 3]
+  'int'
 # ---
-# name: test_struct_forward_reference_raises
-  "name 'a' not in scope"
+# name: test_scalar_expression_annotations[-(2 + 3)]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[-1.0]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[-1]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[-5]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[1 + 2.0]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[1 + 2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[1 - 2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[1 / 1]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[1.0 + 2]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[10 - 3]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[10 / -4.0]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[10 / 4.0]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[10.0 / 4]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[11 / 2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[2 * 3 + 1]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[2 * 3]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[grading.distinction_mark - grading.pass_mark]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[grading.pass_mark + grading.distinction_mark]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[results{adjusted: grade + 5}]
+  '{adjusted: int} @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[term.weeks * 2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[{x: 3}.x * 2]
+  'int'
+# ---
+# name: test_scope_annotations[courses{all_results: {grades: results.grade, curved: results.grade + 5}}]
+  '{all_results: {grades: int @ (B,), curved: int @ (B,)}} @ (A,)'
+# ---
+# name: test_scope_annotations[courses{all_results: {grades: results.grade}}]
+  '{all_results: {grades: int @ (B,)}} @ (A,)'
+# ---
+# name: test_scope_annotations[courses{all_results: {rows: results{student_name, grade}}}]
+  '{all_results: {rows: {student_name: text, grade: int} @ (B,)}} @ (A,)'
+# ---
+# name: test_scope_annotations[courses{department: department, course: title}]
+  '{department: text, course: text} @ (A,)'
+# ---
+# name: test_scope_annotations[courses{report: {course: title, term: term.name}}]
+  '{report: {course: text, term: text}} @ (A,)'
+# ---
+# name: test_scope_annotations[students{department: department}]
+  '{department: text} @ (A,)'
+# ---
+# name: test_scope_annotations[students{report: {name: name, department: department}}]
+  '{report: {name: text, department: text}} @ (A,)'
+# ---
+# name: test_scope_annotations[students{term_name: term.name}]
+  '{term_name: text} @ (A,)'
+# ---
+# name: test_scope_annotations[{a: 1, b: {c: a}}]
+  '{a: int, b: {c: int}}'
+# ---
+# name: test_scope_annotations[{a: students, b: students}]
+  '{a: {name: text, cohort: int} @ (A,), b: {name: text, cohort: int} @ (A,)}'
+# ---
+# name: test_scope_annotations[{student_names: students.name}]
+  '{student_names: text @ (A,)}'
+# ---
+# name: test_scope_annotations[{students: students, results: results}]
+  '{students: {name: text, cohort: int} @ (A,), results: {student_name: text, course_title: text, grade: int} @ (B,)}'
+# ---
+# name: test_scope_annotations[{x: 1}{a: 1, b: a}]
+  '{a: int, b: int}'
 # ---
 # name: test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error
   "field 'x' has incompatible cardinality: alignment combination is not supported"
 # ---
-# name: test_unary_neg_type_error
-  "unary '-' not supported for this type"
+# name: test_value_construction_annotations["hello"]
+  'text'
 # ---
-# name: test_walk_frame_does_not_cross_projection_boundary[{a: 1}{}{b: a}]
-  "name 'a' not in scope"
+# name: test_value_construction_annotations[0.5]
+  'float'
 # ---
-# name: test_walk_frame_does_not_cross_projection_boundary[{x: 1}{a: x + 1}{b: x}]
-  "name 'x' not in scope"
+# name: test_value_construction_annotations[0]
+  'int'
+# ---
+# name: test_value_construction_annotations[3.14]
+  'float'
+# ---
+# name: test_value_construction_annotations[42]
+  'int'
+# ---
+# name: test_value_construction_annotations[department]
+  'text'
+# ---
+# name: test_value_construction_annotations[false]
+  'bool'
+# ---
+# name: test_value_construction_annotations[term]
+  '{name: text, weeks: int}'
+# ---
+# name: test_value_construction_annotations[true]
+  'bool'
+# ---
+# name: test_value_construction_annotations[{a: 1, b: a + 1}]
+  '{a: int, b: int}'
+# ---
+# name: test_value_construction_annotations[{a: 1, b: {c: a + 1}}]
+  '{a: int, b: {c: int}}'
+# ---
+# name: test_value_construction_annotations[{a: 1, b: {c: a}}]
+  '{a: int, b: {c: int}}'
+# ---
+# name: test_value_construction_annotations[{name: "Alice", age: 42}]
+  '{name: text, age: int}'
+# ---
+# name: test_value_construction_annotations[{outer: {inner: 1}}]
+  '{outer: {inner: int}}'
+# ---
+# name: test_value_construction_annotations[{point: {x: 1, y: 2}}]
+  '{point: {x: int, y: int}}'
+# ---
+# name: test_value_construction_annotations[{x: 1}]
+  '{x: int}'
+# ---
+# name: test_value_construction_annotations[{}]
+  '{}'
 # ---
