@@ -8,42 +8,44 @@ interface Props {
 export default function Results({ response, loading }: Props) {
   if (loading) {
     return (
-      <section className="panel">
-        <div className="label">Result</div>
-        <span className="emptyState">Running...</span>
-      </section>
+      <div className="pgOutputWrap">
+        <div className="pgOutputBar"><span>Result</span></div>
+        <div className="pgOutputBody"><span className="pgEmptyState">Running…</span></div>
+      </div>
     );
   }
 
   if (!response) {
     return (
-      <section className="panel">
-        <div className="label">Result</div>
-        <span className="emptyState">Run a query to see results.</span>
-      </section>
+      <div className="pgOutputWrap">
+        <div className="pgOutputBar"><span>Result</span></div>
+        <div className="pgOutputBody"><span className="pgEmptyState">Run a query to see results.</span></div>
+      </div>
     );
   }
 
   if (!response.ok) {
     const { kind, message, span } = response.error;
     return (
-      <section className="panel">
-        <div className="label">Error</div>
-        <div className="errorBadge">{kind}</div>
-        {span ? (
-          <div className="spanNote">
-            at position {span.start}-{span.end}
-          </div>
-        ) : null}
-        <pre className="errorPre">{message}</pre>
-      </section>
+      <div className="pgOutputWrap">
+        <div className="pgOutputBar"><span>Error</span></div>
+        <div className="pgOutputBody">
+          <div className="pgErrorBadge">{kind}</div>
+          {span ? (
+            <div className="pgSpanNote">at position {span.start}–{span.end}</div>
+          ) : null}
+          <pre className="pgErrorPre">{message}</pre>
+        </div>
+      </div>
     );
   }
 
   return (
-    <section className="panel">
-      <div className="label">Result</div>
-      <pre className="resultPre mono">{JSON.stringify(response.result, null, 2)}</pre>
-    </section>
+    <div className="pgOutputWrap">
+      <div className="pgOutputBar"><span>Result</span></div>
+      <div className="pgOutputBody">
+        <pre className="pgResultPre">{JSON.stringify(response.result, null, 2)}</pre>
+      </div>
+    </div>
   );
 }

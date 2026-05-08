@@ -2,8 +2,8 @@ import { headers } from "next/headers";
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
+import LandingPage from "@/components/LandingPage";
 import LoginGate from "@/components/LoginGate";
-import Playground from "@/components/Playground";
 import { isCookieAuthenticated, type CloudflareBindings } from "@/lib/auth";
 import { schemaEntries } from "@/lib/sampleData";
 
@@ -18,5 +18,5 @@ export default async function Page() {
   if (!authenticated) {
     return <LoginGate />;
   }
-  return <Playground initialSchema={schemaEntries} />;
+  return <LandingPage initialSchema={schemaEntries} />;
 }

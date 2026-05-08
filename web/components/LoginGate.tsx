@@ -11,9 +11,7 @@ export default function LoginGate() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || !password) {
-      return;
-    }
+    if (submitting || !password) return;
     setSubmitting(true);
     setErrorMessage(null);
     try {
@@ -43,7 +41,8 @@ export default function LoginGate() {
   return (
     <div className="loginShell">
       <form className="loginCard" onSubmit={handleSubmit}>
-        <h1 className="title">NQL Playground</h1>
+        <div className="loginLogo">nql</div>
+        <h1 className="loginTitle">Early preview</h1>
         <p className="loginText">This playground is invitation-only. Enter the access password to continue.</p>
         <input
           autoFocus
@@ -55,8 +54,8 @@ export default function LoginGate() {
           disabled={submitting}
           aria-label="Access password"
         />
-        <button type="submit" className="runButton" disabled={submitting || !password}>
-          {submitting ? "Signing in..." : "Enter"}
+        <button type="submit" className="loginBtn" disabled={submitting || !password}>
+          {submitting ? "Signing in…" : "Enter"}
         </button>
         {errorMessage ? <p className="loginError">{errorMessage}</p> : null}
       </form>

@@ -7,16 +7,16 @@ interface Props {
 }
 
 export default function PlanView({ plan }: Props) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
 
   return (
-    <section className="planFrame">
-      <button className="planToggle" onClick={() => setOpen((current) => !current)}>
-        {open ? "Hide" : "Show"} query plan
+    <div className="pgPlanFrame">
+      <button className="pgPlanToggle" onClick={() => setOpen((v) => !v)}>
+        {open ? "▲ Hide" : "▼ Show"} query plan
       </button>
       {open ? (
-        <pre className="planPre mono">{plan ?? "Run a valid query to inspect its LQP."}</pre>
+        <pre className="pgPlanPre">{plan ?? "Run a valid query to inspect its LQP."}</pre>
       ) : null}
-    </section>
+    </div>
   );
 }

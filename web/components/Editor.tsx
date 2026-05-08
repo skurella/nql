@@ -1,7 +1,6 @@
 "use client";
 
 import CodeMirror from "@uiw/react-codemirror";
-import { oneDark } from "@codemirror/theme-one-dark";
 
 interface Props {
   value: string;
@@ -13,7 +12,6 @@ export default function Editor({ value, onChange }: Props) {
     <CodeMirror
       value={value}
       onChange={onChange}
-      theme={oneDark}
       basicSetup={{
         lineNumbers: true,
         foldGutter: false,
