@@ -40,12 +40,12 @@ group_by_args: (group_by_arg ("," group_by_arg)* ","?)?
      | TRUE           -> bool_literal
      | FALSE          -> bool_literal
      | AGGREGATE_NAME "(" expression ")" -> aggregate_call
-     | struct_literal
+     | "{" struct_items "}" -> struct_literal
      | "(" expression ")"
      | IDENT          -> name_ref
 
-struct_literal: "{" (field_literal ("," field_literal)* ","?)? "}"
-field_literal:  IDENT ":" expression
+struct_items: (struct_item ("," struct_item)* ","?)?
+struct_item:  IDENT (":" expression)?
 
 projection_items: (projection_item ("," projection_item)* ","?)?
 ?projection_item: star

@@ -80,6 +80,30 @@
   
   '''
 # ---
+# name: test_value_construction_queries[{department, summary: {term}}]
+  '''
+  %0 = scan 'department' : text
+  %1 = scan 'term' : {name: text, weeks: int}
+  %2 = projection {term: %1} : {term: {name: text, weeks: int}}
+  %3 = projection {department: %0, summary: %2} : {department: text, summary: {term: {name: text, weeks: int}}}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{department, term}]
+  '''
+  %0 = scan 'department' : text
+  %1 = scan 'term' : {name: text, weeks: int}
+  %2 = projection {department: %0, term: %1} : {department: text, term: {name: text, weeks: int}}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{department}]
+  '''
+  %0 = scan 'department' : text
+  %1 = projection {department: %0} : {department: text}
+  
+  '''
+# ---
 # name: test_value_construction_queries[{name: "Alice", age: 42}]
   '''
   %0 = literal 'Alice' : text

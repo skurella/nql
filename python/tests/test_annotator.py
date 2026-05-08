@@ -108,7 +108,7 @@ ANNOTATION_ERROR_QUERIES = [
 def _struct_field_value(struct: ast.StructLiteral, name: str) -> ast.Expression:
     for field in struct.fields:
         if field.name == name:
-            return field.value
+            return field.expr
     raise KeyError(name)
 
 

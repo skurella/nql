@@ -59,6 +59,37 @@
   }
   '''
 # ---
+# name: test_value_construction_queries[{department, summary: {term}}]
+  '''
+  {
+    "department": "Electronic Engineering",
+    "summary": {
+      "term": {
+        "name": "Spring 2026",
+        "weeks": 12
+      }
+    }
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{department, term}]
+  '''
+  {
+    "department": "Electronic Engineering",
+    "term": {
+      "name": "Spring 2026",
+      "weeks": 12
+    }
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{department}]
+  '''
+  {
+    "department": "Electronic Engineering"
+  }
+  '''
+# ---
 # name: test_value_construction_queries[{name: "Alice", age: 42}]
   '''
   {

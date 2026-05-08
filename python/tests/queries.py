@@ -16,6 +16,10 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{a: 1, b: {c: a}}",
     "department",
     "term",
+    # Bare-name shorthand in struct literals: `{name}` desugars to `{name: name}`.
+    "{department}",
+    "{department, term}",
+    "{department, summary: {term}}",
 ]
 
 SCALAR_EXPRESSION_QUERIES = [

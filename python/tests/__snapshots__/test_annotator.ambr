@@ -635,6 +635,15 @@
 # name: test_value_construction_annotations[{a: 1, b: {c: a}}]
   '{a: int, b: {c: int}}'
 # ---
+# name: test_value_construction_annotations[{department, summary: {term}}]
+  '{department: text, summary: {term: {name: text, weeks: int}}}'
+# ---
+# name: test_value_construction_annotations[{department, term}]
+  '{department: text, term: {name: text, weeks: int}}'
+# ---
+# name: test_value_construction_annotations[{department}]
+  '{department: text}'
+# ---
 # name: test_value_construction_annotations[{name: "Alice", age: 42}]
   '{name: text, age: int}'
 # ---

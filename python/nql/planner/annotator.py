@@ -165,27 +165,27 @@ class Annotator:
 
         frame = BodyFrame()
         inner_scope: Scope = [*scope, frame]
-        field_items: list[tuple[ast.FieldLiteral, NqlType]] = []
+        struct_items: list[tuple[ast.StructItem, NqlType]] = []
         seen: set[str] = set()
-        for field_literal in node.fields:
-            if field_literal.name in seen:
-                raise AnnotationError(f"duplicate field {field_literal.name!r}", field_literal.span)
-            seen.add(field_literal.name)
-            field_type = self.visit(field_literal.value, inner_scope, parent_cardinality)
-            frame.entries.append((field_literal.name, SiblingResolution(field_literal.value)))
-            field_items.append((field_literal, field_type))
+        for item in node.fields:
+            if item.name in seen:
+                raise AnnotationError(f"duplicate field {item.name!r}", item.span)
+            seen.add(item.name)
+            item_type = self.visit(item.expr, inner_scope, parent_cardinality)
+            frame.entries.append((item.name, SiblingResolution(item.expr)))
+            struct_items.append((item, item_type))
 
         out_fields: list[FieldDef] = []
-        for field_literal, field_type in field_items:
+        for item, item_type in struct_items:
             if parent_cardinality:
-                field_type = self._lift_or_error(
-                    field_type,
+                item_type = self._lift_or_error(
+                    item_type,
                     parent_cardinality,
-                    f"field {field_literal.name!r} has incompatible cardinality",
-                    field_literal.span,
+                    f"field {item.name!r} has incompatible cardinality",
+                    item.span,
                 )
-                field_type = lower_cardinality(field_type, parent_cardinality)
-            out_fields.append(FieldDef(name=field_literal.name, field_type=field_type))
+                item_type = lower_cardinality(item_type, parent_cardinality)
+            out_fields.append(FieldDef(name=item.name, field_type=item_type))
         return StructType(fields=tuple(out_fields), cardinality=parent_cardinality)
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:

@@ -19,7 +19,6 @@ from nql.planner.ast import (
     ComputedField,
     Expression,
     FieldAccess,
-    FieldLiteral,
     Filter,
     GroupBy,
     GroupByKey,
@@ -28,6 +27,7 @@ from nql.planner.ast import (
     Projection,
     ProjectionItem,
     Star,
+    StructItem,
     StructLiteral,
     UnaryExpr,
 )
@@ -57,14 +57,22 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         tok = children[0]
         return Literal(span=self._to_span(tok), value=str(tok) == "true")
 
-    def field_literal(self, children: list[object]) -> FieldLiteral:
+    def struct_item(self, children: list[object]) -> StructItem:
         name_tok = cast(Token, children[0])
-        value = cast(Expression, children[1])
-        return FieldLiteral(span=self._to_span(name_tok), name=str(name_tok), value=value)
+        name = str(name_tok)
+        if len(children) == 1:
+            expr: Expression = NameRef(span=self._to_span(name_tok), name=name)
+            return StructItem(span=self._to_span(name_tok), name=name, expr=expr)
+        expr = cast(Expression, children[1])
+        assert name_tok.start_pos is not None
+        return StructItem(span=Span(name_tok.start_pos, expr.span.end), name=name, expr=expr)
+
+    def struct_items(self, children: list[StructItem]) -> list[StructItem]:
+        return list(children)
 
     @v_args(meta=True)
-    def struct_literal(self, meta: Meta, children: list[FieldLiteral]) -> StructLiteral:
-        return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children))
+    def struct_literal(self, meta: Meta, children: list[list[StructItem]]) -> StructLiteral:
+        return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children[0]))
 
     def _binary(self, op: str, children: list[object]) -> BinaryExpr:
         left = cast(Expression, children[0])

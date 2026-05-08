@@ -22,9 +22,9 @@
   field_access "b" @0:15
     field_access "a" @0:13
       struct @0:11
-        field_literal "a" @1:2
+        struct_item "a" @1:10
           struct @4:10
-            field_literal "b" @5:6
+            struct_item "b" @5:9
               literal 2 @8:9
   
   '''
@@ -33,7 +33,7 @@
   '''
   field_access "x" @0:8
     struct @0:6
-      field_literal "x" @1:2
+      struct_item "x" @1:5
         literal 1 @4:5
   
   '''
@@ -42,7 +42,7 @@
   '''
   field_access "x" @0:8
     struct @0:6
-      field_literal "x" @1:2
+      struct_item "x" @1:5
         literal 1 @4:5
   
   '''
@@ -68,9 +68,9 @@
 # name: test_multi_field_struct
   '''
   struct @0:24
-    field_literal "name" @1:5
+    struct_item "name" @1:14
       literal 'Alice' @7:14
-    field_literal "age" @16:19
+    struct_item "age" @16:23
       literal 42 @21:23
   
   '''
@@ -78,9 +78,9 @@
 # name: test_nested_struct
   '''
   struct @0:19
-    field_literal "outer" @1:6
+    struct_item "outer" @1:18
       struct @8:18
-        field_literal "inner" @9:14
+        struct_item "inner" @9:17
           literal 1 @16:17
   
   '''
@@ -526,7 +526,7 @@
   '''
   projection @0:9
     struct @0:6
-      field_literal "x" @1:2
+      struct_item "x" @1:5
         literal 1 @4:5
     bare_field "x" @7:8
   
@@ -536,7 +536,7 @@
   '''
   projection @0:16
     struct @0:6
-      field_literal "x" @1:2
+      struct_item "x" @1:5
         literal 1 @4:5
     computed_field "y" @7:15
       binary_expr + @10:15
@@ -549,16 +549,24 @@
   '''
   projection @0:9
     struct @0:6
-      field_literal "x" @1:2
+      struct_item "x" @1:5
         literal 1 @4:5
     star @7:8
+  
+  '''
+# ---
+# name: test_shorthand_struct_item
+  '''
+  struct @0:6
+    struct_item "name" @1:5
+      name_ref "name" @1:5
   
   '''
 # ---
 # name: test_single_field_struct
   '''
   struct @0:15
-    field_literal "name" @1:5
+    struct_item "name" @1:14
       literal 'Alice' @7:14
   
   '''
@@ -566,7 +574,7 @@
 # name: test_struct_span_covers_braces
   '''
   struct @0:6
-    field_literal "x" @1:2
+    struct_item "x" @1:5
       literal 1 @4:5
   
   '''
@@ -580,9 +588,9 @@
 # name: test_trailing_comma_struct
   '''
   struct @0:25
-    field_literal "name" @1:5
+    struct_item "name" @1:14
       literal 'Alice' @7:14
-    field_literal "age" @16:19
+    struct_item "age" @16:23
       literal 42 @21:23
   
   '''

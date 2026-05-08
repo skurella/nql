@@ -70,6 +70,10 @@ def test_single_field_struct(ast_matches_snapshot: Callable[[str], bool]) -> Non
     assert ast_matches_snapshot('{name: "Alice"}')
 
 
+def test_shorthand_struct_item(ast_matches_snapshot: Callable[[str], bool]) -> None:
+    assert ast_matches_snapshot("{name}")
+
+
 def test_multi_field_struct(ast_matches_snapshot: Callable[[str], bool]) -> None:
     assert ast_matches_snapshot('{name: "Alice", age: 42}')
 

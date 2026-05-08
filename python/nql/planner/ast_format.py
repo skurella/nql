@@ -13,14 +13,17 @@ def format_ast(root: ast.Expression) -> str:
     def span(node: ast.Node) -> str:
         return f"@{node.span.start}:{node.span.end}"
 
-    def walk(node: ast.Expression | ast.FieldLiteral | ast.ProjectionItem, indent: int) -> None:
+    def walk(
+        node: ast.Expression | ast.StructItem | ast.ProjectionItem | ast.GroupByKey,
+        indent: int,
+    ) -> None:
         prefix = " " * indent
         match node:
             case ast.Literal(value=value):
                 lines.append(f"{prefix}literal {repr(value)} {span(node)}")
-            case ast.FieldLiteral(name=name, value=value):
-                lines.append(f'{prefix}field_literal "{name}" {span(node)}')
-                walk(value, indent + 2)
+            case ast.StructItem(name=name, expr=expr):
+                lines.append(f'{prefix}struct_item "{name}" {span(node)}')
+                walk(expr, indent + 2)
             case ast.StructLiteral(fields=fields):
                 lines.append(f"{prefix}struct {span(node)}")
                 for field in fields:

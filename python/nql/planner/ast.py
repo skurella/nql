@@ -21,12 +21,12 @@ class Literal(Node):
 
 
 @dataclass(eq=False)
-class FieldLiteral(Node):
-    """A `name: value` pair inside a struct literal body. Not an expression
-    itself — only appears as a child of `StructLiteral`."""
+class StructItem(Node):
+    """A `name: expr` item — used in struct literals.
+    Struct literal shorthand is desugared to an explicit expression at parse time."""
 
     name: str
-    value: Expression
+    expr: Expression
 
 
 @dataclass(eq=False)
@@ -34,7 +34,7 @@ class StructLiteral(Node):
     """A struct literal, e.g. `{name: "Alice", age: 42}`. Fields are ordered
     and each may reference earlier siblings by name."""
 
-    fields: list[FieldLiteral]
+    fields: list[StructItem]
 
 
 @dataclass(eq=False)
