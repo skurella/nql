@@ -1,90 +1,4 @@
 # serializer version: 1
-# name: test_bare_ident_parses_as_name_ref
-  '''
-  name_ref "ident" @0:5
-  
-  '''
-# ---
-# name: test_bool_value_is_bool_not_int
-  '''
-  literal True @0:4
-  
-  '''
-# ---
-# name: test_empty_struct
-  '''
-  struct @0:2
-  
-  '''
-# ---
-# name: test_field_access_chained
-  '''
-  field_access "b" @0:15
-    field_access "a" @0:13
-      struct @0:11
-        struct_item "a" @1:10
-          struct @4:10
-            struct_item "b" @5:9
-              literal 2 @8:9
-  
-  '''
-# ---
-# name: test_field_access_simple
-  '''
-  field_access "x" @0:8
-    struct @0:6
-      struct_item "x" @1:5
-        literal 1 @4:5
-  
-  '''
-# ---
-# name: test_field_access_span
-  '''
-  field_access "x" @0:8
-    struct @0:6
-      struct_item "x" @1:5
-        literal 1 @4:5
-  
-  '''
-# ---
-# name: test_float_is_not_int
-  '''
-  literal 3.14 @0:4
-  
-  '''
-# ---
-# name: test_integer_span
-  '''
-  literal 42 @0:2
-  
-  '''
-# ---
-# name: test_integer_span_with_leading_whitespace
-  '''
-  literal 42 @2:4
-  
-  '''
-# ---
-# name: test_multi_field_struct
-  '''
-  struct @0:24
-    struct_item "name" @1:14
-      literal 'Alice' @7:14
-    struct_item "age" @16:23
-      literal 42 @21:23
-  
-  '''
-# ---
-# name: test_nested_struct
-  '''
-  struct @0:19
-    struct_item "outer" @1:18
-      struct @8:18
-        struct_item "inner" @9:17
-          literal 1 @16:17
-  
-  '''
-# ---
 # name: test_parse_aggregate[-sum(customers.age)]
   '''
   unary_expr - @0:19
@@ -200,11 +114,113 @@
   
   '''
 # ---
-# name: test_parse_binary_add
+# name: test_parse_arithmetic_expression[(1 + 2) * 3]
+  '''
+  binary_expr * @1:11
+    binary_expr + @1:6
+      literal 1 @1:2
+      literal 2 @5:6
+    literal 3 @10:11
+  
+  '''
+# ---
+# name: test_parse_arithmetic_expression[-(1 + 2)]
+  '''
+  unary_expr - @0:7
+    binary_expr + @2:7
+      literal 1 @2:3
+      literal 2 @6:7
+  
+  '''
+# ---
+# name: test_parse_arithmetic_expression[-5]
+  '''
+  unary_expr - @0:2
+    literal 5 @1:2
+  
+  '''
+# ---
+# name: test_parse_arithmetic_expression[1 + 2 * 3]
+  '''
+  binary_expr + @0:9
+    literal 1 @0:1
+    binary_expr * @4:9
+      literal 2 @4:5
+      literal 3 @8:9
+  
+  '''
+# ---
+# name: test_parse_arithmetic_expression[1 + 2]
   '''
   binary_expr + @0:5
     literal 1 @0:1
     literal 2 @4:5
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[1 + 2 < 3 * 4]
+  '''
+  binary_expr < @0:13
+    binary_expr + @0:5
+      literal 1 @0:1
+      literal 2 @4:5
+    binary_expr * @8:13
+      literal 3 @8:9
+      literal 4 @12:13
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[1 < 2 and 3 > 4]
+  '''
+  binary_expr and @0:15
+    binary_expr < @0:5
+      literal 1 @0:1
+      literal 2 @4:5
+    binary_expr > @10:15
+      literal 3 @10:11
+      literal 4 @14:15
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not (1 = 1)]
+  '''
+  unary_expr not @0:10
+    binary_expr = @5:10
+      literal 1 @5:6
+      literal 1 @9:10
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not true]
+  '''
+  unary_expr not @0:8
+    literal True @4:8
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[true and false]
+  '''
+  binary_expr and @0:14
+    literal True @0:4
+    literal False @9:14
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[true or false and false]
+  '''
+  binary_expr or @0:23
+    literal True @0:4
+    binary_expr and @8:23
+      literal False @8:13
+      literal False @18:23
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[true or false]
+  '''
+  binary_expr or @0:13
+    literal True @0:4
+    literal False @8:13
   
   '''
 # ---
@@ -256,9 +272,162 @@
   
   '''
 # ---
-# name: test_parse_false
+# name: test_parse_error[   ]
+  'empty input'
+# ---
+# name: test_parse_error[1 != 2 != 3]
   '''
-  literal False @0:5
+  1 != 2 != 3
+         ^
+  
+  '''
+# ---
+# name: test_parse_error[1 2]
+  '''
+  1 2
+    ^
+  
+  '''
+# ---
+# name: test_parse_error[1 < 2 < 3]
+  '''
+  1 < 2 < 3
+        ^
+  
+  '''
+# ---
+# name: test_parse_error[1 < 2 = 3]
+  '''
+  1 < 2 = 3
+        ^
+  
+  '''
+# ---
+# name: test_parse_error[1 <= 2 <= 3]
+  '''
+  1 <= 2 <= 3
+         ^
+  
+  '''
+# ---
+# name: test_parse_error[1 = 2 = 3]
+  '''
+  1 = 2 = 3
+        ^
+  
+  '''
+# ---
+# name: test_parse_error[@]
+  '''
+  @
+  ^
+  
+  '''
+# ---
+# name: test_parse_error[]
+  'empty input'
+# ---
+# name: test_parse_error[count()]
+  '''
+  count()
+        ^
+  
+  '''
+# ---
+# name: test_parse_error[count]
+  '''
+  count
+  ^
+  
+  '''
+# ---
+# name: test_parse_error[sum()]
+  '''
+  sum()
+      ^
+  
+  '''
+# ---
+# name: test_parse_error[sum(]
+  '''
+  sum(
+     ^
+  
+  '''
+# ---
+# name: test_parse_error[sum(x,]
+  '''
+  sum(x,
+       ^
+  
+  '''
+# ---
+# name: test_parse_field_access[{a: {b: 2}}.a.b]
+  '''
+  field_access "b" @0:15
+    field_access "a" @0:13
+      struct @0:11
+        struct_item "a" @1:10
+          struct @4:10
+            struct_item "b" @5:9
+              literal 2 @8:9
+  
+  '''
+# ---
+# name: test_parse_field_access[{x: 1}.x0]
+  '''
+  field_access "x" @0:8
+    struct @0:6
+      struct_item "x" @1:5
+        literal 1 @4:5
+  
+  '''
+# ---
+# name: test_parse_field_access[{x: 1}.x1]
+  '''
+  field_access "x" @0:8
+    struct @0:6
+      struct_item "x" @1:5
+        literal 1 @4:5
+  
+  '''
+# ---
+# name: test_parse_field_ref_and_projection[ident]
+  '''
+  name_ref "ident" @0:5
+  
+  '''
+# ---
+# name: test_parse_field_ref_and_projection[{x: 1}{*}]
+  '''
+  projection @0:9
+    struct @0:6
+      struct_item "x" @1:5
+        literal 1 @4:5
+    star @7:8
+  
+  '''
+# ---
+# name: test_parse_field_ref_and_projection[{x: 1}{x}]
+  '''
+  projection @0:9
+    struct @0:6
+      struct_item "x" @1:5
+        literal 1 @4:5
+    bare_field "x" @7:8
+  
+  '''
+# ---
+# name: test_parse_field_ref_and_projection[{x: 1}{y: x + 1}]
+  '''
+  projection @0:16
+    struct @0:6
+      struct_item "x" @1:5
+        literal 1 @4:5
+    computed_field "y" @7:15
+      binary_expr + @10:15
+        name_ref "x" @10:11
+        literal 1 @14:15
   
   '''
 # ---
@@ -344,12 +513,6 @@
   
   '''
 # ---
-# name: test_parse_float
-  '''
-  literal 3.14 @0:4
-  
-  '''
-# ---
 # name: test_parse_group_by[staff.group_by()]
   '''
   group_by @0:16
@@ -402,168 +565,69 @@
   
   '''
 # ---
-# name: test_parse_integer
+# name: test_parse_literals[  42]
   '''
-  literal 42 @0:2
+  literal 42 @2:4
   
   '''
 # ---
-# name: test_parse_logical_and
-  '''
-  binary_expr and @0:14
-    literal True @0:4
-    literal False @9:14
-  
-  '''
-# ---
-# name: test_parse_logical_or
-  '''
-  binary_expr or @0:13
-    literal True @0:4
-    literal False @8:13
-  
-  '''
-# ---
-# name: test_parse_parens_override_precedence
-  '''
-  binary_expr * @1:11
-    binary_expr + @1:6
-      literal 1 @1:2
-      literal 2 @5:6
-    literal 3 @10:11
-  
-  '''
-# ---
-# name: test_parse_precedence_and_over_or
-  '''
-  binary_expr or @0:23
-    literal True @0:4
-    binary_expr and @8:23
-      literal False @8:13
-      literal False @18:23
-  
-  '''
-# ---
-# name: test_parse_precedence_arithmetic_over_comparison
-  '''
-  binary_expr < @0:13
-    binary_expr + @0:5
-      literal 1 @0:1
-      literal 2 @4:5
-    binary_expr * @8:13
-      literal 3 @8:9
-      literal 4 @12:13
-  
-  '''
-# ---
-# name: test_parse_precedence_comparison_over_and
-  '''
-  binary_expr and @0:15
-    binary_expr < @0:5
-      literal 1 @0:1
-      literal 2 @4:5
-    binary_expr > @10:15
-      literal 3 @10:11
-      literal 4 @14:15
-  
-  '''
-# ---
-# name: test_parse_precedence_mul_over_add
-  '''
-  binary_expr + @0:9
-    literal 1 @0:1
-    binary_expr * @4:9
-      literal 2 @4:5
-      literal 3 @8:9
-  
-  '''
-# ---
-# name: test_parse_text
+# name: test_parse_literals["hello"]
   '''
   literal 'hello' @0:7
   
   '''
 # ---
-# name: test_parse_true
+# name: test_parse_literals["say \\"hi\\""]
+  '''
+  literal 'say "hi"' @0:12
+  
+  '''
+# ---
+# name: test_parse_literals[3.14]
+  '''
+  literal 3.14 @0:4
+  
+  '''
+# ---
+# name: test_parse_literals[42]
+  '''
+  literal 42 @0:2
+  
+  '''
+# ---
+# name: test_parse_literals[false]
+  '''
+  literal False @0:5
+  
+  '''
+# ---
+# name: test_parse_literals[true]
   '''
   literal True @0:4
   
   '''
 # ---
-# name: test_parse_unary_neg
+# name: test_parse_struct_literals[{name: "Alice", age: 42,}]
   '''
-  unary_expr - @0:2
-    literal 5 @1:2
+  struct @0:25
+    struct_item "name" @1:14
+      literal 'Alice' @7:14
+    struct_item "age" @16:23
+      literal 42 @21:23
   
   '''
 # ---
-# name: test_parse_unary_neg_of_expr
+# name: test_parse_struct_literals[{name: "Alice", age: 42}]
   '''
-  unary_expr - @0:7
-    binary_expr + @2:7
-      literal 1 @2:3
-      literal 2 @6:7
+  struct @0:24
+    struct_item "name" @1:14
+      literal 'Alice' @7:14
+    struct_item "age" @16:23
+      literal 42 @21:23
   
   '''
 # ---
-# name: test_parse_unary_not
-  '''
-  unary_expr not @0:8
-    literal True @4:8
-  
-  '''
-# ---
-# name: test_parse_unary_not_of_expr
-  '''
-  unary_expr not @0:10
-    binary_expr = @5:10
-      literal 1 @5:6
-      literal 1 @9:10
-  
-  '''
-# ---
-# name: test_projection_bare_field
-  '''
-  projection @0:9
-    struct @0:6
-      struct_item "x" @1:5
-        literal 1 @4:5
-    bare_field "x" @7:8
-  
-  '''
-# ---
-# name: test_projection_computed_field
-  '''
-  projection @0:16
-    struct @0:6
-      struct_item "x" @1:5
-        literal 1 @4:5
-    computed_field "y" @7:15
-      binary_expr + @10:15
-        name_ref "x" @10:11
-        literal 1 @14:15
-  
-  '''
-# ---
-# name: test_projection_star
-  '''
-  projection @0:9
-    struct @0:6
-      struct_item "x" @1:5
-        literal 1 @4:5
-    star @7:8
-  
-  '''
-# ---
-# name: test_shorthand_struct_item
-  '''
-  struct @0:6
-    struct_item "name" @1:5
-      name_ref "name" @1:5
-  
-  '''
-# ---
-# name: test_single_field_struct
+# name: test_parse_struct_literals[{name: "Alice"}]
   '''
   struct @0:15
     struct_item "name" @1:14
@@ -571,7 +635,25 @@
   
   '''
 # ---
-# name: test_struct_span_covers_braces
+# name: test_parse_struct_literals[{name}]
+  '''
+  struct @0:6
+    struct_item "name" @1:5
+      name_ref "name" @1:5
+  
+  '''
+# ---
+# name: test_parse_struct_literals[{outer: {inner: 1}}]
+  '''
+  struct @0:19
+    struct_item "outer" @1:18
+      struct @8:18
+        struct_item "inner" @9:17
+          literal 1 @16:17
+  
+  '''
+# ---
+# name: test_parse_struct_literals[{x: 1}]
   '''
   struct @0:6
     struct_item "x" @1:5
@@ -579,19 +661,9 @@
   
   '''
 # ---
-# name: test_text_with_escape
+# name: test_parse_struct_literals[{}]
   '''
-  literal 'say "hi"' @0:12
-  
-  '''
-# ---
-# name: test_trailing_comma_struct
-  '''
-  struct @0:25
-    struct_item "name" @1:14
-      literal 'Alice' @7:14
-    struct_item "age" @16:23
-      literal 42 @21:23
+  struct @0:2
   
   '''
 # ---

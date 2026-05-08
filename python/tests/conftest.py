@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError
+from nql.errors import AnnotationError, ParseError
 from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.ast_format import format_ast
@@ -16,9 +16,10 @@ from tests.catalog import CatalogAlignments, build_catalog_alignments, build_tes
 
 type AstChecker = Callable[[str], bool]
 type AnnotationChecker = Callable[[str, SchemaCatalog], bool]
-type AnnotationErrorChecker = Callable[[str, SchemaCatalog], bool]
 type LqpChecker = Callable[[str, SchemaCatalog], bool]
 type ExecutorChecker = Callable[[str, SchemaCatalog], bool]
+type ParseErrorChecker = Callable[[str], bool]
+type AnnotationErrorChecker = Callable[[str, SchemaCatalog], bool]
 
 
 @pytest.fixture(scope="session")
@@ -79,6 +80,16 @@ def executor_matches_snapshot(parser: Parser, snapshot: Any) -> ExecutorChecker:
         executor = Executor(catalog)
         result = executor.execute(lqp_root)
         return json.dumps(result, indent=2, sort_keys=True) == snapshot
+
+    return check
+
+
+@pytest.fixture
+def parse_error_matches_snapshot(parser: Parser, snapshot: Any) -> ParseErrorChecker:
+    def check(nql: str) -> bool:
+        with pytest.raises(ParseError) as exc_info:
+            parser.parse(nql)
+        return str(exc_info.value) == snapshot
 
     return check
 
