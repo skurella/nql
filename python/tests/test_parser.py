@@ -224,3 +224,21 @@ def test_projection_computed_field(ast_matches_snapshot: Callable[[str], bool]) 
 
 def test_projection_star(ast_matches_snapshot: Callable[[str], bool]) -> None:
     assert ast_matches_snapshot("{x: 1}{*}")
+
+
+# --- Group by ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "staff.group_by(title)",
+        "staff.group_by(name, title)",
+        "staff.group_by(*)",
+        "staff.group_by(title, *)",
+        "staff.group_by(title){title, value}",
+        "staff.group_by()",
+    ],
+)
+def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)

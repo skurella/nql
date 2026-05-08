@@ -69,6 +69,16 @@ FILTER_QUERIES = [
     "{filtered: students[cohort >= 2024]}",
 ]
 
+GROUP_BY_QUERIES = [
+    "results.group_by(student_name)",
+    "results.group_by(student_name){student_name, value}",
+    "results.group_by(student_name, course_title)",
+    "students{cohort}.group_by(*)",
+    "results.group_by(student_name, *)",
+    "courses.lectures.group_by(week)",
+    "staff.group_by()",
+]
+
 ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1}.x",
     '{name: "Alice"}.name',

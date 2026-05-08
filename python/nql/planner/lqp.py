@@ -67,6 +67,15 @@ class FilterNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class GroupByNode(AbstractLQPNode):
+    """Partitions `input` rows by scalar key fields. The output contains the
+    key fields plus `value`, a nested table of non-key input fields per group."""
+
+    input: LQPNode
+    keys: tuple[str, ...]
+
+
+@dataclass(eq=False)
 class ScanNode(AbstractLQPNode):
     """Leaf node representing a named catalog lookup. The value is resolved at
     execution time, keeping the LQP data-independent. For singleton entries
@@ -95,6 +104,7 @@ type LQPNode = (
     | FieldAccessNode
     | LiftNode
     | FilterNode
+    | GroupByNode
     | BinaryExprNode
     | UnaryExprNode
     | ScanNode

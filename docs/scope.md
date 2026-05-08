@@ -73,6 +73,11 @@ These apply uniformly to annotation and execution.
   non-singleton struct-typed input and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
+- A group-by derives a new struct-typed table from its input. Its key list
+  is structural: key names resolve only against the grouped input's fields,
+  not by walking the surrounding scope. The result's fields are the key
+  fields plus `value`, so later projections see only those names; non-key
+  input fields are available only under `value`.
 - Only literals, arithmetic, unary, field access, and field reference
   expressions pass scope to their children unchanged.
 - Names visible *across* a projection boundary are bounded by the input
@@ -172,6 +177,11 @@ def visit(node, scope: Scope) -> Result:
             predicate_scope = [*scope, predicate_frame]
             visit(predicate, predicate_scope)
             return filter_result(input_result)
+
+        case GroupBy(input, keys):
+            input_result = visit(input, scope)
+            resolve_keys_structurally(input_result, keys)
+            return group_by_result(input_result, keys)
 ```
 
 `frame_of` and `frame_to_result` are phase-specific projections of the
@@ -179,4 +189,5 @@ shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the
 input's value shape but mints a fresh alignment for the filtered axis, so
 later expressions cannot assume the filtered rows are aligned with the
-unfiltered input. The recursion shape itself is identical.
+unfiltered input. `group_by_result` similarly mints a fresh grouped axis
+and a fresh nested `value` axis. The recursion shape itself is identical.

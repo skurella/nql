@@ -125,6 +125,12 @@
 # name: test_annotation_error[42{x}]
   'projection requires a struct'
 # ---
+# name: test_annotation_error[courses.group_by(*)]
+  "group key 'lectures' cannot be a nested value"
+# ---
+# name: test_annotation_error[courses.group_by(lectures)]
+  "group key 'lectures' cannot be a nested value"
+# ---
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
   "operator '+' not supported for these types"
 # ---
@@ -134,8 +140,23 @@
 # name: test_annotation_error[not 1]
   "unary 'not' not supported for this type"
 # ---
+# name: test_annotation_error[results.group_by(student_name){grade}]
+  "no field 'grade'"
+# ---
+# name: test_annotation_error[staff.group_by(*, title)]
+  "duplicate group key 'title'"
+# ---
+# name: test_annotation_error[staff.group_by(missing)]
+  "no field 'missing'"
+# ---
+# name: test_annotation_error[staff.group_by(title, title)]
+  "duplicate group key 'title'"
+# ---
 # name: test_annotation_error[students.cohort + students[cohort >= 2024].cohort]
   "operator '+' not supported for these types"
+# ---
+# name: test_annotation_error[students.cohort.group_by(cohort)]
+  'group_by requires a struct'
 # ---
 # name: test_annotation_error[students.cohort[cohort >= 2024]]
   'filter requires a struct'
@@ -178,6 +199,9 @@
 # ---
 # name: test_annotation_error[{x: 1} = {x: 1}]
   "operator '=' not supported for these types"
+# ---
+# name: test_annotation_error[{x: 1}.group_by(x)]
+  'group_by requires a non-singleton input'
 # ---
 # name: test_annotation_error[{x: 1}.x.z]
   'cannot access field on non-struct type'
@@ -241,6 +265,33 @@
 # ---
 # name: test_filter_annotations[{filtered: students[cohort >= 2024]}]
   '{filtered: {name: text, cohort: int} @ (A,)}'
+# ---
+# name: test_group_by_annotations[courses.lectures.group_by(week)]
+  '{week: int, value: {title: text} @ (C,)} @ (A, B)'
+# ---
+# name: test_group_by_annotations[results.group_by(student_name)]
+  '{student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[results.group_by(student_name){student_name, value}]
+  '{student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[results.group_by(student_name, *)]
+  '{student_name: text, course_title: text, grade: int, value: {} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[results.group_by(student_name, course_title)]
+  '{student_name: text, course_title: text, value: {grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[staff.group_by()]
+  '{value: {name: text, title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[students{cohort}.group_by(*)]
+  '{cohort: int, value: {} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_rejects_struct_key
+  "group key 'meta' cannot be a struct value"
+# ---
+# name: test_group_by_rejects_value_key_conflict
+  "group key 'value' conflicts with group value field"
 # ---
 # name: test_nested_cardinality_annotations[courses.lectures.title]
   'text @ (A, B)'

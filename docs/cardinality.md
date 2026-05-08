@@ -781,6 +781,7 @@ operators. Not all operators exist yet.
 | Binary scalar op | exact input cardinality | Prefix-compatible original operands are made exact by `LiftNode`s before the binary node. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
+| GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
 | Aggregate | `(..., A) -> (...)` | Pops innermost alignment. Input must be non-empty — `5.count()` is a type error. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |

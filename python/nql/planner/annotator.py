@@ -52,11 +52,15 @@ class Annotator:
         # For each name reference (NameRef and projection BareField),
         # the tagged Resolution. ast.FieldAccess (`.foo`) has no entry —
         # the LQP builder lowers it to a FieldAccessNode unconditionally.
+        # group_by BareField keys are not recorded here; their resolved
+        # field names are captured in `group_by_keys`.
         self.resolutions: dict[int, Resolution] = {}
-        # For each `*`, the names it expands to, in input field order.
-        # The LQP builder wraps each in a FieldAccessNode against the
-        # projection's input.
+        # For each projection `*`, the names it expands to, in input field
+        # order. The LQP builder wraps each in a FieldAccessNode against
+        # the projection's input.
         self.star_expansions: dict[int, StarExpansion] = {}
+        # For each `group_by`, the resolved input field names in grouping order.
+        self.group_by_keys: dict[int, tuple[str, ...]] = {}
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
@@ -66,6 +70,9 @@ class Annotator:
 
     def star_expansion_of(self, node: ast.Star) -> StarExpansion:
         return self.star_expansions[id(node)]
+
+    def group_by_keys_of(self, node: ast.GroupBy) -> tuple[str, ...]:
+        return self.group_by_keys[id(node)]
 
     def annotate(self, node: ast.Expression) -> NqlType:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -86,6 +93,8 @@ class Annotator:
                 result = self._visit_unary_expr(node, scope)
             case ast.Filter():
                 result = self._visit_filter(node, scope)
+            case ast.GroupBy():
+                result = self._visit_group_by(node, scope)
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
@@ -218,6 +227,68 @@ class Annotator:
             raise AnnotationError("filter predicate must be bool", node.predicate.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return replace(input_type, cardinality=(*input_cardinality[:-1], Alignment()))
+
+    def _visit_group_by(self, node: ast.GroupBy, scope: Scope) -> NqlType:
+        input_type = self.visit(node.obj, scope)
+        if not isinstance(input_type, StructType):
+            raise AnnotationError("group_by requires a struct", node.span)
+        input_cardinality = input_type.cardinality
+        if not input_cardinality:
+            raise AnnotationError("group_by requires a non-singleton input", node.span)
+
+        key_names = self._resolve_group_by_keys(node, input_type)
+        self.group_by_keys[id(node)] = tuple(key_names)
+
+        output_cardinality = (*input_cardinality[:-1], Alignment())
+        value_alignment = Alignment()
+        key_name_set = set(key_names)
+        value_type = StructType(
+            fields=tuple(
+                field_definition
+                for field_definition in input_type.fields
+                if field_definition.name not in key_name_set
+            ),
+            cardinality=(value_alignment,),
+        )
+        output_fields: list[FieldDef] = [
+            FieldDef(name=key_name, field_type=input_type.get_field(key_name).field_type)
+            for key_name in key_names
+        ]
+        output_fields.append(FieldDef(name="value", field_type=value_type))
+        return StructType(fields=tuple(output_fields), cardinality=output_cardinality)
+
+    def _resolve_group_by_keys(self, node: ast.GroupBy, input_type: StructType) -> list[str]:
+        key_names: list[str] = []
+        seen: set[str] = set()
+        for key in node.keys:
+            match key:
+                case ast.Star():
+                    for field_def in input_type.fields:
+                        if field_def.name in seen:
+                            continue
+                        seen.add(field_def.name)
+                        key_names.append(field_def.name)
+                case ast.BareField(name=name):
+                    if name in seen:
+                        raise AnnotationError(f"duplicate group key {name!r}", key.span)
+                    seen.add(name)
+                    key_names.append(name)
+                case _:
+                    assert_never(key)
+
+        for key_name in key_names:
+            if key_name == "value":
+                raise AnnotationError(
+                    "group key 'value' conflicts with group value field", node.span
+                )
+            if not input_type.has_field(key_name):
+                raise AnnotationError(f"no field {key_name!r}", node.span)
+            key_type = input_type.get_field(key_name).field_type
+            if key_type.cardinality:
+                raise AnnotationError(f"group key {key_name!r} cannot be a nested value", node.span)
+            if isinstance(key_type, StructType):
+                raise AnnotationError(f"group key {key_name!r} cannot be a struct value", node.span)
+        return key_names
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)

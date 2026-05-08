@@ -10,6 +10,7 @@ from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     FILTER_QUERIES,
+    GROUP_BY_QUERIES,
     NESTED_CARDINALITY_QUERIES,
     SCALAR_EXPRESSION_QUERIES,
     SCOPE_QUERIES,
@@ -68,6 +69,14 @@ ANNOTATION_ERROR_QUERIES = [
     "students.cohort[cohort >= 2024]",
     "students.cohort[value >= 2024]",
     "students[results.grade > 90]",
+    "{x: 1}.group_by(x)",
+    "students.cohort.group_by(cohort)",
+    "staff.group_by(missing)",
+    "staff.group_by(title, title)",
+    "courses.group_by(lectures)",
+    "courses.group_by(*)",
+    "staff.group_by(*, title)",
+    "results.group_by(student_name){grade}",
 ]
 
 
@@ -120,6 +129,40 @@ def test_filter_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", GROUP_BY_QUERIES)
+def test_group_by_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+def test_group_by_rejects_struct_key(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    catalog = SchemaCatalog()
+    catalog.register(
+        "rows",
+        StructType(
+            fields=(FieldDef("meta", StructType(fields=(FieldDef("x", IntType()),))),),
+            cardinality=(Alignment(),),
+        ),
+        [{"meta": {"x": 1}}],
+    )
+    assert annotation_error_matches_snapshot("rows.group_by(meta)", catalog)
+
+
+def test_group_by_rejects_value_key_conflict(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    catalog = SchemaCatalog()
+    catalog.register(
+        "rows",
+        StructType(fields=(FieldDef("value", IntType()),), cardinality=(Alignment(),)),
+        [{"value": 1}],
+    )
+    assert annotation_error_matches_snapshot("rows.group_by(value)", catalog)
 
 
 def test_filter_mints_fresh_alignment_for_filtered_axis(

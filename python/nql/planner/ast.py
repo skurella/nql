@@ -75,6 +75,18 @@ class Filter(Node):
 
 
 @dataclass(eq=False)
+class GroupBy(Node):
+    """A postfix grouping expression, e.g. `customers.group_by(age)`.
+    Keys are structural references to fields on the grouped input — `BareField`
+    for a named key, `Star` to expand to every input field this construct has
+    not already named. The output contains key fields plus `value`, a nested
+    table of non-key input fields for each group."""
+
+    obj: Expression
+    keys: list[GroupByKey]
+
+
+@dataclass(eq=False)
 class NameRef(Node):
     """A bare identifier used as an expression (e.g. `a` in `{a: 1, b: a + 1}`).
     Resolves by walking the full scope stack innermost → outermost."""
@@ -84,9 +96,10 @@ class NameRef(Node):
 
 @dataclass(eq=False)
 class BareField(Node):
-    """A name appearing as a projection item (the `x` in `{x: 1, y: 2}{x}`).
-    Structural pass-through — resolves only against the projection's input
-    frame, never against surrounding scope."""
+    """A name used as a structural reference to a field on the immediate
+    input — appears as a projection item (the `x` in `{x: 1, y: 2}{x}`) or
+    as a `group_by` key (the `age` in `customers.group_by(age)`). Resolves
+    only against the input frame, never against surrounding scope."""
 
     name: str
 
@@ -102,13 +115,16 @@ class ComputedField(Node):
 
 @dataclass(eq=False)
 class Star(Node):
-    """The `*` projection item. Expands to every input field the projection
-    has not already emitted (skip-already-seen)."""
+    """The `*` item — appears in projections and `group_by` key lists.
+    Expands to every input field this construct has not already emitted
+    (skip-already-seen). When `*` is the only item, this degenerates to
+    "every input field"."""
 
     pass
 
 
 ProjectionItem = BareField | ComputedField | Star
+GroupByKey = BareField | Star
 
 
 @dataclass(eq=False)
@@ -122,5 +138,13 @@ class Projection(Node):
 
 
 Expression = (
-    Literal | StructLiteral | FieldAccess | BinaryExpr | UnaryExpr | Filter | NameRef | Projection
+    Literal
+    | StructLiteral
+    | FieldAccess
+    | BinaryExpr
+    | UnaryExpr
+    | Filter
+    | GroupBy
+    | NameRef
+    | Projection
 )

@@ -41,6 +41,11 @@ def format_ast(root: ast.Expression) -> str:
                 walk(obj, indent + 4)
                 lines.append(f"{prefix}  predicate:")
                 walk(predicate, indent + 4)
+            case ast.GroupBy(obj=obj, keys=keys):
+                lines.append(f"{prefix}group_by {span(node)}")
+                walk(obj, indent + 2)
+                for key in keys:
+                    walk(key, indent + 2)
             case ast.NameRef(name=name):
                 lines.append(f'{prefix}name_ref "{name}" {span(node)}')
             case ast.BareField(name=name):

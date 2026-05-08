@@ -75,6 +75,8 @@ def format_lqp(root: lqp.LQPNode) -> str:
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 walk(input_node)
                 walk(predicate)
+            case lqp.GroupByNode(input=input_node):
+                walk(input_node)
             case lqp.BinaryExprNode(left=left, right=right):
                 walk(left)
                 walk(right)
@@ -102,6 +104,9 @@ def format_lqp(root: lqp.LQPNode) -> str:
                 expr = f"lift {ref(producer)} to {ref(donor)} : {type_formatter.format(t)}"
             case lqp.FilterNode(input=input_node, predicate=predicate, output_type=t):
                 expr = f"filter {ref(input_node)} by {ref(predicate)} : {type_formatter.format(t)}"
+            case lqp.GroupByNode(input=input_node, keys=keys, output_type=t):
+                keys_str = "[" + ", ".join(repr(key) for key in keys) + "]"
+                expr = f"group {ref(input_node)} by {keys_str} : {type_formatter.format(t)}"
             case lqp.BinaryExprNode(op=operator, left=left, right=right, output_type=t):
                 expr = (
                     f"binary_expr {operator.symbol}"

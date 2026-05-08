@@ -83,6 +83,8 @@ class Builder:
                 )
             case ast.Filter():
                 return self._build_filter(node, parent_lqp)
+            case ast.GroupBy():
+                return self._build_group_by(node, parent_lqp)
             case ast.NameRef():
                 return self._lower_resolution(self._annotator.resolution_of(node), parent_lqp)
             case ast.Projection():
@@ -192,4 +194,12 @@ class Builder:
             output_type=self._type_of(node),
             input=input_lqp,
             predicate=predicate_lqp,
+        )
+
+    def _build_group_by(self, node: ast.GroupBy, parent_lqp: lqp.LQPNode | None) -> lqp.GroupByNode:
+        input_lqp = self._build(node.obj, parent_lqp)
+        return lqp.GroupByNode(
+            output_type=self._type_of(node),
+            input=input_lqp,
+            keys=self._annotator.group_by_keys_of(node),
         )

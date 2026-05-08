@@ -25,10 +25,14 @@
        | NOT factor -> not_expr
        | postfix
 
-?postfix: postfix "." IDENT -> field_access
+?postfix: postfix "." "group_by" "(" group_by_args ")" -> group_by
+        | postfix "." IDENT -> field_access
         | postfix "{" projection_items "}" -> projection
         | postfix "[" expression "]" -> filter_expr
         | atom
+
+group_by_args: (group_by_arg ("," group_by_arg)* ","?)?
+?group_by_arg: star | bare_field
 
 ?atom: FLOAT          -> float_literal
      | INT            -> int_literal
@@ -43,9 +47,12 @@ struct_literal: "{" (field_literal ("," field_literal)* ","?)? "}"
 field_literal:  IDENT ":" expression
 
 projection_items: (projection_item ("," projection_item)* ","?)?
-projection_item: "*"                   -> star
-               | IDENT ":" expression  -> computed_field
-               | IDENT                 -> bare_field
+?projection_item: star
+                | IDENT ":" expression  -> computed_field
+                | bare_field
+
+star:       "*"
+bare_field: IDENT
 
 TRUE:  "true"
 FALSE: "false"

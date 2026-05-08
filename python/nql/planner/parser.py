@@ -20,6 +20,8 @@ from nql.planner.ast import (
     FieldAccess,
     FieldLiteral,
     Filter,
+    GroupBy,
+    GroupByKey,
     Literal,
     NameRef,
     Projection,
@@ -140,6 +142,15 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         obj = cast(Expression, children[0])
         predicate = cast(Expression, children[1])
         return Filter(span=Span(obj.span.start, meta.end_pos), obj=obj, predicate=predicate)
+
+    def group_by_args(self, children: list[GroupByKey]) -> list[GroupByKey]:
+        return list(children)
+
+    @v_args(meta=True)
+    def group_by(self, meta: Meta, children: list[object]) -> GroupBy:
+        obj = cast(Expression, children[0])
+        keys = cast("list[GroupByKey]", children[1])
+        return GroupBy(span=Span(obj.span.start, meta.end_pos), obj=obj, keys=keys)
 
 
 class Parser:

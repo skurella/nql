@@ -1,0 +1,56 @@
+# serializer version: 1
+# name: test_group_by_queries[courses.lectures.group_by(week)]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = group %1 by ['week'] : {week: int, value: {title: text} @ (E,)} @ (A, D)
+  
+  '''
+# ---
+# name: test_group_by_queries[results.group_by(student_name)]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = group %0 by ['student_name'] : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[results.group_by(student_name){student_name, value}]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = group %0 by ['student_name'] : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %2 = field_access %1 "student_name" : text @ (B,)
+  %3 = field_access %1 "value" : {course_title: text, grade: int} @ (B, C)
+  %4 = projection from %1 {student_name: %2, value: %3} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[results.group_by(student_name, *)]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = group %0 by ['student_name', 'course_title', 'grade'] : {student_name: text, course_title: text, grade: int, value: {} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[results.group_by(student_name, course_title)]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = group %0 by ['student_name', 'course_title'] : {student_name: text, course_title: text, value: {grade: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[staff.group_by()]
+  '''
+  %0 = scan 'staff' : {name: text, title: text} @ (A,)
+  %1 = group %0 by [] : {value: {name: text, title: text} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[students{cohort}.group_by(*)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
+  %3 = group %2 by ['cohort'] : {cohort: int, value: {} @ (C,)} @ (B,)
+  
+  '''
+# ---

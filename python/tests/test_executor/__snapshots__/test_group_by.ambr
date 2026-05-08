@@ -1,0 +1,280 @@
+# serializer version: 1
+# name: test_group_by_queries[courses.lectures.group_by(week)]
+  '''
+  [
+    [
+      {
+        "value": [
+          {
+            "title": "Continuous-Time Signals"
+          }
+        ],
+        "week": 1
+      },
+      {
+        "value": [
+          {
+            "title": "Fourier Series"
+          }
+        ],
+        "week": 2
+      },
+      {
+        "value": [
+          {
+            "title": "Laplace Transforms"
+          }
+        ],
+        "week": 3
+      }
+    ],
+    [
+      {
+        "value": [
+          {
+            "title": "Entropy"
+          }
+        ],
+        "week": 1
+      },
+      {
+        "value": [
+          {
+            "title": "Mutual Information"
+          }
+        ],
+        "week": 2
+      },
+      {
+        "value": [
+          {
+            "title": "Channel Capacity"
+          }
+        ],
+        "week": 3
+      }
+    ],
+    [
+      {
+        "value": [
+          {
+            "title": "CMOS Logic"
+          }
+        ],
+        "week": 1
+      },
+      {
+        "value": [
+          {
+            "title": "Layout"
+          }
+        ],
+        "week": 2
+      },
+      {
+        "value": [
+          {
+            "title": "Timing"
+          }
+        ],
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_group_by_queries[results.group_by(student_name)]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89
+        }
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88
+        }
+      ]
+    },
+    {
+      "student_name": "Katherine",
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[results.group_by(student_name){student_name, value}]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89
+        }
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88
+        }
+      ]
+    },
+    {
+      "student_name": "Katherine",
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[results.group_by(student_name, *)]
+  '''
+  [
+    {
+      "course_title": "Signals and Systems",
+      "grade": 91,
+      "student_name": "Ada",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "Information Theory",
+      "grade": 88,
+      "student_name": "Grace",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "VLSI Design",
+      "grade": 94,
+      "student_name": "Katherine",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "Information Theory",
+      "grade": 89,
+      "student_name": "Ada",
+      "value": [
+        {}
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[results.group_by(student_name, course_title)]
+  '''
+  [
+    {
+      "course_title": "Signals and Systems",
+      "student_name": "Ada",
+      "value": [
+        {
+          "grade": 91
+        }
+      ]
+    },
+    {
+      "course_title": "Information Theory",
+      "student_name": "Grace",
+      "value": [
+        {
+          "grade": 88
+        }
+      ]
+    },
+    {
+      "course_title": "VLSI Design",
+      "student_name": "Katherine",
+      "value": [
+        {
+          "grade": 94
+        }
+      ]
+    },
+    {
+      "course_title": "Information Theory",
+      "student_name": "Ada",
+      "value": [
+        {
+          "grade": 89
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[staff.group_by()]
+  '''
+  [
+    {
+      "value": [
+        {
+          "name": "Nyquist",
+          "title": "Professor"
+        },
+        {
+          "name": "Shannon",
+          "title": "Professor"
+        },
+        {
+          "name": "Mead",
+          "title": "Lecturer"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[students{cohort}.group_by(*)]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "value": [
+        {},
+        {}
+      ]
+    },
+    {
+      "cohort": 2023,
+      "value": [
+        {}
+      ]
+    }
+  ]
+  '''
+# ---

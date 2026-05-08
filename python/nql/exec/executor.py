@@ -2,7 +2,7 @@ import functools
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
-from nql.exec.values import Value
+from nql.exec.values import Scalar, Value
 from nql.planner import lqp
 
 
@@ -78,6 +78,36 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     ]
 
 
+def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
+    assert depth >= 0
+    assert isinstance(value, list)
+    if depth > 0:
+        return [_group_by(value_item, keys, depth - 1) for value_item in value]
+
+    key_name_set = set(keys)
+    groups: dict[tuple[Scalar, ...], list[Value]] = {}
+    for row in value:
+        assert isinstance(row, dict)
+        key_values: list[Scalar] = []
+        for key in keys:
+            key_value = row[key]
+            assert not isinstance(key_value, (dict, list))
+            key_values.append(key_value)
+        residual_row = {
+            field_name: field_value
+            for field_name, field_value in row.items()
+            if field_name not in key_name_set
+        }
+        groups.setdefault(tuple(key_values), []).append(residual_row)
+
+    grouped_rows: list[Value] = []
+    for group_key_values, rows in groups.items():
+        group_row: dict[str, Value] = dict(zip(keys, group_key_values, strict=True))
+        group_row["value"] = rows
+        grouped_rows.append(group_row)
+    return grouped_rows
+
+
 class Executor:
     """Memoizes node values, so any LQP node shared between multiple
     parents (a sibling-ref direct edge, or a FieldAccessNode shared
@@ -123,6 +153,13 @@ class Executor:
                 return _filter(
                     input_value,
                     predicate_value,
+                    len(input_node.output_type.cardinality) - 1,
+                )
+            case lqp.GroupByNode(input=input_node, keys=keys):
+                input_value = self.execute(input_node)
+                return _group_by(
+                    input_value,
+                    keys,
                     len(input_node.output_type.cardinality) - 1,
                 )
             case lqp.BinaryExprNode(op=operator, left=left, right=right):

@@ -327,7 +327,7 @@ T union all S
 
 #### Group `.group_by()`
 
-Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group. Destroys ordering — output is always a plain `table`.
+Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the non-key fields from rows belonging to that group. Destroys ordering — output is always a plain `table`.
 
 | Input   | Output  |
 |---------|---------|
@@ -335,7 +335,7 @@ Partition a table by zero or more key fields. Produces a `table` of structs wher
 
 ```
 T.group_by(key)
--- produces: table(key: ..., value: table(...))
+-- produces: table(key: ..., value: table(non_key_fields...))
 ```
 
 A projection can be applied on the result to perform aggregation. Inside the block, `value` is the nested rows table and aggregate functions can be called on it:
@@ -724,7 +724,7 @@ order[number = 123]{
 
 ### 9. Grouping
 
-`group_by` produces a table where each row has the key fields plus a `value` field containing the group's rows:
+`group_by` produces a table where each row has the key fields plus a `value` field containing the group's non-key fields:
 
 ```
 order{
