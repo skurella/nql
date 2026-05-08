@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from nql.exec.values import Value
 from nql.types import BoolType, FloatType, IntType, NqlType, TextType, common_cardinality
@@ -17,6 +17,19 @@ class UnaryOp:
     symbol: str
     resolve: Callable[[NqlType], NqlType | None]
     apply: Callable[[Value], Value]
+
+
+@dataclass(frozen=True)
+class AggregateOp:
+    """A unary-shaped reducer that contracts the innermost cardinality
+    axis. `resolve` takes the full operand type and returns the full
+    result type, including the contracted cardinality. `apply` folds a
+    flat list of element values to one result value — no broadcasting
+    wrapper, since the executor handles outer-list recursion explicitly."""
+
+    name: str
+    resolve: Callable[[NqlType], NqlType | None]
+    apply: Callable[[list[Value]], Value]
 
 
 def _numeric(left_type: NqlType, right_type: NqlType) -> NqlType | None:
@@ -116,4 +129,90 @@ BINARY_OPS: dict[str, BinaryOp] = {
 UNARY_OPS: dict[str, UnaryOp] = {
     "-": UnaryOp("-", _neg, _unary(lambda a: -a)),  # type: ignore[operator]
     "not": UnaryOp("not", _not, _unary(lambda a: not a)),
+}
+
+
+def _aggregate_result(
+    operand_type: NqlType, element_resolve: Callable[[NqlType], NqlType | None]
+) -> NqlType | None:
+    if not operand_type.cardinality:
+        return None
+    output_cardinality = operand_type.cardinality[:-1]
+    element_type = element_resolve(replace(operand_type, cardinality=()))
+    if element_type is None:
+        return None
+    return replace(element_type, cardinality=output_cardinality)
+
+
+def _count_element_resolve(_element_type: NqlType) -> NqlType:
+    return IntType()
+
+
+def _numeric_element_resolve(element_type: NqlType) -> NqlType | None:
+    if isinstance(element_type, IntType):
+        return IntType()
+    if isinstance(element_type, FloatType):
+        return FloatType()
+    return None
+
+
+def _avg_element_resolve(element_type: NqlType) -> NqlType | None:
+    if isinstance(element_type, (IntType, FloatType)):
+        return FloatType()
+    return None
+
+
+def _count_resolve(operand_type: NqlType) -> NqlType | None:
+    return _aggregate_result(operand_type, _count_element_resolve)
+
+
+def _sum_min_max_resolve(operand_type: NqlType) -> NqlType | None:
+    return _aggregate_result(operand_type, _numeric_element_resolve)
+
+
+def _avg_resolve(operand_type: NqlType) -> NqlType | None:
+    return _aggregate_result(operand_type, _avg_element_resolve)
+
+
+def _apply_count(values: list[Value]) -> Value:
+    return len(values)
+
+
+def _apply_sum(values: list[Value]) -> Value:
+    total: int | float = 0
+    for v in values:
+        assert isinstance(v, (int, float)) and not isinstance(v, bool)
+        total += v
+    return total
+
+
+def _apply_min(values: list[Value]) -> Value:
+    assert values, "min of empty input"
+    for v in values:
+        assert isinstance(v, (int, float)) and not isinstance(v, bool)
+    return min(values)  # type: ignore[type-var]
+
+
+def _apply_max(values: list[Value]) -> Value:
+    assert values, "max of empty input"
+    for v in values:
+        assert isinstance(v, (int, float)) and not isinstance(v, bool)
+    return max(values)  # type: ignore[type-var]
+
+
+def _apply_avg(values: list[Value]) -> Value:
+    assert values, "avg of empty input"
+    total: float = 0.0
+    for v in values:
+        assert isinstance(v, (int, float)) and not isinstance(v, bool)
+        total += v
+    return total / len(values)
+
+
+AGGREGATE_OPS: dict[str, AggregateOp] = {
+    "count": AggregateOp("count", _count_resolve, _apply_count),
+    "sum": AggregateOp("sum", _sum_min_max_resolve, _apply_sum),
+    "min": AggregateOp("min", _sum_min_max_resolve, _apply_min),
+    "max": AggregateOp("max", _sum_min_max_resolve, _apply_max),
+    "avg": AggregateOp("avg", _avg_resolve, _apply_avg),
 }

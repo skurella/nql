@@ -9,6 +9,7 @@ from nql.types import Alignment, FieldDef, IntType, StructType, TextType
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
+    AGGREGATE_QUERIES,
     FILTER_QUERIES,
     GROUP_BY_QUERIES,
     NESTED_CARDINALITY_QUERIES,
@@ -77,6 +78,30 @@ ANNOTATION_ERROR_QUERIES = [
     "courses.group_by(*)",
     "staff.group_by(*, title)",
     "results.group_by(student_name){grade}",
+    "count(42)",
+    "sum(42)",
+    "min(42)",
+    "max(42)",
+    "avg(42)",
+    "count({a: 1})",
+    "sum({a: 1})",
+    "min({a: 1})",
+    "max({a: 1})",
+    "avg({a: 1})",
+    "sum(students.name)",
+    "min(students.name)",
+    "max(students.name)",
+    "avg(students.name)",
+    "sum(students)",
+    "min(students)",
+    "max(students)",
+    "avg(students)",
+    "sum(students{flag: cohort >= 2024}.flag)",
+    "min(students{flag: cohort >= 2024}.flag)",
+    "max(students{flag: cohort >= 2024}.flag)",
+    "avg(students{flag: cohort >= 2024}.flag)",
+    "count(lectures)",
+    "count(cohort)",
 ]
 
 
@@ -133,6 +158,13 @@ def test_filter_annotations(
 
 @pytest.mark.parametrize("source", GROUP_BY_QUERIES)
 def test_group_by_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", AGGREGATE_QUERIES)
+def test_aggregate_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)

@@ -2,6 +2,7 @@ import functools
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
+from nql.exec.ops import AggregateOp
 from nql.exec.values import Scalar, Value
 from nql.planner import lqp
 
@@ -108,6 +109,20 @@ def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
     return grouped_rows
 
 
+def _aggregate(value: Value, op: AggregateOp, depth: int) -> Value:
+    """Folds `value` along its last cardinality axis using `op`.
+
+    `depth` is `len(operand_cardinality) - 1`: the number of outer list
+    levels to walk before the axis being collapsed. At depth 0 the
+    value is the list to reduce; above that, recurse into each outer
+    element and collect a parallel list of reductions."""
+    assert depth >= 0
+    assert isinstance(value, list)
+    if depth == 0:
+        return op.apply(value)
+    return [_aggregate(item, op, depth - 1) for item in value]
+
+
 class Executor:
     """Memoizes node values, so any LQP node shared between multiple
     parents (a sibling-ref direct edge, or a FieldAccessNode shared
@@ -166,5 +181,9 @@ class Executor:
                 return operator.apply(self.execute(left), self.execute(right))
             case lqp.UnaryExprNode(op=operator, operand=operand):
                 return operator.apply(self.execute(operand))
+            case lqp.AggregateNode(op=operator, operand=operand):
+                operand_value = self.execute(operand)
+                depth = len(operand.output_type.cardinality) - 1
+                return _aggregate(operand_value, operator, depth)
             case _:
                 assert_never(node)

@@ -782,7 +782,7 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `(..., A) -> (...)` | Pops innermost alignment. Input must be non-empty — `5.count()` is a type error. |
+| Aggregate | `(..., A) -> (...)` | Pops innermost alignment. Singleton operands such as `count(5)` are type errors. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |
@@ -790,11 +790,18 @@ operators. Not all operators exist yet.
 | Flatten | `(..., A, B) -> (..., C)` | Merges two innermost levels into fresh C. |
 | Union `T @ (..., A), T @ (..., B)` | both inputs' innermost replaced by a fresh shared alignment C; outer prefixes must match | Mints a fresh innermost alignment from two inputs whose innermost alignments are typically unrelated. The outer prefixes must be alignment-equal; the innermost are not (combining them is union's job). |
 
-`group_by` is a planned operator that doesn't fit a single-row entry
-in this table — its output is grouped sub-tables, not a scalar
-collapse, so it's materially different from aggregate even when the
-top-level cardinality transition looks similar. Shape is deferred to
-its own design.
+`group_by` doesn't fit a single-row entry in this table — its output is
+grouped sub-tables, not a scalar collapse, so it's materially different
+from aggregate even when the top-level cardinality transition looks
+similar.
+
+For aggregates, `count(students)` reduces `students @ (A,)` to
+`int @ ()`. Nested operands consume only their innermost axis:
+`count(courses.lectures)` takes `{...} @ (A, B)` to `int @ (A,)`.
+Compare this with `LiftNode`, which extends cardinality, and with
+`FilterNode` and `ProjectionNode`, which preserve depth. See
+`docs/lqp.md` for the `AggregateNode` shape and `docs/scope.md` for
+why aggregates push no scope frame.
 
 ## Worked Examples
 

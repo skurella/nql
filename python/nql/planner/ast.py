@@ -87,6 +87,18 @@ class GroupBy(Node):
 
 
 @dataclass(eq=False)
+class Aggregate(Node):
+    """A prefix aggregate call, e.g. `count(customers)` or
+    `sum(orders.total)`. `op` is the source aggregate name; the
+    annotator looks it up in `AGGREGATE_OPS` to find the typing rule.
+    Aggregates are unary-shaped reducers that contract the innermost
+    cardinality axis of `operand`."""
+
+    op: str  # "count", "sum", "min", "max", "avg"
+    operand: Expression
+
+
+@dataclass(eq=False)
 class NameRef(Node):
     """A bare identifier used as an expression (e.g. `a` in `{a: 1, b: a + 1}`).
     Resolves by walking the full scope stack innermost → outermost."""
@@ -145,6 +157,7 @@ Expression = (
     | UnaryExpr
     | Filter
     | GroupBy
+    | Aggregate
     | NameRef
     | Projection
 )

@@ -1,7 +1,7 @@
 import functools
 from typing import assert_never
 
-from nql.exec.ops import BINARY_OPS, UNARY_OPS
+from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
 from nql.planner.scope import InputResolution, Resolution, SchemaResolution, SiblingResolution
@@ -85,6 +85,12 @@ class Builder:
                 return self._build_filter(node, parent_lqp)
             case ast.GroupBy():
                 return self._build_group_by(node, parent_lqp)
+            case ast.Aggregate():
+                return lqp.AggregateNode(
+                    output_type=self._type_of(node),
+                    op=AGGREGATE_OPS[node.op],
+                    operand=self._build(node.operand, parent_lqp),
+                )
             case ast.NameRef():
                 return self._lower_resolution(self._annotator.resolution_of(node), parent_lqp)
             case ast.Projection():

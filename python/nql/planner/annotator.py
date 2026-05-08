@@ -3,7 +3,7 @@ from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
-from nql.exec.ops import BINARY_OPS, UNARY_OPS
+from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
@@ -95,6 +95,8 @@ class Annotator:
                 result = self._visit_filter(node, scope)
             case ast.GroupBy():
                 result = self._visit_group_by(node, scope)
+            case ast.Aggregate():
+                result = self._visit_aggregate(node, scope, parent_cardinality)
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
@@ -198,6 +200,19 @@ class Annotator:
                 return field_type
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
+
+    def _visit_aggregate(
+        self, node: ast.Aggregate, scope: Scope, parent_cardinality: Cardinality
+    ) -> NqlType:
+        operand_type = self.visit(node.operand, scope, parent_cardinality)
+        operator = AGGREGATE_OPS[node.op]
+        result = operator.resolve(operand_type)
+        if result is None:
+            raise AnnotationError(
+                f"aggregate '{operator.name}' not supported for this type",
+                node.span,
+            )
+        return result
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)

@@ -1,0 +1,205 @@
+# serializer version: 1
+# name: test_aggregate_queries[avg(students.cohort * 1.0)]
+  '2023.6666666666667'
+# ---
+# name: test_aggregate_queries[avg(students.cohort)]
+  '2023.6666666666667'
+# ---
+# name: test_aggregate_queries[count(courses.lectures)]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[count(students)]
+  '3'
+# ---
+# name: test_aggregate_queries[count(students.cohort)]
+  '3'
+# ---
+# name: test_aggregate_queries[count(students.name)]
+  '3'
+# ---
+# name: test_aggregate_queries[count(students[false])]
+  '0'
+# ---
+# name: test_aggregate_queries[courses[count(lectures) > 2]]
+  '''
+  [
+    {
+      "labs": [
+        {
+          "room": "Analog Lab",
+          "week": 1
+        },
+        {
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "staff_name": "Nyquist",
+      "title": "Signals and Systems"
+    },
+    {
+      "labs": [
+        {
+          "room": "Comms Lab",
+          "week": 1
+        },
+        {
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "staff_name": "Shannon",
+      "title": "Information Theory"
+    },
+    {
+      "labs": [
+        {
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "staff_name": "Mead",
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses[count(lectures) > 2]{title}]
+  '''
+  [
+    {
+      "title": "Signals and Systems"
+    },
+    {
+      "title": "Information Theory"
+    },
+    {
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses{avg_week: sum(lectures.week) / count(lectures)}]
+  '''
+  [
+    {
+      "avg_week": 2
+    },
+    {
+      "avg_week": 2
+    },
+    {
+      "avg_week": 2
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses{lecture_count: count(lectures)}]
+  '''
+  [
+    {
+      "lecture_count": 3
+    },
+    {
+      "lecture_count": 3
+    },
+    {
+      "lecture_count": 3
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses{total_weeks: sum(lectures.week)}]
+  '''
+  [
+    {
+      "total_weeks": 6
+    },
+    {
+      "total_weeks": 6
+    },
+    {
+      "total_weeks": 6
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[max(students.cohort)]
+  '2024'
+# ---
+# name: test_aggregate_queries[min(students.cohort)]
+  '2023'
+# ---
+# name: test_aggregate_queries[sum(courses.lectures.week)]
+  '''
+  [
+    6,
+    6,
+    6
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[sum(students.cohort) / count(students)]
+  '2023'
+# ---
+# name: test_aggregate_queries[sum(students.cohort)]
+  '6071'
+# ---
+# name: test_aggregate_queries[sum(students[false].cohort)]
+  '0'
+# ---
+# name: test_aggregate_queries[sum(sum(courses.lectures.week))]
+  '18'
+# ---
