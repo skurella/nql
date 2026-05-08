@@ -277,51 +277,58 @@
 # ---
 # name: test_parse_error[1 != 2 != 3]
   '''
+  unexpected token '!=' at line 1, column 8
+  
   1 != 2 != 3
          ^
-  
   '''
 # ---
 # name: test_parse_error[1 2]
   '''
+  unexpected token '2' at line 1, column 3
+  
   1 2
     ^
-  
   '''
 # ---
 # name: test_parse_error[1 < 2 < 3]
   '''
+  unexpected token '<' at line 1, column 7
+  
   1 < 2 < 3
         ^
-  
   '''
 # ---
 # name: test_parse_error[1 < 2 = 3]
   '''
+  unexpected token '=' at line 1, column 7
+  
   1 < 2 = 3
         ^
-  
   '''
 # ---
 # name: test_parse_error[1 <= 2 <= 3]
   '''
+  unexpected token '<=' at line 1, column 8
+  
   1 <= 2 <= 3
          ^
-  
   '''
 # ---
 # name: test_parse_error[1 = 2 = 3]
   '''
+  unexpected token '=' at line 1, column 7
+  
   1 = 2 = 3
         ^
-  
   '''
 # ---
 # name: test_parse_error[@]
   '''
+  unexpected character '@' at line 1, column 1
+  
   @
   ^
-  
   '''
 # ---
 # name: test_parse_error[]
@@ -329,37 +336,42 @@
 # ---
 # name: test_parse_error[count()]
   '''
+  unexpected token ')' at line 1, column 7
+  
   count()
         ^
-  
   '''
 # ---
 # name: test_parse_error[count]
   '''
+  unexpected end of input at line 1, column 1
+  
   count
   ^
-  
   '''
 # ---
 # name: test_parse_error[sum()]
   '''
+  unexpected token ')' at line 1, column 5
+  
   sum()
       ^
-  
   '''
 # ---
 # name: test_parse_error[sum(]
   '''
+  unexpected end of input at line 1, column 4
+  
   sum(
      ^
-  
   '''
 # ---
 # name: test_parse_error[sum(x,]
   '''
+  unexpected token ',' at line 1, column 6
+  
   sum(x,
        ^
-  
   '''
 # ---
 # name: test_parse_field_access[{a: {b: 2}}.a.b]

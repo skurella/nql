@@ -1,11 +1,14 @@
 import ast as _ast
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from lark import (
     Lark,
     Transformer,
+    UnexpectedCharacters,
+    UnexpectedEOF,
     UnexpectedInput,
+    UnexpectedToken,
     v_args,  # pyright: ignore[reportUnknownVariableType]
 )
 from lark.lexer import Token
@@ -184,5 +187,44 @@ class Parser:
             tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
             return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
-            pos: int = getattr(e, "pos_in_stream", None) or len(source)
-            raise ParseError(e.get_context(source), Span(pos, pos)) from e
+            pos = _error_position(e, source)
+            message = _format_parse_error(e, source)
+            raise ParseError(message, Span(pos, pos)) from e
+
+
+def _error_position(error: UnexpectedInput, source: str) -> int:
+    position = getattr(error, "pos_in_stream", None)
+    if isinstance(position, int):
+        return position
+    return len(source)
+
+
+def _format_parse_error(error: UnexpectedInput, source: str) -> str:
+    location = _format_location(error)
+    context = error.get_context(source).rstrip()
+    message_lines = [f"{_unexpected_input_summary(error)}{location}"]
+    if context:
+        message_lines.extend(["", context])
+    return "\n".join(message_lines)
+
+
+def _format_location(error: UnexpectedInput) -> str:
+    line = getattr(error, "line", None)
+    column = getattr(error, "column", None)
+    if isinstance(line, int) and isinstance(column, int):
+        return f" at line {line}, column {column}"
+    return ""
+
+
+def _unexpected_input_summary(error: UnexpectedInput) -> str:
+    if isinstance(error, UnexpectedCharacters):
+        unexpected_character = cast(str, cast(Any, error).char)
+        return f"unexpected character {unexpected_character!r}"
+    if isinstance(error, UnexpectedEOF):
+        return "unexpected end of input"
+    if isinstance(error, UnexpectedToken):
+        token = cast(Token, cast(Any, error).token)
+        if token.type == "$END":
+            return "unexpected end of input"
+        return f"unexpected token {str(token)!r}"
+    return "invalid syntax"
