@@ -15,7 +15,9 @@
     "upload": "npm run cf-build && opennextjs-cloudflare upload",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run stage-assets",
+    "test": "node scripts/check-examples.mjs"
   },
   "dependencies": {
     "@codemirror/theme-one-dark": "^6.1.2",

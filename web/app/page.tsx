@@ -5,7 +5,6 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import LandingPage from "@/components/LandingPage";
 import LoginGate from "@/components/LoginGate";
 import { isCookieAuthenticated, type CloudflareBindings } from "@/lib/auth";
-import { schemaEntries } from "@/lib/sampleData";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,5 +17,5 @@ export default async function Page() {
   if (!authenticated) {
     return <LoginGate />;
   }
-  return <LandingPage initialSchema={schemaEntries} />;
+  return <LandingPage />;
 }

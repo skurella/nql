@@ -1,0 +1,158 @@
+{
+  "supported": [
+    {
+      "name": "Scalar expressions",
+      "desc": "Integers, floats, text strings, booleans. Arithmetic, comparisons, boolean logic, and unary negation. All operand types are statically checked.",
+      "examples": [
+        { "query": "1 + 2", "comment": "integer arithmetic" },
+        { "query": "79.0 * 0.9", "comment": "float arithmetic" },
+        { "query": "(1 < 2) and (3 > 1)", "comment": "boolean logic" },
+        { "query": "\"shipped\" = \"pending\"", "comment": "text equality" }
+      ]
+    },
+    {
+      "name": "Struct literals",
+      "desc": "Construct a struct with named fields. Fields can reference earlier siblings by name — scope grows left-to-right. Projection with {} selects, renames, or computes fields.",
+      "examples": [
+        { "query": "{name: \"Alice\", items: 3}", "comment": "struct literal" },
+        { "query": "{\n  price: 79.0,\n  qty: 2,\n  total: price * qty\n}", "comment": "sibling reference" },
+        { "query": "{price: 99.0, qty: 3}\n{price: 79.0, *}", "comment": "override then wildcard" },
+        { "query": "{x: 2}{z: x * 3}", "comment": "compute new field" }
+      ]
+    },
+    {
+      "name": "Table scan and projection",
+      "desc": "Named tables are accessible as bare names. Projection with {} applies per-row: select fields, rename them, or compute new ones.",
+      "examples": [
+        { "query": "customers{name, country}", "comment": "projection" },
+        { "query": "customers.name", "comment": "field access" },
+        { "query": "customers.orders{status, created}", "comment": "projection on nested table" },
+        { "query": "customers{\n  name,\n  order_count: count(orders)\n}", "comment": "aggregate in projection" }
+      ]
+    },
+    {
+      "name": "Filter",
+      "desc": "Filter rows with [condition]. Conditions are boolean expressions over the current row's fields. Filters can reference computed fields and nest at any depth.",
+      "examples": [
+        { "query": "customers.orders[status = \"shipped\"]{\n  status,\n  created\n}", "comment": "filter then project" },
+        { "query": "customers.orders.items[price > 50]{\n  name,\n  price\n}", "comment": "filter on nested table" },
+        { "query": "customers[count(orders) > 1]{name}", "comment": "filter on aggregate" },
+        { "query": "customers[name = \"Alice\"]{\n  name,\n  email\n}", "comment": "filter rows" }
+      ]
+    },
+    {
+      "name": "Nested tables",
+      "desc": "A table field can itself be a table. Access it with dot notation. Projection applies at the nested level. Inner projections can reference fields from outer scopes.",
+      "examples": [
+        { "query": "customers.orders.status", "comment": "column access across nesting" },
+        { "query": "customers{name, orders}", "comment": "nested table per customer" },
+        { "query": "customers.orders{\n  status,\n  customer_name: customers.name\n}", "comment": "outer field in scope" },
+        { "query": "customers.orders.items{\n  name,\n  customer_name: customers.name\n}", "comment": "outer field 2 levels up" }
+      ]
+    },
+    {
+      "name": "Aggregates",
+      "desc": "count(), sum(), avg(), min(), max() applied to tables or table-typed fields. Used standalone or inside projections. Filter before aggregating.",
+      "examples": [
+        { "query": "count(customers)", "comment": "count table" },
+        { "query": "sum(customers.orders.items.price)", "comment": "aggregate over nested column" },
+        { "query": "customers{\n  name,\n  total: sum(orders.items.price)\n}", "comment": "per-customer total" },
+        { "query": "customers.orders{\n  status,\n  item_count: count(items)\n}", "comment": "per-order item count" }
+      ]
+    },
+    {
+      "name": "Group by",
+      "desc": "group_by(key) partitions rows. Each group becomes {key, value: table(non_key_rows)}. Aggregate inside the group, or project the value table.",
+      "examples": [
+        { "query": "customers.orders.group_by(status)", "comment": "group table" },
+        { "query": "customers.orders.group_by(status){\n  status,\n  value\n}", "comment": "project group keys" },
+        { "query": "customers.orders.items.group_by(name)", "comment": "group nested rows" },
+        { "query": "customers{country}.group_by(*)", "comment": "distinct countries" }
+      ]
+    }
+  ],
+  "planned": [
+    {
+      "name": "Ordering, slicing, and rank",
+      "desc": "order_by(field) produces an ordered_table — a first-class type that statically gates order-dependent operations like slicing and ranking.",
+      "examples": [
+        { "query": "customers.orders.order_by(created desc)[:3]", "comment": "3 most recent orders" },
+        { "query": "customers.orders.order_by(created asc)[0]", "comment": "oldest order — returns struct" },
+        { "query": "customers.orders.order_by(created desc).rank()", "comment": "annotate each row with its position" }
+      ]
+    },
+    {
+      "name": "Nullability",
+      "desc": "Non-nullable by default. T? marks a nullable type. Null propagates automatically through any expression. Resolution is always deliberate.",
+      "examples": [
+        { "query": "price.or(0.0)", "comment": "float? → float, fallback" },
+        { "query": "price!", "comment": "float? → float, runtime error if null" },
+        { "query": "price.has_value()", "comment": "float? → bool, narrow in filter" }
+      ]
+    },
+    {
+      "name": "Relationships (correlated sub-scans)",
+      "desc": "Schema-defined relationships followed with the dot operator as independent correlated sub-scans. Fan-out is structurally impossible — each path is an independent sub-table.",
+      "examples": [
+        {
+          "query": "customers{\n    name,\n    orders:   .orders{id, status},\n    address:  .shipping_address{street, city}\n}",
+          "comment": "each relationship independently scanned"
+        },
+        {
+          "query": "customers{\n    shipping: .addresses(shipping){street},\n    billing:  .addresses(billing){street}\n}",
+          "comment": "named relationships for disambiguation"
+        }
+      ]
+    },
+    {
+      "name": "Union and distinct",
+      "desc": "Combine tables with union (deduplicated) or union all (preserving duplicates). distinct(fields) is sugar for group_by then drop value.",
+      "examples": [
+        { "query": "shipped_orders union pending_orders", "comment": "deduplicated" },
+        { "query": "orders_2024 union all orders_2025", "comment": "all rows including duplicates" },
+        { "query": "customers.orders.items.distinct(name)", "comment": "sugar for group_by then drop value" }
+      ]
+    },
+    {
+      "name": "Flatten (lateral unnest)",
+      "desc": "flatten(nested_table) laterally unnests a nested table, propagating outer fields into each inner row. Enables the window function pattern without frame clause syntax.",
+      "examples": [
+        {
+          "query": "customers.orders{\n    items: items{name, price, cheap: price < 50}\n        .group_by(cheap){cheap, group_count: count(value), value}\n        .flatten(value)\n}",
+          "comment": "every item row carries its group's count"
+        }
+      ]
+    },
+    {
+      "name": "Prefix and running aggregates",
+      "desc": "prefix(field) gives each row a nested table of all preceding values. Chain with any aggregate for running totals — no frame clause syntax needed.",
+      "examples": [
+        {
+          "query": "customers{\n    orders: orders.order_by(created){\n        running_total: sum(prefix(items.price)),\n        *\n    }\n}",
+          "comment": "cumulative spend per customer, no frame clause"
+        }
+      ]
+    },
+    {
+      "name": "Recursive traversal",
+      "desc": "recurse({step}) walks a relationship repeatedly from a starting node, always producing an ordered_table. Supports BFS/DFS, depth annotation, and cycle detection.",
+      "examples": [
+        { "query": "categories[name = \"Electronics\"][0].recurse({.subcategories})", "comment": "BFS from a starting node" },
+        {
+          "query": "categories[name = \"Electronics\"][0]{*, depth: 0}\n    .recurse({.subcategories{*, depth: depth + 1}}, distinct: {name})",
+          "comment": "depth-annotated traversal with cycle detection"
+        }
+      ]
+    },
+    {
+      "name": "Frame labels",
+      "desc": "as label {} assigns a name to a table expression, making it referenceable inside a nested scope — without crossing projection boundaries.",
+      "examples": [
+        {
+          "query": "(orders_2024 union orders_2025) as combined {\n    max_spend: max(items.price),\n    items: items{\n        *,\n        vs_max: price - combined.max_spend\n    }\n}",
+          "comment": "outer aggregate visible inside nested projection"
+        }
+      ]
+    }
+  ]
+}

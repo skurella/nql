@@ -379,6 +379,7 @@ code {
   transition: color 0.15s;
 }
 .navLink:hover { color: var(--ink); }
+.navLinkActive { color: var(--blue); }
 .navSpacer { flex: 1; }
 
 .navGh {
@@ -641,32 +642,25 @@ code {
 .pgErrorPanel { border-color: #fecaca; color: var(--red); }
 
 /* Plan panel */
-.pgPlanFrame {
+/* Output panel (Result / Query Plan tabs) */
+.pgOutput {
   border: 1px solid var(--line);
   border-radius: var(--r);
   overflow: hidden;
   min-width: 0;
 }
-.pgPlanToggle {
-  width: 100%;
-  min-height: 36px;
-  border: 0;
+.pgOutputTabBar {
   background: var(--surface-2);
-  color: var(--ink-3);
-  cursor: pointer;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-align: left;
-  text-transform: uppercase;
-  padding: 0 1rem;
-  transition: background 0.12s;
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.pgPlanToggle:hover { background: var(--surface-3); }
-.pgPlanPre {
+.pgOutputTabBar::-webkit-scrollbar { display: none; }
+.pgPlanBody {
   padding: 0.85rem 1.1rem;
   overflow-x: auto;
-  border-top: 1px solid var(--line);
   background: var(--surface-3);
   color: var(--blue);
   font-family: var(--mono);
@@ -826,3 +820,102 @@ code {
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
+
+/* ═══════════════════════════════════════════════════════════════
+   LANGUAGE OVERVIEW
+   ═══════════════════════════════════════════════════════════════ */
+.ovList {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+.ovFeature {
+  padding-bottom: 2.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.ovFeature:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.ovFeatureHeader {
+  margin-bottom: 1rem;
+}
+
+.ovFeatureName {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 0.35rem;
+}
+
+.ovExamples {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+}
+@media (min-width: 640px) {
+  .ovExamples { grid-template-columns: repeat(2, 1fr); }
+}
+
+.ovCard {
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.ovPre {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  line-height: 1.65;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  white-space: pre;
+  flex: 1;
+  color: var(--ink-2);
+}
+@media (min-width: 640px) { .ovPre { font-size: 0.82rem; } }
+
+.ovCardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.75rem 0.4rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  min-height: 30px;
+  gap: 0.5rem;
+}
+
+.ovComment {
+  font-size: 0.68rem;
+  color: var(--ink-4);
+  font-style: italic;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ovTryBtn {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--blue);
+  letter-spacing: 0.02em;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--blue-md);
+  border-radius: 4px;
+  background: var(--blue-lt);
+  transition: background 0.12s, border-color 0.12s;
+  white-space: nowrap;
+}
+.ovTryBtn:hover {
+  background: var(--blue-md);
+  border-color: var(--blue);
+}

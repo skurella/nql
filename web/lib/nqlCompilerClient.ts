@@ -152,82 +152,102 @@ parser = Parser()
 
 
 def make_catalog():
+    # Keep in sync with scripts/check-examples.mjs.
     catalog = SchemaCatalog()
-    book_alignment = Alignment()
-    book_type = StructType(
+
+    # ── customers (with nested orders → items + shipments) ──────────
+    items_align = Alignment()
+    item_type = StructType(
         fields=(
-            FieldDef("title", TextType()),
-            FieldDef("author", TextType()),
-            FieldDef("year", IntType()),
+            FieldDef("name", TextType()),
+            FieldDef("quantity", IntType()),
             FieldDef("price", FloatType()),
-            FieldDef("pages", IntType()),
-            FieldDef("rating", FloatType()),
         ),
-        cardinality=(book_alignment,),
+        cardinality=(items_align,),
     )
+    shipments_align = Alignment()
+    shipment_type = StructType(
+        fields=(
+            FieldDef("carrier", TextType()),
+            FieldDef("cost", FloatType()),
+        ),
+        cardinality=(shipments_align,),
+    )
+    orders_align = Alignment()
+    order_type = StructType(
+        fields=(
+            FieldDef("created", TextType()),
+            FieldDef("status", TextType()),
+            FieldDef("items", item_type),
+            FieldDef("shipments", shipment_type),
+        ),
+        cardinality=(orders_align,),
+    )
+    customers_align = Alignment()
     catalog.register(
-        "books",
-        book_type,
+        "customers",
+        StructType(
+            fields=(
+                FieldDef("id", IntType()),
+                FieldDef("name", TextType()),
+                FieldDef("email", TextType()),
+                FieldDef("country", TextType()),
+                FieldDef("orders", order_type),
+            ),
+            cardinality=(customers_align,),
+        ),
         [
             {
-                "title": "The Pragmatic Programmer",
-                "author": "Hunt & Thomas",
-                "year": 1999,
-                "price": 39.99,
-                "pages": 352,
-                "rating": 4.8,
+                "id": 1, "name": "Alice", "email": "alice@example.com", "country": "NL",
+                "orders": [
+                    {
+                        "created": "2024-01-15", "status": "shipped",
+                        "items": [
+                            {"name": "Headphones", "quantity": 1, "price": 79.00},
+                            {"name": "Cable",      "quantity": 2, "price":  9.50},
+                        ],
+                        "shipments": [{"carrier": "DHL", "cost": 5.00}],
+                    },
+                    {
+                        "created": "2024-02-20", "status": "pending",
+                        "items": [
+                            {"name": "Keyboard", "quantity": 1, "price": 129.00},
+                        ],
+                        "shipments": [{"carrier": "DHL", "cost": 5.00}],
+                    },
+                ],
             },
             {
-                "title": "Clean Code",
-                "author": "Robert C. Martin",
-                "year": 2008,
-                "price": 35.99,
-                "pages": 431,
-                "rating": 4.5,
+                "id": 2, "name": "Bob", "email": "bob@example.com", "country": "DE",
+                "orders": [
+                    {
+                        "created": "2024-01-28", "status": "shipped",
+                        "items": [
+                            {"name": "Monitor", "quantity": 1, "price": 349.00},
+                            {"name": "Stand",   "quantity": 1, "price":  49.00},
+                        ],
+                        "shipments": [{"carrier": "FedEx", "cost": 12.00}],
+                    },
+                ],
             },
             {
-                "title": "Designing Data-Intensive Applications",
-                "author": "Martin Kleppmann",
-                "year": 2017,
-                "price": 45.99,
-                "pages": 592,
-                "rating": 4.9,
-            },
-            {
-                "title": "The Art of Computer Programming",
-                "author": "Donald Knuth",
-                "year": 1968,
-                "price": 89.99,
-                "pages": 3168,
-                "rating": 4.7,
-            },
-            {
-                "title": "SICP",
-                "author": "Abelson & Sussman",
-                "year": 1996,
-                "price": 29.99,
-                "pages": 657,
-                "rating": 4.6,
+                "id": 3, "name": "Carol", "email": "carol@example.com", "country": "NL",
+                "orders": [
+                    {
+                        "created": "2024-03-05", "status": "delivered",
+                        "items": [
+                            {"name": "Headphones", "quantity": 2, "price": 79.00},
+                        ],
+                        "shipments": [
+                            {"carrier": "DHL", "cost": 5.00},
+                            {"carrier": "DHL", "cost": 3.00},
+                        ],
+                    },
+                ],
             },
         ],
     )
-    catalog.register(
-        "store",
-        StructType(
-            fields=(
-                FieldDef("name", TextType()),
-                FieldDef("city", TextType()),
-                FieldDef("discount_rate", FloatType()),
-                FieldDef("membership_fee", FloatType()),
-            )
-        ),
-        {
-            "name": "Bits & Books",
-            "city": "Berlin",
-            "discount_rate": 0.1,
-            "membership_fee": 20.0,
-        },
-    )
+
     return catalog
 
 

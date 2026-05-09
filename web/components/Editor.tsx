@@ -19,7 +19,7 @@ export default function Editor({ value, onChange }: Props) {
         allowMultipleSelections: false,
         indentOnInput: false,
       }}
-      placeholder="books{title, price}"
+      placeholder="customers"
       height="188px"
     />
   );

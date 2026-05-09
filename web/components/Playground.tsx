@@ -6,27 +6,26 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
 import Feedback from "@/components/Feedback";
-import PlanView from "@/components/PlanView";
-import Results from "@/components/Results";
-import Schema from "@/components/Schema";
+import OutputPanel from "@/components/OutputPanel";
 import {
   PythonRuntimeUnauthorizedError,
   ensureCompilerLoaded,
   runNqlQuery,
 } from "@/lib/nqlCompilerClient";
-import type { RunResponse, SchemaEntry } from "@/lib/types";
+import type { RunResponse } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
 interface Props {
-  initialSchema: SchemaEntry[];
+  examples?: string[];
+  initialQuery?: string;
 }
 
 type CompilerStatus = "loading" | "ready" | "unauthorized" | "error";
 
-export default function Playground({ initialSchema }: Props) {
+export default function Playground({ examples, initialQuery }: Props) {
   const router = useRouter();
-  const [query, setQuery] = useState(initialSchema[0]?.examples[0] ?? "");
+  const [query, setQuery] = useState(initialQuery ?? examples?.[0] ?? "");
   const [response, setResponse] = useState<RunResponse | null>(null);
   const [runId, setRunId] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
@@ -99,7 +98,6 @@ export default function Playground({ initialSchema }: Props) {
     }
   }
 
-  const plan = response?.ok ? response.plan : null;
   const runDisabled = running || !query.trim() || compilerStatus !== "ready";
   const runLabel =
     compilerStatus === "loading" ? "Loading runtime…"
@@ -113,43 +111,61 @@ export default function Playground({ initialSchema }: Props) {
     : compilerStatus === "ready" ? "Ctrl+Enter to run"
     : null;
 
-  return (
-    <div className="pgLayout" onKeyDown={handleKeyDown}>
-      <div>
-        <div className="pgSidebarLabel">Examples</div>
-        <Schema entries={initialSchema} activeExample={query} onExample={setQuery} />
-      </div>
-      <div className="pgPane">
-        <div className="pgEditorWrap">
-          <div className="pgEditorBar">
-            <span className="pgEditorLabel">editor</span>
-            <span className="pgRuntimeBadge">WASM · browser</span>
-          </div>
-          <Editor value={query} onChange={setQuery} />
+  const pane = (
+    <div className="pgPane" onKeyDown={handleKeyDown}>
+      <div className="pgEditorWrap">
+        <div className="pgEditorBar">
+          <span className="pgEditorLabel">editor</span>
+          <span className="pgRuntimeBadge">WASM · browser</span>
         </div>
-
-        <div className="pgRunRow">
-          <button className="pgRunBtn" onClick={() => void handleRun()} disabled={runDisabled}>
-            <svg width="9" height="10" viewBox="0 0 10 11" fill="currentColor" aria-hidden="true">
-              <path d="M0 0l10 5.5L0 11V0z"/>
-            </svg>
-            {runLabel}
-          </button>
-          {statusNote ? <span className="pgStatusNote">{statusNote}</span> : null}
-        </div>
-
-        {compilerStatus === "loading" ? (
-          <div className="pgLoadingPanel">Downloading Pyodide and the NQL compiler. First load takes a few seconds.</div>
-        ) : compilerStatus === "error" ? (
-          <div className="pgErrorPanel">Failed to load the compiler runtime{compilerError ? `: ${compilerError}` : "."}</div>
-        ) : null}
-
-        <Results response={response} loading={running} />
-        <PlanView plan={plan} />
-        <Feedback key={runId ?? "no-run"} onSubmit={handleFeedback} disabled={!response} />
+        <Editor value={query} onChange={setQuery} />
       </div>
+
+      <div className="pgRunRow">
+        <button className="pgRunBtn" onClick={() => void handleRun()} disabled={runDisabled}>
+          <svg width="9" height="10" viewBox="0 0 10 11" fill="currentColor" aria-hidden="true">
+            <path d="M0 0l10 5.5L0 11V0z"/>
+          </svg>
+          {runLabel}
+        </button>
+        {statusNote ? <span className="pgStatusNote">{statusNote}</span> : null}
+      </div>
+
+      {compilerStatus === "loading" ? (
+        <div className="pgLoadingPanel">Downloading Pyodide and the NQL compiler. First load takes a few seconds.</div>
+      ) : compilerStatus === "error" ? (
+        <div className="pgErrorPanel">Failed to load the compiler runtime{compilerError ? `: ${compilerError}` : "."}</div>
+      ) : null}
+
+      <OutputPanel response={response} loading={running} />
+      <Feedback key={runId ?? "no-run"} onSubmit={handleFeedback} disabled={!response} />
     </div>
   );
+
+  if (examples && examples.length > 0) {
+    return (
+      <div className="pgLayout">
+        <div>
+          <div className="pgSidebarLabel">Examples</div>
+          <div className="pgExampleList">
+            {examples.map((ex) => (
+              <button
+                key={ex}
+                className={"pgExampleBtn" + (query === ex ? " active" : "")}
+                onClick={() => setQuery(ex)}
+                title={ex}
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
+        </div>
+        {pane}
+      </div>
+    );
+  }
+
+  return pane;
 }
 
 type ClientOutcomePayload =
