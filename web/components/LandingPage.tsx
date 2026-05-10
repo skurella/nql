@@ -1,9 +1,7 @@
-"use client";
-
-import { useEffect, useRef, useState } from "react";
-
+import FadeObserver from "@/components/FadeObserver";
 import Nav from "@/components/Nav";
 import Playground from "@/components/Playground";
+import Tabs from "@/components/Tabs";
 
 const PLAYGROUND_EXAMPLES = [
   "42",
@@ -70,14 +68,9 @@ function VisionCode3() {
 }
 
 function VisionCode4() {
-  const [tab, setTab] = useState<"coordinator" | "worker">("coordinator");
   return (
-    <div className="tabbedCode" style={{ marginTop: "0.75rem" }}>
-      <div className="tabBar">
-        <button className={"tabBtn" + (tab === "coordinator" ? " active" : "")} onClick={() => setTab("coordinator")}>Coordinator</button>
-        <button className={"tabBtn" + (tab === "worker" ? " active" : "")} onClick={() => setTab("worker")}>Worker</button>
-      </div>
-      <div className={"tabPanel" + (tab === "coordinator" ? " active" : "")}>
+    <div style={{ marginTop: "0.75rem" }}><Tabs tabs={[
+      { label: "Coordinator", panel: (
         <pre>
           <span className="sc">{"#[derive(NqlSource)]"}</span>{"\n"}
           <span className="sk">struct</span>{" Coordinator {\n"}
@@ -93,8 +86,8 @@ function VisionCode4() {
           {"    }\n"}
           {"}"}
         </pre>
-      </div>
-      <div className={"tabPanel" + (tab === "worker" ? " active" : "")}>
+      )},
+      { label: "Worker", panel: (
         <pre>
           <span className="sc">{"// Worker requests its assigned tasks via NQL."}</span>{"\n"}
           <span className="sk">let</span>{" my_work = nql!(\n"}
@@ -103,8 +96,8 @@ function VisionCode4() {
           {");\n\n"}
           <span className="sk">let</span>{" batch = my_work.latest()."}<span className="sk">await</span>{"?;"}
         </pre>
-      </div>
-    </div>
+      )},
+    ]} /></div>
   );
 }
 
@@ -128,22 +121,8 @@ function VisionCode5() {
 }
 
 export default function LandingPage() {
-  const [heroTab, setHeroTab] = useState<"nql" | "sql-bad" | "sql-good">("nql");
-  const fadeRootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const root = fadeRootRef.current;
-    if (!root) return;
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => { if (e.isIntersecting) e.target.classList.add("in"); }),
-      { threshold: 0.07 }
-    );
-    root.querySelectorAll(".fadeUp").forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
-
   return (
-    <div ref={fadeRootRef}>
+    <FadeObserver>
       <Nav />
 
       <main>
@@ -182,28 +161,15 @@ export default function LandingPage() {
                   <span className="heroCodeLabel">Lifetime spend per customer</span>
                   <span className={"badge badgeGreen"}>No cross-product</span>
                 </div>
-                <div className="tabbedCode">
-                  <div className="tabBar">
-                    {(["nql", "sql-bad", "sql-good"] as const).map((tab) => (
-                      <button
-                        key={tab}
-                        className={"tabBtn" + (heroTab === tab ? " active" : "")}
-                        onClick={() => setHeroTab(tab)}
-                      >
-                        {tab === "nql" ? "NQL" : tab === "sql-bad" ? "SQL (naive)" : "SQL (correct)"}
-                      </button>
-                    ))}
-                  </div>
-                  <div className={"tabPanel" + (heroTab === "nql" ? " active" : "")}>
-                    <NqlHeroExample />
-                  </div>
-                  <div className={"tabPanel" + (heroTab === "sql-bad" ? " active" : "")}>
+                <Tabs tabs={[
+                  { label: "NQL", panel: <NqlHeroExample /> },
+                  { label: "SQL (naive)", panel: (
                     <pre><span className="sc">{"-- ✗ Wrong: joins produce a cross-product.\n-- An order with 3 items × 2 shipments = 6 rows,\n-- so every SUM is silently inflated."}</span>{"\n"}<span className="sk">SELECT</span>{" c.name,\n       "}<span className="sk">COUNT</span>{"("}<span className="sk">DISTINCT</span>{" o.id)      "}<span className="sk">AS</span>{" order_count,\n       "}<span className="sk">SUM</span>{"(i.price * i.quantity) "}<span className="sk">AS</span>{" items_total,\n       "}<span className="sk">SUM</span>{"(s.cost)               "}<span className="sk">AS</span>{" shipping_total\n"}<span className="sk">FROM</span>{"   customer c\n"}<span className="sk">JOIN</span>{"   orders o     "}<span className="sk">ON</span>{" o.customer_id = c.id\n"}<span className="sk">JOIN</span>{"   order_item i "}<span className="sk">ON</span>{" i.order_id    = o.id\n"}<span className="sk">JOIN</span>{"   shipment s   "}<span className="sk">ON</span>{" s.order_id    = o.id\n"}<span className="sk">GROUP  BY</span>{" c.id, c.name"}</pre>
-                  </div>
-                  <div className={"tabPanel" + (heroTab === "sql-good" ? " active" : "")}>
+                  )},
+                  { label: "SQL (correct)", panel: (
                     <pre><span className="sc">{"-- ✓ Correct: each relationship aggregated\n-- independently in a subquery first."}</span>{"\n"}<span className="sk">SELECT</span>{" c.name,\n       o.order_count,\n       i.items_total,\n       s.shipping_total\n"}<span className="sk">FROM</span>{"   customer c\n"}<span className="sk">JOIN</span>{"  ("}<span className="sk">SELECT</span>{" customer_id, "}<span className="sk">COUNT</span>{"(*) order_count\n       "}<span className="sk">FROM</span>{" orders "}<span className="sk">GROUP BY</span>{" customer_id) o\n       "}<span className="sk">ON</span>{" o.customer_id = c.id\n"}<span className="sk">JOIN</span>{"  ("}<span className="sk">SELECT</span>{" o.customer_id,\n              "}<span className="sk">SUM</span>{"(i.price * i.quantity) items_total\n       "}<span className="sk">FROM</span>{" orders o\n       "}<span className="sk">JOIN</span>{" order_item i "}<span className="sk">ON</span>{" i.order_id = o.id\n       "}<span className="sk">GROUP BY</span>{" o.customer_id) i\n       "}<span className="sk">ON</span>{" i.customer_id = c.id\n"}<span className="sk">JOIN</span>{"  ("}<span className="sk">SELECT</span>{" o.customer_id,\n              "}<span className="sk">SUM</span>{"(s.cost) shipping_total\n       "}<span className="sk">FROM</span>{" orders o\n       "}<span className="sk">JOIN</span>{" shipment s "}<span className="sk">ON</span>{" s.order_id = o.id\n       "}<span className="sk">GROUP BY</span>{" o.customer_id) s\n       "}<span className="sk">ON</span>{" s.customer_id = c.id"}</pre>
-                  </div>
-                </div>
+                  )},
+                ]} />
                 <p className="prose heroNote">
                   First-class nesting support allows NQL to access semantic relationships in the data
                   model. The projection operator compiles
@@ -386,7 +352,7 @@ export default function LandingPage() {
             </div>
             <p className="prose" style={{ marginTop: "0.65rem" }}>
               SSA output for <code>{"{a: 1}{b: a, c: b + 2}"}</code>. Toggle "Show query plan" in the
-              playground below to see this for any expression.
+              playground above to see this for any expression.
             </p>
           </div>
         </section>
@@ -464,6 +430,6 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
-    </div>
+    </FadeObserver>
   );
 }
