@@ -6,32 +6,34 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
 import Feedback from "@/components/Feedback";
-import PlanView from "@/components/PlanView";
-import Results from "@/components/Results";
-import Schema from "@/components/Schema";
+import OutputPanel from "@/components/OutputPanel";
 import {
   PythonRuntimeUnauthorizedError,
   ensureCompilerLoaded,
   runNqlQuery,
 } from "@/lib/nqlCompilerClient";
-import type { RunResponse, SchemaEntry } from "@/lib/types";
+import type { RunResponse } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
 interface Props {
-  initialSchema: SchemaEntry[];
+  examples?: string[];
+  initialQuery?: string;
 }
 
 type CompilerStatus = "loading" | "ready" | "unauthorized" | "error";
 
-export default function Playground({ initialSchema }: Props) {
+export default function Playground({ examples, initialQuery }: Props) {
   const router = useRouter();
-  const [query, setQuery] = useState("books{title, price}");
+  const [query, setQuery] = useState(initialQuery ?? examples?.[0] ?? "");
   const [response, setResponse] = useState<RunResponse | null>(null);
   const [runId, setRunId] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
+  const [isMac, setIsMac] = useState(false);
+
+  useEffect(() => { setIsMac(/Mac/i.test(navigator.platform)); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,20 +52,14 @@ export default function Playground({ initialSchema }: Props) {
         setCompilerStatus("error");
         setCompilerError(error instanceof Error ? error.message : String(error));
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [router]);
 
   async function handleRun() {
-    if (!query.trim() || running || compilerStatus !== "ready") {
-      return;
-    }
-
+    if (!query.trim() || running || compilerStatus !== "ready") return;
     setRunning(true);
     setResponse(null);
     setRunId(null);
-
     try {
       const localOutcome = await runNqlQuery(query);
       const logResponse = await fetch("/api/run", {
@@ -76,19 +72,13 @@ export default function Playground({ initialSchema }: Props) {
         router.refresh();
         return;
       }
-      if (!logResponse.ok) {
-        throw new Error(`Failed to log run (HTTP ${logResponse.status})`);
-      }
+      if (!logResponse.ok) throw new Error(`Failed to log run (HTTP ${logResponse.status})`);
       const persisted = (await logResponse.json()) as RunResponse;
       setResponse(persisted);
       setRunId(persisted.run_id);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      setResponse({
-        ok: false,
-        run_id: 0,
-        error: { kind: "execution", message, span: null },
-      });
+      setResponse({ ok: false, run_id: 0, error: { kind: "execution", message, span: null } });
     } finally {
       setRunning(false);
     }
@@ -111,92 +101,89 @@ export default function Playground({ initialSchema }: Props) {
     }
   }
 
-  const plan = response?.ok ? response.plan : null;
   const runDisabled = running || !query.trim() || compilerStatus !== "ready";
   const runLabel =
-    compilerStatus === "loading"
-      ? "Loading runtime..."
-      : compilerStatus === "error"
-      ? "Runtime failed"
-      : running
-      ? "Running..."
-      : "Run Ctrl+Enter";
+    compilerStatus === "loading" ? "Loading runtime…"
+    : compilerStatus === "error" ? "Runtime failed"
+    : running ? "Running…"
+    : "Run";
 
-  return (
-    <div className="shell" onKeyDown={handleKeyDown}>
-      <aside className="sidebar">
-        <div className="sidebarHeader">
-          <div className="eyebrow">Available data</div>
-          <h1 className="title">NQL Playground</h1>
-          <div className="runtimeBadge">compiler: WASM (browser)</div>
+  const statusNote =
+    compilerStatus === "loading" ? "Downloading Pyodide runtime…"
+    : compilerStatus === "error" ? `Runtime error${compilerError ? `: ${compilerError}` : ""}`
+    : compilerStatus === "ready" ? `${isMac ? "⌘" : "Ctrl"}+Enter to run`
+    : null;
+
+  const pane = (
+    <div className="pgPane" onKeyDown={handleKeyDown}>
+      <div className="pgEditorWrap">
+        <div className="pgEditorBar">
+          <span className="pgEditorLabel">editor</span>
+          <span className="pgRuntimeBadge">WASM · browser</span>
         </div>
-        <Schema entries={initialSchema} onExample={setQuery} />
-      </aside>
+        <Editor value={query} onChange={setQuery} />
+      </div>
 
-      <main className="workspace">
-        <div className="toolbar">
-          <p className="toolbarText">
-            Browser-side NQL compiler. Pyodide and the NQL runtime download once on first visit and stay cached.
-          </p>
-          <button
-            className="runButton"
-            onClick={() => void handleRun()}
-            disabled={runDisabled}
-          >
-            {runLabel}
-          </button>
-        </div>
+      <div className="pgRunRow">
+        <button className="pgRunBtn" onClick={() => void handleRun()} disabled={runDisabled}>
+          <svg width="9" height="10" viewBox="0 0 10 11" fill="currentColor" aria-hidden="true">
+            <path d="M0 0l10 5.5L0 11V0z"/>
+          </svg>
+          {runLabel}
+        </button>
+        {statusNote ? <span className="pgStatusNote">{statusNote}</span> : null}
+      </div>
 
-        <div className="editorFrame">
-          <Editor value={query} onChange={setQuery} />
-        </div>
+      {compilerStatus === "loading" ? (
+        <div className="pgLoadingPanel">Downloading Pyodide and the NQL compiler. First load takes a few seconds.</div>
+      ) : compilerStatus === "error" ? (
+        <div className="pgErrorPanel">Failed to load the compiler runtime{compilerError ? `: ${compilerError}` : "."}</div>
+      ) : null}
 
-        {compilerStatus === "loading" ? (
-          <div className="loadingPanel">Downloading Pyodide and the NQL compiler. First load takes a few seconds.</div>
-        ) : compilerStatus === "error" ? (
-          <div className="errorPanel">
-            Failed to load the compiler runtime{compilerError ? `: ${compilerError}` : "."}
-          </div>
-        ) : null}
-
-        <div className="outputGrid">
-          <Results response={response} loading={running} />
-          <PlanView plan={plan} />
-        </div>
-
-        <Feedback key={runId ?? "no-run"} onSubmit={handleFeedback} disabled={!response} />
-      </main>
+      <OutputPanel response={response} loading={running} />
+      <Feedback key={runId ?? "no-run"} onSubmit={handleFeedback} disabled={!response} />
     </div>
   );
+
+  if (examples && examples.length > 0) {
+    return (
+      <div className="pgLayout">
+        <div className="pgExampleList">
+          {examples.map((ex) => (
+            <button
+              key={ex}
+              className={"pgExampleBtn" + (query === ex ? " active" : "")}
+              onClick={() => setQuery(ex)}
+              title={ex}
+            >
+              {ex}
+            </button>
+          ))}
+        </div>
+        {pane}
+      </div>
+    );
+  }
+
+  return pane;
 }
 
 type ClientOutcomePayload =
   | { ok: true; result: unknown; plan: string }
-  | {
-      ok: false;
-      error: { kind: "parse" | "annotation" | "execution"; message: string; span: { start: number; end: number } | null };
-    };
+  | { ok: false; error: { kind: "parse" | "annotation" | "execution"; message: string; span: { start: number; end: number } | null } };
 
 function stripRunId(outcome: RunResponse): ClientOutcomePayload {
-  if (outcome.ok) {
-    return { ok: true, result: outcome.result, plan: outcome.plan };
-  }
+  if (outcome.ok) return { ok: true, result: outcome.result, plan: outcome.plan };
   return { ok: false, error: outcome.error };
 }
 
 function apiHeaders(): HeadersInit {
-  return {
-    "Content-Type": "application/json",
-    "X-Client-ID": clientId(),
-  };
+  return { "Content-Type": "application/json", "X-Client-ID": clientId() };
 }
 
 function clientId(): string {
-  const existingId = localStorage.getItem("nql_client_id");
-  if (existingId) {
-    return existingId;
-  }
-
+  const existing = localStorage.getItem("nql_client_id");
+  if (existing) return existing;
   const id = crypto.randomUUID();
   localStorage.setItem("nql_client_id", id);
   return id;

@@ -1,7 +1,6 @@
 "use client";
 
 import CodeMirror from "@uiw/react-codemirror";
-import { oneDark } from "@codemirror/theme-one-dark";
 
 interface Props {
   value: string;
@@ -13,7 +12,6 @@ export default function Editor({ value, onChange }: Props) {
     <CodeMirror
       value={value}
       onChange={onChange}
-      theme={oneDark}
       basicSetup={{
         lineNumbers: true,
         foldGutter: false,
@@ -21,8 +19,9 @@ export default function Editor({ value, onChange }: Props) {
         allowMultipleSelections: false,
         indentOnInput: false,
       }}
-      placeholder="books{title, price}"
+      placeholder="customers"
       height="188px"
+      style={{ fontSize: "0.82rem" }}
     />
   );
 }

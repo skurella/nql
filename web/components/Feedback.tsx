@@ -13,10 +13,7 @@ export default function Feedback({ onSubmit, disabled }: Props) {
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit() {
-    if (!text.trim()) {
-      return;
-    }
-
+    if (!text.trim()) return;
     setSubmitting(true);
     await onSubmit(text.trim());
     setSubmitting(false);
@@ -25,27 +22,32 @@ export default function Feedback({ onSubmit, disabled }: Props) {
   }
 
   return (
-    <section className="feedback">
-      <label className="label" htmlFor="feedback">
-        Feedback
-      </label>
+    <section className="pgFeedback">
+      <label className="pgFeedbackLabel" htmlFor="feedback">Feedback</label>
       <textarea
         id="feedback"
-        className="feedbackText"
+        className="pgFeedbackText"
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+            event.preventDefault();
+            event.stopPropagation();
+            void handleSubmit();
+          }
+        }}
         disabled={disabled || submitting || submitted}
         placeholder="What worked? What did not? Any questions about the language?"
       />
-      <div className="feedbackActions">
+      <div className="pgFeedbackActions">
         <button
-          className="feedbackButton"
+          className="pgFeedbackBtn"
           onClick={() => void handleSubmit()}
           disabled={disabled || submitting || submitted || !text.trim()}
         >
-          {submitting ? "Submitting..." : "Submit feedback"}
+          {submitting ? "Submitting…" : "Submit feedback"}
         </button>
-        {submitted ? <span className="thanks">Thanks.</span> : null}
+        {submitted ? <span className="pgThanks">Thanks.</span> : null}
       </div>
     </section>
   );
