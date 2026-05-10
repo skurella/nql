@@ -21,6 +21,7 @@ export default function Editor({ value, onChange }: Props) {
       }}
       placeholder="customers"
       height="188px"
+      style={{ fontSize: "0.82rem" }}
     />
   );
 }

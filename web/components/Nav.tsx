@@ -11,6 +11,13 @@ const GH_ICON = (
   </svg>
 );
 
+const NAV_LINKS = [
+  { href: "/#vision",    label: "Vision" },
+  { href: "/language",   label: "Language" },
+  { href: "/playground", label: "Playground" },
+  { href: "/#roadmap",   label: "Roadmap" },
+];
+
 export default function Nav() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname();
@@ -20,7 +27,7 @@ export default function Nav() {
   }
 
   function navLinkClass(href: string) {
-    return "navLink" + (pathname === href ? " navLinkActive" : "");
+    return "navLink" + (!href.startsWith("/#") && pathname === href ? " navLinkActive" : "");
   }
 
   return (
@@ -28,10 +35,9 @@ export default function Nav() {
       <div className="navBar">
         <Link className="navLogo" href="/">nql</Link>
         <div className="navLinks">
-          <a className={navLinkClass("/")} href="/#problem">Why NQL</a>
-          <Link className={navLinkClass("/language")} href="/language">Language</Link>
-          <Link className={navLinkClass("/playground")} href="/playground">Playground</Link>
-          <a className={navLinkClass("/")} href="/#roadmap">Roadmap</a>
+          {NAV_LINKS.map(({ href, label }) => (
+            <a key={href} className={navLinkClass(href)} href={href}>{label}</a>
+          ))}
         </div>
         <div className="navSpacer" />
         <a
@@ -53,10 +59,9 @@ export default function Nav() {
         </button>
       </div>
       <div className={"navDrawer" + (drawerOpen ? " open" : "")}>
-        <a href="/#problem" onClick={closeDrawer}>Why NQL</a>
-        <Link href="/language" onClick={closeDrawer}>Language</Link>
-        <Link href="/playground" onClick={closeDrawer}>Playground</Link>
-        <a href="/#roadmap" onClick={closeDrawer}>Roadmap</a>
+        {NAV_LINKS.map(({ href, label }) => (
+          <a key={href} href={href} onClick={closeDrawer}>{label}</a>
+        ))}
         <a href="https://github.com/skurella/nql" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       </div>
     </nav>

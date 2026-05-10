@@ -480,31 +480,16 @@ code {
    PLAYGROUND (compact layout)
    ═══════════════════════════════════════════════════════════════ */
 .pgLayout {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.25rem;
-}
-.pgLayout > * { min-width: 0; }
-@media (min-width: 768px) {
-  .pgLayout { grid-template-columns: 170px 1fr; gap: 1.5rem; }
-}
-
-.pgSidebarLabel {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-4);
-  margin-bottom: 0.5rem;
-}
-.pgExampleList {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1.25rem;
 }
-@media (max-width: 767px) {
-  .pgExampleList { flex-direction: row; flex-wrap: wrap; gap: 0.4rem; }
-  .pgExampleList > * { min-width: 0; max-width: 100%; }
+
+.pgExampleList {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
 .pgGroupLabel {
@@ -524,7 +509,7 @@ code {
   padding: 0.35rem 0.6rem;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
-  width: 100%;
+  width: auto;
   font-family: var(--mono);
   font-size: 0.72rem;
   color: var(--ink-2);
@@ -532,7 +517,6 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@media (max-width: 767px) { .pgExampleBtn { width: auto; max-width: 100%; } }
 .pgExampleBtn:hover { background: var(--surface-2); }
 .pgExampleBtn.active { background: var(--blue-lt); border-color: var(--blue-md); color: var(--blue); }
 
@@ -662,7 +646,7 @@ code {
   padding: 0.85rem 1.1rem;
   overflow-x: auto;
   background: var(--surface-3);
-  color: var(--blue);
+  color: var(--green);
   font-family: var(--mono);
   font-size: 0.78rem;
   line-height: 1.65;

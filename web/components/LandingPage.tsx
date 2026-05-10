@@ -15,11 +15,113 @@ const PLAYGROUND_EXAMPLES = [
 function NqlHeroExample() {
   return (
     <pre>
-      <span className="sf">customer</span>{"{\n"}
+      <span className="sf">customers</span>{"{\n"}
       {"  "}<span className="sf">name</span>{",\n"}
-      {"  "}<span className="sf">order_count</span>{":    .order.count(),\n"}
-      {"  "}<span className="sf">items_total</span>{":    .order.flatten(.order_item)\n                    .sum(price * quantity),\n"}
-      {"  "}<span className="sf">shipping_total</span>{": .order.flatten(.shipment)\n                    .sum(cost)\n"}
+      {"  "}<span className="sf">order_count</span>{":    count("}<span className="sf">orders</span>{"),\n"}
+      {"  "}<span className="sf">items_total</span>{":    sum("}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">price</span>{" * "}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">quantity</span>{"),\n"}
+      {"  "}<span className="sf">shipping_total</span>{": sum("}<span className="sf">orders</span>{"."}<span className="sf">shipments</span>{"."}<span className="sf">cost</span>{")\n"}
+      {"}"}
+    </pre>
+  );
+}
+
+function VisionCode1() {
+  return (
+    <pre>
+      <span className="sf">customers</span>{"{\n"}
+      {"  *,\n"}
+      {"  "}<span className="sf">orders</span>{": "}<span className="sf">orders</span>{"["}<span className="sf">customer_id</span>{" = "}<span className="sf">id</span>{"]{\n"}
+      {"    *,\n"}
+      {"    "}<span className="sf">items</span>{": "}<span className="sf">order_items</span>{"["}<span className="sf">order_id</span>{" = "}<span className="sf">id</span>{"]\n"}
+      {"  },\n"}
+      {"  "}<span className="sf">lifetime_value</span>{": sum("}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">price</span>{" * "}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">quantity</span>{")\n"}
+      {"}"}
+    </pre>
+  );
+}
+
+function VisionCode2() {
+  return (
+    <pre>
+      <span className="sf">customers</span>{"["}<span className="sf">country</span>{" = "}<span className="ss">{"\"DE\""}</span>{"]{\n"}
+      {"  "}<span className="sf">name</span>{",\n"}
+      {"  "}<span className="sf">orders</span>{"["}<span className="sf">created</span>{"::date > "}<span className="ss">{"\"2024-01-01\""}</span>{"]{\n"}
+      {"    "}<span className="sf">created</span>{"::date,\n"}
+      {"    "}<span className="sf">status</span>{",\n"}
+      {"    "}<span className="sf">total</span>{": sum("}<span className="sf">items</span>{"."}<span className="sf">price</span>{" * "}<span className="sf">items</span>{"."}<span className="sf">quantity</span>{")\n"}
+      {"  }\n"}
+      {"}"}
+    </pre>
+  );
+}
+
+function VisionCode3() {
+  return (
+    <pre>
+      <span className="sc">{"-- View \"customer\": reads from customers, scoped to the requesting user."}</span>{"\n"}
+      <span className="sf">customers</span>{"["}<span className="sf">$user</span>{".role = "}<span className="ss">{"\"admin\""}</span>{" "}<span className="sk">or</span>{" "}<span className="sf">id</span>{" = "}<span className="sf">$user</span>{".customer_id]{\n"}
+      {"  "}<span className="sf">name</span>{",\n"}
+      {"  "}<span className="sf">orders</span>{"["}<span className="sf">status</span>{" != "}<span className="ss">{"\"delivered\""}</span>{"]{created, status, total}\n"}
+      {"}[=]\n\n"}
+      <span className="sc">{"-- Frontend scope exposes only RBAC-protected views; no backend required."}</span>{"\n"}
+      <span className="sf">customer</span>{"{"}<span className="sf">name</span>{", "}<span className="sf">orders</span>{"{"}<span className="sf">created</span>{", "}<span className="sf">status</span>{"}}"}
+    </pre>
+  );
+}
+
+function VisionCode4() {
+  const [tab, setTab] = useState<"coordinator" | "worker">("coordinator");
+  return (
+    <div className="tabbedCode" style={{ marginTop: "0.75rem" }}>
+      <div className="tabBar">
+        <button className={"tabBtn" + (tab === "coordinator" ? " active" : "")} onClick={() => setTab("coordinator")}>Coordinator</button>
+        <button className={"tabBtn" + (tab === "worker" ? " active" : "")} onClick={() => setTab("worker")}>Worker</button>
+      </div>
+      <div className={"tabPanel" + (tab === "coordinator" ? " active" : "")}>
+        <pre>
+          <span className="sc">{"#[derive(NqlSource)]"}</span>{"\n"}
+          <span className="sk">struct</span>{" Coordinator {\n"}
+          {"    tasks:   Vec<Task>,\n"}
+          {"    workers: Vec<Worker>,\n"}
+          {"}\n\n"}
+          <span className="sk">impl</span>{" Coordinator {\n"}
+          {"    "}<span className="sc">{"// View: tasks per worker, ordered by priority."}</span>{"\n"}
+          {"    "}<span className="sc">{"#[nql_view]"}</span>{"\n"}
+          {"    "}<span className="sk">fn</span>{" tasks_by_worker() {\n"}
+          {"        nql!("}<span className="sf">workers</span>{"{*, "}<span className="sf">tasks</span>{": "}<span className="sf">tasks</span>{"["}<span className="sf">worker_id</span>{" = "}<span className="sf">id</span>{"]\n"}
+          {"            .order_by("}<span className="sf">priority</span>{" "}<span className="sk">desc</span>{")})\n"}
+          {"    }\n"}
+          {"}"}
+        </pre>
+      </div>
+      <div className={"tabPanel" + (tab === "worker" ? " active" : "")}>
+        <pre>
+          <span className="sc">{"// Worker requests its assigned tasks via NQL."}</span>{"\n"}
+          <span className="sk">let</span>{" my_work = nql!(\n"}
+          {"    "}<span className="sf">tasks_by_worker</span>{"["}<span className="sf">id</span>{" = "}<span className="sf">$self</span>{".id]\n"}
+          {"        ."}<span className="sf">tasks</span>{"["}<span className="sf">status</span>{" = "}<span className="ss">{"\"pending\""}</span>{"][:10]\n"}
+          {");\n\n"}
+          <span className="sk">let</span>{" batch = my_work.latest()."}<span className="sk">await</span>{"?;"}
+        </pre>
+      </div>
+    </div>
+  );
+}
+
+function VisionCode5() {
+  return (
+    <pre>
+      <span className="sc">{"// Rerenders automatically as underlying data changes."}</span>{"\n"}
+      <span className="sk">function</span>{" CustomerOrders({ userId }) {\n"}
+      {"  "}<span className="sk">const</span>{" { data } = useNqlQuery(nql`\n"}
+      {"    "}<span className="sf">customers</span>{"["}<span className="sf">id</span>{" = "}<span className="sf">$userId</span>{"]{\n"}
+      {"      "}<span className="sf">name</span>{",\n"}
+      {"      "}<span className="sf">orders</span>{"["}<span className="sf">status</span>{" != "}<span className="ss">{"\"delivered\""}</span>{"]{created, status, total}\n"}
+      {"    }.[=]\n"}
+      {"  `);\n"}
+      {"  "}<span className="sk">return</span>{" data\n"}
+      {"    ? data.orders.map(o => <OrderRow key={o.created} order={o} />)\n"}
+      {"    : <Loading />;\n"}
       {"}"}
     </pre>
   );
@@ -51,15 +153,15 @@ export default function LandingPage() {
             <div className="grid-2">
               <div className="fadeUp">
                 <div style={{ marginBottom: "1rem" }}>
-                  <span className={"badge badgeBlue"}>Early Preview</span>
+                  <span className={"badge badgeBlue"}>Research Preview</span>
                 </div>
                 <h1 className="heroTitle">
                   Query nested data<br />
                   <span className="accent">the way you think.</span>
                 </h1>
                 <p className="heroSub">
-                  NQL is a typed query language built for structured, nested data.
-                  Structs are first-class values. Scope is explicit. Fan-out hazards are structurally impossible.
+                  NQL is a typed query language built for structured and semi-structured data.
+                  Scalars, structs, and arrays are first-class values that can be arbitrarily nested.
                 </p>
                 <div className="heroActions">
                   <a href="#playground" className="btn btnPrimary">Try the playground</a>
@@ -103,8 +205,10 @@ export default function LandingPage() {
                   </div>
                 </div>
                 <p className="prose heroNote">
-                  NQL's relationship operator compiles each path to an independent correlated sub-scan.
-                  The correct SQL requires explicit subqueries most people don't write by default.
+                  First-class nesting support allows NQL to access semantic relationships in the data
+                  model. The projection operator compiles
+                  each path to an independent correlated sub-scan. The correct SQL equivalent requires
+                  writing out the IDs and explicit subqueries.
                 </p>
               </div>
             </div>
@@ -113,61 +217,119 @@ export default function LandingPage() {
 
         <div className="rule" />
 
-        {/* ── Problem ─────────────────────────────────────────────── */}
-        <section id="problem" className="section" style={{ background: "var(--surface-2)" }}>
+        {/* ── Unification thesis ──────────────────────────────────── */}
+        <section id="motivation" className="section">
           <div className="wrap">
             <span className="eyebrow">Motivation</span>
-            <h2 className="sectionTitle">SQL wasn't built for this.</h2>
+            <h2 className="sectionTitle">A handful of operations.<br />A dozen different languages.</h2>
             <p className="lead">
-              SQL was designed for flat, normalized tables in the 1970s. Your data — and your
-              application code — has structure and nesting. The mismatch shows up everywhere.
+              Scalar operations, filtering, projections, grouping, aggregations, joins, nesting.
+              Most of what any query language does reduces to some combination of these. SQL,
+              GraphQL, jq, and Pandas each implement their subset&mdash;but each one is tied to a
+              specific context, a specific data format, a specific runtime.
             </p>
-            <div className="grid-2 fadeUp">
-              <div className="card">
-                <div className="cardTitle" style={{ color: "var(--red)" }}>✕ Fan-out hazard</div>
+            <p className="lead">
+              NQL is a research prototype that takes this observation seriously: if the core
+              operations are universal, the language expressing them should be too. A single
+              expression should be executable against a relational database, a custom resolver, a
+              JSON file, or an in-memory data structure.
+            </p>
+          </div>
+        </section>
+
+        <div className="rule" />
+
+        {/* ── Vision ──────────────────────────────────────────────── */}
+        <section id="vision" className="section" style={{ background: "var(--surface-2)" }}>
+          <div className="wrap">
+            <span className="eyebrow">Vision</span>
+            <h2 className="sectionTitle">One language, anywhere data lives.</h2>
+            <p className="lead">
+              The same NQL expression&mdash;same syntax, same type rules&mdash;running against a SQL
+              database, a JSON file, a custom resolver, or an in-memory structure. The adapter
+              changes; the query doesn't.
+            </p>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "2rem", marginTop: "2rem" }}>
+
+              {/* ── 1. Nested view over flat tables ── */}
+              <div className="card fadeUp">
+                <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem", marginBottom: "0.5rem" }}>
+                  <div className="cardTitle">Semantic model over relational tables</div>
+                  <span className="statusLabel statusActive">In progress</span>
+                </div>
                 <p className="prose">
-                  Join two independent tables onto the same parent and SQL silently creates a
-                  cross-product. An order with 3 items and 2 shipments gives 6 rows — every SUM is
-                  wrong. The fix (separate subqueries) is never what you write first.
+                  Foreign keys in relational databases serve as consistency checks and optimizer hints,
+                  but do not enrich the data model. NQL lets you register the relationships once in
+                  the schema and query them as nested structure&mdash;retrofitting a semantic model
+                  onto a traditional relational database without changing the storage.
                 </p>
-                <div style={{ marginTop: "1rem" }} className="codeBlock">
-                  <pre><span className="sc">{"-- order with 3 items × 2 shipments = 6 rows"}</span>{"\n"}<span className="sk">JOIN</span>{" order_item i "}<span className="sk">ON</span>{" i.order_id = o.id\n"}<span className="sk">JOIN</span>{" shipment s   "}<span className="sk">ON</span>{" s.order_id = o.id\n"}<span className="sk">SUM</span>{"(i.price)  "}<span className="sc">{"-- inflated 2×"}</span>{"\n"}<span className="sk">SUM</span>{"(s.cost)   "}<span className="sc">{"-- inflated 3×"}</span></pre>
+                <div className="codeBlock" style={{ marginTop: "0.75rem" }}>
+                  <VisionCode1 />
                 </div>
               </div>
-              <div className="card">
-                <div className="cardTitle" style={{ color: "var(--red)" }}>✕ Impedance mismatch</div>
+
+              {/* ── 2. JSON source with type casts ── */}
+              <div className="card fadeUp">
+                <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem", marginBottom: "0.5rem" }}>
+                  <div className="cardTitle">Query semi-structured data</div>
+                  <span className="statusLabel statusActive">In progress</span>
+                </div>
                 <p className="prose">
-                  Your application code uses nested objects. SQL forces you to flatten everything
-                  then reassemble it in code. ORMs patch the gap but don't close it — you still
-                  fight N+1 queries, over-fetching, and hand-rolled mapping.
+                  JSON columns in Postgres, VARIANT in Iceberg, or a raw JSON file&mdash;the same
+                  query language applies. Type casts coerce semi-structured values to typed fields;
+                  the rest of the query is unchanged.
                 </p>
-                <p className="prose">
-                  NQL output is nested. A query that fetches a customer with their orders returns
-                  exactly that shape, ready to use.
-                </p>
+                <div className="codeBlock" style={{ marginTop: "0.75rem" }}>
+                  <VisionCode2 />
+                </div>
               </div>
-              <div className="card">
-                <div className="cardTitle" style={{ color: "var(--red)" }}>✕ Invisible scope</div>
+
+              {/* ── 3. Access control + frontend ── */}
+              <div className="card fadeUp">
+                <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem", marginBottom: "0.5rem" }}>
+                  <div className="cardTitle">Access control in the data layer</div>
+                  <span className="statusLabel statusFuture">Planned</span>
+                </div>
                 <p className="prose">
-                  SQL subqueries can silently reach columns from any outer level. Queries are fragile
-                  to refactoring and hard to reason about in isolation. There's no clear rule for
-                  what a name can resolve to.
+                  A parameterized view encodes which records a user may see. The frontend sends an NQL
+                  query directly to the database; no backend service in the critical path.
                 </p>
-                <p className="prose">
-                  In NQL, scope is bounded by projection boundaries. The complete rule fits in one sentence.
-                </p>
+                <div className="codeBlock" style={{ marginTop: "0.75rem" }}>
+                  <VisionCode3 />
+                </div>
               </div>
-              <div className="card">
-                <div className="cardTitle" style={{ color: "var(--red)" }}>✕ Type system gaps</div>
+
+              {/* ── 4. In-memory data structure ── */}
+              <div className="card fadeUp">
+                <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem", marginBottom: "0.5rem" }}>
+                  <div className="cardTitle">In-memory data as a queryable source</div>
+                  <span className="statusLabel statusFuture">Planned</span>
+                </div>
                 <p className="prose">
-                  SQL doesn't model nullability uniformly, can't express nested structure in the type,
-                  and has no distinction between ordered and unordered results. Errors appear at runtime.
+                  Register any data structure as an NQL source. Views express the semantic model;
+                  consumers query it with the same syntax used against a database or a JSON file&mdash;either locally or over a network.
                 </p>
-                <p className="prose">
-                  NQL types are structural, nullability is explicit everywhere, and{" "}
-                  <code>ordered_table</code> vs <code>table</code> statically gates what operations are valid.
-                </p>
+                <VisionCode4 />
               </div>
+
+              {/* ── 5. Incremental view maintenance ── */}
+              <div className="card fadeUp">
+                <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem", marginBottom: "0.5rem" }}>
+                  <div className="cardTitle">Live views over event streams</div>
+                  <span className="statusLabel statusFuture">Planned</span>
+                </div>
+                <p className="prose">
+                  NQL views can be maintained incrementally over a change stream. A{" "}
+                  <code>useNqlQuery</code>{" "}hook subscribes a component to a live view&mdash;it
+                  rerenders when the underlying data changes. No polling, no manual subscription
+                  management.
+                </p>
+                <div className="codeBlock" style={{ marginTop: "0.75rem" }}>
+                  <VisionCode5 />
+                </div>
+              </div>
+
             </div>
           </div>
         </section>
@@ -195,7 +357,7 @@ export default function LandingPage() {
                 </h3>
                 <p className="prose">
                   A struct literal like <code>{"{"}"name": "Alice", "age": 42{"}"}</code> is a value, not a row.
-                  Fields can reference earlier siblings by name — scope grows left-to-right,
+                  Fields can reference earlier siblings by name&mdash;scope grows left-to-right,
                   deterministically. Nesting is unlimited.
                 </p>
                 <p className="prose">
@@ -204,7 +366,7 @@ export default function LandingPage() {
                 </p>
                 <div className="callout">
                   <p className="prose">
-                    Each field is in scope for fields that come after it — ordered, deterministic, no surprises.
+                    Each field is in scope for fields that come after it&mdash;ordered, deterministic, no surprises.
                   </p>
                 </div>
               </div>
@@ -232,11 +394,11 @@ export default function LandingPage() {
                 </p>
                 <p className="prose">
                   Both the input frame and the growing output frame are in scope while computing
-                  fields — so a later field can reference one you just defined.
+                  fields&mdash;so a later field can reference one you just defined.
                 </p>
                 <p className="prose">
                   Scope does not cross projection boundaries.{" "}
-                  <code>{"{x:1}{a:x+1}{b:x}"}</code> is a compile error — <code>x</code>{" "}
+                  <code>{"{x:1}{a:x+1}{b:x}"}</code> is a compile error&mdash;<code>x</code>{" "}
                   isn't visible past the first projection.
                 </p>
               </div>
@@ -282,28 +444,16 @@ export default function LandingPage() {
 
         <div className="rule" />
 
-        {/* ── Features ────────────────────────────────────────────── */}
-        <section id="features" className="section" style={{ background: "var(--surface-2)" }}>
+        {/* ── Playground ──────────────────────────────────────────── */}
+        <section id="playground" className="section">
           <div className="wrap">
-            <span className="eyebrow">Features</span>
-            <h2 className="sectionTitle">Everything you need, nothing you don't.</h2>
-            <p className="lead">A small set of operators with precise type contracts.</p>
-            <div className="grid-3 fadeUp">
-              {[
-                { icon: "⛓", title: "Chained operations", desc: <>Filter <code>[]</code>, project <code>{"{}"}</code>, order <code>.order_by()</code>, slice <code>[:n]</code>. Each operator's output type determines what's valid next.</> },
-                { icon: "🔗", title: "Relationships", desc: <>The <code>.rel{"{}"}</code> operator follows schema-defined relationships as independent correlated sub-scans. Fan-out is structurally impossible.</> },
-                { icon: "◎", title: "Explicit nullability", desc: <>Non-nullable by default. <code>T?</code> propagates automatically. Resolving null is always a deliberate, visible choice.</> },
-                { icon: "▦", title: "Group & flatten", desc: <><code>.group_by(key)</code> produces per-group nested tables. Aggregate inside, then <code>.flatten()</code> back. The window-function pattern, composably.</> },
-                { icon: "↻", title: "Recursive traversal", desc: <><code>.recurse({"{"}"step{"}"})</code> walks a relationship repeatedly, always producing an <code>ordered_table</code>. Supports BFS/DFS, depth annotation, cycle detection.</> },
-                { icon: "↕", title: "Running aggregates", desc: <><code>.prefix(field)</code> gives each row a nested table of all preceding values. Chain with any aggregate for running totals — no frame clause syntax.</> },
-              ].map(({ icon, title, desc }) => (
-                <div key={title} className="card">
-                  <div className="featureIcon">{icon}</div>
-                  <div className="cardTitle">{title}</div>
-                  <p className="prose">{desc}</p>
-                </div>
-              ))}
-            </div>
+            <span className="eyebrow">Interactive</span>
+            <h2 className="sectionTitle">Try NQL in your browser.</h2>
+            <p className="lead">
+              Type any NQL expression and run it against the live interpreter. The compiler runs
+              entirely in your browser via WebAssembly&mdash;no server round-trip.
+            </p>
+            <Playground examples={PLAYGROUND_EXAMPLES} />
           </div>
         </section>
 
@@ -313,17 +463,16 @@ export default function LandingPage() {
         <section id="design" className="section">
           <div className="wrap">
             <span className="eyebrow">Internals</span>
-            <h2 className="sectionTitle">Single-tier operator DAG.</h2>
+            <h2 className="sectionTitle">Single-tier operator graph.</h2>
             <p className="lead">
-              NQL compiles to a Logical Query Plan — a flat DAG where every computation is a peer
+              NQL compiles to a Logical Query Plan&mdash;a flat graph where every computation is a peer
               node. No two-tier operator/expression split.
             </p>
             <div className="fadeUp" style={{ display: "flex", flexDirection: "column", gap: "1rem", marginBottom: "2rem" }}>
               {[
-                { n: 1, title: "One substrate", desc: "Scalars, struct constructors, and relational operators all live in the same DAG — one matcher, one substitution path for future optimization passes." },
-                { n: 2, title: "Shared by construction", desc: "The LQP builder memoizes on AST identity. Two uses of the same expression produce one shared node — visible as two %N references in the SSA output." },
-                { n: 3, title: "Access nodes at boundaries", desc: "Reading a field across an operator boundary goes through a FieldAccessNode. Within a body, sibling references are direct edges. Load-bearing for future column pruning." },
-                { n: 4, title: "Type-driven dispatch", desc: "Behavior is decided by operand types at annotation time — no row-context markers, no global walk to determine where a computation runs." },
+                { n: 1, title: "One substrate", desc: <>Scalars, struct constructors, and relational operators all live in the same graph&mdash;one matcher, one substitution path for future optimization passes.</> },
+                { n: 2, title: "Shared by construction", desc: <>The LQP builder memoizes on AST identity. Two uses of the same expression produce one shared node&mdash;visible as two %N references in the SSA output.</> },
+                { n: 3, title: "Access nodes at boundaries", desc: "Reading a field across an operator boundary goes through a field access node. Within a body, sibling references are direct edges." },
               ].map(({ n, title, desc }) => (
                 <div key={n} className="principle">
                   <div className="principleNum">{n}</div>
@@ -337,7 +486,8 @@ export default function LandingPage() {
             <div className="codeBlock fadeUp">
               <pre>{`%0 = literal 1 : int
 %1 = projection {a: %0} : {a: int}
-%2 = field_access %1 "a" : int     `}<span className="sc">← shared: b: and c:'s left operand both ref %2</span>{`
+`}<span className="sc">-- %2 is shared: b and c's left operand both reference it</span>{`
+%2 = field_access %1 "a" : int
 %3 = literal 2 : int
 %4 = binary_expr + %2 %3 : int
 %5 = projection {b: %2, c: %4} : {b: int, c: int}`}</pre>
@@ -351,42 +501,29 @@ export default function LandingPage() {
 
         <div className="rule" />
 
-        {/* ── Playground ──────────────────────────────────────────── */}
-        <section id="playground" className="section">
-          <div className="wrap">
-            <span className="eyebrow">Interactive</span>
-            <h2 className="sectionTitle">Try NQL in your browser.</h2>
-            <p className="lead">
-              Type any NQL expression and run it against the live interpreter. The compiler runs
-              entirely in your browser via WebAssembly — no server round-trip.
-            </p>
-            <Playground examples={PLAYGROUND_EXAMPLES} />
-          </div>
-        </section>
-
-        <div className="rule" />
-
         {/* ── Roadmap ─────────────────────────────────────────────── */}
         <section id="roadmap" className="section" style={{ background: "var(--surface-2)" }}>
           <div className="wrap">
             <span className="eyebrow">Status</span>
             <h2 className="sectionTitle">What's done, what's next.</h2>
             <p className="lead">
-              The core expression engine — parsing, annotation, LQP compilation, and struct
-              execution — is complete and tested. Table primitives are actively in progress.
+              The proof-of-concept planner (parsing, annotation, LQP) and executor already support
+              a significant subset of the language. The next work items are listed below.
             </p>
             <div className="roadmap fadeUp">
               {[
-                { dot: "dotDone",   name: "Parser & AST",       desc: "Full grammar, source spans, error recovery",                       status: "statusDone",   label: "Done"        },
-                { dot: "dotDone",   name: "Type annotator",     desc: "Struct types, scope frames, field resolution, binary ops",         status: "statusDone",   label: "Done"        },
-                { dot: "dotDone",   name: "LQP builder",        desc: "Single-tier DAG, SSA serialization, memoized sharing",             status: "statusDone",   label: "Done"        },
-                { dot: "dotDone",   name: "Executor",           desc: "Struct evaluation, catalog-backed scans, arithmetic",              status: "statusDone",   label: "Done"        },
-                { dot: "dotActive", name: "Table primitives",   desc: "Scan, filter, project over tables; ordered_table type",            status: "statusActive", label: "In progress" },
-                { dot: "dotSoon",   name: "Aggregates",         desc: "count, sum, avg, min, max; group_by",                              status: "statusSoon",   label: "Next"        },
-                { dot: "dotSoon",   name: "Relationships",      desc: "Correlated sub-scans, to-one / to-many, named relationships",      status: "statusSoon",   label: "Next"        },
-                { dot: "dotFuture", name: "Flatten & recurse",  desc: "Lateral unnest, graph traversal",                                  status: "statusFuture", label: "Planned"     },
-                { dot: "dotFuture", name: "Nullability",        desc: "T?, propagation, .or(), !, .has_value()",                          status: "statusFuture", label: "Planned"     },
-                { dot: "dotFuture", name: "Optimizer passes",   desc: "Constant folding, projection elimination, field-access shortcut",  status: "statusFuture", label: "Planned"     },
+                { dot: "dotDone",   name: "Parser & AST",          desc: "Full grammar, source spans, error recovery",                   status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Type annotator",        desc: "Struct types, scope frames, field resolution, binary ops",     status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "LQP builder",           desc: "Single-tier operator graph, SSA serialization, memoized sharing",         status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Executor",              desc: "Struct evaluation, catalog-backed scans, arithmetic",          status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Table primitives",      desc: "Scan, filter, project; nested tables; cross-scope access",     status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Aggregates & grouping", desc: <><code>count</code>, <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code>, <code>group_by</code></>,                                             status: "statusDone",   label: "Done"    },
+                { dot: "dotSoon",   name: "Nullability",           desc: <><code>T?</code>, propagation, <code>.or()</code>, <code>!</code>, <code>.has_value()</code></>,                                     status: "statusSoon",   label: "Next"    },
+                { dot: "dotSoon",   name: "Semi-structured data",  desc: <><code>dyn</code> type, type casting, lazy annotation</>,                                                                             status: "statusSoon",   label: "Next"    },
+                { dot: "dotFuture", name: "Flatten & recurse",     desc: "Lateral unnest, graph traversal",                                                                                                     status: "statusFuture", label: "Planned" },
+                { dot: "dotFuture", name: "Ordering & slicing",    desc: <><code>order_by</code>, slice notation <code>[:n]</code>, <code>ordered_table</code> type</>,                                        status: "statusFuture", label: "Planned" },
+                { dot: "dotFuture", name: "Optimizer passes",      desc: "Constant folding, projection elimination, predicate pushdown",                                                                        status: "statusFuture", label: "Planned" },
+                { dot: "dotFuture", name: "SQL backend",           desc: "Lower sections of the NQL LQP to SQL",                                                                                               status: "statusFuture", label: "Planned" },
               ].map(({ dot, name, desc, status, label }) => (
                 <div key={name} className="rmItem">
                   <div className={`dot ${dot}`} />
@@ -395,6 +532,31 @@ export default function LandingPage() {
                   <div className={`statusLabel ${status}`}>{label}</div>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ── Get Involved ─────────────────────────────────────────── */}
+        <section id="get-involved" className="section">
+          <div className="wrap" style={{ maxWidth: "44rem" }}>
+            <span className="eyebrow">Get involved</span>
+            <h2 className="sectionTitle">Early days&mdash;your input shapes the language.</h2>
+            <p className="lead">
+              NQL is a research prototype. The Python reference implementation interprets the
+              language end-to-end; it is not production-ready and there is no deployment story yet.
+            </p>
+            <p className="lead">
+              The goal of this preview is to find out whether the design resonates with people who
+              have thought hard about the same problems: engineers working on distributed systems,
+              full-stack web applications, or data.
+            </p>
+            <p className="lead">
+              If any of this rings true, open an issue, start a discussion, or just read the
+              code. Feedback on the language design and the type system is especially welcome.
+            </p>
+            <div style={{ display: "flex", gap: "0.75rem", marginTop: "2rem" }}>
+              <a href="https://github.com/skurella/nql" target="_blank" rel="noopener noreferrer" className="btn btnPrimary">GitHub</a>
+              <a href="/language" className="btn btnGhost">Language tour</a>
             </div>
           </div>
         </section>

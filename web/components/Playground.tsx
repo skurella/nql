@@ -145,20 +145,17 @@ export default function Playground({ examples, initialQuery }: Props) {
   if (examples && examples.length > 0) {
     return (
       <div className="pgLayout">
-        <div>
-          <div className="pgSidebarLabel">Examples</div>
-          <div className="pgExampleList">
-            {examples.map((ex) => (
-              <button
-                key={ex}
-                className={"pgExampleBtn" + (query === ex ? " active" : "")}
-                onClick={() => setQuery(ex)}
-                title={ex}
-              >
-                {ex}
-              </button>
-            ))}
-          </div>
+        <div className="pgExampleList">
+          {examples.map((ex) => (
+            <button
+              key={ex}
+              className={"pgExampleBtn" + (query === ex ? " active" : "")}
+              onClick={() => setQuery(ex)}
+              title={ex}
+            >
+              {ex}
+            </button>
+          ))}
         </div>
         {pane}
       </div>

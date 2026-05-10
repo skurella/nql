@@ -76,6 +76,11 @@ console.log(body + '.' + b64url(sig));
 
 Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path=/).
 
+## Typography conventions
+
+- Use HTML entities in JSX/TSX source, not literal Unicode characters (`&mdash;` not `—`, `&hellip;` not `…`, etc.). Entities are unambiguous when reading source code.
+- Em-dashes are unspaced (`word&mdash;word`, not `word &mdash; word`).
+
 ## API routes
 
 | Route | Auth required | Notes |
