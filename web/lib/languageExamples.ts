@@ -5,11 +5,19 @@ export interface FeatureExample {
   comment?: string;
 }
 
-export interface FeatureSection {
+interface RawSection {
   name: string;
-  desc: string;
   examples: FeatureExample[];
 }
 
-export const SUPPORTED = rawExamples.supported as FeatureSection[];
-export const PLANNED = rawExamples.planned as FeatureSection[];
+function toMap(sections: RawSection[]): Record<string, FeatureExample[]> {
+  return Object.fromEntries(sections.map((s) => [s.name, s.examples]));
+}
+
+export const SUPPORTED_EXAMPLES: Record<string, FeatureExample[]> = toMap(
+  rawExamples.supported as RawSection[]
+);
+
+export const PLANNED_EXAMPLES: Record<string, FeatureExample[]> = toMap(
+  rawExamples.planned as RawSection[]
+);

@@ -29,6 +29,13 @@ export default function Feedback({ onSubmit, disabled }: Props) {
         className="pgFeedbackText"
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+            event.preventDefault();
+            event.stopPropagation();
+            void handleSubmit();
+          }
+        }}
         disabled={disabled || submitting || submitted}
         placeholder="What worked? What did not? Any questions about the language?"
       />

@@ -31,6 +31,9 @@ export default function Playground({ examples, initialQuery }: Props) {
   const [running, setRunning] = useState(false);
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
+  const [isMac, setIsMac] = useState(false);
+
+  useEffect(() => { setIsMac(/Mac/i.test(navigator.platform)); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +111,7 @@ export default function Playground({ examples, initialQuery }: Props) {
   const statusNote =
     compilerStatus === "loading" ? "Downloading Pyodide runtime…"
     : compilerStatus === "error" ? `Runtime error${compilerError ? `: ${compilerError}` : ""}`
-    : compilerStatus === "ready" ? "Ctrl+Enter to run"
+    : compilerStatus === "ready" ? `${isMac ? "⌘" : "Ctrl"}+Enter to run`
     : null;
 
   const pane = (
