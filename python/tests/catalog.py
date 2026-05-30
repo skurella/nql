@@ -1,58 +1,27 @@
-from dataclasses import dataclass
-
 from nql.catalog import SchemaCatalog
-from nql.types import Alignment, FieldDef, IntType, StructType, TextType
+from nql.type_syntax import parse_type
 
 __test__ = False
 
 
-@dataclass(frozen=True)
-class CatalogAlignments:
-    students: Alignment
-    staff: Alignment
-    courses: Alignment
-    lectures: Alignment
-    labs: Alignment
-    results: Alignment
-
-
-def build_catalog_alignments() -> CatalogAlignments:
-    return CatalogAlignments(
-        students=Alignment(),
-        staff=Alignment(),
-        courses=Alignment(),
-        lectures=Alignment(),
-        labs=Alignment(),
-        results=Alignment(),
-    )
-
-
-def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
+def build_test_catalog() -> SchemaCatalog:
     catalog = SchemaCatalog()
 
-    catalog.register("department", TextType(), "Electronic Engineering")
+    catalog.register("department", parse_type("text"), "Electronic Engineering")
     catalog.register(
         "term",
-        StructType(fields=(FieldDef("name", TextType()), FieldDef("weeks", IntType()))),
+        parse_type("struct(name: text, weeks: int)"),
         {"name": "Spring 2026", "weeks": 12},
     )
     catalog.register(
         "grading",
-        StructType(
-            fields=(
-                FieldDef("pass_mark", IntType()),
-                FieldDef("distinction_mark", IntType()),
-            )
-        ),
+        parse_type("struct(pass_mark: int, distinction_mark: int)"),
         {"pass_mark": 50, "distinction_mark": 70},
     )
 
     catalog.register(
         "students",
-        StructType(
-            fields=(FieldDef("name", TextType()), FieldDef("cohort", IntType())),
-            cardinality=(alignments.students,),
-        ),
+        parse_type("struct(name: text, cohort: int)[]"),
         [
             {"name": "Ada", "cohort": 2024},
             {"name": "Grace", "cohort": 2023},
@@ -62,10 +31,7 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
 
     catalog.register(
         "staff",
-        StructType(
-            fields=(FieldDef("name", TextType()), FieldDef("title", TextType())),
-            cardinality=(alignments.staff,),
-        ),
+        parse_type("struct(name: text, title: text)[]"),
         [
             {"name": "Nyquist", "title": "Professor"},
             {"name": "Shannon", "title": "Professor"},
@@ -73,25 +39,16 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
         ],
     )
 
-    lecture_type = StructType(
-        fields=(FieldDef("week", IntType()), FieldDef("title", TextType())),
-        cardinality=(alignments.lectures,),
-    )
-    lab_type = StructType(
-        fields=(FieldDef("week", IntType()), FieldDef("room", TextType())),
-        cardinality=(alignments.labs,),
-    )
     catalog.register(
         "courses",
-        StructType(
-            fields=(
-                FieldDef("title", TextType()),
-                FieldDef("staff_name", TextType()),
-                FieldDef("lectures", lecture_type),
-                FieldDef("labs", lab_type),
-            ),
-            cardinality=(alignments.courses,),
-        ),
+        parse_type("""
+            struct(
+                title: text,
+                staff_name: text,
+                lectures: struct(week: int, title: text)[],
+                labs: struct(week: int, room: text)[]
+            )[]
+        """),
         [
             {
                 "title": "Signals and Systems",
@@ -137,14 +94,7 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
 
     catalog.register(
         "results",
-        StructType(
-            fields=(
-                FieldDef("student_name", TextType()),
-                FieldDef("course_title", TextType()),
-                FieldDef("grade", IntType()),
-            ),
-            cardinality=(alignments.results,),
-        ),
+        parse_type("struct(student_name: text, course_title: text, grade: int)[]"),
         [
             {"student_name": "Ada", "course_title": "Signals and Systems", "grade": 91},
             {"student_name": "Grace", "course_title": "Information Theory", "grade": 88},
