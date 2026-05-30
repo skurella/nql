@@ -37,6 +37,16 @@ G :- e : Tc
 
 In scope `G`, expression `e` has type-with-cardinality `Tc`.
 
+## Elaboration judgment
+
+```
+G :- e_1 ~> e_2 : Tc
+```
+
+In scope `G`, expression `e_1` elaborates to `e_2` which has type-with-cardinality `Tc`.
+
+TODO: do we want to write our typing rules as elaboration rules?
+
 ## Typing rules
 
 ### Struct literal
