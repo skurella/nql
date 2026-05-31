@@ -266,9 +266,6 @@
 # name: test_annotation_error[staff.group_by(title, title)]
   "duplicate group key 'title'"
 # ---
-# name: test_annotation_error[struct(name: text)]
-  'a type cannot be used as a value here'
-# ---
 # name: test_annotation_error[students.cohort + students[cohort >= 2024].cohort]
   "operator '+' not supported for these types"
 # ---
@@ -290,8 +287,8 @@
 # name: test_annotation_error[students[results.grade > 90]]
   'filter predicate has incompatible cardinality'
 # ---
-# name: test_annotation_error[students{t: int[]}]
-  'a type cannot be used as a value here'
+# name: test_annotation_error[students{t: int}.group_by(t)]
+  "group key 't' cannot be a type value"
 # ---
 # name: test_annotation_error[sum(42)]
   "aggregate 'sum' not supported for this type"
@@ -308,9 +305,6 @@
 # name: test_annotation_error[sum({a: 1})]
   "aggregate 'sum' not supported for this type"
 # ---
-# name: test_annotation_error[text[]]
-  'a type cannot be used as a value here'
-# ---
 # name: test_annotation_error[true + 1]
   "operator '+' not supported for these types"
 # ---
@@ -325,9 +319,6 @@
 # ---
 # name: test_annotation_error[{b: a, a: 1}]
   "name 'a' not in scope"
-# ---
-# name: test_annotation_error[{t: struct(x: int)}]
-  'a type cannot be used as a value here'
 # ---
 # name: test_annotation_error[{x: 1, x: 2}]
   "duplicate field 'x'"
@@ -610,6 +601,42 @@
 # ---
 # name: test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error
   "field 'x' has incompatible cardinality: alignment combination is not supported"
+# ---
+# name: test_type_value_annotations[float[][]]
+  'type'
+# ---
+# name: test_type_value_annotations[int]
+  'type'
+# ---
+# name: test_type_value_annotations[struct(name: text)]
+  'type'
+# ---
+# name: test_type_value_annotations[struct(name: text, age: int)[]]
+  'type'
+# ---
+# name: test_type_value_annotations[struct(point: struct(x: int, y: int))]
+  'type'
+# ---
+# name: test_type_value_annotations[students{name, kind: int}]
+  '{name: text, kind: type} @ (A,)'
+# ---
+# name: test_type_value_annotations[students{t: int}]
+  '{t: type} @ (A,)'
+# ---
+# name: test_type_value_annotations[students{t: struct(x: int)[]}]
+  '{t: type} @ (A,)'
+# ---
+# name: test_type_value_annotations[text[]]
+  'type'
+# ---
+# name: test_type_value_annotations[{a: int, b: text[]}]
+  '{a: type, b: type}'
+# ---
+# name: test_type_value_annotations[{t: int}]
+  '{t: type}'
+# ---
+# name: test_type_value_annotations[{t: struct(x: int)}]
+  '{t: type}'
 # ---
 # name: test_value_construction_annotations["hello"]
   'text'

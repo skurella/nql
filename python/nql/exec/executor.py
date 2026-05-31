@@ -92,7 +92,9 @@ def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
         key_values: list[Scalar] = []
         for key in keys:
             key_value = row[key]
-            assert not isinstance(key_value, (dict, list))
+            # The annotator guarantees group keys are scalar (not struct,
+            # nested, or a type value), so a non-scalar here is a planner bug.
+            assert isinstance(key_value, (int, float, str, bool))
             key_values.append(key_value)
         residual_row = {
             field_name: field_value
@@ -138,6 +140,8 @@ class Executor:
     def _eval(self, node: lqp.LQPNode) -> Value:
         match node:
             case lqp.LiteralNode(value=value):
+                # A type value (`value` is a `TypeValue`) stays structured here;
+                # the JSON serializer renders it to its canonical NQL string.
                 return value
             case lqp.ScanNode(key=key):
                 return self._catalog.get_value(key)

@@ -1,0 +1,87 @@
+# serializer version: 1
+# name: test_type_value_queries[float[][]]
+  '''
+  %0 = literal float[][] : type
+  
+  '''
+# ---
+# name: test_type_value_queries[int]
+  '''
+  %0 = literal int : type
+  
+  '''
+# ---
+# name: test_type_value_queries[struct(name: text)]
+  '''
+  %0 = literal struct(name: text) : type
+  
+  '''
+# ---
+# name: test_type_value_queries[struct(name: text, age: int)[]]
+  '''
+  %0 = literal struct(name: text, age: int)[] : type
+  
+  '''
+# ---
+# name: test_type_value_queries[struct(point: struct(x: int, y: int))]
+  '''
+  %0 = literal struct(point: struct(x: int, y: int)) : type
+  
+  '''
+# ---
+# name: test_type_value_queries[students{name, kind: int}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal int : type
+  %3 = lift %2 to %0 : type @ (A,)
+  %4 = projection from %0 {name: %1, kind: %3} : {name: text, kind: type} @ (A,)
+  
+  '''
+# ---
+# name: test_type_value_queries[students{t: int}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal int : type
+  %2 = lift %1 to %0 : type @ (A,)
+  %3 = projection from %0 {t: %2} : {t: type} @ (A,)
+  
+  '''
+# ---
+# name: test_type_value_queries[students{t: struct(x: int)[]}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal struct(x: int)[] : type
+  %2 = lift %1 to %0 : type @ (A,)
+  %3 = projection from %0 {t: %2} : {t: type} @ (A,)
+  
+  '''
+# ---
+# name: test_type_value_queries[text[]]
+  '''
+  %0 = literal text[] : type
+  
+  '''
+# ---
+# name: test_type_value_queries[{a: int, b: text[]}]
+  '''
+  %0 = literal int : type
+  %1 = literal text[] : type
+  %2 = projection {a: %0, b: %1} : {a: type, b: type}
+  
+  '''
+# ---
+# name: test_type_value_queries[{t: int}]
+  '''
+  %0 = literal int : type
+  %1 = projection {t: %0} : {t: type}
+  
+  '''
+# ---
+# name: test_type_value_queries[{t: struct(x: int)}]
+  '''
+  %0 = literal struct(x: int) : type
+  %1 = projection {t: %0} : {t: type}
+  
+  '''
+# ---

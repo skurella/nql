@@ -1,0 +1,89 @@
+# serializer version: 1
+# name: test_type_value_queries[float[][]]
+  '"float[][]"'
+# ---
+# name: test_type_value_queries[int]
+  '"int"'
+# ---
+# name: test_type_value_queries[struct(name: text)]
+  '"struct(name: text)"'
+# ---
+# name: test_type_value_queries[struct(name: text, age: int)[]]
+  '"struct(name: text, age: int)[]"'
+# ---
+# name: test_type_value_queries[struct(point: struct(x: int, y: int))]
+  '"struct(point: struct(x: int, y: int))"'
+# ---
+# name: test_type_value_queries[students{name, kind: int}]
+  '''
+  [
+    {
+      "kind": "int",
+      "name": "Ada"
+    },
+    {
+      "kind": "int",
+      "name": "Grace"
+    },
+    {
+      "kind": "int",
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_type_value_queries[students{t: int}]
+  '''
+  [
+    {
+      "t": "int"
+    },
+    {
+      "t": "int"
+    },
+    {
+      "t": "int"
+    }
+  ]
+  '''
+# ---
+# name: test_type_value_queries[students{t: struct(x: int)[]}]
+  '''
+  [
+    {
+      "t": "struct(x: int)[]"
+    },
+    {
+      "t": "struct(x: int)[]"
+    },
+    {
+      "t": "struct(x: int)[]"
+    }
+  ]
+  '''
+# ---
+# name: test_type_value_queries[text[]]
+  '"text[]"'
+# ---
+# name: test_type_value_queries[{a: int, b: text[]}]
+  '''
+  {
+    "a": "int",
+    "b": "text[]"
+  }
+  '''
+# ---
+# name: test_type_value_queries[{t: int}]
+  '''
+  {
+    "t": "int"
+  }
+  '''
+# ---
+# name: test_type_value_queries[{t: struct(x: int)}]
+  '''
+  {
+    "t": "struct(x: int)"
+  }
+  '''
+# ---

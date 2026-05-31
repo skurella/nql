@@ -4,6 +4,7 @@ from typing import assert_never
 
 from nql import types
 from nql.planner import lqp
+from nql.type_syntax import is_type_value, render_type
 
 
 class TypeFormatter:
@@ -95,7 +96,8 @@ def format_lqp(root: lqp.LQPNode) -> str:
 
         match n:
             case lqp.LiteralNode(value=v, output_type=t):
-                expr = f"literal {repr(v)} : {type_formatter.format(t)}"
+                shown = render_type(v) if is_type_value(v) else repr(v)
+                expr = f"literal {shown} : {type_formatter.format(t)}"
             case lqp.ScanNode(key=key, output_type=t):
                 expr = f"scan {key!r} : {type_formatter.format(t)}"
             case lqp.ProjectionNode(fields=fields, input=input_node, output_type=t):

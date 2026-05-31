@@ -120,10 +120,12 @@ class TypeType:
     `struct(name: text)[]` is an ordinary expression whose inferred type is
     `TypeType`; its value is a `TypeValue` shape (see `nql.type_syntax`).
 
-    A type value is a singleton — it carries no cardinality. The field is
-    kept (always `()`) only so the generic cardinality helpers can treat it
-    uniformly with the other `NqlType` variants; nothing produces a
-    non-empty cardinality here.
+    Like the scalar types, `TypeType` is cardinality-bearing: a type value is
+    a first-class value that can be a column, an array element, or a struct
+    field, so `students{t: int}` produces a `TypeType @ (axis,)` column. The
+    shape it carries (which scalar/struct/array it denotes) lives in the
+    runtime value, not the type — at the type level every type value is just
+    `TypeType`.
     """
 
     cardinality: Cardinality = ()

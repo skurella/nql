@@ -142,6 +142,7 @@ sys.path.insert(0, "/home/pyodide/staged-python")
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, ParseError
 from nql.exec.executor import Executor
+from nql.exec.serialize import value_json_default
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import format_lqp
@@ -309,7 +310,7 @@ def run_nql(query):
     return {
         "ok": True,
         "run_id": 0,
-        "result": json.loads(json.dumps(result)),
+        "result": json.loads(json.dumps(result, default=value_json_default)),
         "plan": plan,
     }
 `;

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nql.exec.ops import AggregateOp, BinaryOp, UnaryOp
+from nql.type_syntax import TypeValue
 from nql.types import NqlType
 
 
@@ -13,7 +14,14 @@ class AbstractLQPNode:
 
 @dataclass(eq=False)
 class LiteralNode(AbstractLQPNode):
-    value: int | float | str | bool
+    """A constant leaf. The value is a scalar (`42`, `"x"`) or a type used as a
+    value (`int`, `struct(a: int)`), which stays structured as a `TypeValue`
+    and is rendered to its canonical NQL string only at the JSON boundary.
+    `output_type` distinguishes the two cases (`int` vs `type`). Syntactically
+    distinct type expressions collapse to this single constant after
+    const-evaluation; only their `output_type` and payload differ."""
+
+    value: int | float | str | bool | TypeValue
 
 
 @dataclass(eq=False)

@@ -7,6 +7,7 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, ParseError
 from nql.exec.executor import Executor
+from nql.exec.serialize import value_json_default
 from nql.planner.annotator import Annotator
 from nql.planner.ast_format import format_ast
 from nql.planner.lqp_builder import Builder
@@ -74,7 +75,7 @@ def executor_matches_snapshot(parser: Parser, snapshot: Any) -> ExecutorChecker:
         lqp_root = builder.build(node)
         executor = Executor(catalog)
         result = executor.execute(lqp_root)
-        return json.dumps(result, indent=2, sort_keys=True) == snapshot
+        return json.dumps(result, indent=2, sort_keys=True, default=value_json_default) == snapshot
 
     return check
 

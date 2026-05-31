@@ -5,6 +5,7 @@ from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
 from nql.planner.scope import InputResolution, Resolution, SchemaResolution, SiblingResolution
+from nql.type_syntax import TypeValue
 from nql.types import Cardinality, NqlType, lift_cardinality
 
 
@@ -92,13 +93,17 @@ class Builder:
                     operand=self._build(node.operand, parent_lqp),
                 )
             case ast.NameRef():
+                type_value = self._annotator.type_literal_of(node)
+                if type_value is not None:
+                    # A bare scalar type name used as a value (`int`).
+                    return self._type_literal_node(node, type_value)
                 return self._lower_resolution(self._annotator.resolution_of(node), parent_lqp)
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
             case ast.StructTypeExpr() | ast.ArrayTypeExpr():
-                # Annotation rejects a type used as a value, so a type
-                # expression never reaches the builder.
-                raise AssertionError("type expression survived annotation")
+                type_value = self._annotator.type_literal_of(node)
+                assert type_value is not None
+                return self._type_literal_node(node, type_value)
             case _:
                 assert_never(node)
 
@@ -130,6 +135,11 @@ class Builder:
 
     def _type_of(self, node: ast.Node) -> NqlType:
         return self._annotator.type_of(node)
+
+    def _type_literal_node(self, node: ast.Node, type_value: TypeValue) -> lqp.LiteralNode:
+        # A type used as a value lowers to an ordinary constant carrying the
+        # structured TypeValue; its TypeType output_type marks it as a type.
+        return lqp.LiteralNode(output_type=self._type_of(node), value=type_value)
 
     def _lift_to(
         self, producer: lqp.LQPNode, target: Cardinality, donor: lqp.LQPNode

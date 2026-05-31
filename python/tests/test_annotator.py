@@ -15,6 +15,7 @@ from tests.queries import (
     NESTED_CARDINALITY_QUERIES,
     SCALAR_EXPRESSION_QUERIES,
     SCOPE_QUERIES,
+    TYPE_VALUE_QUERIES,
     VALUE_CONSTRUCTION_QUERIES,
 )
 
@@ -75,6 +76,7 @@ ANNOTATION_ERROR_QUERIES = [
     "staff.group_by(missing)",
     "staff.group_by(title, title)",
     "courses.group_by(lectures)",
+    "students{t: int}.group_by(t)",
     "courses.group_by(*)",
     "staff.group_by(*, title)",
     "results.group_by(student_name){grade}",
@@ -102,11 +104,6 @@ ANNOTATION_ERROR_QUERIES = [
     "avg(students{flag: cohort >= 2024}.flag)",
     "count(lectures)",
     "count(cohort)",
-    # Type expressions cannot be used as values (no `::` yet).
-    "struct(name: text)",
-    "text[]",
-    "{t: struct(x: int)}",
-    "students{t: int[]}",
 ]
 
 
@@ -119,6 +116,13 @@ def _struct_field_value(struct: ast.StructLiteral, name: str) -> ast.Expression:
 
 @pytest.mark.parametrize("source", VALUE_CONSTRUCTION_QUERIES)
 def test_value_construction_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", TYPE_VALUE_QUERIES)
+def test_type_value_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)

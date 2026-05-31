@@ -34,15 +34,66 @@ type of `customers.name`) as well as structs.
 and `t.struct` still parse, because type syntax is only recognized where a type
 is being formed.
 
-### The ringfence (until `::` lands)
+### Types are values
 
-Because types are expressions, you *could* write one where a value is
-expected. For now that is an error — **a type value cannot be used as a data
-value** (`{t: struct(x: int)}`, a bare `struct(name: text)` query, `text[]` as
-a query all fail annotation). This keeps the unified grammar without committing
-to runtime type values or reflection; the restriction lifts when those land.
-`TypeType` itself has no surface syntax — you can't write the type of a type —
-so there is no type-of-type regress to resolve yet.
+A type expression evaluates to a first-class runtime **value** of type
+`TypeType`. A bare `struct(name: text)`, `text[]`, or `int` query is legal and
+produces a type value; type values nest inside ordinary values
+(`{t: struct(x: int)}`) and, because `TypeType` is cardinality-bearing, can be
+columns:
+
+```nql
+students{kind: int}     -- a table with a `kind: type` column, "int" on every row
+{a: int, b: text[]}     -- a struct value whose fields are the type values int and text[]
+```
+
+The scalar names (`int`, `text`, …) resolve to type values only when they are
+**not** bound in scope, so a local binding still shadows them: in
+`{int: 5, x: int}` the `x` reads the sibling `5`, not the type.
+
+**Type vs value is positional.** `struct(name: text)` is a *type*; the
+struct-literal `{name: text}` is a *value* — a struct whose field `name` holds
+the type value `text`. Keeping the `struct(...)` keyword (rather than reusing
+`{...}` for both) is what preserves this: `struct(a: int)` says "this is a
+type", which a bare `{a: int}` cannot. Conceptually `struct(a: int)` is sugar
+for `{a: int}::type` (cast a struct-of-types to the type it describes); both
+notations could coexist once `::` lands.
+
+`TypeType` has no surface syntax — you can't write the type of a type — so
+there is no type-of-type regress to resolve. If a `typeof` ever lands, the type
+of `{a: int}` is simply "a struct of types".
+
+### Serializing a type value to JSON
+
+At runtime a type value stays **structured** — it is the `TypeValue` shape, not
+a string — so future type operations (`::`, `typeof`, reflection) can work
+structurally. The executor returns that shape unchanged; rendering to a string
+is a presentation concern that happens only at the JSON boundary, in
+`nql/exec/serialize.py` (`value_json_default`, the single Value→JSON path used
+by both the tests and the web playground).
+
+A type value serializes to its **canonical NQL string** — exactly what
+`render_type` produces:
+
+| type value         | JSON                 |
+| ------------------ | -------------------- |
+| `int`              | `"int"`              |
+| `text[]`           | `"text[]"`           |
+| `struct(a: int)[]` | `"struct(a: int)[]"` |
+
+This is a deliberately flat, string encoding rather than a structural one
+(`{"a": "int"}`): a string never runs out of room (nullability `int?`, unions,
+aliases all extend the surface grammar and serialize for free), and it can't
+collide with struct *data* — a struct value `{a: "int"}` is the JSON object
+`{"a": "int"}`, distinct from the type string `"struct(a: int)"`. Operations on
+types belong inside NQL, not on the emitted JSON, so there is no need for the
+JSON to be structurally indexable.
+
+It is **output-only**: we don't parse a type back out of JSON. The encoding is
+lossy in the abstract (you can't tell `"int"` the type from `"int"` the text
+without the schema), but every NQL value is statically typed, so the type is
+always known from the query — the lossiness would only bite a future `Any`,
+which doesn't exist yet.
 
 ## Three representations
 
@@ -94,7 +145,12 @@ equality just works: two independently parsed tables are `==`, and
 ## Note: two renderers
 
 `render_type` (and `render_nql_type`, which is `render_type ∘ abstract`) is the
-user-facing form. `lqp_format.TypeFormatter` is a separate, internal debug
-renderer that deliberately *shows* alignments (`{name: text} @ (A,)`) for
-inspecting the cardinality machinery in LQP snapshots. They serve different
+user-facing form. It lives in `nql/type_syntax.py` and is reused across layers:
+the JSON serializer (`nql/exec/serialize.py`) renders a type *value* with it,
+and `lqp_format` uses it to print a `literal` node that carries one. Keeping it in
+`type_syntax` (not in `exec`) is deliberate — it depends only on the type IR,
+so both the planner and exec layers reuse it without one depending on the
+other. `lqp_format.TypeFormatter` is a *separate* internal debug renderer that
+deliberately *shows* alignments (`{name: text} @ (A,)`) for inspecting the
+cardinality machinery in LQP snapshots; it and `render_type` serve different
 audiences and are not interchangeable.

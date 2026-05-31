@@ -17,7 +17,7 @@ from nql.planner.scope import (
     resolve,
 )
 from nql.span import Span
-from nql.type_syntax import const_eval_type
+from nql.type_syntax import TypeValue, const_eval_type, scalar_type_value
 from nql.types import (
     Alignment,
     BoolType,
@@ -63,6 +63,11 @@ class Annotator:
         self.star_expansions: dict[int, StarExpansion] = {}
         # For each `group_by`, the resolved input field names in grouping order.
         self.group_by_keys: dict[int, tuple[str, ...]] = {}
+        # For each node that is a *type literal* — a bare scalar type name
+        # (`int`), a `struct(...)` expression, or a postfix `[]` array type —
+        # the constant `TypeValue` it evaluates to. The LQP builder lowers
+        # these to a literal carrying the canonical type string.
+        self.type_literals: dict[int, TypeValue] = {}
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
@@ -76,10 +81,11 @@ class Annotator:
     def group_by_keys_of(self, node: ast.GroupBy) -> tuple[str, ...]:
         return self.group_by_keys[id(node)]
 
+    def type_literal_of(self, node: ast.Node) -> TypeValue | None:
+        return self.type_literals.get(id(node))
+
     def annotate(self, node: ast.Expression) -> NqlType:
-        result = self.visit(node, [SchemaFrame(self._catalog)])
-        self._require_value(result, node.span)
-        return result
+        return self.visit(node, [SchemaFrame(self._catalog)])
 
     def visit(
         self, node: ast.Expression, scope: Scope, parent_cardinality: Cardinality = ()
@@ -113,17 +119,11 @@ class Annotator:
         return result
 
     def _visit_type_expr(self, node: ast.StructTypeExpr | ast.ArrayTypeExpr) -> NqlType:
-        # A type expression is validated (it must be a well-formed type) and
-        # inferred to TypeType. Its TypeValue is not materialized here — no
-        # consumer needs it yet (`::` is not implemented). The ringfence in
-        # _require_value rejects a TypeType used where a data value is needed.
-        const_eval_type(node)
+        # `struct(...)` / postfix `[]` are type literals: const-evaluate to a
+        # TypeValue (which also validates well-formedness) and infer TypeType.
+        # The builder reads the stored TypeValue to lower a runtime type value.
+        self.type_literals[id(node)] = const_eval_type(node)
         return TypeType()
-
-    @staticmethod
-    def _require_value(nql_type: NqlType, span: Span) -> None:
-        if isinstance(nql_type, TypeType):
-            raise AnnotationError("a type cannot be used as a value here", span)
 
     def _visit_literal(self, node: ast.Literal) -> NqlType:
         match node.value:
@@ -191,7 +191,6 @@ class Annotator:
                 raise AnnotationError(f"duplicate field {item.name!r}", item.span)
             seen.add(item.name)
             item_type = self.visit(item.expr, inner_scope, parent_cardinality)
-            self._require_value(item_type, item.span)
             frame.entries.append((item.name, SiblingResolution(item.expr)))
             struct_items.append((item, item_type))
 
@@ -211,6 +210,12 @@ class Annotator:
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
         resolution = resolve(scope, node.name)
         if resolution is None:
+            # An unbound name may still be a bare scalar type name (`int`)
+            # used as a value. Scope wins first, so a local binding shadows it.
+            type_value = scalar_type_value(node.name)
+            if type_value is not None:
+                self.type_literals[id(node)] = type_value
+                return TypeType()
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         self.resolutions[id(node)] = resolution
         match resolution:
@@ -323,6 +328,8 @@ class Annotator:
                 raise AnnotationError(f"group key {key_name!r} cannot be a nested value", node.span)
             if isinstance(key_type, StructType):
                 raise AnnotationError(f"group key {key_name!r} cannot be a struct value", node.span)
+            if isinstance(key_type, TypeType):
+                raise AnnotationError(f"group key {key_name!r} cannot be a type value", node.span)
         return key_names
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
@@ -365,7 +372,6 @@ class Annotator:
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     expr_type = self.visit(expr, item_scope, input_type.cardinality)
-                    self._require_value(expr_type, item.span)
                     lifted_type = self._lift_or_error(
                         expr_type,
                         input_type.cardinality,

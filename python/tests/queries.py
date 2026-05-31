@@ -22,6 +22,25 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{department, summary: {term}}",
 ]
 
+TYPE_VALUE_QUERIES = [
+    # Type expressions are first-class values of type `type`. Each evaluates
+    # to its canonical NQL string.
+    "int",
+    "text[]",
+    "float[][]",
+    "struct(name: text)",
+    "struct(name: text, age: int)[]",
+    "struct(point: struct(x: int, y: int))",
+    # Type values nested inside ordinary values.
+    "{t: int}",
+    "{t: struct(x: int)}",
+    "{a: int, b: text[]}",
+    # Type values with cardinality: a column of types, constant per row.
+    "students{t: int}",
+    "students{t: struct(x: int)[]}",
+    "students{name, kind: int}",
+]
+
 SCALAR_EXPRESSION_QUERIES = [
     "1 + 2",
     "1 + 2.0",

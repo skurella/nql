@@ -21,7 +21,7 @@ The exact round trip is on strings: `render_type(parse_type(s)) == s`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard
 
 from nql import types
 from nql.errors import AnnotationError
@@ -38,6 +38,15 @@ _SCALARS: dict[str, type[types.ScalarType]] = {
     "timestamp": types.TimestampType,
 }
 _SCALAR_NAMES: dict[type[types.ScalarType], str] = {v: k for k, v in _SCALARS.items()}
+
+
+def scalar_type_value(name: str) -> ScalarShape | None:
+    """The `ScalarShape` for a built-in scalar type name (`int`, `text`, ...),
+    or `None` if `name` is not one. The annotator uses this to recognise a
+    bare scalar type name used as a *value*, after scope resolution has failed
+    to bind it (so a local binding still shadows the type name)."""
+    kind = _SCALARS.get(name)
+    return ScalarShape(kind) if kind is not None else None
 
 
 # --- The alignment-free type IR ---------------------------------------------
@@ -59,6 +68,13 @@ class ArrayShape:
 
 
 type TypeValue = ScalarShape | StructShape | ArrayShape
+
+
+def is_type_value(obj: object) -> TypeGuard[TypeValue]:
+    """Whether `obj` is a runtime type value (a `TypeValue` shape). The single
+    home for this test, used wherever a `Value` may carry a type — the JSON
+    serializer and the LQP debug formatter."""
+    return isinstance(obj, ScalarShape | StructShape | ArrayShape)
 
 
 # --- AST (type expression) -> TypeValue -------------------------------------
