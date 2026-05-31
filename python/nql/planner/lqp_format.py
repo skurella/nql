@@ -26,6 +26,8 @@ class TypeFormatter:
             case types.StructType(fields=fields):
                 inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
                 base = "{" + ", ".join(inner) + "}"
+            case types.TypeType():
+                base = "type"
         return base + cardinality
 
     def _format_cardinality(self, cardinality: types.Cardinality) -> str:

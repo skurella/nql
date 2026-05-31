@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - `docs/query-language.md` — language specification (working doc; aspirational, ahead of impl).
 - `docs/scope.md` — **authoritative spec** for the scope / name-resolution model. Both `annotate` and `execute` follow it. Read this before touching either.
 - `docs/lqp.md` — **authoritative spec** for the LQP shape (single-tier DAG with access nodes for destructuring). Read this before touching `lqp.py`, `lqp_builder.py`, or `executor.py`.
-- `docs/types.md` — user-facing type syntax (`parse_type` / `render_type` in `nql/type_syntax.py`) and the alignment-agnostic round-trip invariant.
+- `docs/types.md` — type syntax as expressions (`TypeType`), the alignment-free `TypeValue` IR, and `parse_type` / `lower` / `abstract` / `render_type` in `nql/type_syntax.py`.
 - `python/` — the only implementation. All commands run from there.
 
 ## Collaboration discipline

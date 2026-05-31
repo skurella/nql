@@ -266,6 +266,9 @@
 # name: test_annotation_error[staff.group_by(title, title)]
   "duplicate group key 'title'"
 # ---
+# name: test_annotation_error[struct(name: text)]
+  'a type cannot be used as a value here'
+# ---
 # name: test_annotation_error[students.cohort + students[cohort >= 2024].cohort]
   "operator '+' not supported for these types"
 # ---
@@ -287,6 +290,9 @@
 # name: test_annotation_error[students[results.grade > 90]]
   'filter predicate has incompatible cardinality'
 # ---
+# name: test_annotation_error[students{t: int[]}]
+  'a type cannot be used as a value here'
+# ---
 # name: test_annotation_error[sum(42)]
   "aggregate 'sum' not supported for this type"
 # ---
@@ -302,6 +308,9 @@
 # name: test_annotation_error[sum({a: 1})]
   "aggregate 'sum' not supported for this type"
 # ---
+# name: test_annotation_error[text[]]
+  'a type cannot be used as a value here'
+# ---
 # name: test_annotation_error[true + 1]
   "operator '+' not supported for these types"
 # ---
@@ -316,6 +325,9 @@
 # ---
 # name: test_annotation_error[{b: a, a: 1}]
   "name 'a' not in scope"
+# ---
+# name: test_annotation_error[{t: struct(x: int)}]
+  'a type cannot be used as a value here'
 # ---
 # name: test_annotation_error[{x: 1, x: 2}]
   "duplicate field 'x'"

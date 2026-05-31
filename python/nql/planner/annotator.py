@@ -17,6 +17,7 @@ from nql.planner.scope import (
     resolve,
 )
 from nql.span import Span
+from nql.type_syntax import const_eval_type
 from nql.types import (
     Alignment,
     BoolType,
@@ -27,6 +28,7 @@ from nql.types import (
     NqlType,
     StructType,
     TextType,
+    TypeType,
     lift_cardinality,
     lower_cardinality,
 )
@@ -75,7 +77,9 @@ class Annotator:
         return self.group_by_keys[id(node)]
 
     def annotate(self, node: ast.Expression) -> NqlType:
-        return self.visit(node, [SchemaFrame(self._catalog)])
+        result = self.visit(node, [SchemaFrame(self._catalog)])
+        self._require_value(result, node.span)
+        return result
 
     def visit(
         self, node: ast.Expression, scope: Scope, parent_cardinality: Cardinality = ()
@@ -101,10 +105,25 @@ class Annotator:
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
                 result = self._visit_projection(node, scope)
+            case ast.StructTypeExpr() | ast.ArrayTypeExpr():
+                result = self._visit_type_expr(node)
             case _:
                 assert_never(node)
         self.types[id(node)] = result
         return result
+
+    def _visit_type_expr(self, node: ast.StructTypeExpr | ast.ArrayTypeExpr) -> NqlType:
+        # A type expression is validated (it must be a well-formed type) and
+        # inferred to TypeType. Its TypeValue is not materialized here — no
+        # consumer needs it yet (`::` is not implemented). The ringfence in
+        # _require_value rejects a TypeType used where a data value is needed.
+        const_eval_type(node)
+        return TypeType()
+
+    @staticmethod
+    def _require_value(nql_type: NqlType, span: Span) -> None:
+        if isinstance(nql_type, TypeType):
+            raise AnnotationError("a type cannot be used as a value here", span)
 
     def _visit_literal(self, node: ast.Literal) -> NqlType:
         match node.value:
@@ -172,6 +191,7 @@ class Annotator:
                 raise AnnotationError(f"duplicate field {item.name!r}", item.span)
             seen.add(item.name)
             item_type = self.visit(item.expr, inner_scope, parent_cardinality)
+            self._require_value(item_type, item.span)
             frame.entries.append((item.name, SiblingResolution(item.expr)))
             struct_items.append((item, item_type))
 
@@ -345,6 +365,7 @@ class Annotator:
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     expr_type = self.visit(expr, item_scope, input_type.cardinality)
+                    self._require_value(expr_type, item.span)
                     lifted_type = self._lift_or_error(
                         expr_type,
                         input_type.cardinality,

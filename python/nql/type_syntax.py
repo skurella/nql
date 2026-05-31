@@ -1,27 +1,34 @@
-"""User-facing type syntax: the surface grammar for writing and rendering
-NqlTypes.
+"""Type values and their surface syntax.
 
-Two entry points, designed as inverses (see `docs/types.md`):
+In NQL a type expression — `int`, `struct(name: text)`, `text[]` — is an
+ordinary expression in the one grammar, inferred to type `TypeType`. Its
+*value* is a **`TypeValue`**: an alignment-free shape (scalar / struct /
+array) that says nothing about row-axis identity.
 
-- `parse_type("struct(name: text)[]")` -> NqlType
-- `render_type(nql_type)` -> "struct(name: text)[]"
+A `TypeValue` is the pivot between the written form and the planner's
+cardinality-bearing `NqlType`:
 
-The writable language is **alignment-agnostic**: `[]` denotes one cardinality
-axis, and parsing mints a fresh `Alignment` per `[]`. Alignment *identity*
-(which columns share a row axis) is internal and never written or shown, so the
-exact round-trip invariant is on strings: `render_type(parse_type(s)) == s`.
+- `const_eval_type(ast)` / `parse_type(str)` produce a `TypeValue`.
+- `lower(tv)` mints a fresh `Alignment` per array axis to build an
+  `NqlType` (schema construction — the only place alignments are created).
+- `abstract(nql_type)` drops alignments, folding `cardinality` length into
+  `ArrayShape` nesting — the inverse of `lower` up to alignment identity.
+- `render_type(tv)` / `render_nql_type(t)` print the surface form.
+
+The exact round trip is on strings: `render_type(parse_type(s)) == s`.
 """
 
 from __future__ import annotations
 
-from dataclasses import replace
-from typing import cast
-
-from lark import Lark, Transformer
-from lark.exceptions import VisitError
-from lark.lexer import Token
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from nql import types
+from nql.errors import AnnotationError
+from nql.planner import ast
+
+if TYPE_CHECKING:
+    from nql.planner.parser import Parser
 
 _SCALARS: dict[str, type[types.ScalarType]] = {
     "int": types.IntType,
@@ -30,82 +37,139 @@ _SCALARS: dict[str, type[types.ScalarType]] = {
     "bool": types.BoolType,
     "timestamp": types.TimestampType,
 }
-
-_GRAMMAR = r"""
-?start:        type
-?type:         postfix
-?postfix:      postfix "[" "]"      -> array
-             | atom
-?atom:         "struct" "(" fields ")" -> struct
-             | NAME                  -> scalar
-             | "(" type ")"
-fields:        (field ("," field)* ","?)?
-field:         NAME ":" type
-NAME:          /[a-zA-Z_][a-zA-Z0-9_]*/
-%ignore /\s+/
-"""
+_SCALAR_NAMES: dict[type[types.ScalarType], str] = {v: k for k, v in _SCALARS.items()}
 
 
-class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
-    def scalar(self, children: list[Token]) -> types.NqlType:
-        name = str(children[0])
-        scalar_type = _SCALARS.get(name)
-        if scalar_type is None:
-            valid = ", ".join(_SCALARS)
-            raise ValueError(f"unknown type {name!r}; expected one of: {valid}")
-        return scalar_type()
-
-    def array(self, children: list[object]) -> types.NqlType:
-        inner = cast(types.NqlType, children[0])
-        return replace(inner, cardinality=(*inner.cardinality, types.Alignment()))
-
-    def field(self, children: list[object]) -> types.FieldDef:
-        name = str(cast(Token, children[0]))
-        return types.FieldDef(name=name, field_type=cast(types.NqlType, children[1]))
-
-    def fields(self, children: list[types.FieldDef]) -> tuple[types.FieldDef, ...]:
-        return tuple(children)
-
-    def struct(self, children: list[object]) -> types.NqlType:
-        return types.StructType(fields=cast("tuple[types.FieldDef, ...]", children[0]))
+# --- The alignment-free type IR ---------------------------------------------
 
 
-_lark = Lark(_GRAMMAR, parser="lalr")
-_transformer = _Transformer()
+@dataclass(frozen=True)
+class ScalarShape:
+    kind: type[types.ScalarType]
 
 
-def parse_type(text: str) -> types.NqlType:
-    """Parse user-facing type syntax into an NqlType.
-
-    Each `[]` mints a fresh Alignment, so the parsed type carries the right
-    cardinality *arity* but no shared-axis identity with any other type.
-    """
-    tree = _lark.parse(text)  # pyright: ignore[reportUnknownMemberType]
-    try:
-        return cast(types.NqlType, _transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
-    except VisitError as error:
-        raise error.orig_exc from None
+@dataclass(frozen=True)
+class StructShape:
+    fields: tuple[tuple[str, TypeValue], ...]
 
 
-def render_type(nql_type: types.NqlType) -> str:
-    """Render an NqlType in user-facing syntax, hiding alignment identity.
+@dataclass(frozen=True)
+class ArrayShape:
+    inner: TypeValue
 
-    Cardinality renders as one `[]` per axis; the inverse of `parse_type` on
-    the writable subset of types.
-    """
-    suffix = "[]" * len(nql_type.cardinality)
+
+type TypeValue = ScalarShape | StructShape | ArrayShape
+
+
+# --- AST (type expression) -> TypeValue -------------------------------------
+
+
+def const_eval_type(node: ast.Expression) -> TypeValue:
+    """Evaluate a type expression to its `TypeValue`. No catalog or scope
+    needed — type expressions reference only the built-in scalars and the
+    `struct(...)` / `[]` constructors. Raises `AnnotationError` if `node` is
+    not a valid type expression."""
+    match node:
+        case ast.NameRef(name=name):
+            kind = _SCALARS.get(name)
+            if kind is None:
+                valid = ", ".join(_SCALARS)
+                raise AnnotationError(f"unknown type {name!r}; expected one of: {valid}", node.span)
+            return ScalarShape(kind)
+        case ast.StructTypeExpr(fields=fields):
+            seen: set[str] = set()
+            out: list[tuple[str, TypeValue]] = []
+            for f in fields:
+                if f.name in seen:
+                    raise AnnotationError(f"duplicate field {f.name!r}", f.span)
+                seen.add(f.name)
+                out.append((f.name, const_eval_type(f.expr)))
+            return StructShape(tuple(out))
+        case ast.ArrayTypeExpr(inner=inner):
+            return ArrayShape(const_eval_type(inner))
+        case _:
+            raise AnnotationError("expected a type expression", node.span)
+
+
+# --- TypeValue <-> NqlType --------------------------------------------------
+
+
+def lower(tv: TypeValue) -> types.NqlType:
+    """Instantiate a `TypeValue` as an `NqlType`, minting one fresh
+    `Alignment` per array axis. This is the only place row axes are
+    created from written types (schema construction)."""
+    depth = 0
+    while isinstance(tv, ArrayShape):
+        depth += 1
+        tv = tv.inner
+    cardinality = tuple(types.Alignment() for _ in range(depth))
+    match tv:
+        case ScalarShape(kind=kind):
+            return kind(cardinality=cardinality)
+        case StructShape(fields=fields):
+            return types.StructType(
+                fields=tuple(types.FieldDef(name, lower(value)) for name, value in fields),
+                cardinality=cardinality,
+            )
+
+
+def abstract(nql_type: types.NqlType) -> TypeValue:
+    """Drop alignment identity from an `NqlType`, folding each cardinality
+    axis into an `ArrayShape`. Inverse of `lower` up to alignment identity."""
     match nql_type:
-        case types.IntType():
-            base = "int"
-        case types.TextType():
-            base = "text"
-        case types.FloatType():
-            base = "float"
-        case types.BoolType():
-            base = "bool"
-        case types.TimestampType():
-            base = "timestamp"
         case types.StructType(fields=fields):
-            inner = ", ".join(f"{f.name}: {render_type(f.field_type)}" for f in fields)
-            base = f"struct({inner})"
-    return base + suffix
+            shape: TypeValue = StructShape(tuple((f.name, abstract(f.field_type)) for f in fields))
+        case types.TypeType():
+            raise AssertionError("a TypeType has no surface shape")
+        case _:
+            shape = ScalarShape(type(nql_type))
+    for _ in nql_type.cardinality:
+        shape = ArrayShape(shape)
+    return shape
+
+
+# --- Rendering --------------------------------------------------------------
+
+
+def render_type(tv: TypeValue) -> str:
+    """Render a `TypeValue` in surface syntax; the inverse of `parse_type`."""
+    match tv:
+        case ScalarShape(kind=kind):
+            return _SCALAR_NAMES[kind]
+        case StructShape(fields=fields):
+            inner = ", ".join(f"{name}: {render_type(value)}" for name, value in fields)
+            return f"struct({inner})"
+        case ArrayShape(inner=inner):
+            return f"{render_type(inner)}[]"
+
+
+def render_nql_type(nql_type: types.NqlType) -> str:
+    """Render an `NqlType` in surface syntax (alignment-free)."""
+    return render_type(abstract(nql_type))
+
+
+# --- Parsing entry points ---------------------------------------------------
+
+_parser: Parser | None = None
+
+
+def _parse(text: str) -> ast.Expression:
+    # Lazy so importing this module (e.g. from the annotator) does not build
+    # the Lark parser; only `parse_type`/`schema_type` callers pay for it.
+    global _parser
+    if _parser is None:
+        from nql.planner.parser import Parser
+
+        _parser = Parser()
+    return _parser.parse(text)
+
+
+def parse_type(text: str) -> TypeValue:
+    """Parse surface type syntax into a `TypeValue` (no alignments minted)."""
+    return const_eval_type(_parse(text))
+
+
+def schema_type(text: str) -> types.NqlType:
+    """Parse surface type syntax and instantiate it as a schema `NqlType`,
+    minting fresh alignments. Use when registering catalog entries."""
+    return lower(parse_type(text))

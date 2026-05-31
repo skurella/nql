@@ -17,6 +17,7 @@ from lark.tree import Meta
 from nql.errors import ParseError
 from nql.planner.ast import (
     Aggregate,
+    ArrayTypeExpr,
     BareField,
     BinaryExpr,
     ComputedField,
@@ -32,6 +33,7 @@ from nql.planner.ast import (
     Star,
     StructItem,
     StructLiteral,
+    StructTypeExpr,
     UnaryExpr,
 )
 from nql.span import Span
@@ -76,6 +78,25 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def struct_literal(self, meta: Meta, children: list[list[StructItem]]) -> StructLiteral:
         return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children[0]))
+
+    def type_field(self, children: list[object]) -> StructItem:
+        name_tok = cast(Token, children[0])
+        expr = cast(Expression, children[1])
+        assert name_tok.start_pos is not None
+        span = Span(name_tok.start_pos, expr.span.end)
+        return StructItem(span=span, name=str(name_tok), expr=expr)
+
+    def type_fields(self, children: list[StructItem]) -> list[StructItem]:
+        return list(children)
+
+    @v_args(meta=True)
+    def struct_type(self, meta: Meta, children: list[list[StructItem]]) -> StructTypeExpr:
+        return StructTypeExpr(span=Span(meta.start_pos, meta.end_pos), fields=list(children[0]))
+
+    @v_args(meta=True)
+    def array_type(self, meta: Meta, children: list[object]) -> ArrayTypeExpr:
+        inner = cast(Expression, children[0])
+        return ArrayTypeExpr(span=Span(inner.span.start, meta.end_pos), inner=inner)
 
     def _binary(self, op: str, children: list[object]) -> BinaryExpr:
         left = cast(Expression, children[0])

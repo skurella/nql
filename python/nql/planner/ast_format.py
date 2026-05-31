@@ -66,6 +66,13 @@ def format_ast(root: ast.Expression) -> str:
                 walk(obj, indent + 2)
                 for item in items:
                     walk(item, indent + 2)
+            case ast.StructTypeExpr(fields=fields):
+                lines.append(f"{prefix}struct_type {span(node)}")
+                for field in fields:
+                    walk(field, indent + 2)
+            case ast.ArrayTypeExpr(inner=inner):
+                lines.append(f"{prefix}array_type {span(node)}")
+                walk(inner, indent + 2)
             case _:
                 assert_never(node)
 

@@ -10,6 +10,8 @@ Working document.
 
 These are the types of values that can appear at any node in the Logical Query Plan (LQP). A type is a combination of three building blocks: **scalars**, **`struct(...)`** records, and **`[]`** arrays.
 
+A type is written as an ordinary expression in the one grammar — `int`, `struct(name: text)`, `text[]` are expressions whose inferred type is `TypeType`, the type of a type value. (Using a type where a data value is expected is currently an error; this groundwork is what later enables type aliasing and the `::` cast operator.) See `docs/types.md` for the surface syntax and how it relates to the planner's cardinality-bearing types.
+
 #### `scalar`
 
 A single primitive value, e.g. `int`, `text`, `float`, `bool`, `timestamp`. Produced by arithmetic, comparison, cast, or aggregate expressions.

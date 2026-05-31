@@ -95,6 +95,10 @@ class Builder:
                 return self._lower_resolution(self._annotator.resolution_of(node), parent_lqp)
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
+            case ast.StructTypeExpr() | ast.ArrayTypeExpr():
+                # Annotation rejects a type used as a value, so a type
+                # expression never reaches the builder.
+                raise AssertionError("type expression survived annotation")
             case _:
                 assert_never(node)
 

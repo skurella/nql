@@ -140,6 +140,24 @@ GroupByKey = BareField | Star
 
 
 @dataclass(eq=False)
+class StructTypeExpr(Node):
+    """A struct *type* expression, e.g. `struct(name: text, age: int)`. Each
+    field's `expr` is itself a type expression. Annotates to `TypeType`;
+    const-evaluates to a `StructShape`."""
+
+    fields: list[StructItem]
+
+
+@dataclass(eq=False)
+class ArrayTypeExpr(Node):
+    """A postfix `[]` array-type expression, e.g. `text[]` or
+    `struct(a: int)[]`. `inner` is the type being arrayed. Annotates to
+    `TypeType`; const-evaluates to an `ArrayShape`."""
+
+    inner: Expression
+
+
+@dataclass(eq=False)
 class Projection(Node):
     """A `<input>{<items>}` expression. Each item produces an output field;
     the input frame and the growing output frame are both visible to
@@ -160,4 +178,6 @@ Expression = (
     | Aggregate
     | NameRef
     | Projection
+    | StructTypeExpr
+    | ArrayTypeExpr
 )

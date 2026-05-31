@@ -111,6 +111,24 @@ class TimestampType(AbstractScalarType):
 type ScalarType = IntType | TextType | FloatType | BoolType | TimestampType
 
 
+# --- Type values ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TypeType:
+    """The type of a *type value*. A type expression such as
+    `struct(name: text)[]` is an ordinary expression whose inferred type is
+    `TypeType`; its value is a `TypeValue` shape (see `nql.type_syntax`).
+
+    A type value is a singleton — it carries no cardinality. The field is
+    kept (always `()`) only so the generic cardinality helpers can treat it
+    uniformly with the other `NqlType` variants; nothing produces a
+    non-empty cardinality here.
+    """
+
+    cardinality: Cardinality = ()
+
+
 # --- Composite types --------------------------------------------------------
 
 
@@ -135,4 +153,4 @@ class StructType:
         raise KeyError(name)
 
 
-type NqlType = ScalarType | StructType
+type NqlType = ScalarType | StructType | TypeType

@@ -102,6 +102,11 @@ ANNOTATION_ERROR_QUERIES = [
     "avg(students{flag: cohort >= 2024}.flag)",
     "count(lectures)",
     "count(cohort)",
+    # Type expressions cannot be used as values (no `::` yet).
+    "struct(name: text)",
+    "text[]",
+    "{t: struct(x: int)}",
+    "students{t: int[]}",
 ]
 
 
