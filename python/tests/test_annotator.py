@@ -77,6 +77,10 @@ ANNOTATION_ERROR_QUERIES = [
     "staff.group_by(title, title)",
     "courses.group_by(lectures)",
     "students{t: int}.group_by(t)",
+    # Composing a type still defers when the operand's shape can't be traced to a
+    # producer — here the type reaches the constructor through a group's `value`,
+    # a synthesized field we don't trace.
+    "students{k: int, c: cohort}.group_by(c){m: struct(x: value.k)}",
     "courses.group_by(*)",
     "staff.group_by(*, title)",
     "results.group_by(student_name){grade}",

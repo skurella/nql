@@ -39,6 +39,19 @@ TYPE_VALUE_QUERIES = [
     "students{t: int}",
     "students{t: struct(x: int)[]}",
     "students{name, kind: int}",
+    # Passing a type value around (not composing) — resolves like any value.
+    "{t: int, u: t}",
+    # Composing a type from constant (sibling) type values: the constructor's
+    # fields resolve through scope, and their constant shapes form the type.
+    "{t: int, u: t[]}",
+    "{t: int, u: struct(x: t)}",
+    "struct(a: int, b: a)",
+    "{elem: text, row: struct(name: elem, tags: elem[])}",
+    # The constant shape is recovered across a projection's input frame too —
+    # `t` traces back to the `int` that defined the input column.
+    "students{t: int}{u: struct(x: t)}",
+    # ...and through a field access into a struct-of-types: `s.t` traces to `int`.
+    "{s: {t: int}, u: struct(x: s.t)}",
 ]
 
 SCALAR_EXPRESSION_QUERIES = [

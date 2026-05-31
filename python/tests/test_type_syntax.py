@@ -2,17 +2,8 @@ import pytest
 
 from nql import types
 from nql.errors import AnnotationError
-from nql.type_syntax import (
-    ArrayShape,
-    ScalarShape,
-    StructShape,
-    abstract,
-    lower,
-    parse_type,
-    render_nql_type,
-    render_type,
-    schema_type,
-)
+from nql.type_syntax import ArrayShape, ScalarShape, StructShape, render_type
+from tests.type_strings import lower, parse_type
 
 # Canonical type strings. The core invariant is the string round-trip:
 # `render_type(parse_type(s)) == s` for every canonical form below.
@@ -60,7 +51,7 @@ def test_parse_is_alignment_free_and_compares_equal() -> None:
     assert parse_type("struct(name: text)[]") == parse_type("struct(name: text)[]")
 
 
-# --- lower / abstract -------------------------------------------------------
+# --- lower ------------------------------------------------------------------
 
 
 def test_lower_table_mints_cardinality() -> None:
@@ -81,26 +72,19 @@ def test_lower_nested_array_mints_two_distinct_axes() -> None:
     assert outer is not inner
 
 
-def test_lower_then_abstract_round_trips() -> None:
-    for text in CANONICAL_TYPES:
-        tv = parse_type(text)
-        assert abstract(lower(tv)) == tv
-
-
-def test_render_nql_type_is_alignment_free() -> None:
-    assert render_nql_type(schema_type("struct(name: text)[]")) == "struct(name: text)[]"
-
-
 # --- errors -----------------------------------------------------------------
 
 
 def test_unknown_scalar_is_rejected() -> None:
-    with pytest.raises(AnnotationError, match="unknown type 'date'"):
+    # `date` is not a built-in scalar and binds nothing in scope: the same
+    # error the real pipeline raises for any unbound name.
+    with pytest.raises(AnnotationError, match="name 'date' not in scope"):
         parse_type("date")
 
 
 def test_non_type_expression_is_rejected() -> None:
-    with pytest.raises(AnnotationError, match="expected a type expression"):
+    # `1 + 2` is valid NQL — it just evaluates to a number, not a type.
+    with pytest.raises(AssertionError, match="not a type expression"):
         parse_type("1 + 2")
 
 

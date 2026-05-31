@@ -11,6 +11,12 @@
   
   '''
 # ---
+# name: test_type_value_queries[struct(a: int, b: a)]
+  '''
+  %0 = literal struct(a: int, b: int) : type
+  
+  '''
+# ---
 # name: test_type_value_queries[struct(name: text)]
   '''
   %0 = literal struct(name: text) : type
@@ -48,6 +54,18 @@
   
   '''
 # ---
+# name: test_type_value_queries[students{t: int}{u: struct(x: t)}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal int : type
+  %2 = lift %1 to %0 : type @ (A,)
+  %3 = projection from %0 {t: %2} : {t: type} @ (A,)
+  %4 = literal struct(x: int) : type
+  %5 = lift %4 to %3 : type @ (A,)
+  %6 = projection from %3 {u: %5} : {u: type} @ (A,)
+  
+  '''
+# ---
 # name: test_type_value_queries[students{t: struct(x: int)[]}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -68,6 +86,46 @@
   %0 = literal int : type
   %1 = literal text[] : type
   %2 = projection {a: %0, b: %1} : {a: type, b: type}
+  
+  '''
+# ---
+# name: test_type_value_queries[{elem: text, row: struct(name: elem, tags: elem[])}]
+  '''
+  %0 = literal text : type
+  %1 = literal struct(name: text, tags: text[]) : type
+  %2 = projection {elem: %0, row: %1} : {elem: type, row: type}
+  
+  '''
+# ---
+# name: test_type_value_queries[{s: {t: int}, u: struct(x: s.t)}]
+  '''
+  %0 = literal int : type
+  %1 = projection {t: %0} : {t: type}
+  %2 = literal struct(x: int) : type
+  %3 = projection {s: %1, u: %2} : {s: {t: type}, u: type}
+  
+  '''
+# ---
+# name: test_type_value_queries[{t: int, u: struct(x: t)}]
+  '''
+  %0 = literal int : type
+  %1 = literal struct(x: int) : type
+  %2 = projection {t: %0, u: %1} : {t: type, u: type}
+  
+  '''
+# ---
+# name: test_type_value_queries[{t: int, u: t[]}]
+  '''
+  %0 = literal int : type
+  %1 = literal int[] : type
+  %2 = projection {t: %0, u: %1} : {t: type, u: type}
+  
+  '''
+# ---
+# name: test_type_value_queries[{t: int, u: t}]
+  '''
+  %0 = literal int : type
+  %1 = projection {t: %0, u: %0} : {t: type, u: type}
   
   '''
 # ---

@@ -17,7 +17,7 @@ from nql.planner.scope import (
     resolve,
 )
 from nql.span import Span
-from nql.type_syntax import TypeValue, const_eval_type, scalar_type_value
+from nql.type_syntax import ArrayShape, StructShape, TypeValue, scalar_type_value
 from nql.types import (
     Alignment,
     BoolType,
@@ -111,19 +111,109 @@ class Annotator:
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
                 result = self._visit_projection(node, scope)
-            case ast.StructTypeExpr() | ast.ArrayTypeExpr():
-                result = self._visit_type_expr(node)
+            case ast.StructTypeExpr():
+                result = self._visit_struct_type(node, scope)
+            case ast.ArrayTypeExpr():
+                result = self._visit_array_type(node, scope)
             case _:
                 assert_never(node)
         self.types[id(node)] = result
         return result
 
-    def _visit_type_expr(self, node: ast.StructTypeExpr | ast.ArrayTypeExpr) -> NqlType:
-        # `struct(...)` / postfix `[]` are type literals: const-evaluate to a
-        # TypeValue (which also validates well-formedness) and infer TypeType.
-        # The builder reads the stored TypeValue to lower a runtime type value.
-        self.type_literals[id(node)] = const_eval_type(node)
+    def _visit_struct_type(self, node: ast.StructTypeExpr, scope: Scope) -> NqlType:
+        # `struct(...)` is `{...}` reinterpreted as a type. The fields resolve
+        # through scope as ordinary (cardinality-free) values — earlier fields
+        # are visible to later ones, exactly as in a struct literal — and each
+        # field's constant shape then forms the StructShape for the builder.
+        struct_items = self._visit_struct_fields(node.fields, scope, ())
+        shape: list[tuple[str, TypeValue]] = [
+            (item.name, self._const_type_shape_or_error(item.expr, item_type))
+            for item, item_type in struct_items
+        ]
+        self.type_literals[id(node)] = StructShape(tuple(shape))
         return TypeType()
+
+    def _visit_array_type(self, node: ast.ArrayTypeExpr, scope: Scope) -> NqlType:
+        # Postfix `[]`: resolve the operand as a value, then array its shape.
+        operand_type = self.visit(node.inner, scope)
+        operand_shape = self._const_type_shape_or_error(node.inner, operand_type)
+        self.type_literals[id(node)] = ArrayShape(operand_shape)
+        return TypeType()
+
+    @staticmethod
+    def _ensure_unique_field_names(fields: list[ast.StructItem]) -> None:
+        # Shared by struct literals and `struct(...)` type expressions.
+        seen: set[str] = set()
+        for field in fields:
+            if field.name in seen:
+                raise AnnotationError(f"duplicate field {field.name!r}", field.span)
+            seen.add(field.name)
+
+    def _const_type_shape(self, node: ast.Expression) -> TypeValue | None:
+        """The statically-known shape of a type value. A literal type expression
+        carries its shape (`type_literals`); any reference is followed to the
+        sub-expression that produces its value and that producer's shape is
+        read. A data-sourced field has no producer and so no static shape."""
+        shape = self.type_literals.get(id(node))
+        if shape is not None:
+            return shape
+        source = self._value_source(node)
+        return self._const_type_shape(source) if source is not None else None
+
+    def _value_source(self, node: ast.Expression) -> ast.Expression | None:
+        """The sub-expression that produces `node`'s value, unwrapping one
+        reference: a field access into a struct, a sibling binding, or a field
+        of a projection's input frame (traced back to where it was defined)."""
+        if isinstance(node, ast.FieldAccess):
+            return self._field_producer(node.obj, node.name)
+        match self.resolutions.get(id(node)):
+            case SiblingResolution(producer=producer):
+                return producer
+            case InputResolution(input_expr=input_expr, field_name=field_name):
+                return self._field_producer(input_expr, field_name)
+            case _:
+                return None
+
+    def _field_producer(self, expr: ast.Expression, name: str) -> ast.Expression | None:
+        """The sub-expression defining field `name` of the struct produced by
+        `expr`, or None when the field is data-sourced or reached through a
+        construct we don't trace. References are unwrapped to their producing
+        struct first, so the shape is recovered across projection boundaries."""
+        match expr:
+            case ast.StructLiteral(fields=fields):
+                return next((field.expr for field in fields if field.name == name), None)
+            case ast.Projection(obj=obj, items=items):
+                for item in items:
+                    match item:
+                        case ast.ComputedField(name=field_name, expr=field_expr) if (
+                            field_name == name
+                        ):
+                            return field_expr
+                        case ast.BareField(name=field_name) if field_name == name:
+                            return self._field_producer(obj, name)
+                        case ast.Star() if any(
+                            resolution.field_name == name
+                            for resolution in self.star_expansions.get(id(item), ())
+                        ):
+                            return self._field_producer(obj, name)
+                        case _:
+                            pass
+                return None
+            case ast.Filter(obj=obj):
+                return self._field_producer(obj, name)
+            case _:
+                source = self._value_source(expr)
+                return self._field_producer(source, name) if source is not None else None
+
+    def _const_type_shape_or_error(self, node: ast.Expression, node_type: NqlType) -> TypeValue:
+        """A type constructor's operand must be a type value (the `::type` cast)
+        with a statically-known shape."""
+        if not isinstance(node_type, TypeType):
+            raise AnnotationError("expected a type expression", node.span)
+        shape = self._const_type_shape(node)
+        if shape is None:
+            raise AnnotationError("type value here must be a constant", node.span)
+        return shape
 
     def _visit_literal(self, node: ast.Literal) -> NqlType:
         match node.value:
@@ -182,18 +272,7 @@ class Annotator:
           lifts to `int @ (A, B, C)`, then stores as `int @ (C,)`
         """
 
-        frame = BodyFrame()
-        inner_scope: Scope = [*scope, frame]
-        struct_items: list[tuple[ast.StructItem, NqlType]] = []
-        seen: set[str] = set()
-        for item in node.fields:
-            if item.name in seen:
-                raise AnnotationError(f"duplicate field {item.name!r}", item.span)
-            seen.add(item.name)
-            item_type = self.visit(item.expr, inner_scope, parent_cardinality)
-            frame.entries.append((item.name, SiblingResolution(item.expr)))
-            struct_items.append((item, item_type))
-
+        struct_items = self._visit_struct_fields(node.fields, scope, parent_cardinality)
         out_fields: list[FieldDef] = []
         for item, item_type in struct_items:
             if parent_cardinality:
@@ -206,6 +285,23 @@ class Annotator:
                 item_type = lower_cardinality(item_type, parent_cardinality)
             out_fields.append(FieldDef(name=item.name, field_type=item_type))
         return StructType(fields=tuple(out_fields), cardinality=parent_cardinality)
+
+    def _visit_struct_fields(
+        self, fields: list[ast.StructItem], scope: Scope, parent_cardinality: Cardinality
+    ) -> list[tuple[ast.StructItem, NqlType]]:
+        # Visit `name: expr` fields in a fresh sibling scope — earlier fields are
+        # visible to later ones. Shared by struct literals and `struct(...)` type
+        # expressions, so a type field resolves through scope exactly like a value
+        # field (`struct(...)` is `{...}` reinterpreted as a type).
+        frame = BodyFrame()
+        inner_scope: Scope = [*scope, frame]
+        self._ensure_unique_field_names(fields)
+        items: list[tuple[ast.StructItem, NqlType]] = []
+        for item in fields:
+            item_type = self.visit(item.expr, inner_scope, parent_cardinality)
+            frame.entries.append((item.name, SiblingResolution(item.expr)))
+            items.append((item, item_type))
+        return items
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
         resolution = resolve(scope, node.name)

@@ -287,6 +287,9 @@
 # name: test_annotation_error[students[results.grade > 90]]
   'filter predicate has incompatible cardinality'
 # ---
+# name: test_annotation_error[students{k: int, c: cohort}.group_by(c){m: struct(x: value.k)}]
+  'type value here must be a constant'
+# ---
 # name: test_annotation_error[students{t: int}.group_by(t)]
   "group key 't' cannot be a type value"
 # ---
@@ -608,6 +611,9 @@
 # name: test_type_value_annotations[int]
   'type'
 # ---
+# name: test_type_value_annotations[struct(a: int, b: a)]
+  'type'
+# ---
 # name: test_type_value_annotations[struct(name: text)]
   'type'
 # ---
@@ -623,6 +629,9 @@
 # name: test_type_value_annotations[students{t: int}]
   '{t: type} @ (A,)'
 # ---
+# name: test_type_value_annotations[students{t: int}{u: struct(x: t)}]
+  '{u: type} @ (A,)'
+# ---
 # name: test_type_value_annotations[students{t: struct(x: int)[]}]
   '{t: type} @ (A,)'
 # ---
@@ -631,6 +640,21 @@
 # ---
 # name: test_type_value_annotations[{a: int, b: text[]}]
   '{a: type, b: type}'
+# ---
+# name: test_type_value_annotations[{elem: text, row: struct(name: elem, tags: elem[])}]
+  '{elem: type, row: type}'
+# ---
+# name: test_type_value_annotations[{s: {t: int}, u: struct(x: s.t)}]
+  '{s: {t: type}, u: type}'
+# ---
+# name: test_type_value_annotations[{t: int, u: struct(x: t)}]
+  '{t: type, u: type}'
+# ---
+# name: test_type_value_annotations[{t: int, u: t[]}]
+  '{t: type, u: type}'
+# ---
+# name: test_type_value_annotations[{t: int, u: t}]
+  '{t: type, u: type}'
 # ---
 # name: test_type_value_annotations[{t: int}]
   '{t: type}'

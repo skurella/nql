@@ -1,5 +1,5 @@
 from nql.catalog import SchemaCatalog
-from nql.type_syntax import schema_type
+from tests.type_strings import schema_type
 
 __test__ = False
 

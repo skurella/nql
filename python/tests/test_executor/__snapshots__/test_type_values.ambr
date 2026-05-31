@@ -5,6 +5,9 @@
 # name: test_type_value_queries[int]
   '"int"'
 # ---
+# name: test_type_value_queries[struct(a: int, b: a)]
+  '"struct(a: int, b: int)"'
+# ---
 # name: test_type_value_queries[struct(name: text)]
   '"struct(name: text)"'
 # ---
@@ -47,6 +50,21 @@
   ]
   '''
 # ---
+# name: test_type_value_queries[students{t: int}{u: struct(x: t)}]
+  '''
+  [
+    {
+      "u": "struct(x: int)"
+    },
+    {
+      "u": "struct(x: int)"
+    },
+    {
+      "u": "struct(x: int)"
+    }
+  ]
+  '''
+# ---
 # name: test_type_value_queries[students{t: struct(x: int)[]}]
   '''
   [
@@ -70,6 +88,48 @@
   {
     "a": "int",
     "b": "text[]"
+  }
+  '''
+# ---
+# name: test_type_value_queries[{elem: text, row: struct(name: elem, tags: elem[])}]
+  '''
+  {
+    "elem": "text",
+    "row": "struct(name: text, tags: text[])"
+  }
+  '''
+# ---
+# name: test_type_value_queries[{s: {t: int}, u: struct(x: s.t)}]
+  '''
+  {
+    "s": {
+      "t": "int"
+    },
+    "u": "struct(x: int)"
+  }
+  '''
+# ---
+# name: test_type_value_queries[{t: int, u: struct(x: t)}]
+  '''
+  {
+    "t": "int",
+    "u": "struct(x: int)"
+  }
+  '''
+# ---
+# name: test_type_value_queries[{t: int, u: t[]}]
+  '''
+  {
+    "t": "int",
+    "u": "int[]"
+  }
+  '''
+# ---
+# name: test_type_value_queries[{t: int, u: t}]
+  '''
+  {
+    "t": "int",
+    "u": "int"
   }
   '''
 # ---
