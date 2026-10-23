@@ -3,7 +3,7 @@ from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
-from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
+from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS, collapses_to_context
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
@@ -36,6 +36,15 @@ from nql.types import (
 # field's effective type so the LQP builder can lower without re-doing
 # cardinality work.
 type StarExpansion = tuple[InputResolution, ...]
+
+
+def _context_cardinality(scope: Scope) -> Cardinality:
+    """The row cardinality of the innermost projection or filter input frame,
+    or `()` when no such frame encloses the current position."""
+    for frame in reversed(scope):
+        if isinstance(frame, InputFrame):
+            return frame.input_type.cardinality
+    return ()
 
 
 class Annotator:
@@ -204,9 +213,26 @@ class Annotator:
     def _visit_aggregate(
         self, node: ast.Aggregate, scope: Scope, parent_cardinality: Cardinality
     ) -> NqlType:
+        """
+        An aggregate collapses every operand axis below its context K: the row
+        cardinality of the innermost enclosing projection or filter predicate
+        (`()` at top level). The operand must be at `K ++ C` with C non-empty;
+        the result is at exactly K.
+
+        - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
+        - `courses{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
+        - `sum(sum(courses.lectures.week))`: inner result is `()`, nothing to collapse
+        """
         operand_type = self.visit(node.operand, scope, parent_cardinality)
         operator = AGGREGATE_OPS[node.op]
-        result = operator.resolve(operand_type)
+        context = _context_cardinality(scope)
+        if not collapses_to_context(operand_type.cardinality, context):
+            raise AnnotationError(
+                f"aggregate '{operator.name}' operand has no axis to collapse"
+                " below the enclosing context",
+                node.span,
+            )
+        result = operator.resolve(operand_type, context)
         if result is None:
             raise AnnotationError(
                 f"aggregate '{operator.name}' not supported for this type",

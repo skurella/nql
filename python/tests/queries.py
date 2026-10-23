@@ -98,11 +98,22 @@ AGGREGATE_QUERIES = [
     "courses{total_weeks: sum(lectures.week)}",
     "courses[count(lectures) > 2]",
     "courses[count(lectures) > 2]{title}",
-    "sum(sum(courses.lectures.week))",
     "sum(students.cohort) / count(students)",
     "courses{avg_week: sum(lectures.week) / count(lectures)}",
     "count(students[false])",
     "sum(students[false].cohort)",
+    # Multi-axis collapse: an aggregate folds every axis below its context.
+    "count(degrees.years.modules)",
+    "sum(degrees.years.modules.credits)",
+    "max(degrees.years.modules.credits)",
+    "avg(degrees.years.modules.credits)",
+    "{total: sum(degrees.years.modules.credits)}",
+    "degrees{name, credits: sum(years.modules.credits)}",
+    "degrees{module_count: count(years.modules)}",
+    "degrees{credits_plus_one: sum(years.modules.credits) + 1}",
+    "degrees.years{year, credits: sum(modules.credits)}",
+    "degrees[sum(years.modules.credits) > 50]{name}",
+    "degrees[count(years.modules) > 0]{name}",
 ]
 
 ACCESS_AND_PROJECTION_QUERIES = [

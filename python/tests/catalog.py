@@ -14,6 +14,9 @@ class CatalogAlignments:
     lectures: Alignment
     labs: Alignment
     results: Alignment
+    degrees: Alignment
+    years: Alignment
+    modules: Alignment
 
 
 def build_catalog_alignments() -> CatalogAlignments:
@@ -24,6 +27,9 @@ def build_catalog_alignments() -> CatalogAlignments:
         lectures=Alignment(),
         labs=Alignment(),
         results=Alignment(),
+        degrees=Alignment(),
+        years=Alignment(),
+        modules=Alignment(),
     )
 
 
@@ -150,6 +156,47 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
             {"student_name": "Grace", "course_title": "Information Theory", "grade": 88},
             {"student_name": "Katherine", "course_title": "VLSI Design", "grade": 94},
             {"student_name": "Ada", "course_title": "Information Theory", "grade": 89},
+        ],
+    )
+
+    # Three levels of nesting, for aggregates that collapse more than one
+    # axis. Includes a year with no modules and a degree with no years.
+    module_type = StructType(
+        fields=(FieldDef("code", TextType()), FieldDef("credits", IntType())),
+        cardinality=(alignments.modules,),
+    )
+    year_type = StructType(
+        fields=(FieldDef("year", IntType()), FieldDef("modules", module_type)),
+        cardinality=(alignments.years,),
+    )
+    catalog.register(
+        "degrees",
+        StructType(
+            fields=(FieldDef("name", TextType()), FieldDef("years", year_type)),
+            cardinality=(alignments.degrees,),
+        ),
+        [
+            {
+                "name": "MEng Electronic Engineering",
+                "years": [
+                    {
+                        "year": 1,
+                        "modules": [
+                            {"code": "EE101", "credits": 15},
+                            {"code": "EE102", "credits": 30},
+                        ],
+                    },
+                    {"year": 2, "modules": [{"code": "EE201", "credits": 20}]},
+                ],
+            },
+            {
+                "name": "BEng Electrical Engineering",
+                "years": [
+                    {"year": 1, "modules": [{"code": "EE103", "credits": 15}]},
+                    {"year": 2, "modules": []},
+                ],
+            },
+            {"name": "MSc Communications", "years": []},
         ],
     )
 

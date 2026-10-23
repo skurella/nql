@@ -2,7 +2,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from nql.exec.values import Value
-from nql.types import BoolType, FloatType, IntType, NqlType, TextType, common_cardinality
+from nql.types import (
+    BoolType,
+    Cardinality,
+    FloatType,
+    IntType,
+    NqlType,
+    TextType,
+    common_cardinality,
+)
 
 
 @dataclass(frozen=True)
@@ -21,14 +29,19 @@ class UnaryOp:
 
 @dataclass(frozen=True)
 class AggregateOp:
-    """A unary-shaped reducer that contracts the innermost cardinality
-    axis. `resolve` takes the full operand type and returns the full
-    result type, including the contracted cardinality. `apply` folds a
-    flat list of element values to one result value — no broadcasting
-    wrapper, since the executor handles outer-list recursion explicitly."""
+    """A unary-shaped reducer that collapses every cardinality axis of its
+    operand below the enclosing context `K`. `resolve` takes the full
+    operand type plus `K` and returns the full result type, at exactly
+    cardinality `K`. `apply` folds a flat list of element values to one
+    result value — no broadcasting wrapper, since the executor handles
+    the outer-list recursion and the flattening of the collapsed axes.
+
+    Folding several axes into one flat list is order-independent only
+    because all implemented aggregates are commutative; an order-sensitive
+    aggregate would need a defined merge order."""
 
     name: str
-    resolve: Callable[[NqlType], NqlType | None]
+    resolve: Callable[[NqlType, Cardinality], NqlType | None]
     apply: Callable[[list[Value]], Value]
 
 
@@ -132,16 +145,25 @@ UNARY_OPS: dict[str, UnaryOp] = {
 }
 
 
+def collapses_to_context(operand_cardinality: Cardinality, context: Cardinality) -> bool:
+    """True when `operand_cardinality` is `context ++ C` with `C` non-empty,
+    i.e. the operand has at least one axis for an aggregate to collapse."""
+    return (
+        len(operand_cardinality) > len(context) and operand_cardinality[: len(context)] == context
+    )
+
+
 def _aggregate_result(
-    operand_type: NqlType, element_resolve: Callable[[NqlType], NqlType | None]
+    operand_type: NqlType,
+    context: Cardinality,
+    element_resolve: Callable[[NqlType], NqlType | None],
 ) -> NqlType | None:
-    if not operand_type.cardinality:
+    if not collapses_to_context(operand_type.cardinality, context):
         return None
-    output_cardinality = operand_type.cardinality[:-1]
     element_type = element_resolve(replace(operand_type, cardinality=()))
     if element_type is None:
         return None
-    return replace(element_type, cardinality=output_cardinality)
+    return replace(element_type, cardinality=context)
 
 
 def _count_element_resolve(_element_type: NqlType) -> NqlType:
@@ -162,16 +184,16 @@ def _avg_element_resolve(element_type: NqlType) -> NqlType | None:
     return None
 
 
-def _count_resolve(operand_type: NqlType) -> NqlType | None:
-    return _aggregate_result(operand_type, _count_element_resolve)
+def _count_resolve(operand_type: NqlType, context: Cardinality) -> NqlType | None:
+    return _aggregate_result(operand_type, context, _count_element_resolve)
 
 
-def _sum_min_max_resolve(operand_type: NqlType) -> NqlType | None:
-    return _aggregate_result(operand_type, _numeric_element_resolve)
+def _sum_min_max_resolve(operand_type: NqlType, context: Cardinality) -> NqlType | None:
+    return _aggregate_result(operand_type, context, _numeric_element_resolve)
 
 
-def _avg_resolve(operand_type: NqlType) -> NqlType | None:
-    return _aggregate_result(operand_type, _avg_element_resolve)
+def _avg_resolve(operand_type: NqlType, context: Cardinality) -> NqlType | None:
+    return _aggregate_result(operand_type, context, _avg_element_resolve)
 
 
 def _apply_count(values: list[Value]) -> Value:

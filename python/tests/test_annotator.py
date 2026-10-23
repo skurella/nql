@@ -102,6 +102,10 @@ ANNOTATION_ERROR_QUERIES = [
     "avg(students{flag: cohort >= 2024}.flag)",
     "count(lectures)",
     "count(cohort)",
+    "sum(sum(courses.lectures.week))",
+    "courses{n: sum(sum(lectures.week))}",
+    "degrees{n: count(years)}{m: count(n)}",
+    "courses{n: count(students)}",
 ]
 
 

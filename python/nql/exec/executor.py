@@ -109,18 +109,28 @@ def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
     return grouped_rows
 
 
-def _aggregate(value: Value, op: AggregateOp, depth: int) -> Value:
-    """Folds `value` along its last cardinality axis using `op`.
-
-    `depth` is `len(operand_cardinality) - 1`: the number of outer list
-    levels to walk before the axis being collapsed. At depth 0 the
-    value is the list to reduce; above that, recurse into each outer
-    element and collect a parallel list of reductions."""
-    assert depth >= 0
+def _flatten(value: Value, depth: int) -> list[Value]:
+    """Flattens `depth` nested list levels into one row-major list. Empty
+    nested lists contribute no elements."""
+    assert depth >= 1
     assert isinstance(value, list)
-    if depth == 0:
-        return op.apply(value)
-    return [_aggregate(item, op, depth - 1) for item in value]
+    if depth == 1:
+        return value
+    return [element for item in value for element in _flatten(item, depth - 1)]
+
+
+def _aggregate(value: Value, op: AggregateOp, context_depth: int, operand_depth: int) -> Value:
+    """Folds every cardinality axis of `value` below the aggregate's context.
+
+    `context_depth` is `len(K)`, the result cardinality: the number of outer
+    list levels to walk, collecting a parallel list of reductions. At
+    context depth 0 the remaining `operand_depth` levels are flattened into
+    one list and reduced with `op`."""
+    assert 0 <= context_depth < operand_depth
+    if context_depth == 0:
+        return op.apply(_flatten(value, operand_depth))
+    assert isinstance(value, list)
+    return [_aggregate(item, op, context_depth - 1, operand_depth - 1) for item in value]
 
 
 class Executor:
@@ -183,7 +193,11 @@ class Executor:
                 return operator.apply(self.execute(operand))
             case lqp.AggregateNode(op=operator, operand=operand):
                 operand_value = self.execute(operand)
-                depth = len(operand.output_type.cardinality) - 1
-                return _aggregate(operand_value, operator, depth)
+                return _aggregate(
+                    operand_value,
+                    operator,
+                    len(node.output_type.cardinality),
+                    len(operand.output_type.cardinality),
+                )
             case _:
                 assert_never(node)
