@@ -164,10 +164,15 @@ struct constructors, projections, scans, filters and lifts
   grouped rows with ungrouped rows.
 - **`AggregateNode` is the only depth-reducing operator.** It carries a
   single `operand` edge — the value being folded — and an `op`
-  (`count`, `sum`, `min`, `max`, `avg`). Output cardinality is
-  `operand.output_type.cardinality[:-1]`: `count(customers)` reduces
-  `(A,)` to `()`, `sum(customers.orders.total)` reduces `(A, B)` to
-  `(A,)`. Compare with `LiftNode` (depth-additive), `FilterNode`
+  (`count`, `sum`, `min`, `max`, `avg`). Output cardinality is the
+  aggregate's enclosing context `K` (the row cardinality of the
+  innermost projection or filter predicate, `()` at top level), a strict
+  prefix of `operand.output_type.cardinality`; every axis past `K` is
+  folded into one reduction. `output_type` alone records the target —
+  there is no separate axis-merge node. At top level
+  `count(customers)` reduces `(A,)` to `()` and
+  `sum(customers.orders.total)` reduces `(A, B)` to `()`; inside
+  `customers{t: sum(orders.total)}` the same path reduces to `(A,)`. Compare with `LiftNode` (depth-additive), `FilterNode`
   (depth-preserving, alignment-replacing), `ProjectionNode`
   and `UnaryExprNode` (depth-preserving, alignment-preserving).
   `count` accepts any element type; `sum`, `min`, `max` preserve the

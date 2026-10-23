@@ -141,8 +141,9 @@ export default function LanguagePage() {
               <FeatureBlock name="Aggregates" tryable>
                 <p className="prose">
                   <code>count()</code>, <code>sum()</code>, <code>avg()</code>, <code>min()</code>,{" "}
-                  <code>max()</code> applied to tables or table-typed fields. Used standalone or
-                  inside projections. Filter before aggregating.
+                  <code>max()</code> applied to tables or table-typed fields. Prefix calls only. An
+                  aggregate folds every nested level beneath its enclosing row: one value overall at
+                  top level, one per row inside a projection or filter. Filter before aggregating.
                 </p>
               </FeatureBlock>
 

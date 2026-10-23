@@ -89,9 +89,10 @@ Notation:
 | `struct{name: text, age: int} @ (A,)` | a flat table of customer-shaped rows |
 | `struct{id: int, total: float} @ (A, B)` | for each A row, many B rows |
 
-The rightmost alignment is the innermost axis. Aggregate and single-row
-slice operators pop the rightmost axis. Filter-like operators replace
-the rightmost axis with a fresh one.
+The rightmost alignment is the innermost axis. Single-row slice
+operators pop the rightmost axis. Aggregates truncate the stack to their
+enclosing context `K`, popping every axis beneath it at once.
+Filter-like operators replace the rightmost axis with a fresh one.
 
 For short examples, `int` means `int @ ()`.
 
@@ -782,7 +783,7 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `(..., A) -> (...)` | Pops innermost alignment. Singleton operands such as `count(5)` are type errors. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
+| Aggregate | `K ++ C -> K`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection or filter predicate frame, `()` at top level. Every axis in `C` is folded into one reduction. Operands with nothing beneath `K` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`, and operands whose cardinality does not start with `K` (`courses{n: count(students)}`). Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |
@@ -796,9 +797,18 @@ from aggregate even when the top-level cardinality transition looks
 similar.
 
 For aggregates, `count(students)` reduces `students @ (A,)` to
-`int @ ()`. Nested operands consume only their innermost axis:
-`count(courses.lectures)` takes `{...} @ (A, B)` to `int @ (A,)`.
-Compare this with `LiftNode`, which extends cardinality, and with
+`int @ ()`. Nested operands collapse every axis beneath the context, not
+just the innermost one: at top level, `count(courses.lectures)` takes
+`{...} @ (A, B)` to `int @ ()` (the total number of lectures), while
+inside `courses{n: count(lectures)}` the context is `(A,)` and the same
+operand reduces to `int @ (A,)`. Likewise
+`degrees{c: sum(years.modules.credits)}` folds `int @ (A, B, C)` to one
+total per degree, `int @ (A,)`. Because the rule is relative to `K`, the
+meaning of an aggregate does not change when the query around it adds
+an outer prefix. Folding several axes into one reduction is
+order-independent only because the implemented aggregates are
+commutative; an order-sensitive aggregate would need a defined
+row-major merge order (or a single-axis restriction). Compare this with `LiftNode`, which extends cardinality, and with
 `FilterNode` and `ProjectionNode`, which preserve depth. See
 `docs/lqp.md` for the `AggregateNode` shape and `docs/scope.md` for
 why aggregates push no scope frame.
