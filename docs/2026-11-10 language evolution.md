@@ -249,9 +249,12 @@ Consequences of splicing:
 
 - `by:` is always a struct, so a scalar key needs a name
   (`by: {parity: it % 2}`).
-- A key field may not be called `value`. Rename it in `by:`
-  (`by: {v: value}`). There is no argument for renaming the group
-  field.
+- A key field may not be called `value`. Either rename it in `by:`
+  (`by: {v: value}`) or nest the key (`by: {key: {value}}`, giving
+  rows of `{key: {value}, value}`). There is no argument for renaming
+  the group field.
+- Nesting the key is also how to get a uniform `{key, value}` result
+  on demand; it needs no extra feature.
 
 Rejected: a uniform `{key, value}` result. It never collides and allows
 a scalar `by:`, but every key reference becomes `key.status` and raw
