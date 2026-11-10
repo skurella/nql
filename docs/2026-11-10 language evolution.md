@@ -188,7 +188,7 @@ Mostly covered by the core model:
 `[1, 2, 3]` as an atom. It does not clash with the postfix filter. A
 membership test (`x in list`) follows naturally.
 
-### Drop implicit broadcasting (Leaning)
+### Drop implicit broadcasting (Agreed)
 
 Today `items.count * items.price` and `nums * 2` work pointwise, guarded
 by alignment tracking. With `.( )` these are `items.(count * price)` and
@@ -211,7 +211,8 @@ What suffers:
   struct-of-slices → table conversion explicit instead of implied by
   alignment.
 - **Vector arithmetic** — `v1 * v2`, `v * 2`, dot products. Becomes
-  `sum(zip(a: v1, b: v2).(a * b))`, or dedicated functions.
+  `sum(zip(a: v1, b: v2).(a * b))`, or dedicated functions. Maths is
+  not a target for the language, so this cost is accepted.
 - **Shifted self-comparison** — `values - lag(values)`. Needs `zip` or
   a per-row window function.
 
@@ -221,7 +222,7 @@ at runtime is open.
 
 ## Grouping
 
-### Shape (Leaning)
+### Shape (Agreed)
 
 ```
 group(orders, by: {status})
@@ -234,14 +235,27 @@ element. It is a function from the element to its grouping key, written
 without lambda syntax. Keys are therefore named expressions, not just
 bare field names, which is what makes scalar lists groupable.
 
-The result is a list of structs: the key's fields plus `value`.
+The result is a list of structs with the key's fields spliced in next
+to `value`:
 
-Open variants:
+```
+group(orders, by: {status, month: month(created)})
+    .{status, month, revenue: sum(value.total)}
 
-- A uniform `{key, value}` result, which would also allow a scalar
-  `by:` and removes the chance of a key field colliding with `value`,
-  at the cost of writing `key.status`.
-- Letting the caller name the group field instead of fixing `value`.
+group(orders, by: {status}).{*, n: count(value)}   // rows: {status, value, n}
+```
+
+Consequences of splicing:
+
+- `by:` is always a struct, so a scalar key needs a name
+  (`by: {parity: it % 2}`).
+- A key field may not be called `value`. Rename it in `by:`
+  (`by: {v: value}`). There is no argument for renaming the group
+  field.
+
+Rejected: a uniform `{key, value}` result. It never collides and allows
+a scalar `by:`, but every key reference becomes `key.status` and raw
+output nests the keys.
 
 ### `value` holds whole elements (Leaning)
 
@@ -276,10 +290,7 @@ With whole elements:
    (`orders as o`?), and how that relates to frame labels.
 2. **Per-row parameters.** How a function signature declares them.
 3. **Sort keys.** Variadic or `by:`; how several keys are written.
-4. **Group result shape.** Spliced key fields vs `{key, value}`; fixed
-   vs caller-chosen group field name.
-5. **Broadcasting.** Confirm removal; static vs runtime length check in
-   `zip`.
-6. **Nullability helpers.** `!`, `or`, `has_value` as functions or
+4. **`zip`.** Static vs runtime length check.
+5. **Nullability helpers.** `!`, `or`, `has_value` as functions or
    operators.
-7. **Pipe token.** `|` vs `|>`; whether `|` is wanted elsewhere.
+6. **Pipe token.** `|` vs `|>`; whether `|` is wanted elsewhere.
