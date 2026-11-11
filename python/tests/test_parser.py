@@ -161,6 +161,11 @@ def test_parse_error(source: str, parse_error_matches_snapshot: ParseErrorChecke
         "{x: 1}.{x}",
         "{x: 1}.{y: x + 1}",
         "{x: 1}.{*}",
+        "(42).{x}",
+        # Whitespace around the dot is insignificant.
+        "students .{name}",
+        "students. {name}",
+        "students\n  .{name}",
     ],
 )
 def test_parse_field_ref_and_projection(

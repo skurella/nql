@@ -124,7 +124,7 @@
       "name": "Frame labels",
       "examples": [
         {
-          "query": "(orders_2024 union orders_2025) as combined.{\n    max_spend: max(items.price),\n    items: items.{\n        *,\n        vs_max: price - combined.max_spend\n    }\n}",
+          "query": "(orders_2024 union orders_2025) as combined .{\n    max_spend: max(items.price),\n    items: items.{\n        *,\n        vs_max: price - combined.max_spend\n    }\n}",
           "comment": "outer aggregate visible inside nested projection"
         }
       ]

@@ -436,9 +436,41 @@
   
   '''
 # ---
+# name: test_parse_field_ref_and_projection[(42).{x}]
+  '''
+  projection @1:8
+    literal 42 @1:3
+    bare_field "x" @6:7
+  
+  '''
+# ---
 # name: test_parse_field_ref_and_projection[ident]
   '''
   name_ref "ident" @0:5
+  
+  '''
+# ---
+# name: test_parse_field_ref_and_projection[students .{name}]
+  '''
+  projection @0:16
+    name_ref "students" @0:8
+    bare_field "name" @11:15
+  
+  '''
+# ---
+# name: test_parse_field_ref_and_projection[students. {name}]
+  '''
+  projection @0:16
+    name_ref "students" @0:8
+    bare_field "name" @11:15
+  
+  '''
+# ---
+# name: test_parse_field_ref_and_projection[students\n  .{name}]
+  '''
+  projection @0:18
+    name_ref "students" @0:8
+    bare_field "name" @13:17
   
   '''
 # ---

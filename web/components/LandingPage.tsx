@@ -26,7 +26,7 @@ function NqlHeroExample() {
 function VisionCode1() {
   return (
     <pre>
-      <span className="sf">customers</span>{"{\n"}
+      <span className="sf">customers</span>{".{\n"}
       {"  *,\n"}
       {"  "}<span className="sf">orders</span>{": "}<span className="sf">orders</span>{"["}<span className="sf">customer_id</span>{" = "}<span className="sf">id</span>{"].{\n"}
       {"    *,\n"}
@@ -81,7 +81,7 @@ function VisionCode4() {
           {"    "}<span className="sc">{"// View: tasks per worker, ordered by priority."}</span>{"\n"}
           {"    "}<span className="sc">{"#[nql_view]"}</span>{"\n"}
           {"    "}<span className="sk">fn</span>{" tasks_by_worker() {\n"}
-          {"        nql!("}<span className="sf">workers</span>{"{*, "}<span className="sf">tasks</span>{": "}<span className="sf">tasks</span>{"["}<span className="sf">worker_id</span>{" = "}<span className="sf">id</span>{"]\n"}
+          {"        nql!("}<span className="sf">workers</span>{".{*, "}<span className="sf">tasks</span>{": "}<span className="sf">tasks</span>{"["}<span className="sf">worker_id</span>{" = "}<span className="sf">id</span>{"]\n"}
           {"            .order_by("}<span className="sf">priority</span>{" "}<span className="sk">desc</span>{")})\n"}
           {"    }\n"}
           {"}"}

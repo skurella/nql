@@ -428,9 +428,9 @@ Use `.flatten(value)` after the second and third forms to produce a flat `table`
 
 **Arguments:**
 
-- **step** (positional) — projection block evaluated per row to produce the next level
+- **step** (positional) — struct block `{...}` evaluated per row to produce the next level
 - **`traversal:`** — `bfs` (default, level-order), `dfs_pre` (pre-order), `dfs_post` (post-order)
-- **`distinct:`** — a projection `{...}` used to identify already-visited rows; rows whose projected value matches a previously seen row are skipped. Defaults to `{*}` (all fields), so cycles are always broken. Narrow it when the step adds computed fields that would make every row structurally unique under `{*}` — e.g. `distinct: {name}` when the step computes `depth: depth + 1`.
+- **`distinct:`** — a struct block `{...}` used to identify already-visited rows; rows whose projected value matches a previously seen row are skipped. Defaults to `{*}` (all fields), so cycles are always broken. Narrow it when the step adds computed fields that would make every row structurally unique under `{*}` — e.g. `distinct: {name}` when the step computes `depth: depth + 1`.
 
 **Homogeneity:** the step must produce rows of the same schema as the seed. A schema
 mismatch is a compile error.
@@ -513,7 +513,7 @@ race.{
 For expressions without an implicit name (unions, chained projections, filtered intermediates), assign a label with `as`:
 
 ```
-(race_2023 union race_2024) as combined.{
+(race_2023 union race_2024) as combined .{
     all_time_best: max(.result.time),
     results: .result.{
         *,
@@ -531,7 +531,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Construct | Form | Notes |
 |-----------|------|-------|
 | Scan | `Table` | bare name |
-| Frame label | `T as name.{ }` | names a scope frame for explicit field qualification |
+| Frame label | `T as name .{ }` | names a scope frame for explicit field qualification |
 | Project | `T.{ fields }` | `.{*}` for all |
 | Computed field | `name: expr` inside `.{}` | name required |
 | Field path | `a.b.c` | navigate nested structs; null propagates automatically |

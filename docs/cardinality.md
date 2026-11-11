@@ -597,7 +597,7 @@ cardinality `C`, `P = lcp(K, C)`, `K = P ++ K'`, `C = P ++ C'`:
 - **Projection binding or embedded struct field.** Both are the
   same site under the fit rule. Any field with `K' ≠ ()` gets a
   `LiftNode` whose target is `K ++ C'`. A literal `1` inside
-  `customers @ (A,).{...}` has `K' = (A,)`, `C' = ()`, so it lifts
+  `customers.{...}` (with `customers @ (A,)`) has `K' = (A,)`, `C' = ()`, so it lifts
   to `(A,)`. `sales.total @ (B,)` inside the same projection has
   `K' = (A,)`, `C' = (B,)`, so it lifts to `(A, B)`. A field whose
   `C` shares an outer prefix with `K` but diverges (e.g.,
