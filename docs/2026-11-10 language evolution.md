@@ -9,7 +9,8 @@ Each section is tagged:
 - **Agreed** — settled in discussion.
 - **Leaning** — a preferred direction, still open to challenge.
 - **Open** — no preferred answer yet.
-- **Deferred** / **Punted** — deliberately not decided now.
+- **Deferred** — to be decided together with a named later design.
+- **Punted** / **Parked** — deliberately not decided now.
 
 Tagged unions and the implicit-field notation (`_name`) are deliberately
 out of scope for this document.
@@ -216,11 +217,13 @@ implicitly.
 orders.{share: total / sum(orders.total)}   // inner `orders` is the full list
 ```
 
-skurella/nql#4 rejects the aggregate form of this
-(`courses{n: count(students)}`) because its check is based on axis
-alignment. That check is relaxed when broadcasting is removed.
+skurella/nql#4 differs here. It rejects an aggregate over the list
+being iterated, or over a list owned by an enclosing element, when
+written from inside that list's rows
+(`students{share: cohort / sum(students.cohort)}`), because its check
+is based on axis alignment. Those become valid.
 
-### Relationships are punted (Agreed)
+### Relationships (Punted)
 
 Relationships (`.rel`, `create relationship`, the leading-dot syntax)
 are out of the language for now. They muddy the core model, and a
@@ -268,8 +271,8 @@ innermost level was rejected (it makes the grand total awkward and
 `avg` of `avg` is wrong); requiring explicit `flatten` was rejected as
 noise in the common case.
 
-Relation to skurella/nql#4. That PR gives the same results but states
-the rule differently: types there carry the full axis stack from the
+Relation to skurella/nql#4. That PR gives the same results, with the
+exception below, but states the rule differently: types there carry the full axis stack from the
 root, so an aggregate must be told its enclosing context `K` and folds
 only the axes beneath it. In this model a name inside a per-row scope
 already has its per-element type, so there is no `K`: the aggregate
@@ -280,9 +283,10 @@ planner encodes "inside a map"; `K` stops being a language rule.
 Carried over unchanged: an aggregate needs at least one list level, so
 `sum(sum(x))` and `count(5)` stay errors.
 
-Changed: `courses.{n: count(students)}` becomes valid (see "Outer names
-denote whole values"), and the PR's docs examples that use path
-broadcasting are rewritten.
+Changed: aggregating the list being iterated, or a list owned by an
+enclosing element, from inside its own rows becomes valid (see "Outer
+names denote whole values"); the PR rejects those. The PR's docs
+examples that use path broadcasting are rewritten.
 
 Depth is part of each operator's own definition, not of the syntax. A
 future operator that treats lists as elements (for example counting
@@ -299,9 +303,6 @@ sort(sales, by: date)
 sort(sales, by: [date, desc(volume)])       // compound key; exact form open
 max(customers.(collate(name, "de")))        // composes without max knowing collations
 ```
-
-Whether the last line can be written `max(collate(customers.name,
-"de"))` depends on the broadcasting decision below.
 
 `sort` takes its key as a named per-row argument `by:`, like `group`.
 Omitting it sorts by the element itself. A compound key is a list or
@@ -328,8 +329,10 @@ membership test (`x in list`) follows naturally.
 
 ### Scalar lifting (Agreed)
 
-A scalar function or operator given exactly one list argument maps over
-it, through every list level. Two list arguments are a type error.
+A list passed where a function or operator expects a non-list value
+maps over it, through every list level. At most one argument per call
+may be lifted this way; two are a type error. Parameters that expect a
+list (the right side of a future `x in list`) do not count.
 
 ```
 max(collate(customers.name, "de"))
@@ -337,8 +340,9 @@ sum(orders.items.price * 1.2)
 students.cohort >= 2024           // list of booleans
 ```
 
-This is the rule null propagation already uses (scalar operations lift
-over `T?`), extended to lists. It mirrors aggregates: scalar functions
+This resembles null propagation (scalar operations lift over `T?`),
+though the two are not the same rule: two nullable operands are fine,
+two lists are not. It mirrors aggregates: scalar functions
 lift through every level, reducers fold every level. Every function is
 therefore one of three kinds: scalar (lifts), reducer (folds), or list
 function (takes the list as it is).
@@ -377,10 +381,11 @@ Both go away.
 Also given up:
 
 - Window functions written as functions of a whole column inside a row
-  (`results{rank: rank(results.grade)}`). This is consistent with the
-  dot/pipe split: a projection over one result should not be able to
-  see that result's position among the others. Windows will be
-  redesigned later as whole-list operations used through the pipe.
+  (`results{rank: rank(results.grade)}`). The capability remains
+  through a self-comparison
+  (`results.{_r: it, rank: count(results[grade > _r.grade]) + 1}`);
+  what is given up is the short and efficient spelling. Windows will
+  be redesigned later as whole-list operations used through the pipe.
 - Recombining a struct of lists into a list of structs without `zip`.
 
 `zip`, for combining parallel lists explicitly, is punted together with
@@ -445,48 +450,79 @@ With whole elements:
 ## Plan and execution (Leaning)
 
 The surface semantics and the plan representation are separable. The
-language becomes lexical and per-element; the LQP can stay the
-single-tier columnar DAG it is today, with cardinality axes and
-`LiftNode`. Axes stop being part of user-facing types and become a
-property the LQP builder assigns.
+language becomes lexical and per-element; the LQP can remain a
+single-tier columnar DAG with cardinality axes and `LiftNode`. Axes
+stop being part of user-facing types and become a property the LQP
+builder assigns. This is a reading of the code and of one review, not
+a prototype, and it is a substantial change: cardinality is threaded
+through the types, the operator signatures and the annotator, so most
+of the planner is touched.
 
 Lowering:
 
-- `x.(e)` over a list at axes `K ++ (A)` evaluates `e` as column nodes
-  at `K ++ (A)`. Element fields are `FieldAccessNode`s on `x`.
-- A name from an enclosing element frame is at a prefix of the current
-  axes and is lifted by repetition, as today.
-- Any other outer name is the whole value: a `LiftNode` repeats it
-  under the current axes with fresh inner axes. This replaces
-  catalog-shared alignment, the longest-common-prefix fit rule, and
-  the planned `as` / `nest` opt-ins.
-- An aggregate folds the axes beneath the current context. This is the
-  `K` of skurella/nql#4, now computed by the builder.
-- Capturing `it` costs nothing: `_e.department` is the same node as
-  `department`.
+- `x.(e)` over a list evaluates `e` as column nodes at that list's
+  axes. Element fields are `FieldAccessNode`s on `x`.
+- An outer value keeps its own shape and is repeated only at the
+  point where it is combined with something that depends on the
+  current row. A computation that does not depend on the row
+  (`sum(orders.total)` inside a projection over orders) is therefore
+  one node, evaluated once.
+- A field of an enclosing element is repeated for each inner row.
+  This does not work today: the builder reads every input-frame name
+  from the innermost input, so `courses{x: lectures{s: staff_name}}`
+  annotates and then fails at execution. It needs one producer node
+  per frame.
+- A list referenced from inside a map over that same list must be
+  repeated under a new axis. Today nothing can do that: the two have
+  identical axes, so the value is read as "this row's". The plan needs
+  a new node, or a lift that states how many levels it repeats.
+- An aggregate folds every axis its operand has beyond the element
+  scope in which the operand's name was bound, and the result is then
+  repeated down to the current row. This is not the same as "the axes
+  beneath the current context" in skurella/nql#4: for
+  `customers.orders[total > avg(orders.total)]` the operand has the
+  same axes as the context, and the fold must still happen per
+  customer.
+- The longest-common-prefix fit rule is still needed to place sibling
+  nested lists (`courses.lectures.{week, rooms: labs.room}`). It no
+  longer decides what a name means. Catalog-shared alignment and the
+  planned `as` / `nest` opt-ins go away.
 
-What stays cheap in this plan shape:
+Claims that need an optimizer pass that does not exist yet:
 
-- A computation that does not depend on the current row, such as
-  `sum(orders.total)` inside a projection over orders, is one shared
-  node and is evaluated once.
-- Two per-element steps in a row over the same list
-  (`orders.{net: total - tax}.{rounded: round(net)}`) do not build an
-  intermediate list; the second step reads the column the first one
-  produced.
-- Operators never need a runtime check that their two inputs line up,
-  because the builder only ever pairs columns from the same list.
+- Two per-element steps in a row over one list not building an
+  intermediate list.
+- `_e.department` and `department` being one node (they are equal
+  nodes; sharing needs duplicate elimination), and hidden fields
+  holding `it` costing nothing (needs unused-field removal).
 
-What becomes important: a correlated reference to a whole list
-(`employees[department = _e.department]`, every join while
-relationships are punted) lowers literally to a lift that materialises
-n × m rows before filtering. The same shape exists in today's design
-(the equijoin example in `cardinality.md`), but it is now the ordinary
-way to write a join, so recognising filter-over-lift as a hash join
-becomes the optimizer's first real job.
+Optimizer priorities that follow:
 
-Not needed yet: an explicit map/apply node with bound variables. It
-becomes relevant with first-class lambdas or per-row recursion.
+- Removing unused fields, since `_e: it`, whole elements in `value`
+  and `{*, ...}` carry full rows through every step.
+- Joins. A correlated filter over a whole list
+  (`employees[department = _e.department]`) lowers literally to n × m
+  rows before filtering, and with relationships punted it is the
+  ordinary way to write a join. The rewrite is a join that returns,
+  for each left row, the list of matches (possibly empty), plus the
+  common consumers: count or sum of matches, existence tests, and
+  the many-to-one lookup `customers[id = _o.customer_id][0]`.
+- Inequality self-comparisons, such as the rank example above, stay
+  quadratic until window functions return.
+
+Open: per-element meaning versus whole-column evaluation. The plan
+evaluates whole columns and row-independent parts up front, which
+differs from per-element evaluation when something can fail. Today
+`students[cohort > 2024 and 10 / (cohort - 2024) > 1]` divides by
+zero because `and` computes both sides in full, and
+`price ?? error("msg")` would always fail. `and`, `or`, `??` and any
+future conditional need a decision.
+
+Suggested for the implementation plan: a small reference evaluator
+that runs the language per element with an environment, as
+`docs/scope.md` already specifies, against which every plan is tested.
+
+Not needed yet: an explicit map/apply node with bound variables.
 
 ## Before / after
 
@@ -514,37 +550,71 @@ nullability is worked on:
 
 ## Open discussion topics
 
-Active:
+Active (from the second review):
 
-1. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
-   an index when it is an integer. Open detail: the predicate is
-   evaluated per element and the index once, so an integer expression
-   that depends on the element (`nums[it]`, `orders[count]` where
-   `count` is a field) needs a rule; proposed: a type error.
-2. **Compound sort keys.** A list is heterogeneous
-   (`[date, desc(volume)]`); a struct, as in `group`, is an
-   alternative.
-3. **Typing `group`.** Splicing key fields next to `value` is not
-   expressible as an ordinary generic signature, so `group` is a
-   built-in special form unless struct spread or row types are added.
+1. **A name after a dot.** Is `customers.orders.name` a field lookup
+   on the order only, or full name resolution that can find the
+   customer's `name`? Proposed: field lookup only; `( )` and `{ }`
+   steps open full resolution.
+2. **Where a path ends.** Under strict right-associativity,
+   `students.{n: name, c: cohort}[c >= 2024]` filters each struct and
+   is an error, and `orders.{net: total - tax}.{total}` can still see
+   `total`. Proposed: a `{ }` or `( )` step closes the path, so what
+   follows applies to the whole result.
+3. **`.` on a list of lists** reached through parentheses or a named
+   value (`(customers.orders).total`). Proposed: a type error for name
+   steps.
+4. **The struct-literal `let` rebinds `it` and `*`.**
+   `orders.({_n: count(items)}.({order: it, n: _n}))` makes `it` the
+   `let` struct. Proposed: record as a known cost until binders exist.
+5. **Hidden fields and `.`.** The `let` pattern needs hidden fields to
+   be visible through `.` on the finished struct, not only to
+   siblings. Today's grammar has no hidden fields at all.
+6. **Operator precedence.** Proposed, tightest first: path steps and
+   postfix `[ ]`; unary; arithmetic; `??`; comparison; `not`, `and`,
+   `or`; `|`.
+7. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
+   an index when it is an integer. An integer that depends on the
+   element is a type error.
+8. **`any` / `all`.** `orders[items.price > 10]` is a type error (a
+   list of booleans), and `count(orders.total > 100)` counts all
+   orders. Both want boolean reducers.
+9. **Per-element meaning versus whole-column evaluation.** See "Plan
+   and execution".
+10. **Compound sort keys.** A list is heterogeneous
+    (`[date, desc(volume)]`); a struct, as in `group`, is an
+    alternative.
+11. **Typing `group`.** Splicing key fields next to `value` is not
+    expressible as an ordinary generic signature, so `group` is a
+    built-in special form unless struct spread or row types are added.
+12. **Ordering wrappers in results.** What `max(collate(name, "de"))`
+    returns and how to get the text back.
+
+Known costs to keep visible:
+
+- Silent capture in correlated filters (under "Naming values").
+- A bare name in `by:` walks outward, so
+  `customers.(group(orders, by: {region}))` with `region` a customer
+  field puts every order in one group.
 
 Deferred to the lambda design:
 
-4. **Per-row parameter declaration.**
-5. **Named binders** (`orders[o => ...]`) and the silent-capture hazard
-   under "Naming values".
-6. **Relationships.**
+- Per-row parameter declaration. The behaviour of `group` and `sort`
+  is specified here; only how a signature declares it is deferred.
+- Named binders (`orders[o => ...]`).
+- Relationships.
 
-Punted:
+Punted or parked:
 
-7. **Ordering and `zip`**, and pointwise operations between two lists.
-   Whether lists are ordered, bag versus list,
-   order of `group` output, stability of `sort`.
-8. **Window functions** (`rank`, running totals). To be redesigned as
-   whole-list operations used through the pipe; depends on ordering.
-9. **Nullability**, including `??` and how aggregates and filters
-    treat nullable values.
-10. **Hidden fields**: notation, and whether they take part in
-    equality, `distinct` and `*`.
-11. **Plan representation.** See "Plan and execution"; the remaining
-    question is when decorrelation is needed.
+- Ordering and `zip`, and pointwise operations between two lists.
+  `customers.orders[0]` and `sort` presuppose an answer.
+- Window functions, and new forms for `recurse` and `prefix`.
+- Nullability, including `??` and how aggregates and filters treat
+  nullable values.
+- Hidden fields: notation, and whether they take part in equality,
+  `distinct` and `*`.
+
+Superseded if this lands: in `docs/scope.md` and `AGENTS.md`, bare
+items and group keys resolving on the input only; in
+`docs/cardinality.md`, catalog-shared alignment, the reference-site
+lift, and `as` / `nest`.
