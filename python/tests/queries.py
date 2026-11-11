@@ -215,6 +215,6 @@ NESTED_CARDINALITY_QUERIES = [
     "courses.{x: labs.{y: lectures.{c: staff_name}}}",
     "courses.{x: labs.{t: {a: staff_name, b: room}}}",
     "courses.{m: {t: title}, x: labs.{n: m}}",
-    "courses.{x: labs.{t: staff_name = room}}",
-    "courses.{n: count(lectures), x: labs[week > n - 2]}",
+    'courses.{x: labs.{t: staff_name = "Mead" and week > 1}}',
+    'courses.{s: staff_name, x: labs[s = "Mead" or week > 1]}',
 ]

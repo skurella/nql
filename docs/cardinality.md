@@ -638,6 +638,10 @@ decide how to lift shorter inputs.
 
 Reference-site lift is the future mechanism for reading a value from an
 outer or unrelated scope inside a more deeply many-shaped context.
+Same-source outer references already work today through consuming-site
+lifts (projection binding, struct field, binary operand, filter
+predicate); what remains future is the axis-ordering guard below, `as`
+freshness, and explicit syntax for nesting unrelated sources.
 
 Example:
 

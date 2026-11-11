@@ -309,9 +309,9 @@ How this falls out of scope.md plus build-time memoization:
   resolution as `InputResolution(input_expr=struct, field_name="a")`.
   The builder lowers `InputResolution` to a
   `FieldAccessNode(struct, "a")` using the already-built projection
-  input LQP as producer. `_field_access` is cached by
-  `(InputResolution, input_lqp)`, so this lookup interns one access
-  node per `(input expression, field, input LQP)` context.
+  input LQP as producer. `_field_access` is cached on the
+  `InputResolution`, so this lookup interns one access node per
+  `(input expression, field)`.
 - Visiting `b: a` also enters `b` into the projection's
   `output_frame` as a `SiblingResolution` pointing at the *AST*
   node `NameRef("a")` — the body of the ComputedField, not its
