@@ -2,14 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from nql.exec.values import Value
-from nql.types import (
-    BoolType,
-    FloatType,
-    IntType,
-    NqlType,
-    TextType,
-    common_cardinality,
-)
+from nql.types import BoolType, FloatType, IntType, NqlType, TextType, common_cardinality
 
 
 @dataclass(frozen=True)

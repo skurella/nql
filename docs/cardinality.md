@@ -67,7 +67,7 @@ Alignments are compile-time identities — meaning "not runtime data,"
 not "per-query." An alignment is created once when a table is
 registered with the catalog and persists for the catalog's lifetime;
 every scan of that table surfaces it. Operators that change row sets
-(filter, future aggregates, etc.) mint fresh alignments when they do.
+(filter, group_by, etc.) mint fresh alignments when they do.
 
 Alignments are not row counts. A one-row table still has cardinality
 `(A,)`, not `()`.
@@ -91,7 +91,9 @@ Notation:
 
 The rightmost alignment is the innermost axis. Single-row slice
 operators pop the rightmost axis. Aggregates keep only the axes their operand
-shares with the enclosing context `K`, popping every axis past them at once.
+shares with the enclosing context `K` (the rows the aggregate is evaluated
+for; see the Aggregate row of the operator table), popping every axis past
+them at once.
 Filter-like operators replace the rightmost axis with a fresh one.
 
 For short examples, `int` means `int @ ()`.
@@ -783,7 +785,7 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `P ++ C -> P`, `P = lcp(operand, K)`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection or filter predicate frame, `()` at top level. Every axis in `C` is folded into one reduction. An operand that shares nothing with `K` is aggregated whole and lifted: `courses{n: count(students)}` gives every course the total student count. Operands with no axis past `P` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
+| Aggregate | `P ++ C -> P`, `P = lcp(operand, K)`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection or filter predicate frame whose input has rows (a projection over a single struct adds none), `()` at top level. Every axis in `C` is folded into one reduction. An operand that shares nothing with `K` is aggregated whole and lifted: `courses{n: count(students)}` gives every course the total student count. Operands with no axis past `P` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |

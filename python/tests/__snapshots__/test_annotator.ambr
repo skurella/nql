@@ -122,6 +122,9 @@
 # name: test_aggregate_annotations[count(students[false])]
   'int'
 # ---
+# name: test_aggregate_annotations[courses.lectures{week, n: count(courses.labs)}]
+  '{week: int, n: int} @ (A, B)'
+# ---
 # name: test_aggregate_annotations[courses[count(lectures) > 2]]
   '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)'
 # ---
@@ -131,8 +134,14 @@
 # name: test_aggregate_annotations[courses[count(students) > 2]{title}]
   '{title: text} @ (A,)'
 # ---
+# name: test_aggregate_annotations[courses[true]{n: count(courses.lectures)}]
+  '{n: int} @ (A,)'
+# ---
 # name: test_aggregate_annotations[courses{avg_week: sum(lectures.week) / count(lectures)}]
   '{avg_week: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses{g: lectures.group_by(week){week, n: count(value)}}]
+  '{g: {week: int, n: int} @ (B,)} @ (A,)'
 # ---
 # name: test_aggregate_annotations[courses{lecture_count: count(lectures)}]
   '{lecture_count: int} @ (A,)'
@@ -143,13 +152,25 @@
 # name: test_aggregate_annotations[courses{total_weeks: sum(lectures.week)}]
   '{total_weeks: int} @ (A,)'
 # ---
+# name: test_aggregate_annotations[courses{x: {n: count(lectures)}}]
+  '{x: {n: int}} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses{x: {n: count(students)}}]
+  '{x: {n: int}} @ (A,)'
+# ---
 # name: test_aggregate_annotations[degrees.years{year, credits: sum(modules.credits)}]
   '{year: int, credits: int} @ (A, B)'
 # ---
 # name: test_aggregate_annotations[degrees[count(years.modules) > 0]{name}]
   '{name: text} @ (A,)'
 # ---
+# name: test_aggregate_annotations[degrees[count(years[count(modules) > 0]) > 1]{name}]
+  '{name: text} @ (A,)'
+# ---
 # name: test_aggregate_annotations[degrees[sum(years.modules.credits) > 50]{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees[{y: years}{n: count(y.modules)}.n > 2]{name}]
   '{name: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[degrees{credits_plus_one: sum(years.modules.credits) + 1}]
@@ -161,6 +182,9 @@
 # name: test_aggregate_annotations[degrees{name, credits: sum(years.modules.credits)}]
   '{name: text, credits: int} @ (A,)'
 # ---
+# name: test_aggregate_annotations[degrees{x: count(years[count(modules) > 1])}]
+  '{x: int} @ (A,)'
+# ---
 # name: test_aggregate_annotations[max(degrees.years.modules.credits)]
   'int'
 # ---
@@ -169,6 +193,9 @@
 # ---
 # name: test_aggregate_annotations[min(students.cohort)]
   'int'
+# ---
+# name: test_aggregate_annotations[students[cohort = max(students[true].cohort)]{name}]
+  '{name: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[sum(courses.lectures.week)]
   'int'
@@ -184,6 +211,9 @@
 # ---
 # name: test_aggregate_annotations[sum(students[false].cohort)]
   'int'
+# ---
+# name: test_aggregate_annotations[{c: courses}{n: count(c.lectures)}]
+  '{n: int}'
 # ---
 # name: test_aggregate_annotations[{total: sum(degrees.years.modules.credits)}]
   '{total: int}'

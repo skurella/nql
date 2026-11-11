@@ -26,6 +26,54 @@
 # name: test_aggregate_queries[count(students[false])]
   '0'
 # ---
+# name: test_aggregate_queries[courses.lectures{week, n: count(courses.labs)}]
+  '''
+  [
+    [
+      {
+        "n": 2,
+        "week": 1
+      },
+      {
+        "n": 2,
+        "week": 2
+      },
+      {
+        "n": 2,
+        "week": 3
+      }
+    ],
+    [
+      {
+        "n": 2,
+        "week": 1
+      },
+      {
+        "n": 2,
+        "week": 2
+      },
+      {
+        "n": 2,
+        "week": 3
+      }
+    ],
+    [
+      {
+        "n": 2,
+        "week": 1
+      },
+      {
+        "n": 2,
+        "week": 2
+      },
+      {
+        "n": 2,
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[courses[count(lectures) > 2]]
   '''
   [
@@ -146,6 +194,21 @@
   ]
   '''
 # ---
+# name: test_aggregate_queries[courses[true]{n: count(courses.lectures)}]
+  '''
+  [
+    {
+      "n": 9
+    },
+    {
+      "n": 9
+    },
+    {
+      "n": 9
+    }
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[courses{avg_week: sum(lectures.week) / count(lectures)}]
   '''
   [
@@ -157,6 +220,60 @@
     },
     {
       "avg_week": 2
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses{g: lectures.group_by(week){week, n: count(value)}}]
+  '''
+  [
+    {
+      "g": [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ]
+    },
+    {
+      "g": [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ]
+    },
+    {
+      "g": [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ]
     }
   ]
   '''
@@ -209,6 +326,48 @@
   ]
   '''
 # ---
+# name: test_aggregate_queries[courses{x: {n: count(lectures)}}]
+  '''
+  [
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses{x: {n: count(students)}}]
+  '''
+  [
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    }
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[degrees.years{year, credits: sum(modules.credits)}]
   '''
   [
@@ -248,7 +407,25 @@
   ]
   '''
 # ---
+# name: test_aggregate_queries[degrees[count(years[count(modules) > 0]) > 1]{name}]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering"
+    }
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[degrees[sum(years.modules.credits) > 50]{name}]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees[{y: years}{n: count(y.modules)}.n > 2]{name}]
   '''
   [
     {
@@ -305,6 +482,21 @@
   ]
   '''
 # ---
+# name: test_aggregate_queries[degrees{x: count(years[count(modules) > 1])}]
+  '''
+  [
+    {
+      "x": 1
+    },
+    {
+      "x": 0
+    },
+    {
+      "x": 0
+    }
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[max(degrees.years.modules.credits)]
   '30'
 # ---
@@ -313,6 +505,18 @@
 # ---
 # name: test_aggregate_queries[min(students.cohort)]
   '2023'
+# ---
+# name: test_aggregate_queries[students[cohort = max(students[true].cohort)]{name}]
+  '''
+  [
+    {
+      "name": "Ada"
+    },
+    {
+      "name": "Katherine"
+    }
+  ]
+  '''
 # ---
 # name: test_aggregate_queries[sum(courses.lectures.week)]
   '18'
@@ -328,6 +532,13 @@
 # ---
 # name: test_aggregate_queries[sum(students[false].cohort)]
   '0'
+# ---
+# name: test_aggregate_queries[{c: courses}{n: count(c.lectures)}]
+  '''
+  {
+    "n": 9
+  }
+  '''
 # ---
 # name: test_aggregate_queries[{total: sum(degrees.years.modules.credits)}]
   '''

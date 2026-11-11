@@ -112,11 +112,13 @@ def resolve(scope: Scope, name: str) -> Resolution | None:
 
 
 def context_cardinality(scope: Scope) -> Cardinality:
-    """The row cardinality of the innermost projection or filter input frame,
-    or `()` when no such frame encloses the current position. Only input
-    frames introduce rows: a struct literal's body takes its enclosing
-    cardinality, and a projection's output has its input's rows."""
+    """The row cardinality of the innermost projection or filter input frame
+    whose input has rows, or `()` when no such frame encloses the current
+    position. Only input frames introduce rows: a struct literal's body
+    takes its enclosing cardinality, a projection's output has its input's
+    rows, and a projection over a single struct (`courses{x: {l: lectures}{...}}`)
+    adds none, so the enclosing row stays the context."""
     for frame in reversed(scope):
-        if isinstance(frame, InputFrame):
+        if isinstance(frame, InputFrame) and frame.input_type.cardinality:
             return frame.input_type.cardinality
     return ()

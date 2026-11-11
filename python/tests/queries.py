@@ -118,6 +118,22 @@ AGGREGATE_QUERIES = [
     # of the row, so every course sees the same total.
     "courses{title, n: count(students)}",
     "courses[count(students) > 2]{title}",
+    # Only the axes shared with the row are kept: each lecture sees its
+    # course's lab count.
+    "courses.lectures{week, n: count(courses.labs)}",
+    # Struct literals and projections over a single struct add no rows, so
+    # the enclosing row stays the context.
+    "courses{x: {n: count(lectures)}}",
+    "courses{x: {n: count(students)}}",
+    "degrees[{y: years}{n: count(y.modules)}.n > 2]{name}",
+    "{c: courses}{n: count(c.lectures)}",
+    # group_by projections and nested filter predicates set their own rows.
+    "courses{g: lectures.group_by(week){week, n: count(value)}}",
+    "degrees{x: count(years[count(modules) > 1])}",
+    "degrees[count(years[count(modules) > 0]) > 1]{name}",
+    # A filter mints a fresh alignment, so the filtered table is read whole.
+    "students[cohort = max(students[true].cohort)]{name}",
+    "courses[true]{n: count(courses.lectures)}",
 ]
 
 ACCESS_AND_PROJECTION_QUERIES = [
