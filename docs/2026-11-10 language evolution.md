@@ -68,7 +68,7 @@ arity always matches the function's signature.
 ```
 count(orders)                     // prefix
 orders | count(it)                // pipe; same thing
-orders | group(it, by: {status}) | sort(it, ...)
+orders | group(it, by: {status}) | sort(it, by: status)
 expr | {a: it.x, b: it.x + it.y}  // anonymous let
 ```
 
@@ -80,10 +80,46 @@ Known costs:
 
 - Chains repeat `it`.
 - `it` shadows: in `customers.(orders | count(it))` the customer is not
-  reachable inside the pipe. See "Named bindings" under open questions.
-- Per-row arguments also bind `it` (see below), so
-  `nums | sort(it, it)` contains two different `it`s. The prefix form
-  `sort(nums, it)` avoids this.
+  reachable inside the pipe. See "Naming values" below.
+- Per-row arguments also bind `it` (see below), so a pipe into a call
+  with a per-row argument, such as `nums | sort(it, by: desc(it))`,
+  contains two different `it`s. The prefix form avoids this.
+
+### Naming values (Agreed)
+
+There is no binding construct (`as`, lambdas, outer-scope operators).
+A value is named by putting it in a struct field, and `it` can be
+captured that way. Hidden fields keep the name out of the output; the
+examples use today's `_` prefix.
+
+```
+// same-table comparison: every field name collides
+employees.{
+    _e: it,
+    name,
+    better_paid: employees[department = _e.department and salary > _e.salary].name
+}
+
+// one shadowed field
+customers.{
+    _customer: name,
+    lines: orders.items.{customer: _customer, product: name, quantity}
+}
+
+// a list needed inside its own per-row scope
+{paid: orders[status = "paid"]}.(paid[total > avg(paid.total)])
+```
+
+`{name: expr}.(body)` is the general `let`. It works anywhere an
+expression does and takes several bindings.
+
+This replaces the spec's frame labels and qualified lookup (`T as name`,
+`combined.all_time_best`), and the table name as an implicit label.
+Lambdas are wanted eventually but deliberately not now. `as` can be
+added later without breaking anything.
+
+Dependency: this relies on hidden fields, so that design (out of scope
+here) is load-bearing for it.
 
 ## Consequences
 
@@ -119,7 +155,7 @@ scalars the predicate frame contains only `it`: `nums[it > 2]`.
 ### Relationships (Leaning)
 
 The spec's leading-dot relationship syntax (`.order`) reads as sugar for
-`it.order`. Frame labels (`T as name`) read as a named `it`.
+`it.order`.
 
 ## Functions
 
@@ -163,12 +199,16 @@ Direction and collation are functions that return a value whose type
 orders differently. `sort` only sorts by its keys' natural order.
 
 ```
-sort(orders, desc(total), collate(name, "de"))
-max(collate(name, "de"))          // composes without max knowing collations
+sort(nums)                                  // key defaults to the element
+sort(sales, by: date)
+sort(sales, by: [date, desc(volume)])       // compound key; exact form open
+max(collate(name, "de"))                    // composes without max knowing collations
 ```
 
-How multiple sort keys are passed (variadic, or a `by:` argument) is
-open.
+`sort` takes its key as a named per-row argument `by:`, like `group`.
+Omitting it sorts by the element itself. A compound key is a list or
+tuple of keys; the details (coercion to an ordering type, list vs
+tuple) are not settled and not urgent.
 
 ## Lists of scalars
 
@@ -180,7 +220,7 @@ Mostly covered by the core model:
 | filter            | `nums[it > 2]`               |
 | lift to structs   | `nums.{value: it}`           |
 | aggregate         | `sum(nums)`                  |
-| sort              | `sort(nums, desc(it))`       |
+| sort              | `sort(nums)`, `sort(nums, by: desc(it))` |
 | group             | `group(nums, by: {parity: it % 2})` |
 
 ### List literals (Agreed, later)
@@ -282,18 +322,16 @@ With whole elements:
 |----------------------------------------|-------------------------------------------|
 | `customers{name}`                      | `customers.{name}`                        |
 | `orders.group_by(status)`              | `group(orders, by: {status})`             |
-| `T.order_by(price desc)`               | `sort(T, desc(price))`                    |
+| `T.order_by(price desc)`               | `sort(T, by: desc(price))`                |
 | `sum(items.count * items.price)`       | `sum(items.(count * price))`              |
 | `customer{n: .order.count()}`          | `customer.{n: count(it.order)}`           |
 | `price.or(0)`                          | `or(price, 0)`                            |
 
 ## Open questions
 
-1. **Named bindings.** How to reach an outer `it` once it is shadowed
-   (`orders as o`?), and how that relates to frame labels.
-2. **Per-row parameters.** How a function signature declares them.
-3. **Sort keys.** Variadic or `by:`; how several keys are written.
-4. **`zip`.** Static vs runtime length check.
-5. **Nullability helpers.** `!`, `or`, `has_value` as functions or
+1. **Per-row parameters.** How a function signature declares them.
+2. **Compound sort keys.** List vs tuple; coercion to an ordering type.
+3. **`zip`.** Static vs runtime length check.
+4. **Nullability helpers.** `!`, `or`, `has_value` as functions or
    operators.
-6. **Pipe token.** `|` vs `|>`; whether `|` is wanted elsewhere.
+5. **Pipe token.** `|` vs `|>`; whether `|` is wanted elsewhere.
