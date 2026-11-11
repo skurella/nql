@@ -53,11 +53,10 @@ the surrounding scopes.
 
 Paths do not flatten: `customers.orders.total` is a list of lists.
 
-### Nested lists: which level a step applies to (Open)
+### Nested lists (Open)
 
-`customers.orders` is a list of lists. The question is which level the
-next step (`.name`, `.{ }`, `.( )`, `[ ]`) works on. Two alternatives
-are on the table. Sample data for the examples:
+`customers.orders` is a list of lists. Dot steps and brackets are
+different kinds of operation and are treated separately. Sample data:
 
 ```
 customers = [
@@ -67,65 +66,51 @@ customers = [
 arr = [[1, 2], [3]]
 ```
 
-**Alternative A: always the innermost level.** A step looks only at the
-value on its left. If that value is a list of lists, the step keeps
-going down until it reaches elements that are not lists. How the value
-was written (a path, parentheses, a name) makes no difference.
+`o1`, `o2`, `o3` below are the orders with those ids.
 
-```
-apply(step, value):
-    if value is a list whose elements are lists:
-        return [apply(step, inner) for inner in value]   // go deeper
-    return step(value)                                   // innermost list
-```
+**Brackets act on the whole value to their left (Leaning).** `x[...]`
+is a whole-list operation, like a function reached through the pipe;
+only its predicate is per-element. It filters or indexes `x` itself,
+whatever `x` is. Parentheses make no difference.
 
-**Alternative B: the level the path has reached.** A path is read left
-to right as nested loops. A name step that reads a list field goes one
-level deeper. `{ }`, `( )` and `[ ]` do not go deeper: they act on the
-list the path is currently at. Inside `{ }` and `( )` you can see the
-current element's fields, then the enclosing elements along the path,
-then outer names. Parentheses or a name end the path; the result is a
-plain value and the next step starts from its outermost list.
+| Query | Result |
+|---|---|
+| `customers[0]` | Ann's record |
+| `customers.orders[0]` | `[o1, o2]` (the first customer's orders) |
+| `customers.(orders[0])` | `[o1, o3]` (the first order of each customer) |
+| `customers.(orders[total > 100])` | `[[o2], [o3]]` |
+| `customers.orders[total > 100]` | error: the elements are lists and have no `total` |
+| `arr[count(it) > 1]` | `[[1, 2]]` |
+| `customers[count(orders) > 1].name` | `["Ann"]` |
 
-```
-customers.orders[total > 100].{id}
+**Dot steps: three alternatives (Open).** A plain name step
+(`.total`) reads a field and reaches the structs through any number of
+list levels in all three; that is scalar lifting applied to field
+access. The alternatives differ in what `.{ }` and `.( )` do on a list
+of lists.
 
-for each c in customers:                  // `.orders` went one level deeper
-    current = c.orders
-    current = [o for o in current if o.total > 100]   // [ ] acts on current
-    current = [{id: o.id} for o in current]           // { } acts on current
-    yield current
-```
+- **By value, one level.** `x.( )` and `x.{ }` run once per element of
+  `x`, whatever `x` is. On a list of lists the element is an inner
+  list. Deeper work is written by nesting: `customers.(orders.{id})`.
+- **Innermost.** `x.( )` and `x.{ }` keep going down until the
+  elements are not lists.
+- **Path level.** A path is read as nested loops. A name step that
+  reads a list field goes one level deeper; `.( )` and `.{ }` run at
+  the level the path has reached and can see the enclosing elements
+  along the path. Parentheses, brackets or a name end the path.
 
-Results under each alternative (`o1`, `o2`, `o3` are the orders with
-those ids):
-
-| Query | A: innermost | B: path level |
-|---|---|---|
-| `customers.orders.total` | `[[50, 150], [200]]` | same |
-| `customers.orders[total > 100]` | `[[o2], [o3]]` | same |
-| `customers.orders.(total * 2)` | `[[100, 300], [400]]` | same |
-| `customers.(count(orders))` | `[2, 1]` | same |
-| `customers.orders[0]` | `[o1, o3]` | same |
-| `(customers.orders)[0]` | `[o1, o3]` | `[o1, o2]` (first customer's orders) |
-| `arr.(count(it))` | error: `it` is an int | `[2, 1]` |
-| `(customers.orders).(count(it))` | error: `it` is an order | `[2, 1]` |
-| `customers.orders.{id, who: name}` | error: the customer is not in scope; write `customers.(orders.{id, who: name})` | works: `name` is the customer's |
-| `(customers.orders).total` | `[[50, 150], [200]]` | sub-choice: the same, or an error |
-| `{o: customers.orders}.(o[0])` | `[o1, o3]`, same as the path | `[o1, o2]`, differs from the path |
-| `students.{n: name, c: cohort}[c >= 2024]` | filters the projected list | same |
-| `orders.{net: total - tax}.{total}` | error: `total` was dropped | same |
-
-Trade-off:
-
-- **A** has one depth rule for everything, and rewriting part of a
-  path as a parenthesised or named value never changes the meaning.
-  But an inner list can never be treated as one element, and a step
-  cannot see the enclosing elements of the path.
-- **B** lets `.( )` and `[ ]` work one level at a time and lets a step
-  see the enclosing elements. But parentheses and naming change the
-  meaning of `{ }`, `( )` and `[ ]` steps: usually into a type error,
-  silently for an index.
+| Query | By value, one level | Innermost | Path level |
+|---|---|---|---|
+| `customers.orders.total` | `[[50, 150], [200]]` | same | same |
+| `customers.(orders.{id})` | `[[{id: 1}, {id: 2}], [{id: 3}]]` | same | same |
+| `customers.orders.{id}` | error: the element is a list | as the row above | as the row above |
+| `customers.orders.(total * 2)` | error; write `customers.orders.total * 2` | `[[100, 300], [400]]` | `[[100, 300], [400]]` |
+| `customers.orders.{id, who: name}` | error | error: customer not in scope | works: `name` is the customer's |
+| `arr.(count(it))` | `[2, 1]` | error: `it` is an int | `[2, 1]` |
+| `customers.orders.(count(it))` | `[2, 1]` | error: `it` is an order | error: `it` is an order |
+| `(customers.orders).(count(it))` | `[2, 1]` | error | `[2, 1]` |
+| `(customers.orders).{id}` | error | works | error: parentheses ended the path |
+| Do parentheses or naming change the meaning? | no | no | yes |
 
 ### `.` on nullable values (Agreed)
 
@@ -637,8 +622,9 @@ nullability is worked on:
 
 Active:
 
-1. **Which level a step applies to on nested lists.** See "Nested
-   lists: which level a step applies to".
+1. **Nested lists.** Brackets acting on the whole left value, and
+   which of three alternatives `.{ }` and `.( )` follow. See "Nested
+   lists".
 2. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
    an index when it is an integer. An integer that depends on the
    element is a type error.
