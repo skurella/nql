@@ -638,10 +638,6 @@ decide how to lift shorter inputs.
 
 Reference-site lift is the future mechanism for reading a value from an
 outer or unrelated scope inside a more deeply many-shaped context.
-Same-source outer references already work today through consuming-site
-lifts (projection binding, struct field, binary operand, filter
-predicate); what remains future is the axis-ordering guard below, `as`
-freshness, and explicit syntax for nesting unrelated sources.
 
 Example:
 
@@ -922,20 +918,22 @@ inside the row.
 
 ### Outer Reference Inside Nested Projection
 
-Future query (the `.orders` relationship syntax is future; the same
-shape over a nested field, `courses.{title, x: labs.{owner: title}}`,
-works today via the binding-site lift):
-
 ```nql
-customer.{name, orders: .orders.{owner: name}}
+customer.{name, orders: orders.{owner: name}}
+```
+
+Assume `orders` is a nested table field:
+
+```text
+customer : struct{name: text, orders: struct{id: int} @ (B,)} @ (A,)
 ```
 
 Inside the orders projection:
 
 ```text
-orders input : struct{...} @ (A, B)
-name         : text @ (A,) before reference-site lift
-name         : text @ (A, B) after reference-site lift
+orders input : struct{id: int} @ (A, B)
+name         : text @ (A,) as read from the customer input
+name         : text @ (A, B) after the binding-site lift
 ```
 
 The inner output:
@@ -1087,7 +1085,6 @@ divergent projection embedding such as `(A, C)` under `(A, B)` as
 `(A, B, C)`.
 
 The remaining near-term gaps are language features rather than a
-different type model: the reference-site lift's axis-ordering guard
-(same-source outer references already work through binding-site lifts),
+different type model: the reference-site lift's axis-ordering guard,
 explicit syntax for nesting unrelated sources, and alias freshness via
 `as`.
