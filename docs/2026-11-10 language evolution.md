@@ -46,6 +46,11 @@ of:
 
 `.` never operates on the list as a whole. There are no methods.
 
+A name step is a field lookup on the element and nothing else:
+`customers.orders.name` is an error if orders have no `name`, even
+though customers do. Only `{ }` and `( )` steps resolve names through
+the surrounding scopes.
+
 Paths do not flatten: `customers.orders.total` is a list of lists.
 
 ### Paths are right-associative (Agreed)
@@ -128,25 +133,26 @@ Known costs:
 
 There is no binding construct (`as`, lambdas, outer-scope operators).
 A value is named by putting it in a struct field, and `it` can be
-captured that way. Hidden fields keep the name out of the output; the
-examples use today's `_` prefix.
+captured that way. Such a field is an ordinary field and appears in the
+output. A notation for fields that are left out of the output is
+punted; it is a convenience, not part of the model.
 
 ```
 // same-table comparison: every field name collides
 employees.{
-    _e: it,
+    e: it,
     name,
-    better_paid: employees[department = _e.department and salary > _e.salary].name
+    better_paid: employees[department = e.department and salary > e.salary].name
 }
 
 // one shadowed field
 customers.{
-    _customer: name,
-    lines: orders.items.{customer: _customer, product: name, quantity}
+    cust: name,
+    lines: orders.items.{customer: cust, product: name, quantity}
 }
 
 // a list needed inside its own per-row scope
-{paid: orders[status = "paid"]}.(paid[total > avg(paid.total) ?? 0])
+{paid: orders[status = "paid"]}.(paid[total > (avg(paid.total) ?? 0)])
 ```
 
 `{name: expr}.(body)` is the general `let`. It works anywhere an
@@ -157,22 +163,45 @@ This replaces the spec's frame labels and qualified lookup (`T as name`,
 Lambdas are wanted eventually but deliberately not now. A binding
 keyword can be added later without breaking anything.
 
-Dependency: this relies on hidden fields, so that design (out of scope
-here) is load-bearing for it. A hidden field is visible to its siblings
-and to everything nested inside them; it is only absent from the
-struct's output.
-
 Known cost — silent capture. Inside a per-row scope the element's
 fields win, so a correlated filter can compare a row with itself:
 
 ```
 customers.{name, theirs: orders[customer_id = id]}   // `id` is the order's id
-customers.{_c: it, name, theirs: orders[customer_id = _c.id]}   // intended
+customers.{c: it, name, theirs: orders[customer_id = c.id]}   // intended
 ```
 
 This type-checks and returns wrong data. Named binders
 (`orders[o => ...]`) would make the mistake less likely and shorten
 bindings inside predicates; they are deferred to the lambda design.
+
+Known cost — the `let` form rebinds `it` and `*`. Inside
+`{n: count(items)}.( ... )`, `it` is the `let` struct and `*` expands
+it, not the element being processed:
+
+```
+orders.({n: count(items)}.({order: it, n}))          // `it` is {n: ...}
+orders.({o: it, n: count(items)}.({order: o, n}))    // intended
+```
+
+Both costs are expected to shrink once binders exist.
+
+### Operator precedence (Agreed)
+
+Tightest first, following C#, JavaScript and Kotlin for `??`:
+
+1. path steps and postfix `[ ]`
+2. unary `-`, `not`
+3. `*`, `/`
+4. `+`, `-`
+5. comparison
+6. `and`
+7. `or`
+8. `??`
+9. `|`
+
+So `a.b | f(it) + 1` is `(a.b) | (f(it) + 1)`, and a default inside a
+comparison needs parentheses: `total > (avg(xs) ?? 0)`.
 
 ## Consequences
 
@@ -369,7 +398,7 @@ Both go away.
   permanent: the two readings cannot coexist, and reintroducing the old
   one later would change the result of existing queries. The example
   above needs a named value until binders exist:
-  `courses.({_course: title}.(lectures.{week, course_title: _course}))`.
+  `courses.({course: title}.(lectures.{week, course_title: course}))`.
 - **Arithmetic between two lists is a type error.** Write
   `items.(count * price)`. It may be allowed later in the cases where
   the type checker can prove both lists have the same length and order
@@ -383,7 +412,7 @@ Also given up:
 - Window functions written as functions of a whole column inside a row
   (`results{rank: rank(results.grade)}`). The capability remains
   through a self-comparison
-  (`results.{_r: it, rank: count(results[grade > _r.grade]) + 1}`);
+  (`results.{r: it, rank: count(results[grade > r.grade]) + 1}`);
   what is given up is the short and efficient spelling. Windows will
   be redesigned later as whole-list operations used through the pipe.
 - Recombining a struct of lists into a list of structs without `zip`.
@@ -492,21 +521,21 @@ Claims that need an optimizer pass that does not exist yet:
 
 - Two per-element steps in a row over one list not building an
   intermediate list.
-- `_e.department` and `department` being one node (they are equal
+- `e.department` and `department` being one node (they are equal
   nodes; sharing needs duplicate elimination), and hidden fields
   holding `it` costing nothing (needs unused-field removal).
 
 Optimizer priorities that follow:
 
-- Removing unused fields, since `_e: it`, whole elements in `value`
+- Removing unused fields, since `e: it`, whole elements in `value`
   and `{*, ...}` carry full rows through every step.
 - Joins. A correlated filter over a whole list
-  (`employees[department = _e.department]`) lowers literally to n × m
+  (`employees[department = e.department]`) lowers literally to n × m
   rows before filtering, and with relationships punted it is the
   ordinary way to write a join. The rewrite is a join that returns,
   for each left row, the list of matches (possibly empty), plus the
   common consumers: count or sum of matches, existence tests, and
-  the many-to-one lookup `customers[id = _o.customer_id][0]`.
+  the many-to-one lookup `customers[id = o.customer_id][0]`.
 - Inequality self-comparisons, such as the rank example above, stay
   quadratic until window functions return.
 
@@ -550,49 +579,34 @@ nullability is worked on:
 
 ## Open discussion topics
 
-Active (from the second review):
+Active:
 
-1. **A name after a dot.** Is `customers.orders.name` a field lookup
-   on the order only, or full name resolution that can find the
-   customer's `name`? Proposed: field lookup only; `( )` and `{ }`
-   steps open full resolution.
-2. **Where a path ends.** Under strict right-associativity,
-   `students.{n: name, c: cohort}[c >= 2024]` filters each struct and
-   is an error, and `orders.{net: total - tax}.{total}` can still see
-   `total`. Proposed: a `{ }` or `( )` step closes the path, so what
-   follows applies to the whole result.
-3. **`.` on a list of lists** reached through parentheses or a named
-   value (`(customers.orders).total`). Proposed: a type error for name
-   steps.
-4. **The struct-literal `let` rebinds `it` and `*`.**
-   `orders.({_n: count(items)}.({order: it, n: _n}))` makes `it` the
-   `let` struct. Proposed: record as a known cost until binders exist.
-5. **Hidden fields and `.`.** The `let` pattern needs hidden fields to
-   be visible through `.` on the finished struct, not only to
-   siblings. Today's grammar has no hidden fields at all.
-6. **Operator precedence.** Proposed, tightest first: path steps and
-   postfix `[ ]`; unary; arithmetic; `??`; comparison; `not`, `and`,
-   `or`; `|`.
-7. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
+1. **Depth of `.`, `[ ]` and where a path ends.** Either each step maps
+   one level and the path's structure decides nesting (then a rule is
+   needed for what follows a `{ }` or `( )` step, and for
+   `(customers.orders).total`), or every step works on the innermost
+   lists, like scalar lifting does.
+2. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
    an index when it is an integer. An integer that depends on the
    element is a type error.
-8. **`any` / `all`.** `orders[items.price > 10]` is a type error (a
+3. **`any` / `all`.** `orders[items.price > 10]` is a type error (a
    list of booleans), and `count(orders.total > 100)` counts all
    orders. Both want boolean reducers.
-9. **Per-element meaning versus whole-column evaluation.** See "Plan
+4. **Per-element meaning versus whole-column evaluation.** See "Plan
    and execution".
-10. **Compound sort keys.** A list is heterogeneous
-    (`[date, desc(volume)]`); a struct, as in `group`, is an
-    alternative.
-11. **Typing `group`.** Splicing key fields next to `value` is not
-    expressible as an ordinary generic signature, so `group` is a
-    built-in special form unless struct spread or row types are added.
-12. **Ordering wrappers in results.** What `max(collate(name, "de"))`
-    returns and how to get the text back.
+5. **Compound sort keys.** A list is heterogeneous
+   (`[date, desc(volume)]`); a struct, as in `group`, is an
+   alternative.
+6. **Typing `group`.** Splicing key fields next to `value` is not
+   expressible as an ordinary generic signature, so `group` is a
+   built-in special form unless struct spread or row types are added.
+7. **Ordering wrappers in results.** What `max(collate(name, "de"))`
+   returns and how to get the text back.
 
 Known costs to keep visible:
 
-- Silent capture in correlated filters (under "Naming values").
+- Silent capture in correlated filters, and the `let` form rebinding
+  `it` and `*` (both under "Naming values").
 - A bare name in `by:` walks outward, so
   `customers.(group(orders, by: {region}))` with `region` a customer
   field puts every order in one group.
@@ -611,8 +625,8 @@ Punted or parked:
 - Window functions, and new forms for `recurse` and `prefix`.
 - Nullability, including `??` and how aggregates and filters treat
   nullable values.
-- Hidden fields: notation, and whether they take part in equality,
-  `distinct` and `*`.
+- Hidden fields. Until then, helper fields are ordinary fields and
+  appear in the output.
 
 Superseded if this lands: in `docs/scope.md` and `AGENTS.md`, bare
 items and group keys resolving on the input only; in
