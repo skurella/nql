@@ -9,6 +9,7 @@ Each section is tagged:
 - **Agreed** — settled in discussion.
 - **Leaning** — a preferred direction, still open to challenge.
 - **Open** — no preferred answer yet.
+- **Deferred** / **Punted** — deliberately not decided now.
 
 Tagged unions and the implicit-field notation (`_name`) are deliberately
 out of scope for this document.
@@ -46,19 +47,39 @@ of:
 
 Paths do not flatten: `customers.orders.total` is a list of lists.
 
+### Paths are right-associative (Agreed)
+
+Every step after a `.` runs inside the element. `a.b[p].c` means
+`a.(b[p].(c))`; parentheses end the path.
+
+```
+customers.orders.total        // customers.(orders.(total))
+customers.orders[0]           // first order of each customer
+(customers.orders)[0]         // the first customer's orders
+customers.orders[total > 100] // filters each customer's orders
+customers.(count(orders))     // one count per customer
+```
+
+Each step is therefore a one-level map, and filter and index bind to
+the step they follow. A later step can see the fields of every earlier
+element on the path, so `orders.items.(price * discount)` works when
+`discount` is an order field.
+
 ### `.` on nullable values (Agreed)
 
-A nullable value behaves like a list of zero or one elements. `x.e` on
-a `T?` evaluates `e` only when `x` is present, and the result is
-nullable:
+`x.e` on a `T?` evaluates `e` only when `x` is present, and the result
+is nullable. This is the same shape as mapping over a list of zero or
+one elements, with one difference: nullability does not nest, so a
+nullable step inside a nullable step yields `T?`, not `T??`.
 
 ```
 address.city                 // text? if address is struct?
-address.(city ?? "unknown")  // evaluated only when address is present
+address.country.code         // text? even if both steps are nullable
+address.city ?? "unknown"    // text
 ```
 
-Null propagation through `.` is therefore the same rule as list
-mapping, not a separate one.
+Details (aggregates and filters over nullable values, `.` from a null
+struct to a list field) belong to the parked nullability design.
 
 ### `it` — the innermost input (Agreed)
 
@@ -124,7 +145,7 @@ customers.{
 }
 
 // a list needed inside its own per-row scope
-{paid: orders[status = "paid"]}.(paid[total > avg(paid.total)])
+{paid: orders[status = "paid"]}.(paid[total > avg(paid.total) ?? 0])
 ```
 
 `{name: expr}.(body)` is the general `let`. It works anywhere an
@@ -136,7 +157,21 @@ Lambdas are wanted eventually but deliberately not now. A binding
 keyword can be added later without breaking anything.
 
 Dependency: this relies on hidden fields, so that design (out of scope
-here) is load-bearing for it.
+here) is load-bearing for it. A hidden field is visible to its siblings
+and to everything nested inside them; it is only absent from the
+struct's output.
+
+Known cost — silent capture. Inside a per-row scope the element's
+fields win, so a correlated filter can compare a row with itself:
+
+```
+customers.{name, theirs: orders[customer_id = id]}   // `id` is the order's id
+customers.{_c: it, name, theirs: orders[customer_id = _c.id]}   // intended
+```
+
+This type-checks and returns wrong data. Named binders
+(`orders[o => ...]`) would make the mistake less likely and shorten
+bindings inside predicates; they are deferred to the lambda design.
 
 ## Consequences
 
@@ -144,9 +179,11 @@ here) is load-bearing for it.
 
 `a.{b, c}` is `.` applied to a struct literal. The grammar's separate
 projection-item and struct-item rules merge. In scope terms: `.` pushes
-an input frame; a struct literal pushes a growing output frame. Bare
-names and `*` in a struct literal resolve against the nearest input
-frame.
+an input frame; a struct literal pushes a growing output frame.
+
+A bare name item `{x}` is `{x: x}`: it resolves like any other name,
+walking siblings, the input frame and outer frames. Only `*` is
+structural and expands the nearest input frame.
 
 The old dotless form `a{b, c}` goes away.
 
@@ -206,13 +243,16 @@ subject as the first argument: `count(x)`, `group(x, ...)`,
 
 Function names are not keywords. A field may be called `count`.
 
-### Per-row parameters (Open)
+### Per-row parameters (Deferred)
 
 Some parameters are evaluated in the scope of the subject's elements,
-with `it` bound to the element: the key of `group`, the keys of `sort`,
-the value expression of an aggregate. This is a property of the
-function's signature, not of the pipe. Not every parameter is per-row.
-How signatures declare this is undecided.
+with `it` bound to the element: the key of `group` and the key of
+`sort`. Aggregates have none; `.( )` does that job. Not every parameter
+is per-row.
+
+These are lambdas in disguise: an expression in such a position is an
+implicit function of the element. How signatures declare them is
+decided together with lambdas.
 
 ### Aggregates reduce all list levels (Agreed)
 
@@ -228,16 +268,21 @@ innermost level was rejected (it makes the grand total awkward and
 `avg` of `avg` is wrong); requiring explicit `flatten` was rejected as
 noise in the common case.
 
-This is the rule implemented in skurella/nql#4 (prefix-only aggregates
-that fold every axis beneath the enclosing context), which this design
-builds on. Two points where this document goes further than that PR:
+Relation to skurella/nql#4. That PR gives the same results but states
+the rule differently: types there carry the full axis stack from the
+root, so an aggregate must be told its enclosing context `K` and folds
+only the axes beneath it. In this model a name inside a per-row scope
+already has its per-element type, so there is no `K`: the aggregate
+folds every list level of the value it is given, and `.` supplies the
+per-row repetition. The PR's implementation can stay as the way the
+planner encodes "inside a map"; `K` stops being a language rule.
 
-- The PR's docs still use path broadcasting
-  (`sum(.order.order_item.price * .order.order_item.quantity)`). Here
-  that becomes `sum(orders.items.(price * quantity))`.
-- The PR rejects an operand that does not sit beneath the enclosing
-  context, e.g. `courses{n: count(students)}`. See "Outer names denote
-  whole values".
+Carried over unchanged: an aggregate needs at least one list level, so
+`sum(sum(x))` and `count(5)` stay errors.
+
+Changed: `courses.{n: count(students)}` becomes valid (see "Outer names
+denote whole values"), and the PR's docs examples that use path
+broadcasting are rewritten.
 
 Depth is part of each operator's own definition, not of the syntax. A
 future operator that treats lists as elements (for example counting
@@ -252,8 +297,11 @@ orders differently. `sort` only sorts by its keys' natural order.
 sort(nums)                                  // key defaults to the element
 sort(sales, by: date)
 sort(sales, by: [date, desc(volume)])       // compound key; exact form open
-max(collate(name, "de"))                    // composes without max knowing collations
+max(customers.(collate(name, "de")))        // composes without max knowing collations
 ```
+
+Whether the last line can be written `max(collate(customers.name,
+"de"))` depends on the broadcasting decision below.
 
 `sort` takes its key as a named per-row argument `by:`, like `group`.
 Omitting it sorts by the element itself. A compound key is a list or
@@ -278,37 +326,24 @@ Mostly covered by the core model:
 `[1, 2, 3]` as an atom. It does not clash with the postfix filter. A
 membership test (`x in list`) follows naturally.
 
-### Drop implicit broadcasting (Agreed)
+### Broadcasting (Under discussion)
 
 Today `items.count * items.price` and `nums * 2` work pointwise, guarded
-by alignment tracking. With `.( )` these are `items.(count * price)` and
-`nums.(it * 2)`, and pointwise arithmetic on lists becomes a type error.
+by alignment tracking. Earlier in this discussion broadcasting was
+dropped entirely in favour of `.( )`. That is being reconsidered,
+because `max(collate(customers.name, "de"))` reads much better than the
+`.( )` form. The options:
 
-What is unaffected:
+- **None.** Every per-element computation is written with `.( )`.
+- **Scalar lifting.** A scalar function or operator given exactly one
+  list argument maps over it, at any depth. Two list arguments are a
+  type error. Needs no alignment.
+- **Aligned broadcasting (today).** List-with-list pointwise operations
+  are allowed when both lists share an alignment. Conflicts with "Outer
+  names denote whole values".
 
-- Two fields of one list: `items.(count * price)`.
-- A list against an outer scalar: `orders.(total / customer_total)`;
-  the outer name is visible lexically.
-- Mixed depths on one path: `orders.(items.(price * discount))` where
-  `discount` is an order field.
-
-What suffers:
-
-- **Parallel lists** — data that arrives as a struct of slices
-  (`{timestamps: [...], values: [...]}`), and the result of converting
-  a table to a struct of slices. These need an explicit
-  `zip(a: xs, b: ys)` producing a list of `{a, b}`. This makes the
-  struct-of-slices → table conversion explicit instead of implied by
-  alignment.
-- **Vector arithmetic** — `v1 * v2`, `v * 2`, dot products. Becomes
-  `sum(zip(a: v1, b: v2).(a * b))`, or dedicated functions. Maths is
-  not a target for the language, so this cost is accepted.
-- **Shifted self-comparison** — `values - lag(values)`. Needs `zip` or
-  a per-row window function.
-
-All three are covered by a single `zip` primitive. Whether `zip` checks
-lengths statically (keeping alignment tracking for that one purpose) or
-at runtime is open.
+`zip`, for combining parallel lists explicitly, is punted together with
+ordering.
 
 ## Grouping
 
@@ -390,10 +425,41 @@ nullability is worked on:
 | `price.or_error("msg")`  | `price ?? error("msg")`  |
 | `price.has_value()`      | `has_value(price)`       |
 
-## Open questions
+## Open discussion topics
 
-All deferred; none blocks the core model.
+Active:
 
-1. **Per-row parameters.** How a function signature declares them.
-2. **Compound sort keys.** List vs tuple; coercion to an ordering type.
-3. **`zip`.** Static vs runtime length check (lean: runtime first).
+1. **Broadcasting.** None, scalar lifting, or aligned broadcasting;
+   impact on the language and the implementation.
+2. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
+   an index when it is an integer. Open detail: the predicate is
+   evaluated per element and the index once, so an integer expression
+   that depends on the element (`nums[it]`, `orders[count]` where
+   `count` is a field) needs a rule; proposed: a type error.
+3. **Compound sort keys.** A list is heterogeneous
+   (`[date, desc(volume)]`); a struct, as in `group`, is an
+   alternative.
+4. **Typing `group`.** Splicing key fields next to `value` is not
+   expressible as an ordinary generic signature, so `group` is a
+   built-in special form unless struct spread or row types are added.
+
+Deferred to the lambda design:
+
+5. **Per-row parameter declaration.**
+6. **Named binders** (`orders[o => ...]`) and the silent-capture hazard
+   under "Naming values".
+7. **Relationships.**
+
+Punted:
+
+8. **Ordering and `zip`.** Whether lists are ordered, bag versus list,
+   order of `group` output, stability of `sort`.
+9. **Window functions** (`rank`, running totals). Expected to fit as
+   list functions that return enriched elements; depends on ordering.
+10. **Nullability**, including `??` and how aggregates and filters
+    treat nullable values.
+11. **Hidden fields**: notation, and whether they take part in
+    equality, `distinct` and `*`.
+12. **Plan representation.** Whether per-element evaluation with free
+    outer variables changes the LQP shape. An implementation-phase
+    question.
