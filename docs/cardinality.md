@@ -244,8 +244,8 @@ field access has type:
 producer.f : T @ (K ++ R)
 ```
 
-This rule is used by dot access, projection input-frame references,
-bare projection fields, and `*`.
+This rule is used by dot access, projection input-frame references
+(including a bare item `{f}`, which is `{f: f}`), and `*`.
 
 Two useful operations show up throughout the design:
 

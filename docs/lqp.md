@@ -439,24 +439,30 @@ the name:
   lowers via `build(producer)`, which is memoized on AST identity
   — so you get a direct edge to the same already-built LQP node,
   no access wrapper.
-- *BareField* (`{x: 1}.{x}`) and *Star* (`{x: 1}.{*}`) bind their
-  name(s) to an `InputResolution` instead, because the value being
-  passed through is not a sibling expression but a field of the
-  projection's input. A sibling ref to such a name (e.g. `y` in
-  `{x: 1}.{*, y: x + 1}`) gets back that same `InputResolution` and
-  lowers to a `FieldAccessNode` against the input — interned per
-  `(input, field)` so the BareField/Star binding and any sibling
-  refs to it share one access node.
+  A bare item (`{x: 1}.{x}`) is a ComputedField too — the parser
+  desugars it to `x: x` — so it binds to a `SiblingResolution`
+  pointing at its `NameRef`. That `NameRef` usually resolves to an
+  `InputResolution` and lowers to a `FieldAccessNode`; a later
+  sibling ref to the item in the same body rebuilds the same
+  `NameRef` and shares that access node through the memo.
+- *Star* (`{x: 1}.{*}`) binds its names to an `InputResolution`
+  instead, because the value being passed through is not a sibling
+  expression but a field of the projection's input. A sibling ref
+  to such a name (e.g. `y` in `{x: 1}.{*, y: x + 1}`) gets back that
+  same `InputResolution` and lowers to a `FieldAccessNode` against
+  the input — interned per `(input, field)` so the Star binding and
+  any sibling refs to it share one access node.
 
 So a `FieldAccess` appears whenever the consumer is *destructuring*
 a complex-typed producer it sees as an opaque value — including
 both explicit cases (`.foo` syntax, projection items that read the
-input) and the indirect sibling-ref-to-a-BareField case above. It
-does *not* appear when the consumer is reading the whole value
-(a scalar consumer reading a scalar; a future `sort` / `flatten` /
-table↔struct conversion taking a struct or table as a unit) or
-when the sibling ref is to a ComputedField whose expression has
-already been built.
+input) and the indirect sibling-ref cases above (a ref to a
+`*`-expanded name, or to a bare item, whose built expression *is*
+the access node). It does *not* appear when the consumer is reading
+the whole value (a scalar consumer reading a scalar; a future
+`sort` / `flatten` / table↔struct conversion taking a struct or
+table as a unit); a sibling ref to a ComputedField adds no access
+node of its own — it reuses whatever the field's expression built.
 
 ## Comparison across common operations
 

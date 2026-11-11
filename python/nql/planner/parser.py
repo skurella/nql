@@ -130,11 +130,13 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     def computed_field(self, children: list[object]) -> ComputedField:
         name_tok = cast(Token, children[0])
+        name = str(name_tok)
+        if len(children) == 1:
+            expr: Expression = NameRef(span=self._to_span(name_tok), name=name)
+            return ComputedField(span=self._to_span(name_tok), name=name, expr=expr)
         expr = cast(Expression, children[1])
         assert name_tok.start_pos is not None
-        return ComputedField(
-            span=Span(name_tok.start_pos, expr.span.end), name=str(name_tok), expr=expr
-        )
+        return ComputedField(span=Span(name_tok.start_pos, expr.span.end), name=name, expr=expr)
 
     @v_args(meta=True)
     def star(self, meta: Meta, children: list[object]) -> Star:

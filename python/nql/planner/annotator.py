@@ -51,9 +51,9 @@ class Annotator:
 
         # Inferred output type per AST node.
         self.types: dict[int, NqlType] = {}
-        # For each name reference (NameRef and projection BareField),
-        # the tagged Resolution. ast.FieldAccess (`.foo`) has no entry —
-        # the LQP builder lowers it to a FieldAccessNode unconditionally.
+        # For each NameRef, the tagged Resolution. ast.FieldAccess (`.foo`)
+        # has no entry — the LQP builder lowers it to a FieldAccessNode
+        # unconditionally.
         # group_by BareField keys are not recorded here; their resolved
         # field names are captured in `group_by_keys`.
         self.resolutions: dict[int, Resolution] = {}
@@ -350,17 +350,6 @@ class Annotator:
                         seen.add(field_def.name)
                         output_frame.entries.append((field_def.name, resolution))
                     self.star_expansions[id(item)] = tuple(expansion)
-                case ast.BareField(name=name):
-                    resolution = input_frame.lookup(name)
-                    if resolution is None:
-                        raise AnnotationError(f"no field {name!r}", item.span)
-                    assert isinstance(resolution, InputResolution)
-                    if name in seen:
-                        raise AnnotationError(f"duplicate output field {name!r}", item.span)
-                    self.resolutions[id(item)] = resolution
-                    out_fields.append(input_type.get_field(name))
-                    seen.add(name)
-                    output_frame.entries.append((name, resolution))
                 case ast.ComputedField(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)

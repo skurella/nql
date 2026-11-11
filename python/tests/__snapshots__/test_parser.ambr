@@ -440,7 +440,8 @@
   '''
   projection @1:8
     literal 42 @1:3
-    bare_field "x" @6:7
+    computed_field "x" @6:7
+      name_ref "x" @6:7
   
   '''
 # ---
@@ -454,7 +455,8 @@
   '''
   projection @0:16
     name_ref "students" @0:8
-    bare_field "name" @11:15
+    computed_field "name" @11:15
+      name_ref "name" @11:15
   
   '''
 # ---
@@ -462,7 +464,8 @@
   '''
   projection @0:16
     name_ref "students" @0:8
-    bare_field "name" @11:15
+    computed_field "name" @11:15
+      name_ref "name" @11:15
   
   '''
 # ---
@@ -470,7 +473,8 @@
   '''
   projection @0:18
     name_ref "students" @0:8
-    bare_field "name" @13:17
+    computed_field "name" @13:17
+      name_ref "name" @13:17
   
   '''
 # ---
@@ -484,13 +488,27 @@
   
   '''
 # ---
+# name: test_parse_field_ref_and_projection[{x: 1}.{x, y: x,}]
+  '''
+  projection @0:17
+    struct @0:6
+      struct_item "x" @1:5
+        literal 1 @4:5
+    computed_field "x" @8:9
+      name_ref "x" @8:9
+    computed_field "y" @11:15
+      name_ref "x" @14:15
+  
+  '''
+# ---
 # name: test_parse_field_ref_and_projection[{x: 1}.{x}]
   '''
   projection @0:10
     struct @0:6
       struct_item "x" @1:5
         literal 1 @4:5
-    bare_field "x" @8:9
+    computed_field "x" @8:9
+      name_ref "x" @8:9
   
   '''
 # ---
@@ -543,7 +561,8 @@
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
-    bare_field "name" @26:30
+    computed_field "name" @26:30
+      name_ref "name" @26:30
   
   '''
 # ---
@@ -619,8 +638,10 @@
     group_by @0:21
       name_ref "staff" @0:5
       bare_field "title" @15:20
-    bare_field "title" @23:28
-    bare_field "value" @30:35
+    computed_field "title" @23:28
+      name_ref "title" @23:28
+    computed_field "value" @30:35
+      name_ref "value" @30:35
   
   '''
 # ---

@@ -31,6 +31,9 @@ ADDITIONAL_SCALAR_EXPRESSION_QUERIES = [
 ADDITIONAL_SCOPE_QUERIES = [
     "{x: 1}.{a: 1, b: a}",
     "{a: 1, b: {c: a}}",
+    # A bare item resolving to an enclosing projection's input (annotation only).
+    "courses.{x: lectures.{staff_name}}",
+    "{x: 1}.{y: {w: 2}.{w, x}}",
 ]
 
 ANNOTATION_ERROR_QUERIES = [
@@ -52,6 +55,9 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.{x, x}",
     "{a: 1}.{}.{b: a}",
     "{x: 1}.{a: x + 1}.{b: x}",
+    "{x: 1}.{a: x}.{x}",
+    "{x: 1}.{y: 2, y}",
+    "{x: 1}.{*, x}",
     "1 and true",
     "1 or true",
     "not 1",

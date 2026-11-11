@@ -176,10 +176,6 @@ class Builder:
                         items.append(
                             (resolution.field_name, self._field_access(resolution, input_lqp))
                         )
-                case ast.BareField(name=name):
-                    resolution = self._annotator.resolution_of(item)
-                    item_lqp = self._lower_resolution(resolution, input_lqp)
-                    items.append((name, item_lqp))
                 case ast.ComputedField(name=name, expr=expr):
                     item_lqp = self._build(expr, input_lqp)
                     item_lqp = self._lift_to(item_lqp, output_type.cardinality, input_lqp)

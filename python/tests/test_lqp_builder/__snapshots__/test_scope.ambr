@@ -62,12 +62,42 @@
   
   '''
 # ---
+# name: test_scope_queries[courses.{title, students}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = scan 'students' : {name: text, cohort: int} @ (D,)
+  %3 = lift %2 to %0 : {name: text, cohort: int} @ (A, D)
+  %4 = projection from %0 {title: %1, students: %3} : {title: text, students: {name: text, cohort: int} @ (D,)} @ (A,)
+  
+  '''
+# ---
 # name: test_scope_queries[students.{department: department}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = scan 'department' : text
   %2 = lift %1 to %0 : text @ (A,)
   %3 = projection from %0 {department: %2} : {department: text} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students.{name, department}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = scan 'department' : text
+  %3 = lift %2 to %0 : text @ (A,)
+  %4 = projection from %0 {name: %1, department: %3} : {name: text, department: text} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students.{name, term}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = scan 'term' : {name: text, weeks: int}
+  %3 = lift %2 to %0 : {name: text, weeks: int} @ (A,)
+  %4 = projection from %0 {name: %1, term: %3} : {name: text, term: {name: text, weeks: int}} @ (A,)
   
   '''
 # ---
@@ -89,6 +119,18 @@
   %2 = field_access %1 "name" : text
   %3 = lift %2 to %0 : text @ (A,)
   %4 = projection from %0 {term_name: %3} : {term_name: text} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[{a: 1, b: {x: 2}.{x, a}}]
+  '''
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {x: %1} : {x: int}
+  %3 = field_access %2 "x" : int
+  %4 = literal 1 : int
+  %5 = projection {x: %3, a: %4} : {x: int, a: int}
+  %6 = projection {a: %0, b: %5} : {a: int, b: {x: int, a: int}}
   
   '''
 # ---

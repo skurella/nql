@@ -159,6 +159,7 @@ def test_parse_error(source: str, parse_error_matches_snapshot: ParseErrorChecke
     [
         "ident",
         "{x: 1}.{x}",
+        "{x: 1}.{x, y: x,}",
         "{x: 1}.{y: x + 1}",
         "{x: 1}.{*}",
         "(42).{x}",

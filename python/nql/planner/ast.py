@@ -110,9 +110,10 @@ class NameRef(Node):
 @dataclass(eq=False)
 class BareField(Node):
     """A name used as a structural reference to a field on the immediate
-    input — appears as a projection item (the `x` in `{x: 1, y: 2}.{x}`) or
-    as a `group_by` key (the `age` in `customers.group_by(age)`). Resolves
-    only against the input frame, never against surrounding scope."""
+    input — a `group_by` key (the `age` in `customers.group_by(age)`).
+    Resolves only against the grouped input's fields, never against
+    surrounding scope. A bare name in a projection is not a `BareField`:
+    `a.{x}` desugars to `a.{x: x}` at parse time."""
 
     name: str
 
@@ -120,7 +121,8 @@ class BareField(Node):
 @dataclass(eq=False)
 class ComputedField(Node):
     """A `name: expr` item in a projection — defines a new output field
-    whose value is computed from the projection's scope."""
+    whose value is computed from the projection's scope. Projection
+    shorthand `a.{x}` is desugared to `a.{x: x}` at parse time."""
 
     name: str
     expr: Expression
@@ -136,7 +138,7 @@ class Star(Node):
     pass
 
 
-ProjectionItem = BareField | ComputedField | Star
+ProjectionItem = ComputedField | Star
 GroupByKey = BareField | Star
 
 

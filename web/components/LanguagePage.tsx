@@ -108,7 +108,7 @@ export default function LanguagePage() {
               <FeatureBlock name="Table scan and projection" tryable>
                 <p className="prose">
                   Named tables are accessible as bare names. The <code>{".{}"}</code> operator
-                  transforms any value per-row: items can be a bare field name (pass-through),
+                  transforms any value per-row: items can be a bare name (shorthand for <code>name: name</code>),
                   a <code>name: expr</code> computed field, or <code>*</code> for all fields
                   not yet emitted.
                 </p>

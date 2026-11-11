@@ -59,6 +59,9 @@
 # name: test_access_and_projection_annotations[{name: "Alice"}.name]
   'text'
 # ---
+# name: test_access_and_projection_annotations[{students: 1}.{students}]
+  '{students: int}'
+# ---
 # name: test_access_and_projection_annotations[{x: 1, y: 2}.{*}]
   '{x: int, y: int}'
 # ---
@@ -71,6 +74,9 @@
 # name: test_access_and_projection_annotations[{x: 1, y: 2}.{x}]
   '{x: int}'
 # ---
+# name: test_access_and_projection_annotations[{x: 1, y: 2}.{y, *}]
+  '{y: int, x: int}'
+# ---
 # name: test_access_and_projection_annotations[{x: 1, y: x + 1}.y]
   'int'
 # ---
@@ -82,6 +88,9 @@
 # ---
 # name: test_access_and_projection_annotations[{x: 1}.{a: 2, b: a * x}]
   '{a: int, b: int}'
+# ---
+# name: test_access_and_projection_annotations[{x: 1}.{x, y: x + 1}]
+  '{x: int, y: int}'
 # ---
 # name: test_access_and_projection_annotations[{x: 1}.{x: x}]
   '{x: int}'
@@ -330,7 +339,7 @@
   "unary 'not' not supported for this type"
 # ---
 # name: test_annotation_error[results.group_by(student_name).{grade}]
-  "no field 'grade'"
+  "name 'grade' not in scope"
 # ---
 # name: test_annotation_error[staff.group_by(*, title)]
   "duplicate group key 'title'"
@@ -405,7 +414,7 @@
   "duplicate output field 'x'"
 # ---
 # name: test_annotation_error[{x: 1, y: {z: 2}}.{z}]
-  "no field 'z'"
+  "name 'z' not in scope"
 # ---
 # name: test_annotation_error[{x: 1} = {x: 1}]
   "operator '=' not supported for these types"
@@ -419,7 +428,13 @@
 # name: test_annotation_error[{x: 1}.y]
   "no field 'y'"
 # ---
+# name: test_annotation_error[{x: 1}.{*, x}]
+  "duplicate output field 'x'"
+# ---
 # name: test_annotation_error[{x: 1}.{a: x + 1}.{b: x}]
+  "name 'x' not in scope"
+# ---
+# name: test_annotation_error[{x: 1}.{a: x}.{x}]
   "name 'x' not in scope"
 # ---
 # name: test_annotation_error[{x: 1}.{b: c, c: 1}]
@@ -431,8 +446,11 @@
 # name: test_annotation_error[{x: 1}.{x: 1, x: 2}]
   "duplicate output field 'x'"
 # ---
+# name: test_annotation_error[{x: 1}.{y: 2, y}]
+  "duplicate output field 'y'"
+# ---
 # name: test_annotation_error[{x: 1}.{y}]
-  "no field 'y'"
+  "name 'y' not in scope"
 # ---
 # name: test_annotation_error[{x: 1}[x = 1]]
   'filter requires a non-singleton input'
@@ -653,8 +671,20 @@
 # name: test_scope_annotations[courses.{report: {course: title, term: term.name}}]
   '{report: {course: text, term: text}} @ (A,)'
 # ---
+# name: test_scope_annotations[courses.{title, students}]
+  '{title: text, students: {name: text, cohort: int} @ (B,)} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{x: lectures.{staff_name}}]
+  '{x: {staff_name: text} @ (B,)} @ (A,)'
+# ---
 # name: test_scope_annotations[students.{department: department}]
   '{department: text} @ (A,)'
+# ---
+# name: test_scope_annotations[students.{name, department}]
+  '{name: text, department: text} @ (A,)'
+# ---
+# name: test_scope_annotations[students.{name, term}]
+  '{name: text, term: {name: text, weeks: int}} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{report: {name: name, department: department}}]
   '{report: {name: text, department: text}} @ (A,)'
@@ -664,6 +694,9 @@
 # ---
 # name: test_scope_annotations[{a: 1, b: {c: a}}]
   '{a: int, b: {c: int}}'
+# ---
+# name: test_scope_annotations[{a: 1, b: {x: 2}.{x, a}}]
+  '{a: int, b: {x: int, a: int}}'
 # ---
 # name: test_scope_annotations[{a: students, b: students}]
   '{a: {name: text, cohort: int} @ (A,), b: {name: text, cohort: int} @ (A,)}'
@@ -676,6 +709,9 @@
 # ---
 # name: test_scope_annotations[{x: 1}.{a: 1, b: a}]
   '{a: int, b: int}'
+# ---
+# name: test_scope_annotations[{x: 1}.{y: {w: 2}.{w, x}}]
+  '{y: {w: int, x: int}}'
 # ---
 # name: test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error
   "field 'x' has incompatible cardinality: alignment combination is not supported"

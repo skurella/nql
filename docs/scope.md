@@ -68,7 +68,9 @@ These apply uniformly to annotation and execution.
   projection extends scope with two frames: an *input frame* (derived
   from the result of visiting the input expression) and a growing
   *output frame*. Both frames are visible inside item expressions via
-  walk-frame.
+  walk-frame. A bare item `a.{x}` is shorthand for `a.{x: x}`, so its
+  name resolves by the same walk as any other name. Only `*` is
+  structural — it reads the input frame's fields directly.
 - A filter extends scope only for its predicate. It requires a
   non-singleton struct-typed input and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not

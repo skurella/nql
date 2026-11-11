@@ -154,6 +154,11 @@ ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1, y: 2}.{a: x + y}.{b: a * 2}",
     "{x: 1}.{}",
     "{x: 1, y: 2}.{x: 99, *}",
+    # A bare item is `name: name`: a sibling ref shares its access node,
+    # `*` skips it, and the input frame shadows the catalog.
+    "{x: 1}.{x, y: x + 1}",
+    "{x: 1, y: 2}.{y, *}",
+    "{students: 1}.{students}",
     "{x: 1, y: x + 1}.y",
     "students",
     "students.name",
@@ -183,6 +188,13 @@ SCOPE_QUERIES = [
     "courses.{all_results: {grades: results.grade}}",
     "courses.{all_results: {grades: results.grade, curved: results.grade + 5}}",
     "courses.{all_results: {rows: results.{student_name, grade}}}",
+    # A bare projection item is `name: name`, so it walks outward like any
+    # other name: past the input frame to a catalog entry.
+    "students.{name, department}",
+    "students.{name, term}",
+    "courses.{title, students}",
+    # ...or to a sibling of an enclosing struct literal.
+    "{a: 1, b: {x: 2}.{x, a}}",
 ]
 
 NESTED_CARDINALITY_QUERIES = [
