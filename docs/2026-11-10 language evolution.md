@@ -68,7 +68,7 @@ arr = [[1, 2], [3]]
 
 `o1`, `o2`, `o3` below are the orders with those ids.
 
-**Brackets act on the whole value to their left (Leaning).** `x[...]`
+**Brackets act on the whole value to their left (Agreed).** `x[...]`
 is a whole-list operation, like a function reached through the pipe;
 only its predicate is per-element. It filters or indexes `x` itself,
 whatever `x` is. Parentheses make no difference.
