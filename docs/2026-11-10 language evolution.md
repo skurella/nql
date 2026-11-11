@@ -326,21 +326,55 @@ Mostly covered by the core model:
 `[1, 2, 3]` as an atom. It does not clash with the postfix filter. A
 membership test (`x in list`) follows naturally.
 
-### Broadcasting (Under discussion)
+### Scalar lifting (Agreed)
 
-Today `items.count * items.price` and `nums * 2` work pointwise, guarded
-by alignment tracking. Earlier in this discussion broadcasting was
-dropped entirely in favour of `.( )`. That is being reconsidered,
-because `max(collate(customers.name, "de"))` reads much better than the
-`.( )` form. The options:
+A scalar function or operator given exactly one list argument maps over
+it, through every list level. Two list arguments are a type error.
 
-- **None.** Every per-element computation is written with `.( )`.
-- **Scalar lifting.** A scalar function or operator given exactly one
-  list argument maps over it, at any depth. Two list arguments are a
-  type error. Needs no alignment.
-- **Aligned broadcasting (today).** List-with-list pointwise operations
-  are allowed when both lists share an alignment. Conflicts with "Outer
-  names denote whole values".
+```
+max(collate(customers.name, "de"))
+sum(orders.items.price * 1.2)
+students.cohort >= 2024           // list of booleans
+```
+
+This is the rule null propagation already uses (scalar operations lift
+over `T?`), extended to lists. It mirrors aggregates: scalar functions
+lift through every level, reducers fold every level. Every function is
+therefore one of three kinds: scalar (lifts), reducer (folds), or list
+function (takes the list as it is).
+
+Accepted costs: `=` on a list is pointwise, so comparing two lists
+needs a function; `nums * 2` and `nums.(it * 2)` are two spellings of
+one map; and `orders.{d: total - orders.total}` is a list per row
+rather than a type error.
+
+### Aligned broadcasting (Under discussion)
+
+Scalar lifting is the agreed minimum. Still open is whether list with
+list pointwise operations (`items.count * items.price`) come back.
+
+There are two different things under that name:
+
+- **Column semantics (today's model).** A name denotes a column at an
+  absolute cardinality, and a reference to an enclosing source reads
+  pointwise. This contradicts "Outer names denote whole values" and
+  cannot be added later, because it changes what existing queries mean.
+- **Shape-checked pointwise operations.** Two lists may be combined
+  pointwise when the type system can prove they have the same shape
+  (both are maps of the same value, with no filter in between). This is
+  compatible with the lexical model and can be added later without
+  breaking anything, at the cost of shape identities in list types.
+
+What the lexical model gives up relative to column semantics:
+
+- Qualifying a shadowed outer field by its path
+  (`courses.lectures{week, course_title: courses.title}`); it needs a
+  named value or, later, a binder.
+- Window functions as alignment-preserving column functions
+  (`results{rank: rank(results.grade)}`); they become list functions
+  that return enriched elements.
+- Recombining a struct of slices without `zip` (recoverable with
+  shape-checked operations).
 
 `zip`, for combining parallel lists explicitly, is punted together with
 ordering.
@@ -429,8 +463,8 @@ nullability is worked on:
 
 Active:
 
-1. **Broadcasting.** None, scalar lifting, or aligned broadcasting;
-   impact on the language and the implementation.
+1. **Aligned broadcasting.** Scalar lifting is agreed. Open: whether
+   to add shape-checked list with list operations, now or later.
 2. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
    an index when it is an integer. Open detail: the predicate is
    evaluated per element and the index once, so an integer expression
