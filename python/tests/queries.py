@@ -79,7 +79,7 @@ FILTER_QUERIES = [
     "{filtered: students[cohort >= 2024]}",
     # A field named like a function, followed by a filter.
     "courses.{count: lectures}.count[week > 1]",
-    "courses.{count: count(lectures)}[count > 2]",
+    "degrees.{name, count: count(years.modules)}[count > 2]",
 ]
 
 GROUP_BY_QUERIES = [

@@ -87,21 +87,6 @@
   ]
   '''
 # ---
-# name: test_filter_queries[courses.{count: count(lectures)}[count > 2]]
-  '''
-  [
-    {
-      "count": 3
-    },
-    {
-      "count": 3
-    },
-    {
-      "count": 3
-    }
-  ]
-  '''
-# ---
 # name: test_filter_queries[courses.{count: lectures}.count[week > 1]]
   '''
   [
@@ -135,6 +120,16 @@
         "week": 3
       }
     ]
+  ]
+  '''
+# ---
+# name: test_filter_queries[degrees.{name, count: count(years.modules)}[count > 2]]
+  '''
+  [
+    {
+      "count": 3,
+      "name": "MEng Electronic Engineering"
+    }
   ]
   '''
 # ---

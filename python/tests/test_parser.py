@@ -37,6 +37,8 @@ PARSE_ERROR_QUERIES = [
     "students.count(name)",
     "{x: 1}.x(1)",
     "count(students)(1)",
+    "{count(1)}",
+    "students.{count(name)}",
     # The name is only checked once the call parses.
     "foo()",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.

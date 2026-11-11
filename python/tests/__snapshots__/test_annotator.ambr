@@ -518,11 +518,11 @@
 # name: test_filter_annotations[courses.lectures[week > 1]]
   '{week: int, title: text} @ (A, B)'
 # ---
-# name: test_filter_annotations[courses.{count: count(lectures)}[count > 2]]
-  '{count: int} @ (A,)'
-# ---
 # name: test_filter_annotations[courses.{count: lectures}.count[week > 1]]
   '{week: int, title: text} @ (A, B)'
+# ---
+# name: test_filter_annotations[degrees.{name, count: count(years.modules)}[count > 2]]
+  '{name: text, count: int} @ (A,)'
 # ---
 # name: test_filter_annotations[students.{n: name, c: cohort}[c >= 2024]]
   '{n: text, c: int} @ (A,)'

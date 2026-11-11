@@ -439,6 +439,14 @@
                 ^
   '''
 # ---
+# name: test_parse_error[students.{count(name)}]
+  '''
+  unexpected token '(' at line 1, column 16
+  
+  students.{count(name)}
+                 ^
+  '''
+# ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
   '''
   unexpected token '{' at line 1, column 25
@@ -485,6 +493,14 @@
   
   {a: foo(1), b: bar(2)}
       ^
+  '''
+# ---
+# name: test_parse_error[{count(1)}]
+  '''
+  unexpected token '(' at line 1, column 7
+  
+  {count(1)}
+        ^
   '''
 # ---
 # name: test_parse_error[{f: 1}.{y: f\n(1)}]
