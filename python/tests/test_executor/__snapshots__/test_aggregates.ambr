@@ -131,6 +131,21 @@
   ]
   '''
 # ---
+# name: test_aggregate_queries[courses[count(students) > 2]{title}]
+  '''
+  [
+    {
+      "title": "Signals and Systems"
+    },
+    {
+      "title": "Information Theory"
+    },
+    {
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[courses{avg_week: sum(lectures.week) / count(lectures)}]
   '''
   [
@@ -157,6 +172,24 @@
     },
     {
       "lecture_count": 3
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses{title, n: count(students)}]
+  '''
+  [
+    {
+      "n": 3,
+      "title": "Signals and Systems"
+    },
+    {
+      "n": 3,
+      "title": "Information Theory"
+    },
+    {
+      "n": 3,
+      "title": "VLSI Design"
     }
   ]
   '''

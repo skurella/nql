@@ -91,9 +91,9 @@ class Aggregate(Node):
     """A prefix aggregate call, e.g. `count(customers)` or
     `sum(orders.total)`. `op` is the source aggregate name; the
     annotator looks it up in `AGGREGATE_OPS` to find the typing rule.
-    Aggregates are unary-shaped reducers that collapse every cardinality
-    axis of `operand` below the enclosing context (the innermost projection
-    or filter row, or `()` at top level)."""
+    Aggregates are unary-shaped reducers that fold every cardinality axis
+    of `operand` it does not share with the enclosing context (the
+    innermost projection or filter row, or `()` at top level)."""
 
     op: str  # "count", "sum", "min", "max", "avg"
     operand: Expression

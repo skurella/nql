@@ -10,6 +10,7 @@ from nql.types import (
     NqlType,
     TextType,
     common_cardinality,
+    longest_common_prefix,
 )
 
 
@@ -29,16 +30,17 @@ class UnaryOp:
 
 @dataclass(frozen=True)
 class AggregateOp:
-    """A unary-shaped reducer that collapses every cardinality axis of its
-    operand below the enclosing context `K`. `resolve` takes the full
-    operand type plus `K` and returns the full result type, at exactly
-    cardinality `K`. `apply` folds a flat list of element values to one
-    result value — no broadcasting wrapper, since the executor handles
-    the outer-list recursion and the flattening of the collapsed axes.
+    """A unary-shaped reducer that folds every cardinality axis of its
+    operand that it does not share with the enclosing context `K`.
+    `resolve` takes the full operand type plus `K` and returns the full
+    result type, at the shared prefix of the two. `apply` folds a flat
+    list of element values to one result value — no broadcasting wrapper,
+    since the executor handles the outer-list recursion and the
+    flattening of the folded axes.
 
     Folding several axes into one flat list is order-independent only
     because all implemented aggregates are commutative; an order-sensitive
-    aggregate would need a defined merge order."""
+    aggregate would see values outermost axis first."""
 
     name: str
     resolve: Callable[[NqlType, Cardinality], NqlType | None]
@@ -145,12 +147,17 @@ UNARY_OPS: dict[str, UnaryOp] = {
 }
 
 
-def collapses_to_context(operand_cardinality: Cardinality, context: Cardinality) -> bool:
-    """True when `operand_cardinality` is `context ++ C` with `C` non-empty,
-    i.e. the operand has at least one axis for an aggregate to collapse."""
-    return (
-        len(operand_cardinality) > len(context) and operand_cardinality[: len(context)] == context
-    )
+def aggregate_cardinality(
+    operand_cardinality: Cardinality, context: Cardinality
+) -> Cardinality | None:
+    """The result cardinality of an aggregate whose operand is at
+    `operand_cardinality`, evaluated in `context`: the axes the operand
+    shares with the context. Every remaining operand axis is folded. None
+    when there is no remaining axis, i.e. nothing to fold."""
+    shared = longest_common_prefix(operand_cardinality, context)
+    if len(operand_cardinality) == len(shared):
+        return None
+    return shared
 
 
 def _aggregate_result(
@@ -158,12 +165,13 @@ def _aggregate_result(
     context: Cardinality,
     element_resolve: Callable[[NqlType], NqlType | None],
 ) -> NqlType | None:
-    if not collapses_to_context(operand_type.cardinality, context):
+    cardinality = aggregate_cardinality(operand_type.cardinality, context)
+    if cardinality is None:
         return None
     element_type = element_resolve(replace(operand_type, cardinality=()))
     if element_type is None:
         return None
-    return replace(element_type, cardinality=context)
+    return replace(element_type, cardinality=cardinality)
 
 
 def _count_element_resolve(_element_type: NqlType) -> NqlType:

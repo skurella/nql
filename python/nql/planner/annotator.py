@@ -3,7 +3,7 @@ from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
-from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS, collapses_to_context
+from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS, aggregate_cardinality
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
@@ -214,22 +214,23 @@ class Annotator:
         self, node: ast.Aggregate, scope: Scope, parent_cardinality: Cardinality
     ) -> NqlType:
         """
-        An aggregate collapses every operand axis below its context K: the row
-        cardinality of the innermost enclosing projection or filter predicate
-        (`()` at top level). The operand must be at `K ++ C` with C non-empty;
-        the result is at exactly K.
+        An aggregate folds every operand axis it does not share with its
+        context K: the row cardinality of the innermost enclosing projection
+        or filter predicate (`()` at top level). The result is at the shared
+        prefix of the operand and K, and at least one axis must be folded.
 
         - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
         - `courses{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
-        - `sum(sum(courses.lectures.week))`: inner result is `()`, nothing to collapse
+        - `courses{n: count(students)}`: K = `(C,)`, `(S,)` → `()`, lifted per course
+        - `sum(sum(courses.lectures.week))`: inner result is `()`, nothing to fold
         """
         operand_type = self.visit(node.operand, scope, parent_cardinality)
         operator = AGGREGATE_OPS[node.op]
         context = _context_cardinality(scope)
-        if not collapses_to_context(operand_type.cardinality, context):
+        if aggregate_cardinality(operand_type.cardinality, context) is None:
             raise AnnotationError(
-                f"aggregate '{operator.name}' operand has no axis to collapse"
-                " below the enclosing context",
+                f"aggregate '{operator.name}' operand has no axis to fold"
+                " beneath the enclosing context",
                 node.span,
             )
         result = operator.resolve(operand_type, context)

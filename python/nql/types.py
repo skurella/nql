@@ -14,7 +14,7 @@ class Alignment:
 type Cardinality = tuple[Alignment, ...]
 
 
-def _longest_common_prefix(left: Cardinality, right: Cardinality) -> Cardinality:
+def longest_common_prefix(left: Cardinality, right: Cardinality) -> Cardinality:
     """Return the longest common prefix of two cardinality stacks."""
     return tuple(
         left_alignment
@@ -33,7 +33,7 @@ def lift_cardinality(t: NqlType, parent: Cardinality) -> NqlType:
     ordinary prefix lifts, natural nesting, and divergent nested
     embedding.
     """
-    shared = _longest_common_prefix(parent, t.cardinality)
+    shared = longest_common_prefix(parent, t.cardinality)
     parent_suffix = parent[len(shared) :]
     t_cardinality_suffix = t.cardinality[len(shared) :]
     # After the shared prefix, the parent and value suffixes must be
@@ -67,7 +67,7 @@ def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality | N
     stacks such as `(A, B)` and `(A, C)` are rejected rather than fitted
     into `(A, B, C)`.
     """
-    shared = _longest_common_prefix(left, right)
+    shared = longest_common_prefix(left, right)
     if shared == left:
         return right
     if shared == right:

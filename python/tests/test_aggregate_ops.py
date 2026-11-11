@@ -53,9 +53,9 @@ def test_count_resolve_rejects_operand_at_context() -> None:
     assert AGGREGATE_OPS["count"].resolve(operand, (ALIGNMENT,)) is None
 
 
-def test_count_resolve_rejects_operand_outside_context() -> None:
+def test_count_resolve_folds_axes_not_shared_with_context() -> None:
     operand = IntType(cardinality=(INNER_ALIGNMENT,))
-    assert AGGREGATE_OPS["count"].resolve(operand, (ALIGNMENT,)) is None
+    assert AGGREGATE_OPS["count"].resolve(operand, (ALIGNMENT,)) == IntType()
 
 
 def test_count_resolve_rejects_singleton_operand() -> None:

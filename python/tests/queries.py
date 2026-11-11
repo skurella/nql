@@ -114,6 +114,10 @@ AGGREGATE_QUERIES = [
     "degrees.years{year, credits: sum(modules.credits)}",
     "degrees[sum(years.modules.credits) > 50]{name}",
     "degrees[count(years.modules) > 0]{name}",
+    # An operand that shares no axis with the context folds independently
+    # of the row, so every course sees the same total.
+    "courses{title, n: count(students)}",
+    "courses[count(students) > 2]{title}",
 ]
 
 ACCESS_AND_PROJECTION_QUERIES = [

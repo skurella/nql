@@ -105,7 +105,6 @@ ANNOTATION_ERROR_QUERIES = [
     "sum(sum(courses.lectures.week))",
     "courses{n: sum(sum(lectures.week))}",
     "degrees{n: count(years)}{m: count(n)}",
-    "courses{n: count(students)}",
 ]
 
 

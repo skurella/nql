@@ -85,8 +85,8 @@ These apply uniformly to annotation and execution.
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The cardinality of the
   innermost input frame (projection or filter predicate; `()` when there
-  is none) is the aggregate's result cardinality: the aggregate folds
-  every operand axis beneath it.
+  is none) determines the aggregate's result cardinality: the aggregate
+  folds every operand axis it does not share with that frame.
 - Literals, arithmetic, unary, aggregate, field access, and field
   reference expressions pass scope to their children unchanged.
 - Names visible *across* a projection boundary are bounded by the input

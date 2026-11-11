@@ -123,15 +123,16 @@ maybe_created!::date        -- timestamp? → date, runtime error if null
 
 #### Aggregates
 
-`count(...)` always returns `int` (zero for an empty input). All other aggregates return `T?` — the result is null when there is nothing to fold. Because an aggregate folds every axis beneath its context (see [Aggregate](#aggregate-count-sum-avg-min-max)), "empty" means no rows across *all* collapsed axes: a customer with orders but no order items has an empty `sum(.order.order_item.price)`.
+`count` and `sum` have a natural value for an empty input, so they return a non-nullable result: `0`. `avg`, `min` and `max` have none, so they return `T?`, which is null when there is nothing to aggregate. An aggregate reads every level of nesting beneath the row it is evaluated for (see [Aggregate](#aggregate-count-sum-avg-min-max)), so a customer with orders but no order items has an empty `avg(.order.order_item.price)`.
 
 ```
 count(orders)             -- int   (0 if no orders)
+sum(orders.total)         -- float (0 if no orders)
 avg(orders.total)         -- float? (null if no orders)
 max(orders.created)       -- timestamp? (null if no orders)
 ```
 
-This means aggregate results almost always require null handling before use in a non-nullable context:
+This means `avg`, `min` and `max` results almost always require null handling before use in a non-nullable context:
 
 ```
 customer{
@@ -290,29 +291,30 @@ Wrapped in any aggregate, `.prefix()` expresses running/cumulative window comput
 
 #### Aggregate `count()` `sum()` `avg()` `min()` `max()`
 
-Aggregates are **prefix calls** — `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)` — that **fold all axes beneath the enclosing row context**. There is no method form: `T.count()` and `T.sum(expr)` are not NQL.
-
-The *context* `K` of an aggregate is the row it is evaluated for: the row of the nearest enclosing projection `{}` or filter predicate `[]`, or nothing (`()`) at top level. The operand must be nested strictly below that row — `K` followed by at least one more axis `C`. The result is exactly one value per context row: every axis in `C` is folded into a single reduction, however many levels of nested tables the operand path crosses.
+Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`. An aggregate produces one value for the row it is evaluated in — the row of the enclosing projection `{}` or filter `[]`, or a single value at top level — and it reads everything nested beneath that row, however many levels deep:
 
 ```
 sum(customers.orders.items.price)              -- grand total over every item
 customers{ t: sum(orders.items.price) }        -- one total per customer, across all its orders' items
-customers.orders{ t: sum(items.price) }        -- one total per (customer, order)
-customers[sum(orders.items.price) > 100]       -- the predicate's context is the customer row
-count(courses.lectures)                        -- total number of lectures, not one count per course
-courses{ n: count(lectures) }                  -- one count per course
-sum(sum(courses.lectures.week))                -- error: the inner sum is already one value
-count(5)                                       -- error: nothing below the context to fold
+customers.orders{ t: sum(items.price) }        -- one total per order
+customers[sum(orders.items.price) > 100]       -- customers whose items total over 100
+count(courses.lectures)                        -- total number of lectures
+courses{ n: count(lectures) }                  -- number of lectures per course
+courses{ n: count(students) }                  -- students isn't nested in a course: the same total for every course
 ```
 
-"All axes" is always relative to `K` and never reaches above it, so an aggregate means the same thing wherever the surrounding query puts it: `sum(orders.items.price)` is a per-customer total whether it sits in `customers{ ... }` or `customers[ ... ]`. To aggregate an expression per row of `T`, write it as a path that broadcasts over `T` (`sum(T.price * T.quantity)`) or name it in a projection first (`sum(T{v: price * quantity}.v)`).
+Where the aggregate stands decides what it is grouped by, so `sum(orders.items.price)` is a per-customer total wherever it appears inside `customers{ ... }` or `customers[ ... ]`.
 
-Folding several axes at once is order-independent because `count`, `sum`, `avg`, `min` and `max` are commutative. An order-sensitive aggregate (a future `first` or `string_agg`) would need either a defined row-major merge order across the collapsed axes or a restriction to a single axis.
+The argument must have something left to aggregate beneath the current row. `count(5)` is an error, and so is `sum(sum(courses.lectures.week))`: the inner `sum` already produces a single value.
+
+To aggregate an expression over the rows of `T`, write it as a path expression (`sum(T.price * T.quantity)`) or name it in a projection first (`sum(T{v: price * quantity}.v)`).
+
+The order in which values reach an aggregate does not matter for `count`, `sum`, `avg`, `min` or `max`. An order-sensitive aggregate (such as a future `first` or `string_agg`) would take values from the outermost level first: all of the first order's items, then all of the second order's.
 
 | Input | Output |
 |-------|--------|
-| `table` | `scalar` (`int` for `count`; `T?` for all others), one per context row |
-| `ordered_table` | `scalar` (`int` for `count`; `T?` for all others), one per context row |
+| `table` | `scalar` (`int` for `count`; `T` for `sum`; `T?` for the others), one per row it is evaluated in |
+| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `T?` for the others), one per row it is evaluated in |
 
 ```
 count(T)
@@ -540,7 +542,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Null check | `expr.has_value()` | `T?` → `bool`; true if non-null; narrows type in filter |
 | Order | `T.order_by(f desc)` | produces `ordered_table` |
 | Slice | `T[:n]`, `T[n]`, `T[n:m]` | `[n]` → `struct`; non-deterministic on `table` |
-| Aggregate | `count(T)`, `sum(T.f)` etc. | prefix call only; folds all axes beneath the enclosing row context |
+| Aggregate | `count(T)`, `sum(T.f)` etc. | one value per enclosing row; reads every level nested beneath it |
 | Prefix    | `T.prefix(field)`          | per-row nested table of preceding values   |
 | Union     | `T union S`, `T union all S` | same schema required; produces `table`   |
 | Distinct  | `T.distinct(fields)`       | sugar for `group_by` + drop `value`        |
@@ -711,7 +713,7 @@ product[:5]                            -- 5 arbitrary rows
 
 ### 8. Aggregation
 
-Aggregates are prefix function calls — `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)` — not dot-operators. An aggregate folds **all** axes of its operand beneath the enclosing row context into a **scalar** per context row (see [Aggregate](#aggregate-count-sum-avg-min-max)):
+Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`. An aggregate returns a **scalar** for the row it is evaluated in, reading everything nested beneath that row (see [Aggregate](#aggregate-count-sum-avg-min-max)):
 
 ```
 -- total number of products (standalone scalar query)
@@ -735,7 +737,7 @@ order[number = 123]{
 }
 ```
 
-**Aggregate across several levels of nesting** — no flattening needed; the aggregate folds every level beneath the context row:
+**Aggregate across several levels of nesting** — the aggregate reads every level beneath the row it is evaluated in:
 
 ```
 customer{
@@ -925,7 +927,9 @@ customer{
 
 Each relationship is a separate correlated sub-scan. `.order.order_item` and `.order.shipment` are evaluated independently — items and shipments never fan out against each other, so no double-counting is possible.
 
-No flatten-before-aggregate step is needed. `.order.order_item.price` is nested two levels beneath the customer row (customer → order → item), and an aggregate folds every axis beneath its context, so `sum(...)` produces one total per customer across all of that customer's orders' items. Writing `.order.flatten(.order_item)` first would give the same result.
+`.order.order_item.price` is nested two levels beneath the customer row (customer → order → item). `sum` reads every level beneath the row it is evaluated in, so it produces one total per customer across all of that customer's orders' items.
+
+The argument to `sum` does not need to be flattened first. Passing the flattened table instead — `sum(.order.flatten(.order_item){v: price * quantity}.v)`, where `.order.flatten(.order_item)` is one flat table of the customer's order items — gives the same per-customer total.
 
 **SQL — naive (wrong):**
 
