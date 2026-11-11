@@ -83,7 +83,11 @@ These apply uniformly to annotation and execution.
   scope. For example, `count(lectures)` can resolve `lectures` inside
   `courses{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
-  `count(lectures)` is still out of scope.
+  `count(lectures)` is still out of scope. The cardinality of the
+  innermost input frame with rows (projection or filter predicate, skipping
+  projections over a single struct; `()` when there
+  is none) determines the aggregate's result cardinality: the aggregate
+  folds every operand axis it does not share with that frame.
 - Literals, arithmetic, unary, aggregate, field access, and field
   reference expressions pass scope to their children unchanged.
 - Names visible *across* a projection boundary are bounded by the input

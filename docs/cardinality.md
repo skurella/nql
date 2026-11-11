@@ -67,7 +67,7 @@ Alignments are compile-time identities — meaning "not runtime data,"
 not "per-query." An alignment is created once when a table is
 registered with the catalog and persists for the catalog's lifetime;
 every scan of that table surfaces it. Operators that change row sets
-(filter, future aggregates, etc.) mint fresh alignments when they do.
+(filter, group_by, etc.) mint fresh alignments when they do.
 
 Alignments are not row counts. A one-row table still has cardinality
 `(A,)`, not `()`.
@@ -89,9 +89,12 @@ Notation:
 | `struct{name: text, age: int} @ (A,)` | a flat table of customer-shaped rows |
 | `struct{id: int, total: float} @ (A, B)` | for each A row, many B rows |
 
-The rightmost alignment is the innermost axis. Aggregate and single-row
-slice operators pop the rightmost axis. Filter-like operators replace
-the rightmost axis with a fresh one.
+The rightmost alignment is the innermost axis. Single-row slice
+operators pop the rightmost axis. Aggregates keep only the axes their operand
+shares with the enclosing context `K` (the rows the aggregate is evaluated
+for; see the Aggregate row of the operator table), popping every axis past
+them at once.
+Filter-like operators replace the rightmost axis with a fresh one.
 
 For short examples, `int` means `int @ ()`.
 
@@ -782,7 +785,7 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `(..., A) -> (...)` | Pops innermost alignment. Singleton operands such as `count(5)` are type errors. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
+| Aggregate | `P ++ C -> P`, `P = lcp(operand, K)`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection or filter predicate frame whose input has rows (a projection over a single struct adds none), `()` at top level. Every axis in `C` is folded into one reduction. An operand that shares nothing with `K` is aggregated whole and lifted: `courses{n: count(students)}` gives every course the total student count. Operands with no axis past `P` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |
@@ -796,8 +799,26 @@ from aggregate even when the top-level cardinality transition looks
 similar.
 
 For aggregates, `count(students)` reduces `students @ (A,)` to
-`int @ ()`. Nested operands consume only their innermost axis:
-`count(courses.lectures)` takes `{...} @ (A, B)` to `int @ (A,)`.
+`int @ ()`. Nested operands collapse every axis beneath the context, not
+just the innermost one: at top level, `count(courses.lectures)` takes
+`{...} @ (A, B)` to `int @ ()` (the total number of lectures), while
+inside `courses{n: count(lectures)}` the context is `(A,)` and the same
+operand reduces to `int @ (A,)`. Likewise
+`degrees{c: sum(years.modules.credits)}` folds `int @ (A, B, C)` to one
+total per degree, `int @ (A,)`. An operand that shares no axis with the
+context, such as `students @ (D,)` inside `courses{n: count(students)}`,
+folds to `int @ ()` and the projection lifts it to every course row.
+Because the rule is relative to `K`, an aggregate over a path that
+starts at the row (`count(lectures)` inside `courses{...}`) means the
+same thing whatever outer prefix the query adds. Correlation goes by
+alignment identity, not by how the path is written: inside
+`courses{...}`, `count(courses.lectures)` also shares the courses axis
+and counts per course, while at top level it counts all lectures. For
+the same reason, an aggregate over the context's own table is an error
+rather than a whole-table total: `students[cohort = max(students.cohort)]`
+and `courses{n: count(courses)}` are rejected, because `students.cohort`
+sits on the filter row's own axis. A filter mints a fresh alignment, so
+`max(students[true].cohort)` reads the whole table.
 Compare this with `LiftNode`, which extends cardinality, and with
 `FilterNode` and `ProjectionNode`, which preserve depth. See
 `docs/lqp.md` for the `AggregateNode` shape and `docs/scope.md` for

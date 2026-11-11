@@ -95,6 +95,9 @@
 # name: test_access_and_projection_annotations[{x: 2}{z: x * 3}]
   '{z: int}'
 # ---
+# name: test_aggregate_annotations[avg(degrees.years.modules.credits)]
+  'float'
+# ---
 # name: test_aggregate_annotations[avg(students.cohort * 1.0)]
   'float'
 # ---
@@ -102,7 +105,10 @@
   'float'
 # ---
 # name: test_aggregate_annotations[count(courses.lectures)]
-  'int @ (A,)'
+  'int'
+# ---
+# name: test_aggregate_annotations[count(degrees.years.modules)]
+  'int'
 # ---
 # name: test_aggregate_annotations[count(students)]
   'int'
@@ -116,20 +122,71 @@
 # name: test_aggregate_annotations[count(students[false])]
   'int'
 # ---
+# name: test_aggregate_annotations[courses.lectures{week, n: count(courses.labs)}]
+  '{week: int, n: int} @ (A, B)'
+# ---
 # name: test_aggregate_annotations[courses[count(lectures) > 2]]
   '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)'
 # ---
 # name: test_aggregate_annotations[courses[count(lectures) > 2]{title}]
   '{title: text} @ (A,)'
 # ---
+# name: test_aggregate_annotations[courses[count(students) > 2]{title}]
+  '{title: text} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses[true]{n: count(courses.lectures)}]
+  '{n: int} @ (A,)'
+# ---
 # name: test_aggregate_annotations[courses{avg_week: sum(lectures.week) / count(lectures)}]
   '{avg_week: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses{g: lectures.group_by(week){week, n: count(value)}}]
+  '{g: {week: int, n: int} @ (B,)} @ (A,)'
 # ---
 # name: test_aggregate_annotations[courses{lecture_count: count(lectures)}]
   '{lecture_count: int} @ (A,)'
 # ---
+# name: test_aggregate_annotations[courses{title, n: count(students)}]
+  '{title: text, n: int} @ (A,)'
+# ---
 # name: test_aggregate_annotations[courses{total_weeks: sum(lectures.week)}]
   '{total_weeks: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses{x: {n: count(lectures)}}]
+  '{x: {n: int}} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses{x: {n: count(students)}}]
+  '{x: {n: int}} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees.years{year, credits: sum(modules.credits)}]
+  '{year: int, credits: int} @ (A, B)'
+# ---
+# name: test_aggregate_annotations[degrees[count(years.modules) > 0]{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees[count(years[count(modules) > 0]) > 1]{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees[sum(years.modules.credits) > 50]{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees[{y: years}{n: count(y.modules)}.n > 2]{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees{credits_plus_one: sum(years.modules.credits) + 1}]
+  '{credits_plus_one: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees{module_count: count(years.modules)}]
+  '{module_count: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees{name, credits: sum(years.modules.credits)}]
+  '{name: text, credits: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees{x: count(years[count(modules) > 1])}]
+  '{x: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[max(degrees.years.modules.credits)]
+  'int'
 # ---
 # name: test_aggregate_annotations[max(students.cohort)]
   'int'
@@ -137,8 +194,14 @@
 # name: test_aggregate_annotations[min(students.cohort)]
   'int'
 # ---
+# name: test_aggregate_annotations[students[cohort = max(students[true].cohort)]{name}]
+  '{name: text} @ (A,)'
+# ---
 # name: test_aggregate_annotations[sum(courses.lectures.week)]
-  'int @ (A,)'
+  'int'
+# ---
+# name: test_aggregate_annotations[sum(degrees.years.modules.credits)]
+  'int'
 # ---
 # name: test_aggregate_annotations[sum(students.cohort) / count(students)]
   'int'
@@ -149,8 +212,11 @@
 # name: test_aggregate_annotations[sum(students[false].cohort)]
   'int'
 # ---
-# name: test_aggregate_annotations[sum(sum(courses.lectures.week))]
-  'int'
+# name: test_aggregate_annotations[{c: courses}{n: count(c.lectures)}]
+  '{n: int}'
+# ---
+# name: test_aggregate_annotations[{total: sum(degrees.years.modules.credits)}]
+  '{total: int}'
 # ---
 # name: test_annotation_error["a" * 2]
   "operator '*' not supported for these types"
@@ -183,7 +249,7 @@
   'projection requires a struct'
 # ---
 # name: test_annotation_error[avg(42)]
-  "aggregate 'avg' not supported for this type"
+  "aggregate 'avg' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[avg(students)]
   "aggregate 'avg' not supported for this type"
@@ -195,10 +261,10 @@
   "aggregate 'avg' not supported for this type"
 # ---
 # name: test_annotation_error[avg({a: 1})]
-  "aggregate 'avg' not supported for this type"
+  "aggregate 'avg' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[count(42)]
-  "aggregate 'count' not supported for this type"
+  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[count(cohort)]
   "name 'cohort' not in scope"
@@ -207,7 +273,7 @@
   "name 'lectures' not in scope"
 # ---
 # name: test_annotation_error[count({a: 1})]
-  "aggregate 'count' not supported for this type"
+  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[courses.group_by(*)]
   "group key 'lectures' cannot be a nested value"
@@ -218,8 +284,17 @@
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
   "operator '+' not supported for these types"
 # ---
+# name: test_annotation_error[courses{n: count(courses)}]
+  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[courses{n: sum(sum(lectures.week))}]
+  "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[degrees{n: count(years)}{m: count(n)}]
+  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+# ---
 # name: test_annotation_error[max(42)]
-  "aggregate 'max' not supported for this type"
+  "aggregate 'max' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[max(students)]
   "aggregate 'max' not supported for this type"
@@ -231,10 +306,10 @@
   "aggregate 'max' not supported for this type"
 # ---
 # name: test_annotation_error[max({a: 1})]
-  "aggregate 'max' not supported for this type"
+  "aggregate 'max' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[min(42)]
-  "aggregate 'min' not supported for this type"
+  "aggregate 'min' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[min(students)]
   "aggregate 'min' not supported for this type"
@@ -246,7 +321,7 @@
   "aggregate 'min' not supported for this type"
 # ---
 # name: test_annotation_error[min({a: 1})]
-  "aggregate 'min' not supported for this type"
+  "aggregate 'min' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[not "x"]
   "unary 'not' not supported for this type"
@@ -281,6 +356,9 @@
 # name: test_annotation_error[students.cohort[value >= 2024]]
   'filter requires a struct'
 # ---
+# name: test_annotation_error[students[cohort = max(students.cohort)]{name}]
+  "aggregate 'max' operand has no axis to fold beneath the enclosing context"
+# ---
 # name: test_annotation_error[students[cohort]]
   'filter predicate must be bool'
 # ---
@@ -288,7 +366,7 @@
   'filter predicate has incompatible cardinality'
 # ---
 # name: test_annotation_error[sum(42)]
-  "aggregate 'sum' not supported for this type"
+  "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[sum(students)]
   "aggregate 'sum' not supported for this type"
@@ -299,8 +377,11 @@
 # name: test_annotation_error[sum(students{flag: cohort >= 2024}.flag)]
   "aggregate 'sum' not supported for this type"
 # ---
+# name: test_annotation_error[sum(sum(courses.lectures.week))]
+  "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
+# ---
 # name: test_annotation_error[sum({a: 1})]
-  "aggregate 'sum' not supported for this type"
+  "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[true + 1]
   "operator '+' not supported for these types"

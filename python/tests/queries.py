@@ -98,11 +98,42 @@ AGGREGATE_QUERIES = [
     "courses{total_weeks: sum(lectures.week)}",
     "courses[count(lectures) > 2]",
     "courses[count(lectures) > 2]{title}",
-    "sum(sum(courses.lectures.week))",
     "sum(students.cohort) / count(students)",
     "courses{avg_week: sum(lectures.week) / count(lectures)}",
     "count(students[false])",
     "sum(students[false].cohort)",
+    # Multi-axis collapse: an aggregate folds every axis below its context.
+    "count(degrees.years.modules)",
+    "sum(degrees.years.modules.credits)",
+    "max(degrees.years.modules.credits)",
+    "avg(degrees.years.modules.credits)",
+    "{total: sum(degrees.years.modules.credits)}",
+    "degrees{name, credits: sum(years.modules.credits)}",
+    "degrees{module_count: count(years.modules)}",
+    "degrees{credits_plus_one: sum(years.modules.credits) + 1}",
+    "degrees.years{year, credits: sum(modules.credits)}",
+    "degrees[sum(years.modules.credits) > 50]{name}",
+    "degrees[count(years.modules) > 0]{name}",
+    # An operand that shares no axis with the context folds independently
+    # of the row, so every course sees the same total.
+    "courses{title, n: count(students)}",
+    "courses[count(students) > 2]{title}",
+    # Only the axes shared with the row are kept: each lecture sees its
+    # course's lab count.
+    "courses.lectures{week, n: count(courses.labs)}",
+    # Struct literals and projections over a single struct add no rows, so
+    # the enclosing row stays the context.
+    "courses{x: {n: count(lectures)}}",
+    "courses{x: {n: count(students)}}",
+    "degrees[{y: years}{n: count(y.modules)}.n > 2]{name}",
+    "{c: courses}{n: count(c.lectures)}",
+    # group_by projections and nested filter predicates set their own rows.
+    "courses{g: lectures.group_by(week){week, n: count(value)}}",
+    "degrees{x: count(years[count(modules) > 1])}",
+    "degrees[count(years[count(modules) > 0]) > 1]{name}",
+    # A filter mints a fresh alignment, so the filtered table is read whole.
+    "students[cohort = max(students[true].cohort)]{name}",
+    "courses[true]{n: count(courses.lectures)}",
 ]
 
 ACCESS_AND_PROJECTION_QUERIES = [

@@ -2,7 +2,6 @@ import pytest
 
 from nql.exec.ops import AGGREGATE_OPS
 from nql.types import (
-    Alignment,
     BoolType,
     FloatType,
     IntType,
@@ -12,37 +11,25 @@ from nql.types import (
     TimestampType,
 )
 
-ALIGNMENT = Alignment()
-INNER_ALIGNMENT = Alignment()
-
-NON_NUMERIC_OPERANDS: list[NqlType] = [
-    TextType(cardinality=(ALIGNMENT,)),
-    BoolType(cardinality=(ALIGNMENT,)),
-    TimestampType(cardinality=(ALIGNMENT,)),
-    StructType(fields=(), cardinality=(ALIGNMENT,)),
+NON_NUMERIC_ELEMENTS: list[NqlType] = [
+    TextType(),
+    BoolType(),
+    TimestampType(),
+    StructType(fields=()),
 ]
 
 
 # --- resolve: count -----------------------------------------------------------
 
 
-def test_count_resolve_returns_int_for_any_operand_element_type() -> None:
+def test_count_resolve_returns_int_for_any_element_type() -> None:
     op = AGGREGATE_OPS["count"]
-    assert op.resolve(IntType(cardinality=(ALIGNMENT,))) == IntType()
-    assert op.resolve(FloatType(cardinality=(ALIGNMENT,))) == IntType()
-    assert op.resolve(TextType(cardinality=(ALIGNMENT,))) == IntType()
-    assert op.resolve(BoolType(cardinality=(ALIGNMENT,))) == IntType()
-    assert op.resolve(TimestampType(cardinality=(ALIGNMENT,))) == IntType()
-    assert op.resolve(StructType(fields=(), cardinality=(ALIGNMENT,))) == IntType()
-
-
-def test_count_resolve_contracts_innermost_cardinality() -> None:
-    operand = IntType(cardinality=(ALIGNMENT, INNER_ALIGNMENT))
-    assert AGGREGATE_OPS["count"].resolve(operand) == IntType(cardinality=(ALIGNMENT,))
-
-
-def test_count_resolve_rejects_singleton_operand() -> None:
-    assert AGGREGATE_OPS["count"].resolve(IntType()) is None
+    assert op.resolve(IntType()) == IntType()
+    assert op.resolve(FloatType()) == IntType()
+    assert op.resolve(TextType()) == IntType()
+    assert op.resolve(BoolType()) == IntType()
+    assert op.resolve(TimestampType()) == IntType()
+    assert op.resolve(StructType(fields=())) == IntType()
 
 
 # --- resolve: sum / min / max -------------------------------------------------
@@ -51,52 +38,30 @@ def test_count_resolve_rejects_singleton_operand() -> None:
 @pytest.mark.parametrize("op_name", ["sum", "min", "max"])
 def test_sum_min_max_preserve_numeric_scalar_kind(op_name: str) -> None:
     op = AGGREGATE_OPS[op_name]
-    assert op.resolve(IntType(cardinality=(ALIGNMENT,))) == IntType()
-    assert op.resolve(FloatType(cardinality=(ALIGNMENT,))) == FloatType()
+    assert op.resolve(IntType()) == IntType()
+    assert op.resolve(FloatType()) == FloatType()
 
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max"])
-def test_sum_min_max_contract_innermost_cardinality(op_name: str) -> None:
-    op = AGGREGATE_OPS[op_name]
-    operand = IntType(cardinality=(ALIGNMENT, INNER_ALIGNMENT))
-    assert op.resolve(operand) == IntType(cardinality=(ALIGNMENT,))
-
-
-@pytest.mark.parametrize("op_name", ["sum", "min", "max"])
-def test_sum_min_max_reject_singleton_operand(op_name: str) -> None:
-    assert AGGREGATE_OPS[op_name].resolve(IntType()) is None
-
-
-@pytest.mark.parametrize("op_name", ["sum", "min", "max"])
-@pytest.mark.parametrize("operand", NON_NUMERIC_OPERANDS)
-def test_sum_min_max_reject_non_numeric(op_name: str, operand: NqlType) -> None:
-    op = AGGREGATE_OPS[op_name]
-    assert op.resolve(operand) is None
+@pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
+def test_sum_min_max_reject_non_numeric(op_name: str, element: NqlType) -> None:
+    assert AGGREGATE_OPS[op_name].resolve(element) is None
 
 
 # --- resolve: avg -------------------------------------------------------------
 
 
 def test_avg_returns_float_for_int_input() -> None:
-    assert AGGREGATE_OPS["avg"].resolve(IntType(cardinality=(ALIGNMENT,))) == FloatType()
+    assert AGGREGATE_OPS["avg"].resolve(IntType()) == FloatType()
 
 
 def test_avg_returns_float_for_float_input() -> None:
-    assert AGGREGATE_OPS["avg"].resolve(FloatType(cardinality=(ALIGNMENT,))) == FloatType()
+    assert AGGREGATE_OPS["avg"].resolve(FloatType()) == FloatType()
 
 
-def test_avg_contracts_innermost_cardinality() -> None:
-    operand = IntType(cardinality=(ALIGNMENT, INNER_ALIGNMENT))
-    assert AGGREGATE_OPS["avg"].resolve(operand) == FloatType(cardinality=(ALIGNMENT,))
-
-
-def test_avg_rejects_singleton_operand() -> None:
-    assert AGGREGATE_OPS["avg"].resolve(IntType()) is None
-
-
-@pytest.mark.parametrize("operand", NON_NUMERIC_OPERANDS)
-def test_avg_rejects_non_numeric(operand: NqlType) -> None:
-    assert AGGREGATE_OPS["avg"].resolve(operand) is None
+@pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
+def test_avg_rejects_non_numeric(element: NqlType) -> None:
+    assert AGGREGATE_OPS["avg"].resolve(element) is None
 
 
 # --- apply: count -------------------------------------------------------------

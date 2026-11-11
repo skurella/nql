@@ -14,6 +14,7 @@ from nql.planner.scope import (
     SchemaResolution,
     Scope,
     SiblingResolution,
+    context_cardinality,
     resolve,
 )
 from nql.span import Span
@@ -27,6 +28,7 @@ from nql.types import (
     NqlType,
     StructType,
     TextType,
+    aggregate_cardinality,
     lift_cardinality,
     lower_cardinality,
 )
@@ -204,15 +206,33 @@ class Annotator:
     def _visit_aggregate(
         self, node: ast.Aggregate, scope: Scope, parent_cardinality: Cardinality
     ) -> NqlType:
+        """
+        An aggregate folds every operand axis it does not share with its
+        context K: the row cardinality of the innermost enclosing projection
+        or filter predicate (`()` at top level). The result is at the shared
+        prefix of the operand and K, and at least one axis must be folded.
+
+        - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
+        - `courses{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
+        - `courses{n: count(students)}`: K = `(C,)`, `(S,)` → `()`, lifted per course
+        - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
+        """
         operand_type = self.visit(node.operand, scope, parent_cardinality)
         operator = AGGREGATE_OPS[node.op]
-        result = operator.resolve(operand_type)
-        if result is None:
+        cardinality = aggregate_cardinality(operand_type.cardinality, context_cardinality(scope))
+        if cardinality is None:
+            raise AnnotationError(
+                f"aggregate '{operator.name}' operand has no axis to fold"
+                " beneath the enclosing context",
+                node.span,
+            )
+        element_type = operator.resolve(replace(operand_type, cardinality=()))
+        if element_type is None:
             raise AnnotationError(
                 f"aggregate '{operator.name}' not supported for this type",
                 node.span,
             )
-        return result
+        return replace(element_type, cardinality=cardinality)
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)

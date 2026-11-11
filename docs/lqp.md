@@ -164,10 +164,19 @@ struct constructors, projections, scans, filters and lifts
   grouped rows with ungrouped rows.
 - **`AggregateNode` is the only depth-reducing operator.** It carries a
   single `operand` edge — the value being folded — and an `op`
-  (`count`, `sum`, `min`, `max`, `avg`). Output cardinality is
-  `operand.output_type.cardinality[:-1]`: `count(customers)` reduces
-  `(A,)` to `()`, `sum(customers.orders.total)` reduces `(A, B)` to
-  `(A,)`. Compare with `LiftNode` (depth-additive), `FilterNode`
+  (`count`, `sum`, `min`, `max`, `avg`). Output cardinality is the
+  prefix the operand shares with the aggregate's enclosing context `K`
+  (the row cardinality of the innermost projection or filter predicate,
+  `()` at top level). It must be a strict prefix of
+  `operand.output_type.cardinality`; every axis past it is folded into
+  one reduction. `output_type` alone records the target —
+  there is no separate axis-merge node. At top level
+  `count(customers)` reduces `(A,)` to `()` and
+  `sum(customers.orders.total)` reduces `(A, B)` to `()`; inside
+  `customers{t: sum(orders.total)}` the same path reduces to `(A,)`.
+  Inside `courses{n: count(students)}` the operand shares nothing with
+  the context, so it reduces to `()` and the projection lifts the
+  result to each course. Compare with `LiftNode` (depth-additive), `FilterNode`
   (depth-preserving, alignment-replacing), `ProjectionNode`
   and `UnaryExprNode` (depth-preserving, alignment-preserving).
   `count` accepts any element type; `sum`, `min`, `max` preserve the
@@ -650,18 +659,17 @@ users{name, doubled_age: age * 2}
   ```nql
   customer{
     name,
-    lifetime_spend: .order.flatten(.order_item).sum(price * quantity)
+    lifetime_spend: sum(.order.order_item.price * .order.order_item.quantity)
   }
   ```
 
-  `price * quantity` *looks* like it touches two tables (orders
-  and order_items), but `.flatten(.order_item)` has already
-  produced a single table of order_items where each row carries
-  `price` and `quantity` from the flattened item. The BinaryExpr
-  sees one column-typed input on each side, both from the
-  flattened table — column+column dispatch, unambiguous
-  iteration. `.sum(...)` is itself a reducing operator that
-  produces a scalar per outer customer row; the surrounding
+  The multiplication *looks* like it touches two tables (orders
+  and order_items), but both operands are the same nested path:
+  columns at the same (customer, order, order_item) alignment. The
+  BinaryExpr sees one column-typed input on each side —
+  column+column dispatch, unambiguous iteration. `sum(...)` is
+  itself a reducing operator that folds the order and order_item
+  levels into a scalar per outer customer row; the surrounding
   `customer{...}` projection sees `lifetime_spend` as a scalar.
   At no point is a single BinaryExpr asked "of these two table
   inputs, which iteration are you in?" — NQL's correlation

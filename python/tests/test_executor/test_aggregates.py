@@ -17,8 +17,18 @@ def test_aggregate_queries(
 
 
 @pytest.mark.parametrize("op", ["min", "max", "avg"])
-def test_aggregate_on_empty_raises(op: str, parser: Parser, catalog: SchemaCatalog) -> None:
-    node = parser.parse(f"{op}(students[false].cohort)")
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{op}(students[false].cohort)",
+        # Nested empty: "MSc Communications" has no years, so no module credits.
+        "degrees{{x: {op}(years.modules.credits)}}",
+    ],
+)
+def test_aggregate_on_empty_raises(
+    op: str, template: str, parser: Parser, catalog: SchemaCatalog
+) -> None:
+    node = parser.parse(template.format(op=op))
     annotator = Annotator(catalog)
     annotator.annotate(node)
     plan = Builder(annotator).build(node)

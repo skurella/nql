@@ -100,10 +100,13 @@ class UnaryExprNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class AggregateNode(AbstractLQPNode):
-    """Reduces `operand` along its innermost cardinality axis. The output
-    type's cardinality is `operand.output_type.cardinality[:-1]`. This is
-    the only LQP operator that lowers cardinality depth — `LiftNode`
-    raises it, `FilterNode` and `ProjectionNode` preserve it."""
+    """Reduces `operand` along every cardinality axis it does not share with
+    the aggregate's enclosing context `K`. `output_type.cardinality` is the
+    shared prefix of `K` and `operand.output_type.cardinality`, a strict
+    prefix of the latter; all axes past it fold into one reduction (no
+    separate axis-merge node). This is the only LQP operator
+    that lowers cardinality depth — `LiftNode` raises it, `FilterNode` and
+    `ProjectionNode` preserve it."""
 
     op: AggregateOp
     operand: LQPNode

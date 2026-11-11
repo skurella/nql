@@ -123,20 +123,21 @@ maybe_created!::date        -- timestamp? → date, runtime error if null
 
 #### Aggregates
 
-`count()` always returns `int` (zero for an empty table). All other aggregates return `T?` — the result is null when applied to an empty table:
+`count` and `sum` have a natural value for an empty input, so they return a non-nullable result: `0`. `avg`, `min` and `max` have none, so they return `T?`, which is null when there is nothing to aggregate. An aggregate reads every level of nesting beneath the row it is evaluated for (see [Aggregate](#aggregate-count-sum-avg-min-max)), so a customer with orders but no order items has an empty `avg(.order.order_item.price)`.
 
 ```
-orders.count()           -- int   (0 if no orders)
-orders.avg(total)         -- float? (null if no orders)
-orders.max(created)       -- timestamp? (null if no orders)
+count(orders)             -- int   (0 if no orders)
+sum(orders.total)         -- float (0 if no orders)
+avg(orders.total)         -- float? (null if no orders)
+max(orders.created)       -- timestamp? (null if no orders)
 ```
 
-This means aggregate results almost always require null handling before use in a non-nullable context:
+This means `avg`, `min` and `max` results almost always require null handling before use in a non-nullable context:
 
 ```
 customer{
-    avg_order_value: .order.avg(total).or(0.0),   -- float, 0 for new customers
-    last_order:      .order.max(created)           -- timestamp?, caller decides
+    avg_order_value: avg(.order.total).or(0.0),   -- float, 0 for new customers
+    last_order:      max(.order.created)           -- timestamp?, caller decides
 }
 ```
 
@@ -281,30 +282,48 @@ Produces a per-row nested `table` of all values of a field from the first row up
 | `ordered_table` | `ordered_table` |
 
 ```
-T.order_by(field){ running: .prefix(field).sum() }
+T.order_by(field){ running: sum(.prefix(field)) }
 ```
 
-Combined with any aggregate, `.prefix()` expresses running/cumulative window computations without a frame clause. A `.suffix()` operator covers trailing frames symmetrically.
+Wrapped in any aggregate, `.prefix()` expresses running/cumulative window computations without a frame clause. A `.suffix()` operator covers trailing frames symmetrically.
 
 ---
 
-#### Aggregate `.count()` `.sum()` `.avg()` `.min()` `.max()`
+#### Aggregate `count()` `sum()` `avg()` `min()` `max()`
 
-Collapse a `table` or `ordered_table` to a `scalar`. `.count()` always returns a non-nullable `int`. All other aggregates return `T?` — null when the input is empty.
+Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`. An aggregate produces one value for the row it is evaluated in — the row of the enclosing projection `{}` or filter `[]`, or a single value at top level — and it reads everything nested beneath that row, however many levels deep:
+
+```
+sum(customers.orders.items.price)              -- grand total over every item
+customers{ t: sum(orders.items.price) }        -- one total per customer, across all its orders' items
+customers.orders{ t: sum(items.price) }        -- one total per order
+customers[sum(orders.items.price) > 100]       -- customers whose items total over 100
+count(courses.lectures)                        -- total number of lectures
+courses{ n: count(lectures) }                  -- number of lectures per course
+courses{ n: count(students) }                  -- students isn't nested in a course: the same total for every course
+```
+
+Where the aggregate stands decides what it is grouped by, so `sum(orders.items.price)` is a per-customer total in both `customers{ ... }` and `customers[ ... ]`.
+
+The argument must have something left to aggregate beneath the current row. `count(5)` is an error, and so is `sum(sum(courses.lectures.week))`: the inner `sum` already produces a single value.
+
+To aggregate an expression over the rows of `T`, write it as a path expression (`sum(T.price * T.quantity)`) or name it in a projection first (`sum(T{v: price * quantity}.v)`).
+
+The order in which values reach an aggregate does not matter for `count`, `sum`, `avg`, `min` or `max`. An order-sensitive aggregate (such as a future `first` or `string_agg`) would take values from the outermost level first: all of the first order's items, then all of the second order's.
 
 | Input | Output |
 |-------|--------|
-| `table` | `scalar` (`int` for `count`; `T?` for all others) |
-| `ordered_table` | `scalar` (`int` for `count`; `T?` for all others) |
+| `table` | `scalar` (`int` for `count`; `T` for `sum`; `T?` for the others), one per row it is evaluated in |
+| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `T?` for the others), one per row it is evaluated in |
 
 ```
-T.count()
-T.sum(expr)
+count(T)
+sum(T.field)
 ```
 
 Used inside a projection to produce a named scalar field:
 ```
-entity{ name: T.count() }
+entity{ name: count(T) }
 ```
 
 ---
@@ -341,7 +360,7 @@ T.group_by(key)
 A projection can be applied on the result to perform aggregation. Inside the block, `value` is the nested rows table and aggregate functions can be called on it:
 
 ```
-T.group_by(key){ key, count: value.count() }
+T.group_by(key){ key, count: count(value) }
 ```
 
 `.distinct(fields)` is syntactic sugar for a `group_by` that immediately projects away the `value` field:
@@ -438,7 +457,7 @@ Follow a schema-defined relationship. Syntactically a dot-operator, used inside 
 The `{ }` projection block is optional. Omitting it is equivalent to `{*}` — all fields are returned. This allows chaining directly into other operators:
 
 ```
-order[number = 123]{ item_count: .product.count() }   -- no {} needed before .count()
+order[number = 123]{ item_count: count(.product) }   -- no {} needed before aggregating
 ```
 
 | Input           | Output                                  |
@@ -471,7 +490,7 @@ Inside a projection block, bare field names are resolved by walking up the scope
 
 ```
 race{
-    all_time_best: .result.flatten(time).max(),
+    all_time_best: max(.result.time),
     results: .result{
         *,
         slower_than_best: time - all_time_best  -- resolves to race frame
@@ -483,7 +502,7 @@ When a name exists in multiple frames, qualify it with its frame label to disamb
 
 ```
 race{
-    all_time_best: .result.flatten(time).max(),
+    all_time_best: max(.result.time),
     results: .result{
         *,
         slower_than_best: time - race.all_time_best  -- unambiguous
@@ -495,7 +514,7 @@ For expressions without an implicit name (unions, chained projections, filtered 
 
 ```
 (race_2023 union race_2024) as combined {
-    all_time_best: .result.flatten(time).max(),
+    all_time_best: max(.result.time),
     results: .result{
         *,
         slower_than_best: time - combined.all_time_best
@@ -523,7 +542,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Null check | `expr.has_value()` | `T?` → `bool`; true if non-null; narrows type in filter |
 | Order | `T.order_by(f desc)` | produces `ordered_table` |
 | Slice | `T[:n]`, `T[n]`, `T[n:m]` | `[n]` → `struct`; non-deterministic on `table` |
-| Aggregate | `T.count()` etc.          | produces `scalar`                          |
+| Aggregate | `count(T)`, `sum(T.f)` etc. | one value per enclosing row; reads every level nested beneath it |
 | Prefix    | `T.prefix(field)`          | per-row nested table of preceding values   |
 | Union     | `T union S`, `T union all S` | same schema required; produces `table`   |
 | Distinct  | `T.distinct(fields)`       | sugar for `group_by` + drop `value`        |
@@ -694,19 +713,17 @@ product[:5]                            -- 5 arbitrary rows
 
 ### 8. Aggregation
 
-Aggregate functions are called with the `.` dot-operator, like all other operators.
-
-An aggregate function applied to a table returns a **scalar**:
+Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`. An aggregate returns a **scalar** for the row it is evaluated in, reading everything nested beneath that row (see [Aggregate](#aggregate-count-sum-avg-min-max)):
 
 ```
 -- total number of products (standalone scalar query)
-total: product.count()
+count(product)
 
--- in a projection:
+-- in a projection: one value per order row
 order[number = 123]{
     number,
-    item_count: .product.count(),
-    total_value: .product.sum(price * quantity)
+    item_count: count(.product),
+    total_value: sum(.product.price * .product.quantity)
 }
 ```
 
@@ -716,7 +733,20 @@ Standard aggregate functions: `count`, `sum`, `avg`, `min`, `max`.
 
 ```
 order[number = 123]{
-    cheap_item_count: .product[price < 10].count()
+    cheap_item_count: count(.product[price < 10])
+}
+```
+
+**Aggregate across several levels of nesting** — the aggregate reads every level beneath the row it is evaluated in:
+
+```
+customer{
+    name,
+    items_total: sum(.order.order_item.price * .order.order_item.quantity)   -- per customer
+}
+customer.order{
+    number,
+    items_total: sum(.order_item.price * .order_item.quantity)               -- per order
 }
 ```
 
@@ -742,8 +772,8 @@ order{
     products: .product{name, price, quantity, cheap: price < 10}
         .group_by(cheap){
             cheap,
-            count: value.count(),
-            total: value.sum(price * quantity)
+            count: count(value),
+            total: sum(value.price * value.quantity)
         }
 }
 -- result: { products: [ { cheap: true, count: 3, total: 8.50 },
@@ -756,7 +786,7 @@ order{
 order{date: created::date}
     .group_by(date){
         date,
-        order_count: value.count()
+        order_count: count(value)
     }
 ```
 
@@ -773,7 +803,7 @@ order{
     products: .product{name, price, cheap: price < 10}
         .group_by(cheap){
             cheap,
-            group_count: value.count(),
+            group_count: count(value),
             value
         }
         .flatten(value)
@@ -855,7 +885,7 @@ Equivalent to SQL `RANK() OVER (PARTITION BY customer ORDER BY created DESC)`, b
 customer{
     name,
     orders: .order{number, created, total}.order_by(created){
-        running_total: .prefix(total).sum(),
+        running_total: sum(.prefix(total)),
         *
     }
 }
@@ -889,15 +919,17 @@ For each customer, sum the value of all order items and the total shipping cost 
 ```
 customer{
     name,
-    order_count:    .order.count(),
-    items_total:    .order.flatten(.order_item).sum(price * quantity),
-    shipping_total: .order.flatten(.shipment).sum(cost)
+    order_count:    count(.order),
+    items_total:    sum(.order.order_item.price * .order.order_item.quantity),
+    shipping_total: sum(.order.shipment.cost)
 }
 ```
 
-Each relationship is a separate correlated sub-scan. `.order.flatten(.order_item)` and `.order.flatten(.shipment)` are evaluated independently — items and shipments never fan out against each other, so no double-counting is possible.
+Each relationship is a separate correlated sub-scan. `.order.order_item` and `.order.shipment` are evaluated independently — items and shipments never fan out against each other, so no double-counting is possible.
 
-`.order.flatten(.order_item)` desugars to `.order{*, _order_item: .order_item}.flatten(_order_item)` — a flat `table` of every `(order, order_item)` pair for the customer.
+`.order.order_item.price` is nested two levels beneath the customer row (customer → order → item). `sum` reads every level beneath the row it is evaluated in, so it produces one total per customer across all of that customer's orders' items.
+
+The argument to `sum` does not need to be flattened first. Passing the flattened table instead — `sum(.order.flatten(.order_item){v: price * quantity}.v)`, where `.order.flatten(.order_item)` is one flat table of the customer's order items — gives the same per-customer total.
 
 **SQL — naive (wrong):**
 

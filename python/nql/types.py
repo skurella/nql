@@ -59,6 +59,19 @@ def lower_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
     return replace(t, cardinality=t.cardinality[len(prefix) :])
 
 
+def aggregate_cardinality(
+    operand_cardinality: Cardinality, context: Cardinality
+) -> Cardinality | None:
+    """The result cardinality of an aggregate whose operand is at
+    `operand_cardinality`, evaluated in `context`: the axes the operand
+    shares with the context. Every remaining operand axis is folded. None
+    when there is no remaining axis, i.e. nothing to fold."""
+    shared = _longest_common_prefix(operand_cardinality, context)
+    if len(operand_cardinality) == len(shared):
+        return None
+    return shared
+
+
 def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality | None:
     """Return the longer cardinality when one stack is a prefix of the other.
 
