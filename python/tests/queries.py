@@ -183,6 +183,11 @@ SCOPE_QUERIES = [
     "courses.{all_results: {grades: results.grade}}",
     "courses.{all_results: {grades: results.grade, curved: results.grade + 5}}",
     "courses.{all_results: {rows: results.{student_name, grade}}}",
+    # A bare projection item is `name: name`, so it walks outward like any
+    # other name: past the input frame to a catalog entry.
+    "students.{name, department}",
+    "students.{name, term}",
+    "courses.{title, students}",
 ]
 
 NESTED_CARDINALITY_QUERIES = [

@@ -203,6 +203,63 @@
   ]
   '''
 # ---
+# name: test_scope_queries[courses.{title, students}]
+  '''
+  [
+    {
+      "students": [
+        {
+          "cohort": 2024,
+          "name": "Ada"
+        },
+        {
+          "cohort": 2023,
+          "name": "Grace"
+        },
+        {
+          "cohort": 2024,
+          "name": "Katherine"
+        }
+      ],
+      "title": "Signals and Systems"
+    },
+    {
+      "students": [
+        {
+          "cohort": 2024,
+          "name": "Ada"
+        },
+        {
+          "cohort": 2023,
+          "name": "Grace"
+        },
+        {
+          "cohort": 2024,
+          "name": "Katherine"
+        }
+      ],
+      "title": "Information Theory"
+    },
+    {
+      "students": [
+        {
+          "cohort": 2024,
+          "name": "Ada"
+        },
+        {
+          "cohort": 2023,
+          "name": "Grace"
+        },
+        {
+          "cohort": 2024,
+          "name": "Katherine"
+        }
+      ],
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
 # name: test_scope_queries[students.{department: department}]
   '''
   [
@@ -214,6 +271,51 @@
     },
     {
       "department": "Electronic Engineering"
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{name, department}]
+  '''
+  [
+    {
+      "department": "Electronic Engineering",
+      "name": "Ada"
+    },
+    {
+      "department": "Electronic Engineering",
+      "name": "Grace"
+    },
+    {
+      "department": "Electronic Engineering",
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{name, term}]
+  '''
+  [
+    {
+      "name": "Ada",
+      "term": {
+        "name": "Spring 2026",
+        "weeks": 12
+      }
+    },
+    {
+      "name": "Grace",
+      "term": {
+        "name": "Spring 2026",
+        "weeks": 12
+      }
+    },
+    {
+      "name": "Katherine",
+      "term": {
+        "name": "Spring 2026",
+        "weeks": 12
+      }
     }
   ]
   '''

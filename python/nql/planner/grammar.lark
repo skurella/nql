@@ -49,8 +49,7 @@ struct_item:  IDENT (":" expression)?
 
 projection_items: (projection_item ("," projection_item)* ","?)?
 ?projection_item: star
-                | IDENT ":" expression  -> computed_field
-                | bare_field
+                | IDENT (":" expression)?  -> computed_field
 
 star:       "*"
 bare_field: IDENT

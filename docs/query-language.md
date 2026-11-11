@@ -196,7 +196,7 @@ customer          -- bare name: scan, returns table
 T.{ field, name: expr, nested_field.{ subfield } }
 ```
 
-- Bare `field` — include the field as-is (any type)
+- Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution and Frame Labels below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
 - `name: expr` — compute a field; name is required
 - `nested_field.{ ... }` — drill into a stored `struct` or nested `table` field and project sub-fields; invalid on `scalar`
 - `a.b.c` — field path: navigate into nested structs in expressions and filters without a full projection block
