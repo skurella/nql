@@ -307,11 +307,15 @@ customers.{
 
 Anything without such a segment needs an explicit name.
 
-### Filter and slice stay dotless (Agreed)
+### Filter and index (Agreed)
 
-`orders[status = "paid"]` is consistent with the model: the filter
-produces a new list as a whole; only its predicate is per-row. For
-scalars the predicate frame contains only `it`: `nums[it > 2]`.
+`xs[e]` stays dotless: it produces a new value from the list as a
+whole, and only a filter's predicate is per-element.
+
+- `e` boolean: a filter. The predicate sees the element's fields and
+  `it`: `orders[status = "paid"]`, `nums[it > 2]`.
+- `e` integer: an index. The integer must not depend on the element;
+  `nums[it]` is a type error.
 
 ### Outer names denote whole values (Agreed)
 
@@ -394,6 +398,9 @@ enclosing element, from inside its own rows becomes valid (see "Outer
 names denote whole values"); the PR rejects those. The PR's docs
 examples that use path broadcasting are rewritten.
 
+`any` and `all` are boolean reducers of the same kind:
+`orders[any(items.price > 10)]`, `count(orders[total > 100])`.
+
 Depth is part of each operator's own definition, not of the syntax. A
 future operator that treats lists as elements (for example counting
 distinct tag sets) can declare that.
@@ -406,14 +413,11 @@ orders differently. `sort` only sorts by its keys' natural order.
 ```
 sort(nums)                                  // key defaults to the element
 sort(sales, by: date)
-sort(sales, by: [date, desc(volume)])       // compound key; exact form open
 max(customers.(collate(name, "de")))        // composes without max knowing collations
 ```
 
 `sort` takes its key as a named per-row argument `by:`, like `group`.
-Omitting it sorts by the element itself. A compound key is a list or
-tuple of keys; the details (coercion to an ordering type, list vs
-tuple) are not settled and not urgent.
+Omitting it sorts by the element itself. Compound keys are punted.
 
 ## Lists of scalars
 
@@ -616,13 +620,11 @@ Optimizer priorities that follow:
 - Inequality self-comparisons, such as the rank example above, stay
   quadratic until window functions return.
 
-Open: per-element meaning versus whole-column evaluation. The plan
-evaluates whole columns and row-independent parts up front, which
-differs from per-element evaluation when something can fail. Today
-`students[cohort > 2024 and 10 / (cohort - 2024) > 1]` divides by
-zero because `and` computes both sides in full, and
-`price ?? error("msg")` would always fail. `and`, `or`, `??` and any
-future conditional need a decision.
+Evaluation order is unspecified, as in SQL. The plan evaluates whole
+columns and row-independent parts up front, so `and`, `or` and `??` do
+not promise to skip their right side: a guard such as
+`cohort > 2024 and 10 / (cohort - 2024) > 1` may still divide by zero.
+To be revisited if a conditional or `error(...)` is added.
 
 Suggested for the implementation plan: a small reference evaluator
 that runs the language per element with an environment, as
@@ -656,23 +658,12 @@ nullability is worked on:
 
 ## Open discussion topics
 
-Active:
+Nothing is blocking. Minor, to settle when they come up:
 
-1. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
-   an index when it is an integer. An integer that depends on the
-   element is a type error.
-2. **`any` / `all`.** `orders[items.price > 10]` is a type error (a
-   list of booleans), and `count(orders.total > 100)` counts all
-   orders. Both want boolean reducers.
-3. **Per-element meaning versus whole-column evaluation.** See "Plan
-   and execution".
-4. **Compound sort keys.** A list is heterogeneous
-   (`[date, desc(volume)]`); a struct, as in `group`, is an
-   alternative.
-5. **Typing `group`.** Splicing key fields next to `value` is not
+1. **Typing `group`.** Splicing key fields next to `value` is not
    expressible as an ordinary generic signature, so `group` is a
    built-in special form unless struct spread or row types are added.
-6. **Ordering wrappers in results.** What `max(collate(name, "de"))`
+2. **Ordering wrappers in results.** What `max(collate(name, "de"))`
    returns and how to get the text back.
 
 Known costs to keep visible:
@@ -692,6 +683,7 @@ Deferred to the lambda design:
 
 Punted or parked:
 
+- Compound sort keys.
 - Ordering and `zip`, and pointwise operations between two lists.
   `customers.orders[0]` and `sort` presuppose an answer.
 - Window functions, and new forms for `recurse` and `prefix`.
