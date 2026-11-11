@@ -193,6 +193,8 @@ SCOPE_QUERIES = [
     "students.{name, department}",
     "students.{name, term}",
     "courses.{title, students}",
+    # ...or to a sibling of an enclosing struct literal.
+    "{a: 1, b: {x: 2}.{x, a}}",
 ]
 
 NESTED_CARDINALITY_QUERIES = [

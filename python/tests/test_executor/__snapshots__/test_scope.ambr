@@ -359,6 +359,17 @@
   ]
   '''
 # ---
+# name: test_scope_queries[{a: 1, b: {x: 2}.{x, a}}]
+  '''
+  {
+    "a": 1,
+    "b": {
+      "a": 1,
+      "x": 2
+    }
+  }
+  '''
+# ---
 # name: test_scope_queries[{a: students, b: students}]
   '''
   {

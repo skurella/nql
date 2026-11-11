@@ -31,8 +31,7 @@ ADDITIONAL_SCALAR_EXPRESSION_QUERIES = [
 ADDITIONAL_SCOPE_QUERIES = [
     "{x: 1}.{a: 1, b: a}",
     "{a: 1, b: {c: a}}",
-    # A bare item resolving to an enclosing projection's input. Annotation
-    # only: the LQP builder does not yet lower reads of an outer input frame.
+    # A bare item resolving to an enclosing projection's input (annotation only).
     "courses.{x: lectures.{staff_name}}",
     "{x: 1}.{y: {w: 2}.{w, x}}",
 ]

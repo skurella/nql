@@ -695,6 +695,9 @@
 # name: test_scope_annotations[{a: 1, b: {c: a}}]
   '{a: int, b: {c: int}}'
 # ---
+# name: test_scope_annotations[{a: 1, b: {x: 2}.{x, a}}]
+  '{a: int, b: {x: int, a: int}}'
+# ---
 # name: test_scope_annotations[{a: students, b: students}]
   '{a: {name: text, cohort: int} @ (A,), b: {name: text, cohort: int} @ (A,)}'
 # ---

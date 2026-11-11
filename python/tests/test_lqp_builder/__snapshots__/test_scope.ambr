@@ -122,6 +122,18 @@
   
   '''
 # ---
+# name: test_scope_queries[{a: 1, b: {x: 2}.{x, a}}]
+  '''
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {x: %1} : {x: int}
+  %3 = field_access %2 "x" : int
+  %4 = literal 1 : int
+  %5 = projection {x: %3, a: %4} : {x: int, a: int}
+  %6 = projection {a: %0, b: %5} : {a: int, b: {x: int, a: int}}
+  
+  '''
+# ---
 # name: test_scope_queries[{a: students, b: students}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
