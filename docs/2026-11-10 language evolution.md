@@ -369,10 +369,12 @@ What the lexical model gives up relative to column semantics:
 
 - Qualifying a shadowed outer field by its path
   (`courses.lectures{week, course_title: courses.title}`); it needs a
-  named value or, later, a binder.
+  named value or, later, a binder. Accepted for now.
 - Window functions as alignment-preserving column functions
-  (`results{rank: rank(results.grade)}`); they become list functions
-  that return enriched elements.
+  (`results{rank: rank(results.grade)}`). Accepted, and consistent
+  with the dot/pipe split: a projection over one result should not be
+  able to see that result's position among the others. Windows will be
+  redesigned later as whole-list operations used through the pipe.
 - Recombining a struct of slices without `zip` (recoverable with
   shape-checked operations).
 
@@ -435,6 +437,45 @@ With whole elements:
   depends on the deferred `*`-exclusion design. No special opt-in mode
   is proposed.
 
+## Plan and execution (Leaning)
+
+The surface semantics and the plan representation are separable. The
+language becomes lexical and per-element; the LQP can stay the
+single-tier columnar DAG it is today, with cardinality axes and
+`LiftNode`. Axes stop being part of user-facing types and become a
+property the LQP builder assigns.
+
+Lowering:
+
+- `x.(e)` over a list at axes `K ++ (A)` evaluates `e` as column nodes
+  at `K ++ (A)`. Element fields are `FieldAccessNode`s on `x`.
+- A name from an enclosing element frame is at a prefix of the current
+  axes and is lifted by repetition, as today.
+- Any other outer name is the whole value: a `LiftNode` repeats it
+  under the current axes with fresh inner axes. This replaces
+  catalog-shared alignment, the longest-common-prefix fit rule, and
+  the planned `as` / `nest` opt-ins.
+- An aggregate folds the axes beneath the current context. This is the
+  `K` of skurella/nql#4, now computed by the builder.
+- Capturing `it` costs nothing: `_e.department` is the same node as
+  `department`.
+
+What stays free in a DAG: loop-invariant work such as
+`sum(orders.total)` inside a map is one shared node; chained maps over
+one list fuse; binary operators always receive exactly aligned inputs
+by construction.
+
+What becomes important: a correlated reference to a whole list
+(`employees[department = _e.department]`, every join while
+relationships are punted) lowers literally to a lift that materialises
+n × m rows before filtering. The same shape exists in today's design
+(the equijoin example in `cardinality.md`), but it is now the ordinary
+way to write a join, so recognising filter-over-lift as a hash join
+becomes the optimizer's first real job.
+
+Not needed yet: an explicit map/apply node with bound variables. It
+becomes relevant with first-class lambdas or per-row recursion.
+
 ## Before / after
 
 | Today                                  | Proposed                                  |
@@ -488,12 +529,11 @@ Punted:
 
 8. **Ordering and `zip`.** Whether lists are ordered, bag versus list,
    order of `group` output, stability of `sort`.
-9. **Window functions** (`rank`, running totals). Expected to fit as
-   list functions that return enriched elements; depends on ordering.
+9. **Window functions** (`rank`, running totals). To be redesigned as
+   whole-list operations used through the pipe; depends on ordering.
 10. **Nullability**, including `??` and how aggregates and filters
     treat nullable values.
 11. **Hidden fields**: notation, and whether they take part in
     equality, `distinct` and `*`.
-12. **Plan representation.** Whether per-element evaluation with free
-    outer variables changes the LQP shape. An implementation-phase
-    question.
+12. **Plan representation.** See "Plan and execution"; the remaining
+    question is when decorrelation is needed.
