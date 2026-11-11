@@ -58,6 +58,7 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.{a: x + 1}.{b: x}",
     "{x: 1}.{a: x}.{x}",
     "{x: 1}.{y: 2, y}",
+    "{x: 1}.{*, x}",
     "1 and true",
     "1 or true",
     "not 1",

@@ -154,6 +154,11 @@ ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1, y: 2}.{a: x + y}.{b: a * 2}",
     "{x: 1}.{}",
     "{x: 1, y: 2}.{x: 99, *}",
+    # A bare item is `name: name`: a sibling ref shares its access node,
+    # `*` skips it, and the input frame shadows the catalog.
+    "{x: 1}.{x, y: x + 1}",
+    "{x: 1, y: 2}.{y, *}",
+    "{students: 1}.{students}",
     "{x: 1, y: x + 1}.y",
     "students",
     "students.name",

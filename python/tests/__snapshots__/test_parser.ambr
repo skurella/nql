@@ -488,6 +488,19 @@
   
   '''
 # ---
+# name: test_parse_field_ref_and_projection[{x: 1}.{x, y: x,}]
+  '''
+  projection @0:17
+    struct @0:6
+      struct_item "x" @1:5
+        literal 1 @4:5
+    computed_field "x" @8:9
+      name_ref "x" @8:9
+    computed_field "y" @11:15
+      name_ref "x" @14:15
+  
+  '''
+# ---
 # name: test_parse_field_ref_and_projection[{x: 1}.{x}]
   '''
   projection @0:10

@@ -595,7 +595,7 @@ product.{name, price}
 
 `.{*}` selects all fields explicitly; bare `table` is equivalent to `table.{*}`.
 
-A bare identifier inside `.{}` returns the field as-is — it may be a scalar, a struct, or a table. `.{}` can be applied to a struct or table field to drill in and project specific sub-fields; it is not valid on scalars.
+A bare identifier inside `.{}` is shorthand for `name: name`; when it names a field of the input it returns that field as-is — it may be a scalar, a struct, or a table. `.{}` can be applied to a struct or table field to drill in and project specific sub-fields; it is not valid on scalars.
 
 ```
 customer.{name}                        -- scalar field: returned as-is
