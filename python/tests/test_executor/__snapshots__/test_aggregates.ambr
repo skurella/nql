@@ -26,7 +26,7 @@
 # name: test_aggregate_queries[count(students[false])]
   '0'
 # ---
-# name: test_aggregate_queries[courses.lectures{week, n: count(courses.labs)}]
+# name: test_aggregate_queries[courses.lectures.{week, n: count(courses.labs)}]
   '''
   [
     [
@@ -71,6 +71,180 @@
         "week": 3
       }
     ]
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{avg_week: sum(lectures.week) / count(lectures)}]
+  '''
+  [
+    {
+      "avg_week": 2
+    },
+    {
+      "avg_week": 2
+    },
+    {
+      "avg_week": 2
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{g: lectures.group_by(week).{week, n: count(value)}}]
+  '''
+  [
+    {
+      "g": [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ]
+    },
+    {
+      "g": [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ]
+    },
+    {
+      "g": [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{lecture_count: count(lectures)}]
+  '''
+  [
+    {
+      "lecture_count": 3
+    },
+    {
+      "lecture_count": 3
+    },
+    {
+      "lecture_count": 3
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{title, n: count(students)}]
+  '''
+  [
+    {
+      "n": 3,
+      "title": "Signals and Systems"
+    },
+    {
+      "n": 3,
+      "title": "Information Theory"
+    },
+    {
+      "n": 3,
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{total_weeks: sum(lectures.week)}]
+  '''
+  [
+    {
+      "total_weeks": 6
+    },
+    {
+      "total_weeks": 6
+    },
+    {
+      "total_weeks": 6
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{x: {n: count(lectures)}}]
+  '''
+  [
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{x: {n: count(students)}}]
+  '''
+  [
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses[count(lectures) > 2].{title}]
+  '''
+  [
+    {
+      "title": "Signals and Systems"
+    },
+    {
+      "title": "Information Theory"
+    },
+    {
+      "title": "VLSI Design"
+    }
   ]
   '''
 # ---
@@ -164,7 +338,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[courses[count(lectures) > 2]{title}]
+# name: test_aggregate_queries[courses[count(students) > 2].{title}]
   '''
   [
     {
@@ -179,22 +353,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[courses[count(students) > 2]{title}]
-  '''
-  [
-    {
-      "title": "Signals and Systems"
-    },
-    {
-      "title": "Information Theory"
-    },
-    {
-      "title": "VLSI Design"
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[courses[true]{n: count(courses.lectures)}]
+# name: test_aggregate_queries[courses[true].{n: count(courses.lectures)}]
   '''
   [
     {
@@ -209,166 +368,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[courses{avg_week: sum(lectures.week) / count(lectures)}]
-  '''
-  [
-    {
-      "avg_week": 2
-    },
-    {
-      "avg_week": 2
-    },
-    {
-      "avg_week": 2
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[courses{g: lectures.group_by(week){week, n: count(value)}}]
-  '''
-  [
-    {
-      "g": [
-        {
-          "n": 1,
-          "week": 1
-        },
-        {
-          "n": 1,
-          "week": 2
-        },
-        {
-          "n": 1,
-          "week": 3
-        }
-      ]
-    },
-    {
-      "g": [
-        {
-          "n": 1,
-          "week": 1
-        },
-        {
-          "n": 1,
-          "week": 2
-        },
-        {
-          "n": 1,
-          "week": 3
-        }
-      ]
-    },
-    {
-      "g": [
-        {
-          "n": 1,
-          "week": 1
-        },
-        {
-          "n": 1,
-          "week": 2
-        },
-        {
-          "n": 1,
-          "week": 3
-        }
-      ]
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[courses{lecture_count: count(lectures)}]
-  '''
-  [
-    {
-      "lecture_count": 3
-    },
-    {
-      "lecture_count": 3
-    },
-    {
-      "lecture_count": 3
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[courses{title, n: count(students)}]
-  '''
-  [
-    {
-      "n": 3,
-      "title": "Signals and Systems"
-    },
-    {
-      "n": 3,
-      "title": "Information Theory"
-    },
-    {
-      "n": 3,
-      "title": "VLSI Design"
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[courses{total_weeks: sum(lectures.week)}]
-  '''
-  [
-    {
-      "total_weeks": 6
-    },
-    {
-      "total_weeks": 6
-    },
-    {
-      "total_weeks": 6
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[courses{x: {n: count(lectures)}}]
-  '''
-  [
-    {
-      "x": {
-        "n": 3
-      }
-    },
-    {
-      "x": {
-        "n": 3
-      }
-    },
-    {
-      "x": {
-        "n": 3
-      }
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[courses{x: {n: count(students)}}]
-  '''
-  [
-    {
-      "x": {
-        "n": 3
-      }
-    },
-    {
-      "x": {
-        "n": 3
-      }
-    },
-    {
-      "x": {
-        "n": 3
-      }
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[degrees.years{year, credits: sum(modules.credits)}]
+# name: test_aggregate_queries[degrees.years.{year, credits: sum(modules.credits)}]
   '''
   [
     [
@@ -395,46 +395,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees[count(years.modules) > 0]{name}]
-  '''
-  [
-    {
-      "name": "MEng Electronic Engineering"
-    },
-    {
-      "name": "BEng Electrical Engineering"
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[degrees[count(years[count(modules) > 0]) > 1]{name}]
-  '''
-  [
-    {
-      "name": "MEng Electronic Engineering"
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[degrees[sum(years.modules.credits) > 50]{name}]
-  '''
-  [
-    {
-      "name": "MEng Electronic Engineering"
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[degrees[{y: years}{n: count(y.modules)}.n > 2]{name}]
-  '''
-  [
-    {
-      "name": "MEng Electronic Engineering"
-    }
-  ]
-  '''
-# ---
-# name: test_aggregate_queries[degrees{credits_plus_one: sum(years.modules.credits) + 1}]
+# name: test_aggregate_queries[degrees.{credits_plus_one: sum(years.modules.credits) + 1}]
   '''
   [
     {
@@ -449,7 +410,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees{module_count: count(years.modules)}]
+# name: test_aggregate_queries[degrees.{module_count: count(years.modules)}]
   '''
   [
     {
@@ -464,7 +425,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees{name, credits: sum(years.modules.credits)}]
+# name: test_aggregate_queries[degrees.{name, credits: sum(years.modules.credits)}]
   '''
   [
     {
@@ -482,7 +443,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees{x: count(years[count(modules) > 1])}]
+# name: test_aggregate_queries[degrees.{x: count(years[count(modules) > 1])}]
   '''
   [
     {
@@ -497,6 +458,45 @@
   ]
   '''
 # ---
+# name: test_aggregate_queries[degrees[count(years.modules) > 0].{name}]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering"
+    },
+    {
+      "name": "BEng Electrical Engineering"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees[count(years[count(modules) > 0]) > 1].{name}]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees[sum(years.modules.credits) > 50].{name}]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees[{y: years}.{n: count(y.modules)}.n > 2].{name}]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering"
+    }
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[max(degrees.years.modules.credits)]
   '30'
 # ---
@@ -506,7 +506,7 @@
 # name: test_aggregate_queries[min(students.cohort)]
   '2023'
 # ---
-# name: test_aggregate_queries[students[cohort = max(students[true].cohort)]{name}]
+# name: test_aggregate_queries[students[cohort = max(students[true].cohort)].{name}]
   '''
   [
     {
@@ -533,7 +533,7 @@
 # name: test_aggregate_queries[sum(students[false].cohort)]
   '0'
 # ---
-# name: test_aggregate_queries[{c: courses}{n: count(c.lectures)}]
+# name: test_aggregate_queries[{c: courses}.{n: count(c.lectures)}]
   '''
   {
     "n": 9

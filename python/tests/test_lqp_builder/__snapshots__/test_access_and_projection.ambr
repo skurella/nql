@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: test_access_and_projection_queries[courses{title, staff_name}]
+# name: test_access_and_projection_queries[courses.{title, staff_name}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
@@ -15,7 +15,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[results{student_name, course_title, grade}]
+# name: test_access_and_projection_queries[results.{student_name, course_title, grade}]
   '''
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
@@ -25,7 +25,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[staff{name, title}]
+# name: test_access_and_projection_queries[staff.{name, title}]
   '''
   %0 = scan 'staff' : {name: text, title: text} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -48,13 +48,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students]
-  '''
-  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-  
-  '''
-# ---
-# name: test_access_and_projection_queries[students{*}]
+# name: test_access_and_projection_queries[students.{*}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -63,7 +57,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students{name, cohort}]
+# name: test_access_and_projection_queries[students.{name, cohort}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -72,7 +66,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students{name}.name]
+# name: test_access_and_projection_queries[students.{name}.name]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -81,7 +75,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students{next_cohort: cohort + 1}]
+# name: test_access_and_projection_queries[students.{next_cohort: cohort + 1}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -92,7 +86,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students{student: name, cohort_copy: cohort}]
+# name: test_access_and_projection_queries[students.{student: name, cohort_copy: cohort}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -101,7 +95,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students{student: name}]
+# name: test_access_and_projection_queries[students.{student: name}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -109,7 +103,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students{x: cohort}{y: x}]
+# name: test_access_and_projection_queries[students.{x: cohort}.{y: x}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -119,10 +113,16 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students{}]
+# name: test_access_and_projection_queries[students.{}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = projection from %0 {} : {} @ (A,)
+  
+  '''
+# ---
+# name: test_access_and_projection_queries[students]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   
   '''
 # ---
@@ -133,7 +133,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{a: 1, b: 2}{a, b}]
+# name: test_access_and_projection_queries[{a: 1, b: 2}.{a, b}]
   '''
   %0 = literal 1 : int
   %1 = literal 2 : int
@@ -144,7 +144,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{a: 1}{b: a, c: b + 2}]
+# name: test_access_and_projection_queries[{a: 1}.{b: a, c: b + 2}]
   '''
   %0 = literal 1 : int
   %1 = projection {a: %0} : {a: int}
@@ -173,7 +173,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1, y: 2}{*}]
+# name: test_access_and_projection_queries[{x: 1, y: 2}.{*}]
   '''
   %0 = literal 1 : int
   %1 = literal 2 : int
@@ -184,7 +184,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1, y: 2}{a: x + y}{b: a * 2}]
+# name: test_access_and_projection_queries[{x: 1, y: 2}.{a: x + y}.{b: a * 2}]
   '''
   %0 = literal 1 : int
   %1 = literal 2 : int
@@ -200,7 +200,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1, y: 2}{x: 99, *}]
+# name: test_access_and_projection_queries[{x: 1, y: 2}.{x: 99, *}]
   '''
   %0 = literal 99 : int
   %1 = literal 1 : int
@@ -211,7 +211,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1, y: 2}{x}]
+# name: test_access_and_projection_queries[{x: 1, y: 2}.{x}]
   '''
   %0 = literal 1 : int
   %1 = literal 2 : int
@@ -239,7 +239,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{*, y: x + 1}]
+# name: test_access_and_projection_queries[{x: 1}.{*, y: x + 1}]
   '''
   %0 = literal 1 : int
   %1 = projection {x: %0} : {x: int}
@@ -250,7 +250,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{a: 2, b: a * x}]
+# name: test_access_and_projection_queries[{x: 1}.{a: 2, b: a * x}]
   '''
   %0 = literal 2 : int
   %1 = literal 1 : int
@@ -261,7 +261,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{x: x}]
+# name: test_access_and_projection_queries[{x: 1}.{x: x}]
   '''
   %0 = literal 1 : int
   %1 = projection {x: %0} : {x: int}
@@ -270,7 +270,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{x}]
+# name: test_access_and_projection_queries[{x: 1}.{x}]
   '''
   %0 = literal 1 : int
   %1 = projection {x: %0} : {x: int}
@@ -279,13 +279,13 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{}]
+# name: test_access_and_projection_queries[{x: 1}.{}]
   '''
   %0 = projection {} : {}
   
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 2}{z: x * 3}]
+# name: test_access_and_projection_queries[{x: 2}.{z: x * 3}]
   '''
   %0 = literal 2 : int
   %1 = projection {x: %0} : {x: int}

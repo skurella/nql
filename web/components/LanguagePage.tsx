@@ -107,7 +107,7 @@ export default function LanguagePage() {
 
               <FeatureBlock name="Table scan and projection" tryable>
                 <p className="prose">
-                  Named tables are accessible as bare names. The <code>{"{}"}</code> operator
+                  Named tables are accessible as bare names. The <code>{".{}"}</code> operator
                   transforms any value per-row: items can be a bare field name (pass-through),
                   a <code>name: expr</code> computed field, or <code>*</code> for all fields
                   not yet emitted.
@@ -117,7 +117,7 @@ export default function LanguagePage() {
                   fields&mdash;so a later field can reference one you just defined.
                 </p>
                 <p className="prose">
-                  Scope does not cross projection boundaries. <code>{"{"}<wbr />x:1{"}"}<wbr />{"{"}<wbr />a:x+1{"}"}<wbr />{"{"}<wbr />b:x{"}"}</code> is
+                  Scope does not cross projection boundaries. <code>{"{"}<wbr />x:1{"}"}<wbr />.{"{"}<wbr />a:x+1{"}"}<wbr />.{"{"}<wbr />b:x{"}"}</code> is
                   a compile error&mdash;<code>x</code> isn&rsquo;t visible past the first projection.
                 </p>
               </FeatureBlock>

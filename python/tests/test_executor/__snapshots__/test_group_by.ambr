@@ -83,7 +83,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[results.group_by(student_name)]
+# name: test_group_by_queries[results.group_by(student_name).{student_name, value}]
   '''
   [
     {
@@ -120,7 +120,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[results.group_by(student_name){student_name, value}]
+# name: test_group_by_queries[results.group_by(student_name)]
   '''
   [
     {
@@ -259,7 +259,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[students{cohort}.group_by(*)]
+# name: test_group_by_queries[students.{cohort}.group_by(*)]
   '''
   [
     {

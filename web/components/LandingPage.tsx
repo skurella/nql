@@ -7,13 +7,13 @@ const PLAYGROUND_EXAMPLES = [
   "42",
   "{x: 1, y: x + 2}",
   "customers.name",
-  'customers[name="Alice"]{num_orders: count(orders)}',
+  'customers[name="Alice"].{num_orders: count(orders)}',
 ];
 
 function NqlHeroExample() {
   return (
     <pre>
-      <span className="sf">customers</span>{"{\n"}
+      <span className="sf">customers</span>{".{\n"}
       {"  "}<span className="sf">name</span>{",\n"}
       {"  "}<span className="sf">order_count</span>{":    count("}<span className="sf">orders</span>{"),\n"}
       {"  "}<span className="sf">items_total</span>{":    sum("}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">price</span>{" * "}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">quantity</span>{"),\n"}
@@ -26,9 +26,9 @@ function NqlHeroExample() {
 function VisionCode1() {
   return (
     <pre>
-      <span className="sf">customers</span>{"{\n"}
+      <span className="sf">customers</span>{".{\n"}
       {"  *,\n"}
-      {"  "}<span className="sf">orders</span>{": "}<span className="sf">orders</span>{"["}<span className="sf">customer_id</span>{" = "}<span className="sf">id</span>{"]{\n"}
+      {"  "}<span className="sf">orders</span>{": "}<span className="sf">orders</span>{"["}<span className="sf">customer_id</span>{" = "}<span className="sf">id</span>{"].{\n"}
       {"    *,\n"}
       {"    "}<span className="sf">items</span>{": "}<span className="sf">order_items</span>{"["}<span className="sf">order_id</span>{" = "}<span className="sf">id</span>{"]\n"}
       {"  },\n"}
@@ -41,9 +41,9 @@ function VisionCode1() {
 function VisionCode2() {
   return (
     <pre>
-      <span className="sf">customers</span>{"["}<span className="sf">country</span>{" = "}<span className="ss">{"\"DE\""}</span>{"]{\n"}
+      <span className="sf">customers</span>{"["}<span className="sf">country</span>{" = "}<span className="ss">{"\"DE\""}</span>{"].{\n"}
       {"  "}<span className="sf">name</span>{",\n"}
-      {"  "}<span className="sf">orders</span>{"["}<span className="sf">created</span>{"::date > "}<span className="ss">{"\"2024-01-01\""}</span>{"]{\n"}
+      {"  "}<span className="sf">orders</span>{"["}<span className="sf">created</span>{"::date > "}<span className="ss">{"\"2024-01-01\""}</span>{"].{\n"}
       {"    "}<span className="sf">created</span>{"::date,\n"}
       {"    "}<span className="sf">status</span>{",\n"}
       {"    "}<span className="sf">total</span>{": sum("}<span className="sf">items</span>{"."}<span className="sf">price</span>{" * "}<span className="sf">items</span>{"."}<span className="sf">quantity</span>{")\n"}
@@ -57,12 +57,12 @@ function VisionCode3() {
   return (
     <pre>
       <span className="sc">{"-- View \"customer\": reads from customers, scoped to the requesting user."}</span>{"\n"}
-      <span className="sf">customers</span>{"["}<span className="sf">$user</span>{".role = "}<span className="ss">{"\"admin\""}</span>{" "}<span className="sk">or</span>{" "}<span className="sf">id</span>{" = "}<span className="sf">$user</span>{".customer_id]{\n"}
+      <span className="sf">customers</span>{"["}<span className="sf">$user</span>{".role = "}<span className="ss">{"\"admin\""}</span>{" "}<span className="sk">or</span>{" "}<span className="sf">id</span>{" = "}<span className="sf">$user</span>{".customer_id].{\n"}
       {"  "}<span className="sf">name</span>{",\n"}
-      {"  "}<span className="sf">orders</span>{"["}<span className="sf">status</span>{" != "}<span className="ss">{"\"delivered\""}</span>{"]{created, status, total}\n"}
+      {"  "}<span className="sf">orders</span>{"["}<span className="sf">status</span>{" != "}<span className="ss">{"\"delivered\""}</span>{"].{created, status, total}\n"}
       {"}[=]\n\n"}
       <span className="sc">{"-- Frontend scope exposes only RBAC-protected views; no backend required."}</span>{"\n"}
-      <span className="sf">customer</span>{"{"}<span className="sf">name</span>{", "}<span className="sf">orders</span>{"{"}<span className="sf">created</span>{", "}<span className="sf">status</span>{"}}"}
+      <span className="sf">customer</span>{".{"}<span className="sf">name</span>{", "}<span className="sf">orders</span>{".{"}<span className="sf">created</span>{", "}<span className="sf">status</span>{"}}"}
     </pre>
   );
 }
@@ -81,7 +81,7 @@ function VisionCode4() {
           {"    "}<span className="sc">{"// View: tasks per worker, ordered by priority."}</span>{"\n"}
           {"    "}<span className="sc">{"#[nql_view]"}</span>{"\n"}
           {"    "}<span className="sk">fn</span>{" tasks_by_worker() {\n"}
-          {"        nql!("}<span className="sf">workers</span>{"{*, "}<span className="sf">tasks</span>{": "}<span className="sf">tasks</span>{"["}<span className="sf">worker_id</span>{" = "}<span className="sf">id</span>{"]\n"}
+          {"        nql!("}<span className="sf">workers</span>{".{*, "}<span className="sf">tasks</span>{": "}<span className="sf">tasks</span>{"["}<span className="sf">worker_id</span>{" = "}<span className="sf">id</span>{"]\n"}
           {"            .order_by("}<span className="sf">priority</span>{" "}<span className="sk">desc</span>{")})\n"}
           {"    }\n"}
           {"}"}
@@ -107,9 +107,9 @@ function VisionCode5() {
       <span className="sc">{"// Rerenders automatically as underlying data changes."}</span>{"\n"}
       <span className="sk">function</span>{" CustomerOrders({ userId }) {\n"}
       {"  "}<span className="sk">const</span>{" { data } = useNqlQuery(nql`\n"}
-      {"    "}<span className="sf">customers</span>{"["}<span className="sf">id</span>{" = "}<span className="sf">$userId</span>{"]{\n"}
+      {"    "}<span className="sf">customers</span>{"["}<span className="sf">id</span>{" = "}<span className="sf">$userId</span>{"].{\n"}
       {"      "}<span className="sf">name</span>{",\n"}
-      {"      "}<span className="sf">orders</span>{"["}<span className="sf">status</span>{" != "}<span className="ss">{"\"delivered\""}</span>{"]{created, status, total}\n"}
+      {"      "}<span className="sf">orders</span>{"["}<span className="sf">status</span>{" != "}<span className="ss">{"\"delivered\""}</span>{"].{created, status, total}\n"}
       {"    }.[=]\n"}
       {"  `);\n"}
       {"  "}<span className="sk">return</span>{" data\n"}
@@ -351,7 +351,7 @@ export default function LandingPage() {
 %5 = projection {b: %2, c: %4} : {b: int, c: int}`}</pre>
             </div>
             <p className="prose" style={{ marginTop: "0.65rem" }}>
-              SSA output for <code>{"{a: 1}{b: a, c: b + 2}"}</code>. Toggle "Show query plan" in the
+              SSA output for <code>{"{a: 1}.{b: a, c: b + 2}"}</code>. Toggle "Show query plan" in the
               playground above to see this for any expression.
             </p>
           </div>

@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: test_access_and_projection_queries[courses{title, staff_name}]
+# name: test_access_and_projection_queries[courses.{title, staff_name}]
   '''
   [
     {
@@ -20,7 +20,7 @@
 # name: test_access_and_projection_queries[grading.pass_mark]
   '50'
 # ---
-# name: test_access_and_projection_queries[results{student_name, course_title, grade}]
+# name: test_access_and_projection_queries[results.{student_name, course_title, grade}]
   '''
   [
     {
@@ -46,7 +46,7 @@
   ]
   '''
 # ---
-# name: test_access_and_projection_queries[staff{name, title}]
+# name: test_access_and_projection_queries[staff.{name, title}]
   '''
   [
     {
@@ -82,6 +82,123 @@
   ]
   '''
 # ---
+# name: test_access_and_projection_queries[students.{*}]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "name": "Ada"
+    },
+    {
+      "cohort": 2023,
+      "name": "Grace"
+    },
+    {
+      "cohort": 2024,
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_access_and_projection_queries[students.{name, cohort}]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "name": "Ada"
+    },
+    {
+      "cohort": 2023,
+      "name": "Grace"
+    },
+    {
+      "cohort": 2024,
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_access_and_projection_queries[students.{name}.name]
+  '''
+  [
+    "Ada",
+    "Grace",
+    "Katherine"
+  ]
+  '''
+# ---
+# name: test_access_and_projection_queries[students.{next_cohort: cohort + 1}]
+  '''
+  [
+    {
+      "next_cohort": 2025
+    },
+    {
+      "next_cohort": 2024
+    },
+    {
+      "next_cohort": 2025
+    }
+  ]
+  '''
+# ---
+# name: test_access_and_projection_queries[students.{student: name, cohort_copy: cohort}]
+  '''
+  [
+    {
+      "cohort_copy": 2024,
+      "student": "Ada"
+    },
+    {
+      "cohort_copy": 2023,
+      "student": "Grace"
+    },
+    {
+      "cohort_copy": 2024,
+      "student": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_access_and_projection_queries[students.{student: name}]
+  '''
+  [
+    {
+      "student": "Ada"
+    },
+    {
+      "student": "Grace"
+    },
+    {
+      "student": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_access_and_projection_queries[students.{x: cohort}.{y: x}]
+  '''
+  [
+    {
+      "y": 2024
+    },
+    {
+      "y": 2023
+    },
+    {
+      "y": 2024
+    }
+  ]
+  '''
+# ---
+# name: test_access_and_projection_queries[students.{}]
+  '''
+  [
+    {},
+    {},
+    {}
+  ]
+  '''
+# ---
 # name: test_access_and_projection_queries[students]
   '''
   [
@@ -100,127 +217,10 @@
   ]
   '''
 # ---
-# name: test_access_and_projection_queries[students{*}]
-  '''
-  [
-    {
-      "cohort": 2024,
-      "name": "Ada"
-    },
-    {
-      "cohort": 2023,
-      "name": "Grace"
-    },
-    {
-      "cohort": 2024,
-      "name": "Katherine"
-    }
-  ]
-  '''
-# ---
-# name: test_access_and_projection_queries[students{name, cohort}]
-  '''
-  [
-    {
-      "cohort": 2024,
-      "name": "Ada"
-    },
-    {
-      "cohort": 2023,
-      "name": "Grace"
-    },
-    {
-      "cohort": 2024,
-      "name": "Katherine"
-    }
-  ]
-  '''
-# ---
-# name: test_access_and_projection_queries[students{name}.name]
-  '''
-  [
-    "Ada",
-    "Grace",
-    "Katherine"
-  ]
-  '''
-# ---
-# name: test_access_and_projection_queries[students{next_cohort: cohort + 1}]
-  '''
-  [
-    {
-      "next_cohort": 2025
-    },
-    {
-      "next_cohort": 2024
-    },
-    {
-      "next_cohort": 2025
-    }
-  ]
-  '''
-# ---
-# name: test_access_and_projection_queries[students{student: name, cohort_copy: cohort}]
-  '''
-  [
-    {
-      "cohort_copy": 2024,
-      "student": "Ada"
-    },
-    {
-      "cohort_copy": 2023,
-      "student": "Grace"
-    },
-    {
-      "cohort_copy": 2024,
-      "student": "Katherine"
-    }
-  ]
-  '''
-# ---
-# name: test_access_and_projection_queries[students{student: name}]
-  '''
-  [
-    {
-      "student": "Ada"
-    },
-    {
-      "student": "Grace"
-    },
-    {
-      "student": "Katherine"
-    }
-  ]
-  '''
-# ---
-# name: test_access_and_projection_queries[students{x: cohort}{y: x}]
-  '''
-  [
-    {
-      "y": 2024
-    },
-    {
-      "y": 2023
-    },
-    {
-      "y": 2024
-    }
-  ]
-  '''
-# ---
-# name: test_access_and_projection_queries[students{}]
-  '''
-  [
-    {},
-    {},
-    {}
-  ]
-  '''
-# ---
 # name: test_access_and_projection_queries[term.name]
   '"Spring 2026"'
 # ---
-# name: test_access_and_projection_queries[{a: 1, b: 2}{a, b}]
+# name: test_access_and_projection_queries[{a: 1, b: 2}.{a, b}]
   '''
   {
     "a": 1,
@@ -228,7 +228,7 @@
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{a: 1}{b: a, c: b + 2}]
+# name: test_access_and_projection_queries[{a: 1}.{b: a, c: b + 2}]
   '''
   {
     "b": 1,
@@ -242,7 +242,7 @@
 # name: test_access_and_projection_queries[{name: "Alice"}.name]
   '"Alice"'
 # ---
-# name: test_access_and_projection_queries[{x: 1, y: 2}{*}]
+# name: test_access_and_projection_queries[{x: 1, y: 2}.{*}]
   '''
   {
     "x": 1,
@@ -250,14 +250,14 @@
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1, y: 2}{a: x + y}{b: a * 2}]
+# name: test_access_and_projection_queries[{x: 1, y: 2}.{a: x + y}.{b: a * 2}]
   '''
   {
     "b": 6
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1, y: 2}{x: 99, *}]
+# name: test_access_and_projection_queries[{x: 1, y: 2}.{x: 99, *}]
   '''
   {
     "x": 99,
@@ -265,7 +265,7 @@
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1, y: 2}{x}]
+# name: test_access_and_projection_queries[{x: 1, y: 2}.{x}]
   '''
   {
     "x": 1
@@ -278,7 +278,7 @@
 # name: test_access_and_projection_queries[{x: 1}.x]
   '1'
 # ---
-# name: test_access_and_projection_queries[{x: 1}{*, y: x + 1}]
+# name: test_access_and_projection_queries[{x: 1}.{*, y: x + 1}]
   '''
   {
     "x": 1,
@@ -286,7 +286,7 @@
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{a: 2, b: a * x}]
+# name: test_access_and_projection_queries[{x: 1}.{a: 2, b: a * x}]
   '''
   {
     "a": 2,
@@ -294,24 +294,24 @@
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{x: x}]
+# name: test_access_and_projection_queries[{x: 1}.{x: x}]
   '''
   {
     "x": 1
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{x}]
+# name: test_access_and_projection_queries[{x: 1}.{x}]
   '''
   {
     "x": 1
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{x: 1}{}]
+# name: test_access_and_projection_queries[{x: 1}.{}]
   '{}'
 # ---
-# name: test_access_and_projection_queries[{x: 2}{z: x * 3}]
+# name: test_access_and_projection_queries[{x: 2}.{z: x * 3}]
   '''
   {
     "z": 6

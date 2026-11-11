@@ -21,7 +21,7 @@ The reader is a smart engineer with limited domain background — assume roughly
 
 Prefer:
 
-> **B (two-tier):** the BinaryExpr lives inside the projection's expression bindings. The projection has an explicit input edge to `users`. The expression's row context is *structural*: an expression inside an operator runs in that operator's iteration scope. So for `users{name, doubled_age: age * 2}`, the executor walks rows of `users`, and per row evaluates `age * 2` from the projection's bindings.
+> **B (two-tier):** the BinaryExpr lives inside the projection's expression bindings. The projection has an explicit input edge to `users`. The expression's row context is *structural*: an expression inside an operator runs in that operator's iteration scope. So for `users.{name, doubled_age: age * 2}`, the executor walks rows of `users`, and per row evaluates `age * 2` from the projection's bindings.
 
 Over:
 

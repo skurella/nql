@@ -22,7 +22,7 @@ def test_aggregate_queries(
     [
         "{op}(students[false].cohort)",
         # Nested empty: "MSc Communications" has no years, so no module credits.
-        "degrees{{x: {op}(years.modules.credits)}}",
+        "degrees.{{x: {op}(years.modules.credits)}}",
     ],
 )
 def test_aggregate_on_empty_raises(

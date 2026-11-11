@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: test_scope_queries[courses{all_results: {grades: results.grade, curved: results.grade + 5}}]
+# name: test_scope_queries[courses.{all_results: {grades: results.grade, curved: results.grade + 5}}]
   '''
   [
     {
@@ -53,7 +53,7 @@
   ]
   '''
 # ---
-# name: test_scope_queries[courses{all_results: {grades: results.grade}}]
+# name: test_scope_queries[courses.{all_results: {grades: results.grade}}]
   '''
   [
     {
@@ -89,7 +89,7 @@
   ]
   '''
 # ---
-# name: test_scope_queries[courses{all_results: {rows: results{student_name, grade}}}]
+# name: test_scope_queries[courses.{all_results: {rows: results.{student_name, grade}}}]
   '''
   [
     {
@@ -161,7 +161,7 @@
   ]
   '''
 # ---
-# name: test_scope_queries[courses{department: department, course: title}]
+# name: test_scope_queries[courses.{department: department, course: title}]
   '''
   [
     {
@@ -179,7 +179,7 @@
   ]
   '''
 # ---
-# name: test_scope_queries[courses{report: {course: title, term: term.name}}]
+# name: test_scope_queries[courses.{report: {course: title, term: term.name}}]
   '''
   [
     {
@@ -203,7 +203,7 @@
   ]
   '''
 # ---
-# name: test_scope_queries[students{department: department}]
+# name: test_scope_queries[students.{department: department}]
   '''
   [
     {
@@ -218,7 +218,7 @@
   ]
   '''
 # ---
-# name: test_scope_queries[students{report: {name: name, department: department}}]
+# name: test_scope_queries[students.{report: {name: name, department: department}}]
   '''
   [
     {
@@ -242,7 +242,7 @@
   ]
   '''
 # ---
-# name: test_scope_queries[students{term_name: term.name}]
+# name: test_scope_queries[students.{term_name: term.name}]
   '''
   [
     {

@@ -218,7 +218,7 @@
   
   '''
 # ---
-# name: test_scalar_expression_queries[results{adjusted: grade + 5}]
+# name: test_scalar_expression_queries[results.{adjusted: grade + 5}]
   '''
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "grade" : int @ (A,)
