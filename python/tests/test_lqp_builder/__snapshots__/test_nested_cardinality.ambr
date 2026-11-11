@@ -93,6 +93,18 @@
   
   '''
 # ---
+# name: test_nested_cardinality_queries[courses.{t: title, x: labs.{t, room}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+  %3 = lift %1 to %2 : text @ (A, C)
+  %4 = field_access %2 "room" : text @ (A, C)
+  %5 = projection from %2 {t: %3, room: %4} : {t: text, room: text} @ (A, C)
+  %6 = projection from %0 {t: %1, x: %5} : {t: text, x: {t: text, room: text} @ (C,)} @ (A,)
+  
+  '''
+# ---
 # name: test_nested_cardinality_queries[courses.{x: labs.{n: count(lectures)}}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -159,6 +171,17 @@
   %6 = lift %5 to %1 : {c: text} @ (A, C, B)
   %7 = projection from %1 {y: %6} : {y: {c: text} @ (B,)} @ (A, C)
   %8 = projection from %0 {x: %7} : {x: {y: {c: text} @ (B,)} @ (C,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: lectures.{staff_name}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %0 "staff_name" : text @ (A,)
+  %3 = lift %2 to %1 : text @ (A, B)
+  %4 = projection from %1 {staff_name: %3} : {staff_name: text} @ (A, B)
+  %5 = projection from %0 {x: %4} : {x: {staff_name: text} @ (B,)} @ (A,)
   
   '''
 # ---

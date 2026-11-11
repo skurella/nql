@@ -169,3 +169,16 @@
   
   '''
 # ---
+# name: test_scope_queries[{x: 1}.{y: {w: 2}.{w, x}}]
+  '''
+  %0 = literal 2 : int
+  %1 = projection {w: %0} : {w: int}
+  %2 = field_access %1 "w" : int
+  %3 = literal 1 : int
+  %4 = projection {x: %3} : {x: int}
+  %5 = field_access %4 "x" : int
+  %6 = projection {w: %2, x: %5} : {w: int, x: int}
+  %7 = projection {y: %6} : {y: {w: int, x: int}}
+  
+  '''
+# ---

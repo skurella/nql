@@ -396,6 +396,51 @@
   ]
   '''
 # ---
+# name: test_nested_cardinality_queries[courses.{t: title, x: labs.{t, room}}]
+  '''
+  [
+    {
+      "t": "Signals and Systems",
+      "x": [
+        {
+          "room": "Analog Lab",
+          "t": "Signals and Systems"
+        },
+        {
+          "room": "Signals Lab",
+          "t": "Signals and Systems"
+        }
+      ]
+    },
+    {
+      "t": "Information Theory",
+      "x": [
+        {
+          "room": "Comms Lab",
+          "t": "Information Theory"
+        },
+        {
+          "room": "Networks Lab",
+          "t": "Information Theory"
+        }
+      ]
+    },
+    {
+      "t": "VLSI Design",
+      "x": [
+        {
+          "room": "Clean Room",
+          "t": "VLSI Design"
+        },
+        {
+          "room": "CAD Lab",
+          "t": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[courses.{x: labs.{n: count(lectures)}}]
   '''
   [
@@ -648,6 +693,51 @@
               "c": "Mead"
             }
           ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: lectures.{staff_name}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "staff_name": "Nyquist"
+        },
+        {
+          "staff_name": "Nyquist"
+        },
+        {
+          "staff_name": "Nyquist"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "staff_name": "Shannon"
+        },
+        {
+          "staff_name": "Shannon"
+        },
+        {
+          "staff_name": "Shannon"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "staff_name": "Mead"
+        },
+        {
+          "staff_name": "Mead"
+        },
+        {
+          "staff_name": "Mead"
         }
       ]
     }

@@ -545,6 +545,9 @@
 # name: test_nested_cardinality_annotations[courses.{t: title, x: labs.{n: t}}]
   '{t: text, x: {n: text} @ (B,)} @ (A,)'
 # ---
+# name: test_nested_cardinality_annotations[courses.{t: title, x: labs.{t, room}}]
+  '{t: text, x: {t: text, room: text} @ (B,)} @ (A,)'
+# ---
 # name: test_nested_cardinality_annotations[courses.{x: labs.{n: count(lectures)}}]
   '{x: {n: int} @ (B,)} @ (A,)'
 # ---
@@ -559,6 +562,9 @@
 # ---
 # name: test_nested_cardinality_annotations[courses.{x: labs.{y: lectures.{c: staff_name}}}]
   '{x: {y: {c: text} @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: lectures.{staff_name}}]
+  '{x: {staff_name: text} @ (B,)} @ (A,)'
 # ---
 # name: test_nested_cardinality_annotations[courses.{x: lectures[count(labs) > 1]}]
   '{x: {week: int, title: text} @ (B,)} @ (A,)'
@@ -706,9 +712,6 @@
 # ---
 # name: test_scope_annotations[courses.{title, students}]
   '{title: text, students: {name: text, cohort: int} @ (B,)} @ (A,)'
-# ---
-# name: test_scope_annotations[courses.{x: lectures.{staff_name}}]
-  '{x: {staff_name: text} @ (B,)} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{department: department}]
   '{department: text} @ (A,)'

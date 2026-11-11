@@ -195,6 +195,8 @@ SCOPE_QUERIES = [
     "courses.{title, students}",
     # ...or to a sibling of an enclosing struct literal.
     "{a: 1, b: {x: 2}.{x, a}}",
+    # ...or to an enclosing projection's input.
+    "{x: 1}.{y: {w: 2}.{w, x}}",
     # Sibling reference from inside a nested projection over an unrelated source.
     "courses.{t: title, x: students.{n: t}}",
 ]
@@ -217,4 +219,7 @@ NESTED_CARDINALITY_QUERIES = [
     "courses.{m: {t: title}, x: labs.{n: m}}",
     'courses.{x: labs.{t: staff_name = "Mead" and week > 1}}',
     'courses.{s: staff_name, x: labs[s = "Mead" or week > 1]}',
+    # Bare items (`{x}` is `{x: x}`) resolving to an enclosing input or sibling.
+    "courses.{x: lectures.{staff_name}}",
+    "courses.{t: title, x: labs.{t, room}}",
 ]
