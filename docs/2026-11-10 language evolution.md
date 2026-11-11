@@ -46,6 +46,20 @@ of:
 
 Paths do not flatten: `customers.orders.total` is a list of lists.
 
+### `.` on nullable values (Agreed)
+
+A nullable value behaves like a list of zero or one elements. `x.e` on
+a `T?` evaluates `e` only when `x` is present, and the result is
+nullable:
+
+```
+address.city                 // text? if address is struct?
+address.(city ?? "unknown")  // evaluated only when address is present
+```
+
+Null propagation through `.` is therefore the same rule as list
+mapping, not a separate one.
+
 ### `it` — the innermost input (Agreed)
 
 Inside `x.e`, `it` is the current element of `x` (or `x` itself when `x`
@@ -175,7 +189,7 @@ the value expression of an aggregate. This is a property of the
 function's signature, not of the pipe. Not every parameter is per-row.
 How signatures declare this is undecided.
 
-### Aggregates reduce all list levels (Leaning)
+### Aggregates reduce all list levels (Agreed)
 
 An aggregate flattens its argument:
 
@@ -188,6 +202,16 @@ The grain is chosen by where the aggregate stands. Reducing only the
 innermost level was rejected (it makes the grand total awkward and
 `avg` of `avg` is wrong); requiring explicit `flatten` was rejected as
 noise in the common case.
+
+This is the rule implemented in skurella/nql#4 (prefix-only aggregates
+that fold every axis beneath the enclosing context), which this design
+builds on. Two points where this document goes further than that PR:
+
+- The PR's docs still use path broadcasting
+  (`sum(.order.order_item.price * .order.order_item.quantity)`). Here
+  that becomes `sum(it.order.order_item.(price * quantity))`.
+- The PR rejects an operand that does not sit beneath the enclosing
+  context, e.g. `courses{n: count(students)}`. See open question 1.
 
 Depth is part of each operator's own definition, not of the syntax. A
 future operator that treats lists as elements (for example counting
@@ -325,13 +349,30 @@ With whole elements:
 | `T.order_by(price desc)`               | `sort(T, by: desc(price))`                |
 | `sum(items.count * items.price)`       | `sum(items.(count * price))`              |
 | `customer{n: .order.count()}`          | `customer.{n: count(it.order)}`           |
-| `price.or(0)`                          | `or(price, 0)`                            |
+| `price.or(0)`                          | `price ?? 0` (parked)                     |
+
+## Nullability helpers (Parked)
+
+Method-style helpers cannot stay, and `or(x, 0)` collides with the
+boolean keyword. Placeholder direction, to be revisited when
+nullability is worked on:
+
+| Today                    | Placeholder              |
+|--------------------------|--------------------------|
+| `price.or(0)`            | `price ?? 0`             |
+| `price!`                 | `price!` (unchanged)     |
+| `price.or_error("msg")`  | `price ?? error("msg")`  |
+| `price.has_value()`      | `has_value(price)`       |
 
 ## Open questions
 
-1. **Per-row parameters.** How a function signature declares them.
-2. **Compound sort keys.** List vs tuple; coercion to an ordering type.
-3. **`zip`.** Static vs runtime length check.
-4. **Nullability helpers.** `!`, `or`, `has_value` as functions or
-   operators.
+1. **Outer lists inside a per-row scope.** With broadcasting gone, a
+   name that resolves through an outer frame should denote the whole
+   value, constant for every row: `orders.{share: total /
+   sum(orders.total)}`, and the `employees` example under "Naming
+   values". skurella/nql#4 currently rejects the aggregate case because
+   its check is based on axis alignment.
+2. **Per-row parameters.** How a function signature declares them.
+3. **Compound sort keys.** List vs tuple; coercion to an ordering type.
+4. **`zip`.** Static vs runtime length check.
 5. **Pipe token.** `|` vs `|>`; whether `|` is wanted elsewhere.
