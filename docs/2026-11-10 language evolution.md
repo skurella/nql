@@ -53,7 +53,7 @@ the surrounding scopes.
 
 Paths do not flatten: `customers.orders.total` is a list of lists.
 
-### Nested lists (Open)
+### Nested lists (Agreed)
 
 `customers.orders` is a list of lists. Dot steps and brackets are
 different kinds of operation and are treated separately. Sample data:
@@ -83,34 +83,70 @@ whatever `x` is. Parentheses make no difference.
 | `arr[count(it) > 1]` | `[[1, 2]]` |
 | `customers[count(orders) > 1].name` | `["Ann"]` |
 
-**Dot steps: three alternatives (Open).** A plain name step
-(`.total`) reads a field and reaches the structs through any number of
-list levels in all three; that is scalar lifting applied to field
-access. The alternatives differ in what `.{ }` and `.( )` do on a list
-of lists.
+**Braces and parentheses run once for each thing the dotted names
+arrived at (Agreed).** Read `customers.orders` as "the orders of each
+customer". The value a path starts from contributes one loop if it is
+a list, and each later name that holds a list adds one more. A `.{ }`
+or `.( )` step runs inside all of those loops, and can see the fields
+of every element the loops are standing on, innermost first.
 
-- **By value, one level.** `x.( )` and `x.{ }` run once per element of
-  `x`, whatever `x` is. On a list of lists the element is an inner
-  list. Deeper work is written by nesting: `customers.(orders.{id})`.
-- **Innermost.** `x.( )` and `x.{ }` keep going down until the
-  elements are not lists.
-- **Path level.** A path is read as nested loops. A name step that
-  reads a list field goes one level deeper; `.( )` and `.{ }` run at
-  the level the path has reached and can see the enclosing elements
-  along the path. Parentheses, brackets or a name end the path.
+```
+customers.orders.{id, who: name}
 
-| Query | By value, one level | Innermost | Path level |
-|---|---|---|---|
-| `customers.orders.total` | `[[50, 150], [200]]` | same | same |
-| `customers.(orders.{id})` | `[[{id: 1}, {id: 2}], [{id: 3}]]` | same | same |
-| `customers.orders.{id}` | error: the element is a list | as the row above | as the row above |
-| `customers.orders.(total * 2)` | error; write `customers.orders.total * 2` | `[[100, 300], [400]]` | `[[100, 300], [400]]` |
-| `customers.orders.{id, who: name}` | error | error: customer not in scope | works: `name` is the customer's |
-| `arr.(count(it))` | `[2, 1]` | error: `it` is an int | `[2, 1]` |
-| `customers.orders.(count(it))` | `[2, 1]` | error: `it` is an order | error: `it` is an order |
-| `(customers.orders).(count(it))` | `[2, 1]` | error | `[2, 1]` |
-| `(customers.orders).{id}` | error | works | error: parentheses ended the path |
-| Do parentheses or naming change the meaning? | no | no | yes |
+for each customer c in customers:
+    for each order o in c.orders:
+        produce {id: o.id, who: c.name}     // `name` is found on the customer
+
+=> [[{id: 1, who: "Ann"}, {id: 2, who: "Ann"}], [{id: 3, who: "Bob"}]]
+```
+
+A nested list that did not come from a path has no such loops; only
+its outer list is looped over:
+
+```
+arr.(count(it))
+
+for each element x in arr:      // x is [1, 2], then [3]
+    produce count(x)
+
+=> [2, 1]
+```
+
+A plain name step (`.total`) reads a field and reaches the structs
+through any number of list levels, so `customers.orders.total` and
+`(customers.orders).total` are both `[[50, 150], [200]]`.
+
+| Query | Result |
+|---|---|
+| `customers.orders.{id}` | `[[{id: 1}, {id: 2}], [{id: 3}]]` |
+| `customers.orders.(total * 2)` | `[[100, 300], [400]]` |
+| `orders.items.(price * discount)` | works; `discount` is the order's |
+| `customers.(count(orders))` | `[2, 1]` |
+| `arr.(count(it))` | `[2, 1]` |
+| `customers.orders.(count(it))` | error: `it` is one order |
+| `(customers.orders).(count(it))` | `[2, 1]` |
+| `(customers.orders).{id}` | error: the elements are lists |
+
+Consequences:
+
+- **A path is more than its value.** Parentheses, a bracket, a pipe, a
+  name bound to the value, or a function result all hand over a plain
+  nested list with the loops forgotten. A following `.{ }` or `.( )`
+  then loops over the outer list only. `customers.orders.{id}` works;
+  `(customers.orders).{id}` and `customers.orders | it.{id}` are
+  errors. The fix is always to nest: `customers.(orders.{id})`.
+- **Braces follow the loops; brackets and functions do not.**
+  `customers.orders[total > 100]` and
+  `sort(customers.orders, by: total)` see the whole nested list and
+  are errors. Write `customers.(orders[total > 100])`.
+- **More names are in scope inside the braces**, which widens the
+  silent-capture hazard recorded under "Naming values": a field that
+  is missing on the order is silently found on the customer.
+
+Rejected: looping over the outer list only in every case (makes
+`customers.orders.{id}` an error), and always descending to the
+innermost elements (makes `arr.(count(it))` an error, so an inner list
+can never be handled as a unit).
 
 ### `.` on nullable values (Agreed)
 
@@ -622,24 +658,21 @@ nullability is worked on:
 
 Active:
 
-1. **Nested lists.** Brackets acting on the whole left value, and
-   which of three alternatives `.{ }` and `.( )` follow. See "Nested
-   lists".
-2. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
+1. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
    an index when it is an integer. An integer that depends on the
    element is a type error.
-3. **`any` / `all`.** `orders[items.price > 10]` is a type error (a
+2. **`any` / `all`.** `orders[items.price > 10]` is a type error (a
    list of booleans), and `count(orders.total > 100)` counts all
    orders. Both want boolean reducers.
-4. **Per-element meaning versus whole-column evaluation.** See "Plan
+3. **Per-element meaning versus whole-column evaluation.** See "Plan
    and execution".
-5. **Compound sort keys.** A list is heterogeneous
+4. **Compound sort keys.** A list is heterogeneous
    (`[date, desc(volume)]`); a struct, as in `group`, is an
    alternative.
-6. **Typing `group`.** Splicing key fields next to `value` is not
+5. **Typing `group`.** Splicing key fields next to `value` is not
    expressible as an ordinary generic signature, so `group` is a
    built-in special form unless struct spread or row types are added.
-7. **Ordering wrappers in results.** What `max(collate(name, "de"))`
+6. **Ordering wrappers in results.** What `max(collate(name, "de"))`
    returns and how to get the text back.
 
 Known costs to keep visible:
