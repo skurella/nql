@@ -90,6 +90,9 @@ Both spellings are valid because the pipe is a general operator, not a
 calling convention. Suggested style: prefix for a single call, pipe for
 chains.
 
+The token is `|`. Union types, when they are designed, will pick their
+syntax around it.
+
 Known costs:
 
 - Chains repeat `it`.
@@ -129,8 +132,8 @@ expression does and takes several bindings.
 
 This replaces the spec's frame labels and qualified lookup (`T as name`,
 `combined.all_time_best`), and the table name as an implicit label.
-Lambdas are wanted eventually but deliberately not now. `as` can be
-added later without breaking anything.
+Lambdas are wanted eventually but deliberately not now. A binding
+keyword can be added later without breaking anything.
 
 Dependency: this relies on hidden fields, so that design (out of scope
 here) is load-bearing for it.
@@ -160,16 +163,38 @@ customers.{
 
 Anything without such a segment needs an explicit name.
 
-### Filter and slice stay dotless (Leaning)
+### Filter and slice stay dotless (Agreed)
 
 `orders[status = "paid"]` is consistent with the model: the filter
 produces a new list as a whole; only its predicate is per-row. For
 scalars the predicate frame contains only `it`: `nums[it > 2]`.
 
-### Relationships (Leaning)
+### Outer names denote whole values (Agreed)
 
-The spec's leading-dot relationship syntax (`.order`) reads as sugar for
-`it.order`.
+A name that resolves through an outer frame is the whole value it names,
+the same for every row of the inner scope. Nothing is aligned
+implicitly.
+
+```
+orders.{share: total / sum(orders.total)}   // inner `orders` is the full list
+```
+
+skurella/nql#4 rejects the aggregate form of this
+(`courses{n: count(students)}`) because its check is based on axis
+alignment. That check is relaxed when broadcasting is removed.
+
+### Relationships are punted (Agreed)
+
+Relationships (`.rel`, `create relationship`, the leading-dot syntax)
+are out of the language for now. They muddy the core model, and a
+better design is expected to come out of the later work on lambdas.
+All examples here use plain nested fields.
+
+### No `as` (Agreed)
+
+The only use of `as` in the spec was frame labels, which "Naming
+values" replaces. Field renaming is `name: expr` and casts are `::`, so
+the language has no `as` at all.
 
 ## Functions
 
@@ -209,9 +234,10 @@ builds on. Two points where this document goes further than that PR:
 
 - The PR's docs still use path broadcasting
   (`sum(.order.order_item.price * .order.order_item.quantity)`). Here
-  that becomes `sum(it.order.order_item.(price * quantity))`.
+  that becomes `sum(orders.items.(price * quantity))`.
 - The PR rejects an operand that does not sit beneath the enclosing
-  context, e.g. `courses{n: count(students)}`. See open question 1.
+  context, e.g. `courses{n: count(students)}`. See "Outer names denote
+  whole values".
 
 Depth is part of each operator's own definition, not of the syntax. A
 future operator that treats lists as elements (for example counting
@@ -324,7 +350,7 @@ Rejected: a uniform `{key, value}` result. It never collides and allows
 a scalar `by:`, but every key reference becomes `key.status` and raw
 output nests the keys.
 
-### `value` holds whole elements (Leaning)
+### `value` holds whole elements (Agreed)
 
 Today `value` holds "the non-key fields". That is only definable when
 keys are bare fields: with `by: {month: month(created)}` there is no
@@ -348,7 +374,7 @@ With whole elements:
 | `orders.group_by(status)`              | `group(orders, by: {status})`             |
 | `T.order_by(price desc)`               | `sort(T, by: desc(price))`                |
 | `sum(items.count * items.price)`       | `sum(items.(count * price))`              |
-| `customer{n: .order.count()}`          | `customer.{n: count(it.order)}`           |
+| `customers{n: orders.count()}`         | `customers.{n: count(orders)}`            |
 | `price.or(0)`                          | `price ?? 0` (parked)                     |
 
 ## Nullability helpers (Parked)
@@ -366,13 +392,8 @@ nullability is worked on:
 
 ## Open questions
 
-1. **Outer lists inside a per-row scope.** With broadcasting gone, a
-   name that resolves through an outer frame should denote the whole
-   value, constant for every row: `orders.{share: total /
-   sum(orders.total)}`, and the `employees` example under "Naming
-   values". skurella/nql#4 currently rejects the aggregate case because
-   its check is based on axis alignment.
-2. **Per-row parameters.** How a function signature declares them.
-3. **Compound sort keys.** List vs tuple; coercion to an ordering type.
-4. **`zip`.** Static vs runtime length check.
-5. **Pipe token.** `|` vs `|>`; whether `|` is wanted elsewhere.
+All deferred; none blocks the core model.
+
+1. **Per-row parameters.** How a function signature declares them.
+2. **Compound sort keys.** List vs tuple; coercion to an ordering type.
+3. **`zip`.** Static vs runtime length check (lean: runtime first).
