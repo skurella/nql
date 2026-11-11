@@ -22,6 +22,16 @@
   
   '''
 # ---
+# name: test_parse_aggregate[customers.{c: count(orders)}]
+  '''
+  projection @0:28
+    name_ref "customers" @0:9
+    computed_field "c" @11:27
+      aggregate count @14:27
+        name_ref "orders" @20:26
+  
+  '''
+# ---
 # name: test_parse_aggregate[customers[count(orders) > 5]]
   '''
   filter @0:28
@@ -32,16 +42,6 @@
         aggregate count @10:23
           name_ref "orders" @16:22
         literal 5 @26:27
-  
-  '''
-# ---
-# name: test_parse_aggregate[customers{c: count(orders)}]
-  '''
-  projection @0:27
-    name_ref "customers" @0:9
-    computed_field "c" @10:26
-      aggregate count @13:26
-        name_ref "orders" @19:25
   
   '''
 # ---
@@ -323,6 +323,14 @@
         ^
   '''
 # ---
+# name: test_parse_error[42.{x}]
+  '''
+  unexpected token '{' at line 1, column 4
+  
+  42.{x}
+     ^
+  '''
+# ---
 # name: test_parse_error[@]
   '''
   unexpected character '@' at line 1, column 1
@@ -350,6 +358,22 @@
   ^
   '''
 # ---
+# name: test_parse_error[students[cohort >= 2024]{name}]
+  '''
+  unexpected token '{' at line 1, column 25
+  
+  students[cohort >= 2024]{name}
+                          ^
+  '''
+# ---
+# name: test_parse_error[students{name}]
+  '''
+  unexpected token '{' at line 1, column 9
+  
+  students{name}
+          ^
+  '''
+# ---
 # name: test_parse_error[sum()]
   '''
   unexpected token ')' at line 1, column 5
@@ -372,6 +396,14 @@
   
   sum(x,
        ^
+  '''
+# ---
+# name: test_parse_error[{x: 1}{x}]
+  '''
+  unexpected token '{' at line 1, column 7
+  
+  {x: 1}{x}
+        ^
   '''
 # ---
 # name: test_parse_field_access[{a: {b: 2}}.a.b]
@@ -410,36 +442,36 @@
   
   '''
 # ---
-# name: test_parse_field_ref_and_projection[{x: 1}{*}]
+# name: test_parse_field_ref_and_projection[{x: 1}.{*}]
   '''
-  projection @0:9
+  projection @0:10
     struct @0:6
       struct_item "x" @1:5
         literal 1 @4:5
-    star @7:8
+    star @8:9
   
   '''
 # ---
-# name: test_parse_field_ref_and_projection[{x: 1}{x}]
+# name: test_parse_field_ref_and_projection[{x: 1}.{x}]
   '''
-  projection @0:9
+  projection @0:10
     struct @0:6
       struct_item "x" @1:5
         literal 1 @4:5
-    bare_field "x" @7:8
+    bare_field "x" @8:9
   
   '''
 # ---
-# name: test_parse_field_ref_and_projection[{x: 1}{y: x + 1}]
+# name: test_parse_field_ref_and_projection[{x: 1}.{y: x + 1}]
   '''
-  projection @0:16
+  projection @0:17
     struct @0:6
       struct_item "x" @1:5
         literal 1 @4:5
-    computed_field "y" @7:15
-      binary_expr + @10:15
-        name_ref "x" @10:11
-        literal 1 @14:15
+    computed_field "y" @8:16
+      binary_expr + @11:16
+        name_ref "x" @11:12
+        literal 1 @15:16
   
   '''
 # ---
@@ -466,6 +498,20 @@
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
+  
+  '''
+# ---
+# name: test_parse_filter[students[cohort >= 2024].{name}]
+  '''
+  projection @0:31
+    filter @0:24
+      obj:
+        name_ref "students" @0:8
+      predicate:
+        binary_expr >= @9:23
+          name_ref "cohort" @9:15
+          literal 2024 @19:23
+    bare_field "name" @26:30
   
   '''
 # ---
@@ -496,20 +542,6 @@
       binary_expr >= @9:23
         name_ref "cohort" @9:15
         literal 2024 @19:23
-  
-  '''
-# ---
-# name: test_parse_filter[students[cohort >= 2024]{name}]
-  '''
-  projection @0:30
-    filter @0:24
-      obj:
-        name_ref "students" @0:8
-      predicate:
-        binary_expr >= @9:23
-          name_ref "cohort" @9:15
-          literal 2024 @19:23
-    bare_field "name" @25:29
   
   '''
 # ---
@@ -549,22 +581,22 @@
   
   '''
 # ---
+# name: test_parse_group_by[staff.group_by(title).{title, value}]
+  '''
+  projection @0:36
+    group_by @0:21
+      name_ref "staff" @0:5
+      bare_field "title" @15:20
+    bare_field "title" @23:28
+    bare_field "value" @30:35
+  
+  '''
+# ---
 # name: test_parse_group_by[staff.group_by(title)]
   '''
   group_by @0:21
     name_ref "staff" @0:5
     bare_field "title" @15:20
-  
-  '''
-# ---
-# name: test_parse_group_by[staff.group_by(title){title, value}]
-  '''
-  projection @0:35
-    group_by @0:21
-      name_ref "staff" @0:5
-      bare_field "title" @15:20
-    bare_field "title" @22:27
-    bare_field "value" @29:34
   
   '''
 # ---

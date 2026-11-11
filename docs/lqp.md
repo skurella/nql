@@ -117,10 +117,10 @@ struct constructors, projections, scans, filters and lifts
   references it through a `FieldAccessNode`. The duplicate edge is
   execution-free (memoization de-dupes) but gives the executor a
   uniform shape source for cases where bindings don't naturally
-  cover the input (`customers{}`) and serves as a donor for any
+  cover the input (`customers.{}`) and serves as a donor for any
   binding-site fit lifts. A struct literal embedded inside a table projection
   also lowers to a `ProjectionNode` with this input edge: for
-  `customers{report: {name: name, totals: sales.total}}`, the inner
+  `customers.{report: {name: name, totals: sales.total}}`, the inner
   `report` projection uses `customers` as its input edge so it can
   assemble one report per customer. Any child that does not naturally
   have the right outer shape is fixed before it reaches the
@@ -135,16 +135,16 @@ struct constructors, projections, scans, filters and lifts
   name resolutions lower to `FieldAccessNode(parent_lqp, field)`.
   Struct literals use the same parent LQP as a lift donor only when the
   struct literal itself has non-empty cardinality. So
-  `customers{report: {name: name}}` gives the inner `report`
+  `customers.{report: {name: name}}` gives the inner `report`
   projection an input edge to `customers`, while `{report: {x: 1}}`
   outside any table remains a singleton projection with no input edge.
   Direct divergent bindings use the same mechanism: in
-  `customers{name, totals: sales.total}`, the `totals` item is lowered
+  `customers.{name, totals: sales.total}`, the `totals` item is lowered
   through `LiftNode(FieldAccess(sales, "total"), donor=customers)` so
   each customer row receives the full sales-shaped inner value.
 - **`FilterNode` carries an explicit `input` edge and a predicate edge.**
   The predicate is another top-level LQP node, not an expression owned by
-  the filter. For `customers[age >= 30]{name}`, the predicate's `age`
+  the filter. For `customers[age >= 30].{name}`, the predicate's `age`
   reference lowers to `FieldAccess(customers, "age")`; the projection
   above the filter then reads `FieldAccess(filter, "name")`, so consumers
   above the filter are wired to the filtered value. Filters require
@@ -173,8 +173,8 @@ struct constructors, projections, scans, filters and lifts
   there is no separate axis-merge node. At top level
   `count(customers)` reduces `(A,)` to `()` and
   `sum(customers.orders.total)` reduces `(A, B)` to `()`; inside
-  `customers{t: sum(orders.total)}` the same path reduces to `(A,)`.
-  Inside `courses{n: count(students)}` the operand shares nothing with
+  `customers.{t: sum(orders.total)}` the same path reduces to `(A,)`.
+  Inside `courses.{n: count(students)}` the operand shares nothing with
   the context, so it reduces to `()` and the projection lifts the
   result to each course. Compare with `LiftNode` (depth-additive), `FilterNode`
   (depth-preserving, alignment-replacing), `ProjectionNode`
@@ -253,7 +253,7 @@ questions above.
 
 ## The design space
 
-Take `{a: 1}{b: a, c: b + 2}`.
+Take `{a: 1}.{b: a, c: b + 2}`.
 
 Both designs agree on the operator graph: there is a struct-producing
 operator and a projection operator above it, connected by a single
@@ -269,7 +269,7 @@ node, with destructuring reads (one field of a struct, one column
 of a table) going through a `FieldAccessNode`.
 
 The diagram below is the **literal AST-built form** for
-`{a: 1}{b: a, c: b + 2}` — what the LQP builder produces before any
+`{a: 1}.{b: a, c: b + 2}` — what the LQP builder produces before any
 optimization passes run.
 
 ```mermaid
@@ -413,7 +413,7 @@ flowchart BT
 
 ## Worked example, side by side
 
-`{a: 1, b: a + 1}{c: b * 2}`.
+`{a: 1, b: a + 1}.{c: b * 2}`.
 
 | Concept | Design A (single-tier) | Design B (two-tier) |
 | --- | --- | --- |
@@ -439,11 +439,11 @@ the name:
   lowers via `build(producer)`, which is memoized on AST identity
   — so you get a direct edge to the same already-built LQP node,
   no access wrapper.
-- *BareField* (`{x: 1}{x}`) and *Star* (`{x: 1}{*}`) bind their
+- *BareField* (`{x: 1}.{x}`) and *Star* (`{x: 1}.{*}`) bind their
   name(s) to an `InputResolution` instead, because the value being
   passed through is not a sibling expression but a field of the
   projection's input. A sibling ref to such a name (e.g. `y` in
-  `{x: 1}{*, y: x + 1}`) gets back that same `InputResolution` and
+  `{x: 1}.{*, y: x + 1}`) gets back that same `InputResolution` and
   lowers to a `FieldAccessNode` against the input — interned per
   `(input, field)` so the BareField/Star binding and any sibling
   refs to it share one access node.
@@ -518,7 +518,7 @@ This is the biggest single asymmetry between the designs.
 Comparable in difficulty; B's rewrite is more rote-bookkeeping, A's
 is more "the graph already says it."
 
-### Projection elimination (drop a passthrough `{*}`)
+### Projection elimination (drop a passthrough `.{*}`)
 
 - **A:** remove the gatherer node; every consumer that was reading
   one of its output fields (via `FieldAccess(projection, name)`)
@@ -536,7 +536,7 @@ is more "the graph already says it."
 Take a query where `total` happens to be redundant arithmetic:
 
 ```nql
-users{*, total: price + 0}{adults: total > 18}
+users.{*, total: price + 0}.{adults: total > 18}
 ```
 
 And two rewrite rules we want to fire:
@@ -604,7 +604,7 @@ expressions to re-evaluate per row vs. evaluate once?
 Suppose `users` is a table with columns `name`, `age`. Query:
 
 ```nql
-users{name, doubled_age: age * 2}
+users.{name, doubled_age: age * 2}
 ```
 
 `age * 2` must evaluate *once per row*. How does the executor know?
@@ -634,13 +634,13 @@ users{name, doubled_age: age * 2}
 
   No global "row context" inference, no LCA walk over the
   operator DAG. The same `BinaryExpr` node kind handles both
-  `{x: 5}{a: x + 1}` (scalar+scalar → one-shot) and
-  `users{a: age + 1}` (column+scalar → per-row, after the
+  `{x: 5}.{a: x + 1}` (scalar+scalar → one-shot) and
+  `users.{a: age + 1}` (column+scalar → per-row, after the
   builder's lift insertion). The annotator has already pinned
   the operand types, so executor dispatch is a local lookup at
   the node.
 
-  Multi-column cases (`users{name, total: price * qty}` where
+  Multi-column cases (`users.{name, total: price * qty}` where
   `price` and `qty` are both columns of `users`) are column+column
   under the same dispatch — both columns come from the same
   table, so the iteration is unambiguous.
@@ -657,7 +657,7 @@ users{name, doubled_age: age * 2}
   example — lifetime spend per customer:
 
   ```nql
-  customer{
+  customer.{
     name,
     lifetime_spend: sum(.order.order_item.price * .order.order_item.quantity)
   }
@@ -670,7 +670,7 @@ users{name, doubled_age: age * 2}
   column+column dispatch, unambiguous iteration. `sum(...)` is
   itself a reducing operator that folds the order and order_item
   levels into a scalar per outer customer row; the surrounding
-  `customer{...}` projection sees `lifetime_spend` as a scalar.
+  `customer.{...}` projection sees `lifetime_spend` as a scalar.
   At no point is a single BinaryExpr asked "of these two table
   inputs, which iteration are you in?" — NQL's correlation
   primitives always route a multi-table computation through an

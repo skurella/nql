@@ -20,7 +20,7 @@
   ]
   '''
 # ---
-# name: test_nested_cardinality_queries[courses.lectures{meta: {week: week, course_title: title}}]
+# name: test_nested_cardinality_queries[courses.lectures.{meta: {week: week, course_title: title}}]
   '''
   [
     [
@@ -86,7 +86,7 @@
   ]
   '''
 # ---
-# name: test_nested_cardinality_queries[courses.lectures{week, course_titles: courses.title}]
+# name: test_nested_cardinality_queries[courses.lectures.{week, course_titles: courses.title}]
   '''
   [
     [
@@ -134,7 +134,7 @@
   ]
   '''
 # ---
-# name: test_nested_cardinality_queries[courses.lectures{week, lab_rooms: courses.labs.room}]
+# name: test_nested_cardinality_queries[courses.lectures.{week, lab_rooms: courses.labs.room}]
   '''
   [
     [
@@ -209,7 +209,7 @@
   ]
   '''
 # ---
-# name: test_nested_cardinality_queries[courses{lectures}]
+# name: test_nested_cardinality_queries[courses.{lectures}]
   '''
   [
     {

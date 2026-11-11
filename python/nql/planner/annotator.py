@@ -213,8 +213,8 @@ class Annotator:
         prefix of the operand and K, and at least one axis must be folded.
 
         - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
-        - `courses{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
-        - `courses{n: count(students)}`: K = `(C,)`, `(S,)` → `()`, lifted per course
+        - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
+        - `courses.{n: count(students)}`: K = `(C,)`, `(S,)` → `()`, lifted per course
         - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
         """
         operand_type = self.visit(node.operand, scope, parent_cardinality)

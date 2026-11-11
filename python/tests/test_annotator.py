@@ -29,7 +29,7 @@ ADDITIONAL_SCALAR_EXPRESSION_QUERIES = [
 ]
 
 ADDITIONAL_SCOPE_QUERIES = [
-    "{x: 1}{a: 1, b: a}",
+    "{x: 1}.{a: 1, b: a}",
     "{a: 1, b: {c: a}}",
 ]
 
@@ -43,15 +43,15 @@ ANNOTATION_ERROR_QUERIES = [
     '-"x"',
     "x",
     "{b: a, a: 1}",
-    "{x: 1}{b: c, c: 1}",
-    "42{x}",
-    "{x: 1}{y}",
-    "{x: 1}{x: 1, x: 2}",
-    "{x: 1, y: {z: 2}}{z}",
-    "{x: 1, y: 2}{*, x: 99}",
-    "{x: 1}{x, x}",
-    "{a: 1}{}{b: a}",
-    "{x: 1}{a: x + 1}{b: x}",
+    "{x: 1}.{b: c, c: 1}",
+    "(42).{x}",
+    "{x: 1}.{y}",
+    "{x: 1}.{x: 1, x: 2}",
+    "{x: 1, y: {z: 2}}.{z}",
+    "{x: 1, y: 2}.{*, x: 99}",
+    "{x: 1}.{x, x}",
+    "{a: 1}.{}.{b: a}",
+    "{x: 1}.{a: x + 1}.{b: x}",
     "1 and true",
     "1 or true",
     "not 1",
@@ -77,7 +77,7 @@ ANNOTATION_ERROR_QUERIES = [
     "courses.group_by(lectures)",
     "courses.group_by(*)",
     "staff.group_by(*, title)",
-    "results.group_by(student_name){grade}",
+    "results.group_by(student_name).{grade}",
     "count(42)",
     "sum(42)",
     "min(42)",
@@ -96,19 +96,19 @@ ANNOTATION_ERROR_QUERIES = [
     "min(students)",
     "max(students)",
     "avg(students)",
-    "sum(students{flag: cohort >= 2024}.flag)",
-    "min(students{flag: cohort >= 2024}.flag)",
-    "max(students{flag: cohort >= 2024}.flag)",
-    "avg(students{flag: cohort >= 2024}.flag)",
+    "sum(students.{flag: cohort >= 2024}.flag)",
+    "min(students.{flag: cohort >= 2024}.flag)",
+    "max(students.{flag: cohort >= 2024}.flag)",
+    "avg(students.{flag: cohort >= 2024}.flag)",
     "count(lectures)",
     "count(cohort)",
     "sum(sum(courses.lectures.week))",
-    "courses{n: sum(sum(lectures.week))}",
-    "degrees{n: count(years)}{m: count(n)}",
+    "courses.{n: sum(sum(lectures.week))}",
+    "degrees.{n: count(years)}.{m: count(n)}",
     # Known limitation: a path rooted at the context's own table shares the
     # row's alignment, so there is nothing left to fold.
-    "students[cohort = max(students.cohort)]{name}",
-    "courses{n: count(courses)}",
+    "students[cohort = max(students.cohort)].{name}",
+    "courses.{n: count(courses)}",
 ]
 
 
@@ -328,7 +328,7 @@ def test_projection_reports_overlapping_cardinality_suffix_as_annotation_error(
     annotation_error_matches_snapshot: AnnotationErrorChecker,
 ) -> None:
     assert annotation_error_matches_snapshot(
-        "courses.modules.sessions{x: courses.labs.sessions.records.id}",
+        "courses.modules.sessions.{x: courses.labs.sessions.records.id}",
         _overlapping_suffix_catalog(),
     )
 
@@ -337,6 +337,6 @@ def test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_err
     annotation_error_matches_snapshot: AnnotationErrorChecker,
 ) -> None:
     assert annotation_error_matches_snapshot(
-        "courses.modules.sessions{wrapped: {x: courses.labs.sessions.records.id}}",
+        "courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}",
         _overlapping_suffix_catalog(),
     )

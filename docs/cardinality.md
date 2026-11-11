@@ -122,7 +122,7 @@ ScanNode(customer)  : struct{name: text, age: int} @ (A,)
 ```
 
 This is the load-bearing choice that makes a same-source reference
-like `customer{c: customer.name}` read pointwise per row without any
+like `customer.{c: customer.name}` read pointwise per row without any
 dedup work: both occurrences see the same alignment object by
 construction. `as` is what mints a *fresh* alignment when the user
 genuinely wants a self-join; the underlying scan keeps its catalog
@@ -186,7 +186,7 @@ against the struct being built.
 For a projection:
 
 ```nql
-customer{doubled: age * 2}
+customer.{doubled: age * 2}
 ```
 
 The expression `age * 2` has effective type `int @ (A,)` after the
@@ -201,7 +201,7 @@ ProjectionNode : struct{doubled: int} @ (A,)
 This keeps chained projections from double-counting alignments:
 
 ```nql
-customer{x: age}{y: x}
+customer.{x: age}.{y: x}
 ```
 
 The inner output is `struct{x: int} @ (A,)`. The outer read of `x`
@@ -289,13 +289,13 @@ Two future extensions are pre-paid by this shape:
   Later it's the natural place to hang row-count estimates, ordering
   flags, and similar facts the optimizer will want.
 
-### `{*}` Over a Table
+### `.{*}` Over a Table
 
-`{*}` means the same thing for tables as for structs: include every
+`.{*}` means the same thing for tables as for structs: include every
 input field that the projection has not already emitted. Under
 cardinality, each input field reaches the projection body via
 `FieldAccess`, which lifts the field's relative type by the input's
-cardinality. So `customer{*}` produces a struct whose fields are
+cardinality. So `customer.{*}` produces a struct whose fields are
 `name : text @ (A,)`, `age : int @ (A,)` (effective) — each lifted
 to `(A,)` for free, then relativized back to `()` when stored. No
 new mechanism.
@@ -417,7 +417,7 @@ cardinality `K` and splitting `K = P ++ K'`, `C = P ++ C'`:
 The divergent case broadcasts the binding's value across the
 projection's row shape: for each `K`-row, the field stores the full
 `C'`-shaped value of the binding for that row's slice. For example,
-`customers{name, totals: sales.total}` has `K = (A,)` and `C = (B,)`,
+`customers.{name, totals: sales.total}` has `K = (A,)` and `C = (B,)`,
 so `P = ()`, `K' = (A,)`, `C' = (B,)`, and LQP construction inserts a
 `LiftNode` materializing `int @ (B,)` at `int @ (A, B)`. Each
 customer row stores `totals : int @ (B,)` — the full sales array.
@@ -430,15 +430,15 @@ rather than duplicated — and stores as `(D,)`-shaped under each
 `(A, B)` row.
 
 Wrapping or unwrapping a binding in a struct literal is a no-op
-under fit: `customers{report: {name: name, totals: sales.total}}`
-and `customers{name, totals: sales.total}` produce the same shape
+under fit: `customers.{report: {name: name, totals: sales.total}}`
+and `customers.{name, totals: sales.total}` produce the same shape
 for `name` and `totals`, just nested under `report` or not. This is
 why direct bindings and embedded struct literals share one rule.
 
 Worked example:
 
 ```nql
-customer{name, doubled: age * 2}
+customer.{name, doubled: age * 2}
 ```
 
 Assume:
@@ -525,7 +525,7 @@ cardinality.
 The most basic lift repeats a singleton inside a table projection:
 
 ```nql
-customer{tag: 1}
+customer.{tag: 1}
 ```
 
 Types:
@@ -553,7 +553,7 @@ The same node also handles unrelated values embedded in row-shaped
 projection bindings or struct literals:
 
 ```nql
-customers{report: {totals: sales.total}}
+customers.{report: {totals: sales.total}}
 ```
 
 Here `sales.total` is `int @ (B,)` and the donor `customers` is
@@ -576,7 +576,7 @@ producer and donor values together:
 - when donor levels are exhausted, keep whatever producer suffix remains
   as the field's inner value.
 
-For `customers.orders{order_id, return_ids:
+For `customers.orders.{order_id, return_ids:
 customers.returns.return_id}`, the producer has cardinality `(A, C)` and
 the donor has `(A, B)`. Evaluation zips on `A`. For each customer, it
 keeps that customer's full `(C,)` return ID list and attaches the list to
@@ -597,7 +597,7 @@ cardinality `C`, `P = lcp(K, C)`, `K = P ++ K'`, `C = P ++ C'`:
 - **Projection binding or embedded struct field.** Both are the
   same site under the fit rule. Any field with `K' ≠ ()` gets a
   `LiftNode` whose target is `K ++ C'`. A literal `1` inside
-  `customers @ (A,){...}` has `K' = (A,)`, `C' = ()`, so it lifts
+  `customers @ (A,).{...}` has `K' = (A,)`, `C' = ()`, so it lifts
   to `(A,)`. `sales.total @ (B,)` inside the same projection has
   `K' = (A,)`, `C' = (B,)`, so it lifts to `(A, B)`. A field whose
   `C` shares an outer prefix with `K` but diverges (e.g.,
@@ -612,7 +612,7 @@ cardinality `C`, `P = lcp(K, C)`, `K = P ++ K'`, `C = P ++ C'`:
 For:
 
 ```nql
-customer{doubled: age * 2}
+customer.{doubled: age * 2}
 ```
 
 the binary expression is not:
@@ -642,7 +642,7 @@ outer or unrelated scope inside a more deeply many-shaped context.
 Example:
 
 ```nql
-customer{orders: .orders{owner: name}}
+customer.{orders: .orders.{owner: name}}
 ```
 
 Assume `.orders` has type `struct{id: int} @ (A, B)` and outer `name`
@@ -700,7 +700,7 @@ Three cases that this rule handles uniformly:
 
 This is not required for basic table projection, but the cardinality
 model should leave room for it. In particular, a same-source reference
-such as `customer{name: customer.name}` should not mint a new alignment
+such as `customer.{name: customer.name}` should not mint a new alignment
 merely because the catalog name is mentioned again — and under
 catalog-shared alignment, it doesn't.
 
@@ -751,7 +751,7 @@ Under row-major execution:
 - `customer.name` evaluates to `["Alice", ...]` (column extraction
   by the same `FieldAccessNode` that handles struct field reads —
   dispatch on producer cardinality).
-- `customer{}` evaluates to `[{}, {}, ...]`; the row list carries the
+- `customer.{}` evaluates to `[{}, {}, ...]`; the row list carries the
   length even with no fields. This requires `ProjectionNode` to carry
   an explicit `input` edge whenever its output cardinality is
   non-empty — without it, an empty-bindings
@@ -785,7 +785,7 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `P ++ C -> P`, `P = lcp(operand, K)`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection or filter predicate frame whose input has rows (a projection over a single struct adds none), `()` at top level. Every axis in `C` is folded into one reduction. An operand that shares nothing with `K` is aggregated whole and lifted: `courses{n: count(students)}` gives every course the total student count. Operands with no axis past `P` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
+| Aggregate | `P ++ C -> P`, `P = lcp(operand, K)`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection or filter predicate frame whose input has rows (a projection over a single struct adds none), `()` at top level. Every axis in `C` is folded into one reduction. An operand that shares nothing with `K` is aggregated whole and lifted: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `P` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |
@@ -802,21 +802,21 @@ For aggregates, `count(students)` reduces `students @ (A,)` to
 `int @ ()`. Nested operands collapse every axis beneath the context, not
 just the innermost one: at top level, `count(courses.lectures)` takes
 `{...} @ (A, B)` to `int @ ()` (the total number of lectures), while
-inside `courses{n: count(lectures)}` the context is `(A,)` and the same
+inside `courses.{n: count(lectures)}` the context is `(A,)` and the same
 operand reduces to `int @ (A,)`. Likewise
-`degrees{c: sum(years.modules.credits)}` folds `int @ (A, B, C)` to one
+`degrees.{c: sum(years.modules.credits)}` folds `int @ (A, B, C)` to one
 total per degree, `int @ (A,)`. An operand that shares no axis with the
-context, such as `students @ (D,)` inside `courses{n: count(students)}`,
+context, such as `students @ (D,)` inside `courses.{n: count(students)}`,
 folds to `int @ ()` and the projection lifts it to every course row.
 Because the rule is relative to `K`, an aggregate over a path that
-starts at the row (`count(lectures)` inside `courses{...}`) means the
+starts at the row (`count(lectures)` inside `courses.{...}`) means the
 same thing whatever outer prefix the query adds. Correlation goes by
 alignment identity, not by how the path is written: inside
-`courses{...}`, `count(courses.lectures)` also shares the courses axis
+`courses.{...}`, `count(courses.lectures)` also shares the courses axis
 and counts per course, while at top level it counts all lectures. For
 the same reason, an aggregate over the context's own table is an error
 rather than a whole-table total: `students[cohort = max(students.cohort)]`
-and `courses{n: count(courses)}` are rejected, because `students.cohort`
+and `courses.{n: count(courses)}` are rejected, because `students.cohort`
 sits on the filter row's own axis. A filter mints a fresh alignment, so
 `max(students[true].cohort)` reads the whole table.
 Compare this with `LiftNode`, which extends cardinality, and with
@@ -831,7 +831,7 @@ why aggregates push no scope frame.
 Query:
 
 ```nql
-customer{name, doubled: age * 2}
+customer.{name, doubled: age * 2}
 ```
 
 LQP types:
@@ -855,13 +855,13 @@ type is `struct{name: text, doubled: int} @ (A,)`, not
 Query:
 
 ```nql
-customer{x: age}{y: x}
+customer.{x: age}.{y: x}
 ```
 
 The inner projection:
 
 ```text
-customer{x: age} : struct{x: int} @ (A,)
+customer.{x: age} : struct{x: int} @ (A,)
 ```
 
 The outer projection reads `x` through field access:
@@ -885,7 +885,7 @@ double-prepend A.
 Future query:
 
 ```nql
-customer{orders: .orders{id, total: price * quantity}}
+customer.{orders: .orders.{id, total: price * quantity}}
 ```
 
 Assume:
@@ -898,7 +898,7 @@ customer : struct{name: text} @ (A,)
 The inner projection over orders preserves `(A, B)`:
 
 ```text
-orders{id, total: price * quantity}
+orders.{id, total: price * quantity}
   : struct{id: int, total: float} @ (A, B)
 ```
 
@@ -908,7 +908,7 @@ outer projection cardinality. Relativizing against `(A,)` stores only the
 suffix:
 
 ```text
-customer{
+customer.{
   orders: struct{id: int, total: float} @ (B,)
 } @ (A,)
 ```
@@ -921,7 +921,7 @@ inside the row.
 Future query:
 
 ```nql
-customer{name, orders: .orders{owner: name}}
+customer.{name, orders: .orders.{owner: name}}
 ```
 
 Inside the orders projection:
@@ -967,7 +967,7 @@ Future query — two independently-scanned tables joined by a
 predicate, with no schema-level relationship:
 
 ```nql
-left_table{joined: right_table[l_id = r_id]}
+left_table.{joined: right_table[l_id = r_id]}
 ```
 
 Walk-through:
@@ -1000,7 +1000,7 @@ another makes the outer `l_id` exact-cardinality for the predicate.
 Future query — a self-reference that *does* want a fresh alignment:
 
 ```nql
-customer{same_age: nest customer as c2[c2.age = age]}
+customer.{same_age: nest customer as c2[c2.age = age]}
 ```
 
 `nest` authorizes the lift; `as c2` mints a fresh alignment C and
@@ -1041,7 +1041,7 @@ unchanged. That is simple at the surface, but it pushes row context into
 operator structure. For:
 
 ```nql
-customer{doubled: age * 2}
+customer.{doubled: age * 2}
 ```
 
 `age * 2` would need to know it is inside a table projection in order to

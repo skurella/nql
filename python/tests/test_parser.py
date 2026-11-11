@@ -19,6 +19,12 @@ PARSE_ERROR_QUERIES = [
     "count",
     "sum(",
     "sum(x,",
+    # Projection requires a leading dot: `students.{name}`.
+    "students{name}",
+    "{x: 1}{x}",
+    "students[cohort >= 2024]{name}",
+    # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
+    "42.{x}",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -128,7 +134,7 @@ def test_parse_boolean_expression(ast_matches_snapshot: Callable[[str], bool], s
         "students[cohort >= 2024]",
         'students[cohort >= 2024][name = "Ada"]',
         "students[cohort >= 2024].name",
-        "students[cohort >= 2024]{name}",
+        "students[cohort >= 2024].{name}",
         "courses.lectures[week > 1]",
         "students[true] + 1",
     ],
@@ -152,9 +158,9 @@ def test_parse_error(source: str, parse_error_matches_snapshot: ParseErrorChecke
     "source",
     [
         "ident",
-        "{x: 1}{x}",
-        "{x: 1}{y: x + 1}",
-        "{x: 1}{*}",
+        "{x: 1}.{x}",
+        "{x: 1}.{y: x + 1}",
+        "{x: 1}.{*}",
     ],
 )
 def test_parse_field_ref_and_projection(
@@ -173,7 +179,7 @@ def test_parse_field_ref_and_projection(
         "staff.group_by(name, title)",
         "staff.group_by(*)",
         "staff.group_by(title, *)",
-        "staff.group_by(title){title, value}",
+        "staff.group_by(title).{title, value}",
         "staff.group_by()",
     ],
 )
@@ -194,7 +200,7 @@ def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str
         "avg(customers)",
         "sum(customers.age)",
         "sum(customers.orders.total)",
-        "customers{c: count(orders)}",
+        "customers.{c: count(orders)}",
         "customers[count(orders) > 5]",
         "sum(sum(customers.orders.total))",
         "sum(orders.total) / count(orders)",

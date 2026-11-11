@@ -21,6 +21,36 @@
   ]
   '''
 # ---
+# name: test_filter_queries[courses.lectures[week > 1].{title}]
+  '''
+  [
+    [
+      {
+        "title": "Fourier Series"
+      },
+      {
+        "title": "Laplace Transforms"
+      }
+    ],
+    [
+      {
+        "title": "Mutual Information"
+      },
+      {
+        "title": "Channel Capacity"
+      }
+    ],
+    [
+      {
+        "title": "Layout"
+      },
+      {
+        "title": "Timing"
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_filter_queries[courses.lectures[week > 1]]
   '''
   [
@@ -57,33 +87,17 @@
   ]
   '''
 # ---
-# name: test_filter_queries[courses.lectures[week > 1]{title}]
+# name: test_filter_queries[students.{n: name, c: cohort}[c >= 2024]]
   '''
   [
-    [
-      {
-        "title": "Fourier Series"
-      },
-      {
-        "title": "Laplace Transforms"
-      }
-    ],
-    [
-      {
-        "title": "Mutual Information"
-      },
-      {
-        "title": "Channel Capacity"
-      }
-    ],
-    [
-      {
-        "title": "Layout"
-      },
-      {
-        "title": "Timing"
-      }
-    ]
+    {
+      "c": 2024,
+      "n": "Ada"
+    },
+    {
+      "c": 2024,
+      "n": "Katherine"
+    }
   ]
   '''
 # ---
@@ -92,6 +106,32 @@
   [
     {
       "cohort": 2024,
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_filter_queries[students[cohort >= 2024].{name, next_cohort: cohort + 1}]
+  '''
+  [
+    {
+      "name": "Ada",
+      "next_cohort": 2025
+    },
+    {
+      "name": "Katherine",
+      "next_cohort": 2025
+    }
+  ]
+  '''
+# ---
+# name: test_filter_queries[students[cohort >= 2024].{name}]
+  '''
+  [
+    {
+      "name": "Ada"
+    },
+    {
       "name": "Katherine"
     }
   ]
@@ -121,33 +161,7 @@
   ]
   '''
 # ---
-# name: test_filter_queries[students[cohort >= 2024]{name, next_cohort: cohort + 1}]
-  '''
-  [
-    {
-      "name": "Ada",
-      "next_cohort": 2025
-    },
-    {
-      "name": "Katherine",
-      "next_cohort": 2025
-    }
-  ]
-  '''
-# ---
-# name: test_filter_queries[students[cohort >= 2024]{name}]
-  '''
-  [
-    {
-      "name": "Ada"
-    },
-    {
-      "name": "Katherine"
-    }
-  ]
-  '''
-# ---
-# name: test_filter_queries[students[name = "Ada"]{cohort}]
+# name: test_filter_queries[students[name = "Ada"].{cohort}]
   '''
   [
     {
@@ -184,20 +198,6 @@
     {
       "cohort": 2024,
       "name": "Katherine"
-    }
-  ]
-  '''
-# ---
-# name: test_filter_queries[students{n: name, c: cohort}[c >= 2024]]
-  '''
-  [
-    {
-      "c": 2024,
-      "n": "Ada"
-    },
-    {
-      "c": 2024,
-      "n": "Katherine"
     }
   ]
   '''

@@ -110,7 +110,7 @@ class NameRef(Node):
 @dataclass(eq=False)
 class BareField(Node):
     """A name used as a structural reference to a field on the immediate
-    input — appears as a projection item (the `x` in `{x: 1, y: 2}{x}`) or
+    input — appears as a projection item (the `x` in `{x: 1, y: 2}.{x}`) or
     as a `group_by` key (the `age` in `customers.group_by(age)`). Resolves
     only against the input frame, never against surrounding scope."""
 

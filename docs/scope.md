@@ -81,7 +81,7 @@ These apply uniformly to annotation and execution.
 - An aggregate (`count(x)`, `sum(x)`, `min(x)`, `max(x)`, `avg(x)`) does
   **not** push any scope frame. Its operand is visited in the current
   scope. For example, `count(lectures)` can resolve `lectures` inside
-  `courses{lecture_count: count(lectures)}` because the surrounding
+  `courses.{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The cardinality of the
   innermost input frame with rows (projection or filter predicate, skipping
@@ -111,7 +111,7 @@ Annotation and execution apply the same primitives; they differ only in
 
 ## Example: scope flow
 
-Worked example: `{x: 1, y: 2}{a: x + y}{b: a * 2}`. Scope at the top
+Worked example: `{x: 1, y: 2}.{a: x + y}.{b: a * 2}`. Scope at the top
 level is `P = []`. Solid arrows are scopes flowing down.
 Nothing flows back up — each node simply attaches its type (annotation)
 or yields its value (execution). The shape is identical at both phases;
@@ -119,8 +119,8 @@ only the contents of each frame differ (`FieldDef`s vs. values).
 
 ```mermaid
 flowchart TD
-    OP["OUTER_PROJ<br/>({x:1,y:2}{a:x+y}){b: a*2}"]
-    MP["MIDDLE_PROJ<br/>{x:1,y:2}{a: x+y}"]
+    OP["OUTER_PROJ<br/>({x:1,y:2}.{a:x+y}).{b: a*2}"]
+    MP["MIDDLE_PROJ<br/>{x:1,y:2}.{a: x+y}"]
     SL["STRUCT_LIT<br/>{x:1, y:2}"]
     BX1["BinaryExpr<br/>x + y"]
     BX2["BinaryExpr<br/>a * 2"]
@@ -140,7 +140,7 @@ flowchart TD
 Note that the outer projection's scope contains only its input
 frame (`F_a_input` from the middle projection's type) and its own
 growing output frame. `F_xy_input` is not present — it does not leak
-across the middle projection. So `{x:1}{a: x+1}{b: x}` would error at
+across the middle projection. So `{x:1}.{a: x+1}.{b: x}` would error at
 annotation: `x` is not in scope inside the outer projection.
 
 ## Core primitives (pseudocode)

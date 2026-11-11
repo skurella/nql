@@ -27,7 +27,7 @@
 
 ?postfix: postfix "." "group_by" "(" group_by_args ")" -> group_by
         | postfix "." IDENT -> field_access
-        | postfix "{" projection_items "}" -> projection
+        | postfix "." "{" projection_items "}" -> projection
         | postfix "[" expression "]" -> filter_expr
         | atom
 

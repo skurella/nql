@@ -25,7 +25,7 @@ class ProjectionNode(AbstractLQPNode):
     direct edges for sibling refs). For table output, `input` carries
     the producing LQP node and serves as a uniform shape source — used
     by the executor when bindings don't naturally cover the input
-    (`customers{}`) and as the donor for any future lifts."""
+    (`customers.{}`) and as the donor for any future lifts."""
 
     fields: tuple[tuple[str, LQPNode], ...]
     input: LQPNode | None
