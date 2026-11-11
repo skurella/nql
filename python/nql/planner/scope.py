@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast
-from nql.types import NqlType, StructType, lift_cardinality
+from nql.types import Cardinality, NqlType, StructType, lift_cardinality
 
 
 @dataclass
@@ -109,3 +109,14 @@ def resolve(scope: Scope, name: str) -> Resolution | None:
         if result is not None:
             return result
     return None
+
+
+def context_cardinality(scope: Scope) -> Cardinality:
+    """The row cardinality of the innermost projection or filter input frame,
+    or `()` when no such frame encloses the current position. Only input
+    frames introduce rows: a struct literal's body takes its enclosing
+    cardinality, and a projection's output has its input's rows."""
+    for frame in reversed(scope):
+        if isinstance(frame, InputFrame):
+            return frame.input_type.cardinality
+    return ()

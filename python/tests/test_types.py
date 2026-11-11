@@ -3,6 +3,7 @@ import pytest
 from nql.types import (
     Alignment,
     IntType,
+    aggregate_cardinality,
     common_cardinality,
     lift_cardinality,
 )
@@ -118,3 +119,38 @@ def test_common_cardinality_incompatible_nested() -> None:
         )
         is None
     )
+
+
+def test_aggregate_cardinality_folds_all_axes_at_top_level() -> None:
+    outer_alignment = Alignment()
+    inner_alignment = Alignment()
+    assert aggregate_cardinality((outer_alignment, inner_alignment), ()) == ()
+
+
+def test_aggregate_cardinality_keeps_axes_shared_with_context() -> None:
+    outer_alignment = Alignment()
+    inner_alignment = Alignment()
+    operand = (outer_alignment, inner_alignment)
+    assert aggregate_cardinality(operand, (outer_alignment,)) == (outer_alignment,)
+
+
+def test_aggregate_cardinality_keeps_only_the_shared_prefix() -> None:
+    outer_alignment = Alignment()
+    inner_alignment = Alignment()
+    other_alignment = Alignment()
+    operand = (outer_alignment, inner_alignment)
+    context = (outer_alignment, other_alignment)
+    assert aggregate_cardinality(operand, context) == (outer_alignment,)
+
+
+def test_aggregate_cardinality_folds_operand_unrelated_to_context() -> None:
+    assert aggregate_cardinality((Alignment(),), (Alignment(),)) == ()
+
+
+def test_aggregate_cardinality_rejects_operand_at_context() -> None:
+    alignment = Alignment()
+    assert aggregate_cardinality((alignment,), (alignment,)) is None
+
+
+def test_aggregate_cardinality_rejects_singleton_operand() -> None:
+    assert aggregate_cardinality((), ()) is None

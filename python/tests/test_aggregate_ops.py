@@ -1,8 +1,7 @@
 import pytest
 
-from nql.exec.ops import AGGREGATE_OPS, aggregate_cardinality
+from nql.exec.ops import AGGREGATE_OPS
 from nql.types import (
-    Alignment,
     BoolType,
     FloatType,
     IntType,
@@ -12,44 +11,12 @@ from nql.types import (
     TimestampType,
 )
 
-ALIGNMENT = Alignment()
-INNER_ALIGNMENT = Alignment()
-OTHER_ALIGNMENT = Alignment()
-
 NON_NUMERIC_ELEMENTS: list[NqlType] = [
     TextType(),
     BoolType(),
     TimestampType(),
     StructType(fields=()),
 ]
-
-
-# --- aggregate_cardinality ----------------------------------------------------
-
-
-def test_aggregate_cardinality_folds_all_axes_at_top_level() -> None:
-    assert aggregate_cardinality((ALIGNMENT, INNER_ALIGNMENT), ()) == ()
-
-
-def test_aggregate_cardinality_keeps_axes_shared_with_context() -> None:
-    assert aggregate_cardinality((ALIGNMENT, INNER_ALIGNMENT), (ALIGNMENT,)) == (ALIGNMENT,)
-
-
-def test_aggregate_cardinality_keeps_only_the_shared_prefix() -> None:
-    operand = (ALIGNMENT, INNER_ALIGNMENT)
-    assert aggregate_cardinality(operand, (ALIGNMENT, OTHER_ALIGNMENT)) == (ALIGNMENT,)
-
-
-def test_aggregate_cardinality_folds_operand_unrelated_to_context() -> None:
-    assert aggregate_cardinality((OTHER_ALIGNMENT,), (ALIGNMENT,)) == ()
-
-
-def test_aggregate_cardinality_rejects_operand_at_context() -> None:
-    assert aggregate_cardinality((ALIGNMENT,), (ALIGNMENT,)) is None
-
-
-def test_aggregate_cardinality_rejects_singleton_operand() -> None:
-    assert aggregate_cardinality((), ()) is None
 
 
 # --- resolve: count -----------------------------------------------------------

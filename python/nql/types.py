@@ -14,7 +14,7 @@ class Alignment:
 type Cardinality = tuple[Alignment, ...]
 
 
-def longest_common_prefix(left: Cardinality, right: Cardinality) -> Cardinality:
+def _longest_common_prefix(left: Cardinality, right: Cardinality) -> Cardinality:
     """Return the longest common prefix of two cardinality stacks."""
     return tuple(
         left_alignment
@@ -33,7 +33,7 @@ def lift_cardinality(t: NqlType, parent: Cardinality) -> NqlType:
     ordinary prefix lifts, natural nesting, and divergent nested
     embedding.
     """
-    shared = longest_common_prefix(parent, t.cardinality)
+    shared = _longest_common_prefix(parent, t.cardinality)
     parent_suffix = parent[len(shared) :]
     t_cardinality_suffix = t.cardinality[len(shared) :]
     # After the shared prefix, the parent and value suffixes must be
@@ -59,6 +59,19 @@ def lower_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
     return replace(t, cardinality=t.cardinality[len(prefix) :])
 
 
+def aggregate_cardinality(
+    operand_cardinality: Cardinality, context: Cardinality
+) -> Cardinality | None:
+    """The result cardinality of an aggregate whose operand is at
+    `operand_cardinality`, evaluated in `context`: the axes the operand
+    shares with the context. Every remaining operand axis is folded. None
+    when there is no remaining axis, i.e. nothing to fold."""
+    shared = _longest_common_prefix(operand_cardinality, context)
+    if len(operand_cardinality) == len(shared):
+        return None
+    return shared
+
+
 def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality | None:
     """Return the longer cardinality when one stack is a prefix of the other.
 
@@ -67,7 +80,7 @@ def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality | N
     stacks such as `(A, B)` and `(A, C)` are rejected rather than fitted
     into `(A, B, C)`.
     """
-    shared = longest_common_prefix(left, right)
+    shared = _longest_common_prefix(left, right)
     if shared == left:
         return right
     if shared == right:

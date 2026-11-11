@@ -4,13 +4,11 @@ from dataclasses import dataclass
 from nql.exec.values import Value
 from nql.types import (
     BoolType,
-    Cardinality,
     FloatType,
     IntType,
     NqlType,
     TextType,
     common_cardinality,
-    longest_common_prefix,
 )
 
 
@@ -33,7 +31,7 @@ class AggregateOp:
     """A unary-shaped reducer. `resolve` types one element: it takes the
     operand's element type (cardinality stripped) and returns the result's
     element type, or None if the aggregate does not apply. The result
-    cardinality is decided separately by `aggregate_cardinality`. `apply`
+    cardinality is decided separately by `types.aggregate_cardinality`. `apply`
     folds a flat list of element values to one result value — no
     broadcasting wrapper, since the executor handles the outer-list
     recursion and the flattening of the folded axes.
@@ -145,19 +143,6 @@ UNARY_OPS: dict[str, UnaryOp] = {
     "-": UnaryOp("-", _neg, _unary(lambda a: -a)),  # type: ignore[operator]
     "not": UnaryOp("not", _not, _unary(lambda a: not a)),
 }
-
-
-def aggregate_cardinality(
-    operand_cardinality: Cardinality, context: Cardinality
-) -> Cardinality | None:
-    """The result cardinality of an aggregate whose operand is at
-    `operand_cardinality`, evaluated in `context`: the axes the operand
-    shares with the context. Every remaining operand axis is folded. None
-    when there is no remaining axis, i.e. nothing to fold."""
-    shared = longest_common_prefix(operand_cardinality, context)
-    if len(operand_cardinality) == len(shared):
-        return None
-    return shared
 
 
 def _count_resolve(_element_type: NqlType) -> NqlType:

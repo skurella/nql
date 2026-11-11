@@ -3,7 +3,7 @@ from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
-from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS, aggregate_cardinality
+from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
@@ -14,6 +14,7 @@ from nql.planner.scope import (
     SchemaResolution,
     Scope,
     SiblingResolution,
+    context_cardinality,
     resolve,
 )
 from nql.span import Span
@@ -27,6 +28,7 @@ from nql.types import (
     NqlType,
     StructType,
     TextType,
+    aggregate_cardinality,
     lift_cardinality,
     lower_cardinality,
 )
@@ -36,15 +38,6 @@ from nql.types import (
 # field's effective type so the LQP builder can lower without re-doing
 # cardinality work.
 type StarExpansion = tuple[InputResolution, ...]
-
-
-def _context_cardinality(scope: Scope) -> Cardinality:
-    """The row cardinality of the innermost projection or filter input frame,
-    or `()` when no such frame encloses the current position."""
-    for frame in reversed(scope):
-        if isinstance(frame, InputFrame):
-            return frame.input_type.cardinality
-    return ()
 
 
 class Annotator:
@@ -222,11 +215,11 @@ class Annotator:
         - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
         - `courses{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
         - `courses{n: count(students)}`: K = `(C,)`, `(S,)` → `()`, lifted per course
-        - `sum(sum(courses.lectures.week))`: inner result is `()`, nothing to fold
+        - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
         """
         operand_type = self.visit(node.operand, scope, parent_cardinality)
         operator = AGGREGATE_OPS[node.op]
-        cardinality = aggregate_cardinality(operand_type.cardinality, _context_cardinality(scope))
+        cardinality = aggregate_cardinality(operand_type.cardinality, context_cardinality(scope))
         if cardinality is None:
             raise AnnotationError(
                 f"aggregate '{operator.name}' operand has no axis to fold"
