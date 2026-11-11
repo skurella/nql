@@ -8,6 +8,9 @@
 # name: test_aggregate_queries[avg(students.cohort)]
   '2023.6666666666667'
 # ---
+# name: test_aggregate_queries[count (students)]
+  '3'
+# ---
 # name: test_aggregate_queries[count(courses.lectures)]
   '9'
 # ---
@@ -21,6 +24,9 @@
   '3'
 # ---
 # name: test_aggregate_queries[count(students.name)]
+  '3'
+# ---
+# name: test_aggregate_queries[count(students.{count: cohort}.count)]
   '3'
 # ---
 # name: test_aggregate_queries[count(students[false])]
@@ -85,6 +91,54 @@
     },
     {
       "avg_week": 2
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{count: count(lectures), n: count}]
+  '''
+  [
+    {
+      "count": 3,
+      "n": 3
+    },
+    {
+      "count": 3,
+      "n": 3
+    },
+    {
+      "count": 3,
+      "n": 3
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{count: count(lectures)}]
+  '''
+  [
+    {
+      "count": 3
+    },
+    {
+      "count": 3
+    },
+    {
+      "count": 3
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{count: lectures}.{n: count(count)}]
+  '''
+  [
+    {
+      "n": 3
+    },
+    {
+      "n": 3
+    },
+    {
+      "n": 3
     }
   ]
   '''
@@ -537,6 +591,13 @@
   '''
   {
     "n": 9
+  }
+  '''
+# ---
+# name: test_aggregate_queries[{sum: 1}.{total: sum(students.cohort) + sum}]
+  '''
+  {
+    "total": 6072
   }
   '''
 # ---

@@ -15,10 +15,25 @@
   
   '''
 # ---
+# name: test_parse_aggregate[count (customers)]
+  '''
+  aggregate count @0:17
+    name_ref "customers" @7:16
+  
+  '''
+# ---
 # name: test_parse_aggregate[count(customers)]
   '''
   aggregate count @0:16
     name_ref "customers" @6:15
+  
+  '''
+# ---
+# name: test_parse_aggregate[count(customers.count)]
+  '''
+  aggregate count @0:22
+    field_access "count" @6:21
+      name_ref "customers" @6:15
   
   '''
 # ---
@@ -29,6 +44,16 @@
     computed_field "c" @11:27
       aggregate count @14:27
         name_ref "orders" @20:26
+  
+  '''
+# ---
+# name: test_parse_aggregate[customers.{count: count(orders)}]
+  '''
+  projection @0:32
+    name_ref "customers" @0:9
+    computed_field "count" @11:31
+      aggregate count @18:31
+        name_ref "orders" @24:30
   
   '''
 # ---
@@ -339,8 +364,24 @@
   ^
   '''
 # ---
+# name: test_parse_error[COUNT(students)]
+  '''
+  unknown function 'COUNT' at line 1, column 1
+  
+  COUNT(students)
+  ^
+  '''
+# ---
 # name: test_parse_error[]
   'empty input'
+# ---
+# name: test_parse_error[baz(1) + count(foo(2))]
+  '''
+  unknown function 'baz' at line 1, column 1
+  
+  baz(1) + count(foo(2))
+  ^
+  '''
 # ---
 # name: test_parse_error[count()]
   '''
@@ -350,12 +391,52 @@
         ^
   '''
 # ---
-# name: test_parse_error[count]
+# name: test_parse_error[count(students)(1)]
   '''
-  unexpected end of input at line 1, column 1
+  unexpected token '(' at line 1, column 16
   
-  count
+  count(students)(1)
+                 ^
+  '''
+# ---
+# name: test_parse_error[foo()]
+  '''
+  unexpected token ')' at line 1, column 5
+  
+  foo()
+      ^
+  '''
+# ---
+# name: test_parse_error[foo(1)]
+  '''
+  unknown function 'foo' at line 1, column 1
+  
+  foo(1)
   ^
+  '''
+# ---
+# name: test_parse_error[foo(bar(1))]
+  '''
+  unknown function 'foo' at line 1, column 1
+  
+  foo(bar(1))
+  ^
+  '''
+# ---
+# name: test_parse_error[group_by(x)]
+  '''
+  unknown function 'group_by' at line 1, column 1
+  
+  group_by(x)
+  ^
+  '''
+# ---
+# name: test_parse_error[students.count(name)]
+  '''
+  unexpected token '(' at line 1, column 15
+  
+  students.count(name)
+                ^
   '''
 # ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
@@ -396,6 +477,46 @@
   
   sum(x,
        ^
+  '''
+# ---
+# name: test_parse_error[{a: foo(1), b: bar(2)}]
+  '''
+  unknown function 'foo' at line 1, column 5
+  
+  {a: foo(1), b: bar(2)}
+      ^
+  '''
+# ---
+# name: test_parse_error[{f: 1}.{y: f\n(1)}]
+  '''
+  unknown function 'f' at line 1, column 12
+  
+  {f: 1}.{y: f
+             ^
+  '''
+# ---
+# name: test_parse_error[{x: 1, y: x (1)}]
+  '''
+  unknown function 'x' at line 1, column 11
+  
+  {x: 1, y: x (1)}
+            ^
+  '''
+# ---
+# name: test_parse_error[{x: 1}.x(1)]
+  '''
+  unexpected token '(' at line 1, column 9
+  
+  {x: 1}.x(1)
+          ^
+  '''
+# ---
+# name: test_parse_error[{x: 1}.{y: x(1)}]
+  '''
+  unknown function 'x' at line 1, column 12
+  
+  {x: 1}.{y: x(1)}
+             ^
   '''
 # ---
 # name: test_parse_error[{x: 1}{x}]
@@ -605,6 +726,94 @@
       predicate:
         literal True @9:13
     literal 1 @17:18
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[count]
+  '''
+  name_ref "count" @0:5
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[t.count[x > 1]]
+  '''
+  filter @0:14
+    obj:
+      field_access "count" @0:7
+        name_ref "t" @0:1
+    predicate:
+      binary_expr > @8:13
+        name_ref "x" @8:9
+        literal 1 @12:13
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[t.group_by(count)]
+  '''
+  group_by @0:17
+    name_ref "t" @0:1
+    bare_field "count" @11:16
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[t.{count}]
+  '''
+  projection @0:9
+    name_ref "t" @0:1
+    computed_field "count" @3:8
+      name_ref "count" @3:8
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[t.{y: (x)}]
+  '''
+  projection @0:10
+    name_ref "t" @0:1
+    computed_field "y" @3:8
+      name_ref "x" @7:8
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[{count: 1}.count]
+  '''
+  field_access "count" @0:16
+    struct @0:10
+      struct_item "count" @1:9
+        literal 1 @8:9
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[{count}]
+  '''
+  struct @0:7
+    struct_item "count" @1:6
+      name_ref "count" @1:6
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[{sum: 1, x: sum}]
+  '''
+  struct @0:16
+    struct_item "sum" @1:7
+      literal 1 @6:7
+    struct_item "x" @9:15
+      name_ref "sum" @12:15
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[{x: (1)}]
+  '''
+  struct @0:8
+    struct_item "x" @1:6
+      literal 1 @5:6
+  
+  '''
+# ---
+# name: test_parse_function_name_as_name[{x: summary}]
+  '''
+  struct @0:12
+    struct_item "x" @1:11
+      name_ref "summary" @4:11
   
   '''
 # ---

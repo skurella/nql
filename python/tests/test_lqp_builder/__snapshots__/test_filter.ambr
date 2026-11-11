@@ -39,6 +39,34 @@
   
   '''
 # ---
+# name: test_filter_queries[courses.{count: count(lectures)}[count > 2]]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection from %0 {count: %2} : {count: int} @ (A,)
+  %4 = field_access %3 "count" : int @ (A,)
+  %5 = literal 2 : int
+  %6 = lift %5 to %4 : int @ (A,)
+  %7 = binary_expr > %4 %6 : bool @ (A,)
+  %8 = filter %3 by %7 : {count: int} @ (D,)
+  
+  '''
+# ---
+# name: test_filter_queries[courses.{count: lectures}.count[week > 1]]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = projection from %0 {count: %1} : {count: {week: int, title: text} @ (B,)} @ (A,)
+  %3 = field_access %2 "count" : {week: int, title: text} @ (A, B)
+  %4 = field_access %3 "week" : int @ (A, B)
+  %5 = literal 1 : int
+  %6 = lift %5 to %4 : int @ (A, B)
+  %7 = binary_expr > %4 %6 : bool @ (A, B)
+  %8 = filter %3 by %7 : {week: int, title: text} @ (A, D)
+  
+  '''
+# ---
 # name: test_filter_queries[students.{n: name, c: cohort}[c >= 2024]]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)

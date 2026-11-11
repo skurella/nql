@@ -20,6 +20,12 @@
 # name: test_access_and_projection_annotations[students.{*}]
   '{name: text, cohort: int} @ (A,)'
 # ---
+# name: test_access_and_projection_annotations[students.{count: cohort, *}]
+  '{count: int, name: text, cohort: int} @ (A,)'
+# ---
+# name: test_access_and_projection_annotations[students.{count: cohort}.{count}]
+  '{count: int} @ (A,)'
+# ---
 # name: test_access_and_projection_annotations[students.{name, cohort}]
   '{name: text, cohort: int} @ (A,)'
 # ---
@@ -55,6 +61,21 @@
 # ---
 # name: test_access_and_projection_annotations[{a: {b: 99}}.a.b]
   'int'
+# ---
+# name: test_access_and_projection_annotations[{count: 1}.count]
+  'int'
+# ---
+# name: test_access_and_projection_annotations[{count: 1}.{count: count}]
+  '{count: int}'
+# ---
+# name: test_access_and_projection_annotations[{count: 1}.{count}]
+  '{count: int}'
+# ---
+# name: test_access_and_projection_annotations[{count: 1}.{n: count + 1}]
+  '{n: int}'
+# ---
+# name: test_access_and_projection_annotations[{counter: 1}.{x: counter}]
+  '{x: int}'
 # ---
 # name: test_access_and_projection_annotations[{name: "Alice"}.name]
   'text'
@@ -113,6 +134,9 @@
 # name: test_aggregate_annotations[avg(students.cohort)]
   'float'
 # ---
+# name: test_aggregate_annotations[count (students)]
+  'int'
+# ---
 # name: test_aggregate_annotations[count(courses.lectures)]
   'int'
 # ---
@@ -128,6 +152,9 @@
 # name: test_aggregate_annotations[count(students.name)]
   'int'
 # ---
+# name: test_aggregate_annotations[count(students.{count: cohort}.count)]
+  'int'
+# ---
 # name: test_aggregate_annotations[count(students[false])]
   'int'
 # ---
@@ -136,6 +163,15 @@
 # ---
 # name: test_aggregate_annotations[courses.{avg_week: sum(lectures.week) / count(lectures)}]
   '{avg_week: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses.{count: count(lectures), n: count}]
+  '{count: int, n: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses.{count: count(lectures)}]
+  '{count: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[courses.{count: lectures}.{n: count(count)}]
+  '{n: int} @ (A,)'
 # ---
 # name: test_aggregate_annotations[courses.{g: lectures.group_by(week).{week, n: count(value)}}]
   '{g: {week: int, n: int} @ (B,)} @ (A,)'
@@ -224,6 +260,9 @@
 # name: test_aggregate_annotations[{c: courses}.{n: count(c.lectures)}]
   '{n: int}'
 # ---
+# name: test_aggregate_annotations[{sum: 1}.{total: sum(students.cohort) + sum}]
+  '{total: int}'
+# ---
 # name: test_aggregate_annotations[{total: sum(degrees.years.modules.credits)}]
   '{total: int}'
 # ---
@@ -283,6 +322,15 @@
 # ---
 # name: test_annotation_error[count({a: 1})]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[count.x]
+  "name 'count' not in scope"
+# ---
+# name: test_annotation_error[count[1]]
+  "name 'count' not in scope"
+# ---
+# name: test_annotation_error[count]
+  "name 'count' not in scope"
 # ---
 # name: test_annotation_error[courses.group_by(*)]
   "group key 'lectures' cannot be a nested value"
@@ -407,6 +455,9 @@
 # name: test_annotation_error[{b: a, a: 1}]
   "name 'a' not in scope"
 # ---
+# name: test_annotation_error[{count: 1}.{n: count(count)}]
+  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+# ---
 # name: test_annotation_error[{x: 1, x: 2}]
   "duplicate field 'x'"
 # ---
@@ -455,6 +506,9 @@
 # name: test_annotation_error[{x: 1}[x = 1]]
   'filter requires a non-singleton input'
 # ---
+# name: test_annotation_error[{x: summary}]
+  "name 'summary' not in scope"
+# ---
 # name: test_filter_annotations[courses.lectures[courses.staff_name = "Mead"]]
   '{week: int, title: text} @ (A, B)'
 # ---
@@ -462,6 +516,12 @@
   '{title: text} @ (A, B)'
 # ---
 # name: test_filter_annotations[courses.lectures[week > 1]]
+  '{week: int, title: text} @ (A, B)'
+# ---
+# name: test_filter_annotations[courses.{count: count(lectures)}[count > 2]]
+  '{count: int} @ (A,)'
+# ---
+# name: test_filter_annotations[courses.{count: lectures}.count[week > 1]]
   '{week: int, title: text} @ (A, B)'
 # ---
 # name: test_filter_annotations[students.{n: name, c: cohort}[c >= 2024]]
@@ -508,6 +568,12 @@
 # ---
 # name: test_group_by_annotations[results.group_by(student_name, course_title)]
   '{student_name: text, course_title: text, value: {grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[results.{count: grade, student_name}.group_by(count).{count, n: count(value)}]
+  '{count: int, n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[results.{count: grade, student_name}.group_by(count)]
+  '{count: int, value: {student_name: text} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[staff.group_by()]
   '{value: {name: text, title: text} @ (B,)} @ (A,)'
@@ -788,6 +854,9 @@
 # name: test_value_construction_annotations[{a: 1, b: {c: a}}]
   '{a: int, b: {c: int}}'
 # ---
+# name: test_value_construction_annotations[{count: 1}]
+  '{count: int}'
+# ---
 # name: test_value_construction_annotations[{department, summary: {term}}]
   '{department: text, summary: {term: {name: text, weeks: int}}}'
 # ---
@@ -797,6 +866,12 @@
 # name: test_value_construction_annotations[{department}]
   '{department: text}'
 # ---
+# name: test_value_construction_annotations[{min: 1, max: 2, avg: min + max}]
+  '{min: int, max: int, avg: int}'
+# ---
+# name: test_value_construction_annotations[{minimum: 1, y: minimum}]
+  '{minimum: int, y: int}'
+# ---
 # name: test_value_construction_annotations[{name: "Alice", age: 42}]
   '{name: text, age: int}'
 # ---
@@ -805,6 +880,9 @@
 # ---
 # name: test_value_construction_annotations[{point: {x: 1, y: 2}}]
   '{point: {x: int, y: int}}'
+# ---
+# name: test_value_construction_annotations[{sum: 1, x: sum}]
+  '{sum: int, x: int}'
 # ---
 # name: test_value_construction_annotations[{x: 1}]
   '{x: int}'

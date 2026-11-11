@@ -16,13 +16,29 @@ PARSE_ERROR_QUERIES = [
     "1 < 2 = 3",
     "count()",
     "sum()",
-    "count",
     "sum(",
     "sum(x,",
     # Projection requires a leading dot: `students.{name}`.
     "students{name}",
     "{x: 1}{x}",
     "students[cohort >= 2024]{name}",
+    # Only a known function can be called; a field cannot be called, and
+    # there are no method calls. The first unknown call in source order is
+    # reported.
+    "foo(1)",
+    "COUNT(students)",
+    "group_by(x)",
+    "{x: 1}.{y: x(1)}",
+    "{x: 1, y: x (1)}",
+    "{f: 1}.{y: f\n(1)}",
+    "foo(bar(1))",
+    "{a: foo(1), b: bar(2)}",
+    "baz(1) + count(foo(2))",
+    "students.count(name)",
+    "{x: 1}.x(1)",
+    "count(students)(1)",
+    # The name is only checked once the call parses.
+    "foo()",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",
 ]
@@ -212,7 +228,34 @@ def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str
         "sum(orders.total) / count(orders)",
         "-sum(customers.age)",
         "not count(customers) > 0",
+        "count (customers)",
+        "count(customers.count)",
+        "customers.{count: count(orders)}",
     ],
 )
 def test_parse_aggregate(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# --- Function names as ordinary names ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "count",
+        "{count}",
+        "{count: 1}.count",
+        "{sum: 1, x: sum}",
+        "t.{count}",
+        "t.count[x > 1]",
+        "t.group_by(count)",
+        "{x: summary}",
+        "{x: (1)}",
+        "t.{y: (x)}",
+    ],
+)
+def test_parse_function_name_as_name(
+    ast_matches_snapshot: Callable[[str], bool], source: str
+) -> None:
     assert ast_matches_snapshot(source)

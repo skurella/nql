@@ -38,6 +38,30 @@
   
   '''
 # ---
+# name: test_group_by_queries[results.{count: grade, student_name}.group_by(count).{count, n: count(value)}]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "grade" : int @ (A,)
+  %2 = field_access %0 "student_name" : text @ (A,)
+  %3 = projection from %0 {count: %1, student_name: %2} : {count: int, student_name: text} @ (A,)
+  %4 = group %3 by ['count'] : {count: int, value: {student_name: text} @ (C,)} @ (B,)
+  %5 = field_access %4 "count" : int @ (B,)
+  %6 = field_access %4 "value" : {student_name: text} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = projection from %4 {count: %5, n: %7} : {count: int, n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[results.{count: grade, student_name}.group_by(count)]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "grade" : int @ (A,)
+  %2 = field_access %0 "student_name" : text @ (A,)
+  %3 = projection from %0 {count: %1, student_name: %2} : {count: int, student_name: text} @ (A,)
+  %4 = group %3 by ['count'] : {count: int, value: {student_name: text} @ (C,)} @ (B,)
+  
+  '''
+# ---
 # name: test_group_by_queries[staff.group_by()]
   '''
   %0 = scan 'staff' : {name: text, title: text} @ (A,)
