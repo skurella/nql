@@ -320,14 +320,12 @@ How this falls out of scope.md plus build-time memoization:
   scope, hits the output_frame, and gets back the
   `SiblingResolution(NameRef("a"))` recorded for `b`.
 - The builder lowers that `SiblingResolution` by looking up the
-  already-built LQP of its producer — the `NameRef("a")` AST node.
-  Every AST node is built exactly once and recorded by identity, so
-  the lookup returns the *same* `FieldAccessNode(struct, "a")`
-  produced when `b` was built.
+  already-built LQP of its producer — the `NameRef("a")` AST node —
+  so it gets the *same* `FieldAccessNode(struct, "a")` produced when
+  `b` was built.
   That's why `BinExpr.left` and `Proj.b:` point at one shared
   node in the diagram: shared by construction, via the built-node
-  table plus `_field_access` memoized on the `InputResolution`
-  (`(input_expr, field_name)`).
+  table plus `_field_access` memoized on the `InputResolution`.
 - `Lit(2)` is consumed whole (no destructuring), so
   `BinExpr.right` references it directly without a wrapper.
 
@@ -441,9 +439,9 @@ the name:
 - *ComputedField* (`b: a + 1`) and *struct-literal field*
   (`{a: 1, b: a + 1}`'s `a`) bind their name to a `SiblingResolution`
   pointing at the producer's *AST node*. A later sibling ref
-  lowers to the producer's already-built LQP (looked up by AST
-  identity, never rebuilt) — so you get a direct edge to the same
-  node, no access wrapper, even from inside a nested projection.
+  lowers to the producer's already-built LQP — so you get a direct
+  edge to the same node, no access wrapper, even from inside a nested
+  projection.
   A bare item (`{x: 1}.{x}`) is a ComputedField too — the parser
   desugars it to `x: x` — so it binds to a `SiblingResolution`
   pointing at its `NameRef`. That `NameRef` usually resolves to an

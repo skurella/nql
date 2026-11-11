@@ -19,14 +19,9 @@ class Builder:
       lower to a FieldAccessNode wrapping that input's LQP.
     - The dot-access syntax (`.foo`) always lowers to a FieldAccessNode.
 
-    A reference may resolve through an *enclosing* frame (e.g. `title` in
-    `courses.{x: labs.{t: title}}` names a field of `courses`, not `labs`).
-    References therefore never re-lower against the innermost input:
-    each AST node is built exactly once, in its lexical context, and a
-    reference lowers to the already-built LQP of the AST node its
-    resolution names. The consuming site (projection binding, struct
-    field, binary operand, or filter predicate) then lifts the value to
-    the inner cardinality (docs/cardinality.md, "Cardinality Fit").
+    Each AST node is built once; a reference, possibly through an
+    enclosing frame, reuses the built LQP of what its resolution names
+    (docs/lqp.md).
 
     No optimization passes run here; this is the literal AST-built form
     described in the design doc. Static-shortcut and CSE passes belong
@@ -42,8 +37,7 @@ class Builder:
 
     def __init__(self, annotator: Annotator) -> None:
         self._annotator = annotator
-        # LQP for every AST node built so far, keyed by `id(node)`. Name
-        # references read this instead of rebuilding their target.
+        # LQP for every AST node built so far, keyed by `id(node)`.
         self._built: dict[int, lqp.LQPNode] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
@@ -124,10 +118,6 @@ class Builder:
                 assert_never(node)
 
     def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
-        # Sibling and input resolutions name the AST node that produced the
-        # bound value, which may belong to an enclosing frame rather than
-        # the innermost one. The result is at that producer's cardinality;
-        # the consuming site lifts it into the inner context.
         match resolution:
             case SiblingResolution(producer=producer):
                 return self._built_lqp(producer)

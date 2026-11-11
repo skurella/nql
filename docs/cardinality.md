@@ -1085,6 +1085,5 @@ divergent projection embedding such as `(A, C)` under `(A, B)` as
 `(A, B, C)`.
 
 The remaining near-term gaps are language features rather than a
-different type model: the reference-site lift's axis-ordering guard,
-explicit syntax for nesting unrelated sources, and alias freshness via
-`as`.
+different type model: reference-site lifts, explicit syntax for nesting
+unrelated sources, and alias freshness via `as`.
