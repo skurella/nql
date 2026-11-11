@@ -24,8 +24,9 @@ class Builder:
     References therefore never re-lower against the innermost input:
     each AST node is built exactly once, in its lexical context, and a
     reference lowers to the already-built LQP of the AST node its
-    resolution names. Binding sites then lift the value to the inner
-    cardinality (docs/cardinality.md, "Cardinality Fit").
+    resolution names. The consuming site (projection binding, struct
+    field, binary operand, or filter predicate) then lifts the value to
+    the inner cardinality (docs/cardinality.md, "Cardinality Fit").
 
     No optimization passes run here; this is the literal AST-built form
     described in the design doc. Static-shortcut and CSE passes belong
@@ -34,7 +35,10 @@ class Builder:
     `_built` and the memoized `_field_access` make a shared
     sub-expression (sibling ref to a built node, or repeated access to
     the same input field) lower to one LQP node — the shared edges in
-    docs/lqp.md's Design A diagram."""
+    docs/lqp.md's Design A diagram.
+
+    A Builder lowers one AST once: calling `build` twice with the same
+    node asserts, so construct a fresh Builder per query."""
 
     def __init__(self, annotator: Annotator) -> None:
         self._annotator = annotator
@@ -120,29 +124,26 @@ class Builder:
                 assert_never(node)
 
     def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
-        # Both cases name the AST node that produced the bound value, which
-        # may belong to an enclosing frame rather than the innermost one.
-        # The result is at that producer's cardinality; the consuming
-        # binding/operand site lifts it into the inner context.
+        # Sibling and input resolutions name the AST node that produced the
+        # bound value, which may belong to an enclosing frame rather than
+        # the innermost one. The result is at that producer's cardinality;
+        # the consuming site lifts it into the inner context.
         match resolution:
             case SiblingResolution(producer=producer):
                 return self._built_lqp(producer)
-            case InputResolution(input_expr=input_expr):
-                return self._field_access(resolution, self._built_lqp(input_expr))
+            case InputResolution():
+                return self._field_access(resolution)
             case SchemaResolution(key=key, nql_type=nql_type):
                 return lqp.ScanNode(output_type=nql_type, key=key)
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
-    def _field_access(
-        self, resolution: InputResolution, producer: lqp.LQPNode
-    ) -> lqp.FieldAccessNode:
+    def _field_access(self, resolution: InputResolution) -> lqp.FieldAccessNode:
         # Two InputResolutions for the same logical access compare equal
-        # (field_type is compare=False). Pairing the resolution with the
-        # already-built input LQP produces one FieldAccessNode per
-        # (input_expr, field_name, input_lqp) context.
+        # (field_type is compare=False), so each (input_expr, field_name)
+        # pair lowers to one FieldAccessNode over the input's built LQP.
         return lqp.FieldAccessNode(
             output_type=resolution.field_type,
-            producer=producer,
+            producer=self._built_lqp(resolution.input_expr),
             field_name=resolution.field_name,
         )
 
@@ -195,9 +196,7 @@ class Builder:
             match item:
                 case ast.Star():
                     for resolution in self._annotator.star_expansion_of(item):
-                        items.append(
-                            (resolution.field_name, self._field_access(resolution, input_lqp))
-                        )
+                        items.append((resolution.field_name, self._field_access(resolution)))
                 case ast.ComputedField(name=name, expr=expr):
                     item_lqp = self._build(expr, input_lqp)
                     item_lqp = self._lift_to(item_lqp, output_type.cardinality, input_lqp)

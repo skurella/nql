@@ -536,14 +536,29 @@
 # name: test_nested_cardinality_annotations[courses.{lectures}]
   '{lectures: {week: int, title: text} @ (B,)} @ (A,)'
 # ---
+# name: test_nested_cardinality_annotations[courses.{m: {t: title}, x: labs.{n: m}}]
+  '{m: {t: text}, x: {n: {t: text}} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{n: count(lectures), x: labs[week > n - 2]}]
+  '{n: int, x: {week: int, room: text} @ (B,)} @ (A,)'
+# ---
 # name: test_nested_cardinality_annotations[courses.{t: title, x: labs.{n: t}}]
   '{t: text, x: {n: text} @ (B,)} @ (A,)'
 # ---
 # name: test_nested_cardinality_annotations[courses.{x: labs.{n: count(lectures)}}]
   '{x: {n: int} @ (B,)} @ (A,)'
 # ---
+# name: test_nested_cardinality_annotations[courses.{x: labs.{t: staff_name = room}}]
+  '{x: {t: bool} @ (B,)} @ (A,)'
+# ---
 # name: test_nested_cardinality_annotations[courses.{x: labs.{t: title}}]
   '{x: {t: text} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: labs.{t: {a: staff_name, b: room}}}]
+  '{x: {t: {a: text, b: text}} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: labs.{y: lectures.{c: staff_name}}}]
+  '{x: {y: {c: text} @ (C,)} @ (B,)} @ (A,)'
 # ---
 # name: test_nested_cardinality_annotations[courses.{x: lectures[count(labs) > 1]}]
   '{x: {week: int, title: text} @ (B,)} @ (A,)'

@@ -918,7 +918,9 @@ inside the row.
 
 ### Outer Reference Inside Nested Projection
 
-Future query:
+Future query (the `.orders` relationship syntax is future; the same
+shape over a nested field, `courses.{title, x: labs.{owner: title}}`,
+works today via the binding-site lift):
 
 ```nql
 customer.{name, orders: .orders.{owner: name}}
@@ -1081,5 +1083,7 @@ divergent projection embedding such as `(A, C)` under `(A, B)` as
 `(A, B, C)`.
 
 The remaining near-term gaps are language features rather than a
-different type model: reference-site lifts, explicit syntax for nesting
-unrelated sources, and alias freshness via `as`.
+different type model: the reference-site lift's axis-ordering guard
+(same-source outer references already work through binding-site lifts),
+explicit syntax for nesting unrelated sources, and alias freshness via
+`as`.

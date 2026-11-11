@@ -263,6 +263,96 @@
   ]
   '''
 # ---
+# name: test_nested_cardinality_queries[courses.{m: {t: title}, x: labs.{n: m}}]
+  '''
+  [
+    {
+      "m": {
+        "t": "Signals and Systems"
+      },
+      "x": [
+        {
+          "n": {
+            "t": "Signals and Systems"
+          }
+        },
+        {
+          "n": {
+            "t": "Signals and Systems"
+          }
+        }
+      ]
+    },
+    {
+      "m": {
+        "t": "Information Theory"
+      },
+      "x": [
+        {
+          "n": {
+            "t": "Information Theory"
+          }
+        },
+        {
+          "n": {
+            "t": "Information Theory"
+          }
+        }
+      ]
+    },
+    {
+      "m": {
+        "t": "VLSI Design"
+      },
+      "x": [
+        {
+          "n": {
+            "t": "VLSI Design"
+          }
+        },
+        {
+          "n": {
+            "t": "VLSI Design"
+          }
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{n: count(lectures), x: labs[week > n - 2]}]
+  '''
+  [
+    {
+      "n": 3,
+      "x": [
+        {
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "x": [
+        {
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "x": [
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[courses.{t: title, x: labs.{n: t}}]
   '''
   [
@@ -338,6 +428,42 @@
   ]
   '''
 # ---
+# name: test_nested_cardinality_queries[courses.{x: labs.{t: staff_name = room}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "t": false
+        },
+        {
+          "t": false
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": false
+        },
+        {
+          "t": false
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": false
+        },
+        {
+          "t": false
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[courses.{x: labs.{t: title}}]
   '''
   [
@@ -368,6 +494,156 @@
         },
         {
           "t": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: labs.{t: {a: staff_name, b: room}}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "t": {
+            "a": "Nyquist",
+            "b": "Analog Lab"
+          }
+        },
+        {
+          "t": {
+            "a": "Nyquist",
+            "b": "Signals Lab"
+          }
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": {
+            "a": "Shannon",
+            "b": "Comms Lab"
+          }
+        },
+        {
+          "t": {
+            "a": "Shannon",
+            "b": "Networks Lab"
+          }
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": {
+            "a": "Mead",
+            "b": "Clean Room"
+          }
+        },
+        {
+          "t": {
+            "a": "Mead",
+            "b": "CAD Lab"
+          }
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: labs.{y: lectures.{c: staff_name}}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "c": "Nyquist"
+            },
+            {
+              "c": "Nyquist"
+            },
+            {
+              "c": "Nyquist"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "c": "Nyquist"
+            },
+            {
+              "c": "Nyquist"
+            },
+            {
+              "c": "Nyquist"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "c": "Shannon"
+            },
+            {
+              "c": "Shannon"
+            },
+            {
+              "c": "Shannon"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "c": "Shannon"
+            },
+            {
+              "c": "Shannon"
+            },
+            {
+              "c": "Shannon"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "c": "Mead"
+            },
+            {
+              "c": "Mead"
+            },
+            {
+              "c": "Mead"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "c": "Mead"
+            },
+            {
+              "c": "Mead"
+            },
+            {
+              "c": "Mead"
+            }
+          ]
         }
       ]
     }
