@@ -536,6 +536,42 @@
 # name: test_nested_cardinality_annotations[courses.{lectures}]
   '{lectures: {week: int, title: text} @ (B,)} @ (A,)'
 # ---
+# name: test_nested_cardinality_annotations[courses.{m: {t: title}, x: labs.{n: m}}]
+  '{m: {t: text}, x: {n: {t: text}} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{s: staff_name, x: labs[s = "Mead" or week > 1]}]
+  '{s: text, x: {week: int, room: text} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{t: title, x: labs.{n: t}}]
+  '{t: text, x: {n: text} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{t: title, x: labs.{t, room}}]
+  '{t: text, x: {t: text, room: text} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: labs.{n: count(lectures)}}]
+  '{x: {n: int} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: labs.{t: staff_name = "Mead" and week > 1}}]
+  '{x: {t: bool} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: labs.{t: title}}]
+  '{x: {t: text} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: labs.{t: {a: staff_name, b: room}}}]
+  '{x: {t: {a: text, b: text}} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: labs.{y: lectures.{c: staff_name}}}]
+  '{x: {y: {c: text} @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: lectures.{staff_name}}]
+  '{x: {staff_name: text} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: lectures[count(labs) > 1]}]
+  '{x: {week: int, title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{x: lectures[week > count(labs)].{title}}]
+  '{x: {title: text} @ (B,)} @ (A,)'
+# ---
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
   "binding 'x' has incompatible cardinality: alignment combination is not supported"
 # ---
@@ -671,11 +707,11 @@
 # name: test_scope_annotations[courses.{report: {course: title, term: term.name}}]
   '{report: {course: text, term: text}} @ (A,)'
 # ---
+# name: test_scope_annotations[courses.{t: title, x: students.{n: t}}]
+  '{t: text, x: {n: text @ (A,)} @ (B,)} @ (A,)'
+# ---
 # name: test_scope_annotations[courses.{title, students}]
   '{title: text, students: {name: text, cohort: int} @ (B,)} @ (A,)'
-# ---
-# name: test_scope_annotations[courses.{x: lectures.{staff_name}}]
-  '{x: {staff_name: text} @ (B,)} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{department: department}]
   '{department: text} @ (A,)'

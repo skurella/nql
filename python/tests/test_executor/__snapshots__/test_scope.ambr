@@ -203,6 +203,90 @@
   ]
   '''
 # ---
+# name: test_scope_queries[courses.{t: title, x: students.{n: t}}]
+  '''
+  [
+    {
+      "t": "Signals and Systems",
+      "x": [
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        },
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        },
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        }
+      ]
+    },
+    {
+      "t": "Information Theory",
+      "x": [
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        },
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        },
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        }
+      ]
+    },
+    {
+      "t": "VLSI Design",
+      "x": [
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        },
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        },
+        {
+          "n": [
+            "Signals and Systems",
+            "Information Theory",
+            "VLSI Design"
+          ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_scope_queries[courses.{title, students}]
   '''
   [
@@ -454,6 +538,16 @@
         "name": "Katherine"
       }
     ]
+  }
+  '''
+# ---
+# name: test_scope_queries[{x: 1}.{y: {w: 2}.{w, x}}]
+  '''
+  {
+    "y": {
+      "w": 2,
+      "x": 1
+    }
   }
   '''
 # ---

@@ -918,18 +918,22 @@ inside the row.
 
 ### Outer Reference Inside Nested Projection
 
-Future query:
-
 ```nql
-customer.{name, orders: .orders.{owner: name}}
+customer.{name, orders: orders.{owner: name}}
+```
+
+Assume `orders` is a nested table field:
+
+```text
+customer : struct{name: text, orders: struct{id: int} @ (B,)} @ (A,)
 ```
 
 Inside the orders projection:
 
 ```text
-orders input : struct{...} @ (A, B)
-name         : text @ (A,) before reference-site lift
-name         : text @ (A, B) after reference-site lift
+orders input : struct{id: int} @ (A, B)
+name         : text @ (A,) as read from the customer input
+name         : text @ (A, B) after the binding-site lift
 ```
 
 The inner output:

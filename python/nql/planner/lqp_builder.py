@@ -15,27 +15,46 @@ class Builder:
 
     - Sibling references inside a struct/projection body lower to direct
       edges into the bound node's already-built LQP.
-    - Name references that cross a projection's input frame lower to a
-      FieldAccessNode wrapping the input's LQP.
+    - Name references that cross a projection's (or filter's) input frame
+      lower to a FieldAccessNode wrapping that input's LQP.
     - The dot-access syntax (`.foo`) always lowers to a FieldAccessNode.
+
+    Each AST node is built once; a reference, possibly through an
+    enclosing frame, reuses the built LQP of what its resolution names
+    (docs/lqp.md).
 
     No optimization passes run here; this is the literal AST-built form
     described in the design doc. Static-shortcut and CSE passes belong
     in later passes (none implemented yet).
 
-    `_build` and `_field_access` are memoized by argument identity so a
-    shared sub-expression (sibling ref to a built node, or repeated
-    access to the same input field within a projection) lowers to one
-    LQP node — the shared edges in docs/lqp.md's Design A diagram."""
+    `_built` and the memoized `_field_access` make a shared
+    sub-expression (sibling ref to a built node, or repeated access to
+    the same input field) lower to one LQP node — the shared edges in
+    docs/lqp.md's Design A diagram.
+
+    A Builder lowers one AST once: calling `build` twice with the same
+    node asserts, so construct a fresh Builder per query."""
 
     def __init__(self, annotator: Annotator) -> None:
         self._annotator = annotator
+        # LQP for every AST node built so far, keyed by `id(node)`.
+        self._built: dict[int, lqp.LQPNode] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self._build(node, None)
 
-    @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
     def _build(self, node: ast.Expression, parent_lqp: lqp.LQPNode | None) -> lqp.LQPNode:
+        assert id(node) not in self._built, "AST node lowered twice"
+        result = self._build_node(node, parent_lqp)
+        self._built[id(node)] = result
+        return result
+
+    def _built_lqp(self, node: ast.Expression) -> lqp.LQPNode:
+        # Scope only exposes entries whose producer is lexically earlier
+        # (docs/scope.md), so the target is always built already.
+        return self._built[id(node)]
+
+    def _build_node(self, node: ast.Expression, parent_lqp: lqp.LQPNode | None) -> lqp.LQPNode:
         match node:
             case ast.Literal():
                 return lqp.LiteralNode(output_type=self._type_of(node), value=node.value)
@@ -92,35 +111,29 @@ class Builder:
                     operand=self._build(node.operand, parent_lqp),
                 )
             case ast.NameRef():
-                return self._lower_resolution(self._annotator.resolution_of(node), parent_lqp)
+                return self._lower_resolution(self._annotator.resolution_of(node))
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
             case _:
                 assert_never(node)
 
-    def _lower_resolution(
-        self, resolution: Resolution, parent_lqp: lqp.LQPNode | None
-    ) -> lqp.LQPNode:
+    def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
         match resolution:
             case SiblingResolution(producer=producer):
-                return self._build(producer, parent_lqp)
+                return self._built_lqp(producer)
             case InputResolution():
-                assert parent_lqp is not None
-                return self._field_access(resolution, parent_lqp)
+                return self._field_access(resolution)
             case SchemaResolution(key=key, nql_type=nql_type):
                 return lqp.ScanNode(output_type=nql_type, key=key)
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
-    def _field_access(
-        self, resolution: InputResolution, producer: lqp.LQPNode
-    ) -> lqp.FieldAccessNode:
+    def _field_access(self, resolution: InputResolution) -> lqp.FieldAccessNode:
         # Two InputResolutions for the same logical access compare equal
-        # (field_type is compare=False). Pairing the resolution with the
-        # already-built input LQP produces one FieldAccessNode per
-        # (input_expr, field_name, input_lqp) context.
+        # (field_type is compare=False), so each (input_expr, field_name)
+        # pair lowers to one FieldAccessNode over the input's built LQP.
         return lqp.FieldAccessNode(
             output_type=resolution.field_type,
-            producer=producer,
+            producer=self._built_lqp(resolution.input_expr),
             field_name=resolution.field_name,
         )
 
@@ -173,9 +186,7 @@ class Builder:
             match item:
                 case ast.Star():
                     for resolution in self._annotator.star_expansion_of(item):
-                        items.append(
-                            (resolution.field_name, self._field_access(resolution, input_lqp))
-                        )
+                        items.append((resolution.field_name, self._field_access(resolution)))
                 case ast.ComputedField(name=name, expr=expr):
                     item_lqp = self._build(expr, input_lqp)
                     item_lqp = self._lift_to(item_lqp, output_type.cardinality, input_lqp)

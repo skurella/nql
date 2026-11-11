@@ -263,3 +263,565 @@
   ]
   '''
 # ---
+# name: test_nested_cardinality_queries[courses.{m: {t: title}, x: labs.{n: m}}]
+  '''
+  [
+    {
+      "m": {
+        "t": "Signals and Systems"
+      },
+      "x": [
+        {
+          "n": {
+            "t": "Signals and Systems"
+          }
+        },
+        {
+          "n": {
+            "t": "Signals and Systems"
+          }
+        }
+      ]
+    },
+    {
+      "m": {
+        "t": "Information Theory"
+      },
+      "x": [
+        {
+          "n": {
+            "t": "Information Theory"
+          }
+        },
+        {
+          "n": {
+            "t": "Information Theory"
+          }
+        }
+      ]
+    },
+    {
+      "m": {
+        "t": "VLSI Design"
+      },
+      "x": [
+        {
+          "n": {
+            "t": "VLSI Design"
+          }
+        },
+        {
+          "n": {
+            "t": "VLSI Design"
+          }
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{s: staff_name, x: labs[s = "Mead" or week > 1]}]
+  '''
+  [
+    {
+      "s": "Nyquist",
+      "x": [
+        {
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ]
+    },
+    {
+      "s": "Shannon",
+      "x": [
+        {
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ]
+    },
+    {
+      "s": "Mead",
+      "x": [
+        {
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{t: title, x: labs.{n: t}}]
+  '''
+  [
+    {
+      "t": "Signals and Systems",
+      "x": [
+        {
+          "n": "Signals and Systems"
+        },
+        {
+          "n": "Signals and Systems"
+        }
+      ]
+    },
+    {
+      "t": "Information Theory",
+      "x": [
+        {
+          "n": "Information Theory"
+        },
+        {
+          "n": "Information Theory"
+        }
+      ]
+    },
+    {
+      "t": "VLSI Design",
+      "x": [
+        {
+          "n": "VLSI Design"
+        },
+        {
+          "n": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{t: title, x: labs.{t, room}}]
+  '''
+  [
+    {
+      "t": "Signals and Systems",
+      "x": [
+        {
+          "room": "Analog Lab",
+          "t": "Signals and Systems"
+        },
+        {
+          "room": "Signals Lab",
+          "t": "Signals and Systems"
+        }
+      ]
+    },
+    {
+      "t": "Information Theory",
+      "x": [
+        {
+          "room": "Comms Lab",
+          "t": "Information Theory"
+        },
+        {
+          "room": "Networks Lab",
+          "t": "Information Theory"
+        }
+      ]
+    },
+    {
+      "t": "VLSI Design",
+      "x": [
+        {
+          "room": "Clean Room",
+          "t": "VLSI Design"
+        },
+        {
+          "room": "CAD Lab",
+          "t": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: labs.{n: count(lectures)}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: labs.{t: staff_name = "Mead" and week > 1}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "t": false
+        },
+        {
+          "t": false
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": false
+        },
+        {
+          "t": false
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": false
+        },
+        {
+          "t": true
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: labs.{t: title}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "t": "Signals and Systems"
+        },
+        {
+          "t": "Signals and Systems"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": "Information Theory"
+        },
+        {
+          "t": "Information Theory"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": "VLSI Design"
+        },
+        {
+          "t": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: labs.{t: {a: staff_name, b: room}}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "t": {
+            "a": "Nyquist",
+            "b": "Analog Lab"
+          }
+        },
+        {
+          "t": {
+            "a": "Nyquist",
+            "b": "Signals Lab"
+          }
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": {
+            "a": "Shannon",
+            "b": "Comms Lab"
+          }
+        },
+        {
+          "t": {
+            "a": "Shannon",
+            "b": "Networks Lab"
+          }
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": {
+            "a": "Mead",
+            "b": "Clean Room"
+          }
+        },
+        {
+          "t": {
+            "a": "Mead",
+            "b": "CAD Lab"
+          }
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: labs.{y: lectures.{c: staff_name}}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "c": "Nyquist"
+            },
+            {
+              "c": "Nyquist"
+            },
+            {
+              "c": "Nyquist"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "c": "Nyquist"
+            },
+            {
+              "c": "Nyquist"
+            },
+            {
+              "c": "Nyquist"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "c": "Shannon"
+            },
+            {
+              "c": "Shannon"
+            },
+            {
+              "c": "Shannon"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "c": "Shannon"
+            },
+            {
+              "c": "Shannon"
+            },
+            {
+              "c": "Shannon"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "c": "Mead"
+            },
+            {
+              "c": "Mead"
+            },
+            {
+              "c": "Mead"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "c": "Mead"
+            },
+            {
+              "c": "Mead"
+            },
+            {
+              "c": "Mead"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: lectures.{staff_name}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "staff_name": "Nyquist"
+        },
+        {
+          "staff_name": "Nyquist"
+        },
+        {
+          "staff_name": "Nyquist"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "staff_name": "Shannon"
+        },
+        {
+          "staff_name": "Shannon"
+        },
+        {
+          "staff_name": "Shannon"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "staff_name": "Mead"
+        },
+        {
+          "staff_name": "Mead"
+        },
+        {
+          "staff_name": "Mead"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: lectures[count(labs) > 1]}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{x: lectures[week > count(labs)].{title}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "title": "Laplace Transforms"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "title": "Channel Capacity"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "title": "Timing"
+        }
+      ]
+    }
+  ]
+  '''
+# ---

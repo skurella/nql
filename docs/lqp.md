@@ -131,8 +131,13 @@ struct constructors, projections, scans, filters and lifts
   The builder threads this shape source explicitly while lowering the
   AST. Its public `build(expr)` starts with no parent LQP. When it
   lowers a projection, it first builds the projection input, then passes
-  that input LQP as the parent for every projection item. Input-frame
-  name resolutions lower to `FieldAccessNode(parent_lqp, field)`.
+  that input LQP as the parent for every projection item. Each AST node
+  is built exactly once and recorded by identity; an input-frame name
+  resolution lowers to `FieldAccessNode(input, field)` over the built
+  LQP of the input expression *that resolved the name* — the innermost
+  input, or an enclosing projection's/filter's input when the name
+  comes from an outer frame (`title` in `courses.{x: labs.{t: title}}`).
+  The consuming site then lifts the value to the inner cardinality.
   Struct literals use the same parent LQP as a lift donor only when the
   struct literal itself has non-empty cardinality. So
   `customers.{report: {name: name}}` gives the inner `report`
@@ -304,9 +309,9 @@ How this falls out of scope.md plus build-time memoization:
   resolution as `InputResolution(input_expr=struct, field_name="a")`.
   The builder lowers `InputResolution` to a
   `FieldAccessNode(struct, "a")` using the already-built projection
-  input LQP as producer. `_field_access` is cached by
-  `(InputResolution, input_lqp)`, so this lookup interns one access
-  node per `(input expression, field, input LQP)` context.
+  input LQP as producer. `_field_access` is cached on the
+  `InputResolution`, so this lookup interns one access node per
+  `(input expression, field)`.
 - Visiting `b: a` also enters `b` into the projection's
   `output_frame` as a `SiblingResolution` pointing at the *AST*
   node `NameRef("a")` — the body of the ComputedField, not its
@@ -314,15 +319,13 @@ How this falls out of scope.md plus build-time memoization:
 - When `c: b + 2` is annotated, the inner `NameRef("b")` walks
   scope, hits the output_frame, and gets back the
   `SiblingResolution(NameRef("a"))` recorded for `b`.
-- The builder lowers that `SiblingResolution` by recursively
-  building its producer — the `NameRef("a")` AST node — with the same
-  parent LQP. `_build` is memoized on `(AST identity, parent LQP)`, so
-  the second visit returns the *same* `FieldAccessNode(struct, "a")`
-  produced the first time.
+- The builder lowers that `SiblingResolution` by looking up the
+  already-built LQP of its producer — the `NameRef("a")` AST node —
+  so it gets the *same* `FieldAccessNode(struct, "a")` produced when
+  `b` was built.
   That's why `BinExpr.left` and `Proj.b:` point at one shared
-  node in the diagram: shared by construction, via two layers of
-  memoization (`_build` on `(AST identity, parent LQP)`, and
-  `_field_access` on `(InputResolution, input LQP)`).
+  node in the diagram: shared by construction, via the built-node
+  table plus `_field_access` memoized on the `InputResolution`.
 - `Lit(2)` is consumed whole (no destructuring), so
   `BinExpr.right` references it directly without a wrapper.
 
@@ -436,15 +439,15 @@ the name:
 - *ComputedField* (`b: a + 1`) and *struct-literal field*
   (`{a: 1, b: a + 1}`'s `a`) bind their name to a `SiblingResolution`
   pointing at the producer's *AST node*. A later sibling ref
-  lowers via `build(producer)`, which is memoized on AST identity
-  — so you get a direct edge to the same already-built LQP node,
-  no access wrapper.
+  lowers to the producer's already-built LQP — so you get a direct
+  edge to the same node, no access wrapper, even from inside a nested
+  projection.
   A bare item (`{x: 1}.{x}`) is a ComputedField too — the parser
   desugars it to `x: x` — so it binds to a `SiblingResolution`
   pointing at its `NameRef`. That `NameRef` usually resolves to an
   `InputResolution` and lowers to a `FieldAccessNode`; a later
-  sibling ref to the item in the same body rebuilds the same
-  `NameRef` and shares that access node through the memo.
+  sibling ref to the item looks up that `NameRef`'s built LQP, so it
+  shares the access node.
 - *Star* (`{x: 1}.{*}`) binds its names to an `InputResolution`
   instead, because the value being passed through is not a sibling
   expression but a field of the projection's input. A sibling ref
