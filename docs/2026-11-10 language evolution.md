@@ -348,35 +348,40 @@ needs a function; `nums * 2` and `nums.(it * 2)` are two spellings of
 one map; and `orders.{d: total - orders.total}` is a list per row
 rather than a type error.
 
-### Aligned broadcasting (Under discussion)
+### Pointwise operations between two lists (Agreed: not now)
 
-Scalar lifting is the agreed minimum. Still open is whether list with
-list pointwise operations (`items.count * items.price`) come back.
+Today the language allows arithmetic between two lists
+(`items.count * items.price`), and gives a table mentioned inside a
+projection over that same table the meaning "this row's value":
 
-There are two different things under that name:
+```
+courses.lectures{week, course_title: courses.title}   // today: the lecture's own course
+```
 
-- **Column semantics (today's model).** A name denotes a column at an
-  absolute cardinality, and a reference to an enclosing source reads
-  pointwise. This contradicts "Outer names denote whole values" and
-  cannot be added later, because it changes what existing queries mean.
-- **Shape-checked pointwise operations.** Two lists may be combined
-  pointwise when the type system can prove they have the same shape
-  (both are maps of the same value, with no filter in between). This is
-  compatible with the lexical model and can be added later without
-  breaking anything, at the cost of shape identities in list types.
+Both go away.
 
-What the lexical model gives up relative to column semantics:
+- **A table mentioned inside a projection over itself is the whole
+  table.** This follows from "Outer names denote whole values" and is
+  permanent: the two readings cannot coexist, and reintroducing the old
+  one later would change the result of existing queries. The example
+  above needs a named value until binders exist:
+  `courses.({_course: title}.(lectures.{week, course_title: _course}))`.
+- **Arithmetic between two lists is a type error.** Write
+  `items.(count * price)`. It may be allowed later in the cases where
+  the type checker can prove both lists have the same length and order
+  (for example both read from the same list with nothing filtered in
+  between). Adding that later is safe, because it only makes queries
+  that were errors start working. It will be reconsidered together
+  with `zip` and ordering.
 
-- Qualifying a shadowed outer field by its path
-  (`courses.lectures{week, course_title: courses.title}`); it needs a
-  named value or, later, a binder. Accepted for now.
-- Window functions as alignment-preserving column functions
-  (`results{rank: rank(results.grade)}`). Accepted, and consistent
-  with the dot/pipe split: a projection over one result should not be
-  able to see that result's position among the others. Windows will be
+Also given up:
+
+- Window functions written as functions of a whole column inside a row
+  (`results{rank: rank(results.grade)}`). This is consistent with the
+  dot/pipe split: a projection over one result should not be able to
+  see that result's position among the others. Windows will be
   redesigned later as whole-list operations used through the pipe.
-- Recombining a struct of slices without `zip` (recoverable with
-  shape-checked operations).
+- Recombining a struct of lists into a list of structs without `zip`.
 
 `zip`, for combining parallel lists explicitly, is punted together with
 ordering.
@@ -460,10 +465,17 @@ Lowering:
 - Capturing `it` costs nothing: `_e.department` is the same node as
   `department`.
 
-What stays free in a DAG: loop-invariant work such as
-`sum(orders.total)` inside a map is one shared node; chained maps over
-one list fuse; binary operators always receive exactly aligned inputs
-by construction.
+What stays cheap in this plan shape:
+
+- A computation that does not depend on the current row, such as
+  `sum(orders.total)` inside a projection over orders, is one shared
+  node and is evaluated once.
+- Two per-element steps in a row over the same list
+  (`orders.{net: total - tax}.{rounded: round(net)}`) do not build an
+  intermediate list; the second step reads the column the first one
+  produced.
+- Operators never need a runtime check that their two inputs line up,
+  because the builder only ever pairs columns from the same list.
 
 What becomes important: a correlated reference to a whole list
 (`employees[department = _e.department]`, every join while
@@ -504,36 +516,35 @@ nullability is worked on:
 
 Active:
 
-1. **Aligned broadcasting.** Scalar lifting is agreed. Open: whether
-   to add shape-checked list with list operations, now or later.
-2. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
+1. **Filter versus index.** `xs[e]` is a filter when `e` is boolean and
    an index when it is an integer. Open detail: the predicate is
    evaluated per element and the index once, so an integer expression
    that depends on the element (`nums[it]`, `orders[count]` where
    `count` is a field) needs a rule; proposed: a type error.
-3. **Compound sort keys.** A list is heterogeneous
+2. **Compound sort keys.** A list is heterogeneous
    (`[date, desc(volume)]`); a struct, as in `group`, is an
    alternative.
-4. **Typing `group`.** Splicing key fields next to `value` is not
+3. **Typing `group`.** Splicing key fields next to `value` is not
    expressible as an ordinary generic signature, so `group` is a
    built-in special form unless struct spread or row types are added.
 
 Deferred to the lambda design:
 
-5. **Per-row parameter declaration.**
-6. **Named binders** (`orders[o => ...]`) and the silent-capture hazard
+4. **Per-row parameter declaration.**
+5. **Named binders** (`orders[o => ...]`) and the silent-capture hazard
    under "Naming values".
-7. **Relationships.**
+6. **Relationships.**
 
 Punted:
 
-8. **Ordering and `zip`.** Whether lists are ordered, bag versus list,
+7. **Ordering and `zip`**, and pointwise operations between two lists.
+   Whether lists are ordered, bag versus list,
    order of `group` output, stability of `sort`.
-9. **Window functions** (`rank`, running totals). To be redesigned as
+8. **Window functions** (`rank`, running totals). To be redesigned as
    whole-list operations used through the pipe; depends on ordering.
-10. **Nullability**, including `??` and how aggregates and filters
+9. **Nullability**, including `??` and how aggregates and filters
     treat nullable values.
-11. **Hidden fields**: notation, and whether they take part in
+10. **Hidden fields**: notation, and whether they take part in
     equality, `distinct` and `*`.
-12. **Plan representation.** See "Plan and execution"; the remaining
+11. **Plan representation.** See "Plan and execution"; the remaining
     question is when decorrelation is needed.
