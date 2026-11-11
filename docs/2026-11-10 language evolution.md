@@ -36,10 +36,10 @@ Three constructs, each with one meaning.
 
 `x.e` opens the scope of `x` and evaluates `e` there. If `x` is a list,
 `e` is evaluated once per element and the result is a list. When `x`
-is itself a dotted path such as `customers.orders`, a `{ }` or `( )`
-step runs once for each thing the path arrived at (each order), and a
-name step reaches through every list level; "Nested lists" below gives
-the exact rule. `e` is one of:
+is itself a dotted path such as `customers.orders`, whatever follows
+it (`.{ }`, `.( )` or a bracket) is applied to each customer's orders
+separately, and a name step reaches through every list level; "Nested
+lists" below gives the exact rule. `e` is one of:
 
 | Form      | Example                         | Result per element |
 |-----------|---------------------------------|--------------------|
@@ -60,8 +60,8 @@ Paths do not flatten: `customers.orders.total` is a list of lists.
 
 ### Nested lists (Agreed)
 
-`customers.orders` is a list of lists. Dot steps and brackets are
-different kinds of operation and are treated separately. Sample data:
+`customers.orders` is a list of lists. Read it as "the orders of each
+customer". Sample data:
 
 ```
 customers = [
@@ -73,27 +73,29 @@ arr = [[1, 2], [3]]
 
 `o1`, `o2`, `o3` below are the orders with those ids.
 
-**Brackets act on the whole value to their left (Agreed).** `x[...]`
-is a whole-list operation, like a function reached through the pipe;
-only its predicate is per-element. It filters or indexes `x` itself,
-whatever `x` is. Parentheses make no difference.
+**The rule.** A chain is a starting expression followed by any number
+of steps: name steps (`.b`), `.{ }`, `.( )` and `[ ]`. The start can be
+any expression (a name, `it`, a function call, something in
+parentheses) and is looked up in the ordinary scope; the names after
+it are field lookups. A chain is a single operand: it ends at a binary
+operator, a `|`, a comma, or the closing bracket of whatever encloses
+it. For every name step `b`:
 
-| Query | Result |
-|---|---|
-| `customers[0]` | Ann's record |
-| `customers.orders[0]` | `[o1, o2]` (the first customer's orders) |
-| `customers.(orders[0])` | `[o1, o3]` (the first order of each customer) |
-| `customers.(orders[total > 100])` | `[[o2], [o3]]` |
-| `customers.orders[total > 100]` | error: the elements are lists and have no `total` |
-| `arr[count(it) > 1]` | `[[1, 2]]` |
-| `customers[count(orders) > 1].name` | `["Ann"]` |
+```
+a.b<rest>   means   a.(b<rest>)
+```
 
-**Braces and parentheses run once for each thing the dotted names
-arrived at (Agreed).** Read `customers.orders` as "the orders of each
-customer". The value a path starts from contributes one loop if it is
-a list, and each later name that holds a list adds one more. A `.{ }`
-or `.( )` step runs inside all of those loops, and can see the fields
-of every element the loops are standing on, innermost first.
+where `a` is everything before the step and `<rest>` is everything
+after it up to the end of the chain (possibly nothing). The rewriting
+is applied to the leftmost name step first, then again inside the
+parentheses it produced. Those parentheses differ from written ones in
+two ways, because `b` is a name step: `b` is looked up as a field of
+the element and nowhere else, and when `a` holds lists inside lists
+the body runs once for each struct at the bottom, not once for each
+element of the outer list. So each step after a name step acts on the
+result of the step before it, separately inside each enclosing
+element: `.{ }` and `.( )` run once per element of that result (once
+if it is a single struct), and `[ ]` filters or indexes it.
 
 ```
 customers.orders.{id, who: name}
@@ -105,34 +107,36 @@ for each customer c in customers:
 => [[{id: 1, who: "Ann"}, {id: 2, who: "Ann"}], [{id: 3, who: "Bob"}]]
 ```
 
-The exact rule is a rewriting. A path is a starting expression
-followed by name steps. The start can be any expression (a name, `it`,
-a function call, something in parentheses or followed by a bracket)
-and is looked up in the ordinary scope; only the names after it are
-field lookups. Then:
-
 ```
-a.b.{e}   means   a.(b.{e})      // likewise for a.b.(e)
+customers.orders[total > 100].{id}
+
+for each customer c in customers:
+    current = c.orders
+    current = [o for o in current if o.total > 100]     // [ ] acts on current
+    current = [{id: o.id} for o in current]             // { } acts on current
+    produce current
+
+=> [[{id: 2}], [{id: 3}]]
 ```
 
-applied repeatedly from the left, for every name step `b`. So:
+What follows from the rewriting:
 
 - Every element a name step passes through contributes its fields to
-  what the braces can see, whether it is a list element or a single
-  struct (`customer.address.{city, name}` can see the customer's
-  `name`).
+  what later braces, parentheses and brackets can see,
+  innermost first, whether it is a list element or a single struct
+  (`customer.address.{city, name}` can see the customer's `name`).
 - After a `{ }` or `( )` step, the loop stands on that step's result.
   In `orders.{net: total - tax}.{total}` the second braces see `net`
   only, so `total` is an error. Enclosing elements stay visible: in
   `customers.orders.{id}.{id, who: name}` the customer's `name` is
   still found.
-- A bracket ends the path. `customers[active].orders.{id, who: name}`
-  works, because the path starts again from the filtered customers.
-  `customers.orders[0].{id, who: name}` does not find `name`, because
-  the path starts again from the first customer's order list.
+- A bracket does not end the path.
+  `customers.orders[0].{id, who: name}` takes the first order of each
+  customer and still finds the customer's `name`.
 
-A nested list that did not come from a path has no such loops; only
-its outer list is looped over:
+A nested list that did not come from a path has no enclosing elements.
+Steps apply to it as it is: braces and parentheses loop over its outer
+list, and a bracket filters or indexes its outer list.
 
 ```
 arr.(count(it))
@@ -145,43 +149,68 @@ for each element x in arr:      // x is [1, 2], then [3]
 
 A plain name step (`.total`) reads a field and reaches the structs
 through any number of list levels, so `customers.orders.total` and
-`(customers.orders).total` are both `[[50, 150], [200]]`.
+`(customers.orders).total` are both `[[50, 150], [200]]`. What follows
+such a step still runs inside each struct it reached:
+`(customers.orders).items[0]` is the first item of each order.
 
 | Query | Result |
 |---|---|
+| `customers[0]` | Ann's record |
+| `customers[0].orders` | `[o1, o2]` (the first customer's orders) |
+| `customers[0].orders[0]` | `o1` |
+| `customers.orders[0]` | `[o1, o3]` (the first order of each customer) |
+| `(customers.orders)[0]` | `[o1, o2]` (the first customer's orders) |
+| `customers.(orders)[0]` | `[o1, o2]`: a written `.( )` is not a name step, so the bracket applies to its whole result |
+| `customers.orders[total > 100]` | `[[o2], [o3]]` |
+| `customers.orders[total > 100].total` | `[[150], [200]]` |
+| `sum(customers.orders[total > 100].total)` | `350` |
+| `customers.orders[count(it) > 1]` | error: `it` is one order; write `customers[count(orders) > 1].orders` |
+| `customers[count(orders) > 1].name` | `["Ann"]` |
+| `customers.orders.total[0]` | error: the bracket applies to `total` inside each order, a number; write `customers.orders[0].total` (`[50, 200]`), or `(customers.orders.total)[0]` for the first customer's totals |
 | `customers.orders.{id}` | `[[{id: 1}, {id: 2}], [{id: 3}]]` |
+| `customers.orders.{id}[0]` | `[{id: 1}, {id: 3}]` |
 | `customers.orders.(total * 2)` | `[[100, 300], [400]]` |
 | `orders.items.(price * discount)` | works; `discount` is the order's |
 | `customers.(count(orders))` | `[2, 1]` |
-| `arr.(count(it))` | `[2, 1]` |
 | `customers.orders.(count(it))` | error: `it` is one order |
+| `arr.(count(it))` | `[2, 1]` |
+| `arr[count(it) > 1]` | `[[1, 2]]` |
 | `(customers.orders).(count(it))` | `[2, 1]` |
 | `(customers.orders).{id}` | error: the elements are lists |
 
 Consequences:
 
-- **A path is more than its value.** Parentheses, a bracket, a pipe, a
-  name bound to the value, or a function result all hand over a plain
-  nested list with the loops forgotten. A following `.{ }` or `.( )`
-  then loops over the outer list only. `customers.orders.{id}` works;
-  `(customers.orders).{id}` and `customers.orders | it.{id}` are
-  errors. The fix is always to nest: `customers.(orders.{id})`.
-  With ordinary data the two forms cannot both be valid. They can
-  when a field is itself a list of lists: if `a.b` is one,
-  `a.b.(count(it))` counts each inner list and `(a.b).(count(it))`
-  counts everything under each `a`.
-- **Braces follow the loops; brackets and functions do not.**
-  `customers.orders[total > 100]` and
-  `sort(customers.orders, by: total)` see the whole nested list and
-  are errors. Write `customers.(orders[total > 100])`.
-- **More names are in scope inside the braces**, which widens the
-  silent-capture hazard recorded under "Naming values": a field that
-  is missing on the order is silently found on the customer.
+- **A path is more than its value.** Parentheses, a pipe, a name bound
+  to the value, or a function result all hand over a plain nested list
+  with the enclosing elements forgotten. For braces and parentheses
+  the plain form is nearly always an error: `customers.orders.{id}`
+  works; `(customers.orders).{id}` and `customers.orders | it.{id}` do
+  not, and the fix is to nest: `customers.(orders.{id})`. For an index
+  both forms are valid and differ silently: `customers.orders[0]` is
+  the first order of each customer, `(customers.orders)[0]` is the
+  first customer's orders. The same can happen with a `.( )` step when a
+  field is itself a list of lists: if `a.b` is one, `a.b.(count(it))`
+  counts each inner list and `(a.b).(count(it))` counts everything
+  under each `a`.
+- **Steps follow the path; functions do not.** A function receives a
+  finished value, so `sort(customers.orders, by: total)` sees the
+  whole nested list and is an error. Write
+  `customers.(sort(orders, by: total))`.
+- **More names are in scope**, which widens the silent-capture hazard
+  recorded under "Naming values": a field that is missing on the order
+  is silently found on the customer.
 
-Rejected: looping over the outer list only in every case (makes
-`customers.orders.{id}` an error), and always descending to the
-innermost elements (makes `arr.(count(it))` an error, so an inner list
-can never be handled as a unit).
+Rejected:
+
+- Braces looping over the outer list only in every case (makes
+  `customers.orders.{id}` an error).
+- Steps always descending to the innermost elements (makes
+  `arr.(count(it))` an error, so an inner list can never be handled as
+  a unit).
+- Brackets applying to the whole value on their left regardless of the
+  path (makes `customers.orders[total > 100]` an error, needs a second
+  rule beside the one for braces, and loses the customer in
+  `customers.orders[0].{id, who: name}`).
 
 ### `.` on nullable values (Agreed)
 
@@ -214,6 +243,14 @@ orders.{order: it, n: count(items)}
 ```
 
 `it` is a reserved word. The innermost binding wins.
+
+Once named binders exist (deferred to the lambda design), `it` stops
+being a construct of its own. The body of a `.{ }` or `.( )` step, a
+bracket predicate, a per-row argument or the right side of a pipe,
+when written without `name =>`, behaves as if written `it => ...`, so
+`it` is the default parameter name of the one binding mechanism.
+Whether a named binder still opens the element's fields is left to
+the lambda design.
 
 ### `x | e` — bind and evaluate once (Agreed)
 
@@ -363,15 +400,20 @@ explicit name.
 ### Filter and index (Agreed)
 
 `xs[e]` stays dotless: it produces a new value from the list as a
-whole, and only a filter's predicate is per-element.
+whole, and only a filter's predicate is per-element. After a path, the
+list in question is whatever the preceding steps produced inside each
+enclosing element, not the whole nested value (see "Nested lists").
 
 - `e` boolean: a filter. The predicate is evaluated once per element.
-  It sees the element's fields and `it`, then outer names:
+  It sees the element's fields and `it`, then the fields of the
+  elements the path passed through, innermost first, then outer names:
   `orders[status = "paid"]`, `nums[it > 2]`,
-  `orders[customer_id = c.id]`.
+  `orders[customer_id = c.id]`,
+  `customers.orders[total > 100 and name = "Ann"]`.
 - `e` integer: an index. It is checked in the same scope as a
-  predicate, and it must not depend on the element; `nums[it]` is a
-  type error.
+  predicate, and it must not depend on the element being indexed;
+  `nums[it]` is a type error. It may depend on enclosing elements:
+  `customers.orders[count(orders) - 1]` is each customer's last order.
 
 ### Outer names denote whole values (Agreed)
 
@@ -663,23 +705,29 @@ Lowering:
   element scope that the operand depends on, and the result is then
   repeated down to the current row. This is not the same as "the axes
   beneath the current context" in skurella/nql#4. In
-  `customers.(orders[total > (avg(orders.total) ?? 0)])` the operand
+  `customers.orders[total > (avg(orders.total) ?? 0)]` the operand
   has the same axes as the context and the fold must still happen per
   customer. In `customers.{c: it, n: count(orders[customer_id = c.id])}`
   with a flat `orders` table, the filtered list depends on the
   customer, so the count is per customer although `orders` is a
   top-level name.
-- A path lowers through its rewriting: `a.b.{e}` is built as
-  `a.(b.{e})`. A value in parentheses, through a pipe or under a name
+- A path lowers through its rewriting: `a.b<rest>` is built as
+  `a.(b<rest>)`, whether `<rest>` is a name, braces, parentheses or a
+  bracket. A value in parentheses, through a pipe or under a name
   is a plain value whose list levels are relative to where it is used.
 - `it` is the input producer at the current axis, with no field
   access. The pipe is a shared edge and needs no node.
-- Brackets on whole values need more than today's `FilterNode`, which
-  always filters the innermost axis. That behaviour is now reached
-  only through `customers.(orders[...])`. A filter on an outer axis of
-  a nested value (`arr[count(it) > 1]`) needs a node that filters a
-  non-innermost axis and carries the inner lists along. Indexing does
-  not exist at all today.
+- A bracket after a path filters the axis of the list it applies to
+  and keeps the outer axes, which is what today's `FilterNode` does
+  when that axis is the innermost one. Its predicate must also read
+  fields of enclosing elements
+  (`courses.lectures[staff_name = "Mead"]`), which needs the per-frame
+  producers above; today that is spelled
+  `courses.lectures[courses.staff_name = "Mead"]`, which becomes a
+  type error. A bracket on a value with list levels below the one it
+  applies to (`arr[count(it) > 1]`, `(customers.orders)[0]`) needs a
+  node that filters or indexes a non-innermost axis and carries the
+  inner lists along. Indexing does not exist at all today.
 - `group` needs key expressions and whole elements in `value`;
   `GroupByNode` takes field names and strips the key fields. `sort`
   has no node. Arithmetic between two lists runs today and must
@@ -731,7 +779,8 @@ Not needed yet: an explicit map/apply node with bound variables.
 | `T.order_by(price desc)`               | `sort(T, by: desc(price))`                |
 | `sum(items.count * items.price)`       | `sum(items.(count * price))`              |
 | `customers{n: orders.count()}`         | `customers.{n: count(orders)}`            |
-| `courses.lectures[week > 1]`           | `courses.(lectures[week > 1])`            |
+| `courses.lectures[week > 1]{title}`    | `courses.lectures[week > 1].{title}`      |
+| `courses.lectures[courses.staff_name = "Mead"]` | `courses.lectures[staff_name = "Mead"]` |
 | `courses.lectures.group_by(week)`      | `courses.(group(lectures, by: {week}))`   |
 | `price.or(0)`                          | `price ?? 0` (parked)                     |
 
@@ -770,7 +819,8 @@ Deferred to the lambda design:
 
 - Per-row parameter declaration. The behaviour of `group` and `sort`
   is specified here; only how a signature declares it is deferred.
-- Named binders (`orders[o => ...]`).
+- Named binders (`orders[o => ...]`); a body written without a binder
+  then means `it => body`.
 
 Punted or parked:
 
@@ -786,7 +836,8 @@ Punted or parked:
 
 Not addressed by this document, and unchanged until they are:
 
-- The result of an out-of-range index, slices (`[:n]`, `[n:]`,
+- The result of an out-of-range index (which `customers.orders[0]`
+  hits for every customer with no orders), slices (`[:n]`, `[n:]`,
   `[n:m]`) and negative indices.
 - `union` / `union all`, and the `table` / `ordered_table` distinction.
   This document says "list" for both; "table" means a top-level list
