@@ -105,6 +105,10 @@ ANNOTATION_ERROR_QUERIES = [
     "sum(sum(courses.lectures.week))",
     "courses{n: sum(sum(lectures.week))}",
     "degrees{n: count(years)}{m: count(n)}",
+    # Known limitation: a path rooted at the context's own table shares the
+    # row's alignment, so there is nothing left to fold.
+    "students[cohort = max(students.cohort)]{name}",
+    "courses{n: count(courses)}",
 ]
 
 

@@ -254,6 +254,9 @@
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
   "operator '+' not supported for these types"
 # ---
+# name: test_annotation_error[courses{n: count(courses)}]
+  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+# ---
 # name: test_annotation_error[courses{n: sum(sum(lectures.week))}]
   "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
 # ---
@@ -322,6 +325,9 @@
 # ---
 # name: test_annotation_error[students.cohort[value >= 2024]]
   'filter requires a struct'
+# ---
+# name: test_annotation_error[students[cohort = max(students.cohort)]{name}]
+  "aggregate 'max' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[students[cohort]]
   'filter predicate must be bool'

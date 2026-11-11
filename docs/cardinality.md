@@ -811,7 +811,12 @@ starts at the row (`count(lectures)` inside `courses{...}`) means the
 same thing whatever outer prefix the query adds. Correlation goes by
 alignment identity, not by how the path is written: inside
 `courses{...}`, `count(courses.lectures)` also shares the courses axis
-and counts per course, while at top level it counts all lectures.
+and counts per course, while at top level it counts all lectures. For
+the same reason, an aggregate over the context's own table is an error
+rather than a whole-table total: `students[cohort = max(students.cohort)]`
+and `courses{n: count(courses)}` are rejected, because `students.cohort`
+sits on the filter row's own axis. A filter mints a fresh alignment, so
+`max(students[true].cohort)` reads the whole table.
 Compare this with `LiftNode`, which extends cardinality, and with
 `FilterNode` and `ProjectionNode`, which preserve depth. See
 `docs/lqp.md` for the `AggregateNode` shape and `docs/scope.md` for
