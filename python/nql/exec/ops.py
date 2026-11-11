@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from nql.exec.values import Value
 from nql.types import (
@@ -30,20 +30,20 @@ class UnaryOp:
 
 @dataclass(frozen=True)
 class AggregateOp:
-    """A unary-shaped reducer that folds every cardinality axis of its
-    operand that it does not share with the enclosing context `K`.
-    `resolve` takes the full operand type plus `K` and returns the full
-    result type, at the shared prefix of the two. `apply` folds a flat
-    list of element values to one result value — no broadcasting wrapper,
-    since the executor handles the outer-list recursion and the
-    flattening of the folded axes.
+    """A unary-shaped reducer. `resolve` types one element: it takes the
+    operand's element type (cardinality stripped) and returns the result's
+    element type, or None if the aggregate does not apply. The result
+    cardinality is decided separately by `aggregate_cardinality`. `apply`
+    folds a flat list of element values to one result value — no
+    broadcasting wrapper, since the executor handles the outer-list
+    recursion and the flattening of the folded axes.
 
     Folding several axes into one flat list is order-independent only
     because all implemented aggregates are commutative; an order-sensitive
     aggregate would see values outermost axis first."""
 
     name: str
-    resolve: Callable[[NqlType, Cardinality], NqlType | None]
+    resolve: Callable[[NqlType], NqlType | None]
     apply: Callable[[list[Value]], Value]
 
 
@@ -160,25 +160,11 @@ def aggregate_cardinality(
     return shared
 
 
-def _aggregate_result(
-    operand_type: NqlType,
-    context: Cardinality,
-    element_resolve: Callable[[NqlType], NqlType | None],
-) -> NqlType | None:
-    cardinality = aggregate_cardinality(operand_type.cardinality, context)
-    if cardinality is None:
-        return None
-    element_type = element_resolve(replace(operand_type, cardinality=()))
-    if element_type is None:
-        return None
-    return replace(element_type, cardinality=cardinality)
-
-
-def _count_element_resolve(_element_type: NqlType) -> NqlType:
+def _count_resolve(_element_type: NqlType) -> NqlType:
     return IntType()
 
 
-def _numeric_element_resolve(element_type: NqlType) -> NqlType | None:
+def _sum_min_max_resolve(element_type: NqlType) -> NqlType | None:
     if isinstance(element_type, IntType):
         return IntType()
     if isinstance(element_type, FloatType):
@@ -186,22 +172,10 @@ def _numeric_element_resolve(element_type: NqlType) -> NqlType | None:
     return None
 
 
-def _avg_element_resolve(element_type: NqlType) -> NqlType | None:
+def _avg_resolve(element_type: NqlType) -> NqlType | None:
     if isinstance(element_type, (IntType, FloatType)):
         return FloatType()
     return None
-
-
-def _count_resolve(operand_type: NqlType, context: Cardinality) -> NqlType | None:
-    return _aggregate_result(operand_type, context, _count_element_resolve)
-
-
-def _sum_min_max_resolve(operand_type: NqlType, context: Cardinality) -> NqlType | None:
-    return _aggregate_result(operand_type, context, _numeric_element_resolve)
-
-
-def _avg_resolve(operand_type: NqlType, context: Cardinality) -> NqlType | None:
-    return _aggregate_result(operand_type, context, _avg_element_resolve)
 
 
 def _apply_count(values: list[Value]) -> Value:

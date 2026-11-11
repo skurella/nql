@@ -806,8 +806,13 @@ operand reduces to `int @ (A,)`. Likewise
 total per degree, `int @ (A,)`. An operand that shares no axis with the
 context, such as `students @ (D,)` inside `courses{n: count(students)}`,
 folds to `int @ ()` and the projection lifts it to every course row.
-Because the rule is relative to `K`, the meaning of an aggregate does
-not change when the query around it adds an outer prefix. Compare this with `LiftNode`, which extends cardinality, and with
+Because the rule is relative to `K`, an aggregate over a path that
+starts at the row (`count(lectures)` inside `courses{...}`) means the
+same thing whatever outer prefix the query adds. Correlation goes by
+alignment identity, not by how the path is written: inside
+`courses{...}`, `count(courses.lectures)` also shares the courses axis
+and counts per course, while at top level it counts all lectures.
+Compare this with `LiftNode`, which extends cardinality, and with
 `FilterNode` and `ProjectionNode`, which preserve depth. See
 `docs/lqp.md` for the `AggregateNode` shape and `docs/scope.md` for
 why aggregates push no scope frame.

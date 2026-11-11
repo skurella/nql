@@ -226,20 +226,20 @@ class Annotator:
         """
         operand_type = self.visit(node.operand, scope, parent_cardinality)
         operator = AGGREGATE_OPS[node.op]
-        context = _context_cardinality(scope)
-        if aggregate_cardinality(operand_type.cardinality, context) is None:
+        cardinality = aggregate_cardinality(operand_type.cardinality, _context_cardinality(scope))
+        if cardinality is None:
             raise AnnotationError(
                 f"aggregate '{operator.name}' operand has no axis to fold"
                 " beneath the enclosing context",
                 node.span,
             )
-        result = operator.resolve(operand_type, context)
-        if result is None:
+        element_type = operator.resolve(replace(operand_type, cardinality=()))
+        if element_type is None:
             raise AnnotationError(
                 f"aggregate '{operator.name}' not supported for this type",
                 node.span,
             )
-        return result
+        return replace(element_type, cardinality=cardinality)
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)

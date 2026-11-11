@@ -303,7 +303,7 @@ courses{ n: count(lectures) }                  -- number of lectures per course
 courses{ n: count(students) }                  -- students isn't nested in a course: the same total for every course
 ```
 
-Where the aggregate stands decides what it is grouped by, so `sum(orders.items.price)` is a per-customer total wherever it appears inside `customers{ ... }` or `customers[ ... ]`.
+Where the aggregate stands decides what it is grouped by, so `sum(orders.items.price)` is a per-customer total in both `customers{ ... }` and `customers[ ... ]`.
 
 The argument must have something left to aggregate beneath the current row. `count(5)` is an error, and so is `sum(sum(courses.lectures.week))`: the inner `sum` already produces a single value.
 

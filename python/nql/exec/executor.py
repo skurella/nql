@@ -119,18 +119,20 @@ def _flatten(value: Value, depth: int) -> list[Value]:
     return [element for item in value for element in _flatten(item, depth - 1)]
 
 
-def _aggregate(value: Value, op: AggregateOp, context_depth: int, operand_depth: int) -> Value:
-    """Folds every cardinality axis of `value` below the aggregate's context.
+def _aggregate(value: Value, op: AggregateOp, result_depth: int, operand_depth: int) -> Value:
+    """Folds every cardinality axis of `value` past the aggregate's result
+    cardinality.
 
-    `context_depth` is `len(K)`, the result cardinality: the number of outer
-    list levels to walk, collecting a parallel list of reductions. At
-    context depth 0 the remaining `operand_depth` levels are flattened into
-    one list and reduced with `op`."""
-    assert 0 <= context_depth < operand_depth
-    if context_depth == 0:
+    `result_depth` is the length of the result cardinality (the axes the
+    operand shares with the aggregate's context): the number of outer list
+    levels to walk, collecting a parallel list of reductions. At result
+    depth 0 the remaining `operand_depth` levels are flattened into one
+    list and reduced with `op`."""
+    assert 0 <= result_depth < operand_depth
+    if result_depth == 0:
         return op.apply(_flatten(value, operand_depth))
     assert isinstance(value, list)
-    return [_aggregate(item, op, context_depth - 1, operand_depth - 1) for item in value]
+    return [_aggregate(item, op, result_depth - 1, operand_depth - 1) for item in value]
 
 
 class Executor:
