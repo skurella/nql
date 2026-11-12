@@ -1,14 +1,13 @@
 # Scope
 
 How identifiers in an NQL expression resolve to the entries declared by
-surrounding constructs (struct literals, projections). The same model
-governs both annotation (resolving a name to a field definition) and
+surrounding constructs (struct literals, projections, filters). The same
+model governs both annotation (resolving a name to a field definition) and
 execution (resolving a name to a value).
 
-> **Scope of this document.** Only struct-typed inputs are covered.
-> Tables, `ordered_table`, relationships and per-row scope (`.rel`),
-> wildcard projection (`*`) semantics beyond the current
-> skip-already-seen rule, and frame aliasing / qualified lookup (the
+> **Scope of this document.** Tables, `ordered_table`, relationships
+> and per-row scope (`.rel`), wildcard projection (`*`) semantics
+> beyond the current skip-already-seen rule, and frame aliasing / qualified lookup (the
 > `as`-label mechanism in the language spec, e.g.
 > `combined.all_time_best`) are **not currently supported** and will
 > be specified here when they land.
@@ -40,8 +39,8 @@ Anything in the caller that needs to know "what does this node make
 available" reads that result. In particular, a projection derives its
 input frame purely from the result of visiting its input — at annotation
 that means walking the struct type's fields, at execution it means
-walking the produced dict's entries. The shape of the recursion is
-identical in both phases.
+walking the produced dict's entries; a non-struct input has no fields.
+The shape of the recursion is identical in both phases.
 
 This is the key asymmetry: **scope flows down (as a stack), the result
 flows up.** Sibling expressions in a body do not see each other's
@@ -70,11 +69,22 @@ These apply uniformly to annotation and execution.
   *output frame*. Both frames are visible inside item expressions via
   walk-frame. A bare item `a.{x}` is shorthand for `a.{x: x}`, so its
   name resolves by the same walk as any other name. Only `*` is
-  structural — it reads the input frame's fields directly.
+  structural — it reads the input frame's fields directly. The input
+  need not be a struct: a non-struct input frame contributes no names,
+  and `*` over it is an annotation error.
 - A filter extends scope only for its predicate. It requires a
-  non-singleton struct-typed input and pushes an input frame derived from
+  non-singleton input and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
+- `it` is the innermost input frame's element: inside a projection body
+  the current element of the input (the whole input when it is not a
+  list), inside a filter predicate the element being tested. It is bound
+  whether or not the element is a struct (`students.cohort[it >= 2024]`),
+  and the innermost projection or filter wins; a struct literal does not
+  rebind it. `it` is a reserved word — it cannot name a field or a
+  function — and using it outside any projection or filter is an
+  annotation error. To reach an outer `it` from a nested body, bind it to
+  a sibling first: `courses.{c: it, x: lectures.{t: c.title}}`.
 - `group(x, by: {…})` derives a new struct-typed table from `x`. Its `by:`
   body is scoped exactly like the body of `x.{…}`: an input frame for the
   grouped element plus a growing output frame. The result's fields are the key
@@ -177,12 +187,12 @@ def visit(node, scope: Scope) -> Result:
 
         case Projection(input, items):
             input_result = visit(input, scope)
-            input_frame = frame_of(input_result)            # pure function
+            input_frame = frame_of(input_result)            # pure function; also binds `it`
             output_frame = Frame()
             inner = [*scope, input_frame, output_frame]
-            for it in items:
-                child_result = visit(it.expr, inner)
-                output_frame.append(Entry(it.name, child_result))
+            for item in items:
+                child_result = visit(item.expr, inner)
+                output_frame.append(Entry(item.name, child_result))
             return frame_to_result(output_frame)            # struct type / value
 
         case Filter(input, predicate):
@@ -205,7 +215,7 @@ def visit(node, scope: Scope) -> Result:
 
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
-at execution they go through dict entries. `filter_result` keeps the
+at execution they go through dict entries (a non-struct result has none). `filter_result` keeps the
 input's value shape but mints a fresh alignment for the filtered axis, so
 later expressions cannot assume the filtered rows are aligned with the
 unfiltered input. `group_result` similarly mints a fresh grouped axis

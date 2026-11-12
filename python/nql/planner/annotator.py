@@ -9,6 +9,7 @@ from nql.planner.scope import (
     BodyFrame,
     InputFrame,
     InputResolution,
+    ItResolution,
     Resolution,
     SchemaFrame,
     SchemaResolution,
@@ -16,6 +17,7 @@ from nql.planner.scope import (
     SiblingResolution,
     context_cardinality,
     resolve,
+    resolve_it,
 )
 from nql.span import Span
 from nql.types import (
@@ -51,10 +53,10 @@ class Annotator:
 
         # Inferred output type per AST node.
         self.types: dict[int, NqlType] = {}
-        # For each NameRef, the tagged Resolution. ast.FieldAccess (`.foo`)
+        # For each NameRef and `it`, the tagged Resolution. ast.FieldAccess (`.foo`)
         # has no entry — the LQP builder lowers it to a FieldAccessNode
         # unconditionally.
-        self.resolutions: dict[int, Resolution] = {}
+        self.resolutions: dict[int, Resolution | ItResolution] = {}
         # For each projection `*`, the names it expands to, in input field
         # order. The LQP builder wraps each in a FieldAccessNode against
         # the projection's input.
@@ -66,7 +68,7 @@ class Annotator:
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
 
-    def resolution_of(self, node: ast.Node) -> Resolution:
+    def resolution_of(self, node: ast.Node) -> Resolution | ItResolution:
         return self.resolutions[id(node)]
 
     def star_expansion_of(self, node: ast.Star) -> StarExpansion:
@@ -98,6 +100,8 @@ class Annotator:
                 result = self._visit_call(node, scope, parent_cardinality)
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
+            case ast.It():
+                result = self._visit_it(node, scope)
             case ast.Projection():
                 result = self._visit_projection(node, scope)
             case _:
@@ -206,6 +210,13 @@ class Annotator:
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
 
+    def _visit_it(self, node: ast.It, scope: Scope) -> NqlType:
+        resolution = resolve_it(scope)
+        if resolution is None:
+            raise AnnotationError("'it' used outside a projection or filter", node.span)
+        self.resolutions[id(node)] = resolution
+        return self.types[id(resolution.input_expr)]
+
     def _visit_call(self, node: ast.Call, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
         """
         A call resolves its name before its arguments, so the first unknown
@@ -272,8 +283,6 @@ class Annotator:
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        if not isinstance(input_type, StructType):
-            raise AnnotationError("filter requires a struct", node.obj.span)
         input_cardinality = input_type.cardinality
         if not input_cardinality:
             raise AnnotationError("filter requires a non-singleton input", node.obj.span)
@@ -393,8 +402,6 @@ class Annotator:
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        if not isinstance(input_type, StructType):
-            raise AnnotationError("projection requires a struct", node.span)
         result, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
         return result
 
@@ -402,7 +409,7 @@ class Annotator:
         self,
         items: list[ast.BodyItem],
         input_expr: ast.Expression,
-        input_type: StructType,
+        input_type: NqlType,
         scope: Scope,
     ) -> tuple[StructType, dict[str, Span]]:
         """The body of `input.{items}`, evaluated per element of the input:
@@ -420,6 +427,8 @@ class Annotator:
         for item in items:
             match item:
                 case ast.Star():
+                    if not isinstance(input_type, StructType):
+                        raise AnnotationError("'*' needs a struct input to expand", item.span)
                     expansion: list[InputResolution] = []
                     for field_def in input_type.fields:
                         if field_def.name in seen:

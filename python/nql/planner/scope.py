@@ -44,6 +44,15 @@ class SchemaResolution:
 type Resolution = SiblingResolution | InputResolution | SchemaResolution
 
 
+@dataclass(frozen=True)
+class ItResolution:
+    """`it` resolved to the innermost projection's or filter's input
+    element (docs/scope.md). The builder lowers it to a direct edge into
+    the input expression's built LQP; its type is the input's type."""
+
+    input_expr: ast.Expression
+
+
 @dataclass
 class BodyFrame:
     """A frame contributed by a struct literal body or a projection's
@@ -61,17 +70,18 @@ class BodyFrame:
 
 @dataclass
 class InputFrame:
-    """A frame contributed by a projection's input expression. Lookups
-    through it produce InputResolution values pinned to the input
+    """A frame contributed by a projection's or filter's input expression.
+    Lookups through it produce InputResolution values pinned to the input
     expression so the LQP builder can wrap them in FieldAccessNodes.
-    The full StructType is held so resolutions can carry the lifted
-    field type — the builder reads that and never touches cardinality."""
+    The full input type is held so resolutions can carry the lifted
+    field type — the builder reads that and never touches cardinality.
+    A non-struct input has no fields, so it binds no names."""
 
     input_expr: ast.Expression
-    input_type: StructType
+    input_type: NqlType
 
     def lookup(self, name: str) -> Resolution | None:
-        if not self.input_type.has_field(name):
+        if not isinstance(self.input_type, StructType) or not self.input_type.has_field(name):
             return None
         return InputResolution(
             input_expr=self.input_expr,
@@ -80,9 +90,6 @@ class InputFrame:
                 self.input_type.get_field(name).field_type, self.input_type.cardinality
             ),
         )
-
-    def has(self, name: str) -> bool:
-        return self.input_type.has_field(name)
 
 
 @dataclass
@@ -108,6 +115,14 @@ def resolve(scope: Scope, name: str) -> Resolution | None:
         result = frame.lookup(name)
         if result is not None:
             return result
+    return None
+
+
+def resolve_it(scope: Scope) -> ItResolution | None:
+    """`it` binds to the innermost input frame; body frames never bind it."""
+    for frame in reversed(scope):
+        if isinstance(frame, InputFrame):
+            return ItResolution(input_expr=frame.input_expr)
     return None
 
 

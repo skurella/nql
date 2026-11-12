@@ -69,6 +69,19 @@
   
   '''
 # ---
+# name: test_filter_queries[students.cohort[students.cohort >= 2024]]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %3 = field_access %2 "cohort" : int @ (A,)
+  %4 = literal 2024 : int
+  %5 = lift %4 to %3 : int @ (A,)
+  %6 = binary_expr >= %3 %5 : bool @ (A,)
+  %7 = filter %1 by %6 : int @ (B,)
+  
+  '''
+# ---
 # name: test_filter_queries[students.{n: name, c: cohort}[c >= 2024]]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)

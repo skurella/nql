@@ -11,6 +11,7 @@ from lark import (
     UnexpectedToken,
     v_args,  # pyright: ignore[reportUnknownVariableType]
 )
+from lark.exceptions import VisitError
 from lark.lexer import Token
 from lark.tree import Meta
 
@@ -22,6 +23,7 @@ from nql.planner.ast import (
     Expression,
     FieldAccess,
     Filter,
+    It,
     Literal,
     NamedArgument,
     NameRef,
@@ -32,6 +34,8 @@ from nql.planner.ast import (
     UnaryExpr,
 )
 from nql.span import Span
+
+RESERVED_IT = "it"
 
 
 class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
@@ -57,12 +61,21 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         tok = children[0]
         return Literal(span=self._to_span(tok), value=str(tok) == "true")
 
+    @classmethod
+    def _reject_it(cls, name_tok: Token, what: str, hint: str = "") -> None:
+        if str(name_tok) == RESERVED_IT:
+            raise ParseError(
+                f"'it' is a reserved word and cannot name a {what}{hint}", cls._to_span(name_tok)
+            )
+
     def struct_item(self, children: list[object]) -> StructItem:
         name_tok = cast(Token, children[0])
         name = str(name_tok)
         if len(children) == 1:
+            self._reject_it(name_tok, "field", "; write `name: it`")
             expr: Expression = NameRef(span=self._to_span(name_tok), name=name)
             return StructItem(span=self._to_span(name_tok), name=name, expr=expr)
+        self._reject_it(name_tok, "field")
         expr = cast(Expression, children[1])
         assert name_tok.start_pos is not None
         return StructItem(span=Span(name_tok.start_pos, expr.span.end), name=name, expr=expr)
@@ -117,11 +130,14 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def field_access(self, children: list[object]) -> FieldAccess:
         obj = cast(Expression, children[0])
         name_tok = cast(Token, children[1])
+        self._reject_it(name_tok, "field")
         assert name_tok.end_pos is not None
         return FieldAccess(span=Span(obj.span.start, name_tok.end_pos), obj=obj, name=str(name_tok))
 
-    def name_ref(self, children: list[Token]) -> NameRef:
+    def name_ref(self, children: list[Token]) -> NameRef | It:
         tok = children[0]
+        if str(tok) == RESERVED_IT:
+            return It(span=self._to_span(tok))
         return NameRef(span=self._to_span(tok), name=str(tok))
 
     @v_args(meta=True)
@@ -154,6 +170,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def call(self, meta: Meta, children: list[object]) -> Call:
         name_tok = cast(Token, children[0])
+        self._reject_it(name_tok, "function")
         arguments = cast("list[Expression | NamedArgument]", children[1])
         return Call(
             span=Span(meta.start_pos, meta.end_pos),
@@ -182,6 +199,10 @@ class Parser:
             pos = _error_position(e, source)
             message = _format_parse_error(e, source)
             raise ParseError(message, Span(pos, pos)) from e
+        except VisitError as e:
+            if isinstance(e.orig_exc, ParseError):
+                raise e.orig_exc from None
+            raise
 
 
 def _error_position(error: UnexpectedInput, source: str) -> int:

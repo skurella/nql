@@ -4,7 +4,13 @@ from typing import assert_never
 from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
-from nql.planner.scope import InputResolution, Resolution, SchemaResolution, SiblingResolution
+from nql.planner.scope import (
+    InputResolution,
+    ItResolution,
+    Resolution,
+    SchemaResolution,
+    SiblingResolution,
+)
 from nql.types import Cardinality, NqlType, StructType, lift_cardinality
 
 
@@ -112,16 +118,16 @@ class Builder:
                     op=AGGREGATE_OPS[node.name],
                     operand=self._build(node.args[0], parent_lqp),
                 )
-            case ast.NameRef():
+            case ast.NameRef() | ast.It():
                 return self._lower_resolution(self._annotator.resolution_of(node))
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
             case _:
                 assert_never(node)
 
-    def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
+    def _lower_resolution(self, resolution: Resolution | ItResolution) -> lqp.LQPNode:
         match resolution:
-            case SiblingResolution(producer=producer):
+            case SiblingResolution(producer=producer) | ItResolution(input_expr=producer):
                 return self._built_lqp(producer)
             case InputResolution():
                 return self._field_access(resolution)

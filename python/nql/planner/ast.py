@@ -118,6 +118,14 @@ class NameRef(Node):
 
 
 @dataclass(eq=False)
+class It(Node):
+    """The reserved word `it`: the innermost enclosing projection's or
+    filter's input element (docs/scope.md)."""
+
+    pass
+
+
+@dataclass(eq=False)
 class Projection(Node):
     """A `<input>.{<items>}` expression. Each item produces an output field;
     the input frame and the growing output frame are both visible to
@@ -136,5 +144,6 @@ Expression = (
     | Filter
     | Call
     | NameRef
+    | It
     | Projection
 )

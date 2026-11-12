@@ -152,10 +152,9 @@ struct constructors, projections, scans, filters and lifts
   the filter. For `customers[age >= 30].{name}`, the predicate's `age`
   reference lowers to `FieldAccess(customers, "age")`; the projection
   above the filter then reads `FieldAccess(filter, "name")`, so consumers
-  above the filter are wired to the filtered value. Filters require
-  struct-typed inputs. A filter mints a fresh alignment for the filtered
-  axis. Filtering `customers @ (A,)` produces a value at a new alignment
-  `(B,)`; filtering nested `orders @ (A, B)` preserves the outer `A` and
+  above the filter are wired to the filtered value. A filter mints a
+  fresh alignment for the filtered axis. Filtering `customers @ (A,)`
+  produces a value at a new alignment `(B,)`; filtering nested `orders @ (A, B)` preserves the outer `A` and
   produces `(A, C)`.
 - **`GroupByNode` carries an explicit `input` edge and a `key` edge.**
   For `group(products, by: {cheap})`, the node consumes the whole products
@@ -465,7 +464,8 @@ both explicit cases (`.foo` syntax, projection items that read the
 input) and the indirect sibling-ref cases above (a ref to a
 `*`-expanded name, or to a bare item, whose built expression *is*
 the access node). It does *not* appear when the consumer is reading
-the whole value (a scalar consumer reading a scalar; a future
+the whole value (a scalar consumer reading a scalar; `it`, which
+lowers to a direct edge to the input's built LQP; a future
 `sort` / `flatten` / table↔struct conversion taking a struct or
 table as a unit); a sibling ref to a StructItem adds no access
 node of its own — it reuses whatever the field's expression built.
