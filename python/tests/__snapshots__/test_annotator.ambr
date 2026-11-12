@@ -444,7 +444,7 @@
   "operator '+' not supported for these types"
 # ---
 # name: test_annotation_error[courses.lectures.{x: courses[staff_name = "Nyquist"]}]
-  "binding 'x' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'x' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[courses.{n: count(courses)}]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
@@ -453,13 +453,13 @@
   "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
 # ---
 # name: test_annotation_error[courses.{t: title, x: students.{n: t}}]
-  "binding 'n' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'n' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[courses.{x: {*}}]
   "'*' needs an input to expand; it is allowed only in a projection or a 'by:' key list"
 # ---
 # name: test_annotation_error[degrees.years.{d: degrees}]
-  "binding 'd' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'd' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
@@ -609,22 +609,25 @@
   "name 'value' not in scope"
 # ---
 # name: test_annotation_error[students.{s: it, x: results.{n: s}}]
-  "binding 'n' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'n' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
+# ---
+# name: test_annotation_error[students.{x: group(results, by: {k: it.grade, j: cohort})}]
+  "binding 'j' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[students.{x: group(results, by: {name})}]
-  "binding 'name' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'name' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[students.{x: results.{n: name}}.{y: x.{b: n = "Ada"}}]
-  "binding 'n' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'n' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[students.{x: results.{n: {a: name}}}]
-  "binding 'n' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'n' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[students.{x: results.{y: {a: 1}.{n: name}}}]
-  "binding 'y' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'y' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[students.{x: {a: 1}.{n: cohort}}]
-  "binding 'x' would repeat an axis of its own row or an enclosing row in its type; reading an enclosing row from inside a nested row is not supported yet"
+  "binding 'x' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[students[any(students.cohort > 2000)]]
   "aggregate 'any' operand has no axis to fold beneath the enclosing context"
@@ -634,6 +637,9 @@
 # ---
 # name: test_annotation_error[students[cohort]]
   'filter predicate must be bool'
+# ---
+# name: test_annotation_error[students[count(results.{n: name}) > 0]]
+  "binding 'n' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[students[results.grade > 90]]
   'filter predicate has incompatible cardinality'

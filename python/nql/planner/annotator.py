@@ -425,7 +425,7 @@ class Annotator:
         output_frame = BodyFrame()
         item_scope: Scope = [*scope, input_frame, output_frame]
         row_axes = {
-            id(axis)
+            axis
             for frame in item_scope
             if isinstance(frame, InputFrame)
             for axis in frame.input_type.cardinality
@@ -472,9 +472,9 @@ class Annotator:
                     # is checked where it is bound into a body over rows.)
                     if input_type.cardinality and _mentions_axes(relative_type, row_axes):
                         raise AnnotationError(
-                            f"binding {name!r} would repeat an axis of its own row or an"
-                            " enclosing row in its type; reading an enclosing row from"
-                            " inside a nested row is not supported yet",
+                            f"binding {name!r} reads a value of an enclosing row inside a"
+                            " projection over rows unrelated to that row, or embeds an"
+                            " ancestor row in its own child row; this is not supported yet",
                             item.span,
                         )
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
@@ -496,10 +496,10 @@ class Annotator:
             raise AnnotationError(message, span) from None
 
 
-def _mentions_axes(nql_type: NqlType, axes: set[int]) -> bool:
+def _mentions_axes(nql_type: NqlType, axes: set[Alignment]) -> bool:
     """Whether `nql_type` has any of `axes` in its cardinality or in the
     cardinality of a nested field, at any depth."""
-    if any(id(axis) in axes for axis in nql_type.cardinality):
+    if not axes.isdisjoint(nql_type.cardinality):
         return True
     return isinstance(nql_type, StructType) and any(
         _mentions_axes(field_def.field_type, axes) for field_def in nql_type.fields
