@@ -402,16 +402,16 @@
   "group key 'lectures' cannot be a nested value"
 # ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {value: student_name})]
-  "group key 'value' is named like an element field but does not read it; rename the key"
+  "group key 'value' conflicts with element field 'value'"
 # ---
 # name: test_annotation_error[group(results, by: {g: grade + 1})]
   "group key 'g' is not a plain field of the grouped element; key expressions are not supported yet"
 # ---
 # name: test_annotation_error[group(results, by: {grade: grade + 1})]
-  "group key 'grade' is named like an element field but does not read it; rename the key"
+  "group key 'grade' conflicts with element field 'grade'"
 # ---
 # name: test_annotation_error[group(results, by: {grade: student_name})]
-  "group key 'grade' is named like an element field but does not read it; rename the key"
+  "group key 'grade' conflicts with element field 'grade'"
 # ---
 # name: test_annotation_error[group(results, by: {student_name}).value.{student_name}]
   "name 'student_name' not in scope"
@@ -432,7 +432,7 @@
   "group key 'missing' is not a plain field of the grouped element; key expressions are not supported yet"
 # ---
 # name: test_annotation_error[group(staff, by: {name: title})]
-  "group key 'name' is named like an element field but does not read it; rename the key"
+  "group key 'name' conflicts with element field 'name'"
 # ---
 # name: test_annotation_error[group(staff, by: {t: title})]
   "group key 't' is not a plain field of the grouped element; key expressions are not supported yet"
@@ -444,7 +444,7 @@
   "duplicate group key 'title'"
 # ---
 # name: test_annotation_error[group(staff, by: {title: name, title})]
-  "group key 'title' is named like an element field but does not read it; rename the key"
+  "group key 'title' conflicts with element field 'title'"
 # ---
 # name: test_annotation_error[group(staff, by: {title}, by: {name})]
   "duplicate argument 'by'"
