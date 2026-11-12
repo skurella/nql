@@ -449,15 +449,6 @@
 # name: test_annotation_error[group(by: {title})]
   "function 'group' takes 1 positional argument, got 0"
 # ---
-# name: test_annotation_error[group(courses)]
-  "group key 'lectures' is a list, not one value per element"
-# ---
-# name: test_annotation_error[group(courses, by: {*})]
-  "group key 'lectures' is a list, not one value per element"
-# ---
-# name: test_annotation_error[group(courses, by: {lectures})]
-  "group key 'lectures' is a list, not one value per element"
-# ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {*})]
   "group key 'value' conflicts with group value field"
 # ---
@@ -475,9 +466,6 @@
 # ---
 # name: test_annotation_error[group(results, by: {h: g + 1, g: grade})]
   "name 'g' not in scope"
-# ---
-# name: test_annotation_error[group(results, by: {k: {a: 1}})]
-  "group key 'k' cannot be a struct value"
 # ---
 # name: test_annotation_error[group(results, by: {n: count(results)})]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
@@ -502,9 +490,6 @@
 # ---
 # name: test_annotation_error[group(staff, by: {name: title})]
   "group key 'name' is named like an element field but does not read it; rename the key"
-# ---
-# name: test_annotation_error[group(staff, by: {term})]
-  "group key 'term' cannot be a struct value"
 # ---
 # name: test_annotation_error[group(staff, by: {title, title})]
   "duplicate output field 'title'"
@@ -583,9 +568,6 @@
 # ---
 # name: test_annotation_error[students.cohort[value >= 2024]]
   "name 'value' not in scope"
-# ---
-# name: test_annotation_error[students.{x: group(results, by: {name})}]
-  "group key 'name' is a list, not one value per element"
 # ---
 # name: test_annotation_error[students[any(students.cohort > 2000)]]
   "aggregate 'any' operand has no axis to fold beneath the enclosing context"
@@ -773,6 +755,12 @@
 # name: test_group_by_annotations[degrees.{x: group(years, by: {n: count(modules)})}]
   '{x: {n: int, value: {year: int, modules: {code: text, credits: int} @ (D,)} @ (C,)} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(courses)]
+  '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), value: {} @ (D,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {lectures})]
+  '{lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (D,)} @ (C,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(courses, by: {n: count(lectures)})]
   '{n: int, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)} @ (A,)'
 # ---
@@ -785,6 +773,9 @@
 # name: test_group_by_annotations[group(courses.lectures, by: {week})]
   '{week: int, value: {title: text} @ (C,)} @ (A, B)'
 # ---
+# name: test_group_by_annotations[group(courses.{w: lectures.week}).{w, n: count(value)}]
+  '{w: int @ (B,), n: int} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(group(results, by: {student_name}), by: {student_name})]
   '{student_name: text, value: {value: {course_title: text, grade: int} @ (C,)} @ (B,)} @ (A,)'
 # ---
@@ -793,6 +784,9 @@
 # ---
 # name: test_group_by_annotations[group(results, by: {half: grade / 2.0})]
   '{half: float, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {k: {s: student_name}})]
+  '{k: {s: text}, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results, by: {passed: grade >= 90, *})]
   '{passed: bool, student_name: text, course_title: text, grade: int, value: {} @ (B,)} @ (A,)'
@@ -839,6 +833,9 @@
 # name: test_group_by_annotations[group(staff, by: {t: title})]
   '{t: text, value: {name: text, title: text} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(staff, by: {term})]
+  '{term: {name: text, weeks: int}, value: {name: text, title: text} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(staff, by: {title: title})]
   '{title: text, value: {name: text} @ (B,)} @ (A,)'
 # ---
@@ -854,11 +851,11 @@
 # name: test_group_by_annotations[group(students.{cohort}, by: {*})]
   '{cohort: int, value: {} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[students.{x: group(results, by: {name})}]
+  '{x: {name: text @ (A,), value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[{k: 1, g: group(staff, by: {k})}]
   '{k: int, g: {k: int, value: {name: text, title: text} @ (B,)} @ (A,)}'
-# ---
-# name: test_group_by_rejects_struct_key
-  "group key 'meta' cannot be a struct value"
 # ---
 # name: test_group_by_rejects_value_key_conflict
   "group key 'value' conflicts with group value field"

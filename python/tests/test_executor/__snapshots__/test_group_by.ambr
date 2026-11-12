@@ -368,6 +368,207 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(courses)]
+  '''
+  [
+    {
+      "labs": [
+        {
+          "room": "Analog Lab",
+          "week": 1
+        },
+        {
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "staff_name": "Nyquist",
+      "title": "Signals and Systems",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "labs": [
+        {
+          "room": "Comms Lab",
+          "week": 1
+        },
+        {
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "staff_name": "Shannon",
+      "title": "Information Theory",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "labs": [
+        {
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "staff_name": "Mead",
+      "title": "VLSI Design",
+      "value": [
+        {}
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(courses, by: {lectures})]
+  '''
+  [
+    {
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "value": [
+        {
+          "labs": [
+            {
+              "room": "Analog Lab",
+              "week": 1
+            },
+            {
+              "room": "Signals Lab",
+              "week": 2
+            }
+          ],
+          "staff_name": "Nyquist",
+          "title": "Signals and Systems"
+        }
+      ]
+    },
+    {
+      "lectures": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "value": [
+        {
+          "labs": [
+            {
+              "room": "Comms Lab",
+              "week": 1
+            },
+            {
+              "room": "Networks Lab",
+              "week": 2
+            }
+          ],
+          "staff_name": "Shannon",
+          "title": "Information Theory"
+        }
+      ]
+    },
+    {
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "value": [
+        {
+          "labs": [
+            {
+              "room": "Clean Room",
+              "week": 1
+            },
+            {
+              "room": "CAD Lab",
+              "week": 2
+            }
+          ],
+          "staff_name": "Mead",
+          "title": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(courses, by: {n: count(lectures)})]
   '''
   [
@@ -727,6 +928,20 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(courses.{w: lectures.week}).{w, n: count(value)}]
+  '''
+  [
+    {
+      "n": 3,
+      "w": [
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(group(results, by: {student_name}), by: {student_name})]
   '''
   [
@@ -866,6 +1081,53 @@
           "course_title": "Information Theory",
           "grade": 89,
           "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {k: {s: student_name}})]
+  '''
+  [
+    {
+      "k": {
+        "s": "Ada"
+      },
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "k": {
+        "s": "Grace"
+      },
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "k": {
+        "s": "Katherine"
+      },
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
         }
       ]
     }
@@ -1385,6 +1647,32 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(staff, by: {term})]
+  '''
+  [
+    {
+      "term": {
+        "name": "Spring 2026",
+        "weeks": 12
+      },
+      "value": [
+        {
+          "name": "Nyquist",
+          "title": "Professor"
+        },
+        {
+          "name": "Shannon",
+          "title": "Professor"
+        },
+        {
+          "name": "Mead",
+          "title": "Lecturer"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(staff, by: {title: title})]
   '''
   [
@@ -1479,6 +1767,111 @@
       "cohort": 2023,
       "value": [
         {}
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[students.{x: group(results, by: {name})}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "name": [
+            "Ada",
+            "Grace",
+            "Katherine"
+          ],
+          "value": [
+            {
+              "course_title": "Signals and Systems",
+              "grade": 91,
+              "student_name": "Ada"
+            },
+            {
+              "course_title": "Information Theory",
+              "grade": 88,
+              "student_name": "Grace"
+            },
+            {
+              "course_title": "VLSI Design",
+              "grade": 94,
+              "student_name": "Katherine"
+            },
+            {
+              "course_title": "Information Theory",
+              "grade": 89,
+              "student_name": "Ada"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "name": [
+            "Ada",
+            "Grace",
+            "Katherine"
+          ],
+          "value": [
+            {
+              "course_title": "Signals and Systems",
+              "grade": 91,
+              "student_name": "Ada"
+            },
+            {
+              "course_title": "Information Theory",
+              "grade": 88,
+              "student_name": "Grace"
+            },
+            {
+              "course_title": "VLSI Design",
+              "grade": 94,
+              "student_name": "Katherine"
+            },
+            {
+              "course_title": "Information Theory",
+              "grade": 89,
+              "student_name": "Ada"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "name": [
+            "Ada",
+            "Grace",
+            "Katherine"
+          ],
+          "value": [
+            {
+              "course_title": "Signals and Systems",
+              "grade": 91,
+              "student_name": "Ada"
+            },
+            {
+              "course_title": "Information Theory",
+              "grade": 88,
+              "student_name": "Grace"
+            },
+            {
+              "course_title": "VLSI Design",
+              "grade": 94,
+              "student_name": "Katherine"
+            },
+            {
+              "course_title": "Information Theory",
+              "grade": 89,
+              "student_name": "Ada"
+            }
+          ]
+        }
       ]
     }
   ]

@@ -1,9 +1,10 @@
 import functools
+from collections.abc import Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.exec.ops import AggregateOp
-from nql.exec.values import Scalar, Value
+from nql.exec.values import Value
 from nql.planner import lqp
 from nql.types import NqlType, StructType
 
@@ -80,6 +81,16 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     ]
 
 
+def _frozen(value: Value) -> Hashable:
+    """A hashable form of a key value, equal exactly when the values are equal:
+    structs compare field by field, lists element by element in order."""
+    if isinstance(value, dict):
+        return tuple((name, _frozen(field)) for name, field in value.items())
+    if isinstance(value, list):
+        return ("list", tuple(_frozen(item) for item in value))
+    return value
+
+
 def _group_by(value: Value, key: Value, dropped: frozenset[str], depth: int) -> Value:
     """Groups the rows of `value` by `key`, the key struct of each row
     (same nesting as `value`). Groups appear in order of first occurrence."""
@@ -92,16 +103,12 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], depth: int) -> 
             for value_item, key_item in zip(value, key, strict=True)
         ]
 
-    groups: dict[tuple[Scalar, ...], tuple[dict[str, Value], list[Value]]] = {}
+    groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
     for row, row_key in zip(value, key, strict=True):
         assert isinstance(row, dict)
         assert isinstance(row_key, dict)
-        key_values: list[Scalar] = []
-        for key_value in row_key.values():
-            assert not isinstance(key_value, (dict, list))
-            key_values.append(key_value)
         value_row = {name: field for name, field in row.items() if name not in dropped}
-        groups.setdefault(tuple(key_values), (row_key, []))[1].append(value_row)
+        groups.setdefault(_frozen(row_key), (row_key, []))[1].append(value_row)
 
     return [{**group_key, "value": rows} for group_key, rows in groups.values()]
 

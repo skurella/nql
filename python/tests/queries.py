@@ -140,6 +140,14 @@ GROUP_BY_QUERIES = [
     "{k: 1, g: group(staff, by: {k})}",
     "group(courses, by: {n: count(lectures)})",
     "degrees.{x: group(years, by: {n: count(modules)})}",
+    # Struct and list keys compare by value, lists in order. A key read from
+    # outside the element is the same for every element, so one group.
+    "group(courses, by: {lectures})",
+    "group(courses)",
+    "group(staff, by: {term})",
+    "group(results, by: {k: {s: student_name}})",
+    "group(courses.{w: lectures.week}).{w, n: count(value)}",
+    "students.{x: group(results, by: {name})}",
     # Element fields shadow outer names in `by:`; groups nest and compose.
     "courses.{x: group(lectures, by: {title})}",
     "courses.{x: group(lectures[week > 1], by: {w: week})}",
