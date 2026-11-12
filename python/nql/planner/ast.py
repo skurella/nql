@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from nql.span import Span
 
-# The reserved name of the innermost input (docs/scope.md).
+# The reserved name of the innermost bound input (docs/scope.md).
 IT = "it"
 
 
@@ -131,6 +131,15 @@ class Projection(Node):
     items: list[BodyItem]
 
 
+@dataclass(eq=False)
+class Pipe(Node):
+    """A `<input> | <body>` expression: `body` is evaluated once with `it`
+    bound to `input` as a whole (docs/scope.md)."""
+
+    input: Expression
+    body: Expression
+
+
 Expression = (
     Literal
     | StructLiteral
@@ -141,4 +150,5 @@ Expression = (
     | Call
     | NameRef
     | Projection
+    | Pipe
 )

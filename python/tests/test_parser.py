@@ -233,6 +233,34 @@ def test_parse_call_arguments(ast_matches_snapshot: Callable[[str], bool], sourc
     assert ast_matches_snapshot(source)
 
 
+# --- Pipe ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "a | f(it)",
+        # The loosest binary operator, left-associative.
+        "a | b | c",
+        "a | (b | c)",
+        "a or b | c",
+        "a | b or c",
+        "a.b | f(it) + 1",
+        "a + 1 | it",
+        "a | it > 1",
+        "a | it = 1 and true",
+        # Valid wherever an expression is.
+        "{x: a | it}",
+        "f(a | it)",
+        "group(a, by: b | c)",
+        "t[a | it]",
+        "(a | it).b",
+    ],
+)
+def test_parse_pipe(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
 # --- Aggregates --------------------------------------------------------------
 
 

@@ -10,6 +10,7 @@ from nql.planner.scope import (
     InputFrame,
     InputResolution,
     ItResolution,
+    PipeFrame,
     Resolution,
     SchemaFrame,
     SchemaResolution,
@@ -101,6 +102,8 @@ class Annotator:
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
                 result = self._visit_projection(node, scope)
+            case ast.Pipe():
+                result = self._visit_pipe(node, scope, parent_cardinality)
             case _:
                 assert_never(node)
         self.types[id(node)] = result
@@ -379,6 +382,13 @@ class Annotator:
             fields=(*key_type.fields, FieldDef(name="value", field_type=value_type)),
             cardinality=output_cardinality,
         )
+
+    def _visit_pipe(self, node: ast.Pipe, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
+        """`x | e`: `e` sees `x` as `it` and otherwise the scope it would see
+        without the pipe. The pipe adds no rows, so both sides take the
+        enclosing parent cardinality, as they would in the pipe's place."""
+        self.visit(node.input, scope, parent_cardinality)
+        return self.visit(node.body, [*scope, PipeFrame(node.input)], parent_cardinality)
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)

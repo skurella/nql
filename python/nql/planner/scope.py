@@ -43,8 +43,8 @@ class SchemaResolution:
 
 @dataclass(frozen=True)
 class ItResolution:
-    """The reserved name `it`, resolved to the innermost input frame's
-    element (docs/scope.md). Its type is the input expression's type."""
+    """The reserved name `it`, resolved to the innermost projection, filter
+    or pipe input (docs/scope.md). Its type is the input expression's type."""
 
     input_expr: ast.Expression
 
@@ -93,6 +93,17 @@ class InputFrame:
 
 
 @dataclass
+class PipeFrame:
+    """A frame contributed by a pipe `x | e` for `e`: it binds only `it`,
+    to `x` as a whole, and contributes no names and no rows."""
+
+    input_expr: ast.Expression
+
+    def lookup(self, name: str) -> Resolution | None:
+        return None
+
+
+@dataclass
 class SchemaFrame:
     """Root frame backed by a SchemaCatalog. Sits at the bottom of the initial
     scope and is checked last, so local bindings always shadow catalog names."""
@@ -105,16 +116,16 @@ class SchemaFrame:
         return None
 
 
-type Frame = BodyFrame | InputFrame | SchemaFrame
+type Frame = BodyFrame | InputFrame | PipeFrame | SchemaFrame
 type Scope = list[Frame]
 
 
 def resolve(scope: Scope, name: str) -> Resolution | None:
     """Walk frames innermost → outermost. `it` binds only to the innermost
-    input frame; no other frame can bind it, since it is a reserved word."""
+    input or pipe frame; no other frame can bind it, since it is a reserved word."""
     for frame in reversed(scope):
         if name == ast.IT:
-            if isinstance(frame, InputFrame):
+            if isinstance(frame, InputFrame | PipeFrame):
                 return ItResolution(input_expr=frame.input_expr)
             continue
         result = frame.lookup(name)

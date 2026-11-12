@@ -14,6 +14,7 @@ from tests.queries import (
     GROUP_BY_QUERIES,
     IT_QUERIES,
     NESTED_CARDINALITY_QUERIES,
+    PIPE_QUERIES,
     SCALAR_EXPRESSION_QUERIES,
     SCOPE_QUERIES,
     VALUE_CONSTRUCTION_QUERIES,
@@ -182,7 +183,7 @@ ANNOTATION_ERROR_QUERIES = [
 ]
 
 IT_ANNOTATION_ERROR_QUERIES = [
-    # `it` needs an enclosing projection or filter; a struct literal does
+    # `it` needs an enclosing projection, filter or pipe; a struct literal does
     # not bind it, and it does not leak out of a projection.
     "it",
     "{a: it}",
@@ -196,6 +197,15 @@ IT_ANNOTATION_ERROR_QUERIES = [
     "students.cohort.{c: cohort}",
     # A filter still needs a non-singleton input.
     "(42)[it > 1]",
+]
+
+PIPE_ANNOTATION_ERROR_QUERIES = [
+    # The left side sees only the enclosing scope.
+    "it | 1",
+    # A pipe opens no fields.
+    "term | weeks",
+    "students | count(name)",
+    "{a: 1} | a + 1",
 ]
 
 
@@ -259,6 +269,22 @@ def test_it_annotations(
 
 @pytest.mark.parametrize("source", IT_ANNOTATION_ERROR_QUERIES)
 def test_it_annotation_error(
+    source: str,
+    catalog: SchemaCatalog,
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", PIPE_QUERIES)
+def test_pipe_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", PIPE_ANNOTATION_ERROR_QUERIES)
+def test_pipe_annotation_error(
     source: str,
     catalog: SchemaCatalog,
     annotation_error_matches_snapshot: AnnotationErrorChecker,

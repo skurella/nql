@@ -1,0 +1,200 @@
+# serializer version: 1
+# name: test_pipe_queries[(students | it).{name}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+  
+  '''
+# ---
+# name: test_pipe_queries[42 | it + 1]
+  '''
+  %0 = literal 42 : int
+  %1 = literal 1 : int
+  %2 = binary_expr + %0 %1 : int
+  
+  '''
+# ---
+# name: test_pipe_queries[count(students | it)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = aggregate count %0 : int
+  
+  '''
+# ---
+# name: test_pipe_queries[courses.lectures | count(it)]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int
+  
+  '''
+# ---
+# name: test_pipe_queries[courses.{c: it, n: lectures | count(it), t: c.title}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = field_access %0 "title" : text @ (A,)
+  %4 = projection from %0 {c: %0, n: %2, t: %3} : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, n: int, t: text} @ (A,)
+  
+  '''
+# ---
+# name: test_pipe_queries[courses.{n: lectures | count(it) + count(labs)}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+  %4 = aggregate count %3 : int @ (A,)
+  %5 = binary_expr + %2 %4 : int @ (A,)
+  %6 = projection from %0 {n: %5} : {n: int} @ (A,)
+  
+  '''
+# ---
+# name: test_pipe_queries[courses.{n: lectures | count(it)}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection from %0 {n: %2} : {n: int} @ (A,)
+  
+  '''
+# ---
+# name: test_pipe_queries[courses.{x: lectures | title}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = projection from %0 {x: %1} : {x: text} @ (A,)
+  
+  '''
+# ---
+# name: test_pipe_queries[degrees[years | count(it) > 0]]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = literal 0 : int
+  %4 = lift %3 to %2 : int @ (A,)
+  %5 = binary_expr > %2 %4 : bool @ (A,)
+  %6 = filter %0 by %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  
+  '''
+# ---
+# name: test_pipe_queries[group(students, by: {c: cohort | it})]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {c: %1} : {c: int} @ (A,)
+  %3 = group %0 by %2 : {c: int, value: {name: text, cohort: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_pipe_queries[students | count(it)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = aggregate count %0 : int
+  
+  '''
+# ---
+# name: test_pipe_queries[students | group(it)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "cohort" : int @ (A,)
+  %3 = projection from %0 {name: %1, cohort: %2} : {name: text, cohort: int} @ (A,)
+  %4 = group %0 by %3 : {name: text, cohort: int, value: {} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_pipe_queries[students | group(it, by: {cohort}) | count(it)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
+  %3 = group %0 by %2 : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  %4 = aggregate count %3 : int
+  
+  '''
+# ---
+# name: test_pipe_queries[students | group(it, by: {cohort})]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
+  %3 = group %0 by %2 : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_pipe_queries[students | it.{s: it, n: name}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {s: %0, n: %1} : {s: {name: text, cohort: int}, n: text} @ (A,)
+  
+  '''
+# ---
+# name: test_pipe_queries[students | {a: it.name}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection {a: %1} : {a: text @ (A,)}
+  
+  '''
+# ---
+# name: test_pipe_queries[students.{x: it | it.name}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {x: %1} : {x: text} @ (A,)
+  
+  '''
+# ---
+# name: test_pipe_queries[students[it | it.cohort > 2023]]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2023 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr > %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
+  
+  '''
+# ---
+# name: test_pipe_queries[sum(courses | it.lectures.week)]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = aggregate sum %2 : int
+  
+  '''
+# ---
+# name: test_pipe_queries[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "name" : text
+  %2 = field_access %0 "weeks" : int
+  %3 = field_access %0 "weeks" : int
+  %4 = literal 2 : int
+  %5 = binary_expr * %3 %4 : int
+  %6 = projection {a: %1, w: %2, d: %5} : {a: text, w: int, d: int}
+  
+  '''
+# ---
+# name: test_pipe_queries[term.weeks | it * 2]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "weeks" : int
+  %2 = literal 2 : int
+  %3 = binary_expr * %1 %2 : int
+  
+  '''
+# ---
+# name: test_pipe_queries[{a: 1, b: 2 | a}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {a: %0, b: %0} : {a: int, b: int}
+  
+  '''
+# ---
