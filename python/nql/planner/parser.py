@@ -27,6 +27,7 @@ from nql.planner.ast import (
     Literal,
     NamedArgument,
     NameRef,
+    ParenStep,
     Pipe,
     Projection,
     Star,
@@ -149,6 +150,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         obj = cast(Expression, children[0])
         items = cast("list[BodyItem]", children[1])
         return Projection(span=Span(obj.span.start, meta.end_pos), obj=obj, items=items)
+
+    @v_args(meta=True)
+    def paren_step(self, meta: Meta, children: list[object]) -> ParenStep:
+        obj = cast(Expression, children[0])
+        expr = cast(Expression, children[1])
+        return ParenStep(span=Span(obj.span.start, meta.end_pos), obj=obj, expr=expr)
 
     @v_args(meta=True)
     def filter_expr(self, meta: Meta, children: list[object]) -> Filter:

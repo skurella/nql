@@ -131,12 +131,14 @@ struct constructors, projections, scans, filters and lifts
   The builder threads this shape source explicitly while lowering the
   AST. Its public `build(expr)` starts with no parent LQP. When it
   lowers a projection, it first builds the projection input, then passes
-  that input LQP as the parent for every projection item. Each AST node
+  that input LQP as the parent for every projection item. A `( )` step
+  `x.(e)` is lowered the same way as a single item and has no node of
+  its own: its LQP is `e`'s, lifted to `x`'s rows. Each AST node
   is built exactly once and recorded by identity; an input-frame name
   resolution lowers to `FieldAccessNode(input, field)` over the built
   LQP of the input expression *that resolved the name* — the innermost
-  input, or an enclosing projection's/filter's input when the name
-  comes from an outer frame (`title` in `courses.{x: labs.{t: title}}`).
+  input, or an enclosing projection's, `( )` step's or filter's input
+  when the name comes from an outer frame (`title` in `courses.{x: labs.{t: title}}`).
   The consuming site then lifts the value to the inner cardinality.
   Struct literals use the same parent LQP as a lift donor only when the
   struct literal itself has non-empty cardinality. So
@@ -171,8 +173,8 @@ struct constructors, projections, scans, filters and lifts
   single `operand` edge — the value being folded — and an `op`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   prefix the operand shares with the aggregate's enclosing context `K`
-  (the row cardinality of the innermost projection, filter predicate or
-  `group` `by:` body,
+  (the row cardinality of the innermost projection, `( )` step, filter
+  predicate or `group` `by:` body,
   `()` at top level). It must be a strict prefix of
   `operand.output_type.cardinality`; every axis past it is folded into
   one reduction. `output_type` alone records the target —

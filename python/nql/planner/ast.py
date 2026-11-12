@@ -139,6 +139,16 @@ class Pipe(Node):
     body: Expression
 
 
+@dataclass(eq=False)
+class ParenStep(Node):
+    """A `<input>.(<expr>)` expression: `expr` evaluated per element of the
+    input, giving one value per element (the value itself for a non-list
+    input). `expr` is scoped like a projection item, without siblings."""
+
+    obj: Expression
+    expr: Expression
+
+
 Expression = (
     Literal
     | StructLiteral
@@ -150,4 +160,5 @@ Expression = (
     | NameRef
     | Projection
     | Pipe
+    | ParenStep
 )

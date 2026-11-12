@@ -40,6 +40,11 @@ PARSE_ERROR_QUERIES = [
     "1 |",
     "| 1",
     "1 || 2",
+    # A `( )` step holds exactly one expression and is not a call.
+    "students.()",
+    "students.(name",
+    "students.(a)(b)",
+    "1.(2)",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -196,6 +201,26 @@ def test_parse_error(source: str, parse_error_matches_snapshot: ParseErrorChecke
 def test_parse_field_ref_and_projection(
     ast_matches_snapshot: Callable[[str], bool], source: str
 ) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# --- ( ) step ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "students.(name)",
+        "x.(a + 1).b",
+        "items.(count * price)",
+        "f(x).(y)",
+        "(x).(y)",
+        "x[p].(e)",
+        "x.(y.(z))",
+        "-x.(y)",
+    ],
+)
+def test_parse_paren_step(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 

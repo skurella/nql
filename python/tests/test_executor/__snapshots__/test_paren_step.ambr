@@ -1,0 +1,570 @@
+# serializer version: 1
+# name: test_paren_step_queries[(42).(it + 1)]
+  '43'
+# ---
+# name: test_paren_step_queries[count(courses.(lectures))]
+  '9'
+# ---
+# name: test_paren_step_queries[courses.(count(lectures))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.(count(students))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.(lectures)]
+  '''
+  [
+    [
+      {
+        "title": "Continuous-Time Signals",
+        "week": 1
+      },
+      {
+        "title": "Fourier Series",
+        "week": 2
+      },
+      {
+        "title": "Laplace Transforms",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "title": "Entropy",
+        "week": 1
+      },
+      {
+        "title": "Mutual Information",
+        "week": 2
+      },
+      {
+        "title": "Channel Capacity",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "title": "CMOS Logic",
+        "week": 1
+      },
+      {
+        "title": "Layout",
+        "week": 2
+      },
+      {
+        "title": "Timing",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.(lectures.(it.week))]
+  '''
+  [
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ]
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.(lectures.week)]
+  '''
+  [
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ]
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.(students.name)]
+  '''
+  [
+    [
+      "Ada",
+      "Grace",
+      "Katherine"
+    ],
+    [
+      "Ada",
+      "Grace",
+      "Katherine"
+    ],
+    [
+      "Ada",
+      "Grace",
+      "Katherine"
+    ]
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.({t: title, n: count(lectures)})]
+  '''
+  [
+    {
+      "n": 3,
+      "t": "Signals and Systems"
+    },
+    {
+      "n": 3,
+      "t": "Information Theory"
+    },
+    {
+      "n": 3,
+      "t": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.({t: title}).t]
+  '''
+  [
+    "Signals and Systems",
+    "Information Theory",
+    "VLSI Design"
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.lectures.(week)]
+  '''
+  [
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ]
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.{a: lectures.(week), b: sum(a)}]
+  '''
+  [
+    {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "b": 6
+    },
+    {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "b": 6
+    },
+    {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "b": 6
+    }
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.{t: title, x: lectures.(t)}]
+  '''
+  [
+    {
+      "t": "Signals and Systems",
+      "x": [
+        "Signals and Systems",
+        "Signals and Systems",
+        "Signals and Systems"
+      ]
+    },
+    {
+      "t": "Information Theory",
+      "x": [
+        "Information Theory",
+        "Information Theory",
+        "Information Theory"
+      ]
+    },
+    {
+      "t": "VLSI Design",
+      "x": [
+        "VLSI Design",
+        "VLSI Design",
+        "VLSI Design"
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.{title, w: lectures.(week * 2)}]
+  '''
+  [
+    {
+      "title": "Signals and Systems",
+      "w": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "title": "Information Theory",
+      "w": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "title": "VLSI Design",
+      "w": [
+        2,
+        4,
+        6
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses.{x: lectures.(labs)}]
+  '''
+  [
+    {
+      "x": [
+        [
+          {
+            "room": "Analog Lab",
+            "week": 1
+          },
+          {
+            "room": "Signals Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "room": "Analog Lab",
+            "week": 1
+          },
+          {
+            "room": "Signals Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "room": "Analog Lab",
+            "week": 1
+          },
+          {
+            "room": "Signals Lab",
+            "week": 2
+          }
+        ]
+      ]
+    },
+    {
+      "x": [
+        [
+          {
+            "room": "Comms Lab",
+            "week": 1
+          },
+          {
+            "room": "Networks Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "room": "Comms Lab",
+            "week": 1
+          },
+          {
+            "room": "Networks Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "room": "Comms Lab",
+            "week": 1
+          },
+          {
+            "room": "Networks Lab",
+            "week": 2
+          }
+        ]
+      ]
+    },
+    {
+      "x": [
+        [
+          {
+            "room": "Clean Room",
+            "week": 1
+          },
+          {
+            "room": "CAD Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "room": "Clean Room",
+            "week": 1
+          },
+          {
+            "room": "CAD Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "room": "Clean Room",
+            "week": 1
+          },
+          {
+            "room": "CAD Lab",
+            "week": 2
+          }
+        ]
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[courses[any(labs.(room = "CAD Lab"))].{title}]
+  '''
+  [
+    {
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[degrees.(sum(years.modules.credits))]
+  '''
+  [
+    65,
+    15,
+    0
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[degrees.(years.(modules.(credits)))]
+  '''
+  [
+    [
+      [
+        15,
+        30
+      ],
+      [
+        20
+      ]
+    ],
+    [
+      [
+        15
+      ],
+      []
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[degrees.years.(count(modules))]
+  '''
+  [
+    [
+      2,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[group(students, by: {cohort}).(count(value))]
+  '''
+  [
+    2,
+    1
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(1)]
+  '''
+  [
+    1,
+    1,
+    1
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(cohort + 1)]
+  '''
+  [
+    2025,
+    2024,
+    2025
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(cohort).(it + 1)]
+  '''
+  [
+    2025,
+    2024,
+    2025
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(cohort)[it > 2023]]
+  '''
+  [
+    2024,
+    2024
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(department)]
+  '''
+  [
+    "Electronic Engineering",
+    "Electronic Engineering",
+    "Electronic Engineering"
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(it).{name}]
+  '''
+  [
+    {
+      "name": "Ada"
+    },
+    {
+      "name": "Grace"
+    },
+    {
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(it)]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "name": "Ada"
+    },
+    {
+      "cohort": 2023,
+      "name": "Grace"
+    },
+    {
+      "cohort": 2024,
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(it.name)]
+  '''
+  [
+    "Ada",
+    "Grace",
+    "Katherine"
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(name)]
+  '''
+  [
+    "Ada",
+    "Grace",
+    "Katherine"
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.cohort.(it * 2)]
+  '''
+  [
+    4048,
+    4046,
+    4048
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students[cohort > 9999].(1)]
+  '[]'
+# ---
+# name: test_paren_step_queries[sum(courses.(count(lectures)))]
+  '9'
+# ---
+# name: test_paren_step_queries[term.(1)]
+  '1'
+# ---
+# name: test_paren_step_queries[term.(count(students))]
+  '3'
+# ---
+# name: test_paren_step_queries[term.(weeks * 2)]
+  '24'
+# ---
+# name: test_paren_step_queries[{count: 2, price: 3}.(count * price)]
+  '6'
+# ---
+# name: test_paren_step_queries[{x: 1}.(x)]
+  '1'
+# ---

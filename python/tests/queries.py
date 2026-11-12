@@ -466,3 +466,53 @@ PIPE_RESULT_EQUIVALENCES = [
         "{a: term.name, w: term.weeks, d: term.weeks * 2}",
     ),
 ]
+
+PAREN_STEP_QUERIES = [
+    # `x.(e)` is `e` per element of `x`: over a table, a single struct, a
+    # scalar list, a nested path.
+    "students.(name)",
+    "students.(cohort + 1)",
+    "term.(weeks * 2)",
+    "{x: 1}.(x)",
+    "{count: 2, price: 3}.(count * price)",
+    "students.cohort.(it * 2)",
+    "courses.lectures.(week)",
+    "(42).(it + 1)",
+    # `it` is the element; the innermost step wins.
+    "students.(it)",
+    "students.(it.name)",
+    "courses.(lectures.(it.week))",
+    # An aggregate's context is the step's input rows; a single struct adds none.
+    "courses.(count(lectures))",
+    "degrees.(sum(years.modules.credits))",
+    "degrees.years.(count(modules))",
+    "term.(count(students))",
+    "count(courses.(lectures))",
+    "sum(courses.(count(lectures)))",
+    "group(students, by: {cohort}).(count(value))",
+    # A nested list stays nested.
+    "courses.(lectures)",
+    "courses.(lectures.week)",
+    "degrees.(years.(modules.(credits)))",
+    # A row-independent value is repeated per row.
+    "students.(1)",
+    "students.(department)",
+    "courses.(count(students))",
+    "courses.(students.name)",
+    "term.(1)",
+    "students[cohort > 9999].(1)",
+    # A struct literal body is a struct per row.
+    "courses.({t: title, n: count(lectures)})",
+    # Nested inside a projection item or a filter predicate; outer names
+    # resolve through the surrounding scopes.
+    "courses.{title, w: lectures.(week * 2)}",
+    "courses.{x: lectures.(labs)}",
+    "courses.{t: title, x: lectures.(t)}",
+    "courses.{a: lectures.(week), b: sum(a)}",
+    'courses[any(labs.(room = "CAD Lab"))].{title}',
+    # Followed by a field access, a projection, a filter or another step.
+    "courses.({t: title}).t",
+    "students.(it).{name}",
+    "students.(cohort)[it > 2023]",
+    "students.(cohort).(it + 1)",
+]

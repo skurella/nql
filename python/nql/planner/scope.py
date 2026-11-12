@@ -18,9 +18,9 @@ class SiblingResolution:
 
 @dataclass(frozen=True)
 class InputResolution:
-    """A name resolved through a projection's input frame. Names a field
-    of the projection's input expression; the LQP builder lowers it to a
-    FieldAccessNode wrapping the input. `field_type` is the field's
+    """A name resolved through an input frame. Names a field of the input
+    expression of a projection, `( )` step or filter; the LQP builder lowers
+    it to a FieldAccessNode wrapping the input. `field_type` is the field's
     *effective* type (lifted by the input's cardinality) — precomputed
     here so the builder doesn't need cardinality logic. It's excluded
     from equality/hashing because it's a derived function of
@@ -69,8 +69,8 @@ class BodyFrame:
 
 @dataclass
 class InputFrame:
-    """A frame contributed by a projection's or filter's input expression.
-    Lookups through it produce InputResolution values pinned to the input
+    """A frame contributed by the input expression of a projection, a `( )`
+    step or a filter. Lookups through it produce InputResolution values pinned to the input
     expression so the LQP builder can wrap them in FieldAccessNodes.
     The full input type is held so resolutions can carry the lifted
     field type — the builder reads that and never touches cardinality."""
@@ -134,8 +134,8 @@ def resolve(scope: Scope, name: str) -> Resolution | None:
 
 
 def context_cardinality(scope: Scope) -> Cardinality:
-    """The row cardinality of the innermost projection, filter or `group` input frame
-    whose input has rows, or `()` when no such frame encloses the current
+    """The row cardinality of the innermost projection, `( )` step, filter or
+    `group` input frame whose input has rows, or `()` when no such frame encloses the current
     position. Only input frames introduce rows: a struct literal's body
     takes its enclosing cardinality, a projection's output has its input's
     rows, and a projection over a single struct (`courses.{x: {l: lectures}.{...}}`)
