@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: test_group_by_queries[courses.group_by(title)]
+# name: test_group_by_queries[group(courses, by: {title})]
   '''
   [
     {
@@ -104,7 +104,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[courses.lectures.group_by(week)]
+# name: test_group_by_queries[group(courses.lectures, by: {week})]
   '''
   [
     [
@@ -197,218 +197,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[results.group_by(student_name).{student_name, names: value.student_name}]
-  '''
-  [
-    {
-      "names": [
-        "Ada",
-        "Ada"
-      ],
-      "student_name": "Ada"
-    },
-    {
-      "names": [
-        "Grace"
-      ],
-      "student_name": "Grace"
-    },
-    {
-      "names": [
-        "Katherine"
-      ],
-      "student_name": "Katherine"
-    }
-  ]
-  '''
-# ---
-# name: test_group_by_queries[results.group_by(student_name).{student_name, v: value.{student_name, grade}}]
-  '''
-  [
-    {
-      "student_name": "Ada",
-      "v": [
-        {
-          "grade": 91,
-          "student_name": "Ada"
-        },
-        {
-          "grade": 89,
-          "student_name": "Ada"
-        }
-      ]
-    },
-    {
-      "student_name": "Grace",
-      "v": [
-        {
-          "grade": 88,
-          "student_name": "Grace"
-        }
-      ]
-    },
-    {
-      "student_name": "Katherine",
-      "v": [
-        {
-          "grade": 94,
-          "student_name": "Katherine"
-        }
-      ]
-    }
-  ]
-  '''
-# ---
-# name: test_group_by_queries[results.group_by(student_name).{student_name, v: value[student_name = "Ada"]}]
-  '''
-  [
-    {
-      "student_name": "Ada",
-      "v": [
-        {
-          "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
-        },
-        {
-          "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
-        }
-      ]
-    },
-    {
-      "student_name": "Grace",
-      "v": []
-    },
-    {
-      "student_name": "Katherine",
-      "v": []
-    }
-  ]
-  '''
-# ---
-# name: test_group_by_queries[results.group_by(student_name).{student_name, value}]
-  '''
-  [
-    {
-      "student_name": "Ada",
-      "value": [
-        {
-          "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
-        },
-        {
-          "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
-        }
-      ]
-    },
-    {
-      "student_name": "Grace",
-      "value": [
-        {
-          "course_title": "Information Theory",
-          "grade": 88,
-          "student_name": "Grace"
-        }
-      ]
-    },
-    {
-      "student_name": "Katherine",
-      "value": [
-        {
-          "course_title": "VLSI Design",
-          "grade": 94,
-          "student_name": "Katherine"
-        }
-      ]
-    }
-  ]
-  '''
-# ---
-# name: test_group_by_queries[results.group_by(student_name).{v: value.{*}}]
-  '''
-  [
-    {
-      "v": [
-        {
-          "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
-        },
-        {
-          "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
-        }
-      ]
-    },
-    {
-      "v": [
-        {
-          "course_title": "Information Theory",
-          "grade": 88,
-          "student_name": "Grace"
-        }
-      ]
-    },
-    {
-      "v": [
-        {
-          "course_title": "VLSI Design",
-          "grade": 94,
-          "student_name": "Katherine"
-        }
-      ]
-    }
-  ]
-  '''
-# ---
-# name: test_group_by_queries[results.group_by(student_name)]
-  '''
-  [
-    {
-      "student_name": "Ada",
-      "value": [
-        {
-          "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
-        },
-        {
-          "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
-        }
-      ]
-    },
-    {
-      "student_name": "Grace",
-      "value": [
-        {
-          "course_title": "Information Theory",
-          "grade": 88,
-          "student_name": "Grace"
-        }
-      ]
-    },
-    {
-      "student_name": "Katherine",
-      "value": [
-        {
-          "course_title": "VLSI Design",
-          "grade": 94,
-          "student_name": "Katherine"
-        }
-      ]
-    }
-  ]
-  '''
-# ---
-# name: test_group_by_queries[results.group_by(student_name, *)]
+# name: test_group_by_queries[group(results, by: {student_name, *})]
   '''
   [
     {
@@ -462,7 +251,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[results.group_by(student_name, course_title)]
+# name: test_group_by_queries[group(results, by: {student_name, course_title})]
   '''
   [
     {
@@ -512,7 +301,218 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[results.{count: grade, student_name}.group_by(count).{count, n: count(value)}]
+# name: test_group_by_queries[group(results, by: {student_name}).{student_name, names: value.student_name}]
+  '''
+  [
+    {
+      "names": [
+        "Ada",
+        "Ada"
+      ],
+      "student_name": "Ada"
+    },
+    {
+      "names": [
+        "Grace"
+      ],
+      "student_name": "Grace"
+    },
+    {
+      "names": [
+        "Katherine"
+      ],
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "v": [
+        {
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "v": [
+        {
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "student_name": "Katherine",
+      "v": [
+        {
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}).{student_name, v: value[student_name = "Ada"]}]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "v": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "v": []
+    },
+    {
+      "student_name": "Katherine",
+      "v": []
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}).{student_name, value}]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "student_name": "Katherine",
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}).{v: value.{*}}]
+  '''
+  [
+    {
+      "v": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "v": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "v": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name})]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "student_name": "Katherine",
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results.{count: grade, student_name}, by: {count}).{count, n: count(value)}]
   '''
   [
     {
@@ -534,7 +534,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[results.{count: grade, student_name}.group_by(count)]
+# name: test_group_by_queries[group(results.{count: grade, student_name}, by: {count})]
   '''
   [
     {
@@ -576,7 +576,71 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[staff.group_by()]
+# name: test_group_by_queries[group(staff)]
+  '''
+  [
+    {
+      "name": "Nyquist",
+      "title": "Professor",
+      "value": [
+        {
+          "name": "Nyquist",
+          "title": "Professor"
+        }
+      ]
+    },
+    {
+      "name": "Shannon",
+      "title": "Professor",
+      "value": [
+        {
+          "name": "Shannon",
+          "title": "Professor"
+        }
+      ]
+    },
+    {
+      "name": "Mead",
+      "title": "Lecturer",
+      "value": [
+        {
+          "name": "Mead",
+          "title": "Lecturer"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(staff, by: {title: title})]
+  '''
+  [
+    {
+      "title": "Professor",
+      "value": [
+        {
+          "name": "Nyquist",
+          "title": "Professor"
+        },
+        {
+          "name": "Shannon",
+          "title": "Professor"
+        }
+      ]
+    },
+    {
+      "title": "Lecturer",
+      "value": [
+        {
+          "name": "Mead",
+          "title": "Lecturer"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(staff, by: {})]
   '''
   [
     {
@@ -598,7 +662,46 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[students.{cohort}.group_by(*)]
+# name: test_group_by_queries[group(students.{cohort}).{cohort, n: count(value)}]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "n": 2
+    },
+    {
+      "cohort": 2023,
+      "n": 1
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(students.{cohort})]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "value": [
+        {
+          "cohort": 2024
+        },
+        {
+          "cohort": 2024
+        }
+      ]
+    },
+    {
+      "cohort": 2023,
+      "value": [
+        {
+          "cohort": 2023
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(students.{cohort}, by: {*})]
   '''
   [
     {

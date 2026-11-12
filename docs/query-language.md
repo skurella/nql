@@ -54,7 +54,7 @@ Operations fall into three categories with respect to ordering:
 
 - **Introduces ordering**: `.order_by()`, `.recurse()` — always produce `ordered_table`
 - **Preserves ordering**: filter `[]`, project `.{}`, relationship `.rel.{}`, slice `[:]`, `.prefix()` / `.suffix()` — `ordered_table` in, `ordered_table` out
-- **Does not produce ordering**: scan (storage has no guaranteed order), `.group_by()` (output sequence is undefined) — always produce plain `table`
+- **Does not produce ordering**: scan (storage has no guaranteed order), `group()` (output sequence is undefined) — always produce plain `table`
 
 An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 
@@ -344,7 +344,7 @@ T union all S
 
 ---
 
-#### Group `.group_by()`
+#### Group `group()`
 
 Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group. Destroys ordering — output is always a plain `table`.
 
@@ -353,30 +353,32 @@ Partition a table by zero or more key fields. Produces a `table` of structs wher
 | `table` | `table` |
 
 ```
-T.group_by(key)
+group(T, by: {key})
 -- produces: table(key: ..., value: table(rows of T))
 ```
+
+Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
 
 A projection can be applied on the result to perform aggregation. Inside the block, `value` is the nested rows table and aggregate functions can be called on it:
 
 ```
-T.group_by(key).{ key, count: count(value) }
+group(T, by: {key}).{ key, count: count(value) }
 ```
 
-`.distinct(fields)` is syntactic sugar for a `group_by` that immediately projects away the `value` field:
+`.distinct(fields)` is syntactic sugar for a `group` that immediately projects away the `value` field:
 
 ```
 T.distinct(key)
 -- equivalent to:
-T.group_by(key).{key}
+group(T, by: {key}).{key}
 ```
 
-Multiple fields are comma-separated, matching `group_by` argument syntax:
+Multiple fields are comma-separated:
 
 ```
 T.distinct(name, category)
 -- equivalent to:
-T.group_by(name, category).{name, category}
+group(T, by: {name, category}).{name, category}
 ```
 
 Omitting the argument is equivalent to all fields:
@@ -384,7 +386,7 @@ Omitting the argument is equivalent to all fields:
 ```
 T.distinct()
 -- equivalent to:
-T.group_by(*).{*}
+group(T).{*}
 ```
 
 ---
@@ -545,8 +547,8 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Aggregate | `count(T)`, `sum(T.f)` etc. | one value per enclosing row; reads every level nested beneath it |
 | Prefix    | `T.prefix(field)`          | per-row nested table of preceding values   |
 | Union     | `T union S`, `T union all S` | same schema required; produces `table`   |
-| Distinct  | `T.distinct(fields)`       | sugar for `group_by` + drop `value`        |
-| Group     | `T.group_by(key)`          | output has key fields + `value: table(...)`|
+| Distinct  | `T.distinct(fields)`       | sugar for `group` + drop `value`           |
+| Group     | `group(T, by: {key})`      | output has key fields + `value: table(...)`|
 | Flatten   | `T.flatten(field)`         | unnests a nested table field; produces `table`                 |
 | Recurse   | `T.recurse({.rel})`        | always `ordered_table`; row structure follows step output type |
 | Relationship | `T.{ name: .rel.{ fields } }` | dot-operator; correlated sub-scan |
@@ -754,12 +756,11 @@ customer.order.{
 
 ### 9. Grouping
 
-`group_by` produces a table where each row has the key fields plus a `value` field containing the group's rows:
+`group` produces a table where each row has the key fields plus a `value` field containing the group's rows:
 
 ```
 order.{
-    products: .product.{name, price, cheap: price < 10}
-        .group_by(cheap)
+    products: group(.product.{name, price, cheap: price < 10}, by: {cheap})
 }
 -- result: { products: [ { cheap: true,  value: [...] },
 --                       { cheap: false, value: [...] } ] }
@@ -769,12 +770,11 @@ A projection on the result performs aggregation using `value`:
 
 ```
 order.{
-    products: .product.{name, price, quantity, cheap: price < 10}
-        .group_by(cheap).{
-            cheap,
-            count: count(value),
-            total: sum(value.price * value.quantity)
-        }
+    products: group(.product.{name, price, quantity, cheap: price < 10}, by: {cheap}).{
+        cheap,
+        count: count(value),
+        total: sum(value.price * value.quantity)
+    }
 }
 -- result: { products: [ { cheap: true, count: 3, total: 8.50 },
 --                       { cheap: false, count: 1, total: 24.99 } ] }
@@ -783,11 +783,10 @@ order.{
 **Top-level grouping:**
 
 ```
-order.{date: created::date}
-    .group_by(date).{
-        date,
-        order_count: count(value)
-    }
+group(order.{date: created::date}, by: {date}).{
+    date,
+    order_count: count(value)
+}
 ```
 
 ---
@@ -800,8 +799,7 @@ Annotate each row with a group-level aggregate, then flatten back to a flat tabl
 
 ```
 order.{
-    products: .product.{name, price, cheap: price < 10}
-        .group_by(cheap).{
+    products: group(.product.{name, price, cheap: price < 10}, by: {cheap}).{
             group_count: count(value),
             value
         }
@@ -811,9 +809,9 @@ order.{
 -- every product row carries its group's count
 ```
 
-This is the `group_by` equivalent of a SQL window function — annotate rows with group-level values without collapsing them.
+This is the `group` equivalent of a SQL window function — annotate rows with group-level values without collapsing them.
 
-`group_by(...).{value}.flatten(value)` is a no-op: it groups rows and immediately ungroups them, returning the original rows as a plain unordered `table`. This can be useful deliberately — for example, to strip ordering from an `ordered_table`.
+`group(...).{value}.flatten(value)` is a no-op: it groups rows and immediately ungroups them, returning the original rows as a plain unordered `table`. This can be useful deliberately — for example, to strip ordering from an `ordered_table`.
 
 ---
 

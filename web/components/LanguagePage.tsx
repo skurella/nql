@@ -149,7 +149,7 @@ export default function LanguagePage() {
 
               <FeatureBlock name="Group by" tryable>
                 <p className="prose">
-                  <code>group_by(key)</code> partitions rows. Each group becomes{" "}
+                  <code>group(rows, by: {"{"}key{"}"})</code> partitions rows. Each group becomes{" "}
                   <code>{"{"}<wbr />key, value: table(rows){"}"}</code>. Aggregate inside
                   the group, or project the <code>value</code> table.
                 </p>
@@ -190,7 +190,7 @@ export default function LanguagePage() {
                 <p className="prose">
                   Combine tables with <code>union</code> (deduplicated) or <code>union all</code>{" "}
                   (preserving duplicates). <code>distinct(fields)</code> is sugar for{" "}
-                  <code>group_by</code> then drop <code>value</code>.
+                  <code>group</code> then drop <code>value</code>.
                 </p>
               </FeatureBlock>
 

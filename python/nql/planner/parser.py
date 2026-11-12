@@ -16,15 +16,12 @@ from lark.tree import Meta
 
 from nql.errors import ParseError
 from nql.planner.ast import (
-    BareField,
     BinaryExpr,
     BodyItem,
     Call,
     Expression,
     FieldAccess,
     Filter,
-    GroupBy,
-    GroupByKey,
     Literal,
     NamedArgument,
     NameRef,
@@ -124,10 +121,6 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         tok = children[0]
         return NameRef(span=self._to_span(tok), name=str(tok))
 
-    def bare_field(self, children: list[Token]) -> BareField:
-        tok = children[0]
-        return BareField(span=self._to_span(tok), name=str(tok))
-
     @v_args(meta=True)
     def star(self, meta: Meta, children: list[object]) -> Star:
         return Star(span=Span(meta.start_pos, meta.end_pos))
@@ -143,15 +136,6 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         obj = cast(Expression, children[0])
         predicate = cast(Expression, children[1])
         return Filter(span=Span(obj.span.start, meta.end_pos), obj=obj, predicate=predicate)
-
-    def group_by_args(self, children: list[GroupByKey]) -> list[GroupByKey]:
-        return list(children)
-
-    @v_args(meta=True)
-    def group_by(self, meta: Meta, children: list[object]) -> GroupBy:
-        obj = cast(Expression, children[0])
-        keys = cast("list[GroupByKey]", children[1])
-        return GroupBy(span=Span(obj.span.start, meta.end_pos), obj=obj, keys=keys)
 
     def named_arg(self, children: list[object]) -> NamedArgument:
         name_tok = cast(Token, children[0])

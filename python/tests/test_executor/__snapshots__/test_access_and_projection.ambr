@@ -306,6 +306,13 @@
   }
   '''
 # ---
+# name: test_access_and_projection_queries[{group: 1}.{n: group}]
+  '''
+  {
+    "n": 1
+  }
+  '''
+# ---
 # name: test_access_and_projection_queries[{name: "Alice"}.name]
   '"Alice"'
 # ---

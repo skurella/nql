@@ -27,7 +27,7 @@ def test_group_by_empty_input_executes(parser: Parser) -> None:
         ),
         [],
     )
-    node = parser.parse("empty_results.group_by(student_name)")
+    node = parser.parse("group(empty_results, by: {student_name})")
     annotator = Annotator(catalog)
     annotator.annotate(node)
     lqp_root = Builder(annotator).build(node)
