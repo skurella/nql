@@ -158,6 +158,9 @@ ANNOTATION_ERROR_QUERIES = [
     "courses.{t: title, x: students.{n: t}}",
     'students.{x: results.{n: name}}.{y: x.{b: n = "Ada"}}',
     "students.{x: group(results, by: {name})}",
+    "students.{x: results.{n: {a: name}}}",
+    "students.{x: {a: 1}.{n: cohort}}",
+    "students.{x: results.{y: {a: 1}.{n: name}}}",
     # Function names are ordinary names outside call position...
     "count",
     "count.x",

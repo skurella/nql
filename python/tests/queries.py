@@ -325,6 +325,8 @@ SCOPE_QUERIES = [
     "courses.{title, students}",
     # ...or to a sibling of an enclosing struct literal.
     "{a: 1, b: {x: 2}.{x, a}}",
+    # Reading an enclosing row whose axes the inner input shares is fine.
+    "courses.{x: lectures.{y: labs.{w: staff_name}}}",
     # ...or to an enclosing projection's input.
     "{x: 1}.{y: {w: 2}.{w, x}}",
 ]

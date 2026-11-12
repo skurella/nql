@@ -260,6 +260,114 @@
   ]
   '''
 # ---
+# name: test_scope_queries[courses.{x: lectures.{y: labs.{w: staff_name}}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "w": "Nyquist"
+            },
+            {
+              "w": "Nyquist"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "w": "Nyquist"
+            },
+            {
+              "w": "Nyquist"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "w": "Nyquist"
+            },
+            {
+              "w": "Nyquist"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "w": "Shannon"
+            },
+            {
+              "w": "Shannon"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "w": "Shannon"
+            },
+            {
+              "w": "Shannon"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "w": "Shannon"
+            },
+            {
+              "w": "Shannon"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "y": [
+            {
+              "w": "Mead"
+            },
+            {
+              "w": "Mead"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "w": "Mead"
+            },
+            {
+              "w": "Mead"
+            }
+          ]
+        },
+        {
+          "y": [
+            {
+              "w": "Mead"
+            },
+            {
+              "w": "Mead"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_scope_queries[students.{department: department}]
   '''
   [

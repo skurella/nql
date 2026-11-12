@@ -424,6 +424,12 @@ class Annotator:
 
         output_frame = BodyFrame()
         item_scope: Scope = [*scope, input_frame, output_frame]
+        row_axes = {
+            id(axis)
+            for frame in item_scope
+            if isinstance(frame, InputFrame)
+            for axis in frame.input_type.cardinality
+        }
         out_fields: list[FieldDef] = []
         seen: set[str] = set()
         spans: dict[str, Span] = {}
@@ -456,22 +462,18 @@ class Annotator:
                         item.span,
                     )
                     relative_type = lower_cardinality(lifted_type, input_type.cardinality)
-                    # A value of an enclosing row (a name from an outer frame)
-                    # cannot be repeated per row of an input with rows unrelated
-                    # to that row: the body is evaluated once, so it would become
-                    # the whole column, whose type duplicates the outer axis.
-                    outer_axes = {
-                        id(axis)
-                        for frame in scope
-                        if isinstance(frame, InputFrame)
-                        for axis in frame.input_type.cardinality
-                    }
-                    if input_type.cardinality and any(
-                        id(axis) in outer_axes for axis in relative_type.cardinality
-                    ):
+                    # A binding stored relative to an input with rows cannot carry,
+                    # at any depth, an axis of the input or of an enclosing row:
+                    # that happens when a name from an enclosing row is read in a
+                    # body that runs once for all of that row's elements, so it
+                    # holds the whole column, and the stored type repeats the axis.
+                    # (A body over a single struct stores full types; its result
+                    # is checked where it is bound into a body over rows.)
+                    if input_type.cardinality and _mentions_axes(relative_type, row_axes):
                         raise AnnotationError(
-                            f"binding {name!r} reads a value of an enclosing row inside"
-                            " a projection over an unrelated input; this is not supported yet",
+                            f"binding {name!r} would hold the whole column of a name read"
+                            " from an enclosing row; correlating with an enclosing row"
+                            " is not supported yet",
                             item.span,
                         )
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
@@ -491,3 +493,13 @@ class Annotator:
             if detail := str(exc):
                 message = f"{message}: {detail}"
             raise AnnotationError(message, span) from None
+
+
+def _mentions_axes(nql_type: NqlType, axes: set[int]) -> bool:
+    """Whether `nql_type` has any of `axes` in its cardinality or in the
+    cardinality of a nested field, at any depth."""
+    if any(id(axis) in axes for axis in nql_type.cardinality):
+        return True
+    return isinstance(nql_type, StructType) and any(
+        _mentions_axes(field_def.field_type, axes) for field_def in nql_type.fields
+    )
