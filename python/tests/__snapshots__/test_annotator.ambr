@@ -740,6 +740,9 @@
 # name: test_filter_annotations[{filtered: students[cohort >= 2024]}]
   '{filtered: {name: text, cohort: int} @ (A,)}'
 # ---
+# name: test_group_by_annotations[courses.{x: group(lectures, by: {l: labs.week})}]
+  '{x: {l: int @ (C,), value: {week: int, title: text} @ (D,)} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[courses.{x: group(lectures, by: {staff_name})}]
   '{x: {staff_name: text, value: {week: int, title: text} @ (C,)} @ (B,)} @ (A,)'
 # ---
@@ -757,6 +760,18 @@
 # ---
 # name: test_group_by_annotations[group(courses)]
   '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), value: {} @ (D,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {k: {l: lectures, t: title}})]
+  '{k: {l: {week: int, title: text} @ (B,), t: text}, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (D,)} @ (C,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {l: lectures[week > 5]}).{n: count(l), m: count(value)}]
+  '{n: int, m: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {lectures}).{n: count(lectures)}]
+  '{n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {lectures})[count(lectures) > 2]]
+  '{lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (D,)} @ (C,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(courses, by: {lectures})]
   '{lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (D,)} @ (C,)} @ (A,)'
@@ -776,8 +791,14 @@
 # name: test_group_by_annotations[group(courses.{w: lectures.week}).{w, n: count(value)}]
   '{w: int @ (B,), n: int} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(group(courses, by: {lectures}), by: {lectures})]
+  '{lectures: {week: int, title: text} @ (B,), value: {value: {title: text, staff_name: text, labs: {week: int, room: text} @ (E,)} @ (D,)} @ (C,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(group(results, by: {student_name}), by: {student_name})]
   '{student_name: text, value: {value: {course_title: text, grade: int} @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {e: {}})]
+  '{e: {}, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results, by: {g: grade, h: g + 1})]
   '{g: int, h: int, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'

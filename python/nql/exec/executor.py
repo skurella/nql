@@ -85,7 +85,7 @@ def _frozen(value: Value) -> Hashable:
     """A hashable form of a key value, equal exactly when the values are equal:
     structs compare field by field, lists element by element in order."""
     if isinstance(value, dict):
-        return tuple((name, _frozen(field)) for name, field in value.items())
+        return tuple((name, _frozen(value[name])) for name in sorted(value))
     if isinstance(value, list):
         return ("list", tuple(_frozen(item) for item in value))
     return value
