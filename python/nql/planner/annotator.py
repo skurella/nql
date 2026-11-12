@@ -380,10 +380,16 @@ class Annotator:
                         key_names.append(field_def.name)
                         key_spans[field_def.name] = key.span
                 case ast.StructItem(name=name, expr=expr):
+                    if name == "value":
+                        raise AnnotationError(
+                            "group key 'value' conflicts with group value field", key.span
+                        )
                     reads_own_field = isinstance(expr, ast.NameRef) and expr.name == name
                     if input_type.has_field(name) and not reads_own_field:
                         raise AnnotationError(
-                            f"group key {name!r} conflicts with element field {name!r}", key.span
+                            f"group key {name!r} is named like an element field but does not"
+                            " read it; rename the key",
+                            key.span,
                         )
                     if not reads_own_field:
                         raise self._not_a_plain_field(name, key.span)
