@@ -225,14 +225,20 @@ class Annotator:
         - `courses.{n: count(students)}`: K = `(C,)`, `(S,)` → `()`, lifted per course
         - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
         """
+        # Resolve the function.
         operator = AGGREGATE_OPS.get(node.name)
         if operator is None:
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
+
+        # Reject duplicate named arguments.
         seen: set[str] = set()
         for named_arg in node.named_args:
             if named_arg.name in seen:
                 raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
             seen.add(named_arg.name)
+
+        # Check the arguments against the signature: aggregates take exactly
+        # one positional argument and no named ones.
         if node.named_args:
             raise AnnotationError(
                 f"function {node.name!r} has no parameter {node.named_args[0].name!r}",
@@ -242,6 +248,8 @@ class Annotator:
             raise AnnotationError(
                 f"function {node.name!r} takes 1 argument, got {len(node.args)}", node.span
             )
+
+        # Fold the operand's axes beneath the enclosing context.
         operand_type = self.visit(node.args[0], scope, parent_cardinality)
         cardinality = aggregate_cardinality(operand_type.cardinality, context_cardinality(scope))
         if cardinality is None:
@@ -250,6 +258,8 @@ class Annotator:
                 " beneath the enclosing context",
                 node.span,
             )
+
+        # Type one element through the operator.
         element_type = operator.resolve(replace(operand_type, cardinality=()))
         if element_type is None:
             raise AnnotationError(
