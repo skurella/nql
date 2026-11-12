@@ -147,6 +147,18 @@
   ]
   '''
 # ---
+# name: test_filter_queries[students[cohort % 2 = 0].{name}]
+  '''
+  [
+    {
+      "name": "Ada"
+    },
+    {
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
 # name: test_filter_queries[students[cohort >= 2024 and name != "Ada"]]
   '''
   [

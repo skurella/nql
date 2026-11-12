@@ -80,6 +80,13 @@
   
   '''
 # ---
+# name: test_value_construction_queries[{any: true, all: any}]
+  '''
+  %0 = literal True : bool
+  %1 = projection {any: %0, all: %0} : {any: bool, all: bool}
+  
+  '''
+# ---
 # name: test_value_construction_queries[{count: 1}]
   '''
   %0 = literal 1 : int

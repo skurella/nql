@@ -141,9 +141,10 @@ export default function LanguagePage() {
               <FeatureBlock name="Aggregates" tryable>
                 <p className="prose">
                   <code>count()</code>, <code>sum()</code>, <code>avg()</code>, <code>min()</code>,{" "}
-                  <code>max()</code> applied to tables or table-typed fields. An aggregate reads
-                  every nested level beneath its enclosing row: one value overall at top level, one
-                  per row inside a projection or filter. Filter before aggregating.
+                  <code>max()</code>, <code>any()</code>, <code>all()</code> applied to tables or
+                  table-typed fields. An aggregate reads every nested level beneath its enclosing
+                  row: one value overall at top level, one per row inside a projection or filter.
+                  Filter before aggregating.
                 </p>
               </FeatureBlock>
 

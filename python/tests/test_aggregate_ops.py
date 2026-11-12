@@ -64,6 +64,22 @@ def test_avg_rejects_non_numeric(element: NqlType) -> None:
     assert AGGREGATE_OPS["avg"].resolve(element) is None
 
 
+# --- resolve: any / all -------------------------------------------------------
+
+
+@pytest.mark.parametrize("op_name", ["any", "all"])
+def test_any_all_resolve_bool(op_name: str) -> None:
+    assert AGGREGATE_OPS[op_name].resolve(BoolType()) == BoolType()
+
+
+@pytest.mark.parametrize("op_name", ["any", "all"])
+@pytest.mark.parametrize(
+    "element", [IntType(), FloatType(), TextType(), TimestampType(), StructType(fields=())]
+)
+def test_any_all_reject_non_bool(op_name: str, element: NqlType) -> None:
+    assert AGGREGATE_OPS[op_name].resolve(element) is None
+
+
 # --- apply: count -------------------------------------------------------------
 
 
@@ -159,11 +175,34 @@ def test_avg_apply_rejects_bool_at_runtime() -> None:
         AGGREGATE_OPS["avg"].apply([True, False, True])
 
 
+# --- apply: any / all ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("values", "expected_any", "expected_all"),
+    [
+        ([], False, True),
+        ([True, True], True, True),
+        ([False, False], False, False),
+        ([False, True, False], True, False),
+    ],
+)
+def test_any_all_apply(values: list[bool], expected_any: bool, expected_all: bool) -> None:
+    assert AGGREGATE_OPS["any"].apply(list(values)) is expected_any
+    assert AGGREGATE_OPS["all"].apply(list(values)) is expected_all
+
+
+@pytest.mark.parametrize("op_name", ["any", "all"])
+def test_any_all_apply_rejects_non_bool_at_runtime(op_name: str) -> None:
+    with pytest.raises(AssertionError):
+        AGGREGATE_OPS[op_name].apply([1, 0])
+
+
 # --- registry shape -----------------------------------------------------------
 
 
-def test_registry_has_all_five_ops() -> None:
-    assert set(AGGREGATE_OPS.keys()) == {"count", "sum", "min", "max", "avg"}
+def test_registry_has_all_ops() -> None:
+    assert set(AGGREGATE_OPS.keys()) == {"count", "sum", "min", "max", "avg", "any", "all"}
 
 
 def test_registry_op_names_match_keys() -> None:
