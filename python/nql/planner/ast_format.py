@@ -14,7 +14,7 @@ def format_ast(root: ast.Expression) -> str:
         return f"@{node.span.start}:{node.span.end}"
 
     def walk(
-        node: ast.Expression | ast.StructItem | ast.ProjectionItem | ast.GroupByKey,
+        node: ast.Expression | ast.ProjectionItem | ast.GroupByKey,
         indent: int,
     ) -> None:
         prefix = " " * indent
@@ -56,9 +56,6 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f'{prefix}name_ref "{name}" {span(node)}')
             case ast.BareField(name=name):
                 lines.append(f'{prefix}bare_field "{name}" {span(node)}')
-            case ast.ComputedField(name=name, expr=expr):
-                lines.append(f'{prefix}computed_field "{name}" {span(node)}')
-                walk(expr, indent + 2)
             case ast.Star():
                 lines.append(f"{prefix}star {span(node)}")
             case ast.Projection(obj=obj, items=items):
