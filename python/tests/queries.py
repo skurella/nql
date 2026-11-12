@@ -405,6 +405,9 @@ PIPE_QUERIES = [
     "courses.{n: lectures | count(it) + count(labs)}",
     # ...or to an enclosing sibling. The input need not be used.
     "{a: 1, b: 2 | a}",
+    # A struct literal on either side stands in the pipe's own position.
+    "courses.{x: lectures | {a: count(it)}}",
+    "courses.{x: {a: title} | it}",
     # The innermost binding wins: a projection or filter inside a pipe body
     # rebinds `it`, and a pipe inside a projection or filter rebinds it for
     # its body; the outer value is reached through a sibling.
@@ -418,6 +421,14 @@ PIPE_QUERIES = [
 # and result. Each pipe body uses `it` once; a second use would share the
 # input's LQP where the prefix form builds it twice.
 PIPE_EQUIVALENCES = [
+    ("students | group(it, by: {cohort}) | count(it)", "count(group(students, by: {cohort}))"),
+    ("count(students | it)", "count(students)"),
+    ("group(students, by: {c: cohort | it})", "group(students, by: {c: cohort})"),
+    ("courses.{x: lectures | title}", "courses.{x: title}"),
+    ("students[it | it.cohort > 2023]", "students[it.cohort > 2023]"),
+    ("students.{x: it | it.name}", "students.{x: it.name}"),
+    ("(students | it).{name}", "students.{name}"),
+    ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
     ("students | count(it)", "count(students)"),
     ("courses.lectures | count(it)", "count(courses.lectures)"),
     ("courses.{n: lectures | count(it)}", "courses.{n: count(lectures)}"),
@@ -428,4 +439,13 @@ PIPE_EQUIVALENCES = [
     ("term.weeks | it * 2", "term.weeks * 2"),
     ("students | it.{s: it, n: name}", "students.{s: it, n: name}"),
     ("sum(courses | it.lectures.week)", "sum(courses.lectures.week)"),
+]
+
+# Pairs with the same type and result whose LQPs differ: the piped form
+# reads the input once and shares it.
+PIPE_RESULT_EQUIVALENCES = [
+    (
+        "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+        "{a: term.name, w: term.weeks, d: term.weeks * 2}",
+    ),
 ]

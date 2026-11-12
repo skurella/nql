@@ -69,6 +69,25 @@
   
   '''
 # ---
+# name: test_pipe_queries[courses.{x: lectures | {a: count(it)}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection from %0 {a: %2} : {a: int} @ (A,)
+  %4 = projection from %0 {x: %3} : {x: {a: int}} @ (A,)
+  
+  '''
+# ---
+# name: test_pipe_queries[courses.{x: {a: title} | it}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = projection from %0 {a: %1} : {a: text} @ (A,)
+  %3 = projection from %0 {x: %2} : {x: {a: text}} @ (A,)
+  
+  '''
+# ---
 # name: test_pipe_queries[degrees[years | count(it) > 0]]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)

@@ -1043,6 +1043,9 @@
 # name: test_pipe_annotation_error[students | count(name)]
   "name 'name' not in scope"
 # ---
+# name: test_pipe_annotation_error[students.{a: name} | a]
+  "name 'a' not in scope"
+# ---
 # name: test_pipe_annotation_error[term | weeks]
   "name 'weeks' not in scope"
 # ---
@@ -1072,6 +1075,12 @@
 # ---
 # name: test_pipe_annotations[courses.{x: lectures | title}]
   '{x: text} @ (A,)'
+# ---
+# name: test_pipe_annotations[courses.{x: lectures | {a: count(it)}}]
+  '{x: {a: int}} @ (A,)'
+# ---
+# name: test_pipe_annotations[courses.{x: {a: title} | it}]
+  '{x: {a: text}} @ (A,)'
 # ---
 # name: test_pipe_annotations[degrees[years | count(it) > 0]]
   '{name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)'

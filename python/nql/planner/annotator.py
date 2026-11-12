@@ -384,9 +384,8 @@ class Annotator:
         )
 
     def _visit_pipe(self, node: ast.Pipe, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
-        """`x | e`: `e` sees `x` as `it` and otherwise the scope it would see
-        without the pipe. The pipe adds no rows, so both sides take the
-        enclosing parent cardinality, as they would in the pipe's place."""
+        """`x | e` (docs/scope.md). Both sides stand in the pipe's own
+        position and take its parent cardinality, so `x | it` types as `x`."""
         self.visit(node.input, scope, parent_cardinality)
         return self.visit(node.body, [*scope, PipeFrame(node.input)], parent_cardinality)
 

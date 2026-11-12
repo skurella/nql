@@ -7,7 +7,7 @@ from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from tests.conftest import ExecutorChecker
-from tests.queries import PIPE_EQUIVALENCES, PIPE_QUERIES
+from tests.queries import PIPE_EQUIVALENCES, PIPE_QUERIES, PIPE_RESULT_EQUIVALENCES
 
 
 @pytest.mark.parametrize("source", PIPE_QUERIES)
@@ -34,3 +34,12 @@ def test_pipe_matches_prefix_form(
     piped: str, prefix: str, parser: Parser, catalog: SchemaCatalog
 ) -> None:
     assert _compile(parser, piped, catalog) == _compile(parser, prefix, catalog)
+
+
+@pytest.mark.parametrize(("piped", "prefix"), PIPE_RESULT_EQUIVALENCES)
+def test_pipe_matches_prefix_form_result(
+    piped: str, prefix: str, parser: Parser, catalog: SchemaCatalog
+) -> None:
+    piped_type, _, piped_result = _compile(parser, piped, catalog)
+    prefix_type, _, prefix_result = _compile(parser, prefix, catalog)
+    assert (piped_type, piped_result) == (prefix_type, prefix_result)

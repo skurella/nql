@@ -18,8 +18,8 @@ execution (resolving a name to a value).
   an entry is a field definition (name + type); at execution time an entry
   is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
-  (a struct literal body, a projection's output / input, a filter's
-  input, or a pipe's `it`).
+  (a struct literal body, a projection's output / input, or a filter's
+  input). A pipe's frame is the exception: it holds only `it`.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -84,15 +84,16 @@ These apply uniformly to annotation and execution.
   whether or not the element is a struct (`students.cohort[it >= 2024]`),
   and the innermost binding wins; a struct literal does not
   rebind it. `it` is a reserved word — it cannot name a field or a
-  function — and using it outside any projection, filter or pipe is an
-  annotation error. To reach an outer `it` from a nested body, bind it to
+  function — and using it outside any projection body, filter predicate
+  or pipe body is an annotation error. To reach an outer `it` from a nested body, bind it to
   a sibling first: `courses.{c: it, x: lectures.{t: c.title}}`.
 - A pipe `x | e` visits `x` in the current scope, then evaluates `e` once
   with one extra frame that binds only `it`, to `x` as a whole: all its
   list levels, not an element. The frame contributes no names and no
   rows, so names in `e` resolve and aggregates fold exactly as they would
   without the pipe: `courses.{n: lectures | count(it)}` is
-  `courses.{n: count(lectures)}`. The pipe's result is `e`'s.
+  `courses.{n: count(lectures)}`. The pipe's result is `e`'s; at
+  execution `x` is evaluated only when `e` reads `it`.
 - `group(x, by: {…})` derives a new struct-typed table from `x`. Its `by:`
   body is scoped exactly like the body of `x.{…}`: an input frame for the
   grouped element plus a growing output frame. The result's fields are the key

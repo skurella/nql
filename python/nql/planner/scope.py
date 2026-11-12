@@ -94,8 +94,7 @@ class InputFrame:
 
 @dataclass
 class PipeFrame:
-    """A frame contributed by a pipe `x | e` for `e`: it binds only `it`,
-    to `x` as a whole, and contributes no names and no rows."""
+    """The frame a pipe `x | e` pushes for `e`; it binds only `it` (docs/scope.md)."""
 
     input_expr: ast.Expression
 

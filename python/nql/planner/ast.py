@@ -116,7 +116,7 @@ class Call(Node):
 class NameRef(Node):
     """A bare identifier used as an expression (e.g. `a` in `{a: 1, b: a + 1}`).
     Resolves by walking the full scope stack innermost → outermost; `it`
-    resolves to the innermost input."""
+    resolves to its innermost binding."""
 
     name: str
 
@@ -133,8 +133,7 @@ class Projection(Node):
 
 @dataclass(eq=False)
 class Pipe(Node):
-    """A `<input> | <body>` expression: `body` is evaluated once with `it`
-    bound to `input` as a whole (docs/scope.md)."""
+    """A `<input> | <body>` expression; see docs/scope.md for its scoping."""
 
     input: Expression
     body: Expression

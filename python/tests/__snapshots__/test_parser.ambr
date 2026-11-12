@@ -468,6 +468,22 @@
         ^
   '''
 # ---
+# name: test_parse_error[1 |]
+  '''
+  unexpected end of input at line 1, column 3
+  
+  1 |
+    ^
+  '''
+# ---
+# name: test_parse_error[1 || 2]
+  '''
+  unexpected token '|' at line 1, column 4
+  
+  1 || 2
+     ^
+  '''
+# ---
 # name: test_parse_error[42.{x}]
   '''
   unexpected token '{' at line 1, column 4
@@ -613,6 +629,14 @@
   
   {x: 1}{x}
         ^
+  '''
+# ---
+# name: test_parse_error[| 1]
+  '''
+  unexpected token '|' at line 1, column 1
+  
+  | 1
+  ^
   '''
 # ---
 # name: test_parse_field_access[{a: {b: 2}}.a.b]

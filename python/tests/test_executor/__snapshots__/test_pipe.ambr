@@ -170,6 +170,48 @@
   ]
   '''
 # ---
+# name: test_pipe_queries[courses.{x: lectures | {a: count(it)}}]
+  '''
+  [
+    {
+      "x": {
+        "a": 3
+      }
+    },
+    {
+      "x": {
+        "a": 3
+      }
+    },
+    {
+      "x": {
+        "a": 3
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[courses.{x: {a: title} | it}]
+  '''
+  [
+    {
+      "x": {
+        "a": "Signals and Systems"
+      }
+    },
+    {
+      "x": {
+        "a": "Information Theory"
+      }
+    },
+    {
+      "x": {
+        "a": "VLSI Design"
+      }
+    }
+  ]
+  '''
+# ---
 # name: test_pipe_queries[degrees[years | count(it) > 0]]
   '''
   [
