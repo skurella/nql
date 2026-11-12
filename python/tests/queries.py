@@ -92,7 +92,7 @@ GROUP_BY_QUERIES = [
     "staff.group_by()",
     "results.{count: grade, student_name}.group_by(count)",
     "results.{count: grade, student_name}.group_by(count).{count, n: count(value)}",
-    # `value` holds whole input rows, keys included; nested fields are carried too.
+    # `value` holds whole input rows, keys included.
     "results.group_by(student_name).{student_name, names: value.student_name}",
     "results.group_by(student_name).{v: value.{*}}",
     "courses.group_by(title)",
