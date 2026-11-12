@@ -279,16 +279,7 @@ class Annotator:
         self.group_by_keys[id(node)] = tuple(key_names)
 
         output_cardinality = (*input_cardinality[:-1], Alignment())
-        value_alignment = Alignment()
-        key_name_set = set(key_names)
-        value_type = StructType(
-            fields=tuple(
-                field_definition
-                for field_definition in input_type.fields
-                if field_definition.name not in key_name_set
-            ),
-            cardinality=(value_alignment,),
-        )
+        value_type = StructType(fields=input_type.fields, cardinality=(Alignment(),))
         output_fields: list[FieldDef] = [
             FieldDef(name=key_name, field_type=input_type.get_field(key_name).field_type)
             for key_name in key_names

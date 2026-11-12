@@ -85,7 +85,6 @@ def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
     if depth > 0:
         return [_group_by(value_item, keys, depth - 1) for value_item in value]
 
-    key_name_set = set(keys)
     groups: dict[tuple[Scalar, ...], list[Value]] = {}
     for row in value:
         assert isinstance(row, dict)
@@ -94,12 +93,7 @@ def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
             key_value = row[key]
             assert not isinstance(key_value, (dict, list))
             key_values.append(key_value)
-        residual_row = {
-            field_name: field_value
-            for field_name, field_value in row.items()
-            if field_name not in key_name_set
-        }
-        groups.setdefault(tuple(key_values), []).append(residual_row)
+        groups.setdefault(tuple(key_values), []).append(row)
 
     grouped_rows: list[Value] = []
     for group_key_values, rows in groups.items():
