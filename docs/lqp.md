@@ -157,11 +157,11 @@ struct constructors, projections, scans, filters and lifts
   axis. Filtering `customers @ (A,)` produces a value at a new alignment
   `(B,)`; filtering nested `orders @ (A, B)` preserves the outer `A` and
   produces `(A, C)`.
-- **`GroupByNode` carries an explicit `input` edge and structural key names.**
+- **`GroupByNode` carries an explicit `input` edge and a `key` edge.**
   For `group(products, by: {cheap})`, the node consumes the whole products
-  table and stores `("cheap",)` as its key list. It does not own separate
-  key expression nodes in the first implementation because keys are field
-  selectors, not computed expressions. The output is a new table whose
+  table, and `key` is the `by:` body built as a `ProjectionNode` over that
+  input: one key struct per row. Rows with equal keys form a group. The
+  output is a new table whose
   fields are the key fields plus `value`, a nested table of the non-key
   input fields in each group. Which input fields `value` keeps is read from
   the node's `output_type`, so that type is load-bearing. Grouping replaces

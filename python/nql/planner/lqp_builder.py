@@ -187,7 +187,8 @@ class Builder:
     def _build_projection_body(
         self, body: list[ast.BodyItem], input_lqp: lqp.LQPNode, output_type: NqlType
     ) -> lqp.ProjectionNode:
-        """The body of a projection over the built `input_lqp`, per element."""
+        """The body of a projection over the built `input_lqp`, per element;
+        also a `group`'s `by:` key."""
         items: list[tuple[str, lqp.LQPNode]] = []
         for item in body:
             match item:
@@ -217,9 +218,11 @@ class Builder:
         )
 
     def _build_group(self, node: ast.Call, parent_lqp: lqp.LQPNode | None) -> lqp.GroupByNode:
-        # The `by:` body is never built: its items are plain fields of the
-        # element, recorded by the annotator as key names.
+        # The `by:` body is built like a projection body over the input,
+        # giving one key struct per element.
         input_lqp = self._build(node.args[0], parent_lqp)
+        by = self._annotator.group_body_of(node)
+        key_lqp = self._build_projection_body(by.fields, input_lqp, self._type_of(by))
         output_type = self._type_of(node)
         # The executor keeps in `value` rows the fields `value`'s type lists.
         assert isinstance(input_lqp.output_type, StructType)
@@ -230,5 +233,5 @@ class Builder:
         return lqp.GroupByNode(
             output_type=output_type,
             input=input_lqp,
-            keys=self._annotator.group_keys_of(node),
+            key=key_lqp,
         )

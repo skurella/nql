@@ -238,12 +238,14 @@
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = group %1 by ['week'] : {week: int, value: {title: text} @ (E,)} @ (A, D)
-  %3 = field_access %2 "week" : int @ (A, D)
-  %4 = field_access %2 "value" : {title: text} @ (A, D, E)
-  %5 = aggregate count %4 : int @ (A, D)
-  %6 = projection from %2 {week: %3, n: %5} : {week: int, n: int} @ (A, D)
-  %7 = projection from %0 {g: %6} : {g: {week: int, n: int} @ (D,)} @ (A,)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = projection from %1 {week: %2} : {week: int} @ (A, B)
+  %4 = group %1 by %3 : {week: int, value: {title: text} @ (E,)} @ (A, D)
+  %5 = field_access %4 "week" : int @ (A, D)
+  %6 = field_access %4 "value" : {title: text} @ (A, D, E)
+  %7 = aggregate count %6 : int @ (A, D)
+  %8 = projection from %4 {week: %5, n: %7} : {week: int, n: int} @ (A, D)
+  %9 = projection from %0 {g: %8} : {g: {week: int, n: int} @ (D,)} @ (A,)
   
   '''
 # ---
