@@ -1,4 +1,468 @@
 # serializer version: 1
+# name: test_group_by_queries[courses.{x: group(lectures, by: {staff_name})}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "staff_name": "Nyquist",
+          "value": [
+            {
+              "title": "Continuous-Time Signals",
+              "week": 1
+            },
+            {
+              "title": "Fourier Series",
+              "week": 2
+            },
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "staff_name": "Shannon",
+          "value": [
+            {
+              "title": "Entropy",
+              "week": 1
+            },
+            {
+              "title": "Mutual Information",
+              "week": 2
+            },
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "staff_name": "Mead",
+          "value": [
+            {
+              "title": "CMOS Logic",
+              "week": 1
+            },
+            {
+              "title": "Layout",
+              "week": 2
+            },
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[courses.{x: group(lectures, by: {title})}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "title": "Continuous-Time Signals",
+          "value": [
+            {
+              "week": 1
+            }
+          ]
+        },
+        {
+          "title": "Fourier Series",
+          "value": [
+            {
+              "week": 2
+            }
+          ]
+        },
+        {
+          "title": "Laplace Transforms",
+          "value": [
+            {
+              "week": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "title": "Entropy",
+          "value": [
+            {
+              "week": 1
+            }
+          ]
+        },
+        {
+          "title": "Mutual Information",
+          "value": [
+            {
+              "week": 2
+            }
+          ]
+        },
+        {
+          "title": "Channel Capacity",
+          "value": [
+            {
+              "week": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "title": "CMOS Logic",
+          "value": [
+            {
+              "week": 1
+            }
+          ]
+        },
+        {
+          "title": "Layout",
+          "value": [
+            {
+              "week": 2
+            }
+          ]
+        },
+        {
+          "title": "Timing",
+          "value": [
+            {
+              "week": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[courses.{x: group(lectures, by: {})}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "value": [
+            {
+              "title": "Continuous-Time Signals",
+              "week": 1
+            },
+            {
+              "title": "Fourier Series",
+              "week": 2
+            },
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "value": [
+            {
+              "title": "Entropy",
+              "week": 1
+            },
+            {
+              "title": "Mutual Information",
+              "week": 2
+            },
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "value": [
+            {
+              "title": "CMOS Logic",
+              "week": 1
+            },
+            {
+              "title": "Layout",
+              "week": 2
+            },
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[courses.{x: group(lectures[week > 1], by: {w: week})}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "value": [
+            {
+              "title": "Fourier Series",
+              "week": 2
+            }
+          ],
+          "w": 2
+        },
+        {
+          "value": [
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ],
+          "w": 3
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "value": [
+            {
+              "title": "Mutual Information",
+              "week": 2
+            }
+          ],
+          "w": 2
+        },
+        {
+          "value": [
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ],
+          "w": 3
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "value": [
+            {
+              "title": "Layout",
+              "week": 2
+            }
+          ],
+          "w": 2
+        },
+        {
+          "value": [
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ],
+          "w": 3
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[degrees.{x: group(years, by: {n: count(modules)})}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "n": 2,
+          "value": [
+            {
+              "modules": [
+                {
+                  "code": "EE101",
+                  "credits": 15
+                },
+                {
+                  "code": "EE102",
+                  "credits": 30
+                }
+              ],
+              "year": 1
+            }
+          ]
+        },
+        {
+          "n": 1,
+          "value": [
+            {
+              "modules": [
+                {
+                  "code": "EE201",
+                  "credits": 20
+                }
+              ],
+              "year": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "n": 1,
+          "value": [
+            {
+              "modules": [
+                {
+                  "code": "EE103",
+                  "credits": 15
+                }
+              ],
+              "year": 1
+            }
+          ]
+        },
+        {
+          "n": 0,
+          "value": [
+            {
+              "modules": [],
+              "year": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": []
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(courses, by: {n: count(lectures)})]
+  '''
+  [
+    {
+      "n": 3,
+      "value": [
+        {
+          "labs": [
+            {
+              "room": "Analog Lab",
+              "week": 1
+            },
+            {
+              "room": "Signals Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Continuous-Time Signals",
+              "week": 1
+            },
+            {
+              "title": "Fourier Series",
+              "week": 2
+            },
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ],
+          "staff_name": "Nyquist",
+          "title": "Signals and Systems"
+        },
+        {
+          "labs": [
+            {
+              "room": "Comms Lab",
+              "week": 1
+            },
+            {
+              "room": "Networks Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Entropy",
+              "week": 1
+            },
+            {
+              "title": "Mutual Information",
+              "week": 2
+            },
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ],
+          "staff_name": "Shannon",
+          "title": "Information Theory"
+        },
+        {
+          "labs": [
+            {
+              "room": "Clean Room",
+              "week": 1
+            },
+            {
+              "room": "CAD Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "CMOS Logic",
+              "week": 1
+            },
+            {
+              "title": "Layout",
+              "week": 2
+            },
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ],
+          "staff_name": "Mead",
+          "title": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(courses, by: {title})]
   '''
   [
@@ -98,6 +562,84 @@
         }
       ]
     }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(courses.lectures, by: {late: week > 1})]
+  '''
+  [
+    [
+      {
+        "late": false,
+        "value": [
+          {
+            "title": "Continuous-Time Signals",
+            "week": 1
+          }
+        ]
+      },
+      {
+        "late": true,
+        "value": [
+          {
+            "title": "Fourier Series",
+            "week": 2
+          },
+          {
+            "title": "Laplace Transforms",
+            "week": 3
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "late": false,
+        "value": [
+          {
+            "title": "Entropy",
+            "week": 1
+          }
+        ]
+      },
+      {
+        "late": true,
+        "value": [
+          {
+            "title": "Mutual Information",
+            "week": 2
+          },
+          {
+            "title": "Channel Capacity",
+            "week": 3
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "late": false,
+        "value": [
+          {
+            "title": "CMOS Logic",
+            "week": 1
+          }
+        ]
+      },
+      {
+        "late": true,
+        "value": [
+          {
+            "title": "Layout",
+            "week": 2
+          },
+          {
+            "title": "Timing",
+            "week": 3
+          }
+        ]
+      }
+    ]
   ]
   '''
 # ---
@@ -228,6 +770,194 @@
               "grade": 94
             }
           ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {g: grade, h: g + 1})]
+  '''
+  [
+    {
+      "g": 91,
+      "h": 92,
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "g": 88,
+      "h": 89,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "g": 94,
+      "h": 95,
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "g": 89,
+      "h": 90,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {half: grade / 2.0})]
+  '''
+  [
+    {
+      "half": 45.5,
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "half": 44.0,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "half": 47.0,
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "half": 44.5,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {passed: grade >= 90, *})]
+  '''
+  [
+    {
+      "course_title": "Signals and Systems",
+      "grade": 91,
+      "passed": true,
+      "student_name": "Ada",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "Information Theory",
+      "grade": 88,
+      "passed": false,
+      "student_name": "Grace",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "VLSI Design",
+      "grade": 94,
+      "passed": true,
+      "student_name": "Katherine",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "Information Theory",
+      "grade": 89,
+      "passed": false,
+      "student_name": "Ada",
+      "value": [
+        {}
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {passed: grade >= 90}).{passed, n: count(value)}]
+  '''
+  [
+    {
+      "n": 2,
+      "passed": true
+    },
+    {
+      "n": 2,
+      "passed": false
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {passed: grade >= 90})]
+  '''
+  [
+    {
+      "passed": true,
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "passed": false,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
         }
       ]
     }
@@ -415,6 +1145,60 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(results, by: {student_name}).{v: group(value, by: {passed: grade >= 90})}]
+  '''
+  [
+    {
+      "v": [
+        {
+          "passed": true,
+          "value": [
+            {
+              "course_title": "Signals and Systems",
+              "grade": 91
+            }
+          ]
+        },
+        {
+          "passed": false,
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 89
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "v": [
+        {
+          "passed": false,
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 88
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "v": [
+        {
+          "passed": true,
+          "value": [
+            {
+              "course_title": "VLSI Design",
+              "grade": 94
+            }
+          ]
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(results, by: {student_name}).{v: value.{*}}]
   '''
   [
@@ -573,6 +1357,34 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(staff, by: {t: title})]
+  '''
+  [
+    {
+      "t": "Professor",
+      "value": [
+        {
+          "name": "Nyquist",
+          "title": "Professor"
+        },
+        {
+          "name": "Shannon",
+          "title": "Professor"
+        }
+      ]
+    },
+    {
+      "t": "Lecturer",
+      "value": [
+        {
+          "name": "Mead",
+          "title": "Lecturer"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(staff, by: {title: title})]
   '''
   [
@@ -670,5 +1482,31 @@
       ]
     }
   ]
+  '''
+# ---
+# name: test_group_by_queries[{k: 1, g: group(staff, by: {k})}]
+  '''
+  {
+    "g": [
+      {
+        "k": 1,
+        "value": [
+          {
+            "name": "Nyquist",
+            "title": "Professor"
+          },
+          {
+            "name": "Shannon",
+            "title": "Professor"
+          },
+          {
+            "name": "Mead",
+            "title": "Lecturer"
+          }
+        ]
+      }
+    ],
+    "k": 1
+  }
   '''
 # ---

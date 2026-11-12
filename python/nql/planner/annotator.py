@@ -214,8 +214,8 @@ class Annotator:
         `_visit_group`).
 
         An aggregate folds every operand axis it does not share with its
-        context K: the row cardinality of the innermost enclosing projection
-        or filter predicate (`()` at top level). The result is at the shared
+        context K: the row cardinality of the innermost enclosing projection,
+        filter predicate or `group` `by:` body (`()` at top level). The result is at the shared
         prefix of the operand and K, and at least one axis must be folded.
 
         - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
@@ -300,12 +300,12 @@ class Annotator:
         return replace(input_type, cardinality=(*input_cardinality[:-1], Alignment()))
 
     def _visit_group(self, node: ast.Call, scope: Scope) -> NqlType:
-        """`group(x, by: {k1, k2})`. The `by:` items must be plain fields of
-        the grouped element (or `*`), checked structurally; key expressions
-        are not supported yet. The body is then typed like the body of
-        `x.{...}`, so the plan can build it as the key projection. Without
-        `by:` the key is the whole element, as with `by: {*}`: `group`
-        finds distinct elements and `value` holds each one's occurrences.
+        """`group(x, by: {k1, k2})`. The `by:` struct literal is the key: it
+        is evaluated per element of `x` like the body of `x.{...}`, and
+        elements with equal keys form a group. Each output row is the key's
+        fields spliced next to `value`. Without `by:` the key is the whole
+        element, as with `by: {*}`: `group` finds distinct elements and
+        `value` holds each one's occurrences.
 
         `value` rows are the elements without the fields the key carries:
         an element field is dropped when `by:` has a field of that name
@@ -335,97 +335,68 @@ class Annotator:
         if not isinstance(by, ast.StructLiteral):
             raise AnnotationError("'by:' must be a struct literal, e.g. by: {status}", by.span)
 
-        key_names = self._resolve_group_keys(by, input_type)
-        key_type = self._visit_projection_body(by.fields, subject, input_type, scope)
-        assert [key_field.name for key_field in key_type.fields] == key_names
+        # Evaluate the key per element.
+        key_type, key_spans = self._visit_projection_body(by.fields, subject, input_type, scope)
         self.group_bodies[id(node)] = by
         # `by` is not visited as a struct literal; it is typed as a body over
         # the element, the type the builder's key projection has.
         self.types[id(by)] = key_type
 
-        output_cardinality = (*input_cardinality[:-1], Alignment())
-        key_name_set = set(key_names)
+        # A key cannot be named `value`, whether written out or expanded by `*`.
+        if key_type.has_field("value"):
+            raise AnnotationError(
+                "group key 'value' conflicts with group value field", key_spans["value"]
+            )
+
+        # A key named like an element field must be that field, because the
+        # field is dropped from `value` rows.
+        def renames_element_field(item: ast.BodyItem) -> bool:
+            match item:
+                case ast.StructItem(name=name, expr=ast.NameRef(name=read)):
+                    return input_type.has_field(name) and read != name
+                case ast.StructItem(name=name):
+                    return input_type.has_field(name)
+                case ast.Star():
+                    return False
+
+        if renamed := next((item for item in by.fields if renames_element_field(item)), None):
+            assert isinstance(renamed, ast.StructItem)
+            raise AnnotationError(
+                f"group key {renamed.name!r} is named like an element field but does not"
+                " read it; rename the key",
+                renamed.span,
+            )
+
+        # Key values must be one scalar per element.
+        for key_field in key_type.fields:
+            span = key_spans[key_field.name]
+            if key_field.field_type.cardinality:
+                raise AnnotationError(
+                    f"group key {key_field.name!r} is a list, not one value per element", span
+                )
+            if isinstance(key_field.field_type, StructType):
+                raise AnnotationError(
+                    f"group key {key_field.name!r} cannot be a struct value", span
+                )
+
+        # Splice the key next to `value`, which drops the fields the key carries.
+        key_names = {key_field.name for key_field in key_type.fields}
         value_type = StructType(
-            fields=tuple(f for f in input_type.fields if f.name not in key_name_set),
+            fields=tuple(f for f in input_type.fields if f.name not in key_names),
             cardinality=(Alignment(),),
         )
+        output_cardinality = (*input_cardinality[:-1], Alignment())
         return StructType(
             fields=(*key_type.fields, FieldDef(name="value", field_type=value_type)),
             cardinality=output_cardinality,
         )
 
-    @staticmethod
-    def _not_a_plain_field(name: str, span: Span) -> AnnotationError:
-        return AnnotationError(
-            f"group key {name!r} is not a plain field of the grouped element;"
-            " key expressions are not supported yet",
-            span,
-        )
-
-    def _resolve_group_keys(self, by: ast.StructLiteral, input_type: StructType) -> list[str]:
-        """Keys are checked structurally against the grouped element's fields
-        (docs/scope.md): an item must be `k` (or `k: k`) for a field `k` of the
-        element, or `*`. So when the body is then typed, each key name stops
-        at the element's input frame.
-
-        A key named like an element field must be that field, because the
-        field is dropped from `value` rows; this is checked first, so it
-        stays the rule once key expressions are supported."""
-        key_names: list[str] = []
-        key_spans: dict[str, Span] = {}
-        seen: set[str] = set()
-        for key in by.fields:
-            match key:
-                case ast.Star():
-                    for field_def in input_type.fields:
-                        if field_def.name in seen:
-                            continue
-                        seen.add(field_def.name)
-                        key_names.append(field_def.name)
-                        key_spans[field_def.name] = key.span
-                case ast.StructItem(name=name, expr=expr):
-                    if name == "value":
-                        raise AnnotationError(
-                            "group key 'value' conflicts with group value field", key.span
-                        )
-                    reads_own_field = isinstance(expr, ast.NameRef) and expr.name == name
-                    if input_type.has_field(name) and not reads_own_field:
-                        raise AnnotationError(
-                            f"group key {name!r} is named like an element field but does not"
-                            " read it; rename the key",
-                            key.span,
-                        )
-                    if not reads_own_field:
-                        raise self._not_a_plain_field(name, key.span)
-                    if name in seen:
-                        raise AnnotationError(f"duplicate group key {name!r}", key.span)
-                    seen.add(name)
-                    key_names.append(name)
-                    key_spans[name] = key.span
-
-        for key_name in key_names:
-            if key_name == "value":
-                raise AnnotationError(
-                    "group key 'value' conflicts with group value field", key_spans[key_name]
-                )
-            if not input_type.has_field(key_name):
-                raise self._not_a_plain_field(key_name, key_spans[key_name])
-            key_type = input_type.get_field(key_name).field_type
-            if key_type.cardinality:
-                raise AnnotationError(
-                    f"group key {key_name!r} cannot be a nested value", key_spans[key_name]
-                )
-            if isinstance(key_type, StructType):
-                raise AnnotationError(
-                    f"group key {key_name!r} cannot be a struct value", key_spans[key_name]
-                )
-        return key_names
-
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
         if not isinstance(input_type, StructType):
             raise AnnotationError("projection requires a struct", node.span)
-        return self._visit_projection_body(node.items, node.obj, input_type, scope)
+        result, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
+        return result
 
     def _visit_projection_body(
         self,
@@ -433,15 +404,18 @@ class Annotator:
         input_expr: ast.Expression,
         input_type: StructType,
         scope: Scope,
-    ) -> StructType:
+    ) -> tuple[StructType, dict[str, Span]]:
         """The body of `input.{items}`, evaluated per element of the input:
-        an input frame for the element plus a growing output frame."""
+        an input frame for the element plus a growing output frame. Also
+        the `by:` body of `group`. Returns the body's type and, per output
+        field, the span of the item that produced it."""
         input_frame = InputFrame(input_expr=input_expr, input_type=input_type)
 
         output_frame = BodyFrame()
         item_scope: Scope = [*scope, input_frame, output_frame]
         out_fields: list[FieldDef] = []
         seen: set[str] = set()
+        spans: dict[str, Span] = {}
 
         for item in items:
             match item:
@@ -455,6 +429,7 @@ class Annotator:
                         expansion.append(resolution)
                         out_fields.append(field_def)
                         seen.add(field_def.name)
+                        spans[field_def.name] = item.span
                         output_frame.entries.append((field_def.name, resolution))
                     self.star_expansions[id(item)] = tuple(expansion)
                 case ast.StructItem(name=name, expr=expr):
@@ -470,9 +445,10 @@ class Annotator:
                     relative_type = lower_cardinality(lifted_type, input_type.cardinality)
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)
+                    spans[name] = item.span
                     output_frame.entries.append((name, SiblingResolution(expr)))
 
-        return StructType(fields=tuple(out_fields), cardinality=input_type.cardinality)
+        return StructType(fields=tuple(out_fields), cardinality=input_type.cardinality), spans
 
     @staticmethod
     def _lift_or_error(
