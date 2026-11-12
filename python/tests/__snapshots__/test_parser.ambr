@@ -495,6 +495,9 @@
                  ^
   '''
 # ---
+# name: test_parse_error[courses.{lectures[week > 1].title}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_error[f(,)]
   '''
   unexpected token ',' at line 1, column 3
@@ -552,12 +555,7 @@
   '''
 # ---
 # name: test_parse_error[students.{count(name)}]
-  '''
-  unexpected token '(' at line 1, column 16
-  
-  students.{count(name)}
-                 ^
-  '''
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
   '''
@@ -591,13 +589,38 @@
        ^
   '''
 # ---
+# name: test_parse_error[t.{(a).b}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{(a.b)}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{-a}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a + 1}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a.b[x]}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a.{x}.b}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a.{x}.{y}}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{not a}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[{"s".x}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[{1}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_error[{count(1)}]
-  '''
-  unexpected token '(' at line 1, column 7
-  
-  {count(1)}
-        ^
-  '''
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{x: 1}.x(1)]
   '''
@@ -614,6 +637,12 @@
   {x: 1}{x}
         ^
   '''
+# ---
+# name: test_parse_error[{{x: 1}.x}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[{{x: 1}}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_field_access[{a: {b: 2}}.a.b]
   '''
@@ -999,22 +1028,109 @@
   '''
 # ---
 # name: test_parse_it_reserved[group(t, by: {it})]
-  "'it' is a reserved word and cannot name a field"
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[it(1)]
   "'it' is a reserved word and cannot name a function"
 # ---
+# name: test_parse_it_reserved[t.{a.it}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_it_reserved[t.{a: 1, it: 2}]
   "'it' is a reserved word and cannot name a field"
 # ---
+# name: test_parse_it_reserved[t.{it.name}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_it_reserved[t.{it.{x}}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_it_reserved[t.{it}]
-  "'it' is a reserved word and cannot name a field"
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[{it: 1}]
   "'it' is a reserved word and cannot name a field"
 # ---
 # name: test_parse_it_reserved[{it}]
-  "'it' is a reserved word and cannot name a field"
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_keyless_items[group(t, by: {a.b})]
+  '''
+  call "group" @0:19
+    name_ref "t" @6:7
+    named_arg "by" @9:18
+      struct @13:18
+        struct_item "b" @14:17
+          field_access "b" @14:17
+            name_ref "a" @14:15
+  
+  '''
+# ---
+# name: test_parse_keyless_items[t.{ a . b }]
+  '''
+  projection @0:11
+    name_ref "t" @0:1
+    struct_item "b" @4:9
+      field_access "b" @4:9
+        name_ref "a" @4:5
+  
+  '''
+# ---
+# name: test_parse_keyless_items[t.{a.b, c: b}]
+  '''
+  projection @0:13
+    name_ref "t" @0:1
+    struct_item "b" @3:6
+      field_access "b" @3:6
+        name_ref "a" @3:4
+    struct_item "c" @8:12
+      name_ref "b" @11:12
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.b.c}]
+  '''
+  struct @0:7
+    struct_item "c" @1:6
+      field_access "c" @1:6
+        field_access "b" @1:4
+          name_ref "a" @1:2
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.b.{x}}]
+  '''
+  struct @0:9
+    struct_item "b" @1:8
+      projection @1:8
+        field_access "b" @1:4
+          name_ref "a" @1:2
+        struct_item "x" @6:7
+          name_ref "x" @6:7
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.b}]
+  '''
+  struct @0:5
+    struct_item "b" @1:4
+      field_access "b" @1:4
+        name_ref "a" @1:2
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.{x, y}}]
+  '''
+  struct @0:10
+    struct_item "a" @1:9
+      projection @1:9
+        name_ref "a" @1:2
+        struct_item "x" @4:5
+          name_ref "x" @4:5
+        struct_item "y" @7:8
+          name_ref "y" @7:8
+  
+  '''
 # ---
 # name: test_parse_literals[  42]
   '''

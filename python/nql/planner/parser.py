@@ -68,14 +68,28 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     def struct_item(self, children: list[object]) -> StructItem:
         name_tok = cast(Token, children[0])
-        name = str(name_tok)
         self._reject_it(name_tok, "field")
-        if len(children) == 1:
-            expr: Expression = NameRef(span=self._to_span(name_tok), name=name)
-            return StructItem(span=self._to_span(name_tok), name=name, expr=expr)
         expr = cast(Expression, children[1])
         assert name_tok.start_pos is not None
-        return StructItem(span=Span(name_tok.start_pos, expr.span.end), name=name, expr=expr)
+        return StructItem(
+            span=Span(name_tok.start_pos, expr.span.end), name=str(name_tok), expr=expr
+        )
+
+    @v_args(meta=True)
+    def keyless_item(self, meta: Meta, children: list[object]) -> StructItem:
+        """An item without `name:` (docs/query-language.md, Project)."""
+        expr = cast(Expression, children[0])
+        path = expr.obj if isinstance(expr, Projection) else expr
+        name = _path_name(path)
+        # Lark drops parentheses from the tree, but the item's range keeps them.
+        parenthesised = (meta.start_pos, meta.end_pos) != (expr.span.start, expr.span.end)
+        if name is None or parenthesised:
+            raise ParseError(
+                "an item without a name must be a dotted path such as a.b or a.b.{...};"
+                " give it a name, e.g. {n: ...}",
+                Span(meta.start_pos, meta.end_pos),
+            )
+        return StructItem(span=expr.span, name=name, expr=expr)
 
     def body_items(self, children: list[BodyItem]) -> list[BodyItem]:
         return list(children)
@@ -197,6 +211,18 @@ class Parser:
             if isinstance(e.orig_exc, ParseError):
                 raise e.orig_exc from None
             raise
+
+
+def _path_name(expr: Expression) -> str | None:
+    """The last name of `a.b.c`, or None if `expr` is not such a path. `it` is
+    not a name, so a path cannot start or end with it."""
+    match expr:
+        case NameRef(name=name) if name != IT:
+            return name
+        case FieldAccess(obj=obj, name=name) if name != IT and _path_name(obj) is not None:
+            return name
+        case _:
+            return None
 
 
 def _error_position(error: UnexpectedInput, source: str) -> int:

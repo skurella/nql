@@ -80,6 +80,29 @@
   
   '''
 # ---
+# name: test_value_construction_queries[{a: {b: {c: 1}}, a.b.c}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {c: %0} : {c: int}
+  %2 = projection {b: %1} : {b: {c: int}}
+  %3 = field_access %2 "b" : {c: int}
+  %4 = field_access %3 "c" : int
+  %5 = projection {a: %2, c: %4} : {a: {b: {c: int}}, c: int}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{a: {b: {c: 1}}, a.b.{c}}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {c: %0} : {c: int}
+  %2 = projection {b: %1} : {b: {c: int}}
+  %3 = field_access %2 "b" : {c: int}
+  %4 = field_access %3 "c" : int
+  %5 = projection {c: %4} : {c: int}
+  %6 = projection {a: %2, b: %5} : {a: {b: {c: int}}, b: {c: int}}
+  
+  '''
+# ---
 # name: test_value_construction_queries[{any: true, all: any}]
   '''
   %0 = literal True : bool
@@ -163,6 +186,32 @@
   '''
   %0 = literal 1 : int
   %1 = projection {sum: %0, x: %0} : {sum: int, x: int}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{term.name, n: name}]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "name" : text
+  %2 = projection {name: %1, n: %1} : {name: text, n: text}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{term.name}]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "name" : text
+  %2 = projection {name: %1} : {name: text}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{term.{name, weeks}}]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "name" : text
+  %2 = field_access %0 "weeks" : int
+  %3 = projection {name: %1, weeks: %2} : {name: text, weeks: int}
+  %4 = projection {term: %3} : {term: {name: text, weeks: int}}
   
   '''
 # ---

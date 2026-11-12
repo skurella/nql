@@ -20,6 +20,13 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{department}",
     "{department, term}",
     "{department, summary: {term}}",
+    # A keyless dotted path is named after its last name step: `{a.b}` is
+    # `{b: a.b}`, `{a.b.{c}}` is `{b: a.b.{c}}`.
+    "{term.name}",
+    "{a: {b: {c: 1}}, a.b.c}",
+    "{a: {b: {c: 1}}, a.b.{c}}",
+    "{term.{name, weeks}}",
+    "{term.name, n: name}",
     # Function names are not keywords: outside call position they are
     # ordinary names, and identifiers that merely start with one lex whole.
     "{count: 1}",
@@ -156,6 +163,8 @@ GROUP_BY_QUERIES = [
     "group(courses, by: {l: lectures[week > 5]}).{n: count(l), m: count(value)}",
     "group(results, by: {e: {}})",
     "group(courses, by: {k: {l: lectures, t: title}})",
+    # A keyless path key is named after its last step.
+    "group(courses, by: {lectures.week})",
     # Element fields shadow outer names in `by:`; groups nest and compose.
     "courses.{x: group(lectures, by: {title})}",
     "courses.{x: group(lectures[week > 1], by: {w: week})}",
@@ -260,6 +269,14 @@ ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1}.{x, y: x + 1}",
     "{x: 1, y: 2}.{y, *}",
     "{students: 1}.{students}",
+    # A keyless path item is likewise named after its last name step, and a
+    # later sibling refers to it by that name.
+    "{a: {b: 1}}.{a.b}",
+    "{a: {b: {c: 1}}}.{a.b.c}",
+    "{a: {x: 1, y: 2}}.{a.{x, y}}",
+    "{a: {b: {c: 1}}}.{a.b.{c}}",
+    "{a: {b: 1}}.{a.b, c: b + 1}",
+    "students.{term.name}",
     # Function names used as field names.
     "{count: 1}.count",
     "{count: 1}.{count}",
@@ -332,6 +349,11 @@ NESTED_CARDINALITY_QUERIES = [
     # Bare items (`{x}` is `{x: x}`) resolving to an enclosing input or sibling.
     "courses.{x: lectures.{staff_name}}",
     "courses.{t: title, x: labs.{t, room}}",
+    # Keyless path items through nested tables.
+    "courses.{title, lectures.{week}}",
+    "courses.{title, lectures.week}",
+    "degrees.{years.modules}",
+    "degrees.{name, years.modules.credits}",
 ]
 
 IT_QUERIES = [

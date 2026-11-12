@@ -105,6 +105,27 @@
   
   '''
 # ---
+# name: test_nested_cardinality_queries[courses.{title, lectures.week}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %3 = field_access %2 "week" : int @ (A, B)
+  %4 = projection from %0 {title: %1, week: %3} : {title: text, week: int @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[courses.{title, lectures.{week}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %3 = field_access %2 "week" : int @ (A, B)
+  %4 = projection from %2 {week: %3} : {week: int} @ (A, B)
+  %5 = projection from %0 {title: %1, lectures: %4} : {title: text, lectures: {week: int} @ (B,)} @ (A,)
+  
+  '''
+# ---
 # name: test_nested_cardinality_queries[courses.{x: labs.{n: count(lectures)}}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -213,6 +234,26 @@
   %8 = field_access %7 "title" : text @ (A, D)
   %9 = projection from %7 {title: %8} : {title: text} @ (A, D)
   %10 = projection from %0 {x: %9} : {x: {title: text} @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[degrees.{name, years.modules.credits}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
+  %4 = field_access %3 "credits" : int @ (A, B, C)
+  %5 = projection from %0 {name: %1, credits: %4} : {name: text, credits: int @ (B, C)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[degrees.{years.modules}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = projection from %0 {modules: %2} : {modules: {code: text, credits: int} @ (B, C)} @ (A,)
   
   '''
 # ---
