@@ -81,10 +81,19 @@ ANNOTATION_ERROR_QUERIES = [
     "group(courses, by: {*})",
     "group(staff, by: {*, title})",
     "group(results, by: {student_name}).{grade}",
+    # The key's fields are not in `value` rows, and do not resolve across the
+    # projection boundary.
+    "group(results, by: {student_name}).{student_name, names: value.student_name}",
+    "group(results, by: {student_name}).value.{student_name}",
     "group(staff, by: {value})",
     # A key must be a plain field of the grouped element.
     "group(staff, by: {t: title})",
     "group(staff, by: {name: title})",
+    "group(results, by: {grade: student_name})",
+    "group(results, by: {grade: grade + 1})",
+    "group(group(results, by: {student_name}), by: {value: student_name})",
+    "group(staff, by: {title: name, title})",
+    "group(staff, by: {value: title})",
     "group(results, by: {g: grade + 1})",
     "group(staff, by: {term})",
     "courses.{x: group(lectures, by: {staff_name})}",

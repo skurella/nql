@@ -78,8 +78,8 @@ These apply uniformly to annotation and execution.
 - `group(x, by: {…})` derives a new struct-typed table from `x`. Its key list
   is structural: key names resolve only against the grouped input's fields,
   not by walking the surrounding scope. The result's fields are the key
-  fields plus `value`, so later projections see only those names; the
-  input rows are available under `value`.
+  fields plus `value`, so later projections see only those names; non-key
+  input fields are available only under `value`.
 - An aggregate (`count(x)`, `sum(x)`, `min(x)`, `max(x)`, `avg(x)`) does
   **not** push any scope frame. Its operand is visited in the current
   scope. For example, `count(lectures)` can resolve `lectures` inside

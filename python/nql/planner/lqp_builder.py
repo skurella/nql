@@ -5,7 +5,7 @@ from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
 from nql.planner.scope import InputResolution, Resolution, SchemaResolution, SiblingResolution
-from nql.types import Cardinality, NqlType, lift_cardinality
+from nql.types import Cardinality, NqlType, StructType, lift_cardinality
 
 
 class Builder:
@@ -215,8 +215,15 @@ class Builder:
         # The `by:` body is never built: its items are plain fields of the
         # element, recorded by the annotator as key names.
         input_lqp = self._build(node.args[0], parent_lqp)
+        output_type = self._type_of(node)
+        # The executor keeps in `value` rows the fields `value`'s type lists.
+        assert isinstance(input_lqp.output_type, StructType)
+        assert isinstance(output_type, StructType)
+        value_type = output_type.get_field("value").field_type
+        assert isinstance(value_type, StructType)
+        assert {f.name for f in value_type.fields} <= {f.name for f in input_lqp.output_type.fields}
         return lqp.GroupByNode(
-            output_type=self._type_of(node),
+            output_type=output_type,
             input=input_lqp,
             keys=self._annotator.group_keys_of(node),
         )

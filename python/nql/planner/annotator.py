@@ -305,7 +305,11 @@ class Annotator:
         plain fields of the grouped element (or `*`), which are read
         structurally. Key expressions are not supported yet. Without
         `by:` the key is the whole element, as with `by: {*}`: `group`
-        finds distinct elements and `value` holds each one's occurrences."""
+        finds distinct elements and `value` holds each one's occurrences.
+
+        `value` rows are the elements without the fields the key carries:
+        an element field is dropped when `by:` has a field of that name
+        (docs/query-language.md, Group)."""
         for named_arg in node.named_args:
             if named_arg.name != "by":
                 raise AnnotationError(
@@ -335,7 +339,11 @@ class Annotator:
         self.group_keys[id(node)] = tuple(key_names)
 
         output_cardinality = (*input_cardinality[:-1], Alignment())
-        value_type = StructType(fields=input_type.fields, cardinality=(Alignment(),))
+        key_name_set = set(key_names)
+        value_type = StructType(
+            fields=tuple(f for f in input_type.fields if f.name not in key_name_set),
+            cardinality=(Alignment(),),
+        )
         output_fields: list[FieldDef] = [
             FieldDef(name=key_name, field_type=input_type.get_field(key_name).field_type)
             for key_name in key_names
@@ -354,7 +362,11 @@ class Annotator:
     def _resolve_group_keys(self, by: ast.StructLiteral, input_type: StructType) -> list[str]:
         """Keys resolve structurally against the grouped element's fields,
         never by walking the surrounding scope (docs/scope.md): an item must
-        be `k` (or `k: k`) for a field `k` of the element, or `*`."""
+        be `k` (or `k: k`) for a field `k` of the element, or `*`.
+
+        A key named like an element field must be that field, because the
+        field is dropped from `value` rows; this is checked first, so it
+        stays the rule once key expressions are supported."""
         key_names: list[str] = []
         key_spans: dict[str, Span] = {}
         seen: set[str] = set()
@@ -368,7 +380,18 @@ class Annotator:
                         key_names.append(field_def.name)
                         key_spans[field_def.name] = key.span
                 case ast.StructItem(name=name, expr=expr):
-                    if not (isinstance(expr, ast.NameRef) and expr.name == name):
+                    if name == "value":
+                        raise AnnotationError(
+                            "group key 'value' conflicts with group value field", key.span
+                        )
+                    reads_own_field = isinstance(expr, ast.NameRef) and expr.name == name
+                    if input_type.has_field(name) and not reads_own_field:
+                        raise AnnotationError(
+                            f"group key {name!r} is named like an element field but does not"
+                            " read it; rename the key",
+                            key.span,
+                        )
+                    if not reads_own_field:
                         raise self._not_a_plain_field(name, key.span)
                     if name in seen:
                         raise AnnotationError(f"duplicate group key {name!r}", key.span)

@@ -93,7 +93,7 @@
       "name": "Flatten (lateral unnest)",
       "examples": [
         {
-          "query": "customers.orders.{\n    items: group(items.{name, price, cheap: price < 50}, by: {cheap})\n        .{group_count: count(value), value}\n        .flatten(value)\n}",
+          "query": "customers.orders.{\n    items: group(items.{name, price, cheap: price < 50}, by: {cheap})\n        .{cheap, group_count: count(value), value}\n        .flatten(value)\n}",
           "comment": "every item row carries its group's count"
         }
       ]

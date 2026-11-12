@@ -69,7 +69,9 @@ class FilterNode(AbstractLQPNode):
 @dataclass(eq=False)
 class GroupByNode(AbstractLQPNode):
     """Partitions `input` rows by scalar key fields. The output contains the
-    key fields plus `value`, a nested table of the input rows in each group."""
+    key fields plus `value`, a nested table of each group's rows. The node's
+    `output_type` is load-bearing: `value` rows keep exactly the input fields
+    listed by `value`'s type, which the annotator decides."""
 
     input: LQPNode
     keys: tuple[str, ...]

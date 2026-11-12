@@ -30,8 +30,7 @@
               "week": 3
             }
           ],
-          "staff_name": "Nyquist",
-          "title": "Signals and Systems"
+          "staff_name": "Nyquist"
         }
       ]
     },
@@ -63,8 +62,7 @@
               "week": 3
             }
           ],
-          "staff_name": "Shannon",
-          "title": "Information Theory"
+          "staff_name": "Shannon"
         }
       ]
     },
@@ -96,8 +94,7 @@
               "week": 3
             }
           ],
-          "staff_name": "Mead",
-          "title": "VLSI Design"
+          "staff_name": "Mead"
         }
       ]
     }
@@ -111,8 +108,7 @@
       {
         "value": [
           {
-            "title": "Continuous-Time Signals",
-            "week": 1
+            "title": "Continuous-Time Signals"
           }
         ],
         "week": 1
@@ -120,8 +116,7 @@
       {
         "value": [
           {
-            "title": "Fourier Series",
-            "week": 2
+            "title": "Fourier Series"
           }
         ],
         "week": 2
@@ -129,8 +124,7 @@
       {
         "value": [
           {
-            "title": "Laplace Transforms",
-            "week": 3
+            "title": "Laplace Transforms"
           }
         ],
         "week": 3
@@ -140,8 +134,7 @@
       {
         "value": [
           {
-            "title": "Entropy",
-            "week": 1
+            "title": "Entropy"
           }
         ],
         "week": 1
@@ -149,8 +142,7 @@
       {
         "value": [
           {
-            "title": "Mutual Information",
-            "week": 2
+            "title": "Mutual Information"
           }
         ],
         "week": 2
@@ -158,8 +150,7 @@
       {
         "value": [
           {
-            "title": "Channel Capacity",
-            "week": 3
+            "title": "Channel Capacity"
           }
         ],
         "week": 3
@@ -169,8 +160,7 @@
       {
         "value": [
           {
-            "title": "CMOS Logic",
-            "week": 1
+            "title": "CMOS Logic"
           }
         ],
         "week": 1
@@ -178,8 +168,7 @@
       {
         "value": [
           {
-            "title": "Layout",
-            "week": 2
+            "title": "Layout"
           }
         ],
         "week": 2
@@ -187,13 +176,61 @@
       {
         "value": [
           {
-            "title": "Timing",
-            "week": 3
+            "title": "Timing"
           }
         ],
         "week": 3
       }
     ]
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(group(results, by: {student_name}), by: {student_name})]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "value": [
+        {
+          "value": [
+            {
+              "course_title": "Signals and Systems",
+              "grade": 91
+            },
+            {
+              "course_title": "Information Theory",
+              "grade": 89
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "value": [
+        {
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 88
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "student_name": "Katherine",
+      "value": [
+        {
+          "value": [
+            {
+              "course_title": "VLSI Design",
+              "grade": 94
+            }
+          ]
+        }
+      ]
+    }
   ]
   '''
 # ---
@@ -205,11 +242,7 @@
       "grade": 91,
       "student_name": "Ada",
       "value": [
-        {
-          "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
-        }
+        {}
       ]
     },
     {
@@ -217,11 +250,7 @@
       "grade": 88,
       "student_name": "Grace",
       "value": [
-        {
-          "course_title": "Information Theory",
-          "grade": 88,
-          "student_name": "Grace"
-        }
+        {}
       ]
     },
     {
@@ -229,11 +258,7 @@
       "grade": 94,
       "student_name": "Katherine",
       "value": [
-        {
-          "course_title": "VLSI Design",
-          "grade": 94,
-          "student_name": "Katherine"
-        }
+        {}
       ]
     },
     {
@@ -241,11 +266,7 @@
       "grade": 89,
       "student_name": "Ada",
       "value": [
-        {
-          "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
-        }
+        {}
       ]
     }
   ]
@@ -259,9 +280,7 @@
       "student_name": "Ada",
       "value": [
         {
-          "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
+          "grade": 91
         }
       ]
     },
@@ -270,9 +289,7 @@
       "student_name": "Grace",
       "value": [
         {
-          "course_title": "Information Theory",
-          "grade": 88,
-          "student_name": "Grace"
+          "grade": 88
         }
       ]
     },
@@ -281,9 +298,7 @@
       "student_name": "Katherine",
       "value": [
         {
-          "course_title": "VLSI Design",
-          "grade": 94,
-          "student_name": "Katherine"
+          "grade": 94
         }
       ]
     },
@@ -292,36 +307,9 @@
       "student_name": "Ada",
       "value": [
         {
-          "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
+          "grade": 89
         }
       ]
-    }
-  ]
-  '''
-# ---
-# name: test_group_by_queries[group(results, by: {student_name}).{student_name, names: value.student_name}]
-  '''
-  [
-    {
-      "names": [
-        "Ada",
-        "Ada"
-      ],
-      "student_name": "Ada"
-    },
-    {
-      "names": [
-        "Grace"
-      ],
-      "student_name": "Grace"
-    },
-    {
-      "names": [
-        "Katherine"
-      ],
-      "student_name": "Katherine"
     }
   ]
   '''
@@ -371,13 +359,11 @@
       "v": [
         {
           "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
+          "grade": 91
         },
         {
           "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
+          "grade": 89
         }
       ]
     },
@@ -400,13 +386,11 @@
       "value": [
         {
           "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
+          "grade": 91
         },
         {
           "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
+          "grade": 89
         }
       ]
     },
@@ -415,8 +399,7 @@
       "value": [
         {
           "course_title": "Information Theory",
-          "grade": 88,
-          "student_name": "Grace"
+          "grade": 88
         }
       ]
     },
@@ -425,8 +408,7 @@
       "value": [
         {
           "course_title": "VLSI Design",
-          "grade": 94,
-          "student_name": "Katherine"
+          "grade": 94
         }
       ]
     }
@@ -440,13 +422,11 @@
       "v": [
         {
           "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
+          "grade": 91
         },
         {
           "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
+          "grade": 89
         }
       ]
     },
@@ -454,8 +434,7 @@
       "v": [
         {
           "course_title": "Information Theory",
-          "grade": 88,
-          "student_name": "Grace"
+          "grade": 88
         }
       ]
     },
@@ -463,8 +442,7 @@
       "v": [
         {
           "course_title": "VLSI Design",
-          "grade": 94,
-          "student_name": "Katherine"
+          "grade": 94
         }
       ]
     }
@@ -479,13 +457,11 @@
       "value": [
         {
           "course_title": "Signals and Systems",
-          "grade": 91,
-          "student_name": "Ada"
+          "grade": 91
         },
         {
           "course_title": "Information Theory",
-          "grade": 89,
-          "student_name": "Ada"
+          "grade": 89
         }
       ]
     },
@@ -494,8 +470,7 @@
       "value": [
         {
           "course_title": "Information Theory",
-          "grade": 88,
-          "student_name": "Grace"
+          "grade": 88
         }
       ]
     },
@@ -504,8 +479,7 @@
       "value": [
         {
           "course_title": "VLSI Design",
-          "grade": 94,
-          "student_name": "Katherine"
+          "grade": 94
         }
       ]
     }
@@ -541,7 +515,6 @@
       "count": 91,
       "value": [
         {
-          "count": 91,
           "student_name": "Ada"
         }
       ]
@@ -550,7 +523,6 @@
       "count": 88,
       "value": [
         {
-          "count": 88,
           "student_name": "Grace"
         }
       ]
@@ -559,7 +531,6 @@
       "count": 94,
       "value": [
         {
-          "count": 94,
           "student_name": "Katherine"
         }
       ]
@@ -568,7 +539,6 @@
       "count": 89,
       "value": [
         {
-          "count": 89,
           "student_name": "Ada"
         }
       ]
@@ -583,30 +553,21 @@
       "name": "Nyquist",
       "title": "Professor",
       "value": [
-        {
-          "name": "Nyquist",
-          "title": "Professor"
-        }
+        {}
       ]
     },
     {
       "name": "Shannon",
       "title": "Professor",
       "value": [
-        {
-          "name": "Shannon",
-          "title": "Professor"
-        }
+        {}
       ]
     },
     {
       "name": "Mead",
       "title": "Lecturer",
       "value": [
-        {
-          "name": "Mead",
-          "title": "Lecturer"
-        }
+        {}
       ]
     }
   ]
@@ -619,12 +580,10 @@
       "title": "Professor",
       "value": [
         {
-          "name": "Nyquist",
-          "title": "Professor"
+          "name": "Nyquist"
         },
         {
-          "name": "Shannon",
-          "title": "Professor"
+          "name": "Shannon"
         }
       ]
     },
@@ -632,8 +591,7 @@
       "title": "Lecturer",
       "value": [
         {
-          "name": "Mead",
-          "title": "Lecturer"
+          "name": "Mead"
         }
       ]
     }
@@ -682,20 +640,14 @@
     {
       "cohort": 2024,
       "value": [
-        {
-          "cohort": 2024
-        },
-        {
-          "cohort": 2024
-        }
+        {},
+        {}
       ]
     },
     {
       "cohort": 2023,
       "value": [
-        {
-          "cohort": 2023
-        }
+        {}
       ]
     }
   ]
@@ -707,20 +659,14 @@
     {
       "cohort": 2024,
       "value": [
-        {
-          "cohort": 2024
-        },
-        {
-          "cohort": 2024
-        }
+        {},
+        {}
       ]
     },
     {
       "cohort": 2023,
       "value": [
-        {
-          "cohort": 2023
-        }
+        {}
       ]
     }
   ]
