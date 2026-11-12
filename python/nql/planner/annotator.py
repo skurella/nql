@@ -53,15 +53,15 @@ class Annotator:
         self.types: dict[int, NqlType] = {}
         # For each NameRef, the tagged Resolution. ast.FieldAccess (`.foo`)
         # has no entry — the LQP builder lowers it to a FieldAccessNode
-        # unconditionally. A `group` call's `by:` items are not visited;
-        # their field names are captured in `group_keys`.
+        # unconditionally.
         self.resolutions: dict[int, Resolution] = {}
         # For each projection `*`, the names it expands to, in input field
         # order. The LQP builder wraps each in a FieldAccessNode against
         # the projection's input.
         self.star_expansions: dict[int, StarExpansion] = {}
-        # For each `group` call, the key field names in grouping order.
-        self.group_keys: dict[int, tuple[str, ...]] = {}
+        # For each `group` call, its `by:` struct literal (a synthesized
+        # `{*}` when omitted), so the builder builds what was annotated.
+        self.group_bodies: dict[int, ast.StructLiteral] = {}
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
@@ -72,8 +72,8 @@ class Annotator:
     def star_expansion_of(self, node: ast.Star) -> StarExpansion:
         return self.star_expansions[id(node)]
 
-    def group_keys_of(self, node: ast.Call) -> tuple[str, ...]:
-        return self.group_keys[id(node)]
+    def group_body_of(self, node: ast.Call) -> ast.StructLiteral:
+        return self.group_bodies[id(node)]
 
     def annotate(self, node: ast.Expression) -> NqlType:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -300,10 +300,10 @@ class Annotator:
         return replace(input_type, cardinality=(*input_cardinality[:-1], Alignment()))
 
     def _visit_group(self, node: ast.Call, scope: Scope) -> NqlType:
-        """`group(x, by: {k1, k2})`. The subject is visited like any
-        expression; the `by:` body is not, because its items must be
-        plain fields of the grouped element (or `*`), which are read
-        structurally. Key expressions are not supported yet. Without
+        """`group(x, by: {k1, k2})`. The `by:` items must be plain fields of
+        the grouped element (or `*`), checked structurally; key expressions
+        are not supported yet. The body is then typed like the body of
+        `x.{...}`, so the plan can build it as the key projection. Without
         `by:` the key is the whole element, as with `by: {*}`: `group`
         finds distinct elements and `value` holds each one's occurrences.
 
@@ -336,7 +336,12 @@ class Annotator:
             raise AnnotationError("'by:' must be a struct literal, e.g. by: {status}", by.span)
 
         key_names = self._resolve_group_keys(by, input_type)
-        self.group_keys[id(node)] = tuple(key_names)
+        key_type = self._visit_projection_body(by.fields, subject, input_type, scope)
+        assert [key_field.name for key_field in key_type.fields] == key_names
+        self.group_bodies[id(node)] = by
+        # `by` is not visited as a struct literal; it is typed as a body over
+        # the element, the type the builder's key projection has.
+        self.types[id(by)] = key_type
 
         output_cardinality = (*input_cardinality[:-1], Alignment())
         key_name_set = set(key_names)
@@ -344,12 +349,10 @@ class Annotator:
             fields=tuple(f for f in input_type.fields if f.name not in key_name_set),
             cardinality=(Alignment(),),
         )
-        output_fields: list[FieldDef] = [
-            FieldDef(name=key_name, field_type=input_type.get_field(key_name).field_type)
-            for key_name in key_names
-        ]
-        output_fields.append(FieldDef(name="value", field_type=value_type))
-        return StructType(fields=tuple(output_fields), cardinality=output_cardinality)
+        return StructType(
+            fields=(*key_type.fields, FieldDef(name="value", field_type=value_type)),
+            cardinality=output_cardinality,
+        )
 
     @staticmethod
     def _not_a_plain_field(name: str, span: Span) -> AnnotationError:
@@ -360,9 +363,10 @@ class Annotator:
         )
 
     def _resolve_group_keys(self, by: ast.StructLiteral, input_type: StructType) -> list[str]:
-        """Keys resolve structurally against the grouped element's fields,
-        never by walking the surrounding scope (docs/scope.md): an item must
-        be `k` (or `k: k`) for a field `k` of the element, or `*`.
+        """Keys are checked structurally against the grouped element's fields
+        (docs/scope.md): an item must be `k` (or `k: k`) for a field `k` of the
+        element, or `*`. So when the body is then typed, each key name stops
+        at the element's input frame.
 
         A key named like an element field must be that field, because the
         field is dropped from `value` rows; this is checked first, so it

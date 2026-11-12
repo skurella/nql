@@ -80,29 +80,30 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     ]
 
 
-def _group_by(value: Value, keys: tuple[str, ...], dropped: frozenset[str], depth: int) -> Value:
+def _group_by(value: Value, key: Value, dropped: frozenset[str], depth: int) -> Value:
+    """Groups the rows of `value` by `key`, the key struct of each row
+    (same nesting as `value`). Groups appear in order of first occurrence."""
     assert depth >= 0
     assert isinstance(value, list)
+    assert isinstance(key, list)
     if depth > 0:
-        return [_group_by(value_item, keys, dropped, depth - 1) for value_item in value]
+        return [
+            _group_by(value_item, key_item, dropped, depth - 1)
+            for value_item, key_item in zip(value, key, strict=True)
+        ]
 
-    groups: dict[tuple[Scalar, ...], list[Value]] = {}
-    for row in value:
+    groups: dict[tuple[Scalar, ...], tuple[dict[str, Value], list[Value]]] = {}
+    for row, row_key in zip(value, key, strict=True):
         assert isinstance(row, dict)
+        assert isinstance(row_key, dict)
         key_values: list[Scalar] = []
-        for key in keys:
-            key_value = row[key]
+        for key_value in row_key.values():
             assert not isinstance(key_value, (dict, list))
             key_values.append(key_value)
         value_row = {name: field for name, field in row.items() if name not in dropped}
-        groups.setdefault(tuple(key_values), []).append(value_row)
+        groups.setdefault(tuple(key_values), (row_key, []))[1].append(value_row)
 
-    grouped_rows: list[Value] = []
-    for group_key_values, rows in groups.items():
-        group_row: dict[str, Value] = dict(zip(keys, group_key_values, strict=True))
-        group_row["value"] = rows
-        grouped_rows.append(group_row)
-    return grouped_rows
+    return [{**group_key, "value": rows} for group_key, rows in groups.values()]
 
 
 def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozenset[str]:
@@ -189,11 +190,11 @@ class Executor:
                     predicate_value,
                     len(input_node.output_type.cardinality) - 1,
                 )
-            case lqp.GroupByNode(input=input_node, keys=keys, output_type=output_type):
+            case lqp.GroupByNode(input=input_node, key=key_node, output_type=output_type):
                 input_value = self.execute(input_node)
                 return _group_by(
                     input_value,
-                    keys,
+                    self.execute(key_node),
                     _group_dropped_fields(input_node.output_type, output_type),
                     len(input_node.output_type.cardinality) - 1,
                 )
