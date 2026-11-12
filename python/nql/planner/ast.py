@@ -100,15 +100,25 @@ class GroupBy(Node):
 
 
 @dataclass(eq=False)
+class NamedArgument(Node):
+    """A `name: expr` argument of a call, e.g. the `limit: 3` in `f(x, limit: 3)`."""
+
+    name: str
+    expr: Expression
+
+
+@dataclass(eq=False)
 class Call(Node):
     """A prefix function call, e.g. `count(customers)` or
     `sum(orders.total)`. Any name followed by `(` is a call, even when a
     field of that name is in scope; the parser does not know which
-    functions exist. The annotator resolves `name` (today only against
-    `AGGREGATE_OPS`) and rejects unknown functions."""
+    functions exist or what arguments they take. The annotator resolves
+    `name` (today only against `AGGREGATE_OPS`), checks the arguments,
+    and rejects unknown functions."""
 
     name: str
-    argument: Expression
+    args: list[Expression]
+    named_args: list[NamedArgument]
 
 
 @dataclass(eq=False)

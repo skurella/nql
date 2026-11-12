@@ -317,14 +317,29 @@
 # name: test_annotation_error[baz(1) + count(foo(2))]
   "unknown function 'baz'"
 # ---
+# name: test_annotation_error[count()]
+  "function 'count' takes 1 argument, got 0"
+# ---
 # name: test_annotation_error[count(42)]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[count(a: 1)]
+  "function 'count' has no parameter 'a'"
 # ---
 # name: test_annotation_error[count(cohort)]
   "name 'cohort' not in scope"
 # ---
 # name: test_annotation_error[count(lectures)]
   "name 'lectures' not in scope"
+# ---
+# name: test_annotation_error[count(students, a: 1, a: 2)]
+  "duplicate argument 'a'"
+# ---
+# name: test_annotation_error[count(students, by: {cohort})]
+  "function 'count' has no parameter 'by'"
+# ---
+# name: test_annotation_error[count(students, students)]
+  "function 'count' takes 1 argument, got 2"
 # ---
 # name: test_annotation_error[count({a: 1})]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
@@ -359,7 +374,13 @@
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
 # ---
+# name: test_annotation_error[foo()]
+  "unknown function 'foo'"
+# ---
 # name: test_annotation_error[foo(1)]
+  "unknown function 'foo'"
+# ---
+# name: test_annotation_error[foo(a: 1, a: 1)]
   "unknown function 'foo'"
 # ---
 # name: test_annotation_error[foo(bar(1))]
@@ -442,6 +463,9 @@
 # ---
 # name: test_annotation_error[students[results.grade > 90]]
   'filter predicate has incompatible cardinality'
+# ---
+# name: test_annotation_error[sum()]
+  "function 'sum' takes 1 argument, got 0"
 # ---
 # name: test_annotation_error[sum(42)]
   "aggregate 'sum' operand has no axis to fold beneath the enclosing context"

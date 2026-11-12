@@ -14,8 +14,6 @@ PARSE_ERROR_QUERIES = [
     "1 != 2 != 3",
     "1 <= 2 <= 3",
     "1 < 2 = 3",
-    "count()",
-    "sum()",
     "sum(",
     "sum(x,",
     # Projection requires a leading dot: `students.{name}`.
@@ -28,7 +26,12 @@ PARSE_ERROR_QUERIES = [
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
-    "foo()",
+    # Positional arguments come first; a named argument needs a name and a value.
+    "f(by: {k}, x)",
+    "f(x, by: {k}, y)",
+    "f(x:)",
+    "f(true: 1)",
+    "f(,)",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",
 ]
@@ -199,6 +202,26 @@ def test_parse_field_ref_and_projection(
     ],
 )
 def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# --- Call arguments ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        # The parser does not check arity or parameter names.
+        "f()",
+        "f(x, y)",
+        "f(x,)",
+        "count(x,)",
+        "f(a: 1, b: 2)",
+        "f(x, by: {k})",
+        "f(x, y, by: {k}, z: 1,)",
+    ],
+)
+def test_parse_call_arguments(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 

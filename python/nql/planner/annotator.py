@@ -211,9 +211,9 @@ class Annotator:
 
     def _visit_call(self, node: ast.Call, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
         """
-        A call resolves its name before its argument, so the first unknown
+        A call resolves its name before its arguments, so the first unknown
         function in source order is reported. The only functions today are
-        the aggregates.
+        the aggregates, which take one positional argument.
 
         An aggregate folds every operand axis it does not share with its
         context K: the row cardinality of the innermost enclosing projection
@@ -225,10 +225,32 @@ class Annotator:
         - `courses.{n: count(students)}`: K = `(C,)`, `(S,)` → `()`, lifted per course
         - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
         """
+        # Resolve the function.
         operator = AGGREGATE_OPS.get(node.name)
         if operator is None:
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
-        operand_type = self.visit(node.argument, scope, parent_cardinality)
+
+        # Reject duplicate named arguments.
+        seen: set[str] = set()
+        for named_arg in node.named_args:
+            if named_arg.name in seen:
+                raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
+            seen.add(named_arg.name)
+
+        # Check the arguments against the signature: aggregates take exactly
+        # one positional argument and no named ones.
+        if node.named_args:
+            raise AnnotationError(
+                f"function {node.name!r} has no parameter {node.named_args[0].name!r}",
+                node.named_args[0].span,
+            )
+        if len(node.args) != 1:
+            raise AnnotationError(
+                f"function {node.name!r} takes 1 argument, got {len(node.args)}", node.span
+            )
+
+        # Fold the operand's axes beneath the enclosing context.
+        operand_type = self.visit(node.args[0], scope, parent_cardinality)
         cardinality = aggregate_cardinality(operand_type.cardinality, context_cardinality(scope))
         if cardinality is None:
             raise AnnotationError(
@@ -236,6 +258,8 @@ class Annotator:
                 " beneath the enclosing context",
                 node.span,
             )
+
+        # Type one element through the operator.
         element_type = operator.resolve(replace(operand_type, cardinality=()))
         if element_type is None:
             raise AnnotationError(
