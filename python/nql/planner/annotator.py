@@ -97,8 +97,8 @@ class Annotator:
                 result = self._visit_filter(node, scope)
             case ast.GroupBy():
                 result = self._visit_group_by(node, scope)
-            case ast.Aggregate():
-                result = self._visit_aggregate(node, scope, parent_cardinality)
+            case ast.Call():
+                result = self._visit_call(node, scope, parent_cardinality)
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
@@ -203,10 +203,12 @@ class Annotator:
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
 
-    def _visit_aggregate(
-        self, node: ast.Aggregate, scope: Scope, parent_cardinality: Cardinality
-    ) -> NqlType:
+    def _visit_call(self, node: ast.Call, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
         """
+        A call resolves its name before its argument, so the first unknown
+        function in source order is reported. The only functions today are
+        the aggregates.
+
         An aggregate folds every operand axis it does not share with its
         context K: the row cardinality of the innermost enclosing projection
         or filter predicate (`()` at top level). The result is at the shared
@@ -217,8 +219,10 @@ class Annotator:
         - `courses.{n: count(students)}`: K = `(C,)`, `(S,)` → `()`, lifted per course
         - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
         """
-        operand_type = self.visit(node.operand, scope, parent_cardinality)
-        operator = AGGREGATE_OPS[node.op]
+        operator = AGGREGATE_OPS.get(node.name)
+        if operator is None:
+            raise AnnotationError(f"unknown function {node.name!r}", node.span)
+        operand_type = self.visit(node.argument, scope, parent_cardinality)
         cardinality = aggregate_cardinality(operand_type.cardinality, context_cardinality(scope))
         if cardinality is None:
             raise AnnotationError(

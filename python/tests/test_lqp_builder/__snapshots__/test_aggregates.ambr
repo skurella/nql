@@ -28,6 +28,13 @@
   
   '''
 # ---
+# name: test_aggregate_queries[count (students)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = aggregate count %0 : int
+  
+  '''
+# ---
 # name: test_aggregate_queries[count(courses.lectures)]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -68,6 +75,16 @@
   
   '''
 # ---
+# name: test_aggregate_queries[count(students.{count: cohort}.count)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {count: %1} : {count: int} @ (A,)
+  %3 = field_access %2 "count" : int @ (A,)
+  %4 = aggregate count %3 : int
+  
+  '''
+# ---
 # name: test_aggregate_queries[count(students[false])]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -100,6 +117,35 @@
   %4 = aggregate count %1 : int @ (A,)
   %5 = binary_expr / %3 %4 : int @ (A,)
   %6 = projection from %0 {avg_week: %5} : {avg_week: int} @ (A,)
+  
+  '''
+# ---
+# name: test_aggregate_queries[courses.{count: count(lectures), n: count}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection from %0 {count: %2, n: %2} : {count: int, n: int} @ (A,)
+  
+  '''
+# ---
+# name: test_aggregate_queries[courses.{count: count(lectures)}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection from %0 {count: %2} : {count: int} @ (A,)
+  
+  '''
+# ---
+# name: test_aggregate_queries[courses.{count: lectures}.{n: count(count)}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = projection from %0 {count: %1} : {count: {week: int, title: text} @ (B,)} @ (A,)
+  %3 = field_access %2 "count" : {week: int, title: text} @ (A, B)
+  %4 = aggregate count %3 : int @ (A,)
+  %5 = projection from %2 {n: %4} : {n: int} @ (A,)
   
   '''
 # ---
@@ -455,6 +501,19 @@
   %3 = field_access %2 "lectures" : {week: int, title: text} @ (A, B)
   %4 = aggregate count %3 : int
   %5 = projection {n: %4} : {n: int}
+  
+  '''
+# ---
+# name: test_aggregate_queries[{sum: 1}.{total: sum(students.cohort) + sum}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = aggregate sum %1 : int
+  %3 = literal 1 : int
+  %4 = projection {sum: %3} : {sum: int}
+  %5 = field_access %4 "sum" : int
+  %6 = binary_expr + %2 %5 : int
+  %7 = projection {total: %6} : {total: int}
   
   '''
 # ---

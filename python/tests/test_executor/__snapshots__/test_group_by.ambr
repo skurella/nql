@@ -237,6 +237,66 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[results.{count: grade, student_name}.group_by(count).{count, n: count(value)}]
+  '''
+  [
+    {
+      "count": 91,
+      "n": 1
+    },
+    {
+      "count": 88,
+      "n": 1
+    },
+    {
+      "count": 94,
+      "n": 1
+    },
+    {
+      "count": 89,
+      "n": 1
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[results.{count: grade, student_name}.group_by(count)]
+  '''
+  [
+    {
+      "count": 91,
+      "value": [
+        {
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "count": 88,
+      "value": [
+        {
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "count": 94,
+      "value": [
+        {
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "count": 89,
+      "value": [
+        {
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[staff.group_by()]
   '''
   [

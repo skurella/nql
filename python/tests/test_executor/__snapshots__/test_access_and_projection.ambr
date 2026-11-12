@@ -100,6 +100,42 @@
   ]
   '''
 # ---
+# name: test_access_and_projection_queries[students.{count: cohort, *}]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "count": 2024,
+      "name": "Ada"
+    },
+    {
+      "cohort": 2023,
+      "count": 2023,
+      "name": "Grace"
+    },
+    {
+      "cohort": 2024,
+      "count": 2024,
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_access_and_projection_queries[students.{count: cohort}.{count}]
+  '''
+  [
+    {
+      "count": 2024
+    },
+    {
+      "count": 2023
+    },
+    {
+      "count": 2024
+    }
+  ]
+  '''
+# ---
 # name: test_access_and_projection_queries[students.{name, cohort}]
   '''
   [
@@ -238,6 +274,37 @@
 # ---
 # name: test_access_and_projection_queries[{a: {b: 99}}.a.b]
   '99'
+# ---
+# name: test_access_and_projection_queries[{count: 1}.count]
+  '1'
+# ---
+# name: test_access_and_projection_queries[{count: 1}.{count: count}]
+  '''
+  {
+    "count": 1
+  }
+  '''
+# ---
+# name: test_access_and_projection_queries[{count: 1}.{count}]
+  '''
+  {
+    "count": 1
+  }
+  '''
+# ---
+# name: test_access_and_projection_queries[{count: 1}.{n: count + 1}]
+  '''
+  {
+    "n": 2
+  }
+  '''
+# ---
+# name: test_access_and_projection_queries[{counter: 1}.{x: counter}]
+  '''
+  {
+    "x": 1
+  }
+  '''
 # ---
 # name: test_access_and_projection_queries[{name: "Alice"}.name]
   '"Alice"'

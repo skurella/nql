@@ -20,6 +20,12 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{department}",
     "{department, term}",
     "{department, summary: {term}}",
+    # Function names are not keywords: outside call position they are
+    # ordinary names, and identifiers that merely start with one lex whole.
+    "{count: 1}",
+    "{sum: 1, x: sum}",
+    "{min: 1, max: 2, avg: min + max}",
+    "{minimum: 1, y: minimum}",
 ]
 
 SCALAR_EXPRESSION_QUERIES = [
@@ -71,6 +77,9 @@ FILTER_QUERIES = [
     "students.{n: name, c: cohort}[c >= 2024]",
     'courses.lectures[courses.staff_name = "Mead"]',
     "{filtered: students[cohort >= 2024]}",
+    # A field named like a function, followed by a filter.
+    "courses.{count: lectures}.count[week > 1]",
+    "degrees.{name, count: count(years.modules)}[count > 2]",
 ]
 
 GROUP_BY_QUERIES = [
@@ -81,6 +90,8 @@ GROUP_BY_QUERIES = [
     "results.group_by(student_name, *)",
     "courses.lectures.group_by(week)",
     "staff.group_by()",
+    "results.{count: grade, student_name}.group_by(count)",
+    "results.{count: grade, student_name}.group_by(count).{count, n: count(value)}",
 ]
 
 AGGREGATE_QUERIES = [
@@ -134,6 +145,14 @@ AGGREGATE_QUERIES = [
     # A filter mints a fresh alignment, so the filtered table is read whole.
     "students[cohort = max(students[true].cohort)].{name}",
     "courses[true].{n: count(courses.lectures)}",
+    # A name followed by `(` is a call, whitespace or not, even when a field
+    # of that name is in scope; elsewhere the name is an ordinary field.
+    "count (students)",
+    "courses.{count: count(lectures)}",
+    "courses.{count: count(lectures), n: count}",
+    "count(students.{count: cohort}.count)",
+    "courses.{count: lectures}.{n: count(count)}",
+    "{sum: 1}.{total: sum(students.cohort) + sum}",
 ]
 
 ACCESS_AND_PROJECTION_QUERIES = [
@@ -159,6 +178,14 @@ ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1}.{x, y: x + 1}",
     "{x: 1, y: 2}.{y, *}",
     "{students: 1}.{students}",
+    # Function names used as field names.
+    "{count: 1}.count",
+    "{count: 1}.{count}",
+    "{count: 1}.{n: count + 1}",
+    "{count: 1}.{count: count}",
+    "{counter: 1}.{x: counter}",
+    "students.{count: cohort}.{count}",
+    "students.{count: cohort, *}",
     "{x: 1, y: x + 1}.y",
     "students",
     "students.name",

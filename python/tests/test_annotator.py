@@ -112,6 +112,26 @@ ANNOTATION_ERROR_QUERIES = [
     # row's alignment, so there is nothing left to fold.
     "students[cohort = max(students.cohort)].{name}",
     "courses.{n: count(courses)}",
+    # Function names are ordinary names outside call position...
+    "count",
+    "count.x",
+    "count[1]",
+    "{x: summary}",
+    # ...and a call even when a field of that name is in scope.
+    "{count: 1}.{n: count(count)}",
+    # Only a known function can be called; a field cannot be called. The
+    # name is resolved before the argument, so the first unknown function
+    # in source order is reported.
+    "foo(1)",
+    "foo(missing)",
+    "COUNT(students)",
+    "group_by(x)",
+    "{x: 1}.{y: x(1)}",
+    "{x: 1, y: x (1)}",
+    "{f: 1}.{y: f\n(1)}",
+    "foo(bar(1))",
+    "{a: foo(1), b: bar(2)}",
+    "baz(1) + count(foo(2))",
 ]
 
 

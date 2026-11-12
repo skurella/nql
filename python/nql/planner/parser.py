@@ -16,9 +16,9 @@ from lark.tree import Meta
 
 from nql.errors import ParseError
 from nql.planner.ast import (
-    Aggregate,
     BareField,
     BinaryExpr,
+    Call,
     ComputedField,
     Expression,
     FieldAccess,
@@ -167,10 +167,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return GroupBy(span=Span(obj.span.start, meta.end_pos), obj=obj, keys=keys)
 
     @v_args(meta=True)
-    def aggregate_call(self, meta: Meta, children: list[object]) -> Aggregate:
-        op_tok = cast(Token, children[0])
-        operand = cast(Expression, children[1])
-        return Aggregate(span=Span(meta.start_pos, meta.end_pos), op=str(op_tok), operand=operand)
+    def call(self, meta: Meta, children: list[object]) -> Call:
+        name_tok = cast(Token, children[0])
+        argument = cast(Expression, children[1])
+        return Call(span=Span(meta.start_pos, meta.end_pos), name=str(name_tok), argument=argument)
 
 
 class Parser:
