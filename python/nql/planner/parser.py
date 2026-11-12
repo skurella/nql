@@ -71,11 +71,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def struct_item(self, children: list[object]) -> StructItem:
         name_tok = cast(Token, children[0])
         name = str(name_tok)
+        self._reject_it(name_tok, "field")
         if len(children) == 1:
-            self._reject_it(name_tok, "field")
             expr: Expression = NameRef(span=self._to_span(name_tok), name=name)
             return StructItem(span=self._to_span(name_tok), name=name, expr=expr)
-        self._reject_it(name_tok, "field")
         expr = cast(Expression, children[1])
         assert name_tok.start_pos is not None
         return StructItem(span=Span(name_tok.start_pos, expr.span.end), name=name, expr=expr)

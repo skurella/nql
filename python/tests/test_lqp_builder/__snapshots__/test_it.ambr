@@ -8,6 +8,18 @@
   
   '''
 # ---
+# name: test_it_queries[courses.lectures.week[it > 1]]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %2 by %5 : int @ (A, D)
+  
+  '''
+# ---
 # name: test_it_queries[courses.{c: it, x: lectures.{w: week, t: c.title}}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -40,6 +52,19 @@
   
   '''
 # ---
+# name: test_it_queries[courses.{x: lectures.week[it > 1]}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %2 by %5 : int @ (A, D)
+  %7 = projection from %0 {x: %6} : {x: int @ (D,)} @ (A,)
+  
+  '''
+# ---
 # name: test_it_queries[courses.{x: lectures[it.week > 1]}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -50,6 +75,20 @@
   %5 = binary_expr > %2 %4 : bool @ (A, B)
   %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
   %7 = projection from %0 {x: %6} : {x: {week: int, title: text} @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[courses.{x: lectures[week > 1].{w: it}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %7 = projection from %6 {w: %6} : {w: {week: int, title: text}} @ (A, D)
+  %8 = projection from %0 {x: %7} : {x: {w: {week: int, title: text}} @ (D,)} @ (A,)
   
   '''
 # ---

@@ -887,6 +887,9 @@
 # name: test_it_annotations[(42).{x: it, y: it + 1}]
   '{x: int, y: int}'
 # ---
+# name: test_it_annotations[courses.lectures.week[it > 1]]
+  'int @ (A, B)'
+# ---
 # name: test_it_annotations[courses.{c: it, x: lectures.{w: week, t: c.title}}]
   '{c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {w: int, t: text} @ (B,)} @ (A,)'
 # ---
@@ -896,8 +899,14 @@
 # name: test_it_annotations[courses.{n: count(it.lectures)}]
   '{n: int} @ (A,)'
 # ---
+# name: test_it_annotations[courses.{x: lectures.week[it > 1]}]
+  '{x: int @ (B,)} @ (A,)'
+# ---
 # name: test_it_annotations[courses.{x: lectures[it.week > 1]}]
   '{x: {week: int, title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_it_annotations[courses.{x: lectures[week > 1].{w: it}}]
+  '{x: {w: {week: int, title: text}} @ (B,)} @ (A,)'
 # ---
 # name: test_it_annotations[courses.{x: title.{t: staff_name, u: it}}]
   '{x: {t: text, u: text}} @ (A,)'

@@ -311,6 +311,7 @@ def test_parse_it(ast_matches_snapshot: Callable[[str], bool], source: str) -> N
         "{it}",
         "t.{it}",
         "t.it",
+        "t.{a: 1, it: 2}",
         "it(1)",
         "group(t, by: {it})",
     ],

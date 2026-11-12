@@ -7,6 +7,24 @@
   }
   '''
 # ---
+# name: test_it_queries[courses.lectures.week[it > 1]]
+  '''
+  [
+    [
+      2,
+      3
+    ],
+    [
+      2,
+      3
+    ],
+    [
+      2,
+      3
+    ]
+  ]
+  '''
+# ---
 # name: test_it_queries[courses.{c: it, x: lectures.{w: week, t: c.title}}]
   '''
   [
@@ -208,6 +226,30 @@
   ]
   '''
 # ---
+# name: test_it_queries[courses.{x: lectures.week[it > 1]}]
+  '''
+  [
+    {
+      "x": [
+        2,
+        3
+      ]
+    },
+    {
+      "x": [
+        2,
+        3
+      ]
+    },
+    {
+      "x": [
+        2,
+        3
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_it_queries[courses.{x: lectures[it.week > 1]}]
   '''
   [
@@ -244,6 +286,60 @@
         {
           "title": "Timing",
           "week": 3
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_it_queries[courses.{x: lectures[week > 1].{w: it}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "w": {
+            "title": "Fourier Series",
+            "week": 2
+          }
+        },
+        {
+          "w": {
+            "title": "Laplace Transforms",
+            "week": 3
+          }
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "w": {
+            "title": "Mutual Information",
+            "week": 2
+          }
+        },
+        {
+          "w": {
+            "title": "Channel Capacity",
+            "week": 3
+          }
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "w": {
+            "title": "Layout",
+            "week": 2
+          }
+        },
+        {
+          "w": {
+            "title": "Timing",
+            "week": 3
+          }
         }
       ]
     }

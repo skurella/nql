@@ -154,8 +154,8 @@ struct constructors, projections, scans, filters and lifts
   above the filter then reads `FieldAccess(filter, "name")`, so consumers
   above the filter are wired to the filtered value. A filter mints a
   fresh alignment for the filtered axis. Filtering `customers @ (A,)`
-  produces a value at a new alignment `(B,)`; filtering nested `orders @ (A, B)` preserves the outer `A` and
-  produces `(A, C)`.
+  produces a value at a new alignment `(B,)`; filtering nested
+  `orders @ (A, B)` preserves the outer `A` and produces `(A, C)`.
 - **`GroupByNode` carries an explicit `input` edge and a `key` edge.**
   For `group(products, by: {cheap})`, the node consumes the whole products
   table, and `key` is the `by:` body built as a `ProjectionNode` over that

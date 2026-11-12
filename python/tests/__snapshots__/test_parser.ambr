@@ -1038,6 +1038,9 @@
 # name: test_parse_it_reserved[t.it]
   "'it' is a reserved word and cannot name a field"
 # ---
+# name: test_parse_it_reserved[t.{a: 1, it: 2}]
+  "'it' is a reserved word and cannot name a field"
+# ---
 # name: test_parse_it_reserved[t.{it}]
   "'it' is a reserved word and cannot name a field"
 # ---

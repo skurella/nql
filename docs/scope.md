@@ -178,6 +178,9 @@ def visit(node, scope: Scope) -> Result:
         case Literal | Arithmetic | FieldAccess | FieldRef:
             return ... # uses scope, contributes nothing
 
+        case It:
+            return innermost_input_frame(scope).it   # error when there is none
+
         case StructLiteral(fields):
             frame = Frame()
             inner = [*scope, frame]

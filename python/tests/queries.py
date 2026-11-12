@@ -337,6 +337,9 @@ IT_QUERIES = [
     "students.cohort[it >= 2024][it > 0].{c: it}",
     "students[it.cohort >= 2024].{s: it}",
     "students.{b: cohort > 2023}.b[it]",
+    "courses.lectures.week[it > 1]",
+    "courses.{x: lectures.week[it > 1]}",
+    "courses.{x: lectures[week > 1].{w: it}}",
     # Over a group result: the group row.
     "group(students, by: {cohort}).{g: it, n: count(it.value)}",
     # `it` passed whole to an aggregate.
