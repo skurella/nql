@@ -141,9 +141,7 @@ class Pipe(Node):
 
 @dataclass(eq=False)
 class ParenStep(Node):
-    """A `<input>.(<expr>)` expression: `expr` evaluated per element of the
-    input, giving one value per element (the value itself for a non-list
-    input). `expr` is scoped like a projection item, without siblings."""
+    """A `<input>.(<expr>)` expression, the `( )` step (docs/scope.md)."""
 
     obj: Expression
     expr: Expression

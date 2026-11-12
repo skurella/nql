@@ -36,6 +36,7 @@ PARSE_ERROR_QUERIES = [
     "f(,)",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",
+    "1.(2)",
     # A pipe needs both sides.
     "1 |",
     "| 1",
@@ -44,7 +45,6 @@ PARSE_ERROR_QUERIES = [
     "students.()",
     "students.(name",
     "students.(a)(b)",
-    "1.(2)",
 ]
 
 # --- Literals ----------------------------------------------------------------

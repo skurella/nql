@@ -216,7 +216,8 @@ PAREN_STEP_ANNOTATION_ERROR_QUERIES = [
     # Names and `it` do not leak out of a step.
     "{x: 1}.(x + 1).(x)",
     "{a: students.(it), b: it}",
-    # The step's input rows are the aggregate's context, as in a projection.
+    "term.(nope)",
+    # Nothing to fold: `it` is at the step's own rows.
     "students.(count(it))",
 ]
 

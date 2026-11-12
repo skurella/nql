@@ -398,9 +398,7 @@ class Annotator:
         return result
 
     def _visit_paren_step(self, node: ast.ParenStep, scope: Scope) -> NqlType:
-        """`input.(expr)`: `expr` is typed like a projection item over the
-        input (input frame, no output frame) and fitted to the input's rows.
-        The result is that fitted value itself, not a struct around it."""
+        """`input.(expr)`, typed like one projection item (docs/scope.md)."""
         input_type = self.visit(node.obj, scope)
         input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
         expr_type = self.visit(node.expr, [*scope, input_frame], input_type.cardinality)

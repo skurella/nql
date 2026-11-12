@@ -1046,6 +1046,9 @@
 # name: test_paren_step_annotation_error[students.(nope)]
   "name 'nope' not in scope"
 # ---
+# name: test_paren_step_annotation_error[term.(nope)]
+  "name 'nope' not in scope"
+# ---
 # name: test_paren_step_annotation_error[{a: students.(it), b: it}]
   "name 'it' not in scope"
 # ---

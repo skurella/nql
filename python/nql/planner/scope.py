@@ -70,8 +70,8 @@ class BodyFrame:
 @dataclass
 class InputFrame:
     """A frame contributed by the input expression of a projection, a `( )`
-    step or a filter. Lookups through it produce InputResolution values pinned to the input
-    expression so the LQP builder can wrap them in FieldAccessNodes.
+    step or a filter. Lookups through it produce InputResolution values
+    pinned to the input expression so the LQP builder can wrap them in FieldAccessNodes.
     The full input type is held so resolutions can carry the lifted
     field type — the builder reads that and never touches cardinality."""
 
@@ -135,8 +135,8 @@ def resolve(scope: Scope, name: str) -> Resolution | None:
 
 def context_cardinality(scope: Scope) -> Cardinality:
     """The row cardinality of the innermost projection, `( )` step, filter or
-    `group` input frame whose input has rows, or `()` when no such frame encloses the current
-    position. Only input frames introduce rows: a struct literal's body
+    `group` input frame whose input has rows, or `()` when no such frame
+    encloses the current position. Only input frames introduce rows: a struct literal's body
     takes its enclosing cardinality, a projection's output has its input's
     rows, and a projection over a single struct (`courses.{x: {l: lectures}.{...}}`)
     adds none, so the enclosing row stays the context."""

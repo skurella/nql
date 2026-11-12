@@ -138,7 +138,8 @@ struct constructors, projections, scans, filters and lifts
   resolution lowers to `FieldAccessNode(input, field)` over the built
   LQP of the input expression *that resolved the name* — the innermost
   input, or an enclosing projection's, `( )` step's or filter's input
-  when the name comes from an outer frame (`title` in `courses.{x: labs.{t: title}}`).
+  when the name comes from an outer frame
+  (`title` in `courses.{x: labs.{t: title}}`).
   The consuming site then lifts the value to the inner cardinality.
   Struct literals use the same parent LQP as a lift donor only when the
   struct literal itself has non-empty cardinality. So
