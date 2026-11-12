@@ -315,7 +315,7 @@
   "operator '+' not supported for these types"
 # ---
 # name: test_annotation_error[(42).{x}]
-  'projection requires a struct'
+  "name 'x' not in scope"
 # ---
 # name: test_annotation_error[-"x"]
   "unary '-' not supported for this type"
@@ -579,13 +579,10 @@
   "operator '+' not supported for these types"
 # ---
 # name: test_annotation_error[students.cohort[cohort >= 2024]]
-  'filter requires a struct'
-# ---
-# name: test_annotation_error[students.cohort[students.cohort >= 2024]]
-  'filter requires a struct'
+  "name 'cohort' not in scope"
 # ---
 # name: test_annotation_error[students.cohort[value >= 2024]]
-  'filter requires a struct'
+  "name 'value' not in scope"
 # ---
 # name: test_annotation_error[students.{x: group(results, by: {name})}]
   "group key 'name' is a list, not one value per element"
@@ -725,6 +722,9 @@
 # name: test_filter_annotations[degrees.{name, count: count(years.modules)}[count > 2]]
   '{name: text, count: int} @ (A,)'
 # ---
+# name: test_filter_annotations[students.cohort[students.cohort >= 2024]]
+  'int @ (A,)'
+# ---
 # name: test_filter_annotations[students.{n: name, c: cohort}[c >= 2024]]
   '{n: text, c: int} @ (A,)'
 # ---
@@ -862,6 +862,111 @@
 # ---
 # name: test_group_by_rejects_value_key_conflict
   "group key 'value' conflicts with group value field"
+# ---
+# name: test_it_annotation_error[(42).{*}]
+  "'*' needs a struct input to expand"
+# ---
+# name: test_it_annotation_error[(42)[it > 1]]
+  'filter requires a non-singleton input'
+# ---
+# name: test_it_annotation_error[it]
+  "name 'it' not in scope"
+# ---
+# name: test_it_annotation_error[students.cohort.{*}]
+  "'*' needs a struct input to expand"
+# ---
+# name: test_it_annotation_error[students.cohort.{c: cohort}]
+  "name 'cohort' not in scope"
+# ---
+# name: test_it_annotation_error[students.it]
+  "no field 'it'"
+# ---
+# name: test_it_annotation_error[{a: it}]
+  "name 'it' not in scope"
+# ---
+# name: test_it_annotation_error[{a: students.{s: it}, b: it}]
+  "name 'it' not in scope"
+# ---
+# name: test_it_annotations[(42).{x: it, y: it + 1}]
+  '{x: int, y: int}'
+# ---
+# name: test_it_annotations[courses.lectures.week[it > 1]]
+  'int @ (A, B)'
+# ---
+# name: test_it_annotations[courses.{c: it, x: lectures.{w: week, t: c.title}}]
+  '{c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {w: int, t: text} @ (B,)} @ (A,)'
+# ---
+# name: test_it_annotations[courses.{c: it.title, x: lectures.{w: it.week}}]
+  '{c: text, x: {w: int} @ (B,)} @ (A,)'
+# ---
+# name: test_it_annotations[courses.{n: count(it.lectures)}]
+  '{n: int} @ (A,)'
+# ---
+# name: test_it_annotations[courses.{x: lectures.week[it > 1]}]
+  '{x: int @ (B,)} @ (A,)'
+# ---
+# name: test_it_annotations[courses.{x: lectures[it.week > 1]}]
+  '{x: {week: int, title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_it_annotations[courses.{x: lectures[week > 1].{w: it}}]
+  '{x: {w: {week: int, title: text}} @ (B,)} @ (A,)'
+# ---
+# name: test_it_annotations[courses.{x: title.{t: staff_name, u: it}}]
+  '{x: {t: text, u: text}} @ (A,)'
+# ---
+# name: test_it_annotations[degrees[count(years[count(it.modules) > 0]) > 1].{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_it_annotations[group(students, by: {c: it.cohort})]
+  '{c: int, value: {name: text, cohort: int} @ (B,)} @ (A,)'
+# ---
+# name: test_it_annotations[group(students, by: {cohort}).{g: it, n: count(it.value)}]
+  '{g: {cohort: int, value: {name: text} @ (B,)}, n: int} @ (A,)'
+# ---
+# name: test_it_annotations[students.cohort.{year: it, next: it + 1}]
+  '{year: int, next: int} @ (A,)'
+# ---
+# name: test_it_annotations[students.cohort.{}]
+  '{} @ (A,)'
+# ---
+# name: test_it_annotations[students.cohort[it >= 2024][it > 0].{c: it}]
+  '{c: int} @ (A,)'
+# ---
+# name: test_it_annotations[students.cohort[it >= 2024]]
+  'int @ (A,)'
+# ---
+# name: test_it_annotations[students.{*, me: it}]
+  '{name: text, cohort: int, me: {name: text, cohort: int}} @ (A,)'
+# ---
+# name: test_it_annotations[students.{a: it}.{b: it}]
+  '{b: {a: {name: text, cohort: int}}} @ (A,)'
+# ---
+# name: test_it_annotations[students.{b: cohort > 2023}.b[it]]
+  'bool @ (A,)'
+# ---
+# name: test_it_annotations[students.{n: it.name}]
+  '{n: text} @ (A,)'
+# ---
+# name: test_it_annotations[students.{name, s: it}]
+  '{name: text, s: {name: text, cohort: int}} @ (A,)'
+# ---
+# name: test_it_annotations[students.{r: {s: it, n: it.name}}]
+  '{r: {s: {name: text, cohort: int}, n: text}} @ (A,)'
+# ---
+# name: test_it_annotations[students[it.cohort >= 2024].{s: it}]
+  '{s: {name: text, cohort: int}} @ (A,)'
+# ---
+# name: test_it_annotations[students[it.cohort >= 2024]]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_it_annotations[term.{t: it, w: it.weeks}]
+  '{t: {name: text, weeks: int}, w: int}'
+# ---
+# name: test_it_annotations[{item: 1, its: 2}.{item, its}]
+  '{item: int, its: int}'
+# ---
+# name: test_it_annotations[{x: 1}.{y: it}]
+  '{y: {x: int}}'
 # ---
 # name: test_nested_cardinality_annotations[courses.lectures.title]
   'text @ (A, B)'

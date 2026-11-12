@@ -41,7 +41,15 @@ class SchemaResolution:
     nql_type: NqlType
 
 
-type Resolution = SiblingResolution | InputResolution | SchemaResolution
+@dataclass(frozen=True)
+class ItResolution:
+    """The reserved name `it`, resolved to the innermost input frame's
+    element (docs/scope.md). Its type is the input expression's type."""
+
+    input_expr: ast.Expression
+
+
+type Resolution = SiblingResolution | InputResolution | SchemaResolution | ItResolution
 
 
 @dataclass
@@ -61,28 +69,27 @@ class BodyFrame:
 
 @dataclass
 class InputFrame:
-    """A frame contributed by a projection's input expression. Lookups
-    through it produce InputResolution values pinned to the input
+    """A frame contributed by a projection's or filter's input expression.
+    Lookups through it produce InputResolution values pinned to the input
     expression so the LQP builder can wrap them in FieldAccessNodes.
-    The full StructType is held so resolutions can carry the lifted
+    The full input type is held so resolutions can carry the lifted
     field type — the builder reads that and never touches cardinality."""
 
     input_expr: ast.Expression
-    input_type: StructType
+    input_type: NqlType
 
     def lookup(self, name: str) -> Resolution | None:
-        if not self.input_type.has_field(name):
-            return None
-        return InputResolution(
-            input_expr=self.input_expr,
-            field_name=name,
-            field_type=lift_cardinality(
-                self.input_type.get_field(name).field_type, self.input_type.cardinality
-            ),
-        )
-
-    def has(self, name: str) -> bool:
-        return self.input_type.has_field(name)
+        match self.input_type:
+            case StructType() as struct_type if struct_type.has_field(name):
+                return InputResolution(
+                    input_expr=self.input_expr,
+                    field_name=name,
+                    field_type=lift_cardinality(
+                        struct_type.get_field(name).field_type, struct_type.cardinality
+                    ),
+                )
+            case _:
+                return None
 
 
 @dataclass
@@ -103,8 +110,13 @@ type Scope = list[Frame]
 
 
 def resolve(scope: Scope, name: str) -> Resolution | None:
-    """Walk frames innermost → outermost."""
+    """Walk frames innermost → outermost. `it` binds only to the innermost
+    input frame; no other frame can bind it, since it is a reserved word."""
     for frame in reversed(scope):
+        if name == ast.IT:
+            if isinstance(frame, InputFrame):
+                return ItResolution(input_expr=frame.input_expr)
+            continue
         result = frame.lookup(name)
         if result is not None:
             return result

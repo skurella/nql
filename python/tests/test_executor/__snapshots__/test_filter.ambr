@@ -133,6 +133,14 @@
   ]
   '''
 # ---
+# name: test_filter_queries[students.cohort[students.cohort >= 2024]]
+  '''
+  [
+    2024,
+    2024
+  ]
+  '''
+# ---
 # name: test_filter_queries[students.{n: name, c: cohort}[c >= 2024]]
   '''
   [

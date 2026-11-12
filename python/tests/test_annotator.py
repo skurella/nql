@@ -12,6 +12,7 @@ from tests.queries import (
     AGGREGATE_QUERIES,
     FILTER_QUERIES,
     GROUP_BY_QUERIES,
+    IT_QUERIES,
     NESTED_CARDINALITY_QUERIES,
     SCALAR_EXPRESSION_QUERIES,
     SCOPE_QUERIES,
@@ -70,7 +71,6 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1} = {x: 1}",
     "{x: 1}[x = 1]",
     "students[cohort]",
-    "students.cohort[students.cohort >= 2024]",
     "students.cohort + students[cohort >= 2024].cohort",
     "courses.lectures.week + courses.lectures[week > 1].week",
     "students.cohort[cohort >= 2024]",
@@ -188,6 +188,23 @@ ANNOTATION_ERROR_QUERIES = [
     "courses.{x: {*}}",
 ]
 
+IT_ANNOTATION_ERROR_QUERIES = [
+    # `it` needs an enclosing projection or filter; a struct literal does
+    # not bind it, and it does not leak out of a projection.
+    "it",
+    "{a: it}",
+    "{a: students.{s: it}, b: it}",
+    # No field can be named `it`.
+    "students.it",
+    # A non-struct element has no fields: `*` cannot expand it, and its
+    # would-be field names are not in scope.
+    "students.cohort.{*}",
+    "(42).{*}",
+    "students.cohort.{c: cohort}",
+    # A filter still needs a non-singleton input.
+    "(42)[it > 1]",
+]
+
 
 def _struct_field_value(struct: ast.StructLiteral, name: str) -> ast.Expression:
     for field in struct.fields:
@@ -238,6 +255,22 @@ def test_filter_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", IT_QUERIES)
+def test_it_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", IT_ANNOTATION_ERROR_QUERIES)
+def test_it_annotation_error(
+    source: str,
+    catalog: SchemaCatalog,
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot(source, catalog)
 
 
 @pytest.mark.parametrize("source", GROUP_BY_QUERIES)

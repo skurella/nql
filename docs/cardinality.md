@@ -399,7 +399,7 @@ the other", is the right primitive for fit.
 
 ### Projection Relativizes Bindings
 
-A projection over input `e : struct{...} @ K` preserves `K`.
+A projection over input `e : T @ K` preserves `K`.
 
 Each binding expression is annotated with an effective type `C`.
 Direct projection bindings and embedded struct literals are the

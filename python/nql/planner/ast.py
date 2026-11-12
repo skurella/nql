@@ -4,6 +4,9 @@ from dataclasses import dataclass
 
 from nql.span import Span
 
+# The reserved name of the innermost input (docs/scope.md).
+IT = "it"
+
 
 @dataclass(eq=False)
 class Node:
@@ -112,7 +115,8 @@ class Call(Node):
 @dataclass(eq=False)
 class NameRef(Node):
     """A bare identifier used as an expression (e.g. `a` in `{a: 1, b: a + 1}`).
-    Resolves by walking the full scope stack innermost → outermost."""
+    Resolves by walking the full scope stack innermost → outermost; `it`
+    resolves to the innermost input."""
 
     name: str
 

@@ -98,6 +98,8 @@ FILTER_QUERIES = [
     "courses.{count: lectures}.count[week > 1]",
     "degrees.{name, count: count(years.modules)}[count > 2]",
     "students[cohort % 2 = 0].{name}",
+    # The predicate reads the input's own column, so it is aligned.
+    "students.cohort[students.cohort >= 2024]",
 ]
 
 GROUP_BY_QUERIES = [
@@ -314,4 +316,45 @@ NESTED_CARDINALITY_QUERIES = [
     # Bare items (`{x}` is `{x: x}`) resolving to an enclosing input or sibling.
     "courses.{x: lectures.{staff_name}}",
     "courses.{t: title, x: labs.{t, room}}",
+]
+
+IT_QUERIES = [
+    # A projection over a table: `it` is the current row.
+    "students.{name, s: it}",
+    "students.{n: it.name}",
+    "students.{*, me: it}",
+    # ...over a single struct or scalar: the whole input.
+    "{x: 1}.{y: it}",
+    "term.{t: it, w: it.weeks}",
+    "(42).{x: it, y: it + 1}",
+    # ...over a scalar list: the element; it contributes no field names.
+    "students.cohort.{year: it, next: it + 1}",
+    "students.cohort.{}",
+    "courses.{x: title.{t: staff_name, u: it}}",
+    # A filter: the element being tested.
+    "students[it.cohort >= 2024]",
+    "students.cohort[it >= 2024]",
+    "students.cohort[it >= 2024][it > 0].{c: it}",
+    "students[it.cohort >= 2024].{s: it}",
+    "students.{b: cohort > 2023}.b[it]",
+    "courses.lectures.week[it > 1]",
+    "courses.{x: lectures.week[it > 1]}",
+    "courses.{x: lectures[week > 1].{w: it}}",
+    # Over a group result: the group row.
+    "group(students, by: {cohort}).{g: it, n: count(it.value)}",
+    # A `by:` body is a projection body over the grouped element.
+    "group(students, by: {c: it.cohort})",
+    # `it` passed whole to an aggregate.
+    "courses.{n: count(it.lectures)}",
+    # The innermost projection or filter wins; an outer `it` is reached
+    # through a sibling.
+    "courses.{c: it.title, x: lectures.{w: it.week}}",
+    "courses.{c: it, x: lectures.{w: week, t: c.title}}",
+    "students.{a: it}.{b: it}",
+    "courses.{x: lectures[it.week > 1]}",
+    "degrees[count(years[count(it.modules) > 0]) > 1].{name}",
+    # A struct literal does not rebind it.
+    "students.{r: {s: it, n: it.name}}",
+    # Identifiers that merely start with `it` are ordinary names.
+    "{item: 1, its: 2}.{item, its}",
 ]

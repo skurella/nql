@@ -9,6 +9,7 @@ from nql.planner.scope import (
     BodyFrame,
     InputFrame,
     InputResolution,
+    ItResolution,
     Resolution,
     SchemaFrame,
     SchemaResolution,
@@ -205,6 +206,8 @@ class Annotator:
                 return field_type
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
+            case ItResolution(input_expr=input_expr):
+                return self.types[id(input_expr)]
 
     def _visit_call(self, node: ast.Call, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
         """
@@ -272,8 +275,6 @@ class Annotator:
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        if not isinstance(input_type, StructType):
-            raise AnnotationError("filter requires a struct", node.obj.span)
         input_cardinality = input_type.cardinality
         if not input_cardinality:
             raise AnnotationError("filter requires a non-singleton input", node.obj.span)
@@ -393,8 +394,6 @@ class Annotator:
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        if not isinstance(input_type, StructType):
-            raise AnnotationError("projection requires a struct", node.span)
         result, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
         return result
 
@@ -402,7 +401,7 @@ class Annotator:
         self,
         items: list[ast.BodyItem],
         input_expr: ast.Expression,
-        input_type: StructType,
+        input_type: NqlType,
         scope: Scope,
     ) -> tuple[StructType, dict[str, Span]]:
         """The body of `input.{items}`, evaluated per element of the input:
@@ -420,6 +419,8 @@ class Annotator:
         for item in items:
             match item:
                 case ast.Star():
+                    if not isinstance(input_type, StructType):
+                        raise AnnotationError("'*' needs a struct input to expand", item.span)
                     expansion: list[InputResolution] = []
                     for field_def in input_type.fields:
                         if field_def.name in seen:

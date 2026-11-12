@@ -998,6 +998,24 @@
   
   '''
 # ---
+# name: test_parse_it_reserved[group(t, by: {it})]
+  "'it' is a reserved word and cannot name a field"
+# ---
+# name: test_parse_it_reserved[it(1)]
+  "'it' is a reserved word and cannot name a function"
+# ---
+# name: test_parse_it_reserved[t.{a: 1, it: 2}]
+  "'it' is a reserved word and cannot name a field"
+# ---
+# name: test_parse_it_reserved[t.{it}]
+  "'it' is a reserved word and cannot name a field"
+# ---
+# name: test_parse_it_reserved[{it: 1}]
+  "'it' is a reserved word and cannot name a field"
+# ---
+# name: test_parse_it_reserved[{it}]
+  "'it' is a reserved word and cannot name a field"
+# ---
 # name: test_parse_literals[  42]
   '''
   literal 42 @2:4

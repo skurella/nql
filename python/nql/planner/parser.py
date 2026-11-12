@@ -11,11 +11,13 @@ from lark import (
     UnexpectedToken,
     v_args,  # pyright: ignore[reportUnknownVariableType]
 )
+from lark.exceptions import VisitError
 from lark.lexer import Token
 from lark.tree import Meta
 
 from nql.errors import ParseError
 from nql.planner.ast import (
+    IT,
     BinaryExpr,
     BodyItem,
     Call,
@@ -57,9 +59,17 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         tok = children[0]
         return Literal(span=self._to_span(tok), value=str(tok) == "true")
 
+    @classmethod
+    def _reject_it(cls, name_tok: Token, what: str) -> None:
+        if str(name_tok) == IT:
+            raise ParseError(
+                f"'it' is a reserved word and cannot name a {what}", cls._to_span(name_tok)
+            )
+
     def struct_item(self, children: list[object]) -> StructItem:
         name_tok = cast(Token, children[0])
         name = str(name_tok)
+        self._reject_it(name_tok, "field")
         if len(children) == 1:
             expr: Expression = NameRef(span=self._to_span(name_tok), name=name)
             return StructItem(span=self._to_span(name_tok), name=name, expr=expr)
@@ -154,6 +164,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def call(self, meta: Meta, children: list[object]) -> Call:
         name_tok = cast(Token, children[0])
+        self._reject_it(name_tok, "function")
         arguments = cast("list[Expression | NamedArgument]", children[1])
         return Call(
             span=Span(meta.start_pos, meta.end_pos),
@@ -182,6 +193,10 @@ class Parser:
             pos = _error_position(e, source)
             message = _format_parse_error(e, source)
             raise ParseError(message, Span(pos, pos)) from e
+        except VisitError as e:
+            if isinstance(e.orig_exc, ParseError):
+                raise e.orig_exc from None
+            raise
 
 
 def _error_position(error: UnexpectedInput, source: str) -> int:

@@ -1,0 +1,296 @@
+# serializer version: 1
+# name: test_it_queries[(42).{x: it, y: it + 1}]
+  '''
+  %0 = literal 42 : int
+  %1 = literal 1 : int
+  %2 = binary_expr + %0 %1 : int
+  %3 = projection {x: %0, y: %2} : {x: int, y: int}
+  
+  '''
+# ---
+# name: test_it_queries[courses.lectures.week[it > 1]]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %2 by %5 : int @ (A, D)
+  
+  '''
+# ---
+# name: test_it_queries[courses.{c: it, x: lectures.{w: week, t: c.title}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %0 "title" : text @ (A,)
+  %4 = lift %3 to %1 : text @ (A, B)
+  %5 = projection from %1 {w: %2, t: %4} : {w: int, t: text} @ (A, B)
+  %6 = projection from %0 {c: %0, x: %5} : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {w: int, t: text} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[courses.{c: it.title, x: lectures.{w: it.week}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %3 = field_access %2 "week" : int @ (A, B)
+  %4 = projection from %2 {w: %3} : {w: int} @ (A, B)
+  %5 = projection from %0 {c: %1, x: %4} : {c: text, x: {w: int} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[courses.{n: count(it.lectures)}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection from %0 {n: %2} : {n: int} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[courses.{x: lectures.week[it > 1]}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %2 by %5 : int @ (A, D)
+  %7 = projection from %0 {x: %6} : {x: int @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[courses.{x: lectures[it.week > 1]}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %7 = projection from %0 {x: %6} : {x: {week: int, title: text} @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[courses.{x: lectures[week > 1].{w: it}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %7 = projection from %6 {w: %6} : {w: {week: int, title: text}} @ (A, D)
+  %8 = projection from %0 {x: %7} : {x: {w: {week: int, title: text}} @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[courses.{x: title.{t: staff_name, u: it}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "staff_name" : text @ (A,)
+  %3 = projection from %1 {t: %2, u: %1} : {t: text, u: text} @ (A,)
+  %4 = projection from %0 {x: %3} : {x: {t: text, u: text}} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[degrees[count(years[count(it.modules) > 0]) > 1].{name}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = aggregate count %2 : int @ (A, B)
+  %4 = literal 0 : int
+  %5 = lift %4 to %3 : int @ (A, B)
+  %6 = binary_expr > %3 %5 : bool @ (A, B)
+  %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
+  %8 = aggregate count %7 : int @ (A,)
+  %9 = literal 1 : int
+  %10 = lift %9 to %8 : int @ (A,)
+  %11 = binary_expr > %8 %10 : bool @ (A,)
+  %12 = filter %0 by %11 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E,)
+  %13 = field_access %12 "name" : text @ (E,)
+  %14 = projection from %12 {name: %13} : {name: text} @ (E,)
+  
+  '''
+# ---
+# name: test_it_queries[group(students, by: {c: it.cohort})]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {c: %1} : {c: int} @ (A,)
+  %3 = group %0 by %2 : {c: int, value: {name: text, cohort: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_it_queries[group(students, by: {cohort}).{g: it, n: count(it.value)}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
+  %3 = group %0 by %2 : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "value" : {name: text} @ (B, C)
+  %5 = aggregate count %4 : int @ (B,)
+  %6 = projection from %3 {g: %3, n: %5} : {g: {cohort: int, value: {name: text} @ (C,)}, n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_it_queries[students.cohort.{year: it, next: it + 1}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 1 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr + %1 %3 : int @ (A,)
+  %5 = projection from %1 {year: %1, next: %4} : {year: int, next: int} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[students.cohort.{}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %1 {} : {} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[students.cohort[it >= 2024][it > 0].{c: it}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2024 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr >= %1 %3 : bool @ (A,)
+  %5 = filter %1 by %4 : int @ (B,)
+  %6 = literal 0 : int
+  %7 = lift %6 to %5 : int @ (B,)
+  %8 = binary_expr > %5 %7 : bool @ (B,)
+  %9 = filter %5 by %8 : int @ (C,)
+  %10 = projection from %9 {c: %9} : {c: int} @ (C,)
+  
+  '''
+# ---
+# name: test_it_queries[students.cohort[it >= 2024]]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2024 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr >= %1 %3 : bool @ (A,)
+  %5 = filter %1 by %4 : int @ (B,)
+  
+  '''
+# ---
+# name: test_it_queries[students.{*, me: it}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "cohort" : int @ (A,)
+  %3 = projection from %0 {name: %1, cohort: %2, me: %0} : {name: text, cohort: int, me: {name: text, cohort: int}} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[students.{a: it}.{b: it}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = projection from %0 {a: %0} : {a: {name: text, cohort: int}} @ (A,)
+  %2 = projection from %1 {b: %1} : {b: {a: {name: text, cohort: int}}} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[students.{b: cohort > 2023}.b[it]]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2023 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr > %1 %3 : bool @ (A,)
+  %5 = projection from %0 {b: %4} : {b: bool} @ (A,)
+  %6 = field_access %5 "b" : bool @ (A,)
+  %7 = filter %6 by %6 : bool @ (B,)
+  
+  '''
+# ---
+# name: test_it_queries[students.{n: it.name}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {n: %1} : {n: text} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[students.{name, s: it}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {name: %1, s: %0} : {name: text, s: {name: text, cohort: int}} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[students.{r: {s: it, n: it.name}}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {s: %0, n: %1} : {s: {name: text, cohort: int}, n: text} @ (A,)
+  %3 = projection from %0 {r: %2} : {r: {s: {name: text, cohort: int}, n: text}} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[students[it.cohort >= 2024].{s: it}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2024 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr >= %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
+  %6 = projection from %5 {s: %5} : {s: {name: text, cohort: int}} @ (B,)
+  
+  '''
+# ---
+# name: test_it_queries[students[it.cohort >= 2024]]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2024 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr >= %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
+  
+  '''
+# ---
+# name: test_it_queries[term.{t: it, w: it.weeks}]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "weeks" : int
+  %2 = projection {t: %0, w: %1} : {t: {name: text, weeks: int}, w: int}
+  
+  '''
+# ---
+# name: test_it_queries[{item: 1, its: 2}.{item, its}]
+  '''
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {item: %0, its: %1} : {item: int, its: int}
+  %3 = field_access %2 "item" : int
+  %4 = field_access %2 "its" : int
+  %5 = projection {item: %3, its: %4} : {item: int, its: int}
+  
+  '''
+# ---
+# name: test_it_queries[{x: 1}.{y: it}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {x: %0} : {x: int}
+  %2 = projection {y: %1} : {y: {x: int}}
+  
+  '''
+# ---
