@@ -17,13 +17,13 @@ from lark.tree import Meta
 
 from nql.errors import ParseError
 from nql.planner.ast import (
+    IT,
     BinaryExpr,
     BodyItem,
     Call,
     Expression,
     FieldAccess,
     Filter,
-    It,
     Literal,
     NamedArgument,
     NameRef,
@@ -34,8 +34,6 @@ from nql.planner.ast import (
     UnaryExpr,
 )
 from nql.span import Span
-
-RESERVED_IT = "it"
 
 
 class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
@@ -63,7 +61,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     @classmethod
     def _reject_it(cls, name_tok: Token, what: str) -> None:
-        if str(name_tok) == RESERVED_IT:
+        if str(name_tok) == IT:
             raise ParseError(
                 f"'it' is a reserved word and cannot name a {what}", cls._to_span(name_tok)
             )
@@ -133,10 +131,8 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         assert name_tok.end_pos is not None
         return FieldAccess(span=Span(obj.span.start, name_tok.end_pos), obj=obj, name=str(name_tok))
 
-    def name_ref(self, children: list[Token]) -> NameRef | It:
+    def name_ref(self, children: list[Token]) -> NameRef:
         tok = children[0]
-        if str(tok) == RESERVED_IT:
-            return It(span=self._to_span(tok))
         return NameRef(span=self._to_span(tok), name=str(tok))
 
     @v_args(meta=True)

@@ -53,8 +53,6 @@ def format_ast(root: ast.Expression) -> str:
                 walk(expr, indent + 2)
             case ast.NameRef(name=name):
                 lines.append(f'{prefix}name_ref "{name}" {span(node)}')
-            case ast.It():
-                lines.append(f"{prefix}it {span(node)}")
             case ast.Star():
                 lines.append(f"{prefix}star {span(node)}")
             case ast.Projection(obj=obj, items=items):

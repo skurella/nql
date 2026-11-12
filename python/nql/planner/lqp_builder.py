@@ -118,14 +118,14 @@ class Builder:
                     op=AGGREGATE_OPS[node.name],
                     operand=self._build(node.args[0], parent_lqp),
                 )
-            case ast.NameRef() | ast.It():
+            case ast.NameRef():
                 return self._lower_resolution(self._annotator.resolution_of(node))
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
             case _:
                 assert_never(node)
 
-    def _lower_resolution(self, resolution: Resolution | ItResolution) -> lqp.LQPNode:
+    def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
         match resolution:
             case SiblingResolution(producer=producer) | ItResolution(input_expr=producer):
                 return self._built_lqp(producer)

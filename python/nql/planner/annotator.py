@@ -17,7 +17,6 @@ from nql.planner.scope import (
     SiblingResolution,
     context_cardinality,
     resolve,
-    resolve_it,
 )
 from nql.span import Span
 from nql.types import (
@@ -53,10 +52,10 @@ class Annotator:
 
         # Inferred output type per AST node.
         self.types: dict[int, NqlType] = {}
-        # For each NameRef and `it`, the tagged Resolution. ast.FieldAccess (`.foo`)
+        # For each NameRef, the tagged Resolution. ast.FieldAccess (`.foo`)
         # has no entry — the LQP builder lowers it to a FieldAccessNode
         # unconditionally.
-        self.resolutions: dict[int, Resolution | ItResolution] = {}
+        self.resolutions: dict[int, Resolution] = {}
         # For each projection `*`, the names it expands to, in input field
         # order. The LQP builder wraps each in a FieldAccessNode against
         # the projection's input.
@@ -68,7 +67,7 @@ class Annotator:
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
 
-    def resolution_of(self, node: ast.Node) -> Resolution | ItResolution:
+    def resolution_of(self, node: ast.Node) -> Resolution:
         return self.resolutions[id(node)]
 
     def star_expansion_of(self, node: ast.Star) -> StarExpansion:
@@ -100,8 +99,6 @@ class Annotator:
                 result = self._visit_call(node, scope, parent_cardinality)
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
-            case ast.It():
-                result = self._visit_it(node, scope)
             case ast.Projection():
                 result = self._visit_projection(node, scope)
             case _:
@@ -200,6 +197,8 @@ class Annotator:
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
         resolution = resolve(scope, node.name)
         if resolution is None:
+            if node.name == ast.IT:
+                raise AnnotationError("'it' used outside a projection or filter", node.span)
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         self.resolutions[id(node)] = resolution
         match resolution:
@@ -209,13 +208,8 @@ class Annotator:
                 return field_type
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
-
-    def _visit_it(self, node: ast.It, scope: Scope) -> NqlType:
-        resolution = resolve_it(scope)
-        if resolution is None:
-            raise AnnotationError("'it' used outside a projection or filter", node.span)
-        self.resolutions[id(node)] = resolution
-        return self.types[id(resolution.input_expr)]
+            case ItResolution(input_expr=input_expr):
+                return self.types[id(input_expr)]
 
     def _visit_call(self, node: ast.Call, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
         """

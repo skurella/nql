@@ -41,15 +41,15 @@ class SchemaResolution:
     nql_type: NqlType
 
 
-type Resolution = SiblingResolution | InputResolution | SchemaResolution
-
-
 @dataclass(frozen=True)
 class ItResolution:
-    """`it` resolved to the innermost projection's or filter's input
-    (docs/scope.md). Its type is the input expression's type."""
+    """The reserved name `it`, resolved to the innermost input frame's
+    element (docs/scope.md). Its type is the input expression's type."""
 
     input_expr: ast.Expression
+
+
+type Resolution = SiblingResolution | InputResolution | SchemaResolution | ItResolution
 
 
 @dataclass
@@ -108,19 +108,16 @@ type Scope = list[Frame]
 
 
 def resolve(scope: Scope, name: str) -> Resolution | None:
-    """Walk frames innermost → outermost."""
+    """Walk frames innermost → outermost. `it` binds only to the innermost
+    input frame; no other frame can bind it, since it is a reserved word."""
     for frame in reversed(scope):
+        if name == ast.IT:
+            if isinstance(frame, InputFrame):
+                return ItResolution(input_expr=frame.input_expr)
+            continue
         result = frame.lookup(name)
         if result is not None:
             return result
-    return None
-
-
-def resolve_it(scope: Scope) -> ItResolution | None:
-    """`it` binds to the innermost input frame; body frames never bind it."""
-    for frame in reversed(scope):
-        if isinstance(frame, InputFrame):
-            return ItResolution(input_expr=frame.input_expr)
     return None
 
 

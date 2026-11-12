@@ -291,18 +291,6 @@ def test_parse_function_name_as_name(
 # --- `it` --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "source",
-    [
-        "t.{x: it}",
-        "t[it > 1]",
-        "{item: it, its: 1}",
-    ],
-)
-def test_parse_it(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
-    assert ast_matches_snapshot(source)
-
-
 # `it` is a reserved word: it cannot name a field or a function.
 @pytest.mark.parametrize(
     "source",

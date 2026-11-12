@@ -998,37 +998,6 @@
   
   '''
 # ---
-# name: test_parse_it[t.{x: it}]
-  '''
-  projection @0:9
-    name_ref "t" @0:1
-    struct_item "x" @3:8
-      it @6:8
-  
-  '''
-# ---
-# name: test_parse_it[t[it > 1]]
-  '''
-  filter @0:9
-    obj:
-      name_ref "t" @0:1
-    predicate:
-      binary_expr > @2:8
-        it @2:4
-        literal 1 @7:8
-  
-  '''
-# ---
-# name: test_parse_it[{item: it, its: 1}]
-  '''
-  struct @0:18
-    struct_item "item" @1:9
-      it @7:9
-    struct_item "its" @11:17
-      literal 1 @16:17
-  
-  '''
-# ---
 # name: test_parse_it_reserved[group(t, by: {it})]
   "'it' is a reserved word and cannot name a field"
 # ---
