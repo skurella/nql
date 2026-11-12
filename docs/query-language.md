@@ -535,7 +535,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Scan | `Table` | bare name |
 | Frame label | `T as name .{ }` | names a scope frame for explicit field qualification |
 | Project | `T.{ fields }` | `.{*}` for all |
-| Computed field | `name: expr` inside `.{}` | name required |
+| Computed field | `name: expr` inside `.{}` | |
 | Field path | `a.b.c` | navigate nested structs; null propagates automatically |
 | Filter | `T[condition]` | chainable |
 | Cast | `expr::type` | target type must match source nullability; compile error otherwise |
