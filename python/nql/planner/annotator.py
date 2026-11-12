@@ -456,6 +456,24 @@ class Annotator:
                         item.span,
                     )
                     relative_type = lower_cardinality(lifted_type, input_type.cardinality)
+                    # A value of an enclosing row (a name from an outer frame)
+                    # cannot be repeated per row of an input with rows unrelated
+                    # to that row: the body is evaluated once, so it would become
+                    # the whole column, whose type duplicates the outer axis.
+                    outer_axes = {
+                        id(axis)
+                        for frame in scope
+                        if isinstance(frame, InputFrame)
+                        for axis in frame.input_type.cardinality
+                    }
+                    if input_type.cardinality and any(
+                        id(axis) in outer_axes for axis in relative_type.cardinality
+                    ):
+                        raise AnnotationError(
+                            f"binding {name!r} reads a value of an enclosing row inside"
+                            " a projection over an unrelated input; this is not supported yet",
+                            item.span,
+                        )
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)
                     spans[name] = item.span

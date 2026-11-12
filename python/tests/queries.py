@@ -150,14 +150,12 @@ GROUP_BY_QUERIES = [
     "{k: 1, g: group(staff, by: {k})}",
     "group(courses, by: {n: count(lectures)})",
     "degrees.{x: group(years, by: {n: count(modules)})}",
-    # Struct and list keys compare by value, lists in order. A key read from
-    # outside the element is the same for every element, so one group.
+    # Struct and list keys compare by value, lists in order.
     "group(courses, by: {lectures})",
     "group(courses)",
     "group(staff, by: {term})",
     "group(results, by: {k: {s: student_name}})",
     "group(courses.{w: lectures.week}).{w, n: count(value)}",
-    "students.{x: group(results, by: {name})}",
     # The output's list key can be aggregated, filtered and grouped again.
     "group(courses, by: {lectures}).{n: count(lectures)}",
     "group(courses, by: {lectures})[count(lectures) > 2]",
@@ -329,8 +327,6 @@ SCOPE_QUERIES = [
     "{a: 1, b: {x: 2}.{x, a}}",
     # ...or to an enclosing projection's input.
     "{x: 1}.{y: {w: 2}.{w, x}}",
-    # Sibling reference from inside a nested projection over an unrelated source.
-    "courses.{t: title, x: students.{n: t}}",
 ]
 
 NESTED_CARDINALITY_QUERIES = [

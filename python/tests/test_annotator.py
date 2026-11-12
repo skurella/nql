@@ -153,6 +153,11 @@ ANNOTATION_ERROR_QUERIES = [
     # row's alignment, so there is nothing left to fold.
     "students[cohort = max(students.cohort)].{name}",
     "courses.{n: count(courses)}",
+    # A value of an enclosing row cannot be used inside a projection over an
+    # unrelated input yet: the body runs once, so it would be the whole column.
+    "courses.{t: title, x: students.{n: t}}",
+    'students.{x: results.{n: name}}.{y: x.{b: n = "Ada"}}',
+    "students.{x: group(results, by: {name})}",
     # Function names are ordinary names outside call position...
     "count",
     "count.x",

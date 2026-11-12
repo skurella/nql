@@ -74,6 +74,12 @@ These apply uniformly to annotation and execution.
   structural — it reads the input frame's fields directly. The input
   need not be a struct: a non-struct input frame contributes no names,
   and `*` over it is an annotation error.
+- A projection body over an input with rows unrelated to an enclosing row
+  is evaluated once, not once per enclosing row. So it cannot yet bind a
+  value of that enclosing row: in `students.{x: results.{n: name}}`,
+  `name` would be the whole students column. This is an annotation error
+  until per-row correlation (reference-site lift, see
+  `docs/cardinality.md`) exists.
 - A filter extends scope only for its predicate. It requires a
   non-singleton input and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not

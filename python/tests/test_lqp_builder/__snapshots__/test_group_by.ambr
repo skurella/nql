@@ -544,19 +544,6 @@
   
   '''
 # ---
-# name: test_group_by_queries[students.{x: group(results, by: {name})}]
-  '''
-  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
-  %2 = field_access %0 "name" : text @ (A,)
-  %3 = lift %2 to %1 : text @ (B, A)
-  %4 = projection from %1 {name: %3} : {name: text @ (A,)} @ (B,)
-  %5 = group %1 by %4 : {name: text @ (A,), value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (C,)
-  %6 = lift %5 to %0 : {name: text @ (A,), value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (A, C)
-  %7 = projection from %0 {x: %6} : {x: {name: text @ (A,), value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (C,)} @ (A,)
-  
-  '''
-# ---
 # name: test_group_by_queries[{k: 1, g: group(staff, by: {k})}]
   '''
   %0 = literal 1 : int
