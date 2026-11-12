@@ -870,7 +870,7 @@
   'filter requires a non-singleton input'
 # ---
 # name: test_it_annotation_error[it]
-  "'it' used outside a projection or filter"
+  "name 'it' not in scope"
 # ---
 # name: test_it_annotation_error[students.cohort.{*}]
   "'*' needs a struct input to expand"
@@ -878,11 +878,14 @@
 # name: test_it_annotation_error[students.cohort.{c: cohort}]
   "name 'cohort' not in scope"
 # ---
+# name: test_it_annotation_error[students.it]
+  "no field 'it'"
+# ---
 # name: test_it_annotation_error[{a: it}]
-  "'it' used outside a projection or filter"
+  "name 'it' not in scope"
 # ---
 # name: test_it_annotation_error[{a: students.{s: it}, b: it}]
-  "'it' used outside a projection or filter"
+  "name 'it' not in scope"
 # ---
 # name: test_it_annotations[(42).{x: it, y: it + 1}]
   '{x: int, y: int}'

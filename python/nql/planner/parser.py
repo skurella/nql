@@ -127,7 +127,6 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def field_access(self, children: list[object]) -> FieldAccess:
         obj = cast(Expression, children[0])
         name_tok = cast(Token, children[1])
-        self._reject_it(name_tok, "field")
         assert name_tok.end_pos is not None
         return FieldAccess(span=Span(obj.span.start, name_tok.end_pos), obj=obj, name=str(name_tok))
 

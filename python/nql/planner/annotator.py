@@ -197,8 +197,6 @@ class Annotator:
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
         resolution = resolve(scope, node.name)
         if resolution is None:
-            if node.name == ast.IT:
-                raise AnnotationError("'it' used outside a projection or filter", node.span)
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         self.resolutions[id(node)] = resolution
         match resolution:

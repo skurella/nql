@@ -194,6 +194,8 @@ IT_ANNOTATION_ERROR_QUERIES = [
     "it",
     "{a: it}",
     "{a: students.{s: it}, b: it}",
+    # No field can be named `it`.
+    "students.it",
     # A non-struct element has no fields: `*` cannot expand it, and its
     # would-be field names are not in scope.
     "students.cohort.{*}",

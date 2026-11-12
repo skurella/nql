@@ -298,7 +298,6 @@ def test_parse_function_name_as_name(
         "{it: 1}",
         "{it}",
         "t.{it}",
-        "t.it",
         "t.{a: 1, it: 2}",
         "it(1)",
         "group(t, by: {it})",
