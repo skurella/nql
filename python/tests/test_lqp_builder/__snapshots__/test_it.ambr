@@ -83,6 +83,16 @@
   
   '''
 # ---
+# name: test_it_queries[group(students, by: {cohort}).{g: it, n: count(it.value)}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = group %0 by ['cohort'] : {cohort: int, value: {name: text, cohort: int} @ (C,)} @ (B,)
+  %2 = field_access %1 "value" : {name: text, cohort: int} @ (B, C)
+  %3 = aggregate count %2 : int @ (B,)
+  %4 = projection from %1 {g: %1, n: %3} : {g: {cohort: int, value: {name: text, cohort: int} @ (C,)}, n: int} @ (B,)
+  
+  '''
+# ---
 # name: test_it_queries[students.cohort.{year: it, next: it + 1}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -143,6 +153,19 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = projection from %0 {a: %0} : {a: {name: text, cohort: int}} @ (A,)
   %2 = projection from %1 {b: %1} : {b: {a: {name: text, cohort: int}}} @ (A,)
+  
+  '''
+# ---
+# name: test_it_queries[students.{b: cohort > 2023}.b[it]]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2023 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr > %1 %3 : bool @ (A,)
+  %5 = projection from %0 {b: %4} : {b: bool} @ (A,)
+  %6 = field_access %5 "b" : bool @ (A,)
+  %7 = filter %6 by %6 : bool @ (B,)
   
   '''
 # ---

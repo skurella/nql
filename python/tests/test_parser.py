@@ -312,6 +312,7 @@ def test_parse_it(ast_matches_snapshot: Callable[[str], bool], source: str) -> N
         "t.{it}",
         "t.it",
         "it(1)",
+        "group(t, by: {it})",
     ],
 )
 def test_parse_it_reserved(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:

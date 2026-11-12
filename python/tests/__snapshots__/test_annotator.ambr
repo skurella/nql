@@ -905,6 +905,9 @@
 # name: test_it_annotations[degrees[count(years[count(it.modules) > 0]) > 1].{name}]
   '{name: text} @ (A,)'
 # ---
+# name: test_it_annotations[group(students, by: {cohort}).{g: it, n: count(it.value)}]
+  '{g: {cohort: int, value: {name: text, cohort: int} @ (B,)}, n: int} @ (A,)'
+# ---
 # name: test_it_annotations[students.cohort.{year: it, next: it + 1}]
   '{year: int, next: int} @ (A,)'
 # ---
@@ -922,6 +925,9 @@
 # ---
 # name: test_it_annotations[students.{a: it}.{b: it}]
   '{b: {a: {name: text, cohort: int}}} @ (A,)'
+# ---
+# name: test_it_annotations[students.{b: cohort > 2023}.b[it]]
+  'bool @ (A,)'
 # ---
 # name: test_it_annotations[students.{n: it.name}]
   '{n: text} @ (A,)'

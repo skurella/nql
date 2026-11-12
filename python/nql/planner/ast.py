@@ -122,8 +122,6 @@ class It(Node):
     """The reserved word `it`: the innermost enclosing projection's or
     filter's input element (docs/scope.md)."""
 
-    pass
-
 
 @dataclass(eq=False)
 class Projection(Node):

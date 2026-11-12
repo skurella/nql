@@ -7,8 +7,8 @@ execution (resolving a name to a value).
 
 > **Scope of this document.** Tables, `ordered_table`, relationships
 > and per-row scope (`.rel`), wildcard projection (`*`) semantics
-> beyond the current skip-already-seen rule, and frame aliasing / qualified lookup (the
-> `as`-label mechanism in the language spec, e.g.
+> beyond the current skip-already-seen rule, and frame aliasing /
+> qualified lookup (the `as`-label mechanism in the language spec, e.g.
 > `combined.all_time_best`) are **not currently supported** and will
 > be specified here when they land.
 
@@ -18,7 +18,8 @@ execution (resolving a name to a value).
   an entry is a field definition (name + type); at execution time an entry
   is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
-  (a struct literal body, or a projection's output / input).
+  (a struct literal body, a projection's output / input, or a filter's
+  input).
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -39,8 +40,8 @@ Anything in the caller that needs to know "what does this node make
 available" reads that result. In particular, a projection derives its
 input frame purely from the result of visiting its input — at annotation
 that means walking the struct type's fields, at execution it means
-walking the produced dict's entries; a non-struct input has no fields.
-The shape of the recursion is identical in both phases.
+walking the produced dict's entries. The shape of the recursion is
+identical in both phases.
 
 This is the key asymmetry: **scope flows down (as a stack), the result
 flows up.** Sibling expressions in a body do not see each other's
@@ -197,7 +198,7 @@ def visit(node, scope: Scope) -> Result:
 
         case Filter(input, predicate):
             input_result = visit(input, scope)
-            predicate_frame = frame_of(input_result)
+            predicate_frame = frame_of(input_result)        # also binds `it`
             predicate_scope = [*scope, predicate_frame]
             visit(predicate, predicate_scope)
             return filter_result(input_result)
@@ -215,7 +216,7 @@ def visit(node, scope: Scope) -> Result:
 
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
-at execution they go through dict entries (a non-struct result has none). `filter_result` keeps the
+at execution they go through dict entries. `filter_result` keeps the
 input's value shape but mints a fresh alignment for the filtered axis, so
 later expressions cannot assume the filtered rows are aligned with the
 unfiltered input. `group_result` similarly mints a fresh grouped axis

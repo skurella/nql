@@ -336,6 +336,9 @@ IT_QUERIES = [
     "students.cohort[it >= 2024]",
     "students.cohort[it >= 2024][it > 0].{c: it}",
     "students[it.cohort >= 2024].{s: it}",
+    "students.{b: cohort > 2023}.b[it]",
+    # Over a group result: the group row.
+    "group(students, by: {cohort}).{g: it, n: count(it.value)}",
     # `it` passed whole to an aggregate.
     "courses.{n: count(it.lectures)}",
     # The innermost projection or filter wins; an outer `it` is reached

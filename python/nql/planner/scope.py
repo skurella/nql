@@ -47,8 +47,7 @@ type Resolution = SiblingResolution | InputResolution | SchemaResolution
 @dataclass(frozen=True)
 class ItResolution:
     """`it` resolved to the innermost projection's or filter's input
-    element (docs/scope.md). The builder lowers it to a direct edge into
-    the input expression's built LQP; its type is the input's type."""
+    (docs/scope.md). Its type is the input expression's type."""
 
     input_expr: ast.Expression
 
@@ -74,8 +73,7 @@ class InputFrame:
     Lookups through it produce InputResolution values pinned to the input
     expression so the LQP builder can wrap them in FieldAccessNodes.
     The full input type is held so resolutions can carry the lifted
-    field type — the builder reads that and never touches cardinality.
-    A non-struct input has no fields, so it binds no names."""
+    field type — the builder reads that and never touches cardinality."""
 
     input_expr: ast.Expression
     input_type: NqlType

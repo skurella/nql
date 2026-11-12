@@ -283,6 +283,40 @@
   ]
   '''
 # ---
+# name: test_it_queries[group(students, by: {cohort}).{g: it, n: count(it.value)}]
+  '''
+  [
+    {
+      "g": {
+        "cohort": 2024,
+        "value": [
+          {
+            "cohort": 2024,
+            "name": "Ada"
+          },
+          {
+            "cohort": 2024,
+            "name": "Katherine"
+          }
+        ]
+      },
+      "n": 2
+    },
+    {
+      "g": {
+        "cohort": 2023,
+        "value": [
+          {
+            "cohort": 2023,
+            "name": "Grace"
+          }
+        ]
+      },
+      "n": 1
+    }
+  ]
+  '''
+# ---
 # name: test_it_queries[students.cohort.{year: it, next: it + 1}]
   '''
   [
@@ -387,6 +421,14 @@
         }
       }
     }
+  ]
+  '''
+# ---
+# name: test_it_queries[students.{b: cohort > 2023}.b[it]]
+  '''
+  [
+    true,
+    true
   ]
   '''
 # ---

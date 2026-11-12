@@ -199,6 +199,7 @@ IT_ANNOTATION_ERROR_QUERIES = [
     "students.cohort.{*}",
     "(42).{*}",
     "students.cohort.{c: cohort}",
+    # A filter still needs a non-singleton input.
     "(42)[it > 1]",
 ]
 

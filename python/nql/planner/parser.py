@@ -62,17 +62,17 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return Literal(span=self._to_span(tok), value=str(tok) == "true")
 
     @classmethod
-    def _reject_it(cls, name_tok: Token, what: str, hint: str = "") -> None:
+    def _reject_it(cls, name_tok: Token, what: str) -> None:
         if str(name_tok) == RESERVED_IT:
             raise ParseError(
-                f"'it' is a reserved word and cannot name a {what}{hint}", cls._to_span(name_tok)
+                f"'it' is a reserved word and cannot name a {what}", cls._to_span(name_tok)
             )
 
     def struct_item(self, children: list[object]) -> StructItem:
         name_tok = cast(Token, children[0])
         name = str(name_tok)
         if len(children) == 1:
-            self._reject_it(name_tok, "field", "; write `name: it`")
+            self._reject_it(name_tok, "field")
             expr: Expression = NameRef(span=self._to_span(name_tok), name=name)
             return StructItem(span=self._to_span(name_tok), name=name, expr=expr)
         self._reject_it(name_tok, "field")
