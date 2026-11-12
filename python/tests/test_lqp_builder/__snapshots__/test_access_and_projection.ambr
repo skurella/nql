@@ -230,6 +230,15 @@
   
   '''
 # ---
+# name: test_access_and_projection_queries[{group: 1}.{n: group}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {group: %0} : {group: int}
+  %2 = field_access %1 "group" : int
+  %3 = projection {n: %2} : {n: int}
+  
+  '''
+# ---
 # name: test_access_and_projection_queries[{name: "Alice"}.name]
   '''
   %0 = literal 'Alice' : text

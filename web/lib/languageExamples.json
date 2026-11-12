@@ -57,10 +57,10 @@
     {
       "name": "Group by",
       "examples": [
-        { "query": "customers.orders.group_by(status)", "comment": "group table" },
-        { "query": "customers.orders.group_by(status).{\n  status,\n  value\n}", "comment": "project group keys" },
-        { "query": "customers.orders.items.group_by(name)", "comment": "group nested rows" },
-        { "query": "customers.{country}.group_by(*)", "comment": "distinct countries" }
+        { "query": "group(customers.orders, by: {status})", "comment": "group table" },
+        { "query": "group(customers.orders, by: {status}).{\n  status,\n  value\n}", "comment": "project group keys" },
+        { "query": "group(customers.orders.items, by: {name})", "comment": "group nested rows" },
+        { "query": "group(customers.{country})", "comment": "distinct countries" }
       ]
     }
   ],
@@ -86,14 +86,14 @@
       "examples": [
         { "query": "shipped_orders union pending_orders", "comment": "deduplicated" },
         { "query": "orders_2024 union all orders_2025", "comment": "all rows including duplicates" },
-        { "query": "customers.orders.items.distinct(name)", "comment": "sugar for group_by then drop value" }
+        { "query": "customers.orders.items.distinct(name)", "comment": "sugar for group then drop value" }
       ]
     },
     {
       "name": "Flatten (lateral unnest)",
       "examples": [
         {
-          "query": "customers.orders.{\n    items: items.{name, price, cheap: price < 50}\n        .group_by(cheap).{group_count: count(value), value}\n        .flatten(value)\n}",
+          "query": "customers.orders.{\n    items: group(items.{name, price, cheap: price < 50}, by: {cheap})\n        .{group_count: count(value), value}\n        .flatten(value)\n}",
           "comment": "every item row carries its group's count"
         }
       ]

@@ -73,14 +73,29 @@ ANNOTATION_ERROR_QUERIES = [
     "students.cohort[cohort >= 2024]",
     "students.cohort[value >= 2024]",
     "students[results.grade > 90]",
-    "{x: 1}.group_by(x)",
-    "students.cohort.group_by(cohort)",
-    "staff.group_by(missing)",
-    "staff.group_by(title, title)",
-    "courses.group_by(lectures)",
-    "courses.group_by(*)",
-    "staff.group_by(*, title)",
-    "results.group_by(student_name).{grade}",
+    "group({x: 1}, by: {x})",
+    "group(students.cohort, by: {cohort})",
+    "group(staff, by: {missing})",
+    "group(staff, by: {title, title})",
+    "group(courses, by: {lectures})",
+    "group(courses, by: {*})",
+    "group(staff, by: {*, title})",
+    "group(results, by: {student_name}).{grade}",
+    "group(staff, by: {value})",
+    # A key must be a plain field of the grouped element.
+    "group(staff, by: {t: title})",
+    "group(staff, by: {name: title})",
+    "group(results, by: {g: grade + 1})",
+    "group(staff, by: {term})",
+    "courses.{x: group(lectures, by: {staff_name})}",
+    "{k: 1, g: group(staff, by: {k})}",
+    "group(staff, by: title)",
+    "group(courses)",
+    # Arguments are checked by the annotator, not the parser.
+    "group(staff, by: {title}, by: {name})",
+    "group(staff, staff, by: {title})",
+    "group(by: {title})",
+    "group(staff, key: {title})",
     "count(42)",
     "sum(42)",
     "min(42)",
@@ -117,6 +132,7 @@ ANNOTATION_ERROR_QUERIES = [
     "count.x",
     "count[1]",
     "{x: summary}",
+    "group",
     # ...and a call even when a field of that name is in scope.
     "{count: 1}.{n: count(count)}",
     # Only a known function can be called; a field cannot be called. The
@@ -225,7 +241,7 @@ def test_group_by_rejects_struct_key(
         ),
         [{"meta": {"x": 1}}],
     )
-    assert annotation_error_matches_snapshot("rows.group_by(meta)", catalog)
+    assert annotation_error_matches_snapshot("group(rows, by: {meta})", catalog)
 
 
 def test_group_by_rejects_value_key_conflict(
@@ -237,7 +253,7 @@ def test_group_by_rejects_value_key_conflict(
         StructType(fields=(FieldDef("value", IntType()),), cardinality=(Alignment(),)),
         [{"value": 1}],
     )
-    assert annotation_error_matches_snapshot("rows.group_by(value)", catalog)
+    assert annotation_error_matches_snapshot("group(rows, by: {value})", catalog)
 
 
 def test_filter_mints_fresh_alignment_for_filtered_axis(

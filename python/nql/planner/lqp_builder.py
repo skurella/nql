@@ -104,8 +104,8 @@ class Builder:
                 )
             case ast.Filter():
                 return self._build_filter(node, parent_lqp)
-            case ast.GroupBy():
-                return self._build_group_by(node, parent_lqp)
+            case ast.Call(name="group"):
+                return self._build_group(node, parent_lqp)
             case ast.Call():
                 return lqp.AggregateNode(
                     output_type=self._type_of(node),
@@ -211,10 +211,12 @@ class Builder:
             predicate=predicate_lqp,
         )
 
-    def _build_group_by(self, node: ast.GroupBy, parent_lqp: lqp.LQPNode | None) -> lqp.GroupByNode:
-        input_lqp = self._build(node.obj, parent_lqp)
+    def _build_group(self, node: ast.Call, parent_lqp: lqp.LQPNode | None) -> lqp.GroupByNode:
+        # The `by:` body is never built: its items are plain fields of the
+        # element, recorded by the annotator as key names.
+        input_lqp = self._build(node.args[0], parent_lqp)
         return lqp.GroupByNode(
             output_type=self._type_of(node),
             input=input_lqp,
-            keys=self._annotator.group_by_keys_of(node),
+            keys=self._annotator.group_keys_of(node),
         )

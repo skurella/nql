@@ -26,6 +26,8 @@ PARSE_ERROR_QUERIES = [
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
+    # There is no `group_by` method; grouping is `group(x, by: {...})`.
+    "staff.group_by(title)",
     # Positional arguments come first; a named argument needs a name and a value.
     "f(by: {k}, x)",
     "f(x, by: {k}, y)",
@@ -193,12 +195,12 @@ def test_parse_field_ref_and_projection(
 @pytest.mark.parametrize(
     "source",
     [
-        "staff.group_by(title)",
-        "staff.group_by(name, title)",
-        "staff.group_by(*)",
-        "staff.group_by(title, *)",
-        "staff.group_by(title).{title, value}",
-        "staff.group_by()",
+        "group(staff, by: {title})",
+        "group(staff, by: {name, title})",
+        "group(staff, by: {*})",
+        "group(staff, by: {title, *})",
+        "group(staff, by: {title}).{title, value}",
+        "group(staff, by: {})",
     ],
 )
 def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
@@ -265,7 +267,7 @@ def test_parse_aggregate(ast_matches_snapshot: Callable[[str], bool], source: st
         "{sum: 1, x: sum}",
         "t.{count}",
         "t.count[x > 1]",
-        "t.group_by(count)",
+        "group(t, by: {count})",
         "{x: summary}",
         "{x: (1)}",
         "t.{y: (x)}",

@@ -158,7 +158,7 @@ struct constructors, projections, scans, filters and lifts
   `(B,)`; filtering nested `orders @ (A, B)` preserves the outer `A` and
   produces `(A, C)`.
 - **`GroupByNode` carries an explicit `input` edge and structural key names.**
-  For `products.group_by(cheap)`, the node consumes the whole products
+  For `group(products, by: {cheap})`, the node consumes the whole products
   table and stores `("cheap",)` as its key list. It does not own separate
   key expression nodes in the first implementation because keys are field
   selectors, not computed expressions. The output is a new table whose

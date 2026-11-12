@@ -83,22 +83,28 @@ FILTER_QUERIES = [
 ]
 
 GROUP_BY_QUERIES = [
-    "results.group_by(student_name)",
-    "results.group_by(student_name).{student_name, value}",
-    "results.group_by(student_name, course_title)",
-    "students.{cohort}.group_by(*)",
-    "results.group_by(student_name, *)",
-    "courses.lectures.group_by(week)",
-    "staff.group_by()",
-    "results.{count: grade, student_name}.group_by(count)",
-    "results.{count: grade, student_name}.group_by(count).{count, n: count(value)}",
+    "group(results, by: {student_name})",
+    "group(results, by: {student_name}).{student_name, value}",
+    "group(staff, by: {title: title})",
+    "group(results, by: {student_name, course_title})",
+    "group(students.{cohort}, by: {*})",
+    # Without `by:` the key is the whole element: distinct elements, each
+    # with its occurrences in `value`.
+    "group(students.{cohort})",
+    "group(students.{cohort}).{cohort, n: count(value)}",
+    "group(staff)",
+    "group(results, by: {student_name, *})",
+    "group(courses.lectures, by: {week})",
+    "group(staff, by: {})",
+    "group(results.{count: grade, student_name}, by: {count})",
+    "group(results.{count: grade, student_name}, by: {count}).{count, n: count(value)}",
     # `value` holds whole input rows, keys included.
-    "results.group_by(student_name).{student_name, names: value.student_name}",
-    "results.group_by(student_name).{v: value.{*}}",
-    "courses.group_by(title)",
+    "group(results, by: {student_name}).{student_name, names: value.student_name}",
+    "group(results, by: {student_name}).{v: value.{*}}",
+    "group(courses, by: {title})",
     # Inside a body over `value`, a key name resolves to the row's own field.
-    "results.group_by(student_name).{student_name, v: value.{student_name, grade}}",
-    'results.group_by(student_name).{student_name, v: value[student_name = "Ada"]}',
+    "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",
+    'group(results, by: {student_name}).{student_name, v: value[student_name = "Ada"]}',
 ]
 
 AGGREGATE_QUERIES = [
@@ -145,8 +151,8 @@ AGGREGATE_QUERIES = [
     "courses.{x: {n: count(students)}}",
     "degrees[{y: years}.{n: count(y.modules)}.n > 2].{name}",
     "{c: courses}.{n: count(c.lectures)}",
-    # group_by projections and nested filter predicates set their own rows.
-    "courses.{g: lectures.group_by(week).{week, n: count(value)}}",
+    # Projections over a group and nested filter predicates set their own rows.
+    "courses.{g: group(lectures, by: {week}).{week, n: count(value)}}",
     "degrees.{x: count(years[count(modules) > 1])}",
     "degrees[count(years[count(modules) > 0]) > 1].{name}",
     # A filter mints a fresh alignment, so the filtered table is read whole.
@@ -189,6 +195,7 @@ ACCESS_AND_PROJECTION_QUERIES = [
     "{count: 1}.count",
     "{count: 1}.{count}",
     "{count: 1}.{n: count + 1}",
+    "{group: 1}.{n: group}",
     "{count: 1}.{count: count}",
     "{counter: 1}.{x: counter}",
     "students.{count: cohort}.{count}",

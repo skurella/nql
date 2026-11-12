@@ -31,9 +31,9 @@ class StructItem(Node):
 
 @dataclass(eq=False)
 class Star(Node):
-    """The `*` item of a brace body. In a projection or a `group_by` key
-    list it expands to every input field the construct has not already
-    emitted (skip-already-seen); a struct literal has no input, so the
+    """The `*` item of a brace body. In a projection or a `by:` key list it
+    expands to every input field the body has not already emitted
+    (skip-already-seen); a struct literal elsewhere has no input, so the
     annotator rejects it there."""
 
     pass
@@ -88,18 +88,6 @@ class Filter(Node):
 
 
 @dataclass(eq=False)
-class GroupBy(Node):
-    """A postfix grouping expression, e.g. `customers.group_by(age)`.
-    Keys are structural references to fields on the grouped input — `BareField`
-    for a named key, `Star` to expand to every input field this construct has
-    not already named. The output contains key fields plus `value`, a nested
-    table of the input rows in each group."""
-
-    obj: Expression
-    keys: list[GroupByKey]
-
-
-@dataclass(eq=False)
 class NamedArgument(Node):
     """A `name: expr` argument of a call, e.g. the `limit: 3` in `f(x, limit: 3)`."""
 
@@ -110,11 +98,11 @@ class NamedArgument(Node):
 @dataclass(eq=False)
 class Call(Node):
     """A prefix function call, e.g. `count(customers)` or
-    `sum(orders.total)`. Any name followed by `(` is a call, even when a
-    field of that name is in scope; the parser does not know which
+    `group(orders, by: {status})`. Any name followed by `(` is a call, even
+    when a field of that name is in scope; the parser does not know which
     functions exist or what arguments they take. The annotator resolves
-    `name` (today only against `AGGREGATE_OPS`), checks the arguments,
-    and rejects unknown functions."""
+    `name` to an aggregate or `group`, checks the arguments, and rejects
+    unknown functions."""
 
     name: str
     args: list[Expression]
@@ -130,22 +118,8 @@ class NameRef(Node):
 
 
 @dataclass(eq=False)
-class BareField(Node):
-    """A name used as a structural reference to a field on the immediate
-    input — a `group_by` key (the `age` in `customers.group_by(age)`).
-    Resolves only against the grouped input's fields, never against
-    surrounding scope. A bare name in a projection is not a `BareField`:
-    `a.{x}` desugars to `a.{x: x}` at parse time."""
-
-    name: str
-
-
-GroupByKey = BareField | Star
-
-
-@dataclass(eq=False)
 class Projection(Node):
-    """A `<input>{<items>}` expression. Each item produces an output field;
+    """A `<input>.{<items>}` expression. Each item produces an output field;
     the input frame and the growing output frame are both visible to
     item expressions, but names do not walk past this boundary."""
 
@@ -160,7 +134,6 @@ Expression = (
     | BinaryExpr
     | UnaryExpr
     | Filter
-    | GroupBy
     | Call
     | NameRef
     | Projection

@@ -67,7 +67,7 @@ Alignments are compile-time identities — meaning "not runtime data,"
 not "per-query." An alignment is created once when a table is
 registered with the catalog and persists for the catalog's lifetime;
 every scan of that table surfaces it. Operators that change row sets
-(filter, group_by, etc.) mint fresh alignments when they do.
+(filter, group, etc.) mint fresh alignments when they do.
 
 Alignments are not row counts. A one-row table still has cardinality
 `(A,)`, not `()`.
@@ -793,7 +793,7 @@ operators. Not all operators exist yet.
 | Flatten | `(..., A, B) -> (..., C)` | Merges two innermost levels into fresh C. |
 | Union `T @ (..., A), T @ (..., B)` | both inputs' innermost replaced by a fresh shared alignment C; outer prefixes must match | Mints a fresh innermost alignment from two inputs whose innermost alignments are typically unrelated. The outer prefixes must be alignment-equal; the innermost are not (combining them is union's job). |
 
-`group_by` doesn't fit a single-row entry in this table — its output is
+`group` doesn't fit a single-row entry in this table — its output is
 grouped sub-tables, not a scalar collapse, so it's materially different
 from aggregate even when the top-level cardinality transition looks
 similar.
