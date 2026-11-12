@@ -14,7 +14,7 @@ def format_ast(root: ast.Expression) -> str:
         return f"@{node.span.start}:{node.span.end}"
 
     def walk(
-        node: ast.Expression | ast.BodyItem | ast.GroupByKey,
+        node: ast.Expression | ast.BodyItem | ast.GroupByKey | ast.NamedArgument,
         indent: int,
     ) -> None:
         prefix = " " * indent
@@ -49,9 +49,13 @@ def format_ast(root: ast.Expression) -> str:
                 walk(obj, indent + 2)
                 for key in keys:
                     walk(key, indent + 2)
-            case ast.Call(name=name, argument=argument):
+            case ast.Call(name=name, args=args, named_args=named_args):
                 lines.append(f'{prefix}call "{name}" {span(node)}')
-                walk(argument, indent + 2)
+                for arg in [*args, *named_args]:
+                    walk(arg, indent + 2)
+            case ast.NamedArgument(name=name, expr=expr):
+                lines.append(f'{prefix}named_arg "{name}" {span(node)}')
+                walk(expr, indent + 2)
             case ast.NameRef(name=name):
                 lines.append(f'{prefix}name_ref "{name}" {span(node)}')
             case ast.BareField(name=name):

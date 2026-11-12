@@ -132,6 +132,13 @@ ANNOTATION_ERROR_QUERIES = [
     "foo(bar(1))",
     "{a: foo(1), b: bar(2)}",
     "baz(1) + count(foo(2))",
+    # Arguments are checked by the annotator, not the parser.
+    "count()",
+    "sum()",
+    "foo()",
+    "count(students, students)",
+    "count(students, by: {cohort})",
+    "count(students, a: 1, a: 2)",
     # `*` needs an input to expand.
     "{*}",
     "{a: 1, *}",

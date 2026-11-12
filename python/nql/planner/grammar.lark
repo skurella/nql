@@ -39,10 +39,16 @@ group_by_args: (group_by_arg ("," group_by_arg)* ","?)?
      | ESCAPED_STRING -> text_literal
      | TRUE           -> bool_literal
      | FALSE          -> bool_literal
-     | IDENT "(" expression ")" -> call
+     | IDENT "(" call_args ")" -> call
      | "{" body_items "}" -> struct_literal
      | "(" expression ")"
      | IDENT          -> name_ref
+
+// Positional arguments come before named ones. Which functions exist and
+// which arguments they take is the annotator's business.
+call_args: (expression ("," expression)* ("," named_arg)* ","?
+           | named_arg ("," named_arg)* ","?)?
+named_arg: IDENT ":" expression
 
 // The body of a struct literal or a projection. `*` parses anywhere; the
 // annotator rejects it where there is no input to expand it against.

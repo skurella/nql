@@ -249,6 +249,69 @@
   
   '''
 # ---
+# name: test_parse_call_arguments[count(x,)]
+  '''
+  call "count" @0:9
+    name_ref "x" @6:7
+  
+  '''
+# ---
+# name: test_parse_call_arguments[f()]
+  '''
+  call "f" @0:3
+  
+  '''
+# ---
+# name: test_parse_call_arguments[f(a: 1, b: 2)]
+  '''
+  call "f" @0:13
+    named_arg "a" @2:6
+      literal 1 @5:6
+    named_arg "b" @8:12
+      literal 2 @11:12
+  
+  '''
+# ---
+# name: test_parse_call_arguments[f(x, by: {k})]
+  '''
+  call "f" @0:13
+    name_ref "x" @2:3
+    named_arg "by" @5:12
+      struct @9:12
+        struct_item "k" @10:11
+          name_ref "k" @10:11
+  
+  '''
+# ---
+# name: test_parse_call_arguments[f(x, y)]
+  '''
+  call "f" @0:7
+    name_ref "x" @2:3
+    name_ref "y" @5:6
+  
+  '''
+# ---
+# name: test_parse_call_arguments[f(x, y, by: {k}, z: 1,)]
+  '''
+  call "f" @0:23
+    name_ref "x" @2:3
+    name_ref "y" @5:6
+    named_arg "by" @8:15
+      struct @12:15
+        struct_item "k" @13:14
+          name_ref "k" @13:14
+    named_arg "z" @17:21
+      literal 1 @20:21
+  
+  '''
+# ---
+# name: test_parse_call_arguments[f(x,)]
+  '''
+  call "f" @0:5
+    name_ref "x" @2:3
+  
+  '''
+# ---
 # name: test_parse_comparison_operator[1 != 2]
   '''
   binary_expr != @0:6
@@ -367,14 +430,6 @@
 # name: test_parse_error[]
   'empty input'
 # ---
-# name: test_parse_error[count()]
-  '''
-  unexpected token ')' at line 1, column 7
-  
-  count()
-        ^
-  '''
-# ---
 # name: test_parse_error[count(students)(1)]
   '''
   unexpected token '(' at line 1, column 16
@@ -383,11 +438,43 @@
                  ^
   '''
 # ---
-# name: test_parse_error[foo()]
+# name: test_parse_error[f(,)]
+  '''
+  unexpected token ',' at line 1, column 3
+  
+  f(,)
+    ^
+  '''
+# ---
+# name: test_parse_error[f(by: {k}, x)]
+  '''
+  unexpected token ')' at line 1, column 13
+  
+  f(by: {k}, x)
+              ^
+  '''
+# ---
+# name: test_parse_error[f(true: 1)]
+  '''
+  unexpected token ':' at line 1, column 7
+  
+  f(true: 1)
+        ^
+  '''
+# ---
+# name: test_parse_error[f(x, by: {k}, y)]
+  '''
+  unexpected token ')' at line 1, column 16
+  
+  f(x, by: {k}, y)
+                 ^
+  '''
+# ---
+# name: test_parse_error[f(x:)]
   '''
   unexpected token ')' at line 1, column 5
   
-  foo()
+  f(x:)
       ^
   '''
 # ---
@@ -423,14 +510,6 @@
           ^
   '''
 # ---
-# name: test_parse_error[sum()]
-  '''
-  unexpected token ')' at line 1, column 5
-  
-  sum()
-      ^
-  '''
-# ---
 # name: test_parse_error[sum(]
   '''
   unexpected end of input at line 1, column 4
@@ -441,7 +520,7 @@
 # ---
 # name: test_parse_error[sum(x,]
   '''
-  unexpected token ',' at line 1, column 6
+  unexpected end of input at line 1, column 6
   
   sum(x,
        ^

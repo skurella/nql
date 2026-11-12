@@ -26,6 +26,7 @@ from nql.planner.ast import (
     GroupBy,
     GroupByKey,
     Literal,
+    NamedArgument,
     NameRef,
     Projection,
     Star,
@@ -152,11 +153,27 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         keys = cast("list[GroupByKey]", children[1])
         return GroupBy(span=Span(obj.span.start, meta.end_pos), obj=obj, keys=keys)
 
+    def named_arg(self, children: list[object]) -> NamedArgument:
+        name_tok = cast(Token, children[0])
+        expr = cast(Expression, children[1])
+        assert name_tok.start_pos is not None
+        return NamedArgument(
+            span=Span(name_tok.start_pos, expr.span.end), name=str(name_tok), expr=expr
+        )
+
+    def call_args(self, children: list[object]) -> list[object]:
+        return list(children)
+
     @v_args(meta=True)
     def call(self, meta: Meta, children: list[object]) -> Call:
         name_tok = cast(Token, children[0])
-        argument = cast(Expression, children[1])
-        return Call(span=Span(meta.start_pos, meta.end_pos), name=str(name_tok), argument=argument)
+        arguments = cast("list[Expression | NamedArgument]", children[1])
+        return Call(
+            span=Span(meta.start_pos, meta.end_pos),
+            name=str(name_tok),
+            args=[arg for arg in arguments if not isinstance(arg, NamedArgument)],
+            named_args=[arg for arg in arguments if isinstance(arg, NamedArgument)],
+        )
 
 
 class Parser:

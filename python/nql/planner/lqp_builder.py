@@ -110,7 +110,7 @@ class Builder:
                 return lqp.AggregateNode(
                     output_type=self._type_of(node),
                     op=AGGREGATE_OPS[node.name],
-                    operand=self._build(node.argument, parent_lqp),
+                    operand=self._build(node.args[0], parent_lqp),
                 )
             case ast.NameRef():
                 return self._lower_resolution(self._annotator.resolution_of(node))
