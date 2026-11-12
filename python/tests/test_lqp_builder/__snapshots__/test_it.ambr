@@ -122,13 +122,24 @@
   
   '''
 # ---
+# name: test_it_queries[group(students, by: {c: it.cohort})]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {c: %1} : {c: int} @ (A,)
+  %3 = group %0 by %2 : {c: int, value: {name: text, cohort: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
 # name: test_it_queries[group(students, by: {cohort}).{g: it, n: count(it.value)}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %1 = group %0 by ['cohort'] : {cohort: int, value: {name: text, cohort: int} @ (C,)} @ (B,)
-  %2 = field_access %1 "value" : {name: text, cohort: int} @ (B, C)
-  %3 = aggregate count %2 : int @ (B,)
-  %4 = projection from %1 {g: %1, n: %3} : {g: {cohort: int, value: {name: text, cohort: int} @ (C,)}, n: int} @ (B,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
+  %3 = group %0 by %2 : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "value" : {name: text} @ (B, C)
+  %5 = aggregate count %4 : int @ (B,)
+  %6 = projection from %3 {g: %3, n: %5} : {g: {cohort: int, value: {name: text} @ (C,)}, n: int} @ (B,)
   
   '''
 # ---

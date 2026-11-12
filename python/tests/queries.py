@@ -342,6 +342,8 @@ IT_QUERIES = [
     "courses.{x: lectures[week > 1].{w: it}}",
     # Over a group result: the group row.
     "group(students, by: {cohort}).{g: it, n: count(it.value)}",
+    # A `by:` body is a projection body over the grouped element.
+    "group(students, by: {c: it.cohort})",
     # `it` passed whole to an aggregate.
     "courses.{n: count(it.lectures)}",
     # The innermost projection or filter wins; an outer `it` is reached

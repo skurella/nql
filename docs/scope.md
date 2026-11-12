@@ -78,7 +78,7 @@ These apply uniformly to annotation and execution.
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
 - `it` is the innermost input frame's element: inside a projection body
-  the current element of the input (the whole input when it is not a
+  (a `group` `by:` body included) the current element of the input (the whole input when it is not a
   list), inside a filter predicate the element being tested. It is bound
   whether or not the element is a struct (`students.cohort[it >= 2024]`),
   and the innermost projection or filter wins; a struct literal does not
