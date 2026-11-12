@@ -132,12 +132,16 @@ ANNOTATION_ERROR_QUERIES = [
     "foo(bar(1))",
     "{a: foo(1), b: bar(2)}",
     "baz(1) + count(foo(2))",
+    # `*` needs an input to expand.
+    "{*}",
+    "{a: 1, *}",
+    "courses.{x: {*}}",
 ]
 
 
 def _struct_field_value(struct: ast.StructLiteral, name: str) -> ast.Expression:
     for field in struct.fields:
-        if field.name == name:
+        if isinstance(field, ast.StructItem) and field.name == name:
             return field.expr
     raise KeyError(name)
 

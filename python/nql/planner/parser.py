@@ -18,6 +18,7 @@ from nql.errors import ParseError
 from nql.planner.ast import (
     BareField,
     BinaryExpr,
+    BodyItem,
     Call,
     Expression,
     FieldAccess,
@@ -27,7 +28,6 @@ from nql.planner.ast import (
     Literal,
     NameRef,
     Projection,
-    ProjectionItem,
     Star,
     StructItem,
     StructLiteral,
@@ -69,11 +69,11 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         assert name_tok.start_pos is not None
         return StructItem(span=Span(name_tok.start_pos, expr.span.end), name=name, expr=expr)
 
-    def struct_items(self, children: list[StructItem]) -> list[StructItem]:
+    def body_items(self, children: list[BodyItem]) -> list[BodyItem]:
         return list(children)
 
     @v_args(meta=True)
-    def struct_literal(self, meta: Meta, children: list[list[StructItem]]) -> StructLiteral:
+    def struct_literal(self, meta: Meta, children: list[list[BodyItem]]) -> StructLiteral:
         return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children[0]))
 
     def _binary(self, op: str, children: list[object]) -> BinaryExpr:
@@ -131,13 +131,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def star(self, meta: Meta, children: list[object]) -> Star:
         return Star(span=Span(meta.start_pos, meta.end_pos))
 
-    def projection_items(self, children: list[ProjectionItem]) -> list[ProjectionItem]:
-        return list(children)
-
     @v_args(meta=True)
     def projection(self, meta: Meta, children: list[object]) -> Projection:
         obj = cast(Expression, children[0])
-        items = cast("list[ProjectionItem]", children[1])
+        items = cast("list[BodyItem]", children[1])
         return Projection(span=Span(obj.span.start, meta.end_pos), obj=obj, items=items)
 
     @v_args(meta=True)

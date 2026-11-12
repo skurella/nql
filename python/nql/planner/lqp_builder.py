@@ -62,6 +62,8 @@ class Builder:
                 output_type = self._type_of(node)
                 fields: list[tuple[str, lqp.LQPNode]] = []
                 for field in node.fields:
+                    # The annotator rejects `*` in a struct literal.
+                    assert isinstance(field, ast.StructItem)
                     field_lqp = self._build(field.expr, parent_lqp)
                     if output_type.cardinality:
                         assert parent_lqp is not None

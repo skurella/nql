@@ -30,11 +30,24 @@ class StructItem(Node):
 
 
 @dataclass(eq=False)
+class Star(Node):
+    """The `*` item of a brace body. In a projection or a `group_by` key
+    list it expands to every input field the construct has not already
+    emitted (skip-already-seen); a struct literal has no input, so the
+    annotator rejects it there."""
+
+    pass
+
+
+BodyItem = StructItem | Star
+
+
+@dataclass(eq=False)
 class StructLiteral(Node):
     """A struct literal, e.g. `{name: "Alice", age: 42}`. Fields are ordered
     and each may reference earlier siblings by name."""
 
-    fields: list[StructItem]
+    fields: list[BodyItem]
 
 
 @dataclass(eq=False)
@@ -117,17 +130,6 @@ class BareField(Node):
     name: str
 
 
-@dataclass(eq=False)
-class Star(Node):
-    """The `*` item — appears in projections and `group_by` key lists.
-    Expands to every input field this construct has not already emitted
-    (skip-already-seen). When `*` is the only item, this degenerates to
-    "every input field"."""
-
-    pass
-
-
-ProjectionItem = StructItem | Star
 GroupByKey = BareField | Star
 
 
@@ -138,7 +140,7 @@ class Projection(Node):
     item expressions, but names do not walk past this boundary."""
 
     obj: Expression
-    items: list[ProjectionItem]
+    items: list[BodyItem]
 
 
 Expression = (

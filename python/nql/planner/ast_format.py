@@ -14,7 +14,7 @@ def format_ast(root: ast.Expression) -> str:
         return f"@{node.span.start}:{node.span.end}"
 
     def walk(
-        node: ast.Expression | ast.ProjectionItem | ast.GroupByKey,
+        node: ast.Expression | ast.BodyItem | ast.GroupByKey,
         indent: int,
     ) -> None:
         prefix = " " * indent

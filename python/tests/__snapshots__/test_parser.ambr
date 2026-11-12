@@ -447,22 +447,6 @@
        ^
   '''
 # ---
-# name: test_parse_error[{*}]
-  '''
-  unexpected token '*' at line 1, column 2
-  
-  {*}
-   ^
-  '''
-# ---
-# name: test_parse_error[{a: 1, *}]
-  '''
-  unexpected token '*' at line 1, column 8
-  
-  {a: 1, *}
-         ^
-  '''
-# ---
 # name: test_parse_error[{count(1)}]
   '''
   unexpected token '(' at line 1, column 7
@@ -889,6 +873,22 @@
 # name: test_parse_literals[true]
   '''
   literal True @0:4
+  
+  '''
+# ---
+# name: test_parse_struct_literals[{*}]
+  '''
+  struct @0:3
+    star @1:2
+  
+  '''
+# ---
+# name: test_parse_struct_literals[{a: 1, *}]
+  '''
+  struct @0:9
+    struct_item "a" @1:5
+      literal 1 @4:5
+    star @7:8
   
   '''
 # ---
