@@ -323,6 +323,9 @@
 # name: test_annotation_error[count(42)]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
 # ---
+# name: test_annotation_error[count(a: 1)]
+  "function 'count' has no parameter 'a'"
+# ---
 # name: test_annotation_error[count(cohort)]
   "name 'cohort' not in scope"
 # ---
@@ -375,6 +378,9 @@
   "unknown function 'foo'"
 # ---
 # name: test_annotation_error[foo(1)]
+  "unknown function 'foo'"
+# ---
+# name: test_annotation_error[foo(a: 1, a: 1)]
   "unknown function 'foo'"
 # ---
 # name: test_annotation_error[foo(bar(1))]

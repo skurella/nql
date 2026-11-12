@@ -101,7 +101,7 @@ class GroupBy(Node):
 
 @dataclass(eq=False)
 class NamedArgument(Node):
-    """A `name: expr` argument of a call, e.g. the `by: k` in `f(x, by: k)`."""
+    """A `name: expr` argument of a call, e.g. the `limit: 3` in `f(x, limit: 3)`."""
 
     name: str
     expr: Expression

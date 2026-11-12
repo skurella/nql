@@ -120,7 +120,7 @@ ANNOTATION_ERROR_QUERIES = [
     # ...and a call even when a field of that name is in scope.
     "{count: 1}.{n: count(count)}",
     # Only a known function can be called; a field cannot be called. The
-    # name is resolved before the argument, so the first unknown function
+    # name is resolved before the arguments, so the first unknown function
     # in source order is reported.
     "foo(1)",
     "foo(missing)",
@@ -139,6 +139,8 @@ ANNOTATION_ERROR_QUERIES = [
     "count(students, students)",
     "count(students, by: {cohort})",
     "count(students, a: 1, a: 2)",
+    "count(a: 1)",
+    "foo(a: 1, a: 1)",
     # `*` needs an input to expand.
     "{*}",
     "{a: 1, *}",
