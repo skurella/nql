@@ -421,14 +421,25 @@ class Annotator:
         input_type = self.visit(node.obj, scope)
         if not isinstance(input_type, StructType):
             raise AnnotationError("projection requires a struct", node.span)
-        input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
+        return self._visit_projection_body(node.items, node.obj, input_type, scope)
+
+    def _visit_projection_body(
+        self,
+        items: list[ast.BodyItem],
+        input_expr: ast.Expression,
+        input_type: StructType,
+        scope: Scope,
+    ) -> StructType:
+        """The body of `input.{items}`, evaluated per element of the input:
+        an input frame for the element plus a growing output frame."""
+        input_frame = InputFrame(input_expr=input_expr, input_type=input_type)
 
         output_frame = BodyFrame()
         item_scope: Scope = [*scope, input_frame, output_frame]
         out_fields: list[FieldDef] = []
         seen: set[str] = set()
 
-        for item in node.items:
+        for item in items:
             match item:
                 case ast.Star():
                     expansion: list[InputResolution] = []
