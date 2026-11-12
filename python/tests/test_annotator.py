@@ -89,18 +89,23 @@ ANNOTATION_ERROR_QUERIES = [
     "group(results, by: {student_name}).{student_name, names: value.student_name}",
     "group(results, by: {student_name}).value.{student_name}",
     "group(staff, by: {value})",
-    # A key must be a plain field of the grouped element.
-    "group(staff, by: {t: title})",
+    # A key named like an element field must read that field.
     "group(staff, by: {name: title})",
     "group(results, by: {grade: student_name})",
     "group(results, by: {grade: grade + 1})",
     "group(group(results, by: {student_name}), by: {value: student_name})",
     "group(staff, by: {title: name, title})",
     "group(staff, by: {value: title})",
-    "group(results, by: {g: grade + 1})",
+    "group(group(results, by: {student_name}), by: {*})",
+    "group(results, by: {*, grade: grade})",
+    # A key is one scalar per element.
     "group(staff, by: {term})",
-    "courses.{x: group(lectures, by: {staff_name})}",
-    "{k: 1, g: group(staff, by: {k})}",
+    "group(results, by: {k: {a: 1}})",
+    "students.{x: group(results, by: {name})}",
+    # `by:` is a projection body: forward references fail, and an aggregate
+    # in it folds against the grouped element.
+    "group(results, by: {h: g + 1, g: grade})",
+    "group(results, by: {n: count(results)})",
     "group(staff, by: title)",
     "group(courses)",
     # Arguments are checked by the annotator, not the parser.

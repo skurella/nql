@@ -75,9 +75,9 @@ These apply uniformly to annotation and execution.
   non-singleton struct-typed input and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
-- `group(x, by: {…})` derives a new struct-typed table from `x`. Its key list
-  is structural: key names resolve only against the grouped input's fields,
-  not by walking the surrounding scope. The result's fields are the key
+- `group(x, by: {…})` derives a new struct-typed table from `x`. Its `by:`
+  body is scoped exactly like the body of `x.{…}`: an input frame for the
+  grouped element plus a growing output frame. The result's fields are the key
   fields plus `value`, so later projections see only those names; non-key
   input fields are available only under `value`.
 - An aggregate (`count(x)`, `sum(x)`, `min(x)`, `max(x)`, `avg(x)`,
@@ -87,7 +87,8 @@ These apply uniformly to annotation and execution.
   `courses.{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The cardinality of the
-  innermost input frame with rows (projection or filter predicate, skipping
+  innermost input frame with rows (projection, filter predicate or `by:`
+  body, skipping
   projections over a single struct; `()` when there
   is none) determines the aggregate's result cardinality: the aggregate
   folds every operand axis it does not share with that frame.
@@ -193,8 +194,13 @@ def visit(node, scope: Scope) -> Result:
 
         case Call("group", [input], by=keys):
             input_result = visit(input, scope)
-            resolve_keys_structurally(input_result, keys)
-            return group_result(input_result, keys)
+            input_frame = frame_of(input_result)            # as in Projection
+            output_frame = Frame()
+            inner = [*scope, input_frame, output_frame]
+            for it in keys:
+                child_result = visit(it.expr, inner)
+                output_frame.append(Entry(it.name, child_result))
+            return group_result(input_result, frame_to_result(output_frame))
 ```
 
 `frame_of` and `frame_to_result` are phase-specific projections of the

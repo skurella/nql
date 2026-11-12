@@ -160,8 +160,8 @@ struct constructors, projections, scans, filters and lifts
 - **`GroupByNode` carries an explicit `input` edge and a `key` edge.**
   For `group(products, by: {cheap})`, the node consumes the whole products
   table, and `key` is the `by:` body built as a `ProjectionNode` over that
-  input: one key struct per row. Rows with equal keys form a group. The
-  output is a new table whose
+  input: one key struct per row, so keys may be computed expressions. Rows
+  with equal keys form a group. The output is a new table whose
   fields are the key fields plus `value`, a nested table of the non-key
   input fields in each group. Which input fields `value` keeps is read from
   the node's `output_type`, so that type is load-bearing. Grouping replaces
@@ -172,7 +172,8 @@ struct constructors, projections, scans, filters and lifts
   single `operand` edge — the value being folded — and an `op`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   prefix the operand shares with the aggregate's enclosing context `K`
-  (the row cardinality of the innermost projection or filter predicate,
+  (the row cardinality of the innermost projection, filter predicate or
+  `group` `by:` body,
   `()` at top level). It must be a strict prefix of
   `operand.output_type.cardinality`; every axis past it is folded into
   one reduction. `output_type` alone records the target —

@@ -112,7 +112,7 @@ def resolve(scope: Scope, name: str) -> Resolution | None:
 
 
 def context_cardinality(scope: Scope) -> Cardinality:
-    """The row cardinality of the innermost projection or filter input frame
+    """The row cardinality of the innermost projection, filter or `group` input frame
     whose input has rows, or `()` when no such frame encloses the current
     position. Only input frames introduce rows: a struct literal's body
     takes its enclosing cardinality, a projection's output has its input's

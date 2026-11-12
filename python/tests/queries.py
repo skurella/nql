@@ -124,6 +124,25 @@ GROUP_BY_QUERIES = [
     # Inside a body over `value`, a key name resolves outward to the group row.
     "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",
     'group(results, by: {student_name}).{student_name, v: value[student_name = "Ada"]}',
+    # `by:` is a projection over the element: keys may be computed, renamed,
+    # read from outside the element, or refer to earlier keys. A key that is
+    # not an element field drops nothing from `value`.
+    "group(results, by: {passed: grade >= 90})",
+    "group(results, by: {passed: grade >= 90}).{passed, n: count(value)}",
+    "group(staff, by: {t: title})",
+    "group(results, by: {g: grade, h: g + 1})",
+    "group(results, by: {half: grade / 2.0})",
+    "group(results, by: {passed: grade >= 90, *})",
+    "group(courses.lectures, by: {late: week > 1})",
+    "courses.{x: group(lectures, by: {staff_name})}",
+    "{k: 1, g: group(staff, by: {k})}",
+    "group(courses, by: {n: count(lectures)})",
+    "degrees.{x: group(years, by: {n: count(modules)})}",
+    # Element fields shadow outer names in `by:`; groups nest and compose.
+    "courses.{x: group(lectures, by: {title})}",
+    "courses.{x: group(lectures[week > 1], by: {w: week})}",
+    "courses.{x: group(lectures, by: {})}",
+    "group(results, by: {student_name}).{v: group(value, by: {passed: grade >= 90})}",
 ]
 
 AGGREGATE_QUERIES = [
