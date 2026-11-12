@@ -80,7 +80,7 @@ class GroupBy(Node):
     Keys are structural references to fields on the grouped input — `BareField`
     for a named key, `Star` to expand to every input field this construct has
     not already named. The output contains key fields plus `value`, a nested
-    table of non-key input fields for each group."""
+    table of the input rows in each group."""
 
     obj: Expression
     keys: list[GroupByKey]

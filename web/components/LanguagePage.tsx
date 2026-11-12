@@ -150,7 +150,7 @@ export default function LanguagePage() {
               <FeatureBlock name="Group by" tryable>
                 <p className="prose">
                   <code>group_by(key)</code> partitions rows. Each group becomes{" "}
-                  <code>{"{"}<wbr />key, value: table(non_key_rows){"}"}</code>. Aggregate inside
+                  <code>{"{"}<wbr />key, value: table(rows){"}"}</code>. Aggregate inside
                   the group, or project the <code>value</code> table.
                 </p>
               </FeatureBlock>

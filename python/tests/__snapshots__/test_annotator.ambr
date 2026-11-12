@@ -584,32 +584,47 @@
 # name: test_filter_annotations[{filtered: students[cohort >= 2024]}]
   '{filtered: {name: text, cohort: int} @ (A,)}'
 # ---
+# name: test_group_by_annotations[courses.group_by(title)]
+  '{title: text, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[courses.lectures.group_by(week)]
-  '{week: int, value: {title: text} @ (C,)} @ (A, B)'
+  '{week: int, value: {week: int, title: text} @ (C,)} @ (A, B)'
+# ---
+# name: test_group_by_annotations[results.group_by(student_name).{student_name, names: value.student_name}]
+  '{student_name: text, names: text @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[results.group_by(student_name).{student_name, v: value.{student_name, grade}}]
+  '{student_name: text, v: {student_name: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[results.group_by(student_name).{student_name, v: value[student_name = "Ada"]}]
+  '{student_name: text, v: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[results.group_by(student_name).{student_name, value}]
-  '{student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)'
+  '{student_name: text, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[results.group_by(student_name).{v: value.{*}}]
+  '{v: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[results.group_by(student_name)]
-  '{student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)'
+  '{student_name: text, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[results.group_by(student_name, *)]
-  '{student_name: text, course_title: text, grade: int, value: {} @ (B,)} @ (A,)'
+  '{student_name: text, course_title: text, grade: int, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[results.group_by(student_name, course_title)]
-  '{student_name: text, course_title: text, value: {grade: int} @ (B,)} @ (A,)'
+  '{student_name: text, course_title: text, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[results.{count: grade, student_name}.group_by(count).{count, n: count(value)}]
   '{count: int, n: int} @ (A,)'
 # ---
 # name: test_group_by_annotations[results.{count: grade, student_name}.group_by(count)]
-  '{count: int, value: {student_name: text} @ (B,)} @ (A,)'
+  '{count: int, value: {count: int, student_name: text} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[staff.group_by()]
   '{value: {name: text, title: text} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[students.{cohort}.group_by(*)]
-  '{cohort: int, value: {} @ (B,)} @ (A,)'
+  '{cohort: int, value: {cohort: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_rejects_struct_key
   "group key 'meta' cannot be a struct value"
