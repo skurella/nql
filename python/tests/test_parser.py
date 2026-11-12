@@ -28,9 +28,6 @@ PARSE_ERROR_QUERIES = [
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
-    # `*` is a projection item only; a struct literal has no input to expand.
-    "{*}",
-    "{a: 1, *}",
     "foo()",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",
@@ -68,6 +65,9 @@ def test_parse_literals(ast_matches_snapshot: Callable[[str], bool], source: str
         '{name: "Alice", age: 42,}',
         "{outer: {inner: 1}}",
         "{x: 1}",
+        # `*` parses in any brace body; the annotator decides where it is allowed.
+        "{*}",
+        "{a: 1, *}",
     ],
 )
 def test_parse_struct_literals(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:

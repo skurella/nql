@@ -170,6 +170,12 @@ class Annotator:
         struct_items: list[tuple[ast.StructItem, NqlType]] = []
         seen: set[str] = set()
         for item in node.fields:
+            if isinstance(item, ast.Star):
+                raise AnnotationError(
+                    "'*' needs an input to expand; it is allowed only in a projection"
+                    " or a group_by key list",
+                    item.span,
+                )
             if item.name in seen:
                 raise AnnotationError(f"duplicate field {item.name!r}", item.span)
             seen.add(item.name)

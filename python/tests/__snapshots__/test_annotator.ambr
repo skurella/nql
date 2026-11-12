@@ -353,6 +353,9 @@
 # name: test_annotation_error[courses.{n: sum(sum(lectures.week))}]
   "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
 # ---
+# name: test_annotation_error[courses.{x: {*}}]
+  "'*' needs an input to expand; it is allowed only in a projection or a group_by key list"
+# ---
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
 # ---
@@ -466,6 +469,12 @@
 # ---
 # name: test_annotation_error[x]
   "name 'x' not in scope"
+# ---
+# name: test_annotation_error[{*}]
+  "'*' needs an input to expand; it is allowed only in a projection or a group_by key list"
+# ---
+# name: test_annotation_error[{a: 1, *}]
+  "'*' needs an input to expand; it is allowed only in a projection or a group_by key list"
 # ---
 # name: test_annotation_error[{a: 1}.{}.{b: a}]
   "name 'a' not in scope"
