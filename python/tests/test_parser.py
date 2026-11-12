@@ -22,24 +22,12 @@ PARSE_ERROR_QUERIES = [
     "students{name}",
     "{x: 1}{x}",
     "students[cohort >= 2024]{name}",
-    # Only a known function can be called; a field cannot be called, and
-    # there are no method calls. The first unknown call in source order is
-    # reported.
-    "foo(1)",
-    "COUNT(students)",
-    "group_by(x)",
-    "{x: 1}.{y: x(1)}",
-    "{x: 1, y: x (1)}",
-    "{f: 1}.{y: f\n(1)}",
-    "foo(bar(1))",
-    "{a: foo(1), b: bar(2)}",
-    "baz(1) + count(foo(2))",
+    # There are no method calls, and a shorthand item cannot be a call.
     "students.count(name)",
     "{x: 1}.x(1)",
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
-    # The name is only checked once the call parses.
     "foo()",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",
@@ -255,6 +243,9 @@ def test_parse_aggregate(ast_matches_snapshot: Callable[[str], bool], source: st
         "{x: summary}",
         "{x: (1)}",
         "t.{y: (x)}",
+        # The parser does not know which functions exist.
+        "foo(1)",
+        "{f: 1}.{y: f\n(1)}",
     ],
 )
 def test_parse_function_name_as_name(

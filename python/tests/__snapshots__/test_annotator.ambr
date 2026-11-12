@@ -296,6 +296,9 @@
 # name: test_annotation_error[1 or true]
   "operator 'or' not supported for these types"
 # ---
+# name: test_annotation_error[COUNT(students)]
+  "unknown function 'COUNT'"
+# ---
 # name: test_annotation_error[avg(42)]
   "aggregate 'avg' operand has no axis to fold beneath the enclosing context"
 # ---
@@ -310,6 +313,9 @@
 # ---
 # name: test_annotation_error[avg({a: 1})]
   "aggregate 'avg' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[baz(1) + count(foo(2))]
+  "unknown function 'baz'"
 # ---
 # name: test_annotation_error[count(42)]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
@@ -349,6 +355,18 @@
 # ---
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[foo(1)]
+  "unknown function 'foo'"
+# ---
+# name: test_annotation_error[foo(bar(1))]
+  "unknown function 'foo'"
+# ---
+# name: test_annotation_error[foo(missing)]
+  "unknown function 'foo'"
+# ---
+# name: test_annotation_error[group_by(x)]
+  "unknown function 'group_by'"
 # ---
 # name: test_annotation_error[max(42)]
   "aggregate 'max' operand has no axis to fold beneath the enclosing context"
@@ -452,17 +470,26 @@
 # name: test_annotation_error[{a: 1}.{}.{b: a}]
   "name 'a' not in scope"
 # ---
+# name: test_annotation_error[{a: foo(1), b: bar(2)}]
+  "unknown function 'foo'"
+# ---
 # name: test_annotation_error[{b: a, a: 1}]
   "name 'a' not in scope"
 # ---
 # name: test_annotation_error[{count: 1}.{n: count(count)}]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
 # ---
+# name: test_annotation_error[{f: 1}.{y: f\n(1)}]
+  "unknown function 'f'"
+# ---
 # name: test_annotation_error[{x: 1, x: 2}]
   "duplicate field 'x'"
 # ---
 # name: test_annotation_error[{x: 1, y: 2}.{*, x: 99}]
   "duplicate output field 'x'"
+# ---
+# name: test_annotation_error[{x: 1, y: x (1)}]
+  "unknown function 'x'"
 # ---
 # name: test_annotation_error[{x: 1, y: {z: 2}}.{z}]
   "name 'z' not in scope"
@@ -499,6 +526,9 @@
 # ---
 # name: test_annotation_error[{x: 1}.{y: 2, y}]
   "duplicate output field 'y'"
+# ---
+# name: test_annotation_error[{x: 1}.{y: x(1)}]
+  "unknown function 'x'"
 # ---
 # name: test_annotation_error[{x: 1}.{y}]
   "name 'y' not in scope"

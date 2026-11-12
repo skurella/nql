@@ -87,16 +87,15 @@ class GroupBy(Node):
 
 
 @dataclass(eq=False)
-class Aggregate(Node):
-    """A prefix aggregate call, e.g. `count(customers)` or
-    `sum(orders.total)`. `op` is the source aggregate name; the
-    annotator looks it up in `AGGREGATE_OPS` to find the typing rule.
-    Aggregates are unary-shaped reducers that fold every cardinality axis
-    of `operand` it does not share with the enclosing context (the
-    innermost projection or filter row, or `()` at top level)."""
+class Call(Node):
+    """A prefix function call, e.g. `count(customers)` or
+    `sum(orders.total)`. Any name followed by `(` is a call, even when a
+    field of that name is in scope; the parser does not know which
+    functions exist. The annotator resolves `name` (today only against
+    `AGGREGATE_OPS`) and rejects unknown functions."""
 
-    op: str  # "count", "sum", "min", "max", "avg"
-    operand: Expression
+    name: str
+    argument: Expression
 
 
 @dataclass(eq=False)
@@ -160,7 +159,7 @@ Expression = (
     | UnaryExpr
     | Filter
     | GroupBy
-    | Aggregate
+    | Call
     | NameRef
     | Projection
 )

@@ -104,11 +104,11 @@ class Builder:
                 return self._build_filter(node, parent_lqp)
             case ast.GroupBy():
                 return self._build_group_by(node, parent_lqp)
-            case ast.Aggregate():
+            case ast.Call():
                 return lqp.AggregateNode(
                     output_type=self._type_of(node),
-                    op=AGGREGATE_OPS[node.op],
-                    operand=self._build(node.operand, parent_lqp),
+                    op=AGGREGATE_OPS[node.name],
+                    operand=self._build(node.argument, parent_lqp),
                 )
             case ast.NameRef():
                 return self._lower_resolution(self._annotator.resolution_of(node))

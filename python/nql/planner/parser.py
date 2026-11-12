@@ -12,14 +12,13 @@ from lark import (
     v_args,  # pyright: ignore[reportUnknownVariableType]
 )
 from lark.lexer import Token
-from lark.tree import Meta, ParseTree
+from lark.tree import Meta
 
 from nql.errors import ParseError
-from nql.exec.ops import AGGREGATE_OPS
 from nql.planner.ast import (
-    Aggregate,
     BareField,
     BinaryExpr,
+    Call,
     ComputedField,
     Expression,
     FieldAccess,
@@ -168,12 +167,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return GroupBy(span=Span(obj.span.start, meta.end_pos), obj=obj, keys=keys)
 
     @v_args(meta=True)
-    def call(self, meta: Meta, children: list[object]) -> Aggregate:
-        # `Parser.parse` has already rejected unknown function names.
+    def call(self, meta: Meta, children: list[object]) -> Call:
         name_tok = cast(Token, children[0])
-        assert str(name_tok) in AGGREGATE_OPS
-        operand = cast(Expression, children[1])
-        return Aggregate(span=Span(meta.start_pos, meta.end_pos), op=str(name_tok), operand=operand)
+        argument = cast(Expression, children[1])
+        return Call(span=Span(meta.start_pos, meta.end_pos), name=str(name_tok), argument=argument)
 
 
 class Parser:
@@ -190,33 +187,11 @@ class Parser:
             raise ParseError("empty input", Span(0, 0))
         try:
             tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
+            return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
             pos = _error_position(e, source)
             message = _format_parse_error(e, source)
             raise ParseError(message, Span(pos, pos)) from e
-        _check_function_names(tree, source)
-        return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
-
-
-def _check_function_names(tree: ParseTree, source: str) -> None:
-    """Rejects a call to a name that is not a known function. Any name
-    followed by `(` is a call, even if a field of that name is in scope,
-    so this is decided by the name alone. Reports the first unknown call
-    in source order."""
-    unknown = [
-        name_tok
-        for call in tree.find_data("call")
-        if str(name_tok := cast(Token, call.children[0])) not in AGGREGATE_OPS
-    ]
-    if not unknown:
-        return
-    tok = min(unknown, key=lambda t: cast(int, t.start_pos))
-    span = Span(cast(int, tok.start_pos), cast(int, tok.end_pos))
-    location = f" at line {tok.line}, column {tok.column}"
-    message = _compose_message(
-        f"unknown function {str(tok)!r}", location, _source_context(source, span.start)
-    )
-    raise ParseError(message, span)
 
 
 def _error_position(error: UnexpectedInput, source: str) -> int:
@@ -227,25 +202,12 @@ def _error_position(error: UnexpectedInput, source: str) -> int:
 
 
 def _format_parse_error(error: UnexpectedInput, source: str) -> str:
-    return _compose_message(
-        _unexpected_input_summary(error), _format_location(error), error.get_context(source)
-    )
-
-
-def _compose_message(summary: str, location: str, context: str) -> str:
-    message_lines = [f"{summary}{location}"]
-    context = context.rstrip()
+    location = _format_location(error)
+    context = error.get_context(source).rstrip()
+    message_lines = [f"{_unexpected_input_summary(error)}{location}"]
     if context:
         message_lines.extend(["", context])
     return "\n".join(message_lines)
-
-
-def _source_context(source: str, pos: int, span: int = 40) -> str:
-    """The source line around `pos` with a caret under it, as lark's
-    `UnexpectedInput.get_context` renders it."""
-    before = source[max(pos - span, 0) : pos].rsplit("\n", 1)[-1]
-    after = source[pos : pos + span].split("\n", 1)[0]
-    return before + after + "\n" + " " * len(before.expandtabs()) + "^\n"
 
 
 def _format_location(error: UnexpectedInput) -> str:
