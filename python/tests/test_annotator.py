@@ -202,8 +202,8 @@ IT_ANNOTATION_ERROR_QUERIES = [
 PIPE_ANNOTATION_ERROR_QUERIES = [
     # The left side sees only the enclosing scope.
     "it | 1",
-    "students.{a: name} | a",
     # A pipe opens no fields.
+    "students.{a: name} | a",
     "term | weeks",
     "students | count(name)",
     "{a: 1} | a + 1",

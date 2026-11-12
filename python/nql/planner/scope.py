@@ -43,8 +43,8 @@ class SchemaResolution:
 
 @dataclass(frozen=True)
 class ItResolution:
-    """The reserved name `it`, resolved to the innermost projection, filter
-    or pipe input (docs/scope.md). Its type is the input expression's type."""
+    """The reserved name `it`, resolved to its innermost binding
+    (docs/scope.md). Its type is the bound input expression's type."""
 
     input_expr: ast.Expression
 

@@ -1055,6 +1055,12 @@
 # name: test_pipe_annotations[(students | it).{name}]
   '{name: text} @ (A,)'
 # ---
+# name: test_pipe_annotations[1 / 0 | 2]
+  'int'
+# ---
+# name: test_pipe_annotations[1 | (2 | it) + it]
+  'int'
+# ---
 # name: test_pipe_annotations[42 | it + 1]
   'int'
 # ---
@@ -1079,6 +1085,9 @@
 # name: test_pipe_annotations[courses.{x: lectures | {a: count(it)}}]
   '{x: {a: int}} @ (A,)'
 # ---
+# name: test_pipe_annotations[courses.{x: {a: title} | it.{b: a}}]
+  '{x: {b: text}} @ (A,)'
+# ---
 # name: test_pipe_annotations[courses.{x: {a: title} | it}]
   '{x: {a: text}} @ (A,)'
 # ---
@@ -1087,6 +1096,9 @@
 # ---
 # name: test_pipe_annotations[group(students, by: {c: cohort | it})]
   '{c: int, value: {name: text, cohort: int} @ (B,)} @ (A,)'
+# ---
+# name: test_pipe_annotations[students | count(it) > 1 or false]
+  'bool'
 # ---
 # name: test_pipe_annotations[students | count(it)]
   'int'

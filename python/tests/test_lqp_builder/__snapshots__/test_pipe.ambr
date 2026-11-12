@@ -7,6 +7,20 @@
   
   '''
 # ---
+# name: test_pipe_queries[1 / 0 | 2]
+  '''
+  %0 = literal 2 : int
+  
+  '''
+# ---
+# name: test_pipe_queries[1 | (2 | it) + it]
+  '''
+  %0 = literal 2 : int
+  %1 = literal 1 : int
+  %2 = binary_expr + %0 %1 : int
+  
+  '''
+# ---
 # name: test_pipe_queries[42 | it + 1]
   '''
   %0 = literal 42 : int
@@ -79,6 +93,17 @@
   
   '''
 # ---
+# name: test_pipe_queries[courses.{x: {a: title} | it.{b: a}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = projection from %0 {a: %1} : {a: text} @ (A,)
+  %3 = field_access %2 "a" : text @ (A,)
+  %4 = projection from %2 {b: %3} : {b: text} @ (A,)
+  %5 = projection from %0 {x: %4} : {x: {b: text}} @ (A,)
+  
+  '''
+# ---
 # name: test_pipe_queries[courses.{x: {a: title} | it}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -106,6 +131,17 @@
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = projection from %0 {c: %1} : {c: int} @ (A,)
   %3 = group %0 by %2 : {c: int, value: {name: text, cohort: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_pipe_queries[students | count(it) > 1 or false]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = aggregate count %0 : int
+  %2 = literal 1 : int
+  %3 = binary_expr > %1 %2 : bool
+  %4 = literal False : bool
+  %5 = binary_expr or %3 %4 : bool
   
   '''
 # ---

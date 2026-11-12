@@ -408,6 +408,15 @@ PIPE_QUERIES = [
     # A struct literal on either side stands in the pipe's own position.
     "courses.{x: lectures | {a: count(it)}}",
     "courses.{x: {a: title} | it}",
+    # ...so it differs from the same literal as a projection input, which
+    # is not in a row position.
+    "courses.{x: {a: title} | it.{b: a}}",
+    # An inner pipe rebinds `it` for its body only.
+    "1 | (2 | it) + it",
+    # The loosest operator: the body is the whole `or`.
+    "students | count(it) > 1 or false",
+    # The input is evaluated only when the body reads `it`.
+    "1 / 0 | 2",
     # The innermost binding wins: a projection or filter inside a pipe body
     # rebinds `it`, and a pipe inside a projection or filter rebinds it for
     # its body; the outer value is reached through a sibling.
@@ -429,6 +438,14 @@ PIPE_EQUIVALENCES = [
     ("students.{x: it | it.name}", "students.{x: it.name}"),
     ("(students | it).{name}", "students.{name}"),
     ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
+    ("courses.{x: lectures | {a: count(it)}}", "courses.{x: {a: count(lectures)}}"),
+    (
+        "courses.{n: lectures | count(it) + count(labs)}",
+        "courses.{n: count(lectures) + count(labs)}",
+    ),
+    ("courses.{x: lectures | it[week > 1]}", "courses.{x: lectures[week > 1]}"),
+    ("courses.{x: lectures | group(it, by: {week})}", "courses.{x: group(lectures, by: {week})}"),
+    ("students | count(it) > 1 or false", "count(students) > 1 or false"),
     ("students | count(it)", "count(students)"),
     ("courses.lectures | count(it)", "count(courses.lectures)"),
     ("courses.{n: lectures | count(it)}", "courses.{n: count(lectures)}"),

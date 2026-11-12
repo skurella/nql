@@ -80,7 +80,7 @@ These apply uniformly to annotation and execution.
 - `it` is bound by the innermost projection, filter or pipe: inside a projection body
   (a `group` `by:` body included) the current element of the input (the whole input when it is not a
   list), inside a filter predicate the element being tested, inside a
-  pipe's body the piped value. It is bound
+  pipe's body as below. It is bound
   whether or not the element is a struct (`students.cohort[it >= 2024]`),
   and the innermost binding wins; a struct literal does not
   rebind it. `it` is a reserved word — it cannot name a field or a
@@ -215,7 +215,7 @@ def visit(node, scope: Scope) -> Result:
             return filter_result(input_result)
 
         case Pipe(input, body):
-            input_result = visit(input, scope)
+            input_result = visit(input, scope)              # at execution, only if `it` is read
             return visit(body, [*scope, PipeFrame(it=input_result)])  # binds only `it`
 
         case Call("group", [input], by=keys):
