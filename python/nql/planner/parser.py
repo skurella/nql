@@ -91,6 +91,9 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def div(self, children: list[object]) -> BinaryExpr:
         return self._binary("/", children)
 
+    def mod(self, children: list[object]) -> BinaryExpr:
+        return self._binary("%", children)
+
     def comparison_expr(self, children: list[object]) -> BinaryExpr:
         operator = cast(Token, children[1])
         return self._binary(str(operator), [children[0], children[2]])

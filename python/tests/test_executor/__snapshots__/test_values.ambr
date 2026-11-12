@@ -59,6 +59,14 @@
   }
   '''
 # ---
+# name: test_value_construction_queries[{any: true, all: any}]
+  '''
+  {
+    "all": true,
+    "any": true
+  }
+  '''
+# ---
 # name: test_value_construction_queries[{count: 1}]
   '''
   {

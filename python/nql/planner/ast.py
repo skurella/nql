@@ -64,7 +64,7 @@ class BinaryExpr(Node):
     """An infix arithmetic expression. `op` is the source operator symbol;
     the annotator looks it up in `BINARY_OPS` to find the typing rule."""
 
-    op: str  # "+", "-", "*", "/"
+    op: str  # "+", "-", "*", "/", "%"
     left: Expression
     right: Expression
 

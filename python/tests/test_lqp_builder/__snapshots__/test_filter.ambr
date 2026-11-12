@@ -83,6 +83,22 @@
   
   '''
 # ---
+# name: test_filter_queries[students[cohort % 2 = 0].{name}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr % %1 %3 : int @ (A,)
+  %5 = literal 0 : int
+  %6 = lift %5 to %4 : int @ (A,)
+  %7 = binary_expr = %4 %6 : bool @ (A,)
+  %8 = filter %0 by %7 : {name: text, cohort: int} @ (B,)
+  %9 = field_access %8 "name" : text @ (B,)
+  %10 = projection from %8 {name: %9} : {name: text} @ (B,)
+  
+  '''
+# ---
 # name: test_filter_queries[students[cohort >= 2024 and name != "Ada"]]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)

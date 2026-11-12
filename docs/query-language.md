@@ -123,7 +123,7 @@ maybe_created!::date        -- timestamp? → date, runtime error if null
 
 #### Aggregates
 
-`count` and `sum` have a natural value for an empty input, so they return a non-nullable result: `0`. `avg`, `min` and `max` have none, so they return `T?`, which is null when there is nothing to aggregate. An aggregate reads every level of nesting beneath the row it is evaluated for (see [Aggregate](#aggregate-count-sum-avg-min-max)), so a customer with orders but no order items has an empty `avg(.order.order_item.price)`.
+`count`, `sum`, `any` and `all` have a natural value for an empty input, so they return a non-nullable result: `0` for `count` and `sum`, `false` for `any`, `true` for `all`. `avg`, `min` and `max` have none, so they return `T?`, which is null when there is nothing to aggregate. An aggregate reads every level of nesting beneath the row it is evaluated for (see [Aggregate](#aggregate-count-sum-avg-min-max-any-all)), so a customer with orders but no order items has an empty `avg(.order.order_item.price)`.
 
 ```
 count(orders)             -- int   (0 if no orders)
@@ -289,9 +289,9 @@ Wrapped in any aggregate, `.prefix()` expresses running/cumulative window comput
 
 ---
 
-#### Aggregate `count()` `sum()` `avg()` `min()` `max()`
+#### Aggregate `count()` `sum()` `avg()` `min()` `max()` `any()` `all()`
 
-Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`. An aggregate produces one value for the row it is evaluated in — the row of the enclosing projection `.{}` or filter `[]`, or a single value at top level — and it reads everything nested beneath that row, however many levels deep:
+Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`, `any(x)`, `all(x)`. An aggregate produces one value for the row it is evaluated in — the row of the enclosing projection `.{}` or filter `[]`, or a single value at top level — and it reads everything nested beneath that row, however many levels deep:
 
 ```
 sum(customers.orders.items.price)              -- grand total over every item
@@ -309,12 +309,12 @@ The argument must have something left to aggregate beneath the current row. `cou
 
 To aggregate an expression over the rows of `T`, write it as a path expression (`sum(T.price * T.quantity)`) or name it in a projection first (`sum(T.{v: price * quantity}.v)`).
 
-The order in which values reach an aggregate does not matter for `count`, `sum`, `avg`, `min` or `max`. An order-sensitive aggregate (such as a future `first` or `string_agg`) would take values from the outermost level first: all of the first order's items, then all of the second order's.
+The order in which values reach an aggregate does not matter for `count`, `sum`, `avg`, `min`, `max`, `any` or `all`. An order-sensitive aggregate (such as a future `first` or `string_agg`) would take values from the outermost level first: all of the first order's items, then all of the second order's.
 
 | Input | Output |
 |-------|--------|
-| `table` | `scalar` (`int` for `count`; `T` for `sum`; `T?` for the others), one per row it is evaluated in |
-| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `T?` for the others), one per row it is evaluated in |
+| `table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for the others), one per row it is evaluated in |
+| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for the others), one per row it is evaluated in |
 
 ```
 count(T)
@@ -715,7 +715,7 @@ product[:5]                            -- 5 arbitrary rows
 
 ### 8. Aggregation
 
-Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`. An aggregate returns a **scalar** for the row it is evaluated in, reading everything nested beneath that row (see [Aggregate](#aggregate-count-sum-avg-min-max)):
+Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`, `any(x)`, `all(x)`. An aggregate returns a **scalar** for the row it is evaluated in, reading everything nested beneath that row (see [Aggregate](#aggregate-count-sum-avg-min-max-any-all)):
 
 ```
 -- total number of products (standalone scalar query)
@@ -729,7 +729,7 @@ order[number = 123].{
 }
 ```
 
-Standard aggregate functions: `count`, `sum`, `avg`, `min`, `max`.
+Standard aggregate functions: `count`, `sum`, `avg`, `min`, `max`, `any`, `all`.
 
 **Aggregate on a filtered relation:**
 

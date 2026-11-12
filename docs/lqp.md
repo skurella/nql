@@ -170,7 +170,7 @@ struct constructors, projections, scans, filters and lifts
   cannot accidentally align grouped rows with ungrouped rows.
 - **`AggregateNode` is the only depth-reducing operator.** It carries a
   single `operand` edge — the value being folded — and an `op`
-  (`count`, `sum`, `min`, `max`, `avg`). Output cardinality is the
+  (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   prefix the operand shares with the aggregate's enclosing context `K`
   (the row cardinality of the innermost projection or filter predicate,
   `()` at top level). It must be a strict prefix of
@@ -186,7 +186,8 @@ struct constructors, projections, scans, filters and lifts
   (depth-preserving, alignment-replacing), `ProjectionNode`
   and `UnaryExprNode` (depth-preserving, alignment-preserving).
   `count` accepts any element type; `sum`, `min`, `max` preserve the
-  numeric scalar kind; `avg` always returns `float`. Lowering is
+  numeric scalar kind; `avg` always returns `float`; `any` and `all` take
+  and return `bool`. Lowering is
   one-armed: build the operand under the same parent and wrap it in an
   `AggregateNode`.
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`

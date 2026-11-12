@@ -1,4 +1,25 @@
 # serializer version: 1
+# name: test_aggregate_queries[all(students.cohort >= 2023)]
+  'true'
+# ---
+# name: test_aggregate_queries[all(students.cohort >= 2024)]
+  'false'
+# ---
+# name: test_aggregate_queries[all(students[false].cohort > 0)]
+  'true'
+# ---
+# name: test_aggregate_queries[any(degrees.years.modules.credits > 20)]
+  'true'
+# ---
+# name: test_aggregate_queries[any(students.cohort > 2024)]
+  'false'
+# ---
+# name: test_aggregate_queries[any(students.cohort >= 2024)]
+  'true'
+# ---
+# name: test_aggregate_queries[any(students[false].cohort > 0)]
+  'false'
+# ---
 # name: test_aggregate_queries[avg(degrees.years.modules.credits)]
   '20.0'
 # ---
@@ -479,6 +500,27 @@
   ]
   '''
 # ---
+# name: test_aggregate_queries[degrees.{name, a: any(years.modules.credits > 15), b: all(years.modules.credits > 15)}]
+  '''
+  [
+    {
+      "a": true,
+      "b": false,
+      "name": "MEng Electronic Engineering"
+    },
+    {
+      "a": false,
+      "b": false,
+      "name": "BEng Electrical Engineering"
+    },
+    {
+      "a": false,
+      "b": true,
+      "name": "MSc Communications"
+    }
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[degrees.{name, credits: sum(years.modules.credits)}]
   '''
   [
@@ -508,6 +550,39 @@
     },
     {
       "x": 0
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees[all(years.modules.credits > 15)].{name}]
+  '''
+  [
+    {
+      "name": "MSc Communications"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees[all(years.modules.credits >= 15)].{name}]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering"
+    },
+    {
+      "name": "BEng Electrical Engineering"
+    },
+    {
+      "name": "MSc Communications"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees[any(years.modules.credits > 20)].{name}]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering"
     }
   ]
   '''

@@ -14,8 +14,20 @@
 # name: test_scalar_expression_queries[-(2 + 3)]
   '-5'
 # ---
+# name: test_scalar_expression_queries[-(7 % 3)]
+  '-1'
+# ---
 # name: test_scalar_expression_queries[-5]
   '-5'
+# ---
+# name: test_scalar_expression_queries[-7 % -3]
+  '-1'
+# ---
+# name: test_scalar_expression_queries[-7 % 3]
+  '2'
+# ---
+# name: test_scalar_expression_queries[-7.5 % 2]
+  '0.5'
 # ---
 # name: test_scalar_expression_queries[1 != 2]
   'true'
@@ -25,6 +37,9 @@
 # ---
 # name: test_scalar_expression_queries[1 + 2]
   '3'
+# ---
+# name: test_scalar_expression_queries[1 + 7 % 4]
+  '4'
 # ---
 # name: test_scalar_expression_queries[1 < 2 or 3 > 4]
   'true'
@@ -53,11 +68,35 @@
 # name: test_scalar_expression_queries[2 * 3]
   '6'
 # ---
+# name: test_scalar_expression_queries[2 * 7 % 4]
+  '2'
+# ---
 # name: test_scalar_expression_queries[2 <= 2]
   'true'
 # ---
 # name: test_scalar_expression_queries[3 > 2]
   'true'
+# ---
+# name: test_scalar_expression_queries[7 % -3]
+  '-2'
+# ---
+# name: test_scalar_expression_queries[7 % 2.5]
+  '2.0'
+# ---
+# name: test_scalar_expression_queries[7 % 3 % 2]
+  '1'
+# ---
+# name: test_scalar_expression_queries[7 % 3]
+  '1'
+# ---
+# name: test_scalar_expression_queries[7 % 4 * 2]
+  '6'
+# ---
+# name: test_scalar_expression_queries[7 / 2 % 3]
+  '0'
+# ---
+# name: test_scalar_expression_queries[7.5 % 2]
+  '1.5'
 # ---
 # name: test_scalar_expression_queries[grading.distinction_mark - grading.pass_mark]
   '20'
@@ -95,6 +134,28 @@
     },
     {
       "adjusted": 94
+    }
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[results.{grade, r: grade % 10}]
+  '''
+  [
+    {
+      "grade": 91,
+      "r": 1
+    },
+    {
+      "grade": 88,
+      "r": 8
+    },
+    {
+      "grade": 94,
+      "r": 4
+    },
+    {
+      "grade": 89,
+      "r": 9
     }
   ]
   '''

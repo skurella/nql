@@ -26,6 +26,7 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{sum: 1, x: sum}",
     "{min: 1, max: 2, avg: min + max}",
     "{minimum: 1, y: minimum}",
+    "{any: true, all: any}",
 ]
 
 SCALAR_EXPRESSION_QUERIES = [
@@ -61,6 +62,22 @@ SCALAR_EXPRESSION_QUERIES = [
     "not (1 = 1)",
     "(1 < 2) and (3 > 1)",
     "1 < 2 or 3 > 4",
+    # `%` is floored, like `/` on two ints: the result takes the divisor's sign.
+    "7 % 3",
+    "-7 % 3",
+    "7 % -3",
+    "-7 % -3",
+    "7.5 % 2",
+    "-7.5 % 2",
+    "7 % 2.5",
+    # `%` binds like `*` and `/` (left-associative), looser than unary minus.
+    "1 + 7 % 4",
+    "7 % 3 % 2",
+    "2 * 7 % 4",
+    "7 % 4 * 2",
+    "7 / 2 % 3",
+    "-(7 % 3)",
+    "results.{grade, r: grade % 10}",
 ]
 
 FILTER_QUERIES = [
@@ -80,6 +97,7 @@ FILTER_QUERIES = [
     # A field named like a function, followed by a filter.
     "courses.{count: lectures}.count[week > 1]",
     "degrees.{name, count: count(years.modules)}[count > 2]",
+    "students[cohort % 2 = 0].{name}",
 ]
 
 GROUP_BY_QUERIES = [
@@ -167,6 +185,19 @@ AGGREGATE_QUERIES = [
     "count(students.{count: cohort}.count)",
     "courses.{count: lectures}.{n: count(count)}",
     "{sum: 1}.{total: sum(students.cohort) + sum}",
+    # `any` and `all` reduce booleans; on an empty input `any` is false and
+    # `all` is true ("MSc Communications" has no years).
+    "any(students.cohort >= 2024)",
+    "any(students.cohort > 2024)",
+    "all(students.cohort >= 2024)",
+    "all(students.cohort >= 2023)",
+    "any(degrees.years.modules.credits > 20)",
+    "degrees.{name, a: any(years.modules.credits > 15), b: all(years.modules.credits > 15)}",
+    "degrees[any(years.modules.credits > 20)].{name}",
+    "degrees[all(years.modules.credits >= 15)].{name}",
+    "degrees[all(years.modules.credits > 15)].{name}",
+    "any(students[false].cohort > 0)",
+    "all(students[false].cohort > 0)",
 ]
 
 ACCESS_AND_PROJECTION_QUERIES = [

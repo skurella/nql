@@ -122,6 +122,8 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "-": BinaryOp("-", _numeric, _binary(lambda a, b: a - b)),  # type: ignore[operator]
     "*": BinaryOp("*", _numeric, _binary(lambda a, b: a * b)),  # type: ignore[operator]
     "/": BinaryOp("/", _numeric, _binary(_apply_div)),
+    # Floored, like `/` on two ints, so `a = (a / b) * b + a % b` holds for ints.
+    "%": BinaryOp("%", _numeric, _binary(lambda a, b: a % b)),  # type: ignore[operator]
     "=": BinaryOp("=", _equality, _binary(lambda a, b: a == b)),
     "!=": BinaryOp("!=", _equality, _binary(lambda a, b: a != b)),
     "<": BinaryOp("<", _numeric_comparison, _binary(lambda a, b: a < b)),  # type: ignore[operator]
@@ -154,6 +156,10 @@ def _avg_resolve(element_type: NqlType) -> NqlType | None:
     if isinstance(element_type, (IntType, FloatType)):
         return FloatType()
     return None
+
+
+def _bool_resolve(element_type: NqlType) -> NqlType | None:
+    return BoolType() if isinstance(element_type, BoolType) else None
 
 
 def _apply_count(values: list[Value]) -> Value:
@@ -191,10 +197,24 @@ def _apply_avg(values: list[Value]) -> Value:
     return total / len(values)
 
 
+def _apply_any(values: list[Value]) -> Value:
+    for v in values:
+        assert isinstance(v, bool)
+    return any(values)
+
+
+def _apply_all(values: list[Value]) -> Value:
+    for v in values:
+        assert isinstance(v, bool)
+    return all(values)
+
+
 AGGREGATE_OPS: dict[str, AggregateOp] = {
     "count": AggregateOp("count", _count_resolve, _apply_count),
     "sum": AggregateOp("sum", _sum_min_max_resolve, _apply_sum),
     "min": AggregateOp("min", _sum_min_max_resolve, _apply_min),
     "max": AggregateOp("max", _sum_min_max_resolve, _apply_max),
     "avg": AggregateOp("avg", _avg_resolve, _apply_avg),
+    "any": AggregateOp("any", _bool_resolve, _apply_any),
+    "all": AggregateOp("all", _bool_resolve, _apply_all),
 }

@@ -128,6 +128,27 @@
 # name: test_access_and_projection_annotations[{x: 2}.{z: x * 3}]
   '{z: int}'
 # ---
+# name: test_aggregate_annotations[all(students.cohort >= 2023)]
+  'bool'
+# ---
+# name: test_aggregate_annotations[all(students.cohort >= 2024)]
+  'bool'
+# ---
+# name: test_aggregate_annotations[all(students[false].cohort > 0)]
+  'bool'
+# ---
+# name: test_aggregate_annotations[any(degrees.years.modules.credits > 20)]
+  'bool'
+# ---
+# name: test_aggregate_annotations[any(students.cohort > 2024)]
+  'bool'
+# ---
+# name: test_aggregate_annotations[any(students.cohort >= 2024)]
+  'bool'
+# ---
+# name: test_aggregate_annotations[any(students[false].cohort > 0)]
+  'bool'
+# ---
 # name: test_aggregate_annotations[avg(degrees.years.modules.credits)]
   'float'
 # ---
@@ -215,11 +236,23 @@
 # name: test_aggregate_annotations[degrees.{module_count: count(years.modules)}]
   '{module_count: int} @ (A,)'
 # ---
+# name: test_aggregate_annotations[degrees.{name, a: any(years.modules.credits > 15), b: all(years.modules.credits > 15)}]
+  '{name: text, a: bool, b: bool} @ (A,)'
+# ---
 # name: test_aggregate_annotations[degrees.{name, credits: sum(years.modules.credits)}]
   '{name: text, credits: int} @ (A,)'
 # ---
 # name: test_aggregate_annotations[degrees.{x: count(years[count(modules) > 1])}]
   '{x: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees[all(years.modules.credits > 15)].{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees[all(years.modules.credits >= 15)].{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees[any(years.modules.credits > 20)].{name}]
+  '{name: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[degrees[count(years.modules) > 0].{name}]
   '{name: text} @ (A,)'
@@ -269,6 +302,9 @@
 # name: test_aggregate_annotations[{total: sum(degrees.years.modules.credits)}]
   '{total: int}'
 # ---
+# name: test_annotation_error["a" % 2]
+  "operator '%' not supported for these types"
+# ---
 # name: test_annotation_error["a" * 2]
   "operator '*' not supported for these types"
 # ---
@@ -283,6 +319,9 @@
 # ---
 # name: test_annotation_error[-"x"]
   "unary '-' not supported for this type"
+# ---
+# name: test_annotation_error[1 % "a"]
+  "operator '%' not supported for these types"
 # ---
 # name: test_annotation_error[1 < "a"]
   "operator '<' not supported for these types"
@@ -301,6 +340,27 @@
 # ---
 # name: test_annotation_error[COUNT(students)]
   "unknown function 'COUNT'"
+# ---
+# name: test_annotation_error[all(1 = 1)]
+  "aggregate 'all' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[all(students.name)]
+  "aggregate 'all' not supported for this type"
+# ---
+# name: test_annotation_error[any(any(students.cohort > 0))]
+  "aggregate 'any' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[any(students)]
+  "aggregate 'any' not supported for this type"
+# ---
+# name: test_annotation_error[any(students.cohort)]
+  "aggregate 'any' not supported for this type"
+# ---
+# name: test_annotation_error[any(true)]
+  "aggregate 'any' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[any]
+  "name 'any' not in scope"
 # ---
 # name: test_annotation_error[avg(42)]
   "aggregate 'avg' operand has no axis to fold beneath the enclosing context"
@@ -521,6 +581,9 @@
 # name: test_annotation_error[students.cohort[value >= 2024]]
   'filter requires a struct'
 # ---
+# name: test_annotation_error[students[any(students.cohort > 2000)]]
+  "aggregate 'any' operand has no axis to fold beneath the enclosing context"
+# ---
 # name: test_annotation_error[students[cohort = max(students.cohort)].{name}]
   "aggregate 'max' operand has no axis to fold beneath the enclosing context"
 # ---
@@ -550,6 +613,9 @@
 # ---
 # name: test_annotation_error[sum({a: 1})]
   "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_annotation_error[true % 2]
+  "operator '%' not supported for these types"
 # ---
 # name: test_annotation_error[true + 1]
   "operator '+' not supported for these types"
@@ -655,6 +721,9 @@
 # ---
 # name: test_filter_annotations[students.{n: name, c: cohort}[c >= 2024]]
   '{n: text, c: int} @ (A,)'
+# ---
+# name: test_filter_annotations[students[cohort % 2 = 0].{name}]
+  '{name: text} @ (A,)'
 # ---
 # name: test_filter_annotations[students[cohort >= 2024 and name != "Ada"]]
   '{name: text, cohort: int} @ (A,)'
@@ -812,6 +881,9 @@
 # name: test_scalar_expression_annotations[-(2 + 3)]
   'int'
 # ---
+# name: test_scalar_expression_annotations[-(7 % 3)]
+  'int'
+# ---
 # name: test_scalar_expression_annotations[-1.0]
   'float'
 # ---
@@ -821,6 +893,15 @@
 # name: test_scalar_expression_annotations[-5]
   'int'
 # ---
+# name: test_scalar_expression_annotations[-7 % -3]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[-7 % 3]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[-7.5 % 2]
+  'float'
+# ---
 # name: test_scalar_expression_annotations[1 != 2]
   'bool'
 # ---
@@ -828,6 +909,9 @@
   'float'
 # ---
 # name: test_scalar_expression_annotations[1 + 2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[1 + 7 % 4]
   'int'
 # ---
 # name: test_scalar_expression_annotations[1 - 2]
@@ -872,11 +956,35 @@
 # name: test_scalar_expression_annotations[2 * 3]
   'int'
 # ---
+# name: test_scalar_expression_annotations[2 * 7 % 4]
+  'int'
+# ---
 # name: test_scalar_expression_annotations[2 <= 2]
   'bool'
 # ---
 # name: test_scalar_expression_annotations[3 > 2]
   'bool'
+# ---
+# name: test_scalar_expression_annotations[7 % -3]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[7 % 2.5]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[7 % 3 % 2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[7 % 3]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[7 % 4 * 2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[7 / 2 % 3]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[7.5 % 2]
+  'float'
 # ---
 # name: test_scalar_expression_annotations[grading.distinction_mark - grading.pass_mark]
   'int'
@@ -895,6 +1003,9 @@
 # ---
 # name: test_scalar_expression_annotations[results.{adjusted: grade + 5}]
   '{adjusted: int} @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[results.{grade, r: grade % 10}]
+  '{grade: int, r: int} @ (A,)'
 # ---
 # name: test_scalar_expression_annotations[students.cohort >= 2024]
   'bool @ (A,)'
@@ -1009,6 +1120,9 @@
 # ---
 # name: test_value_construction_annotations[{a: 1, b: {c: a}}]
   '{a: int, b: {c: int}}'
+# ---
+# name: test_value_construction_annotations[{any: true, all: any}]
+  '{any: bool, all: bool}'
 # ---
 # name: test_value_construction_annotations[{count: 1}]
   '{count: int}'
