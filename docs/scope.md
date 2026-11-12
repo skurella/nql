@@ -75,13 +75,15 @@ These apply uniformly to annotation and execution.
   need not be a struct: a non-struct input frame contributes no names,
   and `*` over it is an annotation error.
 - A projection body (or `by:` body) over an input with rows is evaluated
-  once, not once per row of an enclosing row it is unrelated to. So it
-  cannot yet bind a value of that enclosing row: in
-  `students.{x: results.{n: name}}`, `name` would be the whole students
-  column. A binding over an input with rows whose type carries an axis of
-  the input or an enclosing row, at any depth, is an annotation error
-  until per-row correlation (reference-site lift, see
-  `docs/cardinality.md`) exists. The same holds for a projection over a
+  once, not once per row of an enclosing row it is unrelated to, and
+  per-row correlation (reference-site lift, see `docs/cardinality.md`)
+  does not exist yet. So a binding over an input with rows whose type
+  carries an axis of the input or of an enclosing row, at any depth, is
+  an annotation error. That covers a value of an unrelated enclosing row
+  (in `students.{x: results.{n: name}}`, `name` would be the whole
+  students column) and an ancestor row embedded in its own child row
+  (in `degrees.years.{d: degrees}`, `d`'s type would repeat the `years`
+  axis). The same holds for a projection over a
   single struct once its result is bound into a body over rows
   (`students.{x: {a: 1}.{n: cohort}}`). An aggregate of such a value is
   not rejected and folds the whole column:

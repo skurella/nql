@@ -161,6 +161,11 @@ ANNOTATION_ERROR_QUERIES = [
     "students.{x: results.{n: {a: name}}}",
     "students.{x: {a: 1}.{n: cohort}}",
     "students.{x: results.{y: {a: 1}.{n: name}}}",
+    # An ancestor row embedded in its own child row repeats the child's axis.
+    "degrees.years.{d: degrees}",
+    'courses.lectures.{x: courses[staff_name = "Nyquist"]}',
+    # `it` bound to a sibling is a value of the enclosing row like any other.
+    "students.{s: it, x: results.{n: s}}",
     # Function names are ordinary names outside call position...
     "count",
     "count.x",

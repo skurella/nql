@@ -465,15 +465,16 @@ class Annotator:
                     # A binding stored relative to an input with rows cannot carry,
                     # at any depth, an axis of the input or of an enclosing row:
                     # that happens when a name from an enclosing row is read in a
-                    # body that runs once for all of that row's elements, so it
-                    # holds the whole column, and the stored type repeats the axis.
+                    # body that runs once for all of that row's elements (it holds
+                    # the whole column), or when an ancestor row is embedded in its
+                    # own child row. Either way the stored type repeats the axis.
                     # (A body over a single struct stores full types; its result
                     # is checked where it is bound into a body over rows.)
                     if input_type.cardinality and _mentions_axes(relative_type, row_axes):
                         raise AnnotationError(
-                            f"binding {name!r} would hold the whole column of a name read"
-                            " from an enclosing row; correlating with an enclosing row"
-                            " is not supported yet",
+                            f"binding {name!r} would repeat an axis of its own row or an"
+                            " enclosing row in its type; reading an enclosing row from"
+                            " inside a nested row is not supported yet",
                             item.span,
                         )
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
