@@ -162,11 +162,12 @@ struct constructors, projections, scans, filters and lifts
   table and stores `("cheap",)` as its key list. It does not own separate
   key expression nodes in the first implementation because keys are field
   selectors, not computed expressions. The output is a new table whose
-  fields are the key fields plus `value`, a nested table of the input
-  rows in each group. Grouping replaces the innermost input alignment
-  with a fresh grouped alignment and gives `value` its own fresh nested
-  alignment, so later pointwise expressions cannot accidentally align
-  grouped rows with ungrouped rows.
+  fields are the key fields plus `value`, a nested table of the non-key
+  input fields in each group. Which input fields `value` keeps is read from
+  the node's `output_type`, so that type is load-bearing. Grouping replaces
+  the innermost input alignment with a fresh grouped alignment and gives
+  `value` its own fresh nested alignment, so later pointwise expressions
+  cannot accidentally align grouped rows with ungrouped rows.
 - **`AggregateNode` is the only depth-reducing operator.** It carries a
   single `operand` edge — the value being folded — and an `op`
   (`count`, `sum`, `min`, `max`, `avg`). Output cardinality is the

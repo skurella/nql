@@ -98,11 +98,12 @@ GROUP_BY_QUERIES = [
     "group(staff, by: {})",
     "group(results.{count: grade, student_name}, by: {count})",
     "group(results.{count: grade, student_name}, by: {count}).{count, n: count(value)}",
-    # `value` holds whole input rows, keys included.
-    "group(results, by: {student_name}).{student_name, names: value.student_name}",
+    # `value` rows drop the element fields the key carries; others stay,
+    # including an element field named `value`.
     "group(results, by: {student_name}).{v: value.{*}}",
     "group(courses, by: {title})",
-    # Inside a body over `value`, a key name resolves to the row's own field.
+    "group(group(results, by: {student_name}), by: {student_name})",
+    # Inside a body over `value`, a key name resolves outward to the group row.
     "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",
     'group(results, by: {student_name}).{student_name, v: value[student_name = "Ada"]}',
 ]

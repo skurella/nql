@@ -5,6 +5,7 @@ from nql.catalog import SchemaCatalog
 from nql.exec.ops import AggregateOp
 from nql.exec.values import Scalar, Value
 from nql.planner import lqp
+from nql.types import NqlType, StructType
 
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
@@ -79,11 +80,11 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     ]
 
 
-def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
+def _group_by(value: Value, keys: tuple[str, ...], dropped: frozenset[str], depth: int) -> Value:
     assert depth >= 0
     assert isinstance(value, list)
     if depth > 0:
-        return [_group_by(value_item, keys, depth - 1) for value_item in value]
+        return [_group_by(value_item, keys, dropped, depth - 1) for value_item in value]
 
     groups: dict[tuple[Scalar, ...], list[Value]] = {}
     for row in value:
@@ -93,7 +94,8 @@ def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
             key_value = row[key]
             assert not isinstance(key_value, (dict, list))
             key_values.append(key_value)
-        groups.setdefault(tuple(key_values), []).append(row)
+        value_row = {name: field for name, field in row.items() if name not in dropped}
+        groups.setdefault(tuple(key_values), []).append(value_row)
 
     grouped_rows: list[Value] = []
     for group_key_values, rows in groups.items():
@@ -101,6 +103,17 @@ def _group_by(value: Value, keys: tuple[str, ...], depth: int) -> Value:
         group_row["value"] = rows
         grouped_rows.append(group_row)
     return grouped_rows
+
+
+def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozenset[str]:
+    """The element fields a GroupByNode leaves out of `value` rows: those
+    its output's `value` type does not list (see lqp.GroupByNode)."""
+    assert isinstance(input_type, StructType)
+    assert isinstance(output_type, StructType)
+    value_type = output_type.get_field("value").field_type
+    assert isinstance(value_type, StructType)
+    kept = {field_def.name for field_def in value_type.fields}
+    return frozenset(f.name for f in input_type.fields if f.name not in kept)
 
 
 def _flatten(value: Value, depth: int) -> list[Value]:
@@ -176,11 +189,12 @@ class Executor:
                     predicate_value,
                     len(input_node.output_type.cardinality) - 1,
                 )
-            case lqp.GroupByNode(input=input_node, keys=keys):
+            case lqp.GroupByNode(input=input_node, keys=keys, output_type=output_type):
                 input_value = self.execute(input_node)
                 return _group_by(
                     input_value,
                     keys,
+                    _group_dropped_fields(input_node.output_type, output_type),
                     len(input_node.output_type.cardinality) - 1,
                 )
             case lqp.BinaryExprNode(op=operator, left=left, right=right):
