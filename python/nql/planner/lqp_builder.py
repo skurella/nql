@@ -182,9 +182,14 @@ class Builder:
         # reuse the cached input LQP, and so the projection can carry
         # an input edge as a uniform shape source for table cases.
         input_lqp = self._build(node.obj, parent_lqp)
+        return self._build_projection_body(node.items, input_lqp, self._type_of(node))
+
+    def _build_projection_body(
+        self, body: list[ast.BodyItem], input_lqp: lqp.LQPNode, output_type: NqlType
+    ) -> lqp.ProjectionNode:
+        """The body of a projection over the built `input_lqp`, per element."""
         items: list[tuple[str, lqp.LQPNode]] = []
-        output_type = self._type_of(node)
-        for item in node.items:
+        for item in body:
             match item:
                 case ast.Star():
                     for resolution in self._annotator.star_expansion_of(item):
