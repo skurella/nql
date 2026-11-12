@@ -354,7 +354,7 @@ class Annotator:
                         seen.add(field_def.name)
                         output_frame.entries.append((field_def.name, resolution))
                     self.star_expansions[id(item)] = tuple(expansion)
-                case ast.ComputedField(name=name, expr=expr):
+                case ast.StructItem(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     expr_type = self.visit(expr, item_scope, input_type.cardinality)

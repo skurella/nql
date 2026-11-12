@@ -22,8 +22,8 @@ class Literal(Node):
 
 @dataclass(eq=False)
 class StructItem(Node):
-    """A `name: expr` item — used in struct literals.
-    Struct literal shorthand is desugared to an explicit expression at parse time."""
+    """A `name: expr` item in a struct literal or projection. Shorthand
+    `{x}` desugars to `{x: x}` at parse time."""
 
     name: str
     expr: Expression
@@ -118,16 +118,6 @@ class BareField(Node):
 
 
 @dataclass(eq=False)
-class ComputedField(Node):
-    """A `name: expr` item in a projection — defines a new output field
-    whose value is computed from the projection's scope. Projection
-    shorthand `a.{x}` is desugared to `a.{x: x}` at parse time."""
-
-    name: str
-    expr: Expression
-
-
-@dataclass(eq=False)
 class Star(Node):
     """The `*` item — appears in projections and `group_by` key lists.
     Expands to every input field this construct has not already emitted
@@ -137,7 +127,7 @@ class Star(Node):
     pass
 
 
-ProjectionItem = ComputedField | Star
+ProjectionItem = StructItem | Star
 GroupByKey = BareField | Star
 
 
@@ -145,7 +135,7 @@ GroupByKey = BareField | Star
 class Projection(Node):
     """A `<input>{<items>}` expression. Each item produces an output field;
     the input frame and the growing output frame are both visible to
-    computed-field expressions, but names do not walk past this boundary."""
+    item expressions, but names do not walk past this boundary."""
 
     obj: Expression
     items: list[ProjectionItem]

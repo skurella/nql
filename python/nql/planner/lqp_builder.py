@@ -187,7 +187,7 @@ class Builder:
                 case ast.Star():
                     for resolution in self._annotator.star_expansion_of(item):
                         items.append((resolution.field_name, self._field_access(resolution)))
-                case ast.ComputedField(name=name, expr=expr):
+                case ast.StructItem(name=name, expr=expr):
                     item_lqp = self._build(expr, input_lqp)
                     item_lqp = self._lift_to(item_lqp, output_type.cardinality, input_lqp)
                     self._assert_fitted(item_lqp, output_type.cardinality)

@@ -28,6 +28,9 @@ PARSE_ERROR_QUERIES = [
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
+    # `*` is a projection item only; a struct literal has no input to expand.
+    "{*}",
+    "{a: 1, *}",
     "foo()",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",

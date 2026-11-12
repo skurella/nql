@@ -41,7 +41,7 @@
   '''
   projection @0:28
     name_ref "customers" @0:9
-    computed_field "c" @11:27
+    struct_item "c" @11:27
       call "count" @14:27
         name_ref "orders" @20:26
   
@@ -51,7 +51,7 @@
   '''
   projection @0:32
     name_ref "customers" @0:9
-    computed_field "count" @11:31
+    struct_item "count" @11:31
       call "count" @18:31
         name_ref "orders" @24:30
   
@@ -447,6 +447,22 @@
        ^
   '''
 # ---
+# name: test_parse_error[{*}]
+  '''
+  unexpected token '*' at line 1, column 2
+  
+  {*}
+   ^
+  '''
+# ---
+# name: test_parse_error[{a: 1, *}]
+  '''
+  unexpected token '*' at line 1, column 8
+  
+  {a: 1, *}
+         ^
+  '''
+# ---
 # name: test_parse_error[{count(1)}]
   '''
   unexpected token '(' at line 1, column 7
@@ -505,7 +521,7 @@
   '''
   projection @1:8
     literal 42 @1:3
-    computed_field "x" @6:7
+    struct_item "x" @6:7
       name_ref "x" @6:7
   
   '''
@@ -520,7 +536,7 @@
   '''
   projection @0:16
     name_ref "students" @0:8
-    computed_field "name" @11:15
+    struct_item "name" @11:15
       name_ref "name" @11:15
   
   '''
@@ -529,7 +545,7 @@
   '''
   projection @0:16
     name_ref "students" @0:8
-    computed_field "name" @11:15
+    struct_item "name" @11:15
       name_ref "name" @11:15
   
   '''
@@ -538,7 +554,7 @@
   '''
   projection @0:18
     name_ref "students" @0:8
-    computed_field "name" @13:17
+    struct_item "name" @13:17
       name_ref "name" @13:17
   
   '''
@@ -559,9 +575,9 @@
     struct @0:6
       struct_item "x" @1:5
         literal 1 @4:5
-    computed_field "x" @8:9
+    struct_item "x" @8:9
       name_ref "x" @8:9
-    computed_field "y" @11:15
+    struct_item "y" @11:15
       name_ref "x" @14:15
   
   '''
@@ -572,7 +588,7 @@
     struct @0:6
       struct_item "x" @1:5
         literal 1 @4:5
-    computed_field "x" @8:9
+    struct_item "x" @8:9
       name_ref "x" @8:9
   
   '''
@@ -583,7 +599,7 @@
     struct @0:6
       struct_item "x" @1:5
         literal 1 @4:5
-    computed_field "y" @8:16
+    struct_item "y" @8:16
       binary_expr + @11:16
         name_ref "x" @11:12
         literal 1 @15:16
@@ -626,7 +642,7 @@
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
-    computed_field "name" @26:30
+    struct_item "name" @26:30
       name_ref "name" @26:30
   
   '''
@@ -711,7 +727,7 @@
   '''
   projection @0:9
     name_ref "t" @0:1
-    computed_field "count" @3:8
+    struct_item "count" @3:8
       name_ref "count" @3:8
   
   '''
@@ -720,7 +736,7 @@
   '''
   projection @0:10
     name_ref "t" @0:1
-    computed_field "y" @3:8
+    struct_item "y" @3:8
       name_ref "x" @7:8
   
   '''
@@ -748,7 +764,7 @@
     struct @0:6
       struct_item "f" @1:5
         literal 1 @4:5
-    computed_field "y" @8:16
+    struct_item "y" @8:16
       call "f" @11:16
         literal 1 @14:15
   
@@ -810,9 +826,9 @@
     group_by @0:21
       name_ref "staff" @0:5
       bare_field "title" @15:20
-    computed_field "title" @23:28
+    struct_item "title" @23:28
       name_ref "title" @23:28
-    computed_field "value" @30:35
+    struct_item "value" @30:35
       name_ref "value" @30:35
   
   '''

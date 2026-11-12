@@ -303,7 +303,7 @@ flowchart BT
 
 How this falls out of scope.md plus build-time memoization:
 
-- `b: a` is a `ComputedField` whose `expr` is a `NameRef("a")`.
+- `b: a` is a `StructItem` whose `expr` is a `NameRef("a")`.
   When the annotator visits this `NameRef` it walks the scope and
   finds `a` in the projection's `input_frame`, recording the
   resolution as `InputResolution(input_expr=struct, field_name="a")`.
@@ -314,7 +314,7 @@ How this falls out of scope.md plus build-time memoization:
   `(input expression, field)`.
 - Visiting `b: a` also enters `b` into the projection's
   `output_frame` as a `SiblingResolution` pointing at the *AST*
-  node `NameRef("a")` — the body of the ComputedField, not its
+  node `NameRef("a")` — the body of the StructItem, not its
   built LQP yet.
 - When `c: b + 2` is annotated, the inner `NameRef("b")` walks
   scope, hits the output_frame, and gets back the
@@ -436,13 +436,13 @@ resolve through the growing output frame (per `docs/scope.md`).
 What the frame holds depends on the kind of item that introduced
 the name:
 
-- *ComputedField* (`b: a + 1`) and *struct-literal field*
-  (`{a: 1, b: a + 1}`'s `a`) bind their name to a `SiblingResolution`
+- A *StructItem* (`b: a + 1` in a projection, or `{a: 1, b: a + 1}`'s
+  `a` in a struct literal) binds its name to a `SiblingResolution`
   pointing at the producer's *AST node*. A later sibling ref
   lowers to the producer's already-built LQP — so you get a direct
   edge to the same node, no access wrapper, even from inside a nested
   projection.
-  A bare item (`{x: 1}.{x}`) is a ComputedField too — the parser
+  A bare item (`{x: 1}.{x}`) is a StructItem too — the parser
   desugars it to `x: x` — so it binds to a `SiblingResolution`
   pointing at its `NameRef`. That `NameRef` usually resolves to an
   `InputResolution` and lowers to a `FieldAccessNode`; a later
@@ -464,7 +464,7 @@ input) and the indirect sibling-ref cases above (a ref to a
 the access node). It does *not* appear when the consumer is reading
 the whole value (a scalar consumer reading a scalar; a future
 `sort` / `flatten` / table↔struct conversion taking a struct or
-table as a unit); a sibling ref to a ComputedField adds no access
+table as a unit); a sibling ref to a StructItem adds no access
 node of its own — it reuses whatever the field's expression built.
 
 ## Comparison across common operations
