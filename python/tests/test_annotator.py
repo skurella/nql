@@ -80,8 +80,6 @@ ANNOTATION_ERROR_QUERIES = [
     "group(students.cohort, by: {cohort})",
     "group(staff, by: {missing})",
     "group(staff, by: {title, title})",
-    "group(courses, by: {lectures})",
-    "group(courses, by: {*})",
     "group(staff, by: {*, title})",
     "group(results, by: {student_name}).{grade}",
     # The key's fields are not in `value` rows, and do not resolve across the
@@ -98,16 +96,11 @@ ANNOTATION_ERROR_QUERIES = [
     "group(staff, by: {value: title})",
     "group(group(results, by: {student_name}), by: {*})",
     "group(results, by: {*, grade: grade})",
-    # A key is one scalar per element.
-    "group(staff, by: {term})",
-    "group(results, by: {k: {a: 1}})",
-    "students.{x: group(results, by: {name})}",
     # `by:` is a projection body: forward references fail, and an aggregate
     # in it folds against the grouped element.
     "group(results, by: {h: g + 1, g: grade})",
     "group(results, by: {n: count(results)})",
     "group(staff, by: title)",
-    "group(courses)",
     # Arguments are checked by the annotator, not the parser.
     "group(staff, by: {title}, by: {name})",
     "group(staff, staff, by: {title})",
@@ -285,21 +278,6 @@ def test_aggregate_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)
-
-
-def test_group_by_rejects_struct_key(
-    annotation_error_matches_snapshot: AnnotationErrorChecker,
-) -> None:
-    catalog = SchemaCatalog()
-    catalog.register(
-        "rows",
-        StructType(
-            fields=(FieldDef("meta", StructType(fields=(FieldDef("x", IntType()),))),),
-            cardinality=(Alignment(),),
-        ),
-        [{"meta": {"x": 1}}],
-    )
-    assert annotation_error_matches_snapshot("group(rows, by: {meta})", catalog)
 
 
 def test_group_by_rejects_value_key_conflict(

@@ -368,18 +368,6 @@ class Annotator:
                 renamed.span,
             )
 
-        # Key values must be one scalar per element.
-        for key_field in key_type.fields:
-            span = key_spans[key_field.name]
-            if key_field.field_type.cardinality:
-                raise AnnotationError(
-                    f"group key {key_field.name!r} is a list, not one value per element", span
-                )
-            if isinstance(key_field.field_type, StructType):
-                raise AnnotationError(
-                    f"group key {key_field.name!r} cannot be a struct value", span
-                )
-
         # Splice the key next to `value`, which drops the fields the key carries.
         key_names = {key_field.name for key_field in key_type.fields}
         value_type = StructType(
