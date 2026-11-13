@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
  * recursive: a list of structs is a table whose cells may hold further
  * tables; a struct is a field/value table; a list of lists (a value with
  * several list axes, e.g. `customers.orders.{status}`) is one table whose
- * row numbers carry one part per axis (`1.2`).
+ * row numbers carry one part per axis (`1.2`). A list with one axis has no
+ * row numbers.
  *
  * The result arrives as JSON, so an empty list carries no columns.
  */
@@ -179,30 +180,29 @@ function StructTable({ struct }: { struct: Struct }) {
   );
 }
 
-function ListView({ list, top }: { list: unknown[]; top: boolean }) {
+function ListView({ list }: { list: unknown[] }) {
   if (list.length === 0) return <Empty />;
   const axes = listAxes(list);
   if (axes) {
     const depth = axes.depth ?? axes.minDepth;
     const rows = flattenAxes(list, depth);
-    const numbered = top || depth > 1;
+    // Row numbers mark the outer groups, so only nested lists get them.
+    const numbered = depth > 1;
     if (axes.leaves.every(isStruct)) {
       const columns = unionKeys(axes.leaves as Struct[]);
-      if (columns.length > 0) return <RowsTable rows={rows} columns={columns} numbered={numbered} />;
-      // No columns: rows of `{}` (a group with no remaining fields) or only
-      // empty groups. Numbered, so the count shows.
-      return <RowsTable rows={rows} columns={null} numbered />;
+      // No columns: rows of `{}` (a group with no remaining fields) or only empty groups.
+      return <RowsTable rows={rows} columns={columns.length > 0 ? columns : null} numbered={numbered} />;
     }
     if (!axes.leaves.some((leaf) => isStruct(leaf) || Array.isArray(leaf))) {
       return <RowsTable rows={rows} columns={null} numbered={numbered} />;
     }
   }
-  // Irregular nesting: one numbered row per element, each rendered on its own.
-  return <RowsTable rows={flattenAxes(list, 1)} columns={null} numbered />;
+  // Irregular nesting: one row per element, each rendered on its own.
+  return <RowsTable rows={flattenAxes(list, 1)} columns={null} numbered={false} />;
 }
 
 function ValueView({ value, top }: { value: unknown; top: boolean }) {
-  if (Array.isArray(value)) return <ListView list={value} top={top} />;
+  if (Array.isArray(value)) return <ListView list={value} />;
   if (isStruct(value)) return <StructTable struct={value} />;
   return <Scalar value={value} quoteStrings={top} />;
 }
