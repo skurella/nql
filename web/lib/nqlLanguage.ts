@@ -24,6 +24,9 @@ import { Tag, tagHighlighter, tags } from "@lezer/highlight";
 // Each token's tag derives from the closest standard tag, so generic
 // CodeMirror themes would still colour it sensibly. (Lezer can't derive from
 // modified tags like `function(variableName)`, so these are all base tags.)
+// Token names must not be CodeMirror legacy names (`type`, `variable`,
+// `property`, `def`, `error`, …): StreamLanguage resolves those itself and
+// ignores the tokenTable entry.
 const PARENT_TAGS = {
   comment: tags.lineComment,
   keyword: tags.keyword,
@@ -36,7 +39,7 @@ const PARENT_TAGS = {
   field: tags.propertyName,
   name: tags.variableName,
   param: tags.variableName,
-  type: tags.typeName,
+  castType: tags.typeName,
   bracket: tags.bracket,
   punctuation: tags.punctuation,
   invalid: tags.invalid,
@@ -91,7 +94,7 @@ function token(stream: StringStream, state: State): NqlToken | null {
   if (stream.match(IDENT)) {
     if (afterCast) {
       stream.eat("?");
-      return "type";
+      return "castType";
     }
     const word = stream.current();
     if (KEYWORDS.has(word)) return "keyword";

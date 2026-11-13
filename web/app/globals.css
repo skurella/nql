@@ -257,7 +257,7 @@ code {
 .nql-fieldDef { color: var(--hl-field); font-weight: 600; }
 .nql-field, .nql-name { color: var(--hl-field); }
 .nql-param    { color: var(--hl-param); }
-.nql-type     { color: var(--hl-type); }
+.nql-castType { color: var(--hl-type); }
 .nql-operator { color: var(--hl-operator); }
 .nql-bracket, .nql-punctuation { color: var(--hl-punct); }
 .nql-invalid  { color: var(--red); text-decoration: underline wavy var(--red); }
