@@ -52,6 +52,11 @@ async function stagePythonRuntime() {
     path.join(stagingPythonDirectory, "nql"),
   );
 
+  await cp(
+    path.join(webDirectory, "python", "sample_catalog.py"),
+    path.join(stagingPythonDirectory, "sample_catalog.py"),
+  );
+
   const larkPackageDirectory = await findPythonPackageDirectory("lark");
   const sitePackagesDirectory = path.dirname(larkPackageDirectory);
   await copyDirectory(larkPackageDirectory, path.join(stagingPythonDirectory, "lark"));
