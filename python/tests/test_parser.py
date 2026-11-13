@@ -36,10 +36,15 @@ PARSE_ERROR_QUERIES = [
     "f(,)",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",
+    "1.(2)",
     # A pipe needs both sides.
     "1 |",
     "| 1",
     "1 || 2",
+    # A value projection holds exactly one expression and is not a call.
+    "students.()",
+    "students.(name",
+    "students.(a)(b)",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -196,6 +201,27 @@ def test_parse_error(source: str, parse_error_matches_snapshot: ParseErrorChecke
 def test_parse_field_ref_and_projection(
     ast_matches_snapshot: Callable[[str], bool], source: str
 ) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# --- Value projection --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "students.(name)",
+        "x.(a + 1).b",
+        "items.(count * price)",
+        "f(x).(y)",
+        "(x).(y)",
+        "x[p].(e)",
+        "x.(y.(z))",
+        "-x.(y)",
+        "x | y.(z)",
+    ],
+)
+def test_parse_value_projection(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 

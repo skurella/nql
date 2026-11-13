@@ -139,6 +139,14 @@ class Pipe(Node):
     body: Expression
 
 
+@dataclass(eq=False)
+class ValueProjection(Node):
+    """A `<input>.(<expr>)` expression, a value projection (docs/scope.md)."""
+
+    obj: Expression
+    expr: Expression
+
+
 Expression = (
     Literal
     | StructLiteral
@@ -150,4 +158,5 @@ Expression = (
     | NameRef
     | Projection
     | Pipe
+    | ValueProjection
 )

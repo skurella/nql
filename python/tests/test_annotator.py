@@ -18,6 +18,7 @@ from tests.queries import (
     SCALAR_EXPRESSION_QUERIES,
     SCOPE_QUERIES,
     VALUE_CONSTRUCTION_QUERIES,
+    VALUE_PROJECTION_QUERIES,
 )
 
 ADDITIONAL_SCALAR_EXPRESSION_QUERIES = [
@@ -209,6 +210,17 @@ PIPE_ANNOTATION_ERROR_QUERIES = [
     "{a: 1} | a + 1",
 ]
 
+VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
+    "students.(nope)",
+    "students.(it.nope)",
+    # Names and `it` do not leak out of a value projection.
+    "{x: 1}.(x + 1).(x)",
+    "{a: students.(it), b: it}",
+    "term.(nope)",
+    # Nothing to fold: `it` is at the value projection's own rows.
+    "students.(count(it))",
+]
+
 
 def _struct_field_value(struct: ast.StructLiteral, name: str) -> ast.Expression:
     for field in struct.fields:
@@ -284,8 +296,24 @@ def test_pipe_annotations(
     assert annotation_matches_snapshot(source, catalog)
 
 
+@pytest.mark.parametrize("source", VALUE_PROJECTION_QUERIES)
+def test_value_projection_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
 @pytest.mark.parametrize("source", PIPE_ANNOTATION_ERROR_QUERIES)
 def test_pipe_annotation_error(
+    source: str,
+    catalog: SchemaCatalog,
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES)
+def test_value_projection_annotation_error(
     source: str,
     catalog: SchemaCatalog,
     annotation_error_matches_snapshot: AnnotationErrorChecker,
@@ -453,5 +481,14 @@ def test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_err
 ) -> None:
     assert annotation_error_matches_snapshot(
         "courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}",
+        _overlapping_suffix_catalog(),
+    )
+
+
+def test_value_projection_reports_overlapping_cardinality_suffix_as_annotation_error(
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot(
+        "courses.modules.sessions.(courses.labs.sessions.records.id)",
         _overlapping_suffix_catalog(),
     )

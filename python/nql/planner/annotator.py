@@ -104,6 +104,8 @@ class Annotator:
                 result = self._visit_projection(node, scope)
             case ast.Pipe():
                 result = self._visit_pipe(node, scope, parent_cardinality)
+            case ast.ValueProjection():
+                result = self._visit_value_projection(node, scope)
             case _:
                 assert_never(node)
         self.types[id(node)] = result
@@ -221,8 +223,9 @@ class Annotator:
 
         An aggregate folds every operand axis it does not share with its
         context K: the row cardinality of the innermost enclosing projection,
-        filter predicate or `group` `by:` body (`()` at top level). The result is at the shared
-        prefix of the operand and K, and at least one axis must be folded.
+        value projection, filter predicate or `group` `by:` body (`()` at top
+        level). The result is at the shared prefix of the operand and K, and at
+        least one axis must be folded.
 
         - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
@@ -393,6 +396,18 @@ class Annotator:
         input_type = self.visit(node.obj, scope)
         result, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
         return result
+
+    def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:
+        """`input.(expr)`, typed like one projection item (docs/scope.md)."""
+        input_type = self.visit(node.obj, scope)
+        input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
+        expr_type = self.visit(node.expr, [*scope, input_frame], input_type.cardinality)
+        return self._lift_or_error(
+            expr_type,
+            input_type.cardinality,
+            "value projection has incompatible cardinality",
+            node.expr.span,
+        )
 
     def _visit_projection_body(
         self,

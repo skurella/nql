@@ -66,6 +66,12 @@ def format_ast(root: ast.Expression) -> str:
                 walk(input, indent + 4)
                 lines.append(f"{prefix}  body:")
                 walk(body, indent + 4)
+            case ast.ValueProjection(obj=obj, expr=expr):
+                lines.append(f"{prefix}value_projection {span(node)}")
+                lines.append(f"{prefix}  obj:")
+                walk(obj, indent + 4)
+                lines.append(f"{prefix}  expr:")
+                walk(expr, indent + 4)
             case _:
                 assert_never(node)
 
