@@ -203,6 +203,15 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
+              <FeatureBlock name="Prefix and running totals" tryable={false}>
+                <p className="prose">
+                  <code>prefix(x, of: v, into: {"{"}&hellip;{"}"})</code> collects <code>v</code> from
+                  the first row up to and including each row, and <code>into</code> reduces that list
+                  to fields added to the row. <code>of</code> defaults to the row itself,{" "}
+                  <code>into</code> to <code>{"{"}value: it{"}"}</code>.
+                </p>
+              </FeatureBlock>
+
               <FeatureBlock name="Recursive traversal" tryable={false}>
                 <p className="prose">
                   <code>recurse(start, step)</code> applies a step function repeatedly from a

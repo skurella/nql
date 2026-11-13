@@ -97,6 +97,15 @@
       ]
     },
     {
+      "name": "Prefix and running totals",
+      "examples": [
+        {
+          "query": "sort(transactions, by: ts)\n    | prefix(it, of: amount, into: {running_total: sum(it)})",
+          "comment": "each transaction keeps ts and amount, plus its running total"
+        }
+      ]
+    },
+    {
       "name": "Recursive traversal",
       "examples": [
         {
