@@ -11,7 +11,7 @@ interface Props {
 }
 
 /**
- * The sample catalog as a tree. A sidebar on wide screens; below 960px a
+ * The sample catalog as a tree. A right-hand sidebar on wide screens; below 960px a
  * collapsed bar that the user opens (CSS decides which, so there is no
  * hydration flip).
  */
@@ -34,10 +34,7 @@ export default function SchemaPanel({ status, schema, onPick }: Props) {
       </button>
       <div id={bodyId} className="pgSchemaBody">
         {status === "ready" && schema ? (
-          <>
-            <SchemaTree nodes={schema} depth={0} onPick={onPick} />
-            <p className="pgSchemaHint">Click a name to insert it.</p>
-          </>
+          <SchemaTree nodes={schema} depth={0} onPick={onPick} />
         ) : (
           <p className="pgSchemaHint">
             {status === "loading" ? <>Loading schema&hellip;</> : "Schema unavailable."}

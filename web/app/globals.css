@@ -565,10 +565,11 @@ code {
 .pgPane { display: flex; flex-direction: column; gap: 0.65rem; min-width: 0; }
 
 /* Sample schema: a collapsed bar above the editor on narrow screens, a
-   sidebar beside it from 960px. */
+   sidebar to its right from 960px. */
 .pgWithSchema { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
 @media (min-width: 960px) {
-  .pgWithSchema { grid-template-columns: 220px minmax(0, 1fr); gap: 1rem; align-items: start; }
+  .pgWithSchema { grid-template-columns: minmax(0, 1fr) 220px; gap: 1rem; align-items: start; }
+  .pgWithSchema > .pgSchema { order: 1; }
 }
 .pgSchema {
   border: 1px solid var(--line);
@@ -641,12 +642,11 @@ span.pgSchemaTwisty { cursor: default; }
 }
 .pgSchemaName:hover { background: var(--blue-lt); color: var(--blue); }
 .pgSchemaType { margin-left: auto; padding-left: 0.5rem; color: var(--ink-3); font-size: 0.68rem; white-space: nowrap; }
-.pgSchemaHint { margin: 0.5rem 0.3rem 0; font-size: 0.72rem; color: var(--ink-3); }
+.pgSchemaHint { margin: 0.2rem 0.3rem; font-size: 0.72rem; color: var(--ink-3); }
 @media (max-width: 959px) {
   .pgSchemaTwisty { width: 1.5rem; height: 1.75rem; }
   .pgSchemaName { padding: 0.3rem; }
 }
-.pgSchemaTree + .pgSchemaHint { margin-top: 0.6rem; }
 
 .pgEditorWrap {
   background: var(--surface-3);
