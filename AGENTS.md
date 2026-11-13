@@ -13,6 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 
 - When the user asks to suggest, propose, discuss, think harder, or otherwise requests a decision point before implementation, stop after presenting the recommendation. Do not modify files, regenerate snapshots, or run implementation steps until the user explicitly approves that plan.
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
+- When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
 
 ## Pull requests
@@ -39,6 +40,22 @@ These apply to every agent that prepares a PR:
   the latest commit on `main`, so no commit is authored by "Claude"
   (GitHub otherwise adds Claude as co-author on squash merge). Do not
   add a `Co-Authored-By` line for Claude.
+- **Changes are named, not numbered.** No "step 2" in PR titles,
+  bodies or branch names; a change is identified by its title.
+- **A fresh branch per PR.** Create it from current `main` and name
+  it after the change. Never reuse a branch whose PR has merged.
+- **Keeping a branch current.** Rebasing your own branch onto `main`
+  and pushing with `--force-with-lease` is fine; if the push is
+  refused, merge `main` in and say so. Never rewrite a branch you did
+  not create.
+- **The owner merges.** Do not merge a PR unless the owner says so in
+  your session.
+- **Refactors go first, in their own PR.** A behaviour change does
+  not carry the restructuring that prepares for it.
+- **A semantic change reports a before/after comparison.** When a PR
+  changes what existing queries mean, run every query in
+  `python/tests/queries.py` on `main` and on the branch, and account
+  for each difference in the PR description.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
@@ -53,12 +70,8 @@ orchestrator session:
   it with the step, the relevant spec or design text, and anything
   already established; the child implements, verifies, pushes and
   opens the PR.
-- **Changes are named, not numbered.** No "step 2" in PR titles,
-  bodies or branch names; a change is identified by its title.
-- **Separate sessions, separate branches, separate PRs.** Each child
-  session gets its own fresh branch, created from current `main` and
-  named after the change. A session never pushes to a branch another
-  session has used, including one whose PR is already merged.
+- **Separate sessions, separate branches.** A session never pushes
+  to a branch another session has used.
 - **Merges are announced.** Each child tells the orchestrator as soon
   as its PR is merged. The orchestrator then tells every child with
   an open PR what landed, so each can re-check its approach against
