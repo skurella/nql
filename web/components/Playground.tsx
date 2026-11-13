@@ -128,10 +128,6 @@ export default function Playground({ examples, initialQuery }: Props) {
   const pane = (
     <div className="pgPane" onKeyDown={handleKeyDown}>
       <div className="pgEditorRow">
-        <SchemaPanel
-          status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}
-          schema={schema}
-        />
         <div className="pgEditorWrap">
           <div className="pgEditorBar">
             <span className="pgEditorLabel">editor</span>
@@ -139,6 +135,10 @@ export default function Playground({ examples, initialQuery }: Props) {
           </div>
           <Editor value={query} onChange={setQuery} onRun={() => void handleRun()} error={editorError} />
         </div>
+        <SchemaPanel
+          status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}
+          schema={schema}
+        />
       </div>
 
       <div className="pgRunRow">

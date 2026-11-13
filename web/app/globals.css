@@ -562,15 +562,16 @@ code {
 .pgExampleBtn:hover { background: var(--surface-2); }
 .pgExampleBtn.active { background: var(--blue-lt); border-color: var(--blue-md); color: var(--blue); }
 
-.pgPane { display: flex; flex-direction: column; gap: 0.65rem; min-width: 0; }
+.pgPane { display: flex; flex-direction: column; gap: 0.65rem; }
 
 /* Schema: a collapsed bar above the editor on narrow screens; from 960px a
    sidebar to the editor's right, exactly as tall as the editor (its own
    content doesn't size the row; the tree scrolls). */
 .pgEditorRow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
+.pgEditorRow > .pgSchema { order: -1; }
 @media (min-width: 960px) {
   .pgEditorRow { grid-template-columns: minmax(0, 1fr) 220px; gap: 1rem; }
-  .pgEditorRow > .pgSchema { order: 1; contain: size; display: flex; flex-direction: column; }
+  .pgEditorRow > .pgSchema { order: 0; contain: size; display: flex; flex-direction: column; }
 }
 .pgSchema {
   border: 1px solid var(--line);
@@ -655,7 +656,7 @@ span.pgSchemaTwisty { cursor: default; }
 }
 .pgEditorLabel, .pgSchemaHeading, .pgSchemaToggle {
   font-family: var(--sans);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
