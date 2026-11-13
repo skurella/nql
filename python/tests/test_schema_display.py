@@ -1,4 +1,5 @@
 from nql.catalog import SchemaCatalog
+from nql.tooling.schema_display import describe_schema
 from nql.types import Alignment, FieldDef, FloatType, IntType, StructType, TextType
 
 
@@ -25,21 +26,28 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
         [],
     )
 
-    assert catalog.describe() == [
-        {"name": "department", "type": "text"},
+    assert describe_schema(catalog) == [
+        {"name": "department", "type": "text", "axes": []},
         {
             "name": "orders",
-            "type": "struct[]",
+            "type": "struct",
+            "axes": ["A"],
             "fields": [
-                {"name": "id", "type": "int"},
-                {"name": "address", "type": "struct", "fields": [{"name": "city", "type": "text"}]},
+                {"name": "id", "type": "int", "axes": []},
+                {
+                    "name": "address",
+                    "type": "struct",
+                    "axes": [],
+                    "fields": [{"name": "city", "type": "text", "axes": []}],
+                },
                 {
                     "name": "lines",
-                    "type": "struct[]",
-                    "fields": [{"name": "price", "type": "float"}],
+                    "type": "struct",
+                    "axes": ["B"],
+                    "fields": [{"name": "price", "type": "float", "axes": []}],
                 },
-                {"name": "tags", "type": "text[]"},
-                {"name": "grid", "type": "int[][]"},
+                {"name": "tags", "type": "text", "axes": ["C"]},
+                {"name": "grid", "type": "int", "axes": ["D", "E"]},
             ],
         },
     ]
@@ -67,13 +75,19 @@ def test_describe_counts_list_levels_beyond_the_parent() -> None:
         [],
     )
 
-    assert catalog.describe() == [
+    assert describe_schema(catalog) == [
         {
             "name": "people",
-            "type": "struct[]",
+            "type": "struct",
+            "axes": ["A"],
             "fields": [
-                {"name": "tags", "type": "text[]"},
-                {"name": "visits", "type": "struct[]", "fields": [{"name": "day", "type": "text"}]},
+                {"name": "tags", "type": "text", "axes": ["B"]},
+                {
+                    "name": "visits",
+                    "type": "struct",
+                    "axes": ["C"],
+                    "fields": [{"name": "day", "type": "text", "axes": []}],
+                },
             ],
         },
     ]

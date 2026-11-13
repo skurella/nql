@@ -24,11 +24,13 @@ export interface RunError {
 
 export type RunResponse = RunSuccess | RunError;
 
-/** A catalog entry or field, as described by `SchemaCatalog.describe()`. */
+/** A catalog entry or field, as described by `nql.tooling.schema_display`. */
 export interface SchemaDisplayNode {
   name: string;
-  /** The type, with `[]` per level of list: "int", "text[]", "struct[]". */
+  /** The base type: "int", "text", "struct", ... */
   type: string;
+  /** One alignment name per level of list this node adds, outermost first. */
+  axes: string[];
   fields?: SchemaDisplayNode[];
 }
 

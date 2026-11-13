@@ -75,7 +75,7 @@ function SchemaItem({ node }: { node: SchemaDisplayNode }) {
           <span className="pgSchemaTwisty" aria-hidden="true" />
         )}
         <span className="pgSchemaName">{node.name}</span>
-        <span className="pgSchemaType">{node.type}</span>
+        <span className="pgSchemaType">{node.type + "[]".repeat(node.axes.length)}</span>
       </div>
       {fields && expanded ? <SchemaTree nodes={fields} /> : null}
     </li>
