@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
 
-import Link from "next/link";
-
-import NqlCode from "@/components/NqlCode";
-import ResultGrid from "@/components/ResultGrid";
 import { SchemaTree } from "@/components/SchemaPanel";
-import { playgroundHref } from "@/lib/playgroundLink";
+import TourExample, { type TourExampleData } from "@/components/TourExample";
 import tour from "@/lib/tourExamples.json";
 import type { SchemaDisplayNode } from "@/lib/types";
 
@@ -84,30 +80,6 @@ const PROSE: Record<string, ReactNode> = {
   ),
 };
 
-interface TourExample {
-  query: string;
-  result: unknown;
-  type: SchemaDisplayNode;
-}
-
-function Example({ example }: { example: TourExample }) {
-  return (
-    <div className="tourPane">
-      <div className="tourHead tourHeadQuery">Query</div>
-      <div className="tourHead tourHeadResult">Result</div>
-      <pre className="tourQuery"><NqlCode code={example.query} /></pre>
-      <div className="tourResult">
-        <ResultGrid value={example.result} type={example.type} />
-      </div>
-      <div className="tourFoot">
-        <Link className="tourTry" href={playgroundHref(example.query)}>
-          Try it in the playground &rarr;
-        </Link>
-      </div>
-    </div>
-  );
-}
-
 export default function LanguageTour() {
   return (
     <div className="ovList">
@@ -134,7 +106,7 @@ export default function LanguageTour() {
           </div>
           <div className="tourExamples">
             {step.examples.map((example) => (
-              <Example key={example.query} example={example as TourExample} />
+              <TourExample key={example.query} example={example as TourExampleData} />
             ))}
           </div>
         </div>

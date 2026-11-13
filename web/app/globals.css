@@ -1319,8 +1319,9 @@ span.pgSchemaTwisty { cursor: default; }
   background: var(--surface-3);
 }
 .ovFeatureHeader .prose code { white-space: nowrap; }
-/* An example is a pane like the playground's: a grey header naming the
-   query and result columns, the two side by side from 960px, stacked below. */
+/* An example is a pane like the playground's (components/TourExample.tsx).
+   From 960px: query and result side by side under column headers, the
+   playground link under the query. Below: Query / Result tabs. */
 .tourPane {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1329,7 +1330,14 @@ span.pgSchemaTwisty { cursor: default; }
   overflow: hidden;
   background: var(--surface);
 }
+.tourTabs {
+  background: var(--surface-2);
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+}
 .tourHead {
+  display: none;
   padding: 0.45rem 1rem;
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
@@ -1339,11 +1347,9 @@ span.pgSchemaTwisty { cursor: default; }
   text-transform: uppercase;
   color: var(--ink-4);
 }
-.tourHeadQuery { order: 1; }
-.tourQuery { order: 2; }
-.tourHeadResult { order: 3; border-top: 1px solid var(--line); }
-.tourResult { order: 4; }
-.tourFoot { order: 5; }
+.tourPane[data-tab="query"] .tourResult,
+.tourPane[data-tab="result"] .tourQuery,
+.tourPane[data-tab="result"] .tourFoot { display: none; }
 .tourQuery {
   margin: 0;
   padding: 0.75rem 1rem;
@@ -1357,15 +1363,16 @@ span.pgSchemaTwisty { cursor: default; }
 .tourResult { min-width: 0; overflow-x: auto; padding: 0.75rem 1rem; font-size: 0.78rem; }
 .tourResult .rtRoot { min-width: 0; }
 .tourResult .rgGrid { display: inline-grid; }
-.tourFoot { grid-column: 1 / -1; padding: 0 1rem 0.5rem; text-align: right; }
+.tourFoot { padding: 0 1rem 0.5rem; text-align: right; }
 .tourTry { font-size: 0.75rem; color: var(--ink-4); }
 .tourTry:hover { color: var(--blue); }
 @media (min-width: 960px) {
-  .tourPane { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .tourHeadQuery, .tourHeadResult, .tourQuery, .tourResult { order: 0; }
-  .tourHeadResult { border-top: none; }
-  .tourHeadQuery, .tourQuery { border-right: 1px solid var(--line); }
-  /* The query runs the full height, so the column line meets the bottom edge. */
-  .tourQuery { grid-row: 2 / span 2; }
-  .tourFoot { order: 0; grid-column: 2; align-self: end; }
+  .tourPane { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: auto 1fr auto; }
+  .tourTabs { display: none; }
+  .tourHead { display: block; }
+  .tourPane[data-tab] .tourQuery, .tourPane[data-tab] .tourFoot, .tourPane[data-tab] .tourResult { display: block; }
+  .tourHeadQuery, .tourQuery, .tourFoot { grid-column: 1; border-right: 1px solid var(--line); }
+  .tourHeadResult { grid-column: 2; grid-row: 1; }
+  /* The result runs the full height beside the query and its link. */
+  .tourResult { grid-column: 2; grid-row: 2 / span 2; }
 }
