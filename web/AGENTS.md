@@ -9,7 +9,12 @@ npm run dev          # Next.js dev server (fast iteration; reads .env.developmen
 npm run preview      # Cloudflare local preview via wrangler (reads .dev.vars; closest to prod)
 npm run typecheck    # tsc --noEmit
 npm run deploy       # full build + wrangler deploy (requires CLOUDFLARE_API_TOKEN in env)
+npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI does)
 ```
+
+The smoke test (`smoke/`, `playwright.config.ts`) serves the built worker with a fresh
+local D1 and test-only secrets passed as `--var` flags; it needs no `.dev.vars`. First
+time locally: `npx playwright install chromium`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`. It runs automatically as a

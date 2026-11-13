@@ -17,7 +17,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run stage-assets",
-    "test": "node scripts/check-highlighting.mjs && node scripts/check-examples.mjs"
+    "test": "node scripts/check-highlighting.mjs && node scripts/check-examples.mjs",
+    "test:smoke": "npm run cf-build && playwright test"
   },
   "dependencies": {
     "@codemirror/language": "^6.12.3",
@@ -32,6 +33,7 @@
     "react-dom": "^19.2.6"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "^22.9.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

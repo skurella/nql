@@ -12,3 +12,5 @@ cloudflare-env.d.ts
 .dev.vars
 .env.local
 .env.development.local
+test-results
+playwright-report

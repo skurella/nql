@@ -1,0 +1,105 @@
+import { expect, test as base, type Page } from "@playwright/test";
+
+import { SMOKE_PASSWORD } from "./env";
+
+// Asserts on behaviour and stable hooks (roles, CodeMirror's `.cm-content`,
+// API responses, data values), not on layout or copy.
+
+// Every test fails on uncaught page errors or failed requests for the site's
+// own pages, assets and API.
+const test = base.extend<{ siteHealth: void }>({
+  siteHealth: [async ({ page, baseURL }, use) => {
+    const origin = new URL(baseURL!).origin;
+    const problems = { pageErrors: [] as string[], failedAssets: [] as string[] };
+    // Third-party requests (web fonts) are not the site's own and would make
+    // the test depend on outside network.
+    await page.context().route((url) => url.origin !== origin, (route) => route.abort());
+    page.on("pageerror", (error) => problems.pageErrors.push(error.message));
+    page.on("requestfailed", (request) => {
+      const failure = request.failure()?.errorText ?? "";
+      // Next.js cancels prefetches on navigation.
+      if (isOwnRequest(request.url(), origin) && !failure.includes("ERR_ABORTED")) {
+        problems.failedAssets.push(`${request.url()}: ${failure}`);
+      }
+    });
+    page.on("response", (response) => {
+      if (isOwnRequest(response.url(), origin) && response.status() >= 400) {
+        problems.failedAssets.push(`${response.url()}: HTTP ${response.status()}`);
+      }
+    });
+    await use();
+    expect(problems.pageErrors, "uncaught page errors").toEqual([]);
+    expect(problems.failedAssets, "failed requests to the site").toEqual([]);
+  }, { auto: true }],
+});
+
+// /api/auth is left out: its 401 for a wrong password is asserted directly.
+function isOwnRequest(url: string, origin: string): boolean {
+  const { origin: requestOrigin, pathname } = new URL(url);
+  return requestOrigin === origin && pathname !== "/api/auth" && pathname !== "/favicon.ico";
+}
+
+// Every page is behind the login gate.
+test("landing and language pages render", async ({ page }) => {
+  const login = await page.request.post("/api/auth", { data: { password: SMOKE_PASSWORD } });
+  expect(login.ok()).toBe(true);
+  for (const path of ["/", "/language"]) {
+    const response = await page.goto(path);
+    expect(response?.ok(), path).toBe(true);
+    await expect(page.locator("main")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+  }
+});
+
+test("playground logs in and runs queries", async ({ page }) => {
+  test.setTimeout(120_000);
+
+  await page.goto("/playground");
+  const password = page.locator('input[type="password"]');
+  const editor = page.locator(".cm-content");
+
+  await test.step("wrong password is rejected", async () => {
+    await password.fill("not-the-password");
+    const auth = page.waitForResponse((r) => r.url().endsWith("/api/auth"));
+    await password.press("Enter");
+    expect((await auth).status()).toBe(401);
+    await expect(password).toBeVisible();
+  });
+
+  await test.step("right password opens the playground", async () => {
+    await password.fill(SMOKE_PASSWORD);
+    await password.press("Enter");
+    await expect(editor).toBeVisible();
+    await expect(password).toHaveCount(0);
+  });
+
+  await test.step("valid query shows its result", async () => {
+    // `carol@example.com` is a data value, not query text, so it shows only
+    // once the query has run, however the result is rendered.
+    await editor.fill("customers.{email}");
+    const run = page.getByRole("button", { name: "Run", exact: true });
+    // Enabled once the Pyodide runtime is ready.
+    await expect(run).toBeEnabled({ timeout: 90_000 });
+    const response = runResponse(page);
+    await run.click();
+    expect(await response).toMatchObject({ ok: true });
+    await expect(page.getByText("carol@example.com").first()).toBeVisible();
+  });
+
+  await test.step("invalid query via Ctrl/Cmd+Enter shows an error", async () => {
+    await editor.fill("customers.{");
+    const response = runResponse(page);
+    await editor.press("ControlOrMeta+Enter");
+    const body = await response;
+    expect(body).toMatchObject({ ok: false, error: { kind: "parse" } });
+    const firstLine = (body.error.message as string).split("\n")[0];
+    await expect(page.getByText(firstLine).first()).toBeVisible();
+  });
+});
+
+async function runResponse(page: Page) {
+  const response = await page.waitForResponse(
+    (r) => r.url().endsWith("/api/run") && r.request().method() === "POST",
+  );
+  return response.json();
+}
