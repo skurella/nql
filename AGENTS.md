@@ -13,7 +13,74 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 
 - When the user asks to suggest, propose, discuss, think harder, or otherwise requests a decision point before implementation, stop after presenting the recommendation. Do not modify files, regenerate snapshots, or run implementation steps until the user explicitly approves that plan.
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
+- When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
+
+## Pull requests
+
+These apply to every agent that prepares a PR:
+
+- **Fable subagents review, and only review.** A fresh Fable subagent
+  reviews the plan before implementation, and the implementation
+  before the PR is opened. The reviewer gets the plan or diff and the
+  relevant spec, not the author's conclusions. Iterate until a round
+  has no substantive findings; record any rejected finding and why.
+- **PR descriptions do not restate CI.** No "Verification" section
+  listing ruff, pyright or pytest. Describe testing only when it is
+  non-trivial or not automated in CI: a complex test plan, a manual
+  check, an experiment whose result the reader needs.
+- **No generated-by footer in PR descriptions.** Leave out the
+  "Generated with Claude Code" line.
+- **Never post on GitHub as the owner.** No PR comments, review
+  replies or issue comments: they appear under the owner's account.
+  Report in the session chat instead. Opening a PR and editing its
+  description are the only GitHub writes.
+- **The repo owner is the author of every commit.** Before
+  committing, set git `user.name` and `user.email` to the author of
+  the latest commit on `main`, so no commit is authored by "Claude"
+  (GitHub otherwise adds Claude as co-author on squash merge). Do not
+  add a `Co-Authored-By` line for Claude.
+- **Changes are named, not numbered.** No "step 2" in PR titles,
+  bodies or branch names; a change is identified by its title.
+- **A fresh branch per PR.** Create it from current `main` and name
+  it after the change. Never reuse a branch whose PR has merged.
+- **Keeping a branch current.** Rebasing your own branch onto `main`
+  and pushing with `--force-with-lease` is fine; if the push is
+  refused, merge `main` in and say so. Never rewrite a branch you did
+  not create.
+- **The owner merges.** Do not merge a PR unless the owner says so in
+  your session.
+- **Refactors go first, in their own PR.** A behaviour change does
+  not carry the restructuring that prepares for it.
+- **A semantic change reports a before/after comparison.** When a PR
+  changes what existing queries mean, run every query in
+  `python/tests/queries.py` on `main` and on the branch, and account
+  for each difference in the PR description.
+- **Doc edits stay minimal.** Change only statements the PR makes
+  false or newly true. Do not restate one fact across `docs/`,
+  `AGENTS.md` and docstrings, and rewrite an outdated example rather
+  than adding a "this works today" caveat beside it.
+
+## Orchestrated multi-PR work
+
+When an effort is split into several PRs coordinated by an
+orchestrator session:
+
+- **One child session per PR, running Opus.** The orchestrator briefs
+  it with the step, the relevant spec or design text, and anything
+  already established; the child implements, verifies, pushes and
+  opens the PR.
+- **Separate sessions, separate branches.** A session never pushes
+  to a branch another session has used.
+- **Merges are announced.** Each child tells the orchestrator as soon
+  as its PR is merged. The orchestrator then tells every child with
+  an open PR what landed, so each can re-check its approach against
+  the new `main` and rebase its own branch onto it. Only merges are
+  relayed between sessions; changes to a PR that is still open are
+  not, since they are noise until they land.
+- **No cross-session stacking.** If PRs ever need to stack, one
+  session handles the whole stack rather than several sessions
+  coordinating branches.
 
 ## NQL is not SQL (load-bearing)
 
