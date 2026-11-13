@@ -29,7 +29,15 @@ PARSE_ERROR_QUERIES = [
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
-    # An item without `name:` needs an expression that implies a name.
+    # An item without `name:` needs an expression that implies a name. A
+    # field step implies none, wherever it appears.
+    "t.{a.b}",
+    "t.{a.b.c}",
+    "t.{a.b.{x}}",
+    "t.{a.{x}.b}",
+    "t.{a.b[x]}",
+    "t.{a.b.(x)}",
+    "t.{a | it.b}",
     "t.{(a + 1)}",
     "{1}",
     "t.{a + 1}",
@@ -226,27 +234,18 @@ def test_parse_field_ref_and_projection(
 @pytest.mark.parametrize(
     "source",
     [
-        "{a.b}",
-        "{a.b.c}",
         "{a.{x, y}}",
-        "{a.b.{x}}",
-        "{a.{x}.b}",
         "{a.{x}.{y}}",
-        "{a[x].b}",
-        "{f(x).b}",
-        '{"s".x}',
-        "{{x: 1}.x}",
-        "{(a.b)}",
-        "{(a).b}",
+        "{(a).{x}}",
+        "{(a.{x})}",
         # A `.( )` step and a filter keep the name; a pipe takes its body's.
         "{a.(x)}",
-        "{a.b[x]}",
+        "{a[x]}",
         "{a[x].{y}}",
         "{a | b}",
-        "{a | it.b}",
-        "t.{a.b, c: b}",
-        "t.{ a . b }",
-        "group(t, by: {a.b})",
+        "t.{a.{b}, c: a}",
+        "t.{ a . { b } }",
+        "group(t, by: {a.{b}})",
     ],
 )
 def test_parse_keyless_items(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
@@ -419,6 +418,7 @@ def test_parse_function_name_as_name(
         "t.{it.{x}}",
         "t.{it[x]}",
         "t.{it.(x)}",
+        "t.{it.name}",
     ],
 )
 def test_parse_it_reserved(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:

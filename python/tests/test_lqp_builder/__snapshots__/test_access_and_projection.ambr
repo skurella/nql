@@ -122,13 +122,14 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[students.{term.name}]
+# name: test_access_and_projection_queries[students.{term.{name}}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = scan 'term' : {name: text, weeks: int}
   %2 = field_access %1 "name" : text
-  %3 = lift %2 to %0 : text @ (A,)
-  %4 = projection from %0 {name: %3} : {name: text} @ (A,)
+  %3 = projection {name: %2} : {name: text}
+  %4 = lift %3 to %0 : {name: text} @ (A,)
+  %5 = projection from %0 {term: %4} : {term: {name: text}} @ (A,)
   
   '''
 # ---
@@ -184,7 +185,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{a: {b: 1}}.{(a).b}]
+# name: test_access_and_projection_queries[{a: {b: 1}}.{a.{b}, c: a.b + 1}]
   '''
   %0 = literal 1 : int
   %1 = projection {b: %0} : {b: int}
@@ -192,30 +193,10 @@
   %3 = field_access %2 "a" : {b: int}
   %4 = field_access %3 "b" : int
   %5 = projection {b: %4} : {b: int}
-  
-  '''
-# ---
-# name: test_access_and_projection_queries[{a: {b: 1}}.{a.b, c: b + 1}]
-  '''
-  %0 = literal 1 : int
-  %1 = projection {b: %0} : {b: int}
-  %2 = projection {a: %1} : {a: {b: int}}
-  %3 = field_access %2 "a" : {b: int}
-  %4 = field_access %3 "b" : int
-  %5 = literal 1 : int
-  %6 = binary_expr + %4 %5 : int
-  %7 = projection {b: %4, c: %6} : {b: int, c: int}
-  
-  '''
-# ---
-# name: test_access_and_projection_queries[{a: {b: 1}}.{a.b}]
-  '''
-  %0 = literal 1 : int
-  %1 = projection {b: %0} : {b: int}
-  %2 = projection {a: %1} : {a: {b: int}}
-  %3 = field_access %2 "a" : {b: int}
-  %4 = field_access %3 "b" : int
-  %5 = projection {b: %4} : {b: int}
+  %6 = field_access %5 "b" : int
+  %7 = literal 1 : int
+  %8 = binary_expr + %6 %7 : int
+  %9 = projection {a: %5, c: %8} : {a: {b: int}, c: int}
   
   '''
 # ---
@@ -226,33 +207,6 @@
   %2 = projection {a: %1} : {a: {b: int}}
   %3 = field_access %2 "a" : {b: int}
   %4 = field_access %3 "b" : int
-  
-  '''
-# ---
-# name: test_access_and_projection_queries[{a: {b: {c: 1}}}.{a.b.c}]
-  '''
-  %0 = literal 1 : int
-  %1 = projection {c: %0} : {c: int}
-  %2 = projection {b: %1} : {b: {c: int}}
-  %3 = projection {a: %2} : {a: {b: {c: int}}}
-  %4 = field_access %3 "a" : {b: {c: int}}
-  %5 = field_access %4 "b" : {c: int}
-  %6 = field_access %5 "c" : int
-  %7 = projection {c: %6} : {c: int}
-  
-  '''
-# ---
-# name: test_access_and_projection_queries[{a: {b: {c: 1}}}.{a.b.{c}}]
-  '''
-  %0 = literal 1 : int
-  %1 = projection {c: %0} : {c: int}
-  %2 = projection {b: %1} : {b: {c: int}}
-  %3 = projection {a: %2} : {a: {b: {c: int}}}
-  %4 = field_access %3 "a" : {b: {c: int}}
-  %5 = field_access %4 "b" : {c: int}
-  %6 = field_access %5 "c" : int
-  %7 = projection {c: %6} : {c: int}
-  %8 = projection {b: %7} : {b: {c: int}}
   
   '''
 # ---
@@ -270,7 +224,7 @@
   
   '''
 # ---
-# name: test_access_and_projection_queries[{a: {x: 1}}.{a.{x}.x}]
+# name: test_access_and_projection_queries[{a: {x: 1}}.{(a).{x}}]
   '''
   %0 = literal 1 : int
   %1 = projection {x: %0} : {x: int}
@@ -278,8 +232,7 @@
   %3 = field_access %2 "a" : {x: int}
   %4 = field_access %3 "x" : int
   %5 = projection {x: %4} : {x: int}
-  %6 = field_access %5 "x" : int
-  %7 = projection {x: %6} : {x: int}
+  %6 = projection {a: %5} : {a: {x: int}}
   
   '''
 # ---

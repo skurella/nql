@@ -441,36 +441,6 @@
   ]
   '''
 # ---
-# name: test_nested_cardinality_queries[courses.{title, lectures.week}]
-  '''
-  [
-    {
-      "title": "Signals and Systems",
-      "week": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "title": "Information Theory",
-      "week": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "title": "VLSI Design",
-      "week": [
-        1,
-        2,
-        3
-      ]
-    }
-  ]
-  '''
-# ---
 # name: test_nested_cardinality_queries[courses.{title, lectures.{week}}]
   '''
   [
@@ -903,73 +873,49 @@
   ]
   '''
 # ---
-# name: test_nested_cardinality_queries[degrees.{name, years.modules.credits}]
+# name: test_nested_cardinality_queries[degrees.{name, years.{modules.{credits}}}]
   '''
   [
     {
-      "credits": [
-        [
-          15,
-          30
-        ],
-        [
-          20
-        ]
-      ],
-      "name": "MEng Electronic Engineering"
-    },
-    {
-      "credits": [
-        [
-          15
-        ],
-        []
-      ],
-      "name": "BEng Electrical Engineering"
-    },
-    {
-      "credits": [],
-      "name": "MSc Communications"
-    }
-  ]
-  '''
-# ---
-# name: test_nested_cardinality_queries[degrees.{years.modules}]
-  '''
-  [
-    {
-      "modules": [
-        [
-          {
-            "code": "EE101",
-            "credits": 15
-          },
-          {
-            "code": "EE102",
-            "credits": 30
-          }
-        ],
-        [
-          {
-            "code": "EE201",
-            "credits": 20
-          }
-        ]
+      "name": "MEng Electronic Engineering",
+      "years": [
+        {
+          "modules": [
+            {
+              "credits": 15
+            },
+            {
+              "credits": 30
+            }
+          ]
+        },
+        {
+          "modules": [
+            {
+              "credits": 20
+            }
+          ]
+        }
       ]
     },
     {
-      "modules": [
-        [
-          {
-            "code": "EE103",
-            "credits": 15
-          }
-        ],
-        []
+      "name": "BEng Electrical Engineering",
+      "years": [
+        {
+          "modules": [
+            {
+              "credits": 15
+            }
+          ]
+        },
+        {
+          "modules": []
+        }
       ]
     },
     {
-      "modules": []
+      "name": "MSc Communications",
+      "years": []
     }
   ]
   '''

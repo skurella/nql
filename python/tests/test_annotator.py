@@ -61,8 +61,8 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.{a: x}.{x}",
     "{x: 1}.{y: 2, y}",
     # Items without `name:` that imply the same name collide.
-    "{a: {x: 1}, b: {x: 2}}.{a.x, b.x}",
-    "{a: {x: 1}, b: {x: 2}, a.x, b.x}",
+    "{x: 1}.{x, x.(it + 1)}",
+    "{x: 1, x.(it + 1)}",
     "{x: 1}.{*, x}",
     "1 and true",
     "1 or true",
@@ -102,7 +102,6 @@ ANNOTATION_ERROR_QUERIES = [
     # A key without `name:` named like an element field must still read that
     # field as a bare name.
     "group(courses, by: {lectures.{week}})",
-    "group(courses.lectures, by: {courses.title})",
     "group(courses, by: {lectures[week > 1]})",
     "group(group(results, by: {student_name}), by: {*})",
     "group(results, by: {*, grade: grade})",

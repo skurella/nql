@@ -75,16 +75,6 @@
   
   '''
 # ---
-# name: test_pipe_queries[courses.{title, lectures | it.week}]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "title" : text @ (A,)
-  %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = field_access %2 "week" : int @ (A, B)
-  %4 = projection from %0 {title: %1, week: %3} : {title: text, week: int @ (B,)} @ (A,)
-  
-  '''
-# ---
 # name: test_pipe_queries[courses.{x: lectures | title}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -263,11 +253,12 @@
   
   '''
 # ---
-# name: test_pipe_queries[{term | it.name}]
+# name: test_pipe_queries[{term | term.{weeks}}]
   '''
   %0 = scan 'term' : {name: text, weeks: int}
-  %1 = field_access %0 "name" : text
-  %2 = projection {name: %1} : {name: text}
+  %1 = field_access %0 "weeks" : int
+  %2 = projection {weeks: %1} : {weeks: int}
+  %3 = projection {term: %2} : {term: {weeks: int}}
   
   '''
 # ---

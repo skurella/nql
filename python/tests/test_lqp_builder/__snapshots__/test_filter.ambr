@@ -53,20 +53,6 @@
   
   '''
 # ---
-# name: test_filter_queries[courses.{lectures[week > 1].title}]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = field_access %1 "week" : int @ (A, B)
-  %3 = literal 1 : int
-  %4 = lift %3 to %2 : int @ (A, B)
-  %5 = binary_expr > %2 %4 : bool @ (A, B)
-  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
-  %7 = field_access %6 "title" : text @ (A, D)
-  %8 = projection from %0 {title: %7} : {title: text @ (D,)} @ (A,)
-  
-  '''
-# ---
 # name: test_filter_queries[courses.{title, lectures[week > 1]}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)

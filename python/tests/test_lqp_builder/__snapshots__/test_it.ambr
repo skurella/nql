@@ -219,14 +219,6 @@
   
   '''
 # ---
-# name: test_it_queries[students.{it.name}]
-  '''
-  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %1 = field_access %0 "name" : text @ (A,)
-  %2 = projection from %0 {name: %1} : {name: text} @ (A,)
-  
-  '''
-# ---
 # name: test_it_queries[students.{n: it.name}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
