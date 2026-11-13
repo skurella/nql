@@ -225,10 +225,9 @@ class Builder:
         # Built like one projection item over the input, without a node to
         # assemble a struct: the fitted value is its LQP.
         input_lqp = self._build(node.obj, parent_lqp)
-        rows = input_lqp.output_type.cardinality
         value_lqp = self._build(node.expr, input_lqp)
-        value_lqp = self._lift_to(value_lqp, rows, input_lqp)
-        self._assert_fitted(value_lqp, rows)
+        value_lqp = self._lift_to(value_lqp, input_lqp.output_type.cardinality, input_lqp)
+        self._assert_fitted(value_lqp, input_lqp.output_type.cardinality)
         return value_lqp
 
     def _build_filter(self, node: ast.Filter, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
