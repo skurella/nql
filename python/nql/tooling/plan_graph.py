@@ -45,7 +45,7 @@ def _nql_literal(value: int | float | str | bool) -> str:
         case bool():
             return "true" if value else "false"
         case str():
-            return json.dumps(value)
+            return json.dumps(value, ensure_ascii=False)
         case _:
             return repr(value)
 

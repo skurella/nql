@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { SchemaTree } from "@/components/SchemaPanel";
 import { TypeWithAxes, axisColour, renderTypeWithAxes } from "@/components/TypeWithAxes";
-import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode } from "@/lib/types";
+import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode, SchemaDisplayNode } from "@/lib/types";
 
 // Sizes in SVG units; text is DM Mono at FONT px, so width follows the character count.
 const FONT = 12;
@@ -48,9 +48,10 @@ interface LaidOutNode {
 interface LaidOutEdge {
   shape: boolean;
   points: Point[];
-  /** Alignments of the value the edge carries: its producer's cardinality. */
-  carries: string[];
-  /** Where the chips for `carries` go: dagre's label position. */
+  /** Producer and consumer node ids; the consumer is null for the edge into the result. */
+  from: number;
+  to: number | null;
+  /** Where the chips for the producer's cardinality go: dagre's label position. */
   axes: { names: string[]; at: Point } | null;
   role: { text: string; at: Point; anchor: "start" | "end" } | null;
 }
@@ -114,15 +115,25 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
   }
   g.setNode(RESULT_KEY, { width: RESULT_W, height: RESULT_H });
 
-  type Pending = { v: string; w: string; name: string; shape: boolean; axes: string[]; role: string | null };
+  type Pending = {
+    v: string;
+    w: string;
+    name: string;
+    shape: boolean;
+    producer: PlanGraphNode;
+    axes: string[];
+    role: string | null;
+  };
   const pending: Pending[] = graph.edges.map((edge: PlanGraphEdge, i) => {
     const consumer = byId.get(edge.target)!;
+    const producer = byId.get(edge.source)!;
     return {
       v: String(edge.source),
       w: String(edge.target),
       name: String(i),
       shape: edge.shape === true,
-      axes: byId.get(edge.source)!.axes,
+      producer,
+      axes: producer.axes,
       // Shape edges (a projection's input, a lift's donor) both only lend their shape.
       role: !ROLE_KINDS.has(consumer.kind) ? null : edge.shape ? "donor" : edge.role,
     };
@@ -132,6 +143,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     w: RESULT_KEY,
     name: RESULT_KEY,
     shape: false,
+    producer: byId.get(graph.root)!,
     axes: byId.get(graph.root)!.axes,
     role: null,
   });
@@ -154,7 +166,8 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     return {
       shape: p.shape,
       points,
-      carries: p.axes,
+      from: p.producer.id,
+      to: p.w === RESULT_KEY ? null : Number(p.w),
       axes:
         p.axes.length > 0 && e.x !== undefined && e.y !== undefined ? { names: p.axes, at: { x: e.x, y: e.y } } : null,
       role: p.role && points.length > 1 ? placeRole(p.role, points) : null,
@@ -176,23 +189,53 @@ interface AxisFocus {
   carriers: Set<number>;
   /** Carriers none of whose inputs carry it: where the alignment comes from. */
   origins: Set<number>;
-  /** Nodes with an input that carries it and an output that does not: where it ends,
-   * folded by an aggregate or replaced by a filter's fresh alignment. */
+  /** Nodes with an input that has it at the top level and an output that has it nowhere:
+   * where it ends, folded by an aggregate or replaced by a filter's fresh alignment. A node
+   * that only reads other fields of a struct holding the alignment does not end it. */
   folds: Set<number>;
 }
 
+/** Whether a traced alignment flows along the edge `from` -> `to` (null: into the result):
+ * from a carrier into a carrier or into the node where it ends. */
+function edgeOn(focus: AxisFocus | null, from: number, to: number | null, root: number): boolean {
+  if (!focus || !focus.carriers.has(from)) return false;
+  return to === null ? focus.carriers.has(root) : focus.carriers.has(to) || focus.folds.has(to);
+}
+
+/** Every alignment in a type, nested ones included: a struct whose field is a table carries the table's alignment. */
+function typeAxes(node: SchemaDisplayNode, into: Set<string> = new Set()): Set<string> {
+  for (const name of node.axes) into.add(name);
+  for (const field of node.fields ?? []) typeAxes(field, into);
+  return into;
+}
+
 function axisFocus(graph: PlanGraphData, name: string): AxisFocus {
-  const carriers = new Set(graph.nodes.filter((n) => n.axes.includes(name)).map((n) => n.id));
+  const carriers = new Set(graph.nodes.filter((n) => typeAxes(n.type_tree).has(name)).map((n) => n.id));
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const fedBy = new Set<number>();
+  const folds = new Set<number>();
   for (const edge of graph.edges) {
-    if (carriers.has(edge.source)) fedBy.add(edge.target);
+    if (!carriers.has(edge.source)) continue;
+    fedBy.add(edge.target);
+    if (!carriers.has(edge.target) && byId.get(edge.source)!.axes.includes(name)) folds.add(edge.target);
   }
   return {
     name,
     carriers,
     origins: new Set([...carriers].filter((id) => !fedBy.has(id))),
-    folds: new Set([...fedBy].filter((id) => !carriers.has(id))),
+    folds,
   };
+}
+
+function nodeLabel(node: PlanGraphNode): string {
+  return `${node.id} ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`;
+}
+
+/** The trace strip as one sentence, for screen readers. */
+function traceSummary(focus: AxisFocus, byId: Map<number, PlanGraphNode>): string {
+  const names = (ids: Set<number>) => [...ids].map((id) => nodeLabel(byId.get(id)!)).join(", ");
+  const ends = focus.folds.size > 0 ? `; ends at ${names(focus.folds)}` : "";
+  return `Alignment ${focus.name} from ${names(focus.origins)}${ends}`;
 }
 
 /** Nodes named as in the graph: the id in its circle, then kind and detail. */
@@ -234,11 +277,15 @@ interface AxisChipsProps {
   names: string[];
   at: Point;
   on: boolean;
+  /** The alignment pinned by a tap, click or Enter, if any. */
+  pinned: string | null;
+  /** Indices of the chips that are tab stops (each alignment's first chip in the graph). */
+  tabStops: Set<number>;
   onHover: (name: string | null) => void;
   onPin: (name: string) => void;
 }
 
-function AxisChips({ names, at, on, onHover, onPin }: AxisChipsProps) {
+function AxisChips({ names, at, on, pinned, tabStops, onHover, onPin }: AxisChipsProps) {
   const left = at.x - (names.length * CHIP) / 2;
   const top = at.y - CHIP / 2;
   return (
@@ -248,19 +295,17 @@ function AxisChips({ names, at, on, onHover, onPin }: AxisChipsProps) {
         <g
           key={i}
           className={`pgPlanAxis axis${axisColour(name)}`}
-          tabIndex={0}
+          tabIndex={tabStops.has(i) ? 0 : -1}
           role="button"
           aria-label={`Alignment ${name}`}
+          aria-pressed={pinned === name}
           onPointerEnter={(e) => {
             if (e.pointerType === "mouse") onHover(name);
           }}
           onPointerLeave={(e) => {
             if (e.pointerType === "mouse") onHover(null);
           }}
-          onClick={(e) => {
-            e.stopPropagation();
-            onPin(name);
-          }}
+          onClick={() => onPin(name)}
           onKeyDown={(e) => {
             if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === " ") {
               e.preventDefault();
@@ -323,19 +368,19 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
     const z = fitZoom(layout);
     setZoom(z);
     const scroller = scrollerRef.current;
-    if (scroller) {
-      requestAnimationFrame(() => {
-        scroller.scrollTop = scroller.scrollHeight;
-        scroller.scrollLeft = layout.result.x * z - scroller.clientWidth / 2;
-      });
-    }
+    if (!scroller) return;
+    const frame = requestAnimationFrame(() => {
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.scrollLeft = layout.result.x * z - scroller.clientWidth / 2;
+    });
+    return () => cancelAnimationFrame(frame);
   }, [layout]);
 
   function toggle(id: number) {
     setSelected((s) => (s === id ? null : id));
   }
 
-  if (error) return <pre className="pgPlanBody">Could not lay out the plan: {error}</pre>;
+  if (error) return <div className="pgPlanGraphLoading">Could not lay out the plan: {error}</div>;
   if (!layout) return <div className="pgPlanGraphLoading">Laying out plan&hellip;</div>;
 
   const selectedNode = graph.nodes.find((n) => n.id === selected);
@@ -343,6 +388,18 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
   const focus = activeAxis ? axisFocus(graph, activeAxis) : null;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const pinAxis = (name: string) => setPinnedAxis((p) => (p === name ? null : name));
+  // One tab stop per alignment, on its first chip, so a large plan is not dozens of identical stops.
+  const seenAxes = new Set<string>();
+  const chipTabStops = layout.edges.map(({ axes }) => {
+    const stops = new Set<number>();
+    axes?.names.forEach((name, i) => {
+      if (!seenAxes.has(name)) {
+        seenAxes.add(name);
+        stops.add(i);
+      }
+    });
+    return stops;
+  });
 
   return (
     <div className="pgPlanGraph">
@@ -355,7 +412,19 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
           +
         </button>
       </div>
-      <div className="pgPlanScroller" ref={scrollerRef} tabIndex={0} role="region" aria-label="Query plan graph">
+      <div
+        className="pgPlanScroller"
+        ref={scrollerRef}
+        tabIndex={0}
+        role="region"
+        aria-label="Query plan graph"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setSelected(null);
+            setPinnedAxis(null);
+          }
+        }}
+      >
         <svg
           className={"pgPlanSvg" + (focus ? ` focus axis${axisColour(focus.name)}` : "")}
           width={layout.width * zoom}
@@ -369,35 +438,33 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
           }}
         >
           <defs>
-            <marker id="pgPlanArrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            {/* Sized in user units, so a traced (thicker) edge keeps the same arrowhead. */}
+            <marker
+              id="pgPlanArrow"
+              viewBox="0 0 8 8"
+              refX="8"
+              refY="4"
+              markerUnits="userSpaceOnUse"
+              markerWidth="8"
+              markerHeight="8"
+              orient="auto"
+            >
               <path className="pgPlanArrow" d="M0,0L8,4L0,8z" />
             </marker>
           </defs>
-          {layout.edges.map(({ shape, points, carries }, i) => (
+          {layout.edges.map(({ shape, points, from, to }, i) => (
             <path
               key={i}
               className={
-                "pgPlanEdge" + (shape ? " shape" : "") + (focus && carries.includes(focus.name) ? " on" : "")
+                "pgPlanEdge" + (shape ? " shape" : "") + (edgeOn(focus, from, to, graph.root) ? " on" : "")
               }
               d={splinePath(points)}
               markerEnd="url(#pgPlanArrow)"
             />
           ))}
-          {layout.edges.map(({ axes }, i) =>
-            axes ? (
-              <AxisChips
-                key={i}
-                names={axes.names}
-                at={axes.at}
-                on={focus !== null && axes.names.includes(focus.name)}
-                onHover={setHoverAxis}
-                onPin={pinAxis}
-              />
-            ) : null,
-          )}
-          {layout.edges.map(({ role, carries }, i) =>
+          {layout.edges.map(({ role, from, to }, i) =>
             role ? (
-              <g key={i} className={"pgPlanRole" + (focus && carries.includes(focus.name) ? " on" : "")}>
+              <g key={i} className={"pgPlanRole" + (edgeOn(focus, from, to, graph.root) ? " on" : "")}>
                 <rect
                   x={role.anchor === "start" ? role.at.x - 1 : role.at.x - role.text.length * ROLE_CHAR - 1}
                   y={role.at.y - ROLE_FONT / 2 - 1}
@@ -435,8 +502,6 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
                   if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === " ") {
                     e.preventDefault();
                     toggle(node.id);
-                  } else if (e.key === "Escape") {
-                    setSelected(null);
                   }
                 }}
               >
@@ -461,6 +526,21 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
               </g>
             );
           })}
+          {/* Chips after the nodes, so tabbing reaches the nodes first. */}
+          {layout.edges.map(({ axes, from, to }, i) =>
+            axes ? (
+              <AxisChips
+                key={i}
+                names={axes.names}
+                at={axes.at}
+                on={edgeOn(focus, from, to, graph.root)}
+                pinned={pinnedAxis}
+                tabStops={chipTabStops[i]}
+                onHover={setHoverAxis}
+                onPin={pinAxis}
+              />
+            ) : null,
+          )}
           <g className={"pgPlanResult" + (focus?.carriers.has(graph.root) ? " on" : "")}>
             <rect
               x={layout.result.x - RESULT_W / 2}
@@ -474,6 +554,10 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
             </text>
           </g>
         </svg>
+      </div>
+      {/* Always mounted, so screen readers announce changes; pins only, not hovers. */}
+      <div className="pgSrOnly" aria-live="polite">
+        {pinnedAxis ? traceSummary(axisFocus(graph, pinnedAxis), byId) : ""}
       </div>
       {focus ? (
         <div className="pgPlanSelected">
