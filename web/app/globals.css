@@ -856,30 +856,49 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanArrow { fill: var(--ink-4); }
 .pgPlanRole rect { fill: var(--surface-3); }
 .pgPlanRole text { fill: var(--ink-2); }
-.pgPlanAxis rect { fill: color-mix(in srgb, var(--axis) 22%, var(--surface)); stroke: var(--surface-3); stroke-width: 1; }
+.pgPlanAxis { cursor: pointer; outline: none; }
+.pgPlanAxis rect { fill: color-mix(in srgb, var(--axis) 22%, var(--surface)); stroke: var(--ink-4); stroke-width: 1; }
+.pgPlanAxis:focus-visible rect { stroke: var(--axis); stroke-width: 2; }
 .pgPlanAxis text { fill: var(--axis); font-weight: 600; }
-.pgPlanAxesOutline { fill: none; stroke: var(--ink-4); stroke-width: 0.75; }
-.pgPlanAxis.axis0 { --axis: #2563eb; }
-.pgPlanAxis.axis1 { --axis: #16a34a; }
-.pgPlanAxis.axis2 { --axis: #ea580c; }
-.pgPlanAxis.axis3 { --axis: #9333ea; }
-.pgPlanAxis.axis4 { --axis: #a16207; }
-.pgPlanAxis.axis5 { --axis: #0d9488; }
-.pgPlanAxis.axis6 { --axis: #db2777; }
-.pgPlanAxis.axis7 { --axis: #78350f; }
-/* Node colour by kind. Vivid hues for nodes that do the most work, earthy
-   muted ones for near-no-ops; fill and border strength are the same for all. */
-.pgPlanNode                   { --plan-hue: #a68a64; }
+.pgPlanAxesOutline { fill: none; stroke: var(--ink-4); stroke-width: 1; pointer-events: none; }
+.pgPlanAxisName {
+  display: inline-block;
+  min-width: 1.4em;
+  text-align: center;
+  font-weight: 600;
+  color: var(--axis);
+  background: color-mix(in srgb, var(--axis) 22%, var(--surface));
+  border: 1px solid var(--ink-4);
+}
+/* Tracing one alignment: dim what does not carry it, colour what does, and
+   mark where it comes from (solid) and where it ends (dashed). */
+.pgPlanNode, .pgPlanEdge, .pgPlanAxes, .pgPlanRole, .pgPlanResult { transition: opacity 0.12s; }
+.pgPlanSvg.focus .pgPlanNode:not(.on):not(.fold),
+.pgPlanSvg.focus .pgPlanEdge:not(.on),
+.pgPlanSvg.focus .pgPlanAxes:not(.on),
+.pgPlanSvg.focus .pgPlanRole:not(.on),
+.pgPlanSvg.focus .pgPlanResult:not(.on) { opacity: 0.2; }
+.pgPlanSvg.focus .pgPlanEdge.on { stroke: var(--axis); stroke-width: 2; }
+.pgPlanSvg.focus .pgPlanNode.origin > rect { stroke: var(--axis); stroke-width: 2.5; }
+.pgPlanSvg.focus .pgPlanNode.fold > rect { stroke: var(--axis); stroke-width: 2; stroke-dasharray: 4 3; }
+.pgPlanAxis.axis0, .pgPlanSvg.axis0, .pgPlanAxisName.axis0 { --axis: #2563eb; }
+.pgPlanAxis.axis1, .pgPlanSvg.axis1, .pgPlanAxisName.axis1 { --axis: #16a34a; }
+.pgPlanAxis.axis2, .pgPlanSvg.axis2, .pgPlanAxisName.axis2 { --axis: #ea580c; }
+.pgPlanAxis.axis3, .pgPlanSvg.axis3, .pgPlanAxisName.axis3 { --axis: #9333ea; }
+.pgPlanAxis.axis4, .pgPlanSvg.axis4, .pgPlanAxisName.axis4 { --axis: #a16207; }
+.pgPlanAxis.axis5, .pgPlanSvg.axis5, .pgPlanAxisName.axis5 { --axis: #0d9488; }
+.pgPlanAxis.axis6, .pgPlanSvg.axis6, .pgPlanAxisName.axis6 { --axis: #db2777; }
+.pgPlanAxis.axis7, .pgPlanSvg.axis7, .pgPlanAxisName.axis7 { --axis: #78350f; }
+/* Node colour by kind: light green for plumbing, blue for sources, green for
+   computation, orange and purple for the nodes that do the heaviest work. */
+.pgPlanNode                   { --plan-hue: #7cb342; }
 .pgPlanNode.kind-group        { --plan-hue: #7c3aed; }
 .pgPlanNode.kind-aggregate    { --plan-hue: #ea580c; }
 .pgPlanNode.kind-binary_expr,
-.pgPlanNode.kind-unary_expr   { --plan-hue: #16a34a; }
-.pgPlanNode.kind-filter       { --plan-hue: #0d9488; }
-.pgPlanNode.kind-scan         { --plan-hue: #2563eb; }
-.pgPlanNode.kind-literal      { --plan-hue: #a16207; }
-.pgPlanNode.kind-field_access { --plan-hue: #b59a4a; }
-.pgPlanNode.kind-lift         { --plan-hue: #9c7a5b; }
-.pgPlanNode.kind-projection   { --plan-hue: #a68a64; }
+.pgPlanNode.kind-unary_expr,
+.pgPlanNode.kind-filter       { --plan-hue: #15803d; }
+.pgPlanNode.kind-scan,
+.pgPlanNode.kind-literal      { --plan-hue: #2563eb; }
 .pgPlanNode rect {
   fill: color-mix(in srgb, var(--plan-hue) 16%, var(--surface));
   stroke: color-mix(in srgb, var(--plan-hue) 60%, var(--surface));
