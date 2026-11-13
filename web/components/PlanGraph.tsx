@@ -202,20 +202,16 @@ function axisFocus(graph: PlanGraphData, name: string): AxisFocus {
   };
 }
 
-/** A type with its alignments as chips, as on the graph's edges: `struct[E][B]`. */
+/** A type with one `[]` per level of list, each holding its alignment as a chip: `struct[E][B]`. */
 function TypeWithAxes({ node }: { node: SchemaDisplayNode }) {
   return (
     <span className="pgPlanTypeAxes">
       {node.type}
-      {node.axes.length > 0 ? (
-        <span className="pgPlanChips">
-          {node.axes.map((name, i) => (
-            <span key={i} className={`pgPlanChip axis${axisColour(name)}`}>
-              {name}
-            </span>
-          ))}
+      {node.axes.map((name, i) => (
+        <span key={i}>
+          [<span className={`pgPlanChip axis${axisColour(name)}`}>{name}</span>]
         </span>
-      ) : null}
+      ))}
     </span>
   );
 }
