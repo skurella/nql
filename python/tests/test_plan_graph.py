@@ -7,8 +7,8 @@ from nql.catalog import SchemaCatalog
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import format_lqp
-from nql.planner.lqp_graph import lqp_graph
 from nql.planner.parser import Parser
+from nql.tooling.plan_graph import lqp_graph
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     AGGREGATE_QUERIES,

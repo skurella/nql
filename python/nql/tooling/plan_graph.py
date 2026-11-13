@@ -1,3 +1,5 @@
+"""Describes an LQP as nodes and edges for the playground's plan graph."""
+
 from __future__ import annotations
 
 import json
