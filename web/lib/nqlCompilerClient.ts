@@ -187,6 +187,17 @@ def describe_plan(lqp_node):
         return None
 
 
+def describe_result_type(nql_type):
+    # The Result tab draws its grid from this; without it, it shows JSON.
+    try:
+        from nql.planner.lqp_format import TypeFormatter
+        from nql.tooling.schema_display import describe_type
+
+        return describe_type("", nql_type, (), TypeFormatter())
+    except Exception:
+        return None
+
+
 def span_to_json(span):
     if span is None:
         return None
@@ -210,7 +221,7 @@ def run_nql(query):
 
     annotator = Annotator(catalog)
     try:
-        annotator.annotate(ast_node)
+        result_type = annotator.annotate(ast_node)
     except AnnotationError as error:
         return {
             "ok": False,
@@ -248,5 +259,6 @@ def run_nql(query):
         "result": json.loads(json.dumps(result)),
         "plan": plan,
         "plan_graph": describe_plan(lqp_node),
+        "result_type": describe_result_type(result_type),
     }
 `;

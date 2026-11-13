@@ -10,6 +10,8 @@ export interface RunSuccess {
   plan: string;
   /** The plan as a DAG; only on outcomes computed in the browser. */
   plan_graph?: PlanGraph;
+  /** The result's type, for the Result tab; only on outcomes computed in the browser. */
+  result_type?: SchemaDisplayNode | null;
 }
 
 /** An LQP node; `id` is its `%N` number in the text plan. */
@@ -56,8 +58,7 @@ export type RunResponse = RunSuccess | RunError;
 /** A catalog entry or field, as described by `nql.tooling.schema_display`. */
 export interface SchemaDisplayNode {
   name: string;
-  /** The base type: "int", "text", "struct", ... */
-  type: string;
+  type: "struct" | "int" | "float" | "text" | "bool" | "timestamp";
   /** One alignment name per level of list this node adds, outermost first. */
   axes: string[];
   fields?: SchemaDisplayNode[];
