@@ -5,11 +5,12 @@
  * reproduce the source exactly and none may be `invalid`. Catches the
  * highlighter falling behind the grammar or the spec.
  *
- * Run: node scripts/check-highlighting.mjs   (Node 22.18+, for .ts imports)
- * Exit code 1 on any failure.
+ * Run with `npm test` (Node 22.18+, for .ts imports).
  */
 
+import assert from "node:assert/strict";
 import { readFileSync } from "fs";
+import { test } from "node:test";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -26,18 +27,10 @@ const queries = [
   ...Object.values(landing.snippets).map((s) => s.query),
 ];
 
-let failures = 0;
 for (const query of queries) {
-  const spans = tokenizeNql(query);
-  const roundTrip = spans.map((s) => s.text).join("");
-  const invalid = spans.filter((s) => s.token === "invalid").map((s) => s.text);
-  if (roundTrip !== query || invalid.length > 0) {
-    failures++;
-    console.log(`✗ ${JSON.stringify(query)}`);
-    if (roundTrip !== query) console.log(`    tokens reassemble to ${JSON.stringify(roundTrip)}`);
-    if (invalid.length > 0) console.log(`    invalid tokens: ${invalid.map((t) => JSON.stringify(t)).join(", ")}`);
-  }
+  test(JSON.stringify(query), () => {
+    const spans = tokenizeNql(query);
+    assert.equal(spans.map((s) => s.text).join(""), query, "tokens reassemble to the source");
+    assert.deepEqual(spans.filter((s) => s.token === "invalid").map((s) => s.text), [], "no invalid tokens");
+  });
 }
-
-console.log(`\n${queries.length - failures}/${queries.length} examples highlight cleanly.`);
-process.exit(failures > 0 ? 1 : 0);

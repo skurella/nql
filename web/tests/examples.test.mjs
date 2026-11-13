@@ -7,11 +7,12 @@
  * The JSON files are the single source of truth — both the pages and this test
  * read from them, so they cannot drift.
  *
- * Run: node scripts/check-examples.mjs
- * Exit code 1 if any query fails.
+ * Run with `npm test`.
  */
 
+import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "fs";
+import { before, test } from "node:test";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { loadPyodide } from "pyodide";
@@ -23,23 +24,19 @@ const webDir = join(__dirname, "..");
 
 const examples = JSON.parse(readFileSync(join(webDir, "lib/languageExamples.json"), "utf8"));
 const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json"), "utf8"));
-for (const [name, s] of Object.entries(landing.snippets)) {
-  if (typeof s.runs !== "boolean" || typeof s.query !== "string") {
-    console.error(`landingExamples.json: snippet "${name}" needs a boolean "runs" and a string "query"`);
-    process.exit(1);
+
+test("landingExamples.json snippets have a boolean `runs` and a string `query`", () => {
+  for (const [name, s] of Object.entries(landing.snippets)) {
+    assert.equal(typeof s.runs, "boolean", `snippet "${name}": runs`);
+    assert.equal(typeof s.query, "string", `snippet "${name}": query`);
   }
-}
+});
+
 const queries = [
   ...examples.supported.flatMap((section) => section.examples.map((ex) => ex.query)),
   ...landing.playground,
   ...Object.values(landing.snippets).filter((s) => s.runs).map((s) => s.query),
 ];
-
-console.log(`Checking ${queries.length} runnable site examples ...\n`);
-
-// ── Boot Pyodide ─────────────────────────────────────────────────────────────
-
-const pyodide = await loadPyodide();
 
 // ── Mount staged Python runtime (nql, lark, sample_catalog; from stage-assets)
 
@@ -58,11 +55,14 @@ function mountDir(pyPath, localPath) {
   }
 }
 
-mountDir("/home/pyodide/staged-python", stagedPythonDir);
+// ── Boot Pyodide, bootstrap catalog and parser ───────────────────────────────
 
-// ── Bootstrap catalog and parser ─────────────────────────────────────────────
+let pyodide;
 
-await pyodide.runPythonAsync(`
+before(async () => {
+  pyodide = await loadPyodide();
+  mountDir("/home/pyodide/staged-python", stagedPythonDir);
+  await pyodide.runPythonAsync(`
 import sys
 sys.path.insert(0, "/home/pyodide/staged-python")
 
@@ -83,24 +83,13 @@ def run_query(query):
     lqp = Builder(ann).build(ast)
     return Executor(catalog).execute(lqp)
 `);
+});
 
 // ── Run each query ────────────────────────────────────────────────────────────
 
-let passed = 0;
-let failed = 0;
-
 for (const query of queries) {
-  try {
+  test(JSON.stringify(query), () => {
     pyodide.globals.set("_q", query);
     pyodide.runPython("run_query(_q)");
-    console.log(`  ✓  ${query}`);
-    passed++;
-  } catch (err) {
-    console.error(`  ✗  ${query}`);
-    console.error(`     ${err.message?.split("\n")[0] ?? err}`);
-    failed++;
-  }
+  });
 }
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
