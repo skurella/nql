@@ -90,23 +90,19 @@ interface TourExample {
   type: SchemaDisplayNode;
 }
 
-function TryLink({ query }: { query: string }) {
-  return (
-    <Link className="ovTryBtn" href={playgroundHref(query)}>
-      Try &rarr;
-    </Link>
-  );
-}
-
 function Example({ example }: { example: TourExample }) {
   return (
-    <div className="tourExample">
-      <div className="tourQuery">
-        <pre className="ovPre"><NqlCode code={example.query} /></pre>
-        <TryLink query={example.query} />
-      </div>
+    <div className="tourPane">
+      <div className="tourHead tourHeadQuery">Query</div>
+      <div className="tourHead tourHeadResult">Result</div>
+      <pre className="tourQuery"><NqlCode code={example.query} /></pre>
       <div className="tourResult">
         <ResultGrid value={example.result} type={example.type} />
+      </div>
+      <div className="tourFoot">
+        <Link className="tourTry" href={playgroundHref(example.query)}>
+          Try it in the playground &rarr;
+        </Link>
       </div>
     </div>
   );

@@ -1319,21 +1319,53 @@ span.pgSchemaTwisty { cursor: default; }
   background: var(--surface-3);
 }
 .ovFeatureHeader .prose code { white-space: nowrap; }
-.tourExample { display: grid; grid-template-columns: 1fr; gap: 0.5rem; align-items: start; }
-@media (min-width: 960px) {
-  .tourExample { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; }
-}
-.tourQuery {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding-right: 0.75rem;
-  background: var(--surface-3);
+/* An example is a pane like the playground's: a grey header naming the
+   query and result columns, the two side by side from 960px, stacked below. */
+.tourPane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border: 1px solid var(--line);
   border-radius: var(--r);
+  overflow: hidden;
+  background: var(--surface);
 }
-.tourQuery > .ovPre { flex: 1; min-width: 0; }
-.tourQuery > .ovTryBtn { margin-top: 0.7rem; }
-.tourResult { min-width: 0; overflow-x: auto; font-size: 0.78rem; padding-top: 0.25rem; }
+.tourHead {
+  padding: 0.45rem 1rem;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.tourHeadQuery { order: 1; }
+.tourQuery { order: 2; }
+.tourHeadResult { order: 3; border-top: 1px solid var(--line); }
+.tourResult { order: 4; }
+.tourFoot { order: 5; }
+.tourQuery {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  white-space: pre;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.tourResult { min-width: 0; overflow-x: auto; padding: 0.75rem 1rem; font-size: 0.78rem; }
 .tourResult .rtRoot { min-width: 0; }
 .tourResult .rgGrid { display: inline-grid; }
+.tourFoot { grid-column: 1 / -1; padding: 0 1rem 0.5rem; text-align: right; }
+.tourTry { font-size: 0.75rem; color: var(--ink-4); }
+.tourTry:hover { color: var(--blue); }
+@media (min-width: 960px) {
+  .tourPane { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .tourHeadQuery, .tourHeadResult, .tourQuery, .tourResult { order: 0; }
+  .tourHeadResult { border-top: none; }
+  .tourHeadQuery, .tourQuery { border-right: 1px solid var(--line); }
+  /* The query runs the full height, so the column line meets the bottom edge. */
+  .tourQuery { grid-row: 2 / span 2; }
+  .tourFoot { order: 0; grid-column: 2; align-self: end; }
+}
