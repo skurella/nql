@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { setDiagnosticsEffect } from "@codemirror/lint";
-import { oneDarkTheme } from "@codemirror/theme-one-dark";
-import CodeMirror, { type EditorView, Prec, keymap } from "@uiw/react-codemirror";
+import CodeMirror, { EditorView, Prec, keymap } from "@uiw/react-codemirror";
 
 import { type EditorError, errorDiagnostics, errorMarking } from "@/lib/errorMarking";
 import { nql } from "@/lib/nqlLanguage";
@@ -49,10 +48,9 @@ export default function Editor({ value, onChange, onRun, error }: Props) {
       onChange={onChange}
       extensions={extensions}
       onCreateEditor={setView}
-      // Only the editor follows the OS colour scheme for now; token colours
-      // for dark mode are in globals.css. oneDarkTheme is the editor chrome
-      // only (background, caret, selection, gutter), not its syntax colours.
-      theme={dark ? oneDarkTheme : "light"}
+      // Syntax colours come from the --hl-* tokens in globals.css. The editor
+      // chrome needs CodeMirror's dark flag in dark mode, so it switches here.
+      theme={dark ? darkTheme : "light"}
       basicSetup={{
         lineNumbers: true,
         foldGutter: false,
@@ -68,6 +66,33 @@ export default function Editor({ value, onChange, onRun, error }: Props) {
     />
   );
 }
+
+/** Dark editor chrome in the site's colour tokens (dark values in globals.css). */
+const darkTheme = EditorView.theme(
+  {
+    "&": { color: "var(--ink)", backgroundColor: "var(--surface-3)" },
+    ".cm-content": { caretColor: "var(--ink)" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--ink)" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
+      { backgroundColor: "var(--blue-md)" },
+    // Translucent, or it hides the selection layer drawn behind the text.
+    ".cm-activeLine": { backgroundColor: "#ffffff08" },
+    ".cm-gutters": { backgroundColor: "var(--surface-2)", color: "var(--ink-4)", border: "none", borderRight: "1px solid var(--line)" },
+    ".cm-activeLineGutter": { backgroundColor: "var(--surface-3)", color: "var(--ink-2)" },
+    "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--line-2)" },
+    ".cm-searchMatch": { backgroundColor: "var(--blue-lt)", outline: "1px solid var(--blue-md)" },
+    ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--blue-md)" },
+    ".cm-selectionMatch": { backgroundColor: "var(--blue-lt)" },
+    ".cm-placeholder": { color: "var(--ink-4)" },
+    ".cm-panels": { backgroundColor: "var(--surface-2)", color: "var(--ink)" },
+    ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--line)" },
+    ".cm-panels.cm-panels-bottom": { borderTop: "1px solid var(--line)" },
+    ".cm-textfield": { backgroundColor: "var(--surface)", color: "var(--ink)", border: "1px solid var(--line-2)" },
+    ".cm-button": { backgroundImage: "none", backgroundColor: "var(--surface-3)", color: "var(--ink-2)", border: "1px solid var(--line-2)" },
+    ".cm-tooltip": { backgroundColor: "var(--surface-2)", color: "var(--ink)", border: "1px solid var(--line)" },
+  },
+  { dark: true },
+);
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
