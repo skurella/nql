@@ -213,29 +213,30 @@ class Parser:
             tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
             return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
-            pos = _error_position(e, source)
-            message = _format_parse_error(e, source)
-            raise ParseError(message, Span(pos, pos)) from e
+            raise ParseError(_format_parse_error(e), _error_span(e, source)) from e
         except VisitError as e:
             if isinstance(e.orig_exc, ParseError):
                 raise e.orig_exc from None
             raise
 
 
-def _error_position(error: UnexpectedInput, source: str) -> int:
+def _error_span(error: UnexpectedInput, source: str) -> Span:
+    """The offending input: the whole unexpected token, one unexpected
+    character, or a zero-width span at end of input."""
+    if isinstance(error, UnexpectedToken):
+        token = cast(Token, cast(Any, error).token)
+        if token.type != "$END" and token.start_pos is not None and token.end_pos is not None:
+            return Span(token.start_pos, token.end_pos)
     position = getattr(error, "pos_in_stream", None)
-    if isinstance(position, int):
-        return position
-    return len(source)
+    if not isinstance(position, int):
+        return Span(len(source), len(source))
+    if isinstance(error, UnexpectedCharacters):
+        return Span(position, position + 1)
+    return Span(position, position)
 
 
-def _format_parse_error(error: UnexpectedInput, source: str) -> str:
-    location = _format_location(error)
-    context = error.get_context(source).rstrip()
-    message_lines = [f"{_unexpected_input_summary(error)}{location}"]
-    if context:
-        message_lines.extend(["", context])
-    return "\n".join(message_lines)
+def _format_parse_error(error: UnexpectedInput) -> str:
+    return f"{_unexpected_input_summary(error)}{_format_location(error)}"
 
 
 def _format_location(error: UnexpectedInput) -> str:

@@ -418,298 +418,462 @@
   '''
 # ---
 # name: test_parse_error[   ]
-  'empty input'
+  '''
+  ParseError: empty input
+  span: [0:0] ''
+  
+  1 |
+    | ^
+  '''
 # ---
 # name: test_parse_error[1 != 2 != 3]
   '''
-  unexpected token '!=' at line 1, column 8
+  ParseError: unexpected token '!=' at line 1, column 8
+  span: [7:9] '!='
   
-  1 != 2 != 3
-         ^
+  1 | 1 != 2 != 3
+    |        ^^
   '''
 # ---
 # name: test_parse_error[1 2]
   '''
-  unexpected token '2' at line 1, column 3
+  ParseError: unexpected token '2' at line 1, column 3
+  span: [2:3] '2'
   
-  1 2
-    ^
+  1 | 1 2
+    |   ^
   '''
 # ---
 # name: test_parse_error[1 < 2 < 3]
   '''
-  unexpected token '<' at line 1, column 7
+  ParseError: unexpected token '<' at line 1, column 7
+  span: [6:7] '<'
   
-  1 < 2 < 3
-        ^
+  1 | 1 < 2 < 3
+    |       ^
   '''
 # ---
 # name: test_parse_error[1 < 2 = 3]
   '''
-  unexpected token '=' at line 1, column 7
+  ParseError: unexpected token '=' at line 1, column 7
+  span: [6:7] '='
   
-  1 < 2 = 3
-        ^
+  1 | 1 < 2 = 3
+    |       ^
   '''
 # ---
 # name: test_parse_error[1 <= 2 <= 3]
   '''
-  unexpected token '<=' at line 1, column 8
+  ParseError: unexpected token '<=' at line 1, column 8
+  span: [7:9] '<='
   
-  1 <= 2 <= 3
-         ^
+  1 | 1 <= 2 <= 3
+    |        ^^
   '''
 # ---
 # name: test_parse_error[1 = 2 = 3]
   '''
-  unexpected token '=' at line 1, column 7
+  ParseError: unexpected token '=' at line 1, column 7
+  span: [6:7] '='
   
-  1 = 2 = 3
-        ^
+  1 | 1 = 2 = 3
+    |       ^
   '''
 # ---
 # name: test_parse_error[1 |]
   '''
-  unexpected end of input at line 1, column 3
+  ParseError: unexpected end of input at line 1, column 3
+  span: [2:2] ''
   
-  1 |
-    ^
+  1 | 1 |
+    |   ^
   '''
 # ---
 # name: test_parse_error[1 || 2]
   '''
-  unexpected token '|' at line 1, column 4
+  ParseError: unexpected token '|' at line 1, column 4
+  span: [3:4] '|'
   
-  1 || 2
-     ^
+  1 | 1 || 2
+    |    ^
   '''
 # ---
 # name: test_parse_error[1.(2)]
   '''
-  unexpected token '(' at line 1, column 3
+  ParseError: unexpected token '(' at line 1, column 3
+  span: [2:3] '('
   
-  1.(2)
-    ^
+  1 | 1.(2)
+    |   ^
   '''
 # ---
 # name: test_parse_error[42.{x}]
   '''
-  unexpected token '{' at line 1, column 4
+  ParseError: unexpected token '{' at line 1, column 4
+  span: [3:4] '{'
   
-  42.{x}
-     ^
+  1 | 42.{x}
+    |    ^
   '''
 # ---
 # name: test_parse_error[@]
   '''
-  unexpected character '@' at line 1, column 1
+  ParseError: unexpected character '@' at line 1, column 1
+  span: [0:1] '@'
   
-  @
-  ^
+  1 | @
+    | ^
   '''
 # ---
 # name: test_parse_error[]
-  'empty input'
+  '''
+  ParseError: empty input
+  span: [0:0] ''
+  
+  1 |
+    | ^
+  '''
 # ---
 # name: test_parse_error[count(students)(1)]
   '''
-  unexpected token '(' at line 1, column 16
+  ParseError: unexpected token '(' at line 1, column 16
+  span: [15:16] '('
   
-  count(students)(1)
-                 ^
+  1 | count(students)(1)
+    |                ^
   '''
 # ---
 # name: test_parse_error[f(,)]
   '''
-  unexpected token ',' at line 1, column 3
+  ParseError: unexpected token ',' at line 1, column 3
+  span: [2:3] ','
   
-  f(,)
-    ^
+  1 | f(,)
+    |   ^
   '''
 # ---
 # name: test_parse_error[f(by: {k}, x)]
   '''
-  unexpected token ')' at line 1, column 13
+  ParseError: unexpected token ')' at line 1, column 13
+  span: [12:13] ')'
   
-  f(by: {k}, x)
-              ^
+  1 | f(by: {k}, x)
+    |             ^
   '''
 # ---
 # name: test_parse_error[f(true: 1)]
   '''
-  unexpected token ':' at line 1, column 7
+  ParseError: unexpected token ':' at line 1, column 7
+  span: [6:7] ':'
   
-  f(true: 1)
-        ^
+  1 | f(true: 1)
+    |       ^
   '''
 # ---
 # name: test_parse_error[f(x, by: {k}, y)]
   '''
-  unexpected token ')' at line 1, column 16
+  ParseError: unexpected token ')' at line 1, column 16
+  span: [15:16] ')'
   
-  f(x, by: {k}, y)
-                 ^
+  1 | f(x, by: {k}, y)
+    |                ^
   '''
 # ---
 # name: test_parse_error[f(x:)]
   '''
-  unexpected token ')' at line 1, column 5
+  ParseError: unexpected token ')' at line 1, column 5
+  span: [4:5] ')'
   
-  f(x:)
-      ^
+  1 | f(x:)
+    |     ^
   '''
 # ---
 # name: test_parse_error[staff.group_by(title)]
   '''
-  unexpected token '(' at line 1, column 15
+  ParseError: unexpected token '(' at line 1, column 15
+  span: [14:15] '('
   
-  staff.group_by(title)
-                ^
+  1 | staff.group_by(title)
+    |               ^
   '''
 # ---
 # name: test_parse_error[students.()]
   '''
-  unexpected token ')' at line 1, column 11
+  ParseError: unexpected token ')' at line 1, column 11
+  span: [10:11] ')'
   
-  students.()
-            ^
+  1 | students.()
+    |           ^
   '''
 # ---
 # name: test_parse_error[students.(a)(b)]
   '''
-  unexpected token '(' at line 1, column 13
+  ParseError: unexpected token '(' at line 1, column 13
+  span: [12:13] '('
   
-  students.(a)(b)
-              ^
+  1 | students.(a)(b)
+    |             ^
   '''
 # ---
 # name: test_parse_error[students.(name]
   '''
-  unexpected end of input at line 1, column 11
+  ParseError: unexpected end of input at line 1, column 11
+  span: [10:10] ''
   
-  students.(name
-            ^
+  1 | students.(name
+    |           ^
   '''
 # ---
 # name: test_parse_error[students.count(name)]
   '''
-  unexpected token '(' at line 1, column 15
+  ParseError: unexpected token '(' at line 1, column 15
+  span: [14:15] '('
   
-  students.count(name)
-                ^
+  1 | students.count(name)
+    |               ^
   '''
 # ---
 # name: test_parse_error[students.{count(name)}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [10:21] 'count(name)'
+  
+  1 | students.{count(name)}
+    |           ^^^^^^^^^^^
+  '''
 # ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
   '''
-  unexpected token '{' at line 1, column 25
+  ParseError: unexpected token '{' at line 1, column 25
+  span: [24:25] '{'
   
-  students[cohort >= 2024]{name}
-                          ^
+  1 | students[cohort >= 2024]{name}
+    |                         ^
   '''
 # ---
 # name: test_parse_error[students{name}]
   '''
-  unexpected token '{' at line 1, column 9
+  ParseError: unexpected token '{' at line 1, column 9
+  span: [8:9] '{'
   
-  students{name}
-          ^
+  1 | students{name}
+    |         ^
   '''
 # ---
 # name: test_parse_error[sum(]
   '''
-  unexpected end of input at line 1, column 4
+  ParseError: unexpected end of input at line 1, column 4
+  span: [3:3] ''
   
-  sum(
-     ^
+  1 | sum(
+    |    ^
   '''
 # ---
 # name: test_parse_error[sum(x,]
   '''
-  unexpected end of input at line 1, column 6
+  ParseError: unexpected end of input at line 1, column 6
+  span: [5:5] ''
   
-  sum(x,
-       ^
+  1 | sum(x,
+    |      ^
   '''
 # ---
 # name: test_parse_error[t.{(a + 1)}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:10] '(a + 1)'
+  
+  1 | t.{(a + 1)}
+    |    ^^^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{-a}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:5] '-a'
+  
+  1 | t.{-a}
+    |    ^^
+  '''
 # ---
 # name: test_parse_error[t.{a + 1}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:8] 'a + 1'
+  
+  1 | t.{a + 1}
+    |    ^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{a | b}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:8] 'a | b'
+  
+  1 | t.{a | b}
+    |    ^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{a | it}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:9] 'a | it'
+  
+  1 | t.{a | it}
+    |    ^^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{a.(x)}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:8] 'a.(x)'
+  
+  1 | t.{a.(x)}
+    |    ^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{a.b.c}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:8] 'a.b.c'
+  
+  1 | t.{a.b.c}
+    |    ^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{a.b.{x}}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:10] 'a.b.{x}'
+  
+  1 | t.{a.b.{x}}
+    |    ^^^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{a.b[x]}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:9] 'a.b[x]'
+  
+  1 | t.{a.b[x]}
+    |    ^^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{a.b}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:6] 'a.b'
+  
+  1 | t.{a.b}
+    |    ^^^
+  '''
 # ---
 # name: test_parse_error[t.{a.{x}.b}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:10] 'a.{x}.b'
+  
+  1 | t.{a.{x}.b}
+    |    ^^^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{a[x].(y)}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:11] 'a[x].(y)'
+  
+  1 | t.{a[x].(y)}
+    |    ^^^^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{f(x)[y]}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:10] 'f(x)[y]'
+  
+  1 | t.{f(x)[y]}
+    |    ^^^^^^^
+  '''
 # ---
 # name: test_parse_error[t.{f(x)}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:7] 'f(x)'
+  
+  1 | t.{f(x)}
+    |    ^^^^
+  '''
 # ---
 # name: test_parse_error[t.{not a}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:8] 'not a'
+  
+  1 | t.{not a}
+    |    ^^^^^
+  '''
+# ---
+# name: test_parse_error[{(a + 1)}]
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [1:8] '(a + 1)'
+  
+  1 | {(a + 1)}
+    |  ^^^^^^^
+  '''
 # ---
 # name: test_parse_error[{1}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [1:2] '1'
+  
+  1 | {1}
+    |  ^
+  '''
 # ---
 # name: test_parse_error[{count(1)}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [1:9] 'count(1)'
+  
+  1 | {count(1)}
+    |  ^^^^^^^^
+  '''
 # ---
 # name: test_parse_error[{x: 1}.x(1)]
   '''
-  unexpected token '(' at line 1, column 9
+  ParseError: unexpected token '(' at line 1, column 9
+  span: [8:9] '('
   
-  {x: 1}.x(1)
-          ^
+  1 | {x: 1}.x(1)
+    |         ^
   '''
 # ---
 # name: test_parse_error[{x: 1}{x}]
   '''
-  unexpected token '{' at line 1, column 7
+  ParseError: unexpected token '{' at line 1, column 7
+  span: [6:7] '{'
   
-  {x: 1}{x}
-        ^
+  1 | {x: 1}{x}
+    |       ^
   '''
 # ---
 # name: test_parse_error[{{x: 1}}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [1:7] '{x: 1}'
+  
+  1 | {{x: 1}}
+    |  ^^^^^^
+  '''
 # ---
 # name: test_parse_error[| 1]
   '''
-  unexpected token '|' at line 1, column 1
+  ParseError: unexpected token '|' at line 1, column 1
+  span: [0:1] '|'
   
-  | 1
-  ^
+  1 | | 1
+    | ^
   '''
 # ---
 # name: test_parse_field_access[{a: {b: 2}}.a.b]
@@ -1096,37 +1260,103 @@
   '''
 # ---
 # name: test_parse_it_reserved[group(t, by: {it})]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [14:16] 'it'
+  
+  1 | group(t, by: {it})
+    |               ^^
+  '''
 # ---
 # name: test_parse_it_reserved[it(1)]
-  "'it' is a reserved word and cannot name a function"
+  '''
+  ParseError: 'it' is a reserved word and cannot name a function
+  span: [0:2] 'it'
+  
+  1 | it(1)
+    | ^^
+  '''
 # ---
 # name: test_parse_it_reserved[t.{a.it}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:7] 'a.it'
+  
+  1 | t.{a.it}
+    |    ^^^^
+  '''
 # ---
 # name: test_parse_it_reserved[t.{a: 1, it: 2}]
-  "'it' is a reserved word and cannot name a field"
+  '''
+  ParseError: 'it' is a reserved word and cannot name a field
+  span: [9:11] 'it'
+  
+  1 | t.{a: 1, it: 2}
+    |          ^^
+  '''
 # ---
 # name: test_parse_it_reserved[t.{it.(x)}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:9] 'it.(x)'
+  
+  1 | t.{it.(x)}
+    |    ^^^^^^
+  '''
 # ---
 # name: test_parse_it_reserved[t.{it.name}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:10] 'it.name'
+  
+  1 | t.{it.name}
+    |    ^^^^^^^
+  '''
 # ---
 # name: test_parse_it_reserved[t.{it.{x}}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:9] 'it.{x}'
+  
+  1 | t.{it.{x}}
+    |    ^^^^^^
+  '''
 # ---
 # name: test_parse_it_reserved[t.{it[x]}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:8] 'it[x]'
+  
+  1 | t.{it[x]}
+    |    ^^^^^
+  '''
 # ---
 # name: test_parse_it_reserved[t.{it}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [3:5] 'it'
+  
+  1 | t.{it}
+    |    ^^
+  '''
 # ---
 # name: test_parse_it_reserved[{it: 1}]
-  "'it' is a reserved word and cannot name a field"
+  '''
+  ParseError: 'it' is a reserved word and cannot name a field
+  span: [1:3] 'it'
+  
+  1 | {it: 1}
+    |  ^^
+  '''
 # ---
 # name: test_parse_it_reserved[{it}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+  '''
+  ParseError: could not infer the name of the field; give it a name, e.g. {n: ...}
+  span: [1:3] 'it'
+  
+  1 | {it}
+    |  ^^
+  '''
 # ---
 # name: test_parse_keyless_items[group(t, by: {a.{b}})]
   '''

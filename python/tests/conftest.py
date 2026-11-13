@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from nql.catalog import SchemaCatalog
+from nql.error_format import format_error
 from nql.errors import AnnotationError, ParseError
 from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
@@ -89,7 +90,7 @@ def parse_error_matches_snapshot(parser: Parser, snapshot: Any) -> ParseErrorChe
     def check(nql: str) -> bool:
         with pytest.raises(ParseError) as exc_info:
             parser.parse(nql)
-        return str(exc_info.value) == snapshot
+        return format_error(exc_info.value, nql) == snapshot
 
     return check
 
@@ -100,6 +101,6 @@ def annotation_error_matches_snapshot(parser: Parser, snapshot: Any) -> Annotati
         node = parser.parse(nql)
         with pytest.raises(AnnotationError) as exc_info:
             Annotator(catalog).annotate(node)
-        return str(exc_info.value) == snapshot
+        return format_error(exc_info.value, nql) == snapshot
 
     return check

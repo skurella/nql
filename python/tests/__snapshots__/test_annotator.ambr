@@ -315,403 +315,1203 @@
   '{total: int}'
 # ---
 # name: test_annotation_error["a" % 2]
-  "operator '%' not supported for these types"
+  '''
+  AnnotationError: operator '%' not supported for these types
+  span: [0:7] '"a" % 2'
+  
+  1 | "a" % 2
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error["a" * 2]
-  "operator '*' not supported for these types"
+  '''
+  AnnotationError: operator '*' not supported for these types
+  span: [0:7] '"a" * 2'
+  
+  1 | "a" * 2
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error["a" < "b"]
-  "operator '<' not supported for these types"
+  '''
+  AnnotationError: operator '<' not supported for these types
+  span: [0:9] '"a" < "b"'
+  
+  1 | "a" < "b"
+    | ^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error["x" + 1]
-  "operator '+' not supported for these types"
+  '''
+  AnnotationError: operator '+' not supported for these types
+  span: [0:7] '"x" + 1'
+  
+  1 | "x" + 1
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[(42).{x}]
-  "name 'x' not in scope"
+  '''
+  AnnotationError: name 'x' not in scope
+  span: [6:7] 'x'
+  
+  1 | (42).{x}
+    |       ^
+  '''
 # ---
 # name: test_annotation_error[-"x"]
-  "unary '-' not supported for this type"
+  '''
+  AnnotationError: unary '-' not supported for this type
+  span: [0:4] '-"x"'
+  
+  1 | -"x"
+    | ^^^^
+  '''
 # ---
 # name: test_annotation_error[1 % "a"]
-  "operator '%' not supported for these types"
+  '''
+  AnnotationError: operator '%' not supported for these types
+  span: [0:7] '1 % "a"'
+  
+  1 | 1 % "a"
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[1 < "a"]
-  "operator '<' not supported for these types"
+  '''
+  AnnotationError: operator '<' not supported for these types
+  span: [0:7] '1 < "a"'
+  
+  1 | 1 < "a"
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[1 = "a"]
-  "operator '=' not supported for these types"
+  '''
+  AnnotationError: operator '=' not supported for these types
+  span: [0:7] '1 = "a"'
+  
+  1 | 1 = "a"
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[1 = true]
-  "operator '=' not supported for these types"
+  '''
+  AnnotationError: operator '=' not supported for these types
+  span: [0:8] '1 = true'
+  
+  1 | 1 = true
+    | ^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[1 and true]
-  "operator 'and' not supported for these types"
+  '''
+  AnnotationError: operator 'and' not supported for these types
+  span: [0:10] '1 and true'
+  
+  1 | 1 and true
+    | ^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[1 or true]
-  "operator 'or' not supported for these types"
+  '''
+  AnnotationError: operator 'or' not supported for these types
+  span: [0:9] '1 or true'
+  
+  1 | 1 or true
+    | ^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[COUNT(students)]
-  "unknown function 'COUNT'"
+  '''
+  AnnotationError: unknown function 'COUNT'
+  span: [0:15] 'COUNT(students)'
+  
+  1 | COUNT(students)
+    | ^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[all(1 = 1)]
-  "aggregate 'all' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'all' operand has no axis to fold beneath the enclosing context
+  span: [0:10] 'all(1 = 1)'
+  
+  1 | all(1 = 1)
+    | ^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[all(students.name)]
-  "aggregate 'all' not supported for this type"
+  '''
+  AnnotationError: aggregate 'all' not supported for this type
+  span: [0:18] 'all(students.name)'
+  
+  1 | all(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[any(any(students.cohort > 0))]
-  "aggregate 'any' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'any' operand has no axis to fold beneath the enclosing context
+  span: [0:29] 'any(any(students.cohort > 0))'
+  
+  1 | any(any(students.cohort > 0))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[any(students)]
-  "aggregate 'any' not supported for this type"
+  '''
+  AnnotationError: aggregate 'any' not supported for this type
+  span: [0:13] 'any(students)'
+  
+  1 | any(students)
+    | ^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[any(students.cohort)]
-  "aggregate 'any' not supported for this type"
+  '''
+  AnnotationError: aggregate 'any' not supported for this type
+  span: [0:20] 'any(students.cohort)'
+  
+  1 | any(students.cohort)
+    | ^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[any(true)]
-  "aggregate 'any' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'any' operand has no axis to fold beneath the enclosing context
+  span: [0:9] 'any(true)'
+  
+  1 | any(true)
+    | ^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[any]
-  "name 'any' not in scope"
+  '''
+  AnnotationError: name 'any' not in scope
+  span: [0:3] 'any'
+  
+  1 | any
+    | ^^^
+  '''
 # ---
 # name: test_annotation_error[avg(42)]
-  "aggregate 'avg' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'avg' operand has no axis to fold beneath the enclosing context
+  span: [0:7] 'avg(42)'
+  
+  1 | avg(42)
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[avg(students)]
-  "aggregate 'avg' not supported for this type"
+  '''
+  AnnotationError: aggregate 'avg' not supported for this type
+  span: [0:13] 'avg(students)'
+  
+  1 | avg(students)
+    | ^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[avg(students.name)]
-  "aggregate 'avg' not supported for this type"
+  '''
+  AnnotationError: aggregate 'avg' not supported for this type
+  span: [0:18] 'avg(students.name)'
+  
+  1 | avg(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[avg(students.{flag: cohort >= 2024}.flag)]
-  "aggregate 'avg' not supported for this type"
+  '''
+  AnnotationError: aggregate 'avg' not supported for this type
+  span: [0:41] 'avg(students.{flag: cohort >= 2024}.flag)'
+  
+  1 | avg(students.{flag: cohort >= 2024}.flag)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[avg({a: 1})]
-  "aggregate 'avg' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'avg' operand has no axis to fold beneath the enclosing context
+  span: [0:11] 'avg({a: 1})'
+  
+  1 | avg({a: 1})
+    | ^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[baz(1) + count(foo(2))]
-  "unknown function 'baz'"
+  '''
+  AnnotationError: unknown function 'baz'
+  span: [0:6] 'baz(1)'
+  
+  1 | baz(1) + count(foo(2))
+    | ^^^^^^
+  '''
 # ---
 # name: test_annotation_error[count()]
-  "function 'count' takes 1 argument, got 0"
+  '''
+  AnnotationError: function 'count' takes 1 argument, got 0
+  span: [0:7] 'count()'
+  
+  1 | count()
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[count(42)]
-  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'count' operand has no axis to fold beneath the enclosing context
+  span: [0:9] 'count(42)'
+  
+  1 | count(42)
+    | ^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[count(a: 1)]
-  "function 'count' has no parameter 'a'"
+  '''
+  AnnotationError: function 'count' has no parameter 'a'
+  span: [6:10] 'a: 1'
+  
+  1 | count(a: 1)
+    |       ^^^^
+  '''
 # ---
 # name: test_annotation_error[count(cohort)]
-  "name 'cohort' not in scope"
+  '''
+  AnnotationError: name 'cohort' not in scope
+  span: [6:12] 'cohort'
+  
+  1 | count(cohort)
+    |       ^^^^^^
+  '''
 # ---
 # name: test_annotation_error[count(lectures)]
-  "name 'lectures' not in scope"
+  '''
+  AnnotationError: name 'lectures' not in scope
+  span: [6:14] 'lectures'
+  
+  1 | count(lectures)
+    |       ^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[count(students, a: 1, a: 2)]
-  "duplicate argument 'a'"
+  '''
+  AnnotationError: duplicate argument 'a'
+  span: [22:26] 'a: 2'
+  
+  1 | count(students, a: 1, a: 2)
+    |                       ^^^^
+  '''
 # ---
 # name: test_annotation_error[count(students, by: {cohort})]
-  "function 'count' has no parameter 'by'"
+  '''
+  AnnotationError: function 'count' has no parameter 'by'
+  span: [16:28] 'by: {cohort}'
+  
+  1 | count(students, by: {cohort})
+    |                 ^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[count(students, students)]
-  "function 'count' takes 1 argument, got 2"
+  '''
+  AnnotationError: function 'count' takes 1 argument, got 2
+  span: [0:25] 'count(students, students)'
+  
+  1 | count(students, students)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[count({a: 1})]
-  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'count' operand has no axis to fold beneath the enclosing context
+  span: [0:13] 'count({a: 1})'
+  
+  1 | count({a: 1})
+    | ^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[count.x]
-  "name 'count' not in scope"
+  '''
+  AnnotationError: name 'count' not in scope
+  span: [0:5] 'count'
+  
+  1 | count.x
+    | ^^^^^
+  '''
 # ---
 # name: test_annotation_error[count[1]]
-  "name 'count' not in scope"
+  '''
+  AnnotationError: name 'count' not in scope
+  span: [0:5] 'count'
+  
+  1 | count[1]
+    | ^^^^^
+  '''
 # ---
 # name: test_annotation_error[count]
-  "name 'count' not in scope"
+  '''
+  AnnotationError: name 'count' not in scope
+  span: [0:5] 'count'
+  
+  1 | count
+    | ^^^^^
+  '''
 # ---
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
-  "operator '+' not supported for these types"
+  '''
+  AnnotationError: operator '+' not supported for these types
+  span: [0:55] 'courses.lectures.week + courses.lectures[week > 1].week'
+  
+  1 | courses.lectures.week + courses.lectures[week > 1].week
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[courses.{n: count(courses)}]
-  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'count' operand has no axis to fold beneath the enclosing context
+  span: [12:26] 'count(courses)'
+  
+  1 | courses.{n: count(courses)}
+    |             ^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[courses.{n: sum(sum(lectures.week))}]
-  "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'sum' operand has no axis to fold beneath the enclosing context
+  span: [12:35] 'sum(sum(lectures.week))'
+  
+  1 | courses.{n: sum(sum(lectures.week))}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[courses.{x: {*}}]
-  "'*' needs an input to expand; it is allowed only in a projection or a 'by:' key list"
+  '''
+  AnnotationError: '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  span: [13:14] '*'
+  
+  1 | courses.{x: {*}}
+    |              ^
+  '''
 # ---
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
-  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'count' operand has no axis to fold beneath the enclosing context
+  span: [30:38] 'count(n)'
+  
+  1 | degrees.{n: count(years)}.{m: count(n)}
+    |                               ^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[foo()]
-  "unknown function 'foo'"
+  '''
+  AnnotationError: unknown function 'foo'
+  span: [0:5] 'foo()'
+  
+  1 | foo()
+    | ^^^^^
+  '''
 # ---
 # name: test_annotation_error[foo(1)]
-  "unknown function 'foo'"
+  '''
+  AnnotationError: unknown function 'foo'
+  span: [0:6] 'foo(1)'
+  
+  1 | foo(1)
+    | ^^^^^^
+  '''
 # ---
 # name: test_annotation_error[foo(a: 1, a: 1)]
-  "unknown function 'foo'"
+  '''
+  AnnotationError: unknown function 'foo'
+  span: [0:15] 'foo(a: 1, a: 1)'
+  
+  1 | foo(a: 1, a: 1)
+    | ^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[foo(bar(1))]
-  "unknown function 'foo'"
+  '''
+  AnnotationError: unknown function 'foo'
+  span: [0:11] 'foo(bar(1))'
+  
+  1 | foo(bar(1))
+    | ^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[foo(missing)]
-  "unknown function 'foo'"
+  '''
+  AnnotationError: unknown function 'foo'
+  span: [0:12] 'foo(missing)'
+  
+  1 | foo(missing)
+    | ^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(by: {title})]
-  "function 'group' takes 1 positional argument, got 0"
+  '''
+  AnnotationError: function 'group' takes 1 positional argument, got 0
+  span: [0:18] 'group(by: {title})'
+  
+  1 | group(by: {title})
+    | ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(courses, by: {lectures.{week}})]
-  "group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  '''
+  AnnotationError: group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}
+  span: [20:35] 'lectures.{week}'
+  
+  1 | group(courses, by: {lectures.{week}})
+    |                     ^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(courses, by: {lectures[week > 1]})]
-  "group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  '''
+  AnnotationError: group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}
+  span: [20:38] 'lectures[week > 1]'
+  
+  1 | group(courses, by: {lectures[week > 1]})
+    |                     ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {*})]
-  "group key 'value' conflicts with group value field"
+  '''
+  AnnotationError: group key 'value' conflicts with group value field
+  span: [47:48] '*'
+  
+  1 | group(group(results, by: {student_name}), by: {*})
+    |                                                ^
+  '''
 # ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {value: student_name})]
-  "group key 'value' conflicts with group value field"
+  '''
+  AnnotationError: group key 'value' conflicts with group value field
+  span: [47:66] 'value: student_name'
+  
+  1 | group(group(results, by: {student_name}), by: {value: student_name})
+    |                                                ^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(results, by: {*, grade: grade})]
-  "duplicate output field 'grade'"
+  '''
+  AnnotationError: duplicate output field 'grade'
+  span: [23:35] 'grade: grade'
+  
+  1 | group(results, by: {*, grade: grade})
+    |                        ^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(results, by: {grade: grade + 1})]
-  "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  '''
+  AnnotationError: group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
+  span: [20:36] 'grade: grade + 1'
+  
+  1 | group(results, by: {grade: grade + 1})
+    |                     ^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(results, by: {grade: student_name})]
-  "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  '''
+  AnnotationError: group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
+  span: [20:39] 'grade: student_name'
+  
+  1 | group(results, by: {grade: student_name})
+    |                     ^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(results, by: {h: g + 1, g: grade})]
-  "name 'g' not in scope"
+  '''
+  AnnotationError: name 'g' not in scope
+  span: [23:24] 'g'
+  
+  1 | group(results, by: {h: g + 1, g: grade})
+    |                        ^
+  '''
 # ---
 # name: test_annotation_error[group(results, by: {n: count(results)})]
-  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'count' operand has no axis to fold beneath the enclosing context
+  span: [23:37] 'count(results)'
+  
+  1 | group(results, by: {n: count(results)})
+    |                        ^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(results, by: {student_name}).value.{student_name}]
-  "name 'student_name' not in scope"
+  '''
+  AnnotationError: name 'student_name' not in scope
+  span: [42:54] 'student_name'
+  
+  1 | group(results, by: {student_name}).value.{student_name}
+    |                                           ^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(results, by: {student_name}).{grade}]
-  "name 'grade' not in scope"
+  '''
+  AnnotationError: name 'grade' not in scope
+  span: [36:41] 'grade'
+  
+  1 | group(results, by: {student_name}).{grade}
+    |                                     ^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(results, by: {student_name}).{student_name, names: value.student_name}]
-  "no field 'student_name'"
+  '''
+  AnnotationError: no field 'student_name'
+  span: [57:75] 'value.student_name'
+  
+  1 | group(results, by: {student_name}).{student_name, names: value.student_name}
+    |                                                          ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: title)]
-  "'by:' must be a struct literal, e.g. by: {status}"
+  '''
+  AnnotationError: 'by:' must be a struct literal, e.g. by: {status}
+  span: [17:22] 'title'
+  
+  1 | group(staff, by: title)
+    |                  ^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: {*, title})]
-  "duplicate output field 'title'"
+  '''
+  AnnotationError: duplicate output field 'title'
+  span: [21:26] 'title'
+  
+  1 | group(staff, by: {*, title})
+    |                      ^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: {missing})]
-  "name 'missing' not in scope"
+  '''
+  AnnotationError: name 'missing' not in scope
+  span: [18:25] 'missing'
+  
+  1 | group(staff, by: {missing})
+    |                   ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: {name: title})]
-  "group key 'name' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  '''
+  AnnotationError: group key 'name' is not a pure field reference; give the key another name, e.g. {k: ...}
+  span: [18:29] 'name: title'
+  
+  1 | group(staff, by: {name: title})
+    |                   ^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: {title, title})]
-  "duplicate output field 'title'"
+  '''
+  AnnotationError: duplicate output field 'title'
+  span: [25:30] 'title'
+  
+  1 | group(staff, by: {title, title})
+    |                          ^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: {title: name, title})]
-  "duplicate output field 'title'"
+  '''
+  AnnotationError: duplicate output field 'title'
+  span: [31:36] 'title'
+  
+  1 | group(staff, by: {title: name, title})
+    |                                ^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: {title}, by: {name})]
-  "duplicate argument 'by'"
+  '''
+  AnnotationError: duplicate argument 'by'
+  span: [26:36] 'by: {name}'
+  
+  1 | group(staff, by: {title}, by: {name})
+    |                           ^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: {value: title})]
-  "group key 'value' conflicts with group value field"
+  '''
+  AnnotationError: group key 'value' conflicts with group value field
+  span: [18:30] 'value: title'
+  
+  1 | group(staff, by: {value: title})
+    |                   ^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, by: {value})]
-  "name 'value' not in scope"
+  '''
+  AnnotationError: name 'value' not in scope
+  span: [18:23] 'value'
+  
+  1 | group(staff, by: {value})
+    |                   ^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, key: {title})]
-  "function 'group' has no parameter 'key'"
+  '''
+  AnnotationError: function 'group' has no parameter 'key'
+  span: [13:25] 'key: {title}'
+  
+  1 | group(staff, key: {title})
+    |              ^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(staff, staff, by: {title})]
-  "function 'group' takes 1 positional argument, got 2"
+  '''
+  AnnotationError: function 'group' takes 1 positional argument, got 2
+  span: [0:32] 'group(staff, staff, by: {title})'
+  
+  1 | group(staff, staff, by: {title})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group(students.cohort, by: {cohort})]
-  'group requires a struct'
+  '''
+  AnnotationError: group requires a struct
+  span: [0:36] 'group(students.cohort, by: {cohort})'
+  
+  1 | group(students.cohort, by: {cohort})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group({x: 1}, by: {x})]
-  'group requires a non-singleton input'
+  '''
+  AnnotationError: group requires a non-singleton input
+  span: [0:22] 'group({x: 1}, by: {x})'
+  
+  1 | group({x: 1}, by: {x})
+    | ^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[group]
-  "name 'group' not in scope"
+  '''
+  AnnotationError: name 'group' not in scope
+  span: [0:5] 'group'
+  
+  1 | group
+    | ^^^^^
+  '''
 # ---
 # name: test_annotation_error[group_by(x)]
-  "unknown function 'group_by'"
+  '''
+  AnnotationError: unknown function 'group_by'
+  span: [0:11] 'group_by(x)'
+  
+  1 | group_by(x)
+    | ^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[max(42)]
-  "aggregate 'max' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'max' operand has no axis to fold beneath the enclosing context
+  span: [0:7] 'max(42)'
+  
+  1 | max(42)
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[max(students)]
-  "aggregate 'max' not supported for this type"
+  '''
+  AnnotationError: aggregate 'max' not supported for this type
+  span: [0:13] 'max(students)'
+  
+  1 | max(students)
+    | ^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[max(students.name)]
-  "aggregate 'max' not supported for this type"
+  '''
+  AnnotationError: aggregate 'max' not supported for this type
+  span: [0:18] 'max(students.name)'
+  
+  1 | max(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[max(students.{flag: cohort >= 2024}.flag)]
-  "aggregate 'max' not supported for this type"
+  '''
+  AnnotationError: aggregate 'max' not supported for this type
+  span: [0:41] 'max(students.{flag: cohort >= 2024}.flag)'
+  
+  1 | max(students.{flag: cohort >= 2024}.flag)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[max({a: 1})]
-  "aggregate 'max' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'max' operand has no axis to fold beneath the enclosing context
+  span: [0:11] 'max({a: 1})'
+  
+  1 | max({a: 1})
+    | ^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[min(42)]
-  "aggregate 'min' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'min' operand has no axis to fold beneath the enclosing context
+  span: [0:7] 'min(42)'
+  
+  1 | min(42)
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[min(students)]
-  "aggregate 'min' not supported for this type"
+  '''
+  AnnotationError: aggregate 'min' not supported for this type
+  span: [0:13] 'min(students)'
+  
+  1 | min(students)
+    | ^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[min(students.name)]
-  "aggregate 'min' not supported for this type"
+  '''
+  AnnotationError: aggregate 'min' not supported for this type
+  span: [0:18] 'min(students.name)'
+  
+  1 | min(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[min(students.{flag: cohort >= 2024}.flag)]
-  "aggregate 'min' not supported for this type"
+  '''
+  AnnotationError: aggregate 'min' not supported for this type
+  span: [0:41] 'min(students.{flag: cohort >= 2024}.flag)'
+  
+  1 | min(students.{flag: cohort >= 2024}.flag)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[min({a: 1})]
-  "aggregate 'min' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'min' operand has no axis to fold beneath the enclosing context
+  span: [0:11] 'min({a: 1})'
+  
+  1 | min({a: 1})
+    | ^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[not "x"]
-  "unary 'not' not supported for this type"
+  '''
+  AnnotationError: unary 'not' not supported for this type
+  span: [0:7] 'not "x"'
+  
+  1 | not "x"
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[not 1]
-  "unary 'not' not supported for this type"
+  '''
+  AnnotationError: unary 'not' not supported for this type
+  span: [0:5] 'not 1'
+  
+  1 | not 1
+    | ^^^^^
+  '''
 # ---
 # name: test_annotation_error[students.cohort + students[cohort >= 2024].cohort]
-  "operator '+' not supported for these types"
+  '''
+  AnnotationError: operator '+' not supported for these types
+  span: [0:49] 'students.cohort + students[cohort >= 2024].cohort'
+  
+  1 | students.cohort + students[cohort >= 2024].cohort
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[students.cohort[cohort >= 2024]]
-  "name 'cohort' not in scope"
+  '''
+  AnnotationError: name 'cohort' not in scope
+  span: [16:22] 'cohort'
+  
+  1 | students.cohort[cohort >= 2024]
+    |                 ^^^^^^
+  '''
 # ---
 # name: test_annotation_error[students.cohort[value >= 2024]]
-  "name 'value' not in scope"
+  '''
+  AnnotationError: name 'value' not in scope
+  span: [16:21] 'value'
+  
+  1 | students.cohort[value >= 2024]
+    |                 ^^^^^
+  '''
 # ---
 # name: test_annotation_error[students.{x: cohort, x[it > 0]}]
-  "duplicate output field 'x'"
+  '''
+  AnnotationError: duplicate output field 'x'
+  span: [21:30] 'x[it > 0]'
+  
+  1 | students.{x: cohort, x[it > 0]}
+    |                      ^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[students[any(students.cohort > 2000)]]
-  "aggregate 'any' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'any' operand has no axis to fold beneath the enclosing context
+  span: [9:36] 'any(students.cohort > 2000)'
+  
+  1 | students[any(students.cohort > 2000)]
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[students[cohort = max(students.cohort)].{name}]
-  "aggregate 'max' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'max' operand has no axis to fold beneath the enclosing context
+  span: [18:38] 'max(students.cohort)'
+  
+  1 | students[cohort = max(students.cohort)].{name}
+    |                   ^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[students[cohort]]
-  'filter predicate must be bool'
+  '''
+  AnnotationError: filter predicate must be bool
+  span: [9:15] 'cohort'
+  
+  1 | students[cohort]
+    |          ^^^^^^
+  '''
 # ---
 # name: test_annotation_error[students[results.grade > 90]]
-  'filter predicate has incompatible cardinality'
+  '''
+  AnnotationError: filter predicate has incompatible cardinality
+  span: [9:27] 'results.grade > 90'
+  
+  1 | students[results.grade > 90]
+    |          ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[sum()]
-  "function 'sum' takes 1 argument, got 0"
+  '''
+  AnnotationError: function 'sum' takes 1 argument, got 0
+  span: [0:5] 'sum()'
+  
+  1 | sum()
+    | ^^^^^
+  '''
 # ---
 # name: test_annotation_error[sum(42)]
-  "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'sum' operand has no axis to fold beneath the enclosing context
+  span: [0:7] 'sum(42)'
+  
+  1 | sum(42)
+    | ^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[sum(students)]
-  "aggregate 'sum' not supported for this type"
+  '''
+  AnnotationError: aggregate 'sum' not supported for this type
+  span: [0:13] 'sum(students)'
+  
+  1 | sum(students)
+    | ^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[sum(students.name)]
-  "aggregate 'sum' not supported for this type"
+  '''
+  AnnotationError: aggregate 'sum' not supported for this type
+  span: [0:18] 'sum(students.name)'
+  
+  1 | sum(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[sum(students.{flag: cohort >= 2024}.flag)]
-  "aggregate 'sum' not supported for this type"
+  '''
+  AnnotationError: aggregate 'sum' not supported for this type
+  span: [0:41] 'sum(students.{flag: cohort >= 2024}.flag)'
+  
+  1 | sum(students.{flag: cohort >= 2024}.flag)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[sum(sum(courses.lectures.week))]
-  "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'sum' operand has no axis to fold beneath the enclosing context
+  span: [0:31] 'sum(sum(courses.lectures.week))'
+  
+  1 | sum(sum(courses.lectures.week))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[sum({a: 1})]
-  "aggregate 'sum' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'sum' operand has no axis to fold beneath the enclosing context
+  span: [0:11] 'sum({a: 1})'
+  
+  1 | sum({a: 1})
+    | ^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[true % 2]
-  "operator '%' not supported for these types"
+  '''
+  AnnotationError: operator '%' not supported for these types
+  span: [0:8] 'true % 2'
+  
+  1 | true % 2
+    | ^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[true + 1]
-  "operator '+' not supported for these types"
+  '''
+  AnnotationError: operator '+' not supported for these types
+  span: [0:8] 'true + 1'
+  
+  1 | true + 1
+    | ^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[true < false]
-  "operator '<' not supported for these types"
+  '''
+  AnnotationError: operator '<' not supported for these types
+  span: [0:12] 'true < false'
+  
+  1 | true < false
+    | ^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[x]
-  "name 'x' not in scope"
+  '''
+  AnnotationError: name 'x' not in scope
+  span: [0:1] 'x'
+  
+  1 | x
+    | ^
+  '''
 # ---
 # name: test_annotation_error[{*}]
-  "'*' needs an input to expand; it is allowed only in a projection or a 'by:' key list"
+  '''
+  AnnotationError: '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  span: [1:2] '*'
+  
+  1 | {*}
+    |  ^
+  '''
 # ---
 # name: test_annotation_error[{a: 1, *}]
-  "'*' needs an input to expand; it is allowed only in a projection or a 'by:' key list"
+  '''
+  AnnotationError: '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  span: [7:8] '*'
+  
+  1 | {a: 1, *}
+    |        ^
+  '''
 # ---
 # name: test_annotation_error[{a: 1}.{}.{b: a}]
-  "name 'a' not in scope"
+  '''
+  AnnotationError: name 'a' not in scope
+  span: [14:15] 'a'
+  
+  1 | {a: 1}.{}.{b: a}
+    |               ^
+  '''
 # ---
 # name: test_annotation_error[{a: foo(1), b: bar(2)}]
-  "unknown function 'foo'"
+  '''
+  AnnotationError: unknown function 'foo'
+  span: [4:10] 'foo(1)'
+  
+  1 | {a: foo(1), b: bar(2)}
+    |     ^^^^^^
+  '''
 # ---
 # name: test_annotation_error[{b: a, a: 1}]
-  "name 'a' not in scope"
+  '''
+  AnnotationError: name 'a' not in scope
+  span: [4:5] 'a'
+  
+  1 | {b: a, a: 1}
+    |     ^
+  '''
 # ---
 # name: test_annotation_error[{count: 1}.{n: count(count)}]
-  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'count' operand has no axis to fold beneath the enclosing context
+  span: [15:27] 'count(count)'
+  
+  1 | {count: 1}.{n: count(count)}
+    |                ^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[{f: 1}.{y: f\n(1)}]
-  "unknown function 'f'"
+  '''
+  AnnotationError: unknown function 'f'
+  span: [11:16] 'f\n(1)'
+  
+  1 | {f: 1}.{y: f
+    |            ^
+  2 | (1)}
+    | ^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1, x: 2}]
-  "duplicate field 'x'"
+  '''
+  AnnotationError: duplicate field 'x'
+  span: [7:11] 'x: 2'
+  
+  1 | {x: 1, x: 2}
+    |        ^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1, y: 2}.{*, x: 99}]
-  "duplicate output field 'x'"
+  '''
+  AnnotationError: duplicate output field 'x'
+  span: [17:22] 'x: 99'
+  
+  1 | {x: 1, y: 2}.{*, x: 99}
+    |                  ^^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1, y: x (1)}]
-  "unknown function 'x'"
+  '''
+  AnnotationError: unknown function 'x'
+  span: [10:15] 'x (1)'
+  
+  1 | {x: 1, y: x (1)}
+    |           ^^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1, y: {z: 2}}.{z}]
-  "name 'z' not in scope"
+  '''
+  AnnotationError: name 'z' not in scope
+  span: [19:20] 'z'
+  
+  1 | {x: 1, y: {z: 2}}.{z}
+    |                    ^
+  '''
 # ---
 # name: test_annotation_error[{x: 1} = {x: 1}]
-  "operator '=' not supported for these types"
+  '''
+  AnnotationError: operator '=' not supported for these types
+  span: [0:15] '{x: 1} = {x: 1}'
+  
+  1 | {x: 1} = {x: 1}
+    | ^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.x.z]
-  'cannot access field on non-struct type'
+  '''
+  AnnotationError: cannot access field on non-struct type
+  span: [0:10] '{x: 1}.x.z'
+  
+  1 | {x: 1}.x.z
+    | ^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.y]
-  "no field 'y'"
+  '''
+  AnnotationError: no field 'y'
+  span: [0:8] '{x: 1}.y'
+  
+  1 | {x: 1}.y
+    | ^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{*, x}]
-  "duplicate output field 'x'"
+  '''
+  AnnotationError: duplicate output field 'x'
+  span: [11:12] 'x'
+  
+  1 | {x: 1}.{*, x}
+    |            ^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{a: x + 1}.{b: x}]
-  "name 'x' not in scope"
+  '''
+  AnnotationError: name 'x' not in scope
+  span: [22:23] 'x'
+  
+  1 | {x: 1}.{a: x + 1}.{b: x}
+    |                       ^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{a: x}.{x}]
-  "name 'x' not in scope"
+  '''
+  AnnotationError: name 'x' not in scope
+  span: [15:16] 'x'
+  
+  1 | {x: 1}.{a: x}.{x}
+    |                ^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{b: c, c: 1}]
-  "name 'c' not in scope"
+  '''
+  AnnotationError: name 'c' not in scope
+  span: [11:12] 'c'
+  
+  1 | {x: 1}.{b: c, c: 1}
+    |            ^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{x, x}]
-  "duplicate output field 'x'"
+  '''
+  AnnotationError: duplicate output field 'x'
+  span: [11:12] 'x'
+  
+  1 | {x: 1}.{x, x}
+    |            ^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{x: 1, x: 2}]
-  "duplicate output field 'x'"
+  '''
+  AnnotationError: duplicate output field 'x'
+  span: [14:18] 'x: 2'
+  
+  1 | {x: 1}.{x: 1, x: 2}
+    |               ^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{y: 2, y}]
-  "duplicate output field 'y'"
+  '''
+  AnnotationError: duplicate output field 'y'
+  span: [14:15] 'y'
+  
+  1 | {x: 1}.{y: 2, y}
+    |               ^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{y: x(1)}]
-  "unknown function 'x'"
+  '''
+  AnnotationError: unknown function 'x'
+  span: [11:15] 'x(1)'
+  
+  1 | {x: 1}.{y: x(1)}
+    |            ^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}.{y}]
-  "name 'y' not in scope"
+  '''
+  AnnotationError: name 'y' not in scope
+  span: [8:9] 'y'
+  
+  1 | {x: 1}.{y}
+    |         ^
+  '''
 # ---
 # name: test_annotation_error[{x: 1}[x = 1]]
-  'filter requires a non-singleton input'
+  '''
+  AnnotationError: filter requires a non-singleton input
+  span: [0:6] '{x: 1}'
+  
+  1 | {x: 1}[x = 1]
+    | ^^^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: students, x[cohort > 0]}]
-  "duplicate field 'x'"
+  '''
+  AnnotationError: duplicate field 'x'
+  span: [14:27] 'x[cohort > 0]'
+  
+  1 | {x: students, x[cohort > 0]}
+    |               ^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_annotation_error[{x: summary}]
-  "name 'summary' not in scope"
+  '''
+  AnnotationError: name 'summary' not in scope
+  span: [4:11] 'summary'
+  
+  1 | {x: summary}
+    |     ^^^^^^^
+  '''
 # ---
 # name: test_filter_annotations[courses.lectures[courses.staff_name = "Mead"]]
   '{week: int, title: text} @ (A, B)'
@@ -912,31 +1712,85 @@
   '{k: int, g: {k: int, value: {name: text, title: text} @ (B,)} @ (A,)}'
 # ---
 # name: test_group_by_rejects_value_key_conflict
-  "group key 'value' conflicts with group value field"
+  '''
+  AnnotationError: group key 'value' conflicts with group value field
+  span: [17:22] 'value'
+  
+  1 | group(rows, by: {value})
+    |                  ^^^^^
+  '''
 # ---
 # name: test_it_annotation_error[(42).{*}]
-  "'*' needs a struct input to expand"
+  '''
+  AnnotationError: '*' needs a struct input to expand
+  span: [6:7] '*'
+  
+  1 | (42).{*}
+    |       ^
+  '''
 # ---
 # name: test_it_annotation_error[(42)[it > 1]]
-  'filter requires a non-singleton input'
+  '''
+  AnnotationError: filter requires a non-singleton input
+  span: [1:3] '42'
+  
+  1 | (42)[it > 1]
+    |  ^^
+  '''
 # ---
 # name: test_it_annotation_error[it]
-  "name 'it' not in scope"
+  '''
+  AnnotationError: name 'it' not in scope
+  span: [0:2] 'it'
+  
+  1 | it
+    | ^^
+  '''
 # ---
 # name: test_it_annotation_error[students.cohort.{*}]
-  "'*' needs a struct input to expand"
+  '''
+  AnnotationError: '*' needs a struct input to expand
+  span: [17:18] '*'
+  
+  1 | students.cohort.{*}
+    |                  ^
+  '''
 # ---
 # name: test_it_annotation_error[students.cohort.{c: cohort}]
-  "name 'cohort' not in scope"
+  '''
+  AnnotationError: name 'cohort' not in scope
+  span: [20:26] 'cohort'
+  
+  1 | students.cohort.{c: cohort}
+    |                     ^^^^^^
+  '''
 # ---
 # name: test_it_annotation_error[students.it]
-  "no field 'it'"
+  '''
+  AnnotationError: no field 'it'
+  span: [0:11] 'students.it'
+  
+  1 | students.it
+    | ^^^^^^^^^^^
+  '''
 # ---
 # name: test_it_annotation_error[{a: it}]
-  "name 'it' not in scope"
+  '''
+  AnnotationError: name 'it' not in scope
+  span: [4:6] 'it'
+  
+  1 | {a: it}
+    |     ^^
+  '''
 # ---
 # name: test_it_annotation_error[{a: students.{s: it}, b: it}]
-  "name 'it' not in scope"
+  '''
+  AnnotationError: name 'it' not in scope
+  span: [25:27] 'it'
+  
+  1 | {a: students.{s: it}, b: it}
+    |                          ^^
+  '''
 # ---
 # name: test_it_annotations[(42).{x: it, y: it + 1}]
   '{x: int, y: int}'
@@ -1077,19 +1931,49 @@
   '{name: text, years: {modules: {credits: int} @ (C,)} @ (B,)} @ (A,)'
 # ---
 # name: test_pipe_annotation_error[it | 1]
-  "name 'it' not in scope"
+  '''
+  AnnotationError: name 'it' not in scope
+  span: [0:2] 'it'
+  
+  1 | it | 1
+    | ^^
+  '''
 # ---
 # name: test_pipe_annotation_error[students | count(name)]
-  "name 'name' not in scope"
+  '''
+  AnnotationError: name 'name' not in scope
+  span: [17:21] 'name'
+  
+  1 | students | count(name)
+    |                  ^^^^
+  '''
 # ---
 # name: test_pipe_annotation_error[students.{a: name} | a]
-  "name 'a' not in scope"
+  '''
+  AnnotationError: name 'a' not in scope
+  span: [21:22] 'a'
+  
+  1 | students.{a: name} | a
+    |                      ^
+  '''
 # ---
 # name: test_pipe_annotation_error[term | weeks]
-  "name 'weeks' not in scope"
+  '''
+  AnnotationError: name 'weeks' not in scope
+  span: [7:12] 'weeks'
+  
+  1 | term | weeks
+    |        ^^^^^
+  '''
 # ---
 # name: test_pipe_annotation_error[{a: 1} | a + 1]
-  "name 'a' not in scope"
+  '''
+  AnnotationError: name 'a' not in scope
+  span: [9:10] 'a'
+  
+  1 | {a: 1} | a + 1
+    |          ^
+  '''
 # ---
 # name: test_pipe_annotations[(students | it).{name}]
   '{name: text} @ (A,)'
@@ -1176,7 +2060,13 @@
   '{a: int, b: int}'
 # ---
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
-  "binding 'x' has incompatible cardinality: alignment combination is not supported"
+  '''
+  AnnotationError: binding 'x' has incompatible cardinality: alignment combination is not supported
+  span: [26:61] 'x: courses.labs.sessions.records.id'
+  
+  1 | courses.modules.sessions.{x: courses.labs.sessions.records.id}
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_scalar_expression_annotations["hello" != "world"]
   'bool'
@@ -1395,7 +2285,13 @@
   '{y: {w: int, x: int}}'
 # ---
 # name: test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error
-  "field 'x' has incompatible cardinality: alignment combination is not supported"
+  '''
+  AnnotationError: field 'x' has incompatible cardinality: alignment combination is not supported
+  span: [36:71] 'x: courses.labs.sessions.records.id'
+  
+  1 | courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
 # name: test_value_construction_annotations["hello"]
   'text'
@@ -1482,22 +2378,58 @@
   '{}'
 # ---
 # name: test_value_projection_annotation_error[students.(count(it))]
-  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+  '''
+  AnnotationError: aggregate 'count' operand has no axis to fold beneath the enclosing context
+  span: [10:19] 'count(it)'
+  
+  1 | students.(count(it))
+    |           ^^^^^^^^^
+  '''
 # ---
 # name: test_value_projection_annotation_error[students.(it.nope)]
-  "no field 'nope'"
+  '''
+  AnnotationError: no field 'nope'
+  span: [10:17] 'it.nope'
+  
+  1 | students.(it.nope)
+    |           ^^^^^^^
+  '''
 # ---
 # name: test_value_projection_annotation_error[students.(nope)]
-  "name 'nope' not in scope"
+  '''
+  AnnotationError: name 'nope' not in scope
+  span: [10:14] 'nope'
+  
+  1 | students.(nope)
+    |           ^^^^
+  '''
 # ---
 # name: test_value_projection_annotation_error[term.(nope)]
-  "name 'nope' not in scope"
+  '''
+  AnnotationError: name 'nope' not in scope
+  span: [6:10] 'nope'
+  
+  1 | term.(nope)
+    |       ^^^^
+  '''
 # ---
 # name: test_value_projection_annotation_error[{a: students.(it), b: it}]
-  "name 'it' not in scope"
+  '''
+  AnnotationError: name 'it' not in scope
+  span: [22:24] 'it'
+  
+  1 | {a: students.(it), b: it}
+    |                       ^^
+  '''
 # ---
 # name: test_value_projection_annotation_error[{x: 1}.(x + 1).(x)]
-  "name 'x' not in scope"
+  '''
+  AnnotationError: name 'x' not in scope
+  span: [16:17] 'x'
+  
+  1 | {x: 1}.(x + 1).(x)
+    |                 ^
+  '''
 # ---
 # name: test_value_projection_annotations[(42).(it + 1)]
   'int'
@@ -1620,5 +2552,11 @@
   'int'
 # ---
 # name: test_value_projection_reports_overlapping_cardinality_suffix_as_annotation_error
-  'value projection has incompatible cardinality: alignment combination is not supported'
+  '''
+  AnnotationError: value projection has incompatible cardinality: alignment combination is not supported
+  span: [26:58] 'courses.labs.sessions.records.id'
+  
+  1 | courses.modules.sessions.(courses.labs.sessions.records.id)
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
 # ---
