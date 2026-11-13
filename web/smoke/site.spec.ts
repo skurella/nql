@@ -1,5 +1,6 @@
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { playgroundHref } from "../lib/playgroundLink";
 import { SMOKE_PASSWORD } from "./env";
 
 // Asserts on behaviour and stable hooks (test ids, CodeMirror's `.cm-content`,
@@ -56,7 +57,8 @@ test("playground logs in and runs queries", async ({ page }) => {
   // Logs in twice (wrong, then right); with the pages test that is three of
   // the five /api/auth attempts the rate limit allows per fresh database.
 
-  await page.goto("/playground");
+  // A shared link opened while logged out must survive the login gate.
+  await page.goto(playgroundHref('customers.{name: "Zoë"}'));
   const password = page.locator('input[type="password"]');
   // The query editor is the page's first CodeMirror instance.
   const editor = page.locator(".cm-content").first();
@@ -69,12 +71,13 @@ test("playground logs in and runs queries", async ({ page }) => {
     await expect(password).toBeVisible();
   });
 
-  await test.step("right password opens the playground", async () => {
+  await test.step("right password opens the playground with the shared query", async () => {
     await password.fill(SMOKE_PASSWORD);
     await password.press("Enter");
     // The editor chunk mounts while Pyodide starts on the main thread.
-    await expect(editor).toBeVisible({ timeout: 30_000 });
+    await expect(editor).toHaveText('customers.{name: "Zoë"}', { timeout: 30_000 });
     await expect(password).toHaveCount(0);
+    await expect(page).toHaveURL(/\/playground$/);
   });
 
   await test.step("valid query via Ctrl/Cmd+Enter shows its result", async () => {
@@ -98,6 +101,23 @@ test("playground logs in and runs queries", async ({ page }) => {
     expect(body).toMatchObject({ ok: false, error: { kind: "parse" } });
     const firstLine = (body.error.message as string).split("\n")[0];
     await expect(page.getByText(firstLine).first()).toBeVisible();
+  });
+
+  await test.step("edits survive a reload", async () => {
+    await editor.fill("customers.{name}");
+    await page.reload();
+    await expect(editor).toHaveText("customers.{name}", { timeout: 30_000 });
+  });
+
+  await test.step("a shared link loads on a fresh page and leaves the URL", async () => {
+    // Via another page, so this is a hard load rather than a hashchange.
+    await page.goto("/language");
+    await page.goto(playgroundHref("1 + 2"));
+    await expect(editor).toHaveText("1 + 2", { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/playground$/);
+    // Clearing the fragment too early on a hard load wipes the router's
+    // history state, which breaks Back/Forward within the app.
+    expect(await page.evaluate(() => window.history.state)).not.toBeNull();
   });
 });
 

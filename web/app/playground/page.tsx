@@ -9,11 +9,7 @@ import { isCookieAuthenticated, type CloudflareBindings } from "@/lib/auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string }>;
-}) {
+export default async function Page() {
   const cookieHeader = (await headers()).get("cookie");
   const env = (getCloudflareContext().env ?? {}) as CloudflareBindings;
   const authenticated = await isCookieAuthenticated(cookieHeader, env);
@@ -22,6 +18,5 @@ export default async function Page({
     return <LoginGate />;
   }
 
-  const { q } = await searchParams;
-  return <PlaygroundPage initialQuery={q} />;
+  return <PlaygroundPage />;
 }

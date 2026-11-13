@@ -722,6 +722,20 @@ span.pgSchemaTwisty { cursor: default; }
 
 .pgStatusNote { font-size: 0.78rem; color: var(--ink-4); }
 
+.pgLinkBtn {
+  margin-left: auto;
+  background: none;
+  border: none;
+  padding: 0.3rem 0;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pgLinkBtn:not(:disabled):is(:hover, :focus-visible) { color: var(--blue); text-decoration: underline; }
+.pgLinkBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
 /* Output panels */
 .pgOutputWrap {
   background: var(--surface-3);
