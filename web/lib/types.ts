@@ -24,10 +24,12 @@ export interface RunError {
 
 export type RunResponse = RunSuccess | RunError;
 
-export interface SchemaEntry {
+/** A catalog entry or field, as described by `SchemaCatalog.describe()`. */
+export interface SchemaDisplayNode {
   name: string;
+  /** The type, with `[]` per level of list: "int", "text[]", "struct[]". */
   type: string;
-  examples: string[];
+  fields?: SchemaDisplayNode[];
 }
 
 export interface QueryRunRecord {

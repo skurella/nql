@@ -1,4 +1,4 @@
-import type { RunResponse } from "@/lib/types";
+import type { RunResponse, SchemaDisplayNode } from "@/lib/types";
 
 interface PyodideApi {
   FS: {
@@ -20,6 +20,8 @@ interface PyodideProxy {
 
 interface CompilerRuntime {
   runQuery(query: string): RunResponse;
+  /** The sample catalog's schema; null if it could not be described. */
+  schema: SchemaDisplayNode[] | null;
 }
 
 interface PythonManifestResponse {
@@ -68,6 +70,7 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
   await pyodide.runPythonAsync(compilerBridge);
 
   return {
+    schema: readSchema(pyodide),
     runQuery(query: string) {
       pyodide.globals.set("query_source", query);
       const proxy = pyodide.runPython("run_nql(query_source)") as PyodideProxy;
@@ -78,6 +81,17 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
       }
     },
   };
+}
+
+function readSchema(pyodide: PyodideApi): SchemaDisplayNode[] | null {
+  const proxy = pyodide.runPython("describe_schema()") as PyodideProxy | undefined;
+  // Python None arrives as undefined, not as a proxy.
+  if (proxy === undefined) return null;
+  try {
+    return proxy.toJs({ dict_converter: Object.fromEntries }) as SchemaDisplayNode[];
+  } finally {
+    proxy.destroy?.();
+  }
 }
 
 async function fetchPythonManifest(): Promise<PythonManifestResponse["files"]> {
@@ -253,6 +267,15 @@ def make_catalog():
 
 
 catalog = make_catalog()
+
+
+def describe_schema():
+    # The schema panel is optional; a catalog it cannot describe must not
+    # stop queries from running.
+    try:
+        return catalog.describe()
+    except Exception:
+        return None
 
 
 def span_to_json(span):

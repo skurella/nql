@@ -8,13 +8,14 @@ import { useRouter } from "next/navigation";
 import Feedback from "@/components/Feedback";
 import NqlCode from "@/components/NqlCode";
 import OutputPanel from "@/components/OutputPanel";
+import SchemaPanel from "@/components/SchemaPanel";
 import type { EditorError } from "@/lib/errorMarking";
 import {
   PythonRuntimeUnauthorizedError,
   ensureCompilerLoaded,
   runNqlQuery,
 } from "@/lib/nqlCompilerClient";
-import type { RunResponse } from "@/lib/types";
+import type { RunResponse, SchemaDisplayNode } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
@@ -35,14 +36,16 @@ export default function Playground({ examples, initialQuery }: Props) {
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
   const [isMac, setIsMac] = useState(false);
+  const [schema, setSchema] = useState<SchemaDisplayNode[] | null>(null);
 
   useEffect(() => { setIsMac(/Mac/i.test(navigator.platform)); }, []);
 
   useEffect(() => {
     let cancelled = false;
     ensureCompilerLoaded()
-      .then(() => {
+      .then((runtime) => {
         if (cancelled) return;
+        setSchema(runtime.schema);
         setCompilerStatus("ready");
       })
       .catch((error: unknown) => {
@@ -124,12 +127,18 @@ export default function Playground({ examples, initialQuery }: Props) {
 
   const pane = (
     <div className="pgPane" onKeyDown={handleKeyDown}>
-      <div className="pgEditorWrap">
-        <div className="pgEditorBar">
-          <span className="pgEditorLabel">editor</span>
-          <span className="pgRuntimeBadge">WASM · browser</span>
+      <div className="pgEditorRow">
+        <div className="pgEditorWrap">
+          <div className="pgEditorBar">
+            <span className="pgEditorLabel">editor</span>
+            <span className="pgRuntimeBadge">WASM · browser</span>
+          </div>
+          <Editor value={query} onChange={setQuery} onRun={() => void handleRun()} error={editorError} />
         </div>
-        <Editor value={query} onChange={setQuery} onRun={() => void handleRun()} error={editorError} />
+        <SchemaPanel
+          status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}
+          schema={schema}
+        />
       </div>
 
       <div className="pgRunRow">

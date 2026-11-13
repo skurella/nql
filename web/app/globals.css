@@ -564,6 +564,82 @@ code {
 
 .pgPane { display: flex; flex-direction: column; gap: 0.65rem; }
 
+/* Schema: a collapsed bar above the editor on narrow screens; from 960px a
+   sidebar to the editor's right, exactly as tall as the editor (its own
+   content doesn't size the row; the tree scrolls). */
+.pgEditorRow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
+.pgEditorRow > .pgSchema { order: -1; }
+@media (min-width: 960px) {
+  .pgEditorRow { grid-template-columns: minmax(0, 1fr) 220px; gap: 1rem; }
+  .pgEditorRow > .pgSchema { order: 0; contain: size; display: flex; flex-direction: column; }
+}
+.pgSchema {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  overflow: hidden;
+  min-width: 0;
+}
+.pgSchemaHeading, .pgSchemaToggle {
+  background: var(--surface-2);
+  padding: 0.38rem 1rem;
+}
+.pgSchemaHeading { display: none; border-bottom: 1px solid var(--line); }
+.pgSchemaToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+.pgSchemaToggle:hover { color: var(--ink-2); }
+.pgSchema.open .pgSchemaToggle { border-bottom: 1px solid var(--line); }
+.pgSchemaBody { display: none; padding: 0.5rem 0.6rem 0.6rem; }
+.pgSchema.open .pgSchemaBody { display: block; }
+@media (min-width: 960px) {
+  /* Same height as .pgEditorBar beside it, whose badge sets its height. */
+  .pgSchemaHeading { display: flex; align-items: center; min-height: 2.27rem; }
+  .pgSchemaToggle { display: none; }
+  .pgSchemaBody { display: block; flex: 1; min-height: 0; overflow: auto; }
+}
+
+.pgSchemaChevron { transition: transform 0.12s; flex-shrink: 0; }
+[aria-expanded="true"] > .pgSchemaChevron { transform: rotate(90deg); }
+
+.pgSchemaTree { list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 0.75rem; }
+.pgSchemaTree .pgSchemaTree { margin-left: 0.55rem; padding-left: 0.45rem; border-left: 1px solid var(--line); }
+.pgSchemaRow { display: flex; align-items: center; gap: 0.15rem; min-width: 0; }
+.pgSchemaTwisty {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-4);
+  cursor: pointer;
+}
+span.pgSchemaTwisty { cursor: default; }
+.pgSchemaTwisty:hover { color: var(--ink-2); }
+.pgSchemaName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.1rem 0.3rem;
+  color: var(--ink-2);
+}
+.pgSchemaType { margin-left: auto; padding-left: 0.5rem; color: var(--ink-3); font-size: 0.68rem; white-space: nowrap; }
+.pgSchemaHint { margin: 0.2rem 0.3rem; font-size: 0.72rem; color: var(--ink-3); }
+@media (max-width: 959px) {
+  .pgSchemaTwisty { width: 1.5rem; height: 1.75rem; }
+}
+
 .pgEditorWrap {
   background: var(--surface-3);
   border: 1px solid var(--line);
@@ -578,11 +654,13 @@ code {
   align-items: center;
   justify-content: space-between;
 }
-.pgEditorLabel {
-  font-family: var(--mono);
-  font-size: 0.65rem;
+.pgEditorLabel, .pgSchemaHeading, .pgSchemaToggle {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ink-4);
-  letter-spacing: 0.05em;
 }
 .pgRuntimeBadge {
   font-size: 0.65rem;
