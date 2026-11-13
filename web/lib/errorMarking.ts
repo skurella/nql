@@ -49,21 +49,20 @@ export const errorMarking: Extension = [
   }),
 ];
 
-/** Hover popups never open on touch screens, so a tap opens the ones at the
- * tapped position (the error message, if the tap is on marked text) until
- * the next tap in the editor or an edit. The hit test is the one CodeMirror
- * uses for hover, so a tap on empty space opens nothing. */
+/** Hover popups don't reliably open on touch screens, so a tap opens the
+ * ones at the tapped position (the error message, if the tap is on marked
+ * text) until the next tap in the editor or an edit. The hit test is the one
+ * CodeMirror uses for hover, so a tap on empty space opens nothing. */
 function showHoverOnTap(event: PointerEvent, view: EditorView): boolean {
   if (event.pointerType !== "touch") return false;
   view.dispatch({ effects: closeHoverTooltips });
   const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
   const coords = pos === null ? null : view.coordsAtPos(pos);
-  if (
-    pos === null || !coords
-    || event.clientY < coords.top || event.clientY > coords.bottom
-    || event.clientX < coords.left - view.defaultCharacterWidth
-    || event.clientX > coords.right + view.defaultCharacterWidth
-  ) return false;
+  const slack = view.defaultCharacterWidth;
+  const onText = coords !== null
+    && event.clientY >= coords.top && event.clientY <= coords.bottom
+    && event.clientX >= coords.left - slack && event.clientX <= coords.right + slack;
+  if (pos === null || !coords || !onText) return false;
   const side = event.clientX < coords.left ? -1 : 1;
   activateHover(view, pos, side, { until: (tr) => tr.docChanged });
   return false;
