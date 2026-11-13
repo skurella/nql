@@ -7,31 +7,34 @@ import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode } from "@
 // Sizes in SVG units; text is DM Mono at FONT px, so width follows the character count.
 const FONT = 12;
 const CHAR = FONT * 0.6;
-const LINE = 16;
 const PAD_X = 10;
-const PAD_Y = 7;
-const MAX_CHARS = 36;
+const NODE_H = 30;
+const ID_D = 18;
+const ID_GAP = 7;
+const MAX_CHARS = 48;
 const LABEL_FONT = 10.5;
+const LABEL_CHAR = LABEL_FONT * 0.6;
+const RESULT_W = 72;
+const RESULT_H = 26;
+const RESULT_KEY = "result";
 // Fitting never shrinks text below ~9px; the zoom-out button goes further.
 const FIT_MIN_ZOOM = 0.75;
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 2;
 
-// Consumers whose input slots are not self-explanatory get edge labels.
-const LABELLED_KINDS = new Set(["projection", "lift", "filter", "group", "binary_expr"]);
+// Consumers whose input slots are not self-explanatory get their role on the edge.
+const ROLE_KINDS = new Set(["projection", "lift", "filter", "group", "binary_expr"]);
 
 interface LaidOutNode {
   node: PlanGraphNode;
   x: number;
   y: number;
   width: number;
-  height: number;
-  lines: string[];
-  consumers: number;
+  text: string;
 }
 
 interface LaidOutEdge {
-  edge: PlanGraphEdge;
+  shape: boolean;
   points: { x: number; y: number }[];
   label: { text: string; x: number; y: number } | null;
 }
@@ -40,87 +43,86 @@ interface Layout {
   width: number;
   height: number;
   nodes: LaidOutNode[];
+  result: { x: number; y: number };
   edges: LaidOutEdge[];
 }
 
-function truncate(text: string): string {
-  return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS - 1) + "\u2026" : text;
+function nodeText(node: PlanGraphNode): string {
+  const text = node.detail !== undefined ? `${node.kind} ${node.detail}` : node.kind;
+  return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS - 1) + "…" : text;
 }
 
-function nodeLines(node: PlanGraphNode): string[] {
-  const lines = [`%${node.id} ${node.kind}`];
-  if (node.detail !== undefined) lines.push(truncate(node.detail));
-  lines.push(truncate(node.type));
-  return lines;
+/** An edge carries its producer's value, so it is labelled with the producer's cardinality. */
+function edgeLabel(role: string | null, producer: PlanGraphNode): string | null {
+  const axes = producer.cardinality === "()" ? null : `@ ${producer.cardinality}`;
+  if (role && axes) return `${role} ${axes}`;
+  return role ?? axes;
 }
 
-function badgeText(consumers: number): string {
-  return `\u00d7${consumers}`;
-}
-
-/** The node's full text-plan line, plus how often it is used when shared. */
-function describe(node: PlanGraphNode, consumers: number): string {
-  const detail = node.detail !== undefined ? " " + node.detail : "";
-  const uses = consumers > 1 ? ` (used ${consumers} times)` : "";
-  return `%${node.id} = ${node.kind}${detail} : ${node.type}${uses}`;
+function labelSize(text: string) {
+  return { width: text.length * LABEL_CHAR + 6, height: LABEL_FONT + 4 };
 }
 
 async function computeLayout(graph: PlanGraphData): Promise<Layout> {
   const { default: dagre } = await import("@dagrejs/dagre");
   const g = new dagre.graphlib.Graph({ multigraph: true });
-  g.setGraph({ rankdir: "TB", nodesep: 24, ranksep: 36, edgesep: 12, marginx: 12, marginy: 12 });
+  g.setGraph({ rankdir: "TB", nodesep: 24, ranksep: 34, edgesep: 12, marginx: 12, marginy: 12 });
   g.setDefaultEdgeLabel(() => ({}));
 
-  const kindById = new Map(graph.nodes.map((n) => [n.id, n.kind]));
-  const consumers = new Map<number, number>();
-  for (const edge of graph.edges) {
-    if (!edge.shape) consumers.set(edge.source, (consumers.get(edge.source) ?? 0) + 1);
-  }
-
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   for (const node of graph.nodes) {
-    const lines = nodeLines(node);
-    const shared = (consumers.get(node.id) ?? 0) > 1;
-    const header = lines[0].length + (shared ? badgeText(consumers.get(node.id) ?? 0).length + 2 : 0);
-    const chars = Math.max(header, ...lines.slice(1).map((l) => l.length));
-    g.setNode(String(node.id), { width: chars * CHAR + 2 * PAD_X, height: lines.length * LINE + 2 * PAD_Y });
+    const width = PAD_X + ID_D + ID_GAP + nodeText(node).length * CHAR + PAD_X;
+    g.setNode(String(node.id), { width, height: NODE_H });
   }
-  graph.edges.forEach((edge, i) => {
-    const labelled = LABELLED_KINDS.has(kindById.get(edge.target) ?? "");
-    g.setEdge(
-      String(edge.source),
-      String(edge.target),
-      labelled
-        ? { width: edge.role.length * LABEL_FONT * 0.6 + 6, height: LABEL_FONT + 4, labelpos: "c" }
-        : {},
-      String(i),
-    );
+  g.setNode(RESULT_KEY, { width: RESULT_W, height: RESULT_H });
+
+  type Pending = { v: string; w: string; name: string; shape: boolean; label: string | null };
+  const pending: Pending[] = graph.edges.map((edge: PlanGraphEdge, i) => {
+    const producer = byId.get(edge.source)!;
+    const consumer = byId.get(edge.target)!;
+    const role = ROLE_KINDS.has(consumer.kind) ? edge.role : null;
+    return {
+      v: String(edge.source),
+      w: String(edge.target),
+      name: String(i),
+      shape: edge.shape === true,
+      label: edgeLabel(role, producer),
+    };
   });
+  pending.push({
+    v: String(graph.root),
+    w: RESULT_KEY,
+    name: RESULT_KEY,
+    shape: false,
+    label: edgeLabel(null, byId.get(graph.root)!),
+  });
+  for (const e of pending) {
+    g.setEdge(e.v, e.w, e.label ? { ...labelSize(e.label), labelpos: "c" } : {}, e.name);
+  }
 
   dagre.layout(g);
 
   const nodes = graph.nodes.map((node) => {
     const n = g.node(String(node.id));
-    return {
-      node,
-      x: n.x ?? 0,
-      y: n.y ?? 0,
-      width: n.width,
-      height: n.height,
-      lines: nodeLines(node),
-      consumers: consumers.get(node.id) ?? 0,
-    };
+    return { node, x: n.x ?? 0, y: n.y ?? 0, width: n.width, text: nodeText(node) };
   });
-  const edges = graph.edges.map((edge, i) => {
-    const e = g.edge({ v: String(edge.source), w: String(edge.target), name: String(i) });
-    const labelled = LABELLED_KINDS.has(kindById.get(edge.target) ?? "");
+  const r = g.node(RESULT_KEY);
+  const edges = pending.map((p) => {
+    const e = g.edge({ v: p.v, w: p.w, name: p.name });
     return {
-      edge,
+      shape: p.shape,
       points: e.points ?? [],
-      label: labelled && e.x !== undefined && e.y !== undefined ? { text: edge.role, x: e.x, y: e.y } : null,
+      label: p.label && e.x !== undefined && e.y !== undefined ? { text: p.label, x: e.x, y: e.y } : null,
     };
   });
   const label = g.graph();
-  return { width: label.width ?? 0, height: label.height ?? 0, nodes, edges };
+  return {
+    width: label.width ?? 0,
+    height: label.height ?? 0,
+    nodes,
+    result: { x: r.x ?? 0, y: r.y ?? 0 },
+    edges,
+  };
 }
 
 /** A B-spline through dagre's control points (the same curve as d3's curveBasis). */
@@ -178,21 +180,23 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
     if (!layout) return;
     const z = fitZoom(layout);
     setZoom(z);
-    const root = layout.nodes.find((n) => n.node.id === graph.root);
     const scroller = scrollerRef.current;
-    if (root && scroller) {
+    if (scroller) {
       requestAnimationFrame(() => {
         scroller.scrollTop = scroller.scrollHeight;
-        scroller.scrollLeft = root.x * z - scroller.clientWidth / 2;
+        scroller.scrollLeft = layout.result.x * z - scroller.clientWidth / 2;
       });
     }
-  }, [layout, graph.root]);
+  }, [layout]);
 
-  const selectedNode = layout?.nodes.find((n) => n.node.id === selected)?.node;
-  const consumerCount = (id: number) => layout?.nodes.find((n) => n.node.id === id)?.consumers ?? 0;
+  function toggle(id: number) {
+    setSelected((s) => (s === id ? null : id));
+  }
 
   if (error) return <pre className="pgPlanBody">Could not lay out the plan: {error}</pre>;
   if (!layout) return <div className="pgPlanGraphLoading">Laying out plan&hellip;</div>;
+
+  const selectedNode = graph.nodes.find((n) => n.id === selected);
 
   return (
     <div className="pgPlanGraph">
@@ -220,10 +224,10 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
               <path className="pgPlanArrow" d="M0,0L8,4L0,8z" />
             </marker>
           </defs>
-          {layout.edges.map(({ edge, points }, i) => (
+          {layout.edges.map(({ shape, points }, i) => (
             <path
               key={i}
-              className={"pgPlanEdge" + (edge.shape ? " shape" : "")}
+              className={"pgPlanEdge" + (shape ? " shape" : "")}
               d={splinePath(points)}
               markerEnd="url(#pgPlanArrow)"
             />
@@ -232,11 +236,10 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
             label ? (
               <g key={i} className="pgPlanEdgeLabel">
                 <rect
-                  x={label.x - (label.text.length * LABEL_FONT * 0.6) / 2 - 3}
-                  y={label.y - LABEL_FONT / 2 - 2}
-                  width={label.text.length * LABEL_FONT * 0.6 + 6}
-                  height={LABEL_FONT + 4}
+                  x={label.x - labelSize(label.text).width / 2}
+                  y={label.y - labelSize(label.text).height / 2}
                   rx={3}
+                  {...labelSize(label.text)}
                 />
                 <text x={label.x} y={label.y} fontSize={LABEL_FONT} textAnchor="middle" dominantBaseline="central">
                   {label.text}
@@ -244,74 +247,70 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
               </g>
             ) : null,
           )}
-          {layout.nodes.map(({ node, x, y, width, height, lines, consumers }) => {
+          {layout.nodes.map(({ node, x, y, width, text }) => {
             const left = x - width / 2;
-            const top = y - height / 2;
-            const shared = consumers > 1;
-            const isRoot = node.id === graph.root;
+            const top = y - NODE_H / 2;
+            const idX = left + PAD_X + ID_D / 2;
             return (
               <g
                 key={node.id}
-                className={
-                  "pgPlanNode" +
-                  (shared ? " shared" : "") +
-                  (isRoot ? " root" : "") +
-                  (selected === node.id ? " selected" : "")
-                }
+                className={"pgPlanNode" + (selected === node.id ? " selected" : "")}
                 tabIndex={0}
                 role="button"
-                aria-label={describe(node, consumers)}
-                onClick={() => setSelected((s) => (s === node.id ? null : node.id))}
+                aria-label={`${node.id}: ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`}
+                aria-pressed={selected === node.id}
+                onClick={() => toggle(node.id)}
                 onKeyDown={(e) => {
                   // Leave Ctrl/Cmd+Enter to the playground's run shortcut.
                   if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === " ") {
                     e.preventDefault();
-                    setSelected((s) => (s === node.id ? null : node.id));
+                    toggle(node.id);
                   } else if (e.key === "Escape") {
                     setSelected(null);
                   }
                 }}
               >
-                <title>{describe(node, consumers)}</title>
-                <rect x={left} y={top} width={width} height={height} rx={5} />
-                {lines.map((line, j) => (
-                  <text
-                    key={j}
-                    className={j === 0 ? "kind" : j === lines.length - 1 ? "type" : "detail"}
-                    x={left + PAD_X}
-                    y={top + PAD_Y + LINE * j + LINE / 2}
-                    fontSize={FONT}
-                    dominantBaseline="central"
-                  >
-                    {line}
-                  </text>
-                ))}
-                {shared ? (
-                  <g className="pgPlanBadge">
-                    <rect
-                      x={left + width - PAD_X - badgeText(consumers).length * CHAR - 4}
-                      y={top + PAD_Y + 1}
-                      width={badgeText(consumers).length * CHAR + 8}
-                      height={LINE - 2}
-                      rx={7}
-                    />
-                    <text
-                      x={left + width - PAD_X - (badgeText(consumers).length * CHAR) / 2}
-                      y={top + PAD_Y + LINE / 2}
-                      fontSize={FONT - 1}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                    >
-                      {badgeText(consumers)}
-                    </text>
-                  </g>
-                ) : null}
+                <rect x={left} y={top} width={width} height={NODE_H} rx={5} />
+                <circle className="pgPlanId" cx={idX} cy={y} r={ID_D / 2} />
+                <text
+                  className="pgPlanIdText"
+                  x={idX}
+                  y={y}
+                  fontSize={node.id >= 100 ? FONT - 4 : node.id >= 10 ? FONT - 2 : FONT - 1}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                >
+                  {node.id}
+                </text>
+                <text className="pgPlanLabel" x={left + PAD_X + ID_D + ID_GAP} y={y} fontSize={FONT} dominantBaseline="central">
+                  {text}
+                </text>
               </g>
             );
           })}
+          <g className="pgPlanResult">
+            <rect
+              x={layout.result.x - RESULT_W / 2}
+              y={layout.result.y - RESULT_H / 2}
+              width={RESULT_W}
+              height={RESULT_H}
+              rx={RESULT_H / 2}
+            />
+            <text x={layout.result.x} y={layout.result.y} fontSize={FONT} textAnchor="middle" dominantBaseline="central">
+              result
+            </text>
+          </g>
         </svg>
       </div>
-      {selectedNode ? <div className="pgPlanSelected">{describe(selectedNode, consumerCount(selectedNode.id))}</div> : null}
+      {selectedNode ? (
+        <div className="pgPlanSelected">
+          <div>
+            <span className="pgPlanSelectedId">{selectedNode.id}</span> {selectedNode.kind}
+            {selectedNode.detail !== undefined ? " " + selectedNode.detail : ""}
+          </div>
+          <div className="pgPlanSelectedType">{selectedNode.type}</div>
+        </div>
+      ) : null}
     </div>
   );
 }

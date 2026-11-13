@@ -18,6 +18,8 @@ export interface PlanGraphNode {
   kind: string;
   detail?: string;
   type: string;
+  /** The output type's alignment tuple, e.g. "(A, B)"; "()" for a singleton. */
+  cardinality: string;
 }
 
 /** A producer-to-consumer edge; `role` is the consumer's input slot. */

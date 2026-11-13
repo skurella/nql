@@ -59,6 +59,8 @@ def test_graph_matches_text_plan(source: str, catalog: SchemaCatalog) -> None:
         _, expression = head.split(" = ", 1)
         kind = expression.split(" ", 1)[0]
         assert (node["kind"], node["type"]) == (kind, type_text)
+        axes = type_text.rsplit(" @ ", 1)[1] if type_text.endswith(")") else "()"
+        assert node["cardinality"] == axes
         sources = [edge["source"] for edge in graph["edges"] if edge["target"] == node["id"]]
         if kind in ("literal", "scan"):
             assert sources == []
@@ -82,8 +84,8 @@ def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
 def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
     _, graph = build("students[cohort >= 2023].{input: name, c: cohort + 1}", catalog)
     details = {node["id"]: (node["kind"], node.get("detail")) for node in graph["nodes"]}
-    assert ("scan", "'students'") in details.values()
-    assert ("field_access", '"cohort"') in details.values()
+    assert ("scan", "students") in details.values()
+    assert ("field_access", "cohort") in details.values()
     assert ("literal", "2023") in details.values()
     assert ("binary_expr", ">=") in details.values()
     assert ("filter", None) in details.values()
