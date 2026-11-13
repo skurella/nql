@@ -235,7 +235,9 @@ code {
 @media (min-width: 640px) { .codeBlock pre { font-size: 0.82rem; } }
 
 /* Syntax colours. NQL tokens (`nql-*`) come from lib/nqlLanguage.ts and are
-   shared by the playground editor and static code. `.sk` / `.sc` mark keywords
+   shared by the playground editor and static code. Only field definitions
+   (`name:`) get a colour among names, so the shape of the result stands out;
+   references and field accesses stay plain. `.sk` / `.sc` mark keywords
    and comments of host languages (SQL, Rust, TS) around embedded NQL. */
 :root {
   --hl-comment:  #9ca3af;
@@ -243,8 +245,8 @@ code {
   --hl-literal:  #c2410c;
   --hl-string:   #15803d;
   --hl-call:     #2563eb;
-  --hl-field:    #0f766e;
-  --hl-field-def: var(--hl-field);
+  --hl-field:    var(--ink);
+  --hl-field-def: #0f766e;
   --hl-param:    #db2777;
   --hl-type:     #0369a1;
   --hl-operator: #6b7280;
@@ -255,7 +257,7 @@ code {
 .nql-bool, .nql-number { color: var(--hl-literal); }
 .nql-string   { color: var(--hl-string); }
 .nql-call     { color: var(--hl-call); }
-.nql-fieldDef { color: var(--hl-field-def); font-weight: 600; }
+.nql-fieldDef { color: var(--hl-field-def); }
 .nql-field, .nql-name { color: var(--hl-field); }
 .nql-param    { color: var(--hl-param); }
 .nql-castType { color: var(--hl-type); }
@@ -272,7 +274,7 @@ code {
     --hl-literal:   #d19a66;
     --hl-string:    #98c379;
     --hl-call:      #61afef;
-    --hl-field:     #e06c75;
+    --hl-field:     #abb2bf;
     --hl-field-def: #e5c07b;
     --hl-param:     #e5c07b;
     --hl-type:      #e5c07b;
