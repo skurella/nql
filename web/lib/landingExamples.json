@@ -9,7 +9,7 @@
   ],
   "snippets": {
     "hero": { "runs": true, "query": "customers.{\n  name,\n  order_count:    count(orders),\n  items_total:    sum(orders.items.(price * quantity)),\n  shipping_total: sum(orders.shipments.cost)\n}" },
-    "semanticModel": { "runs": false, "query": "JOIN-CARD-PENDING" },
+    "semanticModel": { "runs": false, "query": "customers.(c => {\n  *,\n  orders: orders[customer_id = c.id].(o => {\n    *,\n    items: order_items[order_id = o.id]\n  }),\n  lifetime_value: sum(orders.items.(price * quantity))\n})" },
     "semiStructured": { "runs": false, "query": "customers[country = \"DE\"].{\n  name,\n  orders[created::date > \"2024-01-01\"].{\n    created::date,\n    status,\n    total: sum(items.(price * quantity))\n  }\n}" },
     "accessControl": { "runs": false, "query": "-- View \"customer\": reads from customers, scoped to the requesting user.\ncustomers[id = $user.customer_id].{\n  name,\n  orders[status != \"delivered\"].{created, status, total}\n} | single(it)\n\n-- Frontend scope exposes only authorized views; no backend required.\ncustomer.{name, orders.{created, status}}" },
     "coordinatorView": { "runs": false, "query": "workers.{\n    *,\n    tasks: tasks[worker_id = $id] | sort(it, by: desc(priority))\n}" },
