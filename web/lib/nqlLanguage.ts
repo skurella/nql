@@ -1,0 +1,160 @@
+// Syntax highlighting for NQL — one tokenizer for the playground editor and
+// for static code on the site.
+//
+// A token-level stream tokenizer, not a full parser: NQL's lexical structure
+// is small (see python/nql/planner/grammar.lark) and a second grammar would
+// have to be kept in sync with the Lark one. One token of look-ahead/behind
+// is enough to tell calls, field definitions and field accesses apart.
+//
+// Beyond the implemented grammar it also recognises syntax the spec
+// (docs/query-language.md) uses in examples: `-- comments`, `::type` casts and
+// `$parameters`.
+//
+// Every token renders as `<span class="nql-<token>">`, in the editor and in
+// static code alike; the colours live in app/globals.css.
+
+import {
+  StreamLanguage,
+  StringStream,
+  syntaxHighlighting,
+  type StreamParser,
+} from "@codemirror/language";
+import { Tag, tagHighlighter, tags } from "@lezer/highlight";
+
+// Each token's tag derives from the closest standard tag, so generic
+// CodeMirror themes would still colour it sensibly. (Lezer can't derive from
+// modified tags like `function(variableName)`, so these are all base tags.)
+const PARENT_TAGS = {
+  comment: tags.lineComment,
+  keyword: tags.keyword,
+  bool: tags.bool,
+  number: tags.number,
+  string: tags.string,
+  operator: tags.operator,
+  call: tags.variableName,
+  fieldDef: tags.propertyName,
+  field: tags.propertyName,
+  name: tags.variableName,
+  param: tags.variableName,
+  type: tags.typeName,
+  bracket: tags.bracket,
+  punctuation: tags.punctuation,
+  invalid: tags.invalid,
+} satisfies Record<string, Tag>;
+
+export type NqlToken = keyof typeof PARENT_TAGS;
+const TOKENS = Object.keys(PARENT_TAGS) as NqlToken[];
+const TOKEN_TAGS = Object.fromEntries(
+  TOKENS.map((t) => [t, Tag.define(PARENT_TAGS[t])]),
+) as Record<NqlToken, Tag>;
+
+interface State {
+  // The previous significant token was `.`, so an identifier is a field access.
+  afterDot: boolean;
+  // The previous significant token was `::`, so an identifier is a type.
+  afterCast: boolean;
+}
+
+const KEYWORDS = new Set(["and", "or", "not"]);
+const BOOLEANS = new Set(["true", "false"]);
+const IDENT = /^[a-zA-Z_][a-zA-Z0-9_]*/;
+
+function token(stream: StringStream, state: State): NqlToken | null {
+  if (stream.eatSpace()) return null;
+  const { afterDot, afterCast } = state;
+  state.afterDot = false;
+  state.afterCast = false;
+
+  if (stream.match("--")) {
+    stream.skipToEnd();
+    return "comment";
+  }
+  // FLOAT before INT, so `79.0` is one token. A `.` followed by a non-digit
+  // (`x.{…}`) is left for the punctuation rule.
+  if (stream.match(/^\d+\.\d+([eE][+-]?\d+)?/) || stream.match(/^\d+([eE][+-]?\d+)?/)) {
+    return "number";
+  }
+  if (stream.peek() === '"') {
+    stream.next();
+    let escaped = false;
+    let ch: string | void;
+    while ((ch = stream.next()) != null) {
+      if (ch === '"' && !escaped) return "string";
+      escaped = !escaped && ch === "\\";
+    }
+    return "string"; // unterminated: highlight to end of line
+  }
+  if (stream.eat("$")) {
+    stream.match(IDENT);
+    return "param";
+  }
+  if (stream.match(IDENT)) {
+    if (afterCast) {
+      stream.eat("?");
+      return "type";
+    }
+    const word = stream.current();
+    if (KEYWORDS.has(word)) return "keyword";
+    if (BOOLEANS.has(word)) return "bool";
+    if (stream.match(/^\s*\(/, false)) return "call";
+    if (afterDot) return "field";
+    // `name: expr` in a struct body, or a named argument (`by: …`).
+    if (stream.match(/^\s*:(?!:)/, false)) return "fieldDef";
+    return "name";
+  }
+  if (stream.match("::")) {
+    state.afterCast = true;
+    return "operator";
+  }
+  if (stream.match(/^(!=|<=|>=|[=<>+\-*/%|!])/)) return "operator";
+  if (stream.match(/^[{}()[\]]/)) return "bracket";
+  if (stream.eat(".")) {
+    state.afterDot = true;
+    return "punctuation";
+  }
+  if (stream.match(/^[,:]/)) return "punctuation";
+  stream.next();
+  return "invalid";
+}
+
+const startState = (): State => ({ afterDot: false, afterCast: false });
+
+const nqlStreamParser: StreamParser<State> = {
+  name: "nql",
+  startState,
+  copyState: (state) => ({ ...state }),
+  token,
+  languageData: { commentTokens: { line: "--" } },
+  tokenTable: TOKEN_TAGS,
+};
+
+const nqlHighlighter = tagHighlighter(
+  TOKENS.map((t) => ({ tag: TOKEN_TAGS[t], class: `nql-${t}` })),
+);
+
+/** CodeMirror extension: NQL language + highlighting with `nql-*` classes. */
+export function nql() {
+  return [StreamLanguage.define(nqlStreamParser), syntaxHighlighting(nqlHighlighter)];
+}
+
+export interface NqlSpan {
+  text: string;
+  /** `null` for whitespace and line breaks. */
+  token: NqlToken | null;
+}
+
+/** Tokenize NQL source for static rendering; the spans concatenate back to `code`. */
+export function tokenizeNql(code: string): NqlSpan[] {
+  const spans: NqlSpan[] = [];
+  const state = startState();
+  code.split("\n").forEach((line, i) => {
+    if (i > 0) spans.push({ text: "\n", token: null });
+    const stream = new StringStream(line, 4, 2);
+    while (!stream.eol()) {
+      const tok = token(stream, state);
+      spans.push({ text: stream.current(), token: tok });
+      stream.start = stream.pos;
+    }
+  });
+  return spans;
+}

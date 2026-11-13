@@ -234,12 +234,33 @@ code {
 }
 @media (min-width: 640px) { .codeBlock pre { font-size: 0.82rem; } }
 
-/* Syntax colours */
-.sk { color: #7c3aed; }
-.ss { color: #15803d; }
-.sn { color: #0369a1; }
-.sc { color: var(--ink-4); font-style: italic; }
-.sf { color: #0f766e; }
+/* Syntax colours. NQL tokens (`nql-*`) come from lib/nqlLanguage.ts and are
+   shared by the playground editor and static code. `.sk` / `.sc` mark keywords
+   and comments of host languages (SQL, Rust, TS) around embedded NQL. */
+:root {
+  --hl-comment:  #9ca3af;
+  --hl-keyword:  #9333ea;
+  --hl-literal:  #c2410c;
+  --hl-string:   #15803d;
+  --hl-call:     #2563eb;
+  --hl-field:    #0f766e;
+  --hl-param:    #db2777;
+  --hl-type:     #0369a1;
+  --hl-operator: #6b7280;
+  --hl-punct:    #9ca3af;
+}
+.nql-comment, .sc { color: var(--hl-comment); font-style: italic; }
+.nql-keyword, .sk { color: var(--hl-keyword); font-weight: 500; }
+.nql-bool, .nql-number { color: var(--hl-literal); }
+.nql-string   { color: var(--hl-string); }
+.nql-call     { color: var(--hl-call); }
+.nql-fieldDef { color: var(--hl-field); font-weight: 600; }
+.nql-field, .nql-name { color: var(--hl-field); }
+.nql-param    { color: var(--hl-param); }
+.nql-type     { color: var(--hl-type); }
+.nql-operator { color: var(--hl-operator); }
+.nql-bracket, .nql-punctuation { color: var(--hl-punct); }
+.nql-invalid  { color: var(--red); text-decoration: underline wavy var(--red); }
 
 /* Tabbed code block */
 .tabbedCode { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }

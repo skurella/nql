@@ -40,6 +40,9 @@ jobs:
       - name: Stage assets
         run: npm run stage-assets
 
+      - name: Check syntax highlighting
+        run: node scripts/check-highlighting.mjs
+
       - name: Check language examples
         run: node scripts/check-examples.mjs
 

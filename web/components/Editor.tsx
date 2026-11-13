@@ -4,6 +4,8 @@ import { useMemo, useRef } from "react";
 
 import CodeMirror, { Prec, keymap } from "@uiw/react-codemirror";
 
+import { nql } from "@/lib/nqlLanguage";
+
 interface Props {
   value: string;
   onChange: (value: string) => void;
@@ -18,6 +20,7 @@ export default function Editor({ value, onChange, onRun }: Props) {
   onRunRef.current = onRun;
   const extensions = useMemo(
     () => [
+      nql(),
       Prec.highest(
         keymap.of([{ key: "Mod-Enter", run: () => { onRunRef.current(); return true; } }]),
       ),
