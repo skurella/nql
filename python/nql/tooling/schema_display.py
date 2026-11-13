@@ -47,26 +47,23 @@ def describe_type(
     # the parent's axes); every axis it adds is one level of list.
     cardinality = lift_cardinality(nql_type, parent).cardinality
     axes = type_formatter.alignment_names(cardinality[len(parent) :])
+    node: SchemaDisplayNode = {"name": name, "type": "", "axes": axes}
     match nql_type:
         case StructType(fields=fields):
-            return {
-                "name": name,
-                "type": "struct",
-                "axes": axes,
-                "fields": [
-                    describe_type(f.name, f.field_type, cardinality, type_formatter) for f in fields
-                ],
-            }
+            node["type"] = "struct"
+            node["fields"] = [
+                describe_type(f.name, f.field_type, cardinality, type_formatter) for f in fields
+            ]
         case IntType():
-            scalar = "int"
+            node["type"] = "int"
         case TextType():
-            scalar = "text"
+            node["type"] = "text"
         case FloatType():
-            scalar = "float"
+            node["type"] = "float"
         case BoolType():
-            scalar = "bool"
+            node["type"] = "bool"
         case TimestampType():
-            scalar = "timestamp"
+            node["type"] = "timestamp"
         case _:
             assert_never(nql_type)
-    return {"name": name, "type": scalar, "axes": axes}
+    return node
