@@ -15,20 +15,25 @@ import {
   ensureCompilerLoaded,
   runNqlQuery,
 } from "@/lib/nqlCompilerClient";
+import { playgroundHref, queryFromHash } from "@/lib/playgroundLink";
 import type { RunResponse, SchemaDisplayNode } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
+const SAVED_QUERY_KEY = "nql_playground_query";
+
 interface Props {
   examples?: string[];
-  initialQuery?: string;
+  /** The standalone playground: opens shared links, keeps the query across
+   *  reloads, and offers "Copy link". */
+  linkable?: boolean;
 }
 
 type CompilerStatus = "loading" | "ready" | "unauthorized" | "error";
 
-export default function Playground({ examples, initialQuery }: Props) {
+export default function Playground({ examples, linkable = false }: Props) {
   const router = useRouter();
-  const [query, setQuery] = useState(initialQuery ?? examples?.[0] ?? "");
+  const [query, setQuery] = useState(examples?.[0] ?? "");
   const [response, setResponse] = useState<RunResponse | null>(null);
   const [runId, setRunId] = useState<number | null>(null);
   const [editorError, setEditorError] = useState<EditorError | null>(null);
@@ -37,6 +42,7 @@ export default function Playground({ examples, initialQuery }: Props) {
   const [compilerError, setCompilerError] = useState<string | null>(null);
   const [isMac, setIsMac] = useState(false);
   const [schema, setSchema] = useState<SchemaDisplayNode[] | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   useEffect(() => { setIsMac(/Mac/i.test(navigator.platform)); }, []);
 
@@ -60,6 +66,43 @@ export default function Playground({ examples, initialQuery }: Props) {
       });
     return () => { cancelled = true; };
   }, [router]);
+
+  // A shared link wins over the saved query. It is loaded, not run: runs are
+  // logged, and opening a link is not choosing to run it.
+  useEffect(() => {
+    if (!linkable) return;
+    function loadLink() {
+      const linked = queryFromHash(window.location.hash);
+      if (linked === null) return false;
+      setQuery(linked);
+      sessionStorage.setItem(SAVED_QUERY_KEY, linked);
+      // Drop the fragment so a reload keeps later edits. Deferred: on a hard
+      // load this effect can run before Next patches replaceState, and the
+      // unpatched call would wipe the router's history state.
+      setTimeout(() => window.history.replaceState(null, "", window.location.pathname), 0);
+      return true;
+    }
+    if (!loadLink()) setQuery(sessionStorage.getItem(SAVED_QUERY_KEY) ?? "");
+    window.addEventListener("hashchange", loadLink);
+    return () => window.removeEventListener("hashchange", loadLink);
+  }, [linkable]);
+
+  // Only user edits: the editor does not report changes made through `value`.
+  function handleEdit(value: string) {
+    setQuery(value);
+    if (linkable) sessionStorage.setItem(SAVED_QUERY_KEY, value);
+  }
+
+  async function handleCopyLink() {
+    const link = window.location.origin + playgroundHref(query);
+    try {
+      await navigator.clipboard.writeText(link);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      window.prompt("Copy this link:", link);
+    }
+  }
 
   async function handleRun() {
     if (!query.trim() || running || compilerStatus !== "ready") return;
@@ -133,7 +176,7 @@ export default function Playground({ examples, initialQuery }: Props) {
             <span className="pgEditorLabel">editor</span>
             <span className="pgRuntimeBadge">WASM · browser</span>
           </div>
-          <Editor value={query} onChange={setQuery} onRun={() => void handleRun()} error={editorError} />
+          <Editor value={query} onChange={handleEdit} onRun={() => void handleRun()} error={editorError} />
         </div>
         <SchemaPanel
           status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}
@@ -149,6 +192,15 @@ export default function Playground({ examples, initialQuery }: Props) {
           {runLabel}
         </button>
         {statusNote ? <span className="pgStatusNote">{statusNote}</span> : null}
+        {linkable ? (
+          <button
+            className="pgLinkBtn"
+            onClick={() => void handleCopyLink()}
+            disabled={!query.trim()}
+          >
+            {linkCopied ? "Copied" : "Copy link"}
+          </button>
+        ) : null}
       </div>
 
       {compilerStatus === "loading" ? (

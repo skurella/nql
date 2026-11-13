@@ -46,6 +46,9 @@ jobs:
       - name: Check language examples
         run: node scripts/check-examples.mjs
 
+      - name: Check playground links
+        run: node scripts/check-playground-link.mjs
+
       - name: Generate Cloudflare types
         run: npm run cf-typegen
 

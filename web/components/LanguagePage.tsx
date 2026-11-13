@@ -3,10 +3,7 @@ import Link from "next/link";
 import Nav from "@/components/Nav";
 import NqlCode from "@/components/NqlCode";
 import { SUPPORTED_EXAMPLES, PLANNED_EXAMPLES, type FeatureExample } from "@/lib/languageExamples";
-
-function tryLink(query: string) {
-  return `/playground?q=${encodeURIComponent(query)}`;
-}
+import { playgroundHref } from "@/lib/playgroundLink";
 
 function ExampleCard({ ex, tryable }: { ex: FeatureExample; tryable: boolean }) {
   return (
@@ -15,7 +12,7 @@ function ExampleCard({ ex, tryable }: { ex: FeatureExample; tryable: boolean }) 
       <div className="ovCardFooter">
         {ex.comment ? <span className="ovComment">{ex.comment}</span> : <span />}
         {tryable && (
-          <Link className="ovTryBtn" href={tryLink(ex.query)}>
+          <Link className="ovTryBtn" href={playgroundHref(ex.query)}>
             Try &rarr;
           </Link>
         )}
