@@ -111,5 +111,22 @@ def test_literal_detail_is_nql_source(source: str, detail: str, catalog: SchemaC
             "detail": detail,
             "type": graph["nodes"][0]["type"],
             "axes": [],
+            "type_tree": graph["nodes"][0]["type_tree"],
         }
     ]
+
+
+def test_type_tree_names_alignments_like_the_edges(catalog: SchemaCatalog) -> None:
+    _, graph = build("students[cohort >= 2023].{name, n: cohort + 1}", catalog)
+    for node in graph["nodes"]:
+        assert node["type_tree"]["axes"] == node["axes"]
+    filtered = next(node for node in graph["nodes"] if node["kind"] == "filter")
+    assert filtered["type_tree"] == {
+        "name": "",
+        "type": "struct",
+        "axes": filtered["axes"],
+        "fields": [
+            {"name": "name", "type": "text", "axes": []},
+            {"name": "cohort", "type": "int", "axes": []},
+        ],
+    }

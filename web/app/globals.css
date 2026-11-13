@@ -881,14 +881,14 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanSvg.focus .pgPlanEdge.on { stroke: var(--axis); stroke-width: 2; }
 .pgPlanSvg.focus .pgPlanNode.origin > rect { stroke: var(--axis); stroke-width: 2.5; }
 .pgPlanSvg.focus .pgPlanNode.fold > rect { stroke: var(--axis); stroke-width: 2; stroke-dasharray: 4 3; }
-.pgPlanAxis.axis0, .pgPlanSvg.axis0, .pgPlanAxisName.axis0 { --axis: #2563eb; }
-.pgPlanAxis.axis1, .pgPlanSvg.axis1, .pgPlanAxisName.axis1 { --axis: #16a34a; }
-.pgPlanAxis.axis2, .pgPlanSvg.axis2, .pgPlanAxisName.axis2 { --axis: #ea580c; }
-.pgPlanAxis.axis3, .pgPlanSvg.axis3, .pgPlanAxisName.axis3 { --axis: #9333ea; }
-.pgPlanAxis.axis4, .pgPlanSvg.axis4, .pgPlanAxisName.axis4 { --axis: #a16207; }
-.pgPlanAxis.axis5, .pgPlanSvg.axis5, .pgPlanAxisName.axis5 { --axis: #0d9488; }
-.pgPlanAxis.axis6, .pgPlanSvg.axis6, .pgPlanAxisName.axis6 { --axis: #db2777; }
-.pgPlanAxis.axis7, .pgPlanSvg.axis7, .pgPlanAxisName.axis7 { --axis: #78350f; }
+.pgPlanAxis.axis0, .pgPlanSvg.axis0, .pgPlanAxisName.axis0, .pgPlanChip.axis0 { --axis: #2563eb; }
+.pgPlanAxis.axis1, .pgPlanSvg.axis1, .pgPlanAxisName.axis1, .pgPlanChip.axis1 { --axis: #16a34a; }
+.pgPlanAxis.axis2, .pgPlanSvg.axis2, .pgPlanAxisName.axis2, .pgPlanChip.axis2 { --axis: #ea580c; }
+.pgPlanAxis.axis3, .pgPlanSvg.axis3, .pgPlanAxisName.axis3, .pgPlanChip.axis3 { --axis: #9333ea; }
+.pgPlanAxis.axis4, .pgPlanSvg.axis4, .pgPlanAxisName.axis4, .pgPlanChip.axis4 { --axis: #a16207; }
+.pgPlanAxis.axis5, .pgPlanSvg.axis5, .pgPlanAxisName.axis5, .pgPlanChip.axis5 { --axis: #0d9488; }
+.pgPlanAxis.axis6, .pgPlanSvg.axis6, .pgPlanAxisName.axis6, .pgPlanChip.axis6 { --axis: #db2777; }
+.pgPlanAxis.axis7, .pgPlanSvg.axis7, .pgPlanAxisName.axis7, .pgPlanChip.axis7 { --axis: #78350f; }
 /* Node colour by kind: light green for plumbing, blue for sources, green for
    computation, orange and purple for the nodes that do the heaviest work. */
 .pgPlanNode                   { --plan-hue: #7cb342; }
@@ -932,7 +932,23 @@ span.pgSchemaTwisty { cursor: default; }
   font-weight: 600;
   color: var(--blue);
 }
-.pgPlanSelectedType { color: var(--ink-3); margin-top: 0.15rem; }
+.pgPlanDetails { max-width: 30rem; }
+.pgPlanDetailsHead { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.3rem; }
+.pgPlanDetailsHead > .pgPlanTypeAxes { margin-left: auto; color: var(--ink-3); }
+.pgPlanTypeAxes { display: inline-flex; align-items: center; gap: 0.2rem; }
+.pgPlanChips { display: inline-flex; }
+.pgPlanChip {
+  min-width: 1.15em;
+  padding: 0 0.15em;
+  font-size: 0.68rem;
+  line-height: 1.3;
+  text-align: center;
+  font-weight: 600;
+  color: var(--axis);
+  background: color-mix(in srgb, var(--axis) 22%, var(--surface));
+  border: 1px solid var(--ink-4);
+}
+.pgPlanChip + .pgPlanChip { border-left: none; }
 
 /* Feedback */
 .pgFeedback { display: grid; gap: 0.5rem; }

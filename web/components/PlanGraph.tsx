@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode } from "@/lib/types";
+import { SchemaTree } from "@/components/SchemaPanel";
+import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode, SchemaDisplayNode } from "@/lib/types";
 
 // Sizes in SVG units; text is DM Mono at FONT px, so width follows the character count.
 const FONT = 12;
@@ -200,6 +201,26 @@ function axisFocus(graph: PlanGraphData, name: string): AxisFocus {
     folds: new Set([...fedBy].filter((id) => !carriers.has(id))),
   };
 }
+
+/** A type with its alignments as chips, as on the graph's edges: `struct[E][B]`. */
+function TypeWithAxes({ node }: { node: SchemaDisplayNode }) {
+  return (
+    <span className="pgPlanTypeAxes">
+      {node.type}
+      {node.axes.length > 0 ? (
+        <span className="pgPlanChips">
+          {node.axes.map((name, i) => (
+            <span key={i} className={`pgPlanChip axis${axisColour(name)}`}>
+              {name}
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+const renderTypeWithAxes = (node: SchemaDisplayNode) => <TypeWithAxes node={node} />;
 
 /** Nodes named as in the graph: the id in its circle, then kind and detail. */
 function NodeList({ ids, byId }: { ids: number[]; byId: Map<number, PlanGraphNode> }) {
@@ -495,12 +516,17 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
         </div>
       ) : null}
       {selectedNode ? (
-        <div className="pgPlanSelected">
-          <div>
-            <span className="pgPlanSelectedId">{selectedNode.id}</span> {selectedNode.kind}
-            {selectedNode.detail !== undefined ? " " + selectedNode.detail : ""}
+        <div className="pgPlanSelected pgPlanDetails">
+          <div className="pgPlanDetailsHead">
+            <span>
+              <span className="pgPlanSelectedId">{selectedNode.id}</span> {selectedNode.kind}
+              {selectedNode.detail !== undefined ? " " + selectedNode.detail : ""}
+            </span>
+            <TypeWithAxes node={selectedNode.type_tree} />
           </div>
-          <div className="pgPlanSelectedType">{selectedNode.type}</div>
+          {selectedNode.type_tree.fields ? (
+            <SchemaTree nodes={selectedNode.type_tree.fields} renderType={renderTypeWithAxes} />
+          ) : null}
         </div>
       ) : null}
     </div>

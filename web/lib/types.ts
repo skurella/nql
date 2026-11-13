@@ -20,6 +20,8 @@ export interface PlanGraphNode {
   type: string;
   /** Alignment names of the output cardinality, outermost first; empty for a singleton. */
   axes: string[];
+  /** The output type as a schema-style tree, alignments named as in `axes`. */
+  type_tree: SchemaDisplayNode;
 }
 
 /** A producer-to-consumer edge; `role` is the consumer's input slot. */

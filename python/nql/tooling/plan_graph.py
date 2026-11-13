@@ -7,6 +7,7 @@ from typing import Any, assert_never
 
 from nql.planner import lqp
 from nql.planner.lqp_format import TypeFormatter
+from nql.tooling.schema_display import describe_type
 
 type _Slot = tuple[str, lqp.LQPNode, bool]
 
@@ -80,7 +81,8 @@ def lqp_graph(root: lqp.LQPNode) -> dict[str, Any]:
 
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `axes` names the
-    output type's cardinality, outermost first; empty for a singleton."""
+    output type's cardinality, outermost first; empty for a singleton.
+    `type_tree` is the output type as a schema-style tree."""
     type_formatter = TypeFormatter()
     ids: dict[int, int] = {}
     nodes: list[dict[str, Any]] = []
@@ -100,6 +102,8 @@ def lqp_graph(root: lqp.LQPNode) -> dict[str, Any]:
             node["detail"] = detail
         node["type"] = type_formatter.format(n.output_type)
         node["axes"] = type_formatter.alignment_names(n.output_type.cardinality)
+        # The same formatter names the tree's alignments, so they match the edges.
+        node["type_tree"] = describe_type("", n.output_type, (), type_formatter)
         nodes.append(node)
         for role, child, shape in slots:
             edge: dict[str, Any] = {"source": ids[id(child)], "target": idx, "role": role}
