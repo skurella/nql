@@ -1,5 +1,11 @@
 import { type Diagnostic, diagnosticCount, lintGutter, linter, setDiagnosticsEffect } from "@codemirror/lint";
-import { EditorState, EditorView, type Extension } from "@uiw/react-codemirror";
+import {
+  EditorState,
+  EditorView,
+  type Extension,
+  activateHover,
+  closeHoverTooltips,
+} from "@uiw/react-codemirror";
 
 import type { RunError } from "@/lib/types";
 
@@ -20,6 +26,7 @@ export const errorMarking: Extension = [
       ? { effects: setDiagnosticsEffect.of([]) }
       : null,
   ),
+  EditorView.domEventHandlers({ pointerup: showHoverOnTap }),
   EditorView.theme({
     ".cm-lintRange-error": {
       backgroundImage: "none",
@@ -41,6 +48,26 @@ export const errorMarking: Extension = [
     },
   }),
 ];
+
+/** Hover popups never open on touch screens, so a tap opens the ones at the
+ * tapped position (the error message, if the tap is on marked text) until
+ * the next tap in the editor or an edit. The hit test is the one CodeMirror
+ * uses for hover, so a tap on empty space opens nothing. */
+function showHoverOnTap(event: PointerEvent, view: EditorView): boolean {
+  if (event.pointerType !== "touch") return false;
+  view.dispatch({ effects: closeHoverTooltips });
+  const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+  const coords = pos === null ? null : view.coordsAtPos(pos);
+  if (
+    pos === null || !coords
+    || event.clientY < coords.top || event.clientY > coords.bottom
+    || event.clientX < coords.left - view.defaultCharacterWidth
+    || event.clientX > coords.right + view.defaultCharacterWidth
+  ) return false;
+  const side = event.clientX < coords.left ? -1 : 1;
+  activateHover(view, pos, side, { until: (tr) => tr.docChanged });
+  return false;
+}
 
 /** The diagnostics to show for `error` in a document reading `doc`: none
  * when the error has no span or the document is no longer the query that
