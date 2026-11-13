@@ -804,6 +804,77 @@ span.pgSchemaTwisty { cursor: default; }
   white-space: pre-wrap;
   word-break: break-word;
 }
+.pgPlanPane { position: relative; background: var(--surface-3); }
+.pgPlanViewToggle {
+  display: inline-flex;
+  margin: 0.6rem 0 0 0.75rem;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.pgPlanViewToggle button {
+  background: var(--surface);
+  border: none;
+  color: var(--ink-3);
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.2rem 0.65rem;
+}
+.pgPlanViewToggle button + button { border-left: 1px solid var(--line-2); }
+.pgPlanViewToggle button.active { background: var(--blue-lt); color: var(--blue); }
+.pgPlanGraphLoading { padding: 0.85rem 1.1rem; color: var(--ink-4); font-style: italic; font-size: 0.82rem; }
+.pgPlanZoom {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.75rem;
+  z-index: 1;
+  display: inline-flex;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.pgPlanZoom button {
+  background: var(--surface);
+  border: none;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  min-width: 2rem;
+  padding: 0.15rem 0.45rem;
+}
+.pgPlanZoom button + button { border-left: 1px solid var(--line-2); }
+.pgPlanZoom button:hover { background: var(--surface-2); }
+.pgPlanScroller {
+  overflow: auto;
+  max-height: 70vh;
+  padding: 0.5rem;
+  -webkit-overflow-scrolling: touch;
+}
+.pgPlanSvg { display: block; margin: 0 auto; font-family: var(--mono); }
+.pgPlanEdge { fill: none; stroke: var(--ink-4); stroke-width: 1.2; }
+.pgPlanEdge.shape { stroke-dasharray: 4 3; }
+.pgPlanArrow { fill: var(--ink-4); }
+.pgPlanEdgeLabel rect { fill: var(--surface-3); }
+.pgPlanEdgeLabel text { fill: var(--ink-3); }
+.pgPlanNode rect { fill: var(--surface); stroke: var(--line-2); stroke-width: 1; }
+.pgPlanNode.root > rect { stroke: var(--ink-3); stroke-width: 1.6; }
+.pgPlanNode.shared > rect { fill: var(--blue-lt); stroke: var(--blue); stroke-width: 1.6; }
+.pgPlanNode .kind { fill: var(--ink); font-weight: 500; }
+.pgPlanNode .detail { fill: var(--green); }
+.pgPlanNode .type { fill: var(--ink-3); }
+.pgPlanNode { cursor: pointer; outline: none; }
+.pgPlanNode:focus-visible > rect, .pgPlanNode.selected > rect { stroke: var(--ink); stroke-width: 2; }
+.pgPlanSelected {
+  border-top: 1px solid var(--line);
+  padding: 0.5rem 1.1rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.pgPlanBadge rect { fill: var(--blue); stroke: none; }
+.pgPlanBadge text { fill: var(--surface); font-weight: 600; }
 
 /* Feedback */
 .pgFeedback { display: grid; gap: 0.5rem; }

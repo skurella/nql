@@ -81,7 +81,7 @@ export default function Playground({ examples, initialQuery }: Props) {
       }
       if (!logResponse.ok) throw new Error(`Failed to log run (HTTP ${logResponse.status})`);
       const persisted = (await logResponse.json()) as RunResponse;
-      setResponse(persisted);
+      setResponse({ ...localOutcome, run_id: persisted.run_id });
       if (!persisted.ok) setEditorError({ query, error: persisted.error });
       setRunId(persisted.run_id);
     } catch (error) {

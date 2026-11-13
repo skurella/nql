@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+from typing import Any, assert_never
+
+from nql.planner import lqp
+from nql.planner.lqp_format import TypeFormatter
+
+type _Slot = tuple[str, lqp.LQPNode, bool]
+
+
+def _slots(n: lqp.LQPNode) -> list[_Slot]:
+    """The node's input slots as (role, child, shape), in `format_lqp` walk
+    order. `shape` marks slots that give the consumer its shape rather than
+    data it computes with: a table projection's `input` and a lift's `donor`
+    (docs/lqp.md)."""
+    match n:
+        case lqp.LiteralNode() | lqp.ScanNode():
+            return []
+        case lqp.ProjectionNode(fields=fields, input=input_node):
+            head = [("input", input_node, True)] if input_node is not None else []
+            return head + [(name, child, False) for name, child in fields]
+        case lqp.FieldAccessNode(producer=producer):
+            return [("producer", producer, False)]
+        case lqp.LiftNode(producer=producer, donor=donor):
+            return [("producer", producer, False), ("donor", donor, True)]
+        case lqp.FilterNode(input=input_node, predicate=predicate):
+            return [("input", input_node, False), ("predicate", predicate, False)]
+        case lqp.GroupByNode(input=input_node, key=key_node):
+            return [("input", input_node, False), ("key", key_node, False)]
+        case lqp.BinaryExprNode(left=left, right=right):
+            return [("left", left, False), ("right", right, False)]
+        case lqp.UnaryExprNode(operand=operand) | lqp.AggregateNode(operand=operand):
+            return [("operand", operand, False)]
+        case _:
+            assert_never(n)
+
+
+def _kind_and_detail(n: lqp.LQPNode) -> tuple[str, str | None]:
+    match n:
+        case lqp.LiteralNode(value=v):
+            return "literal", repr(v)
+        case lqp.ScanNode(key=key):
+            return "scan", repr(key)
+        case lqp.ProjectionNode():
+            return "projection", None
+        case lqp.FieldAccessNode(field_name=name):
+            return "field_access", f'"{name}"'
+        case lqp.LiftNode():
+            return "lift", None
+        case lqp.FilterNode():
+            return "filter", None
+        case lqp.GroupByNode():
+            return "group", None
+        case lqp.BinaryExprNode(op=operator):
+            return "binary_expr", operator.symbol
+        case lqp.UnaryExprNode(op=operator):
+            return "unary_expr", operator.symbol
+        case lqp.AggregateNode(op=operator):
+            return "aggregate", operator.name
+        case _:
+            assert_never(n)
+
+
+def lqp_graph(root: lqp.LQPNode) -> dict[str, Any]:
+    """Describe an LQP as JSON-ready nodes and producer-to-consumer edges.
+
+    Node ids and types match `format_lqp`'s `%N` lines: the same post-order
+    walk, each shared node emitted once."""
+    type_formatter = TypeFormatter()
+    ids: dict[int, int] = {}
+    nodes: list[dict[str, Any]] = []
+    edges: list[dict[str, Any]] = []
+
+    def walk(n: lqp.LQPNode) -> None:
+        if id(n) in ids:
+            return
+        slots = _slots(n)
+        for _, child, _ in slots:
+            walk(child)
+        idx = len(ids)
+        ids[id(n)] = idx
+        kind, detail = _kind_and_detail(n)
+        node: dict[str, Any] = {"id": idx, "kind": kind}
+        if detail is not None:
+            node["detail"] = detail
+        node["type"] = type_formatter.format(n.output_type)
+        nodes.append(node)
+        for role, child, shape in slots:
+            edge: dict[str, Any] = {"source": ids[id(child)], "target": idx, "role": role}
+            if shape:
+                edge["shape"] = True
+            edges.append(edge)
+
+    walk(root)
+    return {"root": ids[id(root)], "nodes": nodes, "edges": edges}

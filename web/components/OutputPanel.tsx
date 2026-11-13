@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import PlanGraph from "@/components/PlanGraph";
 import type { RunResponse } from "@/lib/types";
 
 interface Props {
@@ -11,7 +12,9 @@ interface Props {
 
 export default function OutputPanel({ response, loading }: Props) {
   const plan = response?.ok ? response.plan : null;
+  const planGraph = response?.ok ? response.plan_graph : undefined;
   const [tab, setTab] = useState<"result" | "plan">("result");
+  const [planView, setPlanView] = useState<"graph" | "text">("graph");
 
   return (
     <div className="pgOutput">
@@ -39,10 +42,22 @@ export default function OutputPanel({ response, loading }: Props) {
             <pre className="pgResultPre">{JSON.stringify(response.result, null, 2)}</pre>
           )}
         </div>
+      ) : plan === null ? (
+        <pre className="pgPlanBody">Run a valid query to inspect its LQP.</pre>
       ) : (
-        <pre className="pgPlanBody">
-          {plan ?? "Run a valid query to inspect its LQP."}
-        </pre>
+        <div className="pgPlanPane">
+          {planGraph ? (
+            <div className="pgPlanViewToggle" role="group" aria-label="Plan view">
+              <button className={planView === "graph" ? "active" : ""} aria-pressed={planView === "graph"} onClick={() => setPlanView("graph")}>
+                Graph
+              </button>
+              <button className={planView === "text" ? "active" : ""} aria-pressed={planView === "text"} onClick={() => setPlanView("text")}>
+                Text
+              </button>
+            </div>
+          ) : null}
+          {planGraph && planView === "graph" ? <PlanGraph graph={planGraph} /> : <pre className="pgPlanBody">{plan}</pre>}
+        </div>
       )}
     </div>
   );

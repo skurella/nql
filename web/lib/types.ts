@@ -8,6 +8,31 @@ export interface RunSuccess {
   run_id: number;
   result: unknown;
   plan: string;
+  /** The plan as a DAG; only on outcomes computed in the browser. */
+  plan_graph?: PlanGraph;
+}
+
+/** An LQP node; `id` is its `%N` number in the text plan. */
+export interface PlanGraphNode {
+  id: number;
+  kind: string;
+  detail?: string;
+  type: string;
+}
+
+/** A producer-to-consumer edge; `role` is the consumer's input slot. */
+export interface PlanGraphEdge {
+  source: number;
+  target: number;
+  role: string;
+  /** Gives the consumer its shape rather than data (projection input, lift donor). */
+  shape?: boolean;
+}
+
+export interface PlanGraph {
+  root: number;
+  nodes: PlanGraphNode[];
+  edges: PlanGraphEdge[];
 }
 
 export interface RunError {

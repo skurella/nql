@@ -1,0 +1,96 @@
+import re
+from typing import Any
+
+import pytest
+
+from nql.catalog import SchemaCatalog
+from nql.planner.annotator import Annotator
+from nql.planner.lqp_builder import Builder
+from nql.planner.lqp_format import format_lqp
+from nql.planner.lqp_graph import lqp_graph
+from nql.planner.parser import Parser
+from tests.queries import (
+    ACCESS_AND_PROJECTION_QUERIES,
+    AGGREGATE_QUERIES,
+    FILTER_QUERIES,
+    GROUP_BY_QUERIES,
+    IT_QUERIES,
+    NESTED_CARDINALITY_QUERIES,
+    PIPE_QUERIES,
+    SCALAR_EXPRESSION_QUERIES,
+    SCOPE_QUERIES,
+    VALUE_CONSTRUCTION_QUERIES,
+    VALUE_PROJECTION_QUERIES,
+)
+
+ALL_QUERIES = [
+    *VALUE_CONSTRUCTION_QUERIES,
+    *SCALAR_EXPRESSION_QUERIES,
+    *FILTER_QUERIES,
+    *GROUP_BY_QUERIES,
+    *AGGREGATE_QUERIES,
+    *ACCESS_AND_PROJECTION_QUERIES,
+    *SCOPE_QUERIES,
+    *NESTED_CARDINALITY_QUERIES,
+    *IT_QUERIES,
+    *PIPE_QUERIES,
+    *VALUE_PROJECTION_QUERIES,
+]
+
+
+def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
+    node = Parser().parse(source)
+    annotator = Annotator(catalog)
+    annotator.annotate(node)
+    root = Builder(annotator).build(node)
+    return format_lqp(root), lqp_graph(root)
+
+
+@pytest.mark.parametrize("source", ALL_QUERIES)
+def test_graph_matches_text_plan(source: str, catalog: SchemaCatalog) -> None:
+    """Node %N of the graph is line %N of `format_lqp`: same kind, same
+    type, and its edges come from the line's references in order."""
+    text, graph = build(source, catalog)
+    lines = text.splitlines()
+    assert [node["id"] for node in graph["nodes"]] == list(range(len(lines)))
+    assert graph["root"] == len(lines) - 1
+    for node, line in zip(graph["nodes"], lines, strict=True):
+        head, type_text = line.rsplit(" : ", 1)
+        _, expression = head.split(" = ", 1)
+        kind = expression.split(" ", 1)[0]
+        assert (node["kind"], node["type"]) == (kind, type_text)
+        sources = [edge["source"] for edge in graph["edges"] if edge["target"] == node["id"]]
+        if kind in ("literal", "scan"):
+            assert sources == []
+        else:
+            assert sources == [int(ref) for ref in re.findall(r"%(\d+)", expression)]
+
+
+def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
+    _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
+    kinds = [node["kind"] for node in graph["nodes"]]
+    assert kinds == ["literal", "literal", "binary_expr", "projection"]
+    assert graph["edges"] == [
+        {"source": 0, "target": 2, "role": "left"},
+        {"source": 1, "target": 2, "role": "right"},
+        {"source": 0, "target": 3, "role": "price"},
+        {"source": 1, "target": 3, "role": "qty"},
+        {"source": 2, "target": 3, "role": "total"},
+    ]
+
+
+def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
+    _, graph = build("students[cohort >= 2023].{input: name, c: cohort + 1}", catalog)
+    details = {node["id"]: (node["kind"], node.get("detail")) for node in graph["nodes"]}
+    assert ("scan", "'students'") in details.values()
+    assert ("field_access", '"cohort"') in details.values()
+    assert ("literal", "2023") in details.values()
+    assert ("binary_expr", ">=") in details.values()
+    assert ("filter", None) in details.values()
+    shape = [(details[e["target"]][0], e["role"]) for e in graph["edges"] if e.get("shape")]
+    # A binding named `input` is data; only the projection's input slot and
+    # lift donors are shape edges.
+    assert ("projection", "input") in shape
+    assert ("lift", "donor") in shape
+    assert all(role in ("input", "donor") for _, role in shape)
+    assert sum(1 for kind, role in shape if (kind, role) == ("projection", "input")) == 1

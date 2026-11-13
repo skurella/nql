@@ -159,6 +159,7 @@ from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import format_lqp
+from nql.planner.lqp_graph import lqp_graph
 from nql.planner.parser import Parser
 from sample_catalog import make_catalog
 
@@ -237,5 +238,6 @@ def run_nql(query):
         "run_id": 0,
         "result": json.loads(json.dumps(result)),
         "plan": plan,
+        "plan_graph": lqp_graph(lqp_node),
     }
 `;
