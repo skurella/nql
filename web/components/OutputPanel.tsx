@@ -4,14 +4,16 @@ import { useState } from "react";
 
 import PlanGraph from "@/components/PlanGraph";
 import ResultGrid, { fitsType } from "@/components/ResultGrid";
-import type { RunResponse } from "@/lib/types";
+import type { RunResponse, SpanInfo } from "@/lib/types";
 
 interface Props {
   response: RunResponse | null;
   loading: boolean;
+  /** Called with the query span of the plan node in focus, or null. */
+  onHighlightSource: (span: SpanInfo | null) => void;
 }
 
-export default function OutputPanel({ response, loading }: Props) {
+export default function OutputPanel({ response, loading, onHighlightSource }: Props) {
   const plan = response?.ok ? response.plan : null;
   const planGraph = response?.ok ? response.plan_graph : undefined;
   const [tab, setTab] = useState<"result" | "json" | "plan">("result");
@@ -64,7 +66,7 @@ export default function OutputPanel({ response, loading }: Props) {
           {planGraph ? (
             <ViewToggle label="Plan view" options={PLAN_VIEWS} value={planView} onChange={setPlanView} />
           ) : null}
-          {planGraph && planView === "graph" ? <PlanGraph graph={planGraph} /> : <pre className="pgPlanBody">{plan}</pre>}
+          {planGraph && planView === "graph" ? <PlanGraph graph={planGraph} onHighlight={onHighlightSource} /> : <pre className="pgPlanBody">{plan}</pre>}
         </div>
       )}
     </div>

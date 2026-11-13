@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any, assert_never
 
 from nql.planner import lqp
 from nql.planner.lqp_format import TypeFormatter
+from nql.span import Span
 from nql.tooling.schema_display import describe_type
 
 type _Slot = tuple[str, lqp.LQPNode, bool]
@@ -76,14 +78,21 @@ def _kind_and_detail(n: lqp.LQPNode) -> tuple[str, str | None]:
             assert_never(n)
 
 
-def lqp_graph(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None) -> dict[str, Any]:
+def lqp_graph(
+    root: lqp.LQPNode,
+    *,
+    source_span: Callable[[lqp.LQPNode], Span | None] | None = None,
+    type_formatter: TypeFormatter | None = None,
+) -> dict[str, Any]:
     """Describe an LQP as JSON-ready nodes and producer-to-consumer edges.
 
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `axes` names the
     output type's cardinality, outermost first; empty for a singleton.
-    `type_tree` is the output type as a schema-style tree. Pass the
-    `type_formatter` given to `format_lqp` to share its alignment names."""
+    `type_tree` is the output type as a schema-style tree. With `source_span`
+    (e.g. `Builder.source_span`), nodes carry the `span` of query text they
+    came from. Pass the `type_formatter` given to `format_lqp` to share its
+    alignment names."""
     type_formatter = type_formatter or TypeFormatter()
     ids: dict[int, int] = {}
     nodes: list[dict[str, Any]] = []
@@ -105,6 +114,9 @@ def lqp_graph(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None)
         node["axes"] = type_formatter.alignment_names(n.output_type.cardinality)
         # The same formatter names the tree's alignments, so they match the edges.
         node["type_tree"] = describe_type("", n.output_type, (), type_formatter)
+        span = source_span(n) if source_span is not None else None
+        if span is not None:
+            node["span"] = {"start": span.start, "end": span.end}
         nodes.append(node)
         for role, child, shape in slots:
             edge: dict[str, Any] = {"source": ids[id(child)], "target": idx, "role": role}
