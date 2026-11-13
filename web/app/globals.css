@@ -758,14 +758,14 @@ span.pgSchemaTwisty { cursor: default; }
 }
 .pgOutputBody {
   padding: 0.85rem 1.1rem;
-  font-family: var(--mono);
   font-size: 0.82rem;
   line-height: 1.7;
   min-height: 50px;
-  overflow-x: auto;
+  max-height: 60vh;
+  overflow: auto;
 }
 .pgEmptyState { color: var(--ink-4); font-style: italic; }
-.pgResultPre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--green); }
+.pgResultPre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--green); font-family: var(--mono); }
 .pgErrorBadge {
   display: inline-block;
   margin-bottom: 7px;
@@ -776,8 +776,8 @@ span.pgSchemaTwisty { cursor: default; }
   font-size: 0.72rem;
   font-weight: 600;
 }
-.pgErrorPre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--red); font-family: inherit; }
-.pgErrorSnippet { margin: 10px 0 0; white-space: pre; overflow-x: auto; color: var(--ink-2); font-family: inherit; }
+.pgErrorPre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--red); font-family: var(--sans); }
+.pgErrorSnippet { margin: 10px 0 0; white-space: pre; overflow-x: auto; color: var(--ink-2); font-family: var(--mono); }
 
 .pgLoadingPanel, .pgErrorPanel {
   padding: 0.75rem 1rem;
@@ -819,14 +819,14 @@ span.pgSchemaTwisty { cursor: default; }
   word-break: break-word;
 }
 .pgPlanPane { position: relative; background: var(--surface-3); }
-.pgPlanViewToggle {
+.pgViewToggle {
   display: inline-flex;
   margin: 0.6rem 0 0 0.75rem;
   border: 1px solid var(--line-2);
   border-radius: 6px;
   overflow: hidden;
 }
-.pgPlanViewToggle button {
+.pgViewToggle button {
   background: var(--surface);
   border: none;
   color: var(--ink-3);
@@ -834,8 +834,8 @@ span.pgSchemaTwisty { cursor: default; }
   font-weight: 600;
   padding: 0.2rem 0.65rem;
 }
-.pgPlanViewToggle button + button { border-left: 1px solid var(--line-2); }
-.pgPlanViewToggle button.active { background: var(--blue-lt); color: var(--blue); }
+.pgViewToggle button + button { border-left: 1px solid var(--line-2); }
+.pgViewToggle button.active { background: var(--blue-lt); color: var(--blue); }
 .pgPlanGraphLoading { padding: 0.85rem 1.1rem; color: var(--ink-4); font-style: italic; font-size: 0.82rem; }
 .pgPlanZoom {
   position: absolute;
@@ -981,6 +981,37 @@ span.pgSchemaTwisty { cursor: default; }
   background: color-mix(in srgb, var(--axis) 22%, var(--surface));
   border: 1px solid var(--ink-4);
 }
+
+/* Result table (components/ResultTable.tsx). Tables nest inside cells. */
+.rtRoot { color: var(--ink); font-variant-numeric: tabular-nums; }
+.rtRoot:has(> .rtTable) { width: max-content; min-width: 100%; }
+.rtTable {
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  background: var(--surface);
+}
+.rtTable th, .rtTable td {
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 0.2rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.rtTable th { background: var(--surface-2); color: var(--ink-2); font-weight: 600; white-space: nowrap; }
+/* Sticky offsets count from .pgOutputBody's content edge; -0.85rem cancels its top padding. */
+.rtRoot > .rtTable > thead th { position: sticky; top: -0.85rem; z-index: 1; }
+.rtTable th.rtRowNum { color: var(--ink-4); font-weight: 400; text-align: right; }
+.rtTable tr.rtGroupStart > th, .rtTable tr.rtGroupStart > td { border-top: 1px solid var(--line-2); }
+.rtRecord > tbody > tr > th { text-align: right; }
+.rtText { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rtTable .rtText { display: inline-block; max-width: 32ch; }
+.rtNum { white-space: nowrap; color: var(--blue); }
+.rtBool { white-space: nowrap; color: var(--green); }
+.rtNull, .rtMuted { color: var(--ink-4); font-style: italic; white-space: nowrap; }
 
 /* Feedback */
 .pgFeedback { display: grid; gap: 0.5rem; }
