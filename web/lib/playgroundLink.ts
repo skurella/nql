@@ -3,7 +3,7 @@
  * the fragment, so it never reaches the server or its logs. It is
  * form-encoded (`+` for a space) so URLSearchParams reads it back.
  *
- * No `@/` imports: `scripts/check-playground-link.mjs` imports this directly.
+ * No `@/` imports: `tests/playground-link.test.mjs` imports this directly.
  */
 
 // encodeURIComponent throws on these.

@@ -1,4 +1,4 @@
-"""The sample catalog the playground and scripts/check-examples.mjs run
+"""The sample catalog the playground and tests/examples.test.mjs run
 queries against. stage-assets stages it next to the nql package."""
 
 from nql.catalog import SchemaCatalog

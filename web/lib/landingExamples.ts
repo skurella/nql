@@ -1,9 +1,9 @@
 import rawExamples from "./landingExamples.json";
 
-// `runs: true` snippets are executed by scripts/check-examples.mjs; `runs: false`
+// `runs: true` snippets are executed by tests/examples.test.mjs; `runs: false`
 // marks a snippet that uses planned features, host parameters (`$name`) or
 // tables outside the sample catalog. Every snippet is checked by
-// scripts/check-highlighting.mjs.
+// tests/highlighting.test.mjs.
 interface Snippet {
   runs: boolean;
   query: string;

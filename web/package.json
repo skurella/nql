@@ -17,7 +17,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run stage-assets",
-    "test": "node scripts/check-highlighting.mjs && node scripts/check-examples.mjs && node scripts/check-playground-link.mjs",
+    "test": "node --test --test-reporter=spec \"tests/*.test.mjs\"",
     "test:smoke": "npm run cf-build && playwright test"
   },
   "dependencies": {

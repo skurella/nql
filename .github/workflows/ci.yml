@@ -40,14 +40,8 @@ jobs:
       - name: Stage assets
         run: npm run stage-assets
 
-      - name: Check syntax highlighting
-        run: node scripts/check-highlighting.mjs
-
-      - name: Check language examples
-        run: node scripts/check-examples.mjs
-
-      - name: Check playground links
-        run: node scripts/check-playground-link.mjs
+      - name: Unit tests
+        run: npm test
 
       - name: Generate Cloudflare types
         run: npm run cf-typegen

@@ -8,6 +8,7 @@ This file provides guidance to Claude Code and Codex when working in the `web/` 
 npm run dev          # Next.js dev server (fast iteration; reads .dev.vars)
 npm run preview      # Cloudflare local preview via wrangler (reads .dev.vars; closest to prod)
 npm run typecheck    # tsc --noEmit
+npm test             # unit tests in tests/ (node:test); stages assets first
 npm run deploy       # full build + wrangler deploy (requires CLOUDFLARE_API_TOKEN in env)
 npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI does)
 ```
