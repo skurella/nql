@@ -15,21 +15,15 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
 
-## Orchestrated multi-PR work
+## Pull requests
 
-When an effort is split into several PRs coordinated by an
-orchestrator session:
+These apply to every agent that prepares a PR:
 
-- **One child session per PR, running Opus.** The orchestrator briefs
-  it with the step, the relevant spec or design text, and anything
-  already established; the child implements, verifies, pushes and
-  opens the PR.
-- **Fable subagents review, and only review.** The child has a fresh
-  Fable subagent review its plan before implementing, and the
-  implementation before opening the PR. The reviewer gets the plan or
-  diff and the relevant spec, not the child's conclusions. Iterate until
-  a round has no substantive findings; record any rejected finding and
-  why.
+- **Fable subagents review, and only review.** A fresh Fable subagent
+  reviews the plan before implementation, and the implementation
+  before the PR is opened. The reviewer gets the plan or diff and the
+  relevant spec, not the author's conclusions. Iterate until a round
+  has no substantive findings; record any rejected finding and why.
 - **PR descriptions do not restate CI.** No "Verification" section
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
@@ -45,6 +39,20 @@ orchestrator session:
   the latest commit on `main`, so no commit is authored by "Claude"
   (GitHub otherwise adds Claude as co-author on squash merge). Do not
   add a `Co-Authored-By` line for Claude.
+- **Doc edits stay minimal.** Change only statements the PR makes
+  false or newly true. Do not restate one fact across `docs/`,
+  `AGENTS.md` and docstrings, and rewrite an outdated example rather
+  than adding a "this works today" caveat beside it.
+
+## Orchestrated multi-PR work
+
+When an effort is split into several PRs coordinated by an
+orchestrator session:
+
+- **One child session per PR, running Opus.** The orchestrator briefs
+  it with the step, the relevant spec or design text, and anything
+  already established; the child implements, verifies, pushes and
+  opens the PR.
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
 - **Separate sessions, separate branches, separate PRs.** Each child
@@ -60,10 +68,6 @@ orchestrator session:
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.
-- **Doc edits stay minimal.** Change only statements the PR makes
-  false or newly true. Do not restate one fact across `docs/`,
-  `AGENTS.md` and docstrings, and rewrite an outdated example rather
-  than adding a "this works today" caveat beside it.
 
 ## NQL is not SQL (load-bearing)
 
