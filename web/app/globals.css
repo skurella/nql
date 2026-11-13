@@ -983,7 +983,7 @@ span.pgSchemaTwisty { cursor: default; }
 }
 
 /* Result table (components/ResultTable.tsx). Tables nest inside cells. */
-.rtRoot { color: var(--ink); font-variant-numeric: tabular-nums; }
+.rtRoot { color: var(--ink); }
 .rtRoot:has(> .rtTable) { width: max-content; min-width: 100%; }
 .rtTable {
   border-collapse: separate;
