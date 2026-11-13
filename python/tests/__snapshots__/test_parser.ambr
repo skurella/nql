@@ -573,6 +573,9 @@
 # name: test_parse_error[students.{count(name)}]
   'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
 # ---
+# name: test_parse_error[students.{name | it}]
+  'an item without a name must be a dotted path such as a.b or a.b.{...}; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
   '''
   unexpected token '{' at line 1, column 25

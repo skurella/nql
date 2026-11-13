@@ -44,6 +44,7 @@ PARSE_ERROR_QUERIES = [
     "{{x: 1}}",
     "{{x: 1}.x}",
     "t.{a | b}",
+    "students.{name | it}",
     # There is no `group_by` method; grouping is `group(x, by: {...})`.
     "staff.group_by(title)",
     # Positional arguments come first; a named argument needs a name and a value.
