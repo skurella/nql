@@ -60,23 +60,27 @@ interface State {
 
 const KEYWORDS = new Set(["and", "or", "not"]);
 const BOOLEANS = new Set(["true", "false"]);
+// Lark's contextual lexer lets these be field names (`x.and`, `{or: 1}`);
+// `not`, `true` and `false` are rejected as `name:` field definitions.
+const FIELD_DEF_KEYWORDS = new Set(["and", "or"]);
+// Lark's common.FLOAT: `1.5`, `1.`, `.5`, each with an optional exponent,
+// or `1e5`. Matched before INT so `79.0` is one token.
+const FLOAT = /^(\d+\.\d*|\.\d+)([eE][+-]?\d+)?|^\d+[eE][+-]?\d+/;
 const IDENT = /^[a-zA-Z_][a-zA-Z0-9_]*/;
 
 function token(stream: StringStream, state: State): NqlToken | null {
   if (stream.eatSpace()) return null;
-  const { afterDot, afterCast } = state;
-  state.afterDot = false;
-  state.afterCast = false;
-
+  // Comments (spec syntax, not yet in the grammar) leave the dot/cast
+  // context intact, like whitespace.
   if (stream.match("--")) {
     stream.skipToEnd();
     return "comment";
   }
-  // FLOAT before INT, so `79.0` is one token. A `.` followed by a non-digit
-  // (`x.{…}`) is left for the punctuation rule.
-  if (stream.match(/^\d+\.\d+([eE][+-]?\d+)?/) || stream.match(/^\d+([eE][+-]?\d+)?/)) {
-    return "number";
-  }
+  const { afterDot, afterCast } = state;
+  state.afterDot = false;
+  state.afterCast = false;
+
+  if (stream.match(FLOAT) || stream.match(/^\d+/)) return "number";
   if (stream.peek() === '"') {
     stream.next();
     let escaped = false;
@@ -97,12 +101,18 @@ function token(stream: StringStream, state: State): NqlToken | null {
       return "castType";
     }
     const word = stream.current();
-    if (KEYWORDS.has(word)) return "keyword";
-    if (BOOLEANS.has(word)) return "bool";
-    if (stream.match(/^\s*\(/, false)) return "call";
+    const reserved = KEYWORDS.has(word) || BOOLEANS.has(word);
+    // `not(a)` / `a and(b)` are operators, not calls; after `.` any word is a
+    // field or method (`x.and`, spec's `price.or(0.0)`).
+    if (stream.match(/^\s*\(/, false) && (afterDot || !reserved)) return "call";
     if (afterDot) return "field";
     // `name: expr` in a struct body, or a named argument (`by: …`).
-    if (stream.match(/^\s*:(?!:)/, false)) return "fieldDef";
+    const isFieldDef = stream.match(/^\s*:(?!:)/, false);
+    if (isFieldDef && (FIELD_DEF_KEYWORDS.has(word) || !reserved)) {
+      return "fieldDef";
+    }
+    if (KEYWORDS.has(word)) return "keyword";
+    if (BOOLEANS.has(word)) return "bool";
     return "name";
   }
   if (stream.match("::")) {
