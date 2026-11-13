@@ -211,17 +211,23 @@
   ]
   '''
 # ---
-# name: test_access_and_projection_queries[students.{term.name}]
+# name: test_access_and_projection_queries[students.{term.{name}}]
   '''
   [
     {
-      "name": "Spring 2026"
+      "term": {
+        "name": "Spring 2026"
+      }
     },
     {
-      "name": "Spring 2026"
+      "term": {
+        "name": "Spring 2026"
+      }
     },
     {
-      "name": "Spring 2026"
+      "term": {
+        "name": "Spring 2026"
+      }
     }
   ]
   '''
@@ -287,46 +293,18 @@
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{a: {b: 1}}.{(a).b}]
+# name: test_access_and_projection_queries[{a: {b: 1}}.{a.{b}, c: a.b + 1}]
   '''
   {
-    "b": 1
-  }
-  '''
-# ---
-# name: test_access_and_projection_queries[{a: {b: 1}}.{a.b, c: b + 1}]
-  '''
-  {
-    "b": 1,
+    "a": {
+      "b": 1
+    },
     "c": 2
-  }
-  '''
-# ---
-# name: test_access_and_projection_queries[{a: {b: 1}}.{a.b}]
-  '''
-  {
-    "b": 1
   }
   '''
 # ---
 # name: test_access_and_projection_queries[{a: {b: 99}}.a.b]
   '99'
-# ---
-# name: test_access_and_projection_queries[{a: {b: {c: 1}}}.{a.b.c}]
-  '''
-  {
-    "c": 1
-  }
-  '''
-# ---
-# name: test_access_and_projection_queries[{a: {b: {c: 1}}}.{a.b.{c}}]
-  '''
-  {
-    "b": {
-      "c": 1
-    }
-  }
-  '''
 # ---
 # name: test_access_and_projection_queries[{a: {x: 1, y: 2}}.{a.{x, y}}]
   '''
@@ -338,10 +316,12 @@
   }
   '''
 # ---
-# name: test_access_and_projection_queries[{a: {x: 1}}.{a.{x}.x}]
+# name: test_access_and_projection_queries[{a: {x: 1}}.{(a).{x}}]
   '''
   {
-    "x": 1
+    "a": {
+      "x": 1
+    }
   }
   '''
 # ---

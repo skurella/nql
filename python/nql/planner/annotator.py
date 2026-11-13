@@ -356,7 +356,9 @@ class Annotator:
             )
 
         # A key named like an element field must be that field, because the
-        # field is dropped from `value` rows.
+        # field is dropped from `value` rows. This is not a limit of the
+        # language: such a key could be computed fine. It guards against a
+        # key that silently replaces the element field the user meant to keep.
         def renames_element_field(item: ast.BodyItem) -> bool:
             match item:
                 case ast.StructItem(name=name, expr=ast.NameRef(name=read)):
@@ -369,8 +371,8 @@ class Annotator:
         if renamed := next((item for item in by.fields if renames_element_field(item)), None):
             assert isinstance(renamed, ast.StructItem)
             raise AnnotationError(
-                f"group key {renamed.name!r} is named like an element field but does not"
-                " read it; rename the key",
+                f"group key {renamed.name!r} is not a pure field reference; give the key"
+                " another name, e.g. {k: ...}",
                 renamed.span,
             )
 

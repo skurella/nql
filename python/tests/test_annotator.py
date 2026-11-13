@@ -61,8 +61,8 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.{a: x}.{x}",
     "{x: 1}.{y: 2, y}",
     # Items without `name:` that imply the same name collide.
-    "{a: {x: 1}, b: {x: 2}}.{a.x, b.x}",
-    "{a: {x: 1}, b: {x: 2}, a.x, b.x}",
+    "{x: students, x[cohort > 0]}",
+    "students.{x: cohort, x[it > 0]}",
     "{x: 1}.{*, x}",
     "1 and true",
     "1 or true",
@@ -92,17 +92,16 @@ ANNOTATION_ERROR_QUERIES = [
     "group(results, by: {student_name}).{student_name, names: value.student_name}",
     "group(results, by: {student_name}).value.{student_name}",
     "group(staff, by: {value})",
-    # A key named like an element field must read that field.
+    # A key named like an element field must be a pure reference to it.
     "group(staff, by: {name: title})",
     "group(results, by: {grade: student_name})",
     "group(results, by: {grade: grade + 1})",
     "group(group(results, by: {student_name}), by: {value: student_name})",
     "group(staff, by: {title: name, title})",
     "group(staff, by: {value: title})",
-    # A key without `name:` named like an element field must still read that
-    # field as a bare name.
+    # ...including a key written without `name:`.
     "group(courses, by: {lectures.{week}})",
-    "group(courses.lectures, by: {courses.title})",
+    "group(courses, by: {lectures[week > 1]})",
     "group(group(results, by: {student_name}), by: {*})",
     "group(results, by: {*, grade: grade})",
     # `by:` is a projection body: forward references fail, and an aggregate

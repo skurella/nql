@@ -198,7 +198,7 @@ T.{ field, name: expr, nested_field.{ subfield } }
 
 - `name: expr` — compute a field
 - Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution and Frame Labels below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
-- An item without `name:` (in any brace body) takes the name its expression implies: a name implies itself, a field step `.b` implies `b`, and a `.{ ... }` step keeps the name of what it projects. So `a.b.c` is `c: a.b.c` and `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields). Any other expression (a filter, a call, an operator, a literal, `it`) implies no name and needs `name:`
+- An item without `name:` (in any brace body) takes the name its expression implies: a name implies itself, a `.{ ... }` step or a filter `[ ... ]` keeps the name of what it applies to. So `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields) and `orders[status = "open"]` is `orders: orders[status = "open"]`. Any other expression (a field path `a.b`, a `.( ... )` step, a pipe, a call, an operator, a literal, `it`) implies no name and needs `name:`
 - `a.b.c` — field path: navigate into nested structs in expressions and filters without a full projection block
 - `*` — include all fields (bare wildcard inside a block; `T.{*}` is equivalent to `T`)
 - `.rel.{ ... }` — follow a schema-defined relationship (see Relationship operator below)
@@ -346,7 +346,7 @@ T union all S
 
 #### Group `group()`
 
-Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group, without the fields the key already carries. A row field is left out of `value` when the `by:` struct has a field of the same name; such a key field must be that row field (`k` or `k: k`), otherwise rename the key. Destroys ordering — output is always a plain `table`.
+Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group, without the fields the key already carries. A row field is left out of `value` when the `by:` struct has a field of the same name; such a key field must be that row field (`k` or `k: k`), otherwise give the key another name. Destroys ordering — output is always a plain `table`.
 
 | Input   | Output  |
 |---------|---------|

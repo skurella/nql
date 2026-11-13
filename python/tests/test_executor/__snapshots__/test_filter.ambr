@@ -123,26 +123,86 @@
   ]
   '''
 # ---
-# name: test_filter_queries[courses.{lectures[week > 1].title}]
+# name: test_filter_queries[courses.{title, lectures[week > 1].{title}}]
   '''
   [
     {
-      "title": [
-        "Fourier Series",
-        "Laplace Transforms"
-      ]
+      "lectures": [
+        {
+          "title": "Fourier Series"
+        },
+        {
+          "title": "Laplace Transforms"
+        }
+      ],
+      "title": "Signals and Systems"
     },
     {
-      "title": [
-        "Mutual Information",
-        "Channel Capacity"
-      ]
+      "lectures": [
+        {
+          "title": "Mutual Information"
+        },
+        {
+          "title": "Channel Capacity"
+        }
+      ],
+      "title": "Information Theory"
     },
     {
-      "title": [
-        "Layout",
-        "Timing"
-      ]
+      "lectures": [
+        {
+          "title": "Layout"
+        },
+        {
+          "title": "Timing"
+        }
+      ],
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_filter_queries[courses.{title, lectures[week > 1]}]
+  '''
+  [
+    {
+      "lectures": [
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "title": "Signals and Systems"
+    },
+    {
+      "lectures": [
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "title": "Information Theory"
+    },
+    {
+      "lectures": [
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "title": "VLSI Design"
     }
   ]
   '''
@@ -296,6 +356,22 @@
   '''
   {
     "filtered": [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ]
+  }
+  '''
+# ---
+# name: test_filter_queries[{students[cohort >= 2024]}]
+  '''
+  {
+    "students": [
       {
         "cohort": 2024,
         "name": "Ada"
