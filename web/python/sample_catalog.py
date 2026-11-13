@@ -2,7 +2,62 @@
 queries against. stage-assets stages it next to the nql package."""
 
 from nql.catalog import SchemaCatalog
+from nql.exec.values import Value
 from nql.types import Alignment, FieldDef, FloatType, IntType, StructType, TextType
+
+# The rows, hand-aligned for reading; ruff leaves them as written.
+# fmt: off
+CUSTOMERS: Value = [
+    {
+        "id": 1, "name": "Alice", "email": "alice@example.com", "country": "NL",
+        "orders": [
+            {
+                "created": "2024-01-15", "status": "shipped",
+                "items": [
+                    {"name": "Headphones", "quantity": 1, "price": 79.00},
+                    {"name": "Cable",      "quantity": 2, "price":  9.50},
+                ],
+                "shipments": [{"carrier": "DHL", "cost": 5.00}],
+            },
+            {
+                "created": "2024-02-20", "status": "pending",
+                "items": [
+                    {"name": "Keyboard", "quantity": 1, "price": 129.00},
+                ],
+                "shipments": [{"carrier": "DHL", "cost": 5.00}],
+            },
+        ],
+    },
+    {
+        "id": 2, "name": "Bob", "email": "bob@example.com", "country": "DE",
+        "orders": [
+            {
+                "created": "2024-01-28", "status": "shipped",
+                "items": [
+                    {"name": "Monitor", "quantity": 1, "price": 349.00},
+                    {"name": "Stand",   "quantity": 1, "price":  49.00},
+                ],
+                "shipments": [{"carrier": "FedEx", "cost": 12.00}],
+            },
+        ],
+    },
+    {
+        "id": 3, "name": "Carol", "email": "carol@example.com", "country": "NL",
+        "orders": [
+            {
+                "created": "2024-03-05", "status": "delivered",
+                "items": [
+                    {"name": "Headphones", "quantity": 2, "price": 79.00},
+                ],
+                "shipments": [
+                    {"carrier": "DHL", "cost": 5.00},
+                    {"carrier": "DHL", "cost": 3.00},
+                ],
+            },
+        ],
+    },
+]
+# fmt: on
 
 
 def make_catalog():
@@ -49,55 +104,6 @@ def make_catalog():
             ),
             cardinality=(customers_align,),
         ),
-        [
-            {
-                "id": 1, "name": "Alice", "email": "alice@example.com", "country": "NL",
-                "orders": [
-                    {
-                        "created": "2024-01-15", "status": "shipped",
-                        "items": [
-                            {"name": "Headphones", "quantity": 1, "price": 79.00},
-                            {"name": "Cable",      "quantity": 2, "price":  9.50},
-                        ],
-                        "shipments": [{"carrier": "DHL", "cost": 5.00}],
-                    },
-                    {
-                        "created": "2024-02-20", "status": "pending",
-                        "items": [
-                            {"name": "Keyboard", "quantity": 1, "price": 129.00},
-                        ],
-                        "shipments": [{"carrier": "DHL", "cost": 5.00}],
-                    },
-                ],
-            },
-            {
-                "id": 2, "name": "Bob", "email": "bob@example.com", "country": "DE",
-                "orders": [
-                    {
-                        "created": "2024-01-28", "status": "shipped",
-                        "items": [
-                            {"name": "Monitor", "quantity": 1, "price": 349.00},
-                            {"name": "Stand",   "quantity": 1, "price":  49.00},
-                        ],
-                        "shipments": [{"carrier": "FedEx", "cost": 12.00}],
-                    },
-                ],
-            },
-            {
-                "id": 3, "name": "Carol", "email": "carol@example.com", "country": "NL",
-                "orders": [
-                    {
-                        "created": "2024-03-05", "status": "delivered",
-                        "items": [
-                            {"name": "Headphones", "quantity": 2, "price": 79.00},
-                        ],
-                        "shipments": [
-                            {"carrier": "DHL", "cost": 5.00},
-                            {"carrier": "DHL", "cost": 3.00},
-                        ],
-                    },
-                ],
-            },
-        ],
+        CUSTOMERS,
     )
     return catalog
