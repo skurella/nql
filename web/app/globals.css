@@ -899,6 +899,25 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanNode.kind-filter       { --plan-hue: #15803d; }
 .pgPlanNode.kind-scan,
 .pgPlanNode.kind-literal      { --plan-hue: #2563eb; }
+/* On a dark surface the hues above are too dim: same hues, lighter shades. */
+@media (prefers-color-scheme: dark) {
+  .pgPlanAxis.axis0, .pgPlanSvg.axis0, .pgPlanAxisName.axis0, .pgPlanChip.axis0 { --axis: #60a5fa; }
+  .pgPlanAxis.axis1, .pgPlanSvg.axis1, .pgPlanAxisName.axis1, .pgPlanChip.axis1 { --axis: #4ade80; }
+  .pgPlanAxis.axis2, .pgPlanSvg.axis2, .pgPlanAxisName.axis2, .pgPlanChip.axis2 { --axis: #fb923c; }
+  .pgPlanAxis.axis3, .pgPlanSvg.axis3, .pgPlanAxisName.axis3, .pgPlanChip.axis3 { --axis: #c084fc; }
+  .pgPlanAxis.axis4, .pgPlanSvg.axis4, .pgPlanAxisName.axis4, .pgPlanChip.axis4 { --axis: #fbbf24; }
+  .pgPlanAxis.axis5, .pgPlanSvg.axis5, .pgPlanAxisName.axis5, .pgPlanChip.axis5 { --axis: #2dd4bf; }
+  .pgPlanAxis.axis6, .pgPlanSvg.axis6, .pgPlanAxisName.axis6, .pgPlanChip.axis6 { --axis: #f472b6; }
+  .pgPlanAxis.axis7, .pgPlanSvg.axis7, .pgPlanAxisName.axis7, .pgPlanChip.axis7 { --axis: #d6a77a; }
+  .pgPlanNode                   { --plan-hue: #a3d977; }
+  .pgPlanNode.kind-group        { --plan-hue: #a78bfa; }
+  .pgPlanNode.kind-aggregate    { --plan-hue: #fb923c; }
+  .pgPlanNode.kind-binary_expr,
+  .pgPlanNode.kind-unary_expr,
+  .pgPlanNode.kind-filter       { --plan-hue: #4ade80; }
+  .pgPlanNode.kind-scan,
+  .pgPlanNode.kind-literal      { --plan-hue: #60a5fa; }
+}
 .pgPlanNode rect {
   fill: color-mix(in srgb, var(--plan-hue) 16%, var(--surface));
   stroke: color-mix(in srgb, var(--plan-hue) 60%, var(--surface));
@@ -911,7 +930,7 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanKind { fill: color-mix(in srgb, var(--plan-hue) 80%, var(--ink)); }
 .pgPlanDetail { fill: var(--ink); font-weight: 500; }
 .pgPlanResult rect { fill: var(--blue); }
-.pgPlanResult text { fill: var(--surface); font-weight: 600; }
+.pgPlanResult text { fill: var(--on-blue); font-weight: 600; }
 .pgPlanSelected {
   border-top: 1px solid var(--line);
   padding: 0.5rem 1.1rem;
