@@ -291,7 +291,7 @@ Wrapped in any aggregate, `.prefix()` expresses running/cumulative window comput
 
 #### Aggregate `count()` `sum()` `avg()` `min()` `max()` `any()` `all()`
 
-Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`, `any(x)`, `all(x)`. An aggregate produces one value for the row it is evaluated in — the row of the enclosing projection `.{}` or filter `[]`, or a single value at top level — and it reads everything nested beneath that row, however many levels deep:
+Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`, `any(x)`, `all(x)`. An aggregate produces one value for the row it is evaluated in — the row of the enclosing projection `.{}` or `.()` or filter `[]`, or a single value at top level — and it reads everything nested beneath that row, however many levels deep:
 
 ```
 sum(customers.orders.items.price)              -- grand total over every item

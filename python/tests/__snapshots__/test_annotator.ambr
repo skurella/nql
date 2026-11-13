@@ -1508,3 +1508,144 @@
 # name: test_value_construction_annotations[{}]
   '{}'
 # ---
+# name: test_value_projection_annotation_error[students.(count(it))]
+  "aggregate 'count' operand has no axis to fold beneath the enclosing context"
+# ---
+# name: test_value_projection_annotation_error[students.(it.nope)]
+  "no field 'nope'"
+# ---
+# name: test_value_projection_annotation_error[students.(nope)]
+  "name 'nope' not in scope"
+# ---
+# name: test_value_projection_annotation_error[term.(nope)]
+  "name 'nope' not in scope"
+# ---
+# name: test_value_projection_annotation_error[{a: students.(it), b: it}]
+  "name 'it' not in scope"
+# ---
+# name: test_value_projection_annotation_error[{x: 1}.(x + 1).(x)]
+  "name 'x' not in scope"
+# ---
+# name: test_value_projection_annotations[(42).(it + 1)]
+  'int'
+# ---
+# name: test_value_projection_annotations[count(courses.(lectures))]
+  'int'
+# ---
+# name: test_value_projection_annotations[courses.(count(lectures))]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses.(count(students))]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses.(lectures | count(it))]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses.(lectures)]
+  '{week: int, title: text} @ (A, B)'
+# ---
+# name: test_value_projection_annotations[courses.(lectures.(it.week))]
+  'int @ (A, B)'
+# ---
+# name: test_value_projection_annotations[courses.(lectures.week)]
+  'int @ (A, B)'
+# ---
+# name: test_value_projection_annotations[courses.(students.name)]
+  'text @ (A, B)'
+# ---
+# name: test_value_projection_annotations[courses.({t: title, n: count(lectures)})]
+  '{t: text, n: int} @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses.({t: title}).t]
+  'text @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses.lectures.(week)]
+  'int @ (A, B)'
+# ---
+# name: test_value_projection_annotations[courses.{a: lectures.(week), b: sum(a)}]
+  '{a: int @ (B,), b: int} @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses.{t: title, x: lectures.(t)}]
+  '{t: text, x: text @ (B,)} @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses.{title, w: lectures.(week * 2)}]
+  '{title: text, w: int @ (B,)} @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses.{x: lectures.(labs)}]
+  '{x: {week: int, room: text} @ (B, C)} @ (A,)'
+# ---
+# name: test_value_projection_annotations[courses[any(labs.(room = "CAD Lab"))].{title}]
+  '{title: text} @ (A,)'
+# ---
+# name: test_value_projection_annotations[degrees.(sum(years.modules.credits))]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[degrees.(years.(modules.(credits)))]
+  'int @ (A, B, C)'
+# ---
+# name: test_value_projection_annotations[degrees.years.(count(modules))]
+  'int @ (A, B)'
+# ---
+# name: test_value_projection_annotations[group(students, by: {cohort}).(count(value))]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[students | it.(name)]
+  'text @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(1)]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(cohort + 1)]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(cohort).(it + 1)]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(cohort)[it > 2023]]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(department)]
+  'text @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(it | it.name)]
+  'text @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(it).{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(it)]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(it.name)]
+  'text @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.(name)]
+  'text @ (A,)'
+# ---
+# name: test_value_projection_annotations[students.cohort.(it * 2)]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[students[cohort > 9999].(1)]
+  'int @ (A,)'
+# ---
+# name: test_value_projection_annotations[sum(courses.(count(lectures)))]
+  'int'
+# ---
+# name: test_value_projection_annotations[term.(1)]
+  'int'
+# ---
+# name: test_value_projection_annotations[term.(count(students))]
+  'int'
+# ---
+# name: test_value_projection_annotations[term.(weeks * 2)]
+  'int'
+# ---
+# name: test_value_projection_annotations[{count: 2, price: 3}.(count * price)]
+  'int'
+# ---
+# name: test_value_projection_annotations[{x: 1}.(x)]
+  'int'
+# ---
+# name: test_value_projection_reports_overlapping_cardinality_suffix_as_annotation_error
+  'value projection has incompatible cardinality: alignment combination is not supported'
+# ---

@@ -33,6 +33,7 @@ from nql.planner.ast import (
     StructItem,
     StructLiteral,
     UnaryExpr,
+    ValueProjection,
     implied_name,
 )
 from nql.span import Span
@@ -159,6 +160,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         obj = cast(Expression, children[0])
         items = cast("list[BodyItem]", children[1])
         return Projection(span=Span(obj.span.start, meta.end_pos), obj=obj, items=items)
+
+    @v_args(meta=True)
+    def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
+        obj = cast(Expression, children[0])
+        expr = cast(Expression, children[1])
+        return ValueProjection(span=Span(obj.span.start, meta.end_pos), obj=obj, expr=expr)
 
     @v_args(meta=True)
     def filter_expr(self, meta: Meta, children: list[object]) -> Filter:

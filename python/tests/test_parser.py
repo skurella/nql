@@ -41,6 +41,8 @@ PARSE_ERROR_QUERIES = [
     "{{x: 1}}",
     "t.{f(x)}",
     "t.{a | b}",
+    # A value projection implies no name.
+    "t.{a.(x)}",
     "students.{name | it}",
     # There is no `group_by` method; grouping is `group(x, by: {...})`.
     "staff.group_by(title)",
@@ -52,10 +54,15 @@ PARSE_ERROR_QUERIES = [
     "f(,)",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",
+    "1.(2)",
     # A pipe needs both sides.
     "1 |",
     "| 1",
     "1 || 2",
+    # A value projection holds exactly one expression and is not a call.
+    "students.()",
+    "students.(name",
+    "students.(a)(b)",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -247,6 +254,27 @@ def test_keyless_item_error_spans_the_item(parser: Parser) -> None:
     with pytest.raises(ParseError) as exc_info:
         parser.parse("{(a + 1)}")
     assert exc_info.value.span == Span(1, 8)
+
+
+# --- Value projection --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "students.(name)",
+        "x.(a + 1).b",
+        "items.(count * price)",
+        "f(x).(y)",
+        "(x).(y)",
+        "x[p].(e)",
+        "x.(y.(z))",
+        "-x.(y)",
+        "x | y.(z)",
+    ],
+)
+def test_parse_value_projection(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
 
 
 # --- Group by ----------------------------------------------------------------
