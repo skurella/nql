@@ -512,7 +512,7 @@
   '''
 # ---
 # name: test_parse_error[courses.{lectures[week > 1].title}]
-  "could not infer the name of the field 'lectures[week > 1].title': only a dotted path such as a.b or a.b.{...} names its field; write 'name: lectures[week > 1].title'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[f(,)]
   '''
@@ -571,10 +571,10 @@
   '''
 # ---
 # name: test_parse_error[students.{count(name)}]
-  "could not infer the name of the field 'count(name)': only a dotted path such as a.b or a.b.{...} names its field; write 'name: count(name)'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[students.{name | it}]
-  "could not infer the name of the field 'name | it': only a dotted path such as a.b or a.b.{...} names its field; write 'name: name | it'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
   '''
@@ -609,40 +609,40 @@
   '''
 # ---
 # name: test_parse_error[t.{(a).b}]
-  "could not infer the name of the field '(a).b': only a dotted path such as a.b or a.b.{...} names its field; write 'name: (a).b'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{(a.b)}]
-  "could not infer the name of the field '(a.b)': only a dotted path such as a.b or a.b.{...} names its field; write 'name: (a.b)'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{-a}]
-  "could not infer the name of the field '-a': only a dotted path such as a.b or a.b.{...} names its field; write 'name: -a'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a + 1}]
-  "could not infer the name of the field 'a + 1': only a dotted path such as a.b or a.b.{...} names its field; write 'name: a + 1'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a | b}]
-  "could not infer the name of the field 'a | b': only a dotted path such as a.b or a.b.{...} names its field; write 'name: a | b'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a.b[x]}]
-  "could not infer the name of the field 'a.b[x]': only a dotted path such as a.b or a.b.{...} names its field; write 'name: a.b[x]'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a.{x}.b}]
-  "could not infer the name of the field 'a.{x}.b': only a dotted path such as a.b or a.b.{...} names its field; write 'name: a.{x}.b'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a.{x}.{y}}]
-  "could not infer the name of the field 'a.{x}.{y}': only a dotted path such as a.b or a.b.{...} names its field; write 'name: a.{x}.{y}'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{not a}]
-  "could not infer the name of the field 'not a': only a dotted path such as a.b or a.b.{...} names its field; write 'name: not a'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{"s".x}]
-  'could not infer the name of the field \'"s".x\': only a dotted path such as a.b or a.b.{...} names its field; write \'name: "s".x\''
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{1}]
-  "could not infer the name of the field '1': only a dotted path such as a.b or a.b.{...} names its field; write 'name: 1'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{count(1)}]
-  "could not infer the name of the field 'count(1)': only a dotted path such as a.b or a.b.{...} names its field; write 'name: count(1)'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{x: 1}.x(1)]
   '''
@@ -661,10 +661,10 @@
   '''
 # ---
 # name: test_parse_error[{{x: 1}.x}]
-  "could not infer the name of the field '{x: 1}.x': only a dotted path such as a.b or a.b.{...} names its field; write 'name: {x: 1}.x'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{{x: 1}}]
-  "could not infer the name of the field '{x: 1}': only a dotted path such as a.b or a.b.{...} names its field; write 'name: {x: 1}'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[| 1]
   '''
@@ -1058,31 +1058,31 @@
   '''
 # ---
 # name: test_parse_it_reserved[group(t, by: {it})]
-  "could not infer the name of the field 'it': only a dotted path such as a.b or a.b.{...} names its field; write 'name: it'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[it(1)]
   "'it' is a reserved word and cannot name a function"
 # ---
 # name: test_parse_it_reserved[t.{a.it}]
-  "could not infer the name of the field 'a.it': only a dotted path such as a.b or a.b.{...} names its field; write 'name: a.it'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[t.{a: 1, it: 2}]
   "'it' is a reserved word and cannot name a field"
 # ---
 # name: test_parse_it_reserved[t.{it.name}]
-  "could not infer the name of the field 'it.name': only a dotted path such as a.b or a.b.{...} names its field; write 'name: it.name'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[t.{it.{x}}]
-  "could not infer the name of the field 'it.{x}': only a dotted path such as a.b or a.b.{...} names its field; write 'name: it.{x}'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[t.{it}]
-  "could not infer the name of the field 'it': only a dotted path such as a.b or a.b.{...} names its field; write 'name: it'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[{it: 1}]
   "'it' is a reserved word and cannot name a field"
 # ---
 # name: test_parse_it_reserved[{it}]
-  "could not infer the name of the field 'it': only a dotted path such as a.b or a.b.{...} names its field; write 'name: it'"
+  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_keyless_items[group(t, by: {a.b})]
   '''
