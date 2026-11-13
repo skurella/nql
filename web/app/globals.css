@@ -856,13 +856,25 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanArrow { fill: var(--ink-4); }
 .pgPlanEdgeLabel rect { fill: var(--surface-3); }
 .pgPlanEdgeLabel text { fill: var(--ink-3); }
-.pgPlanNode rect { fill: var(--surface); stroke: var(--line-2); stroke-width: 1; }
+.pgPlanNode { --plan-hue: var(--ink-3); }
+.pgPlanNode.source   { --plan-hue: #b45309; }
+.pgPlanNode.access   { --plan-hue: #0f766e; }
+.pgPlanNode.assemble { --plan-hue: #7c3aed; }
+.pgPlanNode.select   { --plan-hue: #be123c; }
+.pgPlanNode.reshape  { --plan-hue: #475569; }
+.pgPlanNode.compute  { --plan-hue: var(--green); }
+.pgPlanNode rect {
+  fill: color-mix(in srgb, var(--plan-hue) 9%, var(--surface));
+  stroke: color-mix(in srgb, var(--plan-hue) 45%, var(--surface));
+  stroke-width: 1;
+}
 .pgPlanNode { cursor: pointer; outline: none; }
 .pgPlanNode:focus-visible > rect, .pgPlanNode.selected > rect { stroke: var(--blue); stroke-width: 2; }
-.pgPlanId { fill: var(--surface-3); stroke: var(--line-2); }
-.pgPlanIdText { fill: var(--ink-3); }
-.pgPlanLabel { fill: var(--ink); }
-.pgPlanResult rect { fill: var(--ink-2); }
+.pgPlanId { fill: var(--blue-lt); stroke: var(--blue-md); }
+.pgPlanIdText { fill: var(--blue); font-weight: 600; }
+.pgPlanKind { fill: var(--plan-hue); }
+.pgPlanDetail { fill: var(--ink); font-weight: 600; }
+.pgPlanResult rect { fill: var(--blue); }
 .pgPlanResult text { fill: var(--surface); font-weight: 600; }
 .pgPlanSelected {
   border-top: 1px solid var(--line);

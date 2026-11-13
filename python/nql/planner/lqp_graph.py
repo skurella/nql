@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any, assert_never
 
 from nql.planner import lqp
@@ -35,10 +36,21 @@ def _slots(n: lqp.LQPNode) -> list[_Slot]:
             assert_never(n)
 
 
+def _nql_literal(value: int | float | str | bool) -> str:
+    """The literal as NQL source writes it: double-quoted text, lowercase bools."""
+    match value:
+        case bool():
+            return "true" if value else "false"
+        case str():
+            return json.dumps(value)
+        case _:
+            return repr(value)
+
+
 def _kind_and_detail(n: lqp.LQPNode) -> tuple[str, str | None]:
     match n:
         case lqp.LiteralNode(value=v):
-            return "literal", repr(v)
+            return "literal", _nql_literal(v)
         case lqp.ScanNode(key=key):
             return "scan", key
         case lqp.ProjectionNode():

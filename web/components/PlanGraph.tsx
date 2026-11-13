@@ -22,6 +22,21 @@ const FIT_MIN_ZOOM = 0.75;
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 2;
 
+// Node colour by role in the plan: where data comes from, how it is read,
+// what assembles it, what selects or reshapes it, and what computes on it.
+const KIND_CATEGORY: Record<string, string> = {
+  scan: "source",
+  literal: "source",
+  field_access: "access",
+  projection: "assemble",
+  group: "assemble",
+  filter: "select",
+  lift: "reshape",
+  binary_expr: "compute",
+  unary_expr: "compute",
+  aggregate: "compute",
+};
+
 // Consumers whose input slots are not self-explanatory get their role on the edge.
 const ROLE_KINDS = new Set(["projection", "lift", "filter", "group", "binary_expr"]);
 
@@ -254,7 +269,9 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
             return (
               <g
                 key={node.id}
-                className={"pgPlanNode" + (selected === node.id ? " selected" : "")}
+                className={
+                  `pgPlanNode ${KIND_CATEGORY[node.kind] ?? "other"}` + (selected === node.id ? " selected" : "")
+                }
                 tabIndex={0}
                 role="button"
                 aria-label={`${node.id}: ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`}
@@ -283,7 +300,10 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
                   {node.id}
                 </text>
                 <text className="pgPlanLabel" x={left + PAD_X + ID_D + ID_GAP} y={y} fontSize={FONT} dominantBaseline="central">
-                  {text}
+                  <tspan className="pgPlanKind">{node.kind}</tspan>
+                  {text.length > node.kind.length ? (
+                    <tspan className="pgPlanDetail">{text.slice(node.kind.length)}</tspan>
+                  ) : null}
                 </text>
               </g>
             );

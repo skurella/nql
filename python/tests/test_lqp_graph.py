@@ -96,3 +96,20 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
     assert ("lift", "donor") in shape
     assert all(role in ("input", "donor") for _, role in shape)
     assert sum(1 for kind, role in shape if (kind, role) == ("projection", "input")) == 1
+
+
+@pytest.mark.parametrize(
+    ("source", "detail"),
+    [('"shipped"', '"shipped"'), ("true", "true"), ("false", "false"), ("2.5", "2.5"), ("7", "7")],
+)
+def test_literal_detail_is_nql_source(source: str, detail: str, catalog: SchemaCatalog) -> None:
+    _, graph = build(source, catalog)
+    assert graph["nodes"] == [
+        {
+            "id": 0,
+            "kind": "literal",
+            "detail": detail,
+            "type": graph["nodes"][0]["type"],
+            "cardinality": "()",
+        }
+    ]
