@@ -462,10 +462,10 @@
   "function 'group' takes 1 positional argument, got 0"
 # ---
 # name: test_annotation_error[group(courses, by: {lectures.{week}})]
-  "group key 'lectures' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
+  "group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(courses, by: {lectures[week > 1]})]
-  "group key 'lectures' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
+  "group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {*})]
   "group key 'value' conflicts with group value field"
@@ -477,10 +477,10 @@
   "duplicate output field 'grade'"
 # ---
 # name: test_annotation_error[group(results, by: {grade: grade + 1})]
-  "group key 'grade' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
+  "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(results, by: {grade: student_name})]
-  "group key 'grade' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
+  "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(results, by: {h: g + 1, g: grade})]
   "name 'g' not in scope"
@@ -507,7 +507,7 @@
   "name 'missing' not in scope"
 # ---
 # name: test_annotation_error[group(staff, by: {name: title})]
-  "group key 'name' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
+  "group key 'name' is not a pure field reference; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(staff, by: {title, title})]
   "duplicate output field 'title'"
