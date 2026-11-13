@@ -20,11 +20,10 @@ npm install
 npm run dev
 ```
 
-The app runs on `http://localhost:3000`. Create `.dev.vars` from the example and symlink it as `.env.local` (wrangler reads the former, Next.js reads the latter — same file):
+The app runs on `http://localhost:3000`. Create `.dev.vars` from the example; both `npm run dev` and `npm run preview` read it:
 
 ```sh
 cp .dev.vars.example .dev.vars
-ln -s .dev.vars .env.local
 # edit .dev.vars — see the file for instructions
 ```
 
