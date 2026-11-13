@@ -1,0 +1,530 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { SchemaTree } from "@/components/SchemaPanel";
+import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode, SchemaDisplayNode } from "@/lib/types";
+
+// Sizes in SVG units; text is DM Mono at FONT px, so width follows the character count.
+const FONT = 12;
+const CHAR = FONT * 0.6;
+const PAD_X = 10;
+const NODE_H = 30;
+const ID_D = 18;
+const ID_GAP = 7;
+const MAX_CHARS = 48;
+const ROLE_FONT = 10.5;
+const ROLE_CHAR = ROLE_FONT * 0.6;
+// How far back from the arrowhead a role label sits along its edge, and how far beside it.
+const ROLE_BACK = 16;
+const ROLE_GAP = 4;
+const CHIP = 17;
+const CHIP_FONT = 11.5;
+const AXIS_COLOURS = 8;
+const RESULT_W = 72;
+const RESULT_H = 26;
+const RESULT_KEY = "result";
+// Fitting never shrinks text below ~9px; the zoom-out button goes further.
+const FIT_MIN_ZOOM = 0.75;
+const MIN_ZOOM = 0.3;
+const MAX_ZOOM = 2;
+
+// Consumers whose input slots are not self-explanatory get their role on the edge.
+const ROLE_KINDS = new Set(["projection", "lift", "filter", "group", "binary_expr"]);
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface LaidOutNode {
+  node: PlanGraphNode;
+  x: number;
+  y: number;
+  width: number;
+  text: string;
+}
+
+interface LaidOutEdge {
+  shape: boolean;
+  points: Point[];
+  /** Alignments of the value the edge carries: its producer's cardinality. */
+  carries: string[];
+  /** Where the chips for `carries` go: dagre's label position. */
+  axes: { names: string[]; at: Point } | null;
+  role: { text: string; at: Point; anchor: "start" | "end" } | null;
+}
+
+interface Layout {
+  width: number;
+  height: number;
+  nodes: LaidOutNode[];
+  result: Point;
+  edges: LaidOutEdge[];
+}
+
+function nodeText(node: PlanGraphNode): string {
+  const text = node.detail !== undefined ? `${node.kind} ${node.detail}` : node.kind;
+  return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS - 1) + "…" : text;
+}
+
+/** Each alignment keeps one colour throughout the graph. */
+function axisColour(name: string): number {
+  let n = 0;
+  for (const ch of name) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return (n - 1) % AXIS_COLOURS;
+}
+
+/** The point `distance` back from the end of a polyline. */
+function pointBeforeEnd(points: Point[], distance: number): Point {
+  let left = distance;
+  for (let i = points.length - 1; i > 0; i--) {
+    const a = points[i - 1];
+    const b = points[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len >= left) {
+      const t = len === 0 ? 0 : left / len;
+      return { x: b.x + (a.x - b.x) * t, y: b.y + (a.y - b.y) * t };
+    }
+    left -= len;
+  }
+  return points[0] ?? { x: 0, y: 0 };
+}
+
+/** Puts a role label beside its edge near the arrowhead, on the side the edge comes
+ * from, so it covers neither the line nor the arrow and converging labels fan out. */
+function placeRole(text: string, points: Point[]): NonNullable<LaidOutEdge["role"]> {
+  const at = pointBeforeEnd(points, ROLE_BACK);
+  const end = points[points.length - 1];
+  const dx = end.x - at.x;
+  const dy = end.y - at.y;
+  if (Math.abs(dx) < 0.4 * Math.abs(dy)) {
+    // Mostly vertical: label to the right of the line.
+    return { text, at: { x: at.x + ROLE_GAP, y: at.y }, anchor: "start" };
+  }
+  // Slanted: label above the line, on the side it arrives from.
+  return dx > 0
+    ? { text, at: { x: at.x - ROLE_GAP, y: at.y - ROLE_FONT / 2 - 1 }, anchor: "end" }
+    : { text, at: { x: at.x + ROLE_GAP, y: at.y - ROLE_FONT / 2 - 1 }, anchor: "start" };
+}
+
+async function computeLayout(graph: PlanGraphData): Promise<Layout> {
+  const { default: dagre } = await import("@dagrejs/dagre");
+  const g = new dagre.graphlib.Graph({ multigraph: true });
+  g.setGraph({ rankdir: "TB", nodesep: 28, ranksep: 40, edgesep: 14, marginx: 14, marginy: 12 });
+  g.setDefaultEdgeLabel(() => ({}));
+
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  for (const node of graph.nodes) {
+    const width = PAD_X + ID_D + ID_GAP + nodeText(node).length * CHAR + PAD_X;
+    g.setNode(String(node.id), { width, height: NODE_H });
+  }
+  g.setNode(RESULT_KEY, { width: RESULT_W, height: RESULT_H });
+
+  type Pending = { v: string; w: string; name: string; shape: boolean; axes: string[]; role: string | null };
+  const pending: Pending[] = graph.edges.map((edge: PlanGraphEdge, i) => {
+    const consumer = byId.get(edge.target)!;
+    return {
+      v: String(edge.source),
+      w: String(edge.target),
+      name: String(i),
+      shape: edge.shape === true,
+      axes: byId.get(edge.source)!.axes,
+      // Shape edges (a projection's input, a lift's donor) both only lend their shape.
+      role: !ROLE_KINDS.has(consumer.kind) ? null : edge.shape ? "donor" : edge.role,
+    };
+  });
+  pending.push({
+    v: String(graph.root),
+    w: RESULT_KEY,
+    name: RESULT_KEY,
+    shape: false,
+    axes: byId.get(graph.root)!.axes,
+    role: null,
+  });
+  for (const e of pending) {
+    // Reserve room mid-edge for the chips; role labels sit by the arrowhead.
+    const label = e.axes.length > 0 ? { width: e.axes.length * CHIP + 4, height: CHIP + 2, labelpos: "c" as const } : {};
+    g.setEdge(e.v, e.w, label, e.name);
+  }
+
+  dagre.layout(g);
+
+  const nodes = graph.nodes.map((node) => {
+    const n = g.node(String(node.id));
+    return { node, x: n.x ?? 0, y: n.y ?? 0, width: n.width, text: nodeText(node) };
+  });
+  const r = g.node(RESULT_KEY);
+  const edges = pending.map((p) => {
+    const e = g.edge({ v: p.v, w: p.w, name: p.name });
+    const points = e.points ?? [];
+    return {
+      shape: p.shape,
+      points,
+      carries: p.axes,
+      axes:
+        p.axes.length > 0 && e.x !== undefined && e.y !== undefined ? { names: p.axes, at: { x: e.x, y: e.y } } : null,
+      role: p.role && points.length > 1 ? placeRole(p.role, points) : null,
+    };
+  });
+  const label = g.graph();
+  return {
+    width: label.width ?? 0,
+    height: label.height ?? 0,
+    nodes,
+    result: { x: r.x ?? 0, y: r.y ?? 0 },
+    edges,
+  };
+}
+
+interface AxisFocus {
+  name: string;
+  /** Nodes whose output carries the alignment. */
+  carriers: Set<number>;
+  /** Carriers none of whose inputs carry it: where the alignment comes from. */
+  origins: Set<number>;
+  /** Nodes with an input that carries it and an output that does not: where it ends,
+   * folded by an aggregate or replaced by a filter's fresh alignment. */
+  folds: Set<number>;
+}
+
+function axisFocus(graph: PlanGraphData, name: string): AxisFocus {
+  const carriers = new Set(graph.nodes.filter((n) => n.axes.includes(name)).map((n) => n.id));
+  const fedBy = new Set<number>();
+  for (const edge of graph.edges) {
+    if (carriers.has(edge.source)) fedBy.add(edge.target);
+  }
+  return {
+    name,
+    carriers,
+    origins: new Set([...carriers].filter((id) => !fedBy.has(id))),
+    folds: new Set([...fedBy].filter((id) => !carriers.has(id))),
+  };
+}
+
+/** A type with one `[]` per level of list, each holding its alignment as a chip: `struct[E][B]`. */
+function TypeWithAxes({ node }: { node: SchemaDisplayNode }) {
+  return (
+    <span className="pgPlanTypeAxes">
+      {node.type}
+      {node.axes.map((name, i) => (
+        <span key={i}>
+          [<span className={`pgPlanChip axis${axisColour(name)}`}>{name}</span>]
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const renderTypeWithAxes = (node: SchemaDisplayNode) => <TypeWithAxes node={node} />;
+
+/** Nodes named as in the graph: the id in its circle, then kind and detail. */
+function NodeList({ ids, byId }: { ids: number[]; byId: Map<number, PlanGraphNode> }) {
+  return ids.map((id, i) => {
+    const node = byId.get(id)!;
+    return (
+      <span key={id}>
+        {i > 0 ? ", " : null}
+        <span className="pgPlanSelectedId">{node.id}</span> {node.kind}
+        {node.detail !== undefined ? " " + node.detail : ""}
+      </span>
+    );
+  });
+}
+
+/** A B-spline through dagre's control points (the same curve as d3's curveBasis). */
+function splinePath(points: Point[]): string {
+  if (points.length === 0) return "";
+  const p = points;
+  if (p.length < 3) return `M${p[0].x},${p[0].y}` + p.slice(1).map((q) => `L${q.x},${q.y}`).join("");
+  let d = `M${p[0].x},${p[0].y}L${(5 * p[0].x + p[1].x) / 6},${(5 * p[0].y + p[1].y) / 6}`;
+  for (let i = 1; i < p.length - 1; i++) {
+    const a = p[i - 1];
+    const b = p[i];
+    const c = p[i + 1];
+    d +=
+      `C${(2 * a.x + b.x) / 3},${(2 * a.y + b.y) / 3}` +
+      ` ${(a.x + 2 * b.x) / 3},${(a.y + 2 * b.y) / 3}` +
+      ` ${(a.x + 4 * b.x + c.x) / 6},${(a.y + 4 * b.y + c.y) / 6}`;
+  }
+  const a = p[p.length - 2];
+  const b = p[p.length - 1];
+  d += `C${(2 * a.x + b.x) / 3},${(2 * a.y + b.y) / 3} ${(a.x + 2 * b.x) / 3},${(a.y + 2 * b.y) / 3} ${b.x},${b.y}`;
+  return d;
+}
+
+interface AxisChipsProps {
+  names: string[];
+  at: Point;
+  on: boolean;
+  onHover: (name: string | null) => void;
+  onPin: (name: string) => void;
+}
+
+function AxisChips({ names, at, on, onHover, onPin }: AxisChipsProps) {
+  const left = at.x - (names.length * CHIP) / 2;
+  const top = at.y - CHIP / 2;
+  return (
+    <g className={"pgPlanAxes" + (on ? " on" : "")}>
+      <title>{`@ (${names.join(", ")}${names.length === 1 ? "," : ""})`}</title>
+      {names.map((name, i) => (
+        <g
+          key={i}
+          className={`pgPlanAxis axis${axisColour(name)}`}
+          tabIndex={0}
+          role="button"
+          aria-label={`Alignment ${name}`}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") onHover(name);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") onHover(null);
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onPin(name);
+          }}
+          onKeyDown={(e) => {
+            if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === " ") {
+              e.preventDefault();
+              onPin(name);
+            }
+          }}
+        >
+          <rect x={left + i * CHIP} y={top} width={CHIP} height={CHIP} />
+          <text
+            x={left + i * CHIP + CHIP / 2}
+            y={at.y}
+            fontSize={name.length > 1 ? CHIP_FONT - 2 : CHIP_FONT}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            {name}
+          </text>
+        </g>
+      ))}
+      <rect className="pgPlanAxesOutline" x={left} y={top} width={names.length * CHIP} height={CHIP} />
+    </g>
+  );
+}
+
+export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [selected, setSelected] = useState<number | null>(null);
+  // An alignment to trace: hovered with a mouse, or pinned by a tap or click.
+  const [hoverAxis, setHoverAxis] = useState<string | null>(null);
+  const [pinnedAxis, setPinnedAxis] = useState<string | null>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    computeLayout(graph).then(
+      (next) => {
+        if (!cancelled) setLayout(next);
+      },
+      (e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [graph]);
+
+  function fitZoom(next: Layout): number {
+    // clientWidth includes the scroller's 0.5rem padding on both sides.
+    const available = (scrollerRef.current?.clientWidth ?? next.width) - 16;
+    return Math.min(1, Math.max(FIT_MIN_ZOOM, available / Math.max(next.width, 1)));
+  }
+
+  // Fit a new layout to the panel width, then bring the result node into view.
+  useLayoutEffect(() => {
+    if (!layout) return;
+    const z = fitZoom(layout);
+    setZoom(z);
+    const scroller = scrollerRef.current;
+    if (scroller) {
+      requestAnimationFrame(() => {
+        scroller.scrollTop = scroller.scrollHeight;
+        scroller.scrollLeft = layout.result.x * z - scroller.clientWidth / 2;
+      });
+    }
+  }, [layout]);
+
+  function toggle(id: number) {
+    setSelected((s) => (s === id ? null : id));
+  }
+
+  if (error) return <pre className="pgPlanBody">Could not lay out the plan: {error}</pre>;
+  if (!layout) return <div className="pgPlanGraphLoading">Laying out plan&hellip;</div>;
+
+  const selectedNode = graph.nodes.find((n) => n.id === selected);
+  const activeAxis = hoverAxis ?? pinnedAxis;
+  const focus = activeAxis ? axisFocus(graph, activeAxis) : null;
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const pinAxis = (name: string) => setPinnedAxis((p) => (p === name ? null : name));
+
+  return (
+    <div className="pgPlanGraph">
+      <div className="pgPlanZoom" role="group" aria-label="Zoom">
+        <button onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.25))} aria-label="Zoom out">
+          &minus;
+        </button>
+        <button onClick={() => setZoom(fitZoom(layout))}>fit</button>
+        <button onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.25))} aria-label="Zoom in">
+          +
+        </button>
+      </div>
+      <div className="pgPlanScroller" ref={scrollerRef} tabIndex={0} role="region" aria-label="Query plan graph">
+        <svg
+          className={"pgPlanSvg" + (focus ? ` focus axis${axisColour(focus.name)}` : "")}
+          width={layout.width * zoom}
+          height={layout.height * zoom}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelected(null);
+              setPinnedAxis(null);
+            }
+          }}
+        >
+          <defs>
+            <marker id="pgPlanArrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+              <path className="pgPlanArrow" d="M0,0L8,4L0,8z" />
+            </marker>
+          </defs>
+          {layout.edges.map(({ shape, points, carries }, i) => (
+            <path
+              key={i}
+              className={
+                "pgPlanEdge" + (shape ? " shape" : "") + (focus && carries.includes(focus.name) ? " on" : "")
+              }
+              d={splinePath(points)}
+              markerEnd="url(#pgPlanArrow)"
+            />
+          ))}
+          {layout.edges.map(({ axes }, i) =>
+            axes ? (
+              <AxisChips
+                key={i}
+                names={axes.names}
+                at={axes.at}
+                on={focus !== null && axes.names.includes(focus.name)}
+                onHover={setHoverAxis}
+                onPin={pinAxis}
+              />
+            ) : null,
+          )}
+          {layout.edges.map(({ role, carries }, i) =>
+            role ? (
+              <g key={i} className={"pgPlanRole" + (focus && carries.includes(focus.name) ? " on" : "")}>
+                <rect
+                  x={role.anchor === "start" ? role.at.x - 1 : role.at.x - role.text.length * ROLE_CHAR - 1}
+                  y={role.at.y - ROLE_FONT / 2 - 1}
+                  width={role.text.length * ROLE_CHAR + 2}
+                  height={ROLE_FONT + 2}
+                  rx={2}
+                />
+                <text x={role.at.x} y={role.at.y} fontSize={ROLE_FONT} textAnchor={role.anchor} dominantBaseline="central">
+                  {role.text}
+                </text>
+              </g>
+            ) : null,
+          )}
+          {layout.nodes.map(({ node, x, y, width, text }) => {
+            const left = x - width / 2;
+            const top = y - NODE_H / 2;
+            const idX = left + PAD_X + ID_D / 2;
+            return (
+              <g
+                key={node.id}
+                className={
+                  `pgPlanNode kind-${node.kind}` +
+                  (selected === node.id ? " selected" : "") +
+                  (focus?.carriers.has(node.id) ? " on" : "") +
+                  (focus?.origins.has(node.id) ? " origin" : "") +
+                  (focus?.folds.has(node.id) ? " fold" : "")
+                }
+                tabIndex={0}
+                role="button"
+                aria-label={`${node.id}: ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`}
+                aria-pressed={selected === node.id}
+                onClick={() => toggle(node.id)}
+                onKeyDown={(e) => {
+                  // Leave Ctrl/Cmd+Enter to the playground's run shortcut.
+                  if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === " ") {
+                    e.preventDefault();
+                    toggle(node.id);
+                  } else if (e.key === "Escape") {
+                    setSelected(null);
+                  }
+                }}
+              >
+                <rect x={left} y={top} width={width} height={NODE_H} rx={5} />
+                <circle className="pgPlanId" cx={idX} cy={y} r={ID_D / 2} />
+                <text
+                  className="pgPlanIdText"
+                  x={idX}
+                  y={y}
+                  fontSize={node.id >= 100 ? FONT - 4 : node.id >= 10 ? FONT - 2 : FONT - 1}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                >
+                  {node.id}
+                </text>
+                <text className="pgPlanLabel" x={left + PAD_X + ID_D + ID_GAP} y={y} fontSize={FONT} dominantBaseline="central">
+                  <tspan className="pgPlanKind">{node.kind}</tspan>
+                  {text.length > node.kind.length ? (
+                    <tspan className="pgPlanDetail">{text.slice(node.kind.length)}</tspan>
+                  ) : null}
+                </text>
+              </g>
+            );
+          })}
+          <g className={"pgPlanResult" + (focus?.carriers.has(graph.root) ? " on" : "")}>
+            <rect
+              x={layout.result.x - RESULT_W / 2}
+              y={layout.result.y - RESULT_H / 2}
+              width={RESULT_W}
+              height={RESULT_H}
+              rx={RESULT_H / 2}
+            />
+            <text x={layout.result.x} y={layout.result.y} fontSize={FONT} textAnchor="middle" dominantBaseline="central">
+              result
+            </text>
+          </g>
+        </svg>
+      </div>
+      {focus ? (
+        <div className="pgPlanSelected">
+          <span className={`pgPlanAxisName axis${axisColour(focus.name)}`}>{focus.name}</span>
+          {" from "}
+          <NodeList ids={[...focus.origins]} byId={byId} />
+          {focus.folds.size > 0 ? (
+            <>
+              {"; ends at "}
+              <NodeList ids={[...focus.folds]} byId={byId} />
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {selectedNode ? (
+        <div className="pgPlanSelected pgPlanDetails">
+          <div className="pgPlanDetailsHead">
+            <span>
+              <span className="pgPlanSelectedId">{selectedNode.id}</span> {selectedNode.kind}
+              {selectedNode.detail !== undefined ? " " + selectedNode.detail : ""}
+            </span>
+            <TypeWithAxes node={selectedNode.type_tree} />
+          </div>
+          {selectedNode.type_tree.fields ? (
+            <SchemaTree nodes={selectedNode.type_tree.fields} renderType={renderTypeWithAxes} />
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

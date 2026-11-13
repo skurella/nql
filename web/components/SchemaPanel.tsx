@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import type { SchemaDisplayNode } from "@/lib/types";
 
@@ -44,17 +44,29 @@ export default function SchemaPanel({ status, schema }: Props) {
   );
 }
 
-function SchemaTree({ nodes }: { nodes: SchemaDisplayNode[] }) {
+/** A type, by default with one `[]` per level of list: `struct[]`, `int[][]`. */
+type RenderType = (node: SchemaDisplayNode) => ReactNode;
+
+const listBrackets: RenderType = (node) => node.type + "[]".repeat(node.axes.length);
+
+/** A tree of fields and their types. The plan graph reuses it, drawing alignments instead of `[]`. */
+export function SchemaTree({
+  nodes,
+  renderType = listBrackets,
+}: {
+  nodes: SchemaDisplayNode[];
+  renderType?: RenderType;
+}) {
   return (
     <ul className="pgSchemaTree">
       {nodes.map((node) => (
-        <SchemaItem key={node.name} node={node} />
+        <SchemaItem key={node.name} node={node} renderType={renderType} />
       ))}
     </ul>
   );
 }
 
-function SchemaItem({ node }: { node: SchemaDisplayNode }) {
+function SchemaItem({ node, renderType }: { node: SchemaDisplayNode; renderType: RenderType }) {
   const [expanded, setExpanded] = useState(true);
   const fields = node.fields;
 
@@ -75,9 +87,9 @@ function SchemaItem({ node }: { node: SchemaDisplayNode }) {
           <span className="pgSchemaTwisty" aria-hidden="true" />
         )}
         <span className="pgSchemaName">{node.name}</span>
-        <span className="pgSchemaType">{node.type + "[]".repeat(node.axes.length)}</span>
+        <span className="pgSchemaType">{renderType(node)}</span>
       </div>
-      {fields && expanded ? <SchemaTree nodes={fields} /> : null}
+      {fields && expanded ? <SchemaTree nodes={fields} renderType={renderType} /> : null}
     </li>
   );
 }
