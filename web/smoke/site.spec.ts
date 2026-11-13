@@ -53,10 +53,13 @@ test("landing and language pages render", async ({ page }) => {
 
 test("playground logs in and runs queries", async ({ page }) => {
   test.setTimeout(120_000);
+  // Logs in twice (wrong, then right); with the pages test that is three of
+  // the five /api/auth attempts the rate limit allows per fresh database.
 
   await page.goto("/playground");
   const password = page.locator('input[type="password"]');
-  const editor = page.locator(".cm-content");
+  // The query editor is the page's first CodeMirror instance.
+  const editor = page.locator(".cm-content").first();
 
   await test.step("wrong password is rejected", async () => {
     await password.fill("not-the-password");
@@ -69,27 +72,28 @@ test("playground logs in and runs queries", async ({ page }) => {
   await test.step("right password opens the playground", async () => {
     await password.fill(SMOKE_PASSWORD);
     await password.press("Enter");
-    await expect(editor).toBeVisible();
+    // The editor chunk mounts while Pyodide starts on the main thread.
+    await expect(editor).toBeVisible({ timeout: 30_000 });
     await expect(password).toHaveCount(0);
   });
 
-  await test.step("valid query shows its result", async () => {
+  await test.step("valid query via Ctrl/Cmd+Enter shows its result", async () => {
     // `carol@example.com` is a data value, not query text, so it shows only
     // once the query has run, however the result is rendered.
     await editor.fill("customers.{email}");
     const run = page.getByRole("button", { name: "Run", exact: true });
-    // Enabled once the Pyodide runtime is ready.
+    // With a non-empty query, Run is enabled once the Pyodide runtime is ready.
     await expect(run).toBeEnabled({ timeout: 90_000 });
     const response = runResponse(page);
-    await run.click();
+    await editor.press("ControlOrMeta+Enter");
     expect(await response).toMatchObject({ ok: true });
     await expect(page.getByText("carol@example.com").first()).toBeVisible();
   });
 
-  await test.step("invalid query via Ctrl/Cmd+Enter shows an error", async () => {
+  await test.step("invalid query via the Run button shows an error", async () => {
     await editor.fill("customers.{");
     const response = runResponse(page);
-    await editor.press("ControlOrMeta+Enter");
+    await page.getByRole("button", { name: "Run", exact: true }).click();
     const body = await response;
     expect(body).toMatchObject({ ok: false, error: { kind: "parse" } });
     const firstLine = (body.error.message as string).split("\n")[0];
