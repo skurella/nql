@@ -31,9 +31,14 @@ class TypeFormatter:
     def _format_cardinality(self, cardinality: types.Cardinality) -> str:
         if not cardinality:
             return ""
-        parts = ", ".join(self._alignment_name(alignment) for alignment in cardinality)
+        parts = ", ".join(self.alignment_names(cardinality))
         suffix = f"({parts},)" if len(cardinality) == 1 else f"({parts})"
         return f" @ {suffix}"
+
+    def alignment_names(self, cardinality: types.Cardinality) -> list[str]:
+        """Names for the cardinality's alignments, outermost first; an alignment
+        keeps its name for the life of this formatter."""
+        return [self._alignment_name(alignment) for alignment in cardinality]
 
     def _alignment_name(self, alignment: types.Alignment) -> str:
         key = id(alignment)

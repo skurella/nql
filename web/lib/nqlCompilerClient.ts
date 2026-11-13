@@ -170,7 +170,9 @@ def describe_schema():
     # The schema panel is optional; a catalog it cannot describe must not
     # stop queries from running.
     try:
-        return catalog.describe()
+        from nql.tooling.schema_display import describe_schema as describe_catalog
+
+        return describe_catalog(catalog)
     except Exception:
         return None
 
