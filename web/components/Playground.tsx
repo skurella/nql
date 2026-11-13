@@ -95,6 +95,9 @@ export default function Playground({ examples, initialQuery }: Props) {
   }
 
   function handleKeyDown(event: React.KeyboardEvent) {
+    // The editor handles its own Mod-Enter (and prevents default); this covers
+    // focus elsewhere in the pane, e.g. the Run button.
+    if (event.defaultPrevented) return;
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
       void handleRun();
@@ -121,7 +124,7 @@ export default function Playground({ examples, initialQuery }: Props) {
           <span className="pgEditorLabel">editor</span>
           <span className="pgRuntimeBadge">WASM · browser</span>
         </div>
-        <Editor value={query} onChange={setQuery} />
+        <Editor value={query} onChange={setQuery} onRun={() => void handleRun()} />
       </div>
 
       <div className="pgRunRow">
