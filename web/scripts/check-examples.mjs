@@ -1,9 +1,11 @@
 /**
- * Validates every "supported" example from languageExamples.json by running it
- * through the NQL interpreter via Pyodide (Node.js).
+ * Validates every runnable site example by running it through the NQL
+ * interpreter via Pyodide (Node.js): the "supported" examples from
+ * languageExamples.json, and the playground examples and `runs: true` snippets
+ * from landingExamples.json.
  *
- * The examples in languageExamples.json are the single source of truth — both
- * the language page and this test read from the same file, so they cannot drift.
+ * The JSON files are the single source of truth — both the pages and this test
+ * read from them, so they cannot drift.
  *
  * Run: node scripts/check-examples.mjs
  * Exit code 1 if any query fails.
@@ -20,9 +22,14 @@ const webDir = join(__dirname, "..");
 // ── Load examples ────────────────────────────────────────────────────────────
 
 const examples = JSON.parse(readFileSync(join(webDir, "lib/languageExamples.json"), "utf8"));
-const queries = examples.supported.flatMap((section) => section.examples.map((ex) => ex.query));
+const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json"), "utf8"));
+const queries = [
+  ...examples.supported.flatMap((section) => section.examples.map((ex) => ex.query)),
+  ...landing.playground,
+  ...Object.values(landing.snippets).filter((s) => s.runs).map((s) => s.query),
+];
 
-console.log(`Checking ${queries.length} examples from languageExamples.json ...\n`);
+console.log(`Checking ${queries.length} runnable site examples ...\n`);
 
 // ── Boot Pyodide ─────────────────────────────────────────────────────────────
 
