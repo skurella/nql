@@ -129,7 +129,8 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
       name: String(i),
       shape: edge.shape === true,
       axes: byId.get(edge.source)!.axes,
-      role: ROLE_KINDS.has(consumer.kind) ? edge.role : null,
+      // Shape edges (a projection's input, a lift's donor) both only lend their shape.
+      role: !ROLE_KINDS.has(consumer.kind) ? null : edge.shape ? "donor" : edge.role,
     };
   });
   pending.push({
@@ -200,8 +201,18 @@ function axisFocus(graph: PlanGraphData, name: string): AxisFocus {
   };
 }
 
-function nodeName(node: PlanGraphNode): string {
-  return `${node.id} ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`;
+/** Nodes named as in the graph: the id in its circle, then kind and detail. */
+function NodeList({ ids, byId }: { ids: number[]; byId: Map<number, PlanGraphNode> }) {
+  return ids.map((id, i) => {
+    const node = byId.get(id)!;
+    return (
+      <span key={id}>
+        {i > 0 ? ", " : null}
+        <span className="pgPlanSelectedId">{node.id}</span> {node.kind}
+        {node.detail !== undefined ? " " + node.detail : ""}
+      </span>
+    );
+  });
 }
 
 /** A B-spline through dagre's control points (the same curve as d3's curveBasis). */
@@ -474,10 +485,13 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
         <div className="pgPlanSelected">
           <span className={`pgPlanAxisName axis${axisColour(focus.name)}`}>{focus.name}</span>
           {" from "}
-          {[...focus.origins].map((id) => nodeName(byId.get(id)!)).join(", ")}
-          {focus.folds.size > 0
-            ? "; ends at " + [...focus.folds].map((id) => nodeName(byId.get(id)!)).join(", ")
-            : ""}
+          <NodeList ids={[...focus.origins]} byId={byId} />
+          {focus.folds.size > 0 ? (
+            <>
+              {"; ends at "}
+              <NodeList ids={[...focus.folds]} byId={byId} />
+            </>
+          ) : null}
         </div>
       ) : null}
       {selectedNode ? (

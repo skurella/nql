@@ -925,10 +925,12 @@ span.pgSchemaTwisty { cursor: default; }
   display: inline-block;
   min-width: 1.4em;
   padding: 0 0.3em;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--blue-md);
   border-radius: 999px;
+  background: var(--blue-lt);
   text-align: center;
-  color: var(--ink-3);
+  font-weight: 600;
+  color: var(--blue);
 }
 .pgPlanSelectedType { color: var(--ink-3); margin-top: 0.15rem; }
 
