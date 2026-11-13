@@ -97,7 +97,6 @@ FILTER_QUERIES = [
     "students[cohort >= 2024].{name, next_cohort: cohort + 1}",
     'students[cohort >= 2024][name = "Ada"]',
     "students.{n: name, c: cohort}[c >= 2024]",
-    'courses.lectures[courses.staff_name = "Mead"]',
     "{filtered: students[cohort >= 2024]}",
     # A field named like a function, followed by a filter.
     "courses.{count: lectures}.count[week > 1]",
@@ -107,8 +106,6 @@ FILTER_QUERIES = [
     "courses.{title, lectures[week > 1]}",
     "courses.{title, lectures[week > 1].{title}}",
     "{students[cohort >= 2024]}",
-    # The predicate reads the input's own column, so it is aligned.
-    "students.cohort[students.cohort >= 2024]",
 ]
 
 GROUP_BY_QUERIES = [
@@ -207,8 +204,8 @@ AGGREGATE_QUERIES = [
     # of the row, so every course sees the same total.
     "courses.{title, n: count(students)}",
     "courses[count(students) > 2].{title}",
-    # Only the axes shared with the row are kept: each lecture sees its
-    # course's lab count.
+    # A table named inside a row is the whole table: each lecture counts
+    # every course's labs.
     "courses.lectures.{week, n: count(courses.labs)}",
     # Struct literals and projections over a single struct add no rows, so
     # the enclosing row stays the context.
@@ -220,9 +217,12 @@ AGGREGATE_QUERIES = [
     "courses.{g: group(lectures, by: {week}).{week, n: count(value)}}",
     "degrees.{x: count(years[count(modules) > 1])}",
     "degrees[count(years[count(modules) > 0]) > 1].{name}",
-    # A whole-table value is bound outside the table's rows.
-    "{m: max(students.cohort)}.(students[cohort = m].{name})",
+    # ...also inside a row of that same table.
+    "students[cohort = max(students.cohort)].{name}",
+    "students[any(students.cohort > 2000)]",
+    "courses.{n: count(courses)}",
     "courses[true].{n: count(courses.lectures)}",
+    "group(results, by: {n: count(results)})",
     # A name followed by `(` is a call, whitespace or not, even when a field
     # of that name is in scope; elsewhere the name is an ordinary field.
     "count (students)",
@@ -326,10 +326,30 @@ SCOPE_QUERIES = [
     # the enclosing row is the current row's, over an unrelated list as well.
     "courses.{t: title, x: students.{n: t}}",
     "students.{name, x: results.{n: name}}",
+    'students.{x: results.{n: name}}.{y: x.{b: n = "Ada"}}',
     "students.{name, n: count(results[student_name = name])}",
+    "students[count(results[student_name = name]) > 1].{name}",
+    "students.{x: results.{b: name = student_name}}",
     "courses.{title, x: students.{n: count(lectures)}}",
+    "students.{x: count(results.(name))}",
     "students.(results.({n: name}))",
+    "courses.{x: students.(title)}",
     "students.{x: results | it.{n: name}}",
+    "students.{s: it, x: results.{n: s}}",
+    "students.{x: results.{*, r: it, n: name}}",
+    "students.{x: group(results, by: {k: it.grade, j: cohort})}",
+    "students.{x: {a: 1}.{n: cohort}}",
+    # ...and a single struct is one copy per row.
+    "courses.{x: term.({t: title})}",
+    "courses.{x: {l: lectures}.{n: count(l)}}",
+    # A sibling is the value the body stores, so inside its own rows it is the
+    # current element.
+    "staff.{d: degrees, c: d.{n: name, e: d.name}}",
+    # A table named inside a row of itself is the whole table, so nothing
+    # collides with the row.
+    "degrees.years.{degrees}",
+    "degrees.years.(degrees).years.year",
+    "courses.lectures.{x: courses.{n: count(lectures)}}",
 ]
 
 NESTED_CARDINALITY_QUERIES = [

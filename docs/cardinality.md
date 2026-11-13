@@ -113,20 +113,20 @@ struct{name: text, age: int}
 ```
 
 The catalog stores the row schema together with the alignment of the
-table's rows — the alignment is created once, at catalog registration
-time, and shared across every reference to that catalog entry:
+table's rows. Each reference to a catalog entry gets fresh alignments,
+its own and its nested lists':
 
 ```text
 catalog["customer"] : struct{name: text, age: int} @ (A,)
-ScanNode(customer)  : struct{name: text, age: int} @ (A,)
+ScanNode(customer)  : struct{name: text, age: int} @ (A1,)
+ScanNode(customer)  : struct{name: text, age: int} @ (A2,)   -- a second reference
 ```
 
-This is the load-bearing choice that makes a same-source reference
-like `customer.{c: customer.name}` read pointwise per row without any
-dedup work: both occurrences see the same alignment object by
-construction. `as` is what mints a *fresh* alignment when the user
-genuinely wants a self-join; the underlying scan keeps its catalog
-alignment.
+So every reference is the whole table, unrelated to the rows of any
+other reference: in `customer.{c: customer.name}`, `c` is every
+customer's name for each customer, and `customer.age + customer.age`
+does not pair the two lists. A row's own values are read through its
+input frame (`customer.{c: name}`).
 
 A bare identifier like `customer` resolves through the ordinary
 scope mechanism: a root `SchemaFrame` sits at the bottom of every
@@ -585,10 +585,7 @@ every `(B,)` order row for that customer, yielding cardinality
 
 Later reference-site lifts will need more metadata: the target outer
 stack, fresh alignment minting for `as`, and an explicit syntactic
-opt-in for nesting unrelated sources. (Same-source references don't
-need a "drop the matching alignment" dedup step at the lift, because
-the catalog-shared alignment scheme means same-source values already
-arrive carrying the outer scope's alignment by identity.)
+opt-in for nesting unrelated sources.
 
 Lift insertion sites, phrased in terms of the fit rule (see
 "Cardinality Fit" above) with parent cardinality `K` and producer
@@ -637,7 +634,11 @@ decide how to lift shorter inputs.
 ## Reference-Site Lift
 
 Reference-site lift is the future mechanism for reading a value from an
-outer or unrelated scope inside a more deeply many-shaped context.
+outer or unrelated scope inside a more deeply many-shaped context. The
+enclosing row is handled today at the input instead: a nested
+projection, filter or `group` is evaluated once per enclosing row, its
+input lifted to that row first (docs/scope.md), so its items read the
+enclosing element's values pointwise.
 
 Example:
 
@@ -669,9 +670,8 @@ a set subtraction. It is the fit rule (see "Cardinality Fit") with
 
 For the example, active `S = (A, B)` and value `V = (A,)` give
 `pfx = (A,)`, so the target is `(A, B) ++ () = (A, B)`, not
-`(A, B, A)`. Under catalog-shared alignment this works because when
-the value comes from the same catalog entry as the outer scope's input,
-its A is the same A object.
+`(A, B, A)`. This works because a value read through the outer scope's
+input frame carries that input's A object.
 
 The rejection case is an axis-ordering guard. If active `S = (A, B)` but
 the referenced value has `V = (C, A)`, then A is already active but appears
@@ -682,11 +682,10 @@ inventing an implicit axis reorder.
 
 Three cases that this rule handles uniformly:
 
-- *Same-source reference.* `customer.age` inside a `customer @ (A,)`
-  projection. Scope walking gives `int @ (A,)`; the active stack is
-  `(A,)`; the target is still `(A,)`; the column is read at its native
-  alignment, pointwise per row. Today this works without an explicit
-  lift because the catalog-shared A is already present on the value.
+- *Same-row reference.* `age` inside a `customer @ (A,)` projection.
+  Scope walking gives `int @ (A,)`; the active stack is `(A,)`; the
+  target is still `(A,)`; the column is read at its native alignment,
+  pointwise per row.
 - *Cross-source reference (nesting).* `right_table` inside a
   `left_table @ (A,)` projection. Scope walking gives `... @ (B,)`;
   the active stack is `(A,)`; the target is `(A, B)`.
@@ -699,24 +698,11 @@ Three cases that this rule handles uniformly:
   position; no double-counting.
 
 This is not required for basic table projection, but the cardinality
-model should leave room for it. In particular, a same-source reference
-such as `customer.{name: customer.name}` should not mint a new alignment
-merely because the catalog name is mentioned again — and under
-catalog-shared alignment, it doesn't.
-
-A **self-join** is the case where the user *does* want a fresh
-alignment for a second reference to the same source. Two opt-ins:
-
-- **`as`** controls *freshness*. `customer as c2` mints a fresh
-  alignment C for that reference, defeating the catalog-shared
-  identity that makes plain `customer` read pointwise.
-- **`nest`** controls *nesting authorization*. A reference whose
-  effective lift produces an extension (the cross-source case, or the
-  fresh-aliased self-source case) requires an explicit `nest` so
-  silent nesting can't happen by accident.
-
-`as` and `nest` are orthogonal. A same-source pointwise read uses
-neither; cross-source nesting uses `nest`; self-join uses both.
+model should leave room for it. Every reference to a catalog entry has
+fresh alignments, so a **self-join** (`customer` inside `customer.{...}`)
+is the cross-source case. **`nest`** would control *nesting
+authorization*: a reference whose effective lift produces an extension
+requires an explicit `nest`, so silent nesting can't happen by accident.
 Detailed surface syntax is deferred.
 
 ## Execution Representation
@@ -810,16 +796,11 @@ context, such as `students @ (D,)` inside `courses.{n: count(students)}`,
 folds to `int @ ()` and the projection lifts it to every course row.
 Because the rule is relative to `K`, an aggregate over a path that
 starts at the row (`count(lectures)` inside `courses.{...}`) means the
-same thing whatever outer prefix the query adds. Correlation goes by
-alignment identity, not by how the path is written: inside
-`courses.{...}`, `count(courses.lectures)` also shares the courses axis
-and counts per course, while at top level it counts all lectures. For
-the same reason, an aggregate over the context's own table is an error
-rather than a whole-table total: `students[cohort = max(students.cohort)]`
-and `courses.{n: count(courses)}` are rejected, because `students.cohort`
-sits on the filter row's own axis; so is filtering it there
-(`students[true]` is the current student). A whole-table value is bound
-outside the table's rows: `{m: max(students.cohort)}.(students[cohort = m])`.
+same thing whatever outer prefix the query adds. A table named inside a
+row is the whole table, so `count(courses.lectures)` inside
+`courses.{...}` counts every lecture, and
+`students[cohort = max(students.cohort)]` keeps the students of the
+latest cohort.
 Compare this with `LiftNode`, which extends cardinality, and with
 `FilterNode` and `ProjectionNode`, which preserve depth. See
 `docs/lqp.md` for the `AggregateNode` shape and `docs/scope.md` for
@@ -1008,17 +989,15 @@ Future query — a self-reference that *does* want a fresh alignment:
 customer.{same_age: nest customer as c2[c2.age = age]}
 ```
 
-`nest` authorizes the lift; `as c2` mints a fresh alignment C and
-binds `c2`. Both are required: without `as`, the inner `customer`
-shares the outer's catalog alignment and the comparison would
-collapse to "every row equals itself"; without `nest`, an implicit
-extension into a fresh alignment would be silent.
+`nest` authorizes the lift; `as c2` binds the inner reference, whose
+alignment C is fresh like that of every catalog reference. Without
+`nest`, an implicit extension into a fresh alignment would be silent.
 
 Walk-through:
 
 - Outer projection over `customer @ (A,)`. Body scope: `(A,)`.
 - `nest customer as c2`: `customer` resolves to the same catalog
-  entry, `as c2` mints fresh C; the lifted reference's type is
+  entry with fresh alignment C, bound to `c2`; the lifted reference's type is
   `customer @ (A, C)` and `c2` binds to it.
 - Filter `[c2.age = age]`:
   - Input `customer @ (A, C)`.

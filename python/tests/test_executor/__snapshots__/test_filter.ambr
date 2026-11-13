@@ -1,26 +1,4 @@
 # serializer version: 1
-# name: test_filter_queries[courses.lectures[courses.staff_name = "Mead"]]
-  '''
-  [
-    [],
-    [],
-    [
-      {
-        "title": "CMOS Logic",
-        "week": 1
-      },
-      {
-        "title": "Layout",
-        "week": 2
-      },
-      {
-        "title": "Timing",
-        "week": 3
-      }
-    ]
-  ]
-  '''
-# ---
 # name: test_filter_queries[courses.lectures[week > 1].{title}]
   '''
   [
@@ -214,14 +192,6 @@
       "count": 3,
       "name": "MEng Electronic Engineering"
     }
-  ]
-  '''
-# ---
-# name: test_filter_queries[students.cohort[students.cohort >= 2024]]
-  '''
-  [
-    2024,
-    2024
   ]
   '''
 # ---

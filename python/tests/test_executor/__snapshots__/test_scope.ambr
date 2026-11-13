@@ -1,4 +1,133 @@
 # serializer version: 1
+# name: test_scope_queries[courses.lectures.{x: courses.{n: count(lectures)}}]
+  '''
+  [
+    [
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      },
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      },
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      },
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      },
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      },
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      },
+      {
+        "x": [
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 3
+          }
+        ]
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_scope_queries[courses.{all_results: {grades: results.grade, curved: results.grade + 5}}]
   '''
   [
@@ -356,6 +485,560 @@
   ]
   '''
 # ---
+# name: test_scope_queries[courses.{x: students.(title)}]
+  '''
+  [
+    {
+      "x": [
+        "Signals and Systems",
+        "Signals and Systems",
+        "Signals and Systems"
+      ]
+    },
+    {
+      "x": [
+        "Information Theory",
+        "Information Theory",
+        "Information Theory"
+      ]
+    },
+    {
+      "x": [
+        "VLSI Design",
+        "VLSI Design",
+        "VLSI Design"
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[courses.{x: term.({t: title})}]
+  '''
+  [
+    {
+      "x": {
+        "t": "Signals and Systems"
+      }
+    },
+    {
+      "x": {
+        "t": "Information Theory"
+      }
+    },
+    {
+      "x": {
+        "t": "VLSI Design"
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[courses.{x: {l: lectures}.{n: count(l)}}]
+  '''
+  [
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    },
+    {
+      "x": {
+        "n": 3
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[degrees.years.(degrees).years.year]
+  '''
+  [
+    [
+      [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        []
+      ],
+      [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        []
+      ]
+    ],
+    [
+      [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        []
+      ],
+      [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        []
+      ]
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_scope_queries[degrees.years.{degrees}]
+  '''
+  [
+    [
+      {
+        "degrees": [
+          {
+            "name": "MEng Electronic Engineering",
+            "years": [
+              {
+                "modules": [
+                  {
+                    "code": "EE101",
+                    "credits": 15
+                  },
+                  {
+                    "code": "EE102",
+                    "credits": 30
+                  }
+                ],
+                "year": 1
+              },
+              {
+                "modules": [
+                  {
+                    "code": "EE201",
+                    "credits": 20
+                  }
+                ],
+                "year": 2
+              }
+            ]
+          },
+          {
+            "name": "BEng Electrical Engineering",
+            "years": [
+              {
+                "modules": [
+                  {
+                    "code": "EE103",
+                    "credits": 15
+                  }
+                ],
+                "year": 1
+              },
+              {
+                "modules": [],
+                "year": 2
+              }
+            ]
+          },
+          {
+            "name": "MSc Communications",
+            "years": []
+          }
+        ]
+      },
+      {
+        "degrees": [
+          {
+            "name": "MEng Electronic Engineering",
+            "years": [
+              {
+                "modules": [
+                  {
+                    "code": "EE101",
+                    "credits": 15
+                  },
+                  {
+                    "code": "EE102",
+                    "credits": 30
+                  }
+                ],
+                "year": 1
+              },
+              {
+                "modules": [
+                  {
+                    "code": "EE201",
+                    "credits": 20
+                  }
+                ],
+                "year": 2
+              }
+            ]
+          },
+          {
+            "name": "BEng Electrical Engineering",
+            "years": [
+              {
+                "modules": [
+                  {
+                    "code": "EE103",
+                    "credits": 15
+                  }
+                ],
+                "year": 1
+              },
+              {
+                "modules": [],
+                "year": 2
+              }
+            ]
+          },
+          {
+            "name": "MSc Communications",
+            "years": []
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "degrees": [
+          {
+            "name": "MEng Electronic Engineering",
+            "years": [
+              {
+                "modules": [
+                  {
+                    "code": "EE101",
+                    "credits": 15
+                  },
+                  {
+                    "code": "EE102",
+                    "credits": 30
+                  }
+                ],
+                "year": 1
+              },
+              {
+                "modules": [
+                  {
+                    "code": "EE201",
+                    "credits": 20
+                  }
+                ],
+                "year": 2
+              }
+            ]
+          },
+          {
+            "name": "BEng Electrical Engineering",
+            "years": [
+              {
+                "modules": [
+                  {
+                    "code": "EE103",
+                    "credits": 15
+                  }
+                ],
+                "year": 1
+              },
+              {
+                "modules": [],
+                "year": 2
+              }
+            ]
+          },
+          {
+            "name": "MSc Communications",
+            "years": []
+          }
+        ]
+      },
+      {
+        "degrees": [
+          {
+            "name": "MEng Electronic Engineering",
+            "years": [
+              {
+                "modules": [
+                  {
+                    "code": "EE101",
+                    "credits": 15
+                  },
+                  {
+                    "code": "EE102",
+                    "credits": 30
+                  }
+                ],
+                "year": 1
+              },
+              {
+                "modules": [
+                  {
+                    "code": "EE201",
+                    "credits": 20
+                  }
+                ],
+                "year": 2
+              }
+            ]
+          },
+          {
+            "name": "BEng Electrical Engineering",
+            "years": [
+              {
+                "modules": [
+                  {
+                    "code": "EE103",
+                    "credits": 15
+                  }
+                ],
+                "year": 1
+              },
+              {
+                "modules": [],
+                "year": 2
+              }
+            ]
+          },
+          {
+            "name": "MSc Communications",
+            "years": []
+          }
+        ]
+      }
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_scope_queries[staff.{d: degrees, c: d.{n: name, e: d.name}}]
+  '''
+  [
+    {
+      "c": [
+        {
+          "e": "MEng Electronic Engineering",
+          "n": "MEng Electronic Engineering"
+        },
+        {
+          "e": "BEng Electrical Engineering",
+          "n": "BEng Electrical Engineering"
+        },
+        {
+          "e": "MSc Communications",
+          "n": "MSc Communications"
+        }
+      ],
+      "d": [
+        {
+          "name": "MEng Electronic Engineering",
+          "years": [
+            {
+              "modules": [
+                {
+                  "code": "EE101",
+                  "credits": 15
+                },
+                {
+                  "code": "EE102",
+                  "credits": 30
+                }
+              ],
+              "year": 1
+            },
+            {
+              "modules": [
+                {
+                  "code": "EE201",
+                  "credits": 20
+                }
+              ],
+              "year": 2
+            }
+          ]
+        },
+        {
+          "name": "BEng Electrical Engineering",
+          "years": [
+            {
+              "modules": [
+                {
+                  "code": "EE103",
+                  "credits": 15
+                }
+              ],
+              "year": 1
+            },
+            {
+              "modules": [],
+              "year": 2
+            }
+          ]
+        },
+        {
+          "name": "MSc Communications",
+          "years": []
+        }
+      ]
+    },
+    {
+      "c": [
+        {
+          "e": "MEng Electronic Engineering",
+          "n": "MEng Electronic Engineering"
+        },
+        {
+          "e": "BEng Electrical Engineering",
+          "n": "BEng Electrical Engineering"
+        },
+        {
+          "e": "MSc Communications",
+          "n": "MSc Communications"
+        }
+      ],
+      "d": [
+        {
+          "name": "MEng Electronic Engineering",
+          "years": [
+            {
+              "modules": [
+                {
+                  "code": "EE101",
+                  "credits": 15
+                },
+                {
+                  "code": "EE102",
+                  "credits": 30
+                }
+              ],
+              "year": 1
+            },
+            {
+              "modules": [
+                {
+                  "code": "EE201",
+                  "credits": 20
+                }
+              ],
+              "year": 2
+            }
+          ]
+        },
+        {
+          "name": "BEng Electrical Engineering",
+          "years": [
+            {
+              "modules": [
+                {
+                  "code": "EE103",
+                  "credits": 15
+                }
+              ],
+              "year": 1
+            },
+            {
+              "modules": [],
+              "year": 2
+            }
+          ]
+        },
+        {
+          "name": "MSc Communications",
+          "years": []
+        }
+      ]
+    },
+    {
+      "c": [
+        {
+          "e": "MEng Electronic Engineering",
+          "n": "MEng Electronic Engineering"
+        },
+        {
+          "e": "BEng Electrical Engineering",
+          "n": "BEng Electrical Engineering"
+        },
+        {
+          "e": "MSc Communications",
+          "n": "MSc Communications"
+        }
+      ],
+      "d": [
+        {
+          "name": "MEng Electronic Engineering",
+          "years": [
+            {
+              "modules": [
+                {
+                  "code": "EE101",
+                  "credits": 15
+                },
+                {
+                  "code": "EE102",
+                  "credits": 30
+                }
+              ],
+              "year": 1
+            },
+            {
+              "modules": [
+                {
+                  "code": "EE201",
+                  "credits": 20
+                }
+              ],
+              "year": 2
+            }
+          ]
+        },
+        {
+          "name": "BEng Electrical Engineering",
+          "years": [
+            {
+              "modules": [
+                {
+                  "code": "EE103",
+                  "credits": 15
+                }
+              ],
+              "year": 1
+            },
+            {
+              "modules": [],
+              "year": 2
+            }
+          ]
+        },
+        {
+          "name": "MSc Communications",
+          "years": []
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_scope_queries[students.(results.({n: name}))]
   '''
   [
@@ -563,6 +1246,108 @@
   ]
   '''
 # ---
+# name: test_scope_queries[students.{s: it, x: results.{n: s}}]
+  '''
+  [
+    {
+      "s": {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      "x": [
+        {
+          "n": {
+            "cohort": 2024,
+            "name": "Ada"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2024,
+            "name": "Ada"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2024,
+            "name": "Ada"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2024,
+            "name": "Ada"
+          }
+        }
+      ]
+    },
+    {
+      "s": {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      "x": [
+        {
+          "n": {
+            "cohort": 2023,
+            "name": "Grace"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2023,
+            "name": "Grace"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2023,
+            "name": "Grace"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2023,
+            "name": "Grace"
+          }
+        }
+      ]
+    },
+    {
+      "s": {
+        "cohort": 2024,
+        "name": "Katherine"
+      },
+      "x": [
+        {
+          "n": {
+            "cohort": 2024,
+            "name": "Katherine"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2024,
+            "name": "Katherine"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2024,
+            "name": "Katherine"
+          }
+        },
+        {
+          "n": {
+            "cohort": 2024,
+            "name": "Katherine"
+          }
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_scope_queries[students.{term_name: term.name}]
   '''
   [
@@ -574,6 +1359,171 @@
     },
     {
       "term_name": "Spring 2026"
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{x: count(results.(name))}]
+  '''
+  [
+    {
+      "x": 4
+    },
+    {
+      "x": 4
+    },
+    {
+      "x": 4
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{x: group(results, by: {k: it.grade, j: cohort})}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "j": 2024,
+          "k": 91,
+          "value": [
+            {
+              "course_title": "Signals and Systems",
+              "grade": 91,
+              "student_name": "Ada"
+            }
+          ]
+        },
+        {
+          "j": 2024,
+          "k": 88,
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 88,
+              "student_name": "Grace"
+            }
+          ]
+        },
+        {
+          "j": 2024,
+          "k": 94,
+          "value": [
+            {
+              "course_title": "VLSI Design",
+              "grade": 94,
+              "student_name": "Katherine"
+            }
+          ]
+        },
+        {
+          "j": 2024,
+          "k": 89,
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 89,
+              "student_name": "Ada"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "j": 2023,
+          "k": 91,
+          "value": [
+            {
+              "course_title": "Signals and Systems",
+              "grade": 91,
+              "student_name": "Ada"
+            }
+          ]
+        },
+        {
+          "j": 2023,
+          "k": 88,
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 88,
+              "student_name": "Grace"
+            }
+          ]
+        },
+        {
+          "j": 2023,
+          "k": 94,
+          "value": [
+            {
+              "course_title": "VLSI Design",
+              "grade": 94,
+              "student_name": "Katherine"
+            }
+          ]
+        },
+        {
+          "j": 2023,
+          "k": 89,
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 89,
+              "student_name": "Ada"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "j": 2024,
+          "k": 91,
+          "value": [
+            {
+              "course_title": "Signals and Systems",
+              "grade": 91,
+              "student_name": "Ada"
+            }
+          ]
+        },
+        {
+          "j": 2024,
+          "k": 88,
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 88,
+              "student_name": "Grace"
+            }
+          ]
+        },
+        {
+          "j": 2024,
+          "k": 94,
+          "value": [
+            {
+              "course_title": "VLSI Design",
+              "grade": 94,
+              "student_name": "Katherine"
+            }
+          ]
+        },
+        {
+          "j": 2024,
+          "k": 89,
+          "value": [
+            {
+              "course_title": "Information Theory",
+              "grade": 89,
+              "student_name": "Ada"
+            }
+          ]
+        }
+      ]
     }
   ]
   '''
@@ -628,6 +1578,294 @@
           "n": "Katherine"
         }
       ]
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{x: results.{*, r: it, n: name}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "n": "Ada",
+          "r": {
+            "course_title": "Signals and Systems",
+            "grade": 91,
+            "student_name": "Ada"
+          },
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "n": "Ada",
+          "r": {
+            "course_title": "Information Theory",
+            "grade": 88,
+            "student_name": "Grace"
+          },
+          "student_name": "Grace"
+        },
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "n": "Ada",
+          "r": {
+            "course_title": "VLSI Design",
+            "grade": 94,
+            "student_name": "Katherine"
+          },
+          "student_name": "Katherine"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "n": "Ada",
+          "r": {
+            "course_title": "Information Theory",
+            "grade": 89,
+            "student_name": "Ada"
+          },
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "n": "Grace",
+          "r": {
+            "course_title": "Signals and Systems",
+            "grade": 91,
+            "student_name": "Ada"
+          },
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "n": "Grace",
+          "r": {
+            "course_title": "Information Theory",
+            "grade": 88,
+            "student_name": "Grace"
+          },
+          "student_name": "Grace"
+        },
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "n": "Grace",
+          "r": {
+            "course_title": "VLSI Design",
+            "grade": 94,
+            "student_name": "Katherine"
+          },
+          "student_name": "Katherine"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "n": "Grace",
+          "r": {
+            "course_title": "Information Theory",
+            "grade": 89,
+            "student_name": "Ada"
+          },
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "n": "Katherine",
+          "r": {
+            "course_title": "Signals and Systems",
+            "grade": 91,
+            "student_name": "Ada"
+          },
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "n": "Katherine",
+          "r": {
+            "course_title": "Information Theory",
+            "grade": 88,
+            "student_name": "Grace"
+          },
+          "student_name": "Grace"
+        },
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "n": "Katherine",
+          "r": {
+            "course_title": "VLSI Design",
+            "grade": 94,
+            "student_name": "Katherine"
+          },
+          "student_name": "Katherine"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "n": "Katherine",
+          "r": {
+            "course_title": "Information Theory",
+            "grade": 89,
+            "student_name": "Ada"
+          },
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{x: results.{b: name = student_name}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "b": true
+        },
+        {
+          "b": false
+        },
+        {
+          "b": false
+        },
+        {
+          "b": true
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "b": false
+        },
+        {
+          "b": true
+        },
+        {
+          "b": false
+        },
+        {
+          "b": false
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "b": false
+        },
+        {
+          "b": false
+        },
+        {
+          "b": true
+        },
+        {
+          "b": false
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{x: results.{n: name}}.{y: x.{b: n = "Ada"}}]
+  '''
+  [
+    {
+      "y": [
+        {
+          "b": true
+        },
+        {
+          "b": true
+        },
+        {
+          "b": true
+        },
+        {
+          "b": true
+        }
+      ]
+    },
+    {
+      "y": [
+        {
+          "b": false
+        },
+        {
+          "b": false
+        },
+        {
+          "b": false
+        },
+        {
+          "b": false
+        }
+      ]
+    },
+    {
+      "y": [
+        {
+          "b": false
+        },
+        {
+          "b": false
+        },
+        {
+          "b": false
+        },
+        {
+          "b": false
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{x: {a: 1}.{n: cohort}}]
+  '''
+  [
+    {
+      "x": {
+        "n": 2024
+      }
+    },
+    {
+      "x": {
+        "n": 2023
+      }
+    },
+    {
+      "x": {
+        "n": 2024
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students[count(results[student_name = name]) > 1].{name}]
+  '''
+  [
+    {
+      "name": "Ada"
     }
   ]
   '''

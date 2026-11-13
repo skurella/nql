@@ -53,6 +53,9 @@ class Builder:
         # For each input of a projection, value projection, filter or
         # `group`, its LQP lifted to the enclosing row (`_build_input`).
         self._inputs: dict[int, lqp.LQPNode] = {}
+        # For each struct literal or projection item expression, its LQP
+        # lifted to the body's rows: what a sibling reference reads.
+        self._bindings: dict[int, lqp.LQPNode] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self._build(node, None)
@@ -122,6 +125,7 @@ class Builder:
                             field_lqp, output_type.cardinality, parent_lqp, field.expr.span
                         )
                     self._assert_fitted(field_lqp, output_type.cardinality)
+                    self._bindings[id(field.expr)] = field_lqp
                     fields.append((field.name, field_lqp))
                 return lqp.ProjectionNode(
                     output_type=output_type,
@@ -181,7 +185,7 @@ class Builder:
     def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
         match resolution:
             case SiblingResolution(producer=producer):
-                return self._built_lqp(producer)
+                return self._bindings[id(producer)]
             case ItResolution(input_expr=input_expr):
                 return self._input_lqp(input_expr)
             case InputResolution():
@@ -268,6 +272,7 @@ class Builder:
                         item_lqp, output_type.cardinality, input_lqp, expr.span
                     )
                     self._assert_fitted(item_lqp, output_type.cardinality)
+                    self._bindings[id(expr)] = item_lqp
                     items.append((name, item_lqp))
         return lqp.ProjectionNode(
             output_type=output_type,

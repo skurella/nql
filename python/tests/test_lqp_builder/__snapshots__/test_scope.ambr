@@ -1,18 +1,31 @@
 # serializer version: 1
+# name: test_scope_queries[courses.lectures.{x: courses.{n: count(lectures)}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (D,)
+  %3 = lift %2 to %1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (A, B, D)
+  %4 = field_access %3 "lectures" : {week: int, title: text} @ (A, B, D, E)
+  %5 = aggregate count %4 : int @ (A, B, D)
+  %6 = projection from %3 {n: %5} : {n: int} @ (A, B, D)
+  %7 = projection from %1 {x: %6} : {x: {n: int} @ (D,)} @ (A, B)
+  
+  '''
+# ---
 # name: test_scope_queries[courses.{all_results: {grades: results.grade, curved: results.grade + 5}}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
   %2 = field_access %1 "grade" : int @ (D,)
   %3 = lift %2 to %0 : int @ (A, D)
-  %4 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
-  %5 = field_access %4 "grade" : int @ (D,)
+  %4 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (E,)
+  %5 = field_access %4 "grade" : int @ (E,)
   %6 = literal 5 : int
-  %7 = lift %6 to %5 : int @ (D,)
-  %8 = binary_expr + %5 %7 : int @ (D,)
-  %9 = lift %8 to %0 : int @ (A, D)
-  %10 = projection from %0 {grades: %3, curved: %9} : {grades: int @ (D,), curved: int @ (D,)} @ (A,)
-  %11 = projection from %0 {all_results: %10} : {all_results: {grades: int @ (D,), curved: int @ (D,)}} @ (A,)
+  %7 = lift %6 to %5 : int @ (E,)
+  %8 = binary_expr + %5 %7 : int @ (E,)
+  %9 = lift %8 to %0 : int @ (A, E)
+  %10 = projection from %0 {grades: %3, curved: %9} : {grades: int @ (D,), curved: int @ (E,)} @ (A,)
+  %11 = projection from %0 {all_results: %10} : {all_results: {grades: int @ (D,), curved: int @ (E,)}} @ (A,)
   
   '''
 # ---
@@ -98,6 +111,73 @@
   
   '''
 # ---
+# name: test_scope_queries[courses.{x: students.(title)}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = scan 'students' : {name: text, cohort: int} @ (D,)
+  %3 = lift %2 to %0 : {name: text, cohort: int} @ (A, D)
+  %4 = lift %1 to %3 : text @ (A, D)
+  %5 = projection from %0 {x: %4} : {x: text @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[courses.{x: term.({t: title})}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = scan 'term' : {name: text, weeks: int}
+  %2 = lift %1 to %0 : {name: text, weeks: int} @ (A,)
+  %3 = field_access %0 "title" : text @ (A,)
+  %4 = projection from %2 {t: %3} : {t: text} @ (A,)
+  %5 = projection from %0 {x: %4} : {x: {t: text}} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[courses.{x: {l: lectures}.{n: count(l)}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = projection from %0 {l: %1} : {l: {week: int, title: text} @ (B,)} @ (A,)
+  %3 = field_access %2 "l" : {week: int, title: text} @ (A, B)
+  %4 = aggregate count %3 : int @ (A,)
+  %5 = projection from %2 {n: %4} : {n: int} @ (A,)
+  %6 = projection from %0 {x: %5} : {x: {n: int}} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[degrees.years.(degrees).years.year]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (D,)
+  %2 = field_access %1 "years" : {year: int, modules: {code: text, credits: int} @ (F,)} @ (D, E)
+  %3 = lift %0 to %2 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D, E, A)
+  %4 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E, A, B)
+  %5 = field_access %4 "year" : int @ (D, E, A, B)
+  
+  '''
+# ---
+# name: test_scope_queries[degrees.years.{degrees}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (D,)
+  %3 = lift %2 to %1 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (A, B, D)
+  %4 = projection from %1 {degrees: %3} : {degrees: {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (D,)} @ (A, B)
+  
+  '''
+# ---
+# name: test_scope_queries[staff.{d: degrees, c: d.{n: name, e: d.name}}]
+  '''
+  %0 = scan 'staff' : {name: text, title: text} @ (A,)
+  %1 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (D,)} @ (C,)} @ (B,)
+  %2 = lift %1 to %0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (D,)} @ (C,)} @ (A, B)
+  %3 = field_access %2 "name" : text @ (A, B)
+  %4 = field_access %2 "name" : text @ (A, B)
+  %5 = projection from %2 {n: %3, e: %4} : {n: text, e: text} @ (A, B)
+  %6 = projection from %0 {d: %2, c: %5} : {d: {name: text, years: {year: int, modules: {code: text, credits: int} @ (D,)} @ (C,)} @ (B,), c: {n: text, e: text} @ (B,)} @ (A,)
+  
+  '''
+# ---
 # name: test_scope_queries[students.(results.({n: name}))]
   '''
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -176,6 +256,17 @@
   
   '''
 # ---
+# name: test_scope_queries[students.{s: it, x: results.{n: s}}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
+  %2 = lift %1 to %0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+  %3 = lift %0 to %2 : {name: text, cohort: int} @ (A, B)
+  %4 = projection from %2 {n: %3} : {n: {name: text, cohort: int}} @ (A, B)
+  %5 = projection from %0 {s: %0, x: %4} : {s: {name: text, cohort: int}, x: {n: {name: text, cohort: int}} @ (B,)} @ (A,)
+  
+  '''
+# ---
 # name: test_scope_queries[students.{term_name: term.name}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -183,6 +274,32 @@
   %2 = field_access %1 "name" : text
   %3 = lift %2 to %0 : text @ (A,)
   %4 = projection from %0 {term_name: %3} : {term_name: text} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students.{x: count(results.(name))}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
+  %3 = lift %2 to %0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+  %4 = lift %1 to %3 : text @ (A, B)
+  %5 = aggregate count %4 : int @ (A,)
+  %6 = projection from %0 {x: %5} : {x: int} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students.{x: group(results, by: {k: it.grade, j: cohort})}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
+  %2 = lift %1 to %0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+  %3 = field_access %2 "grade" : int @ (A, B)
+  %4 = field_access %0 "cohort" : int @ (A,)
+  %5 = lift %4 to %2 : int @ (A, B)
+  %6 = projection from %2 {k: %3, j: %5} : {k: int, j: int} @ (A, B)
+  %7 = group %2 by %6 : {k: int, j: int, value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (A, C)
+  %8 = projection from %0 {x: %7} : {x: {k: int, j: int, value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (C,)} @ (A,)
   
   '''
 # ---
@@ -195,6 +312,86 @@
   %4 = lift %3 to %2 : text @ (A, B)
   %5 = projection from %2 {n: %4} : {n: text} @ (A, B)
   %6 = projection from %0 {x: %5} : {x: {n: text} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students.{x: results.{*, r: it, n: name}}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
+  %2 = lift %1 to %0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+  %3 = field_access %2 "student_name" : text @ (A, B)
+  %4 = field_access %2 "course_title" : text @ (A, B)
+  %5 = field_access %2 "grade" : int @ (A, B)
+  %6 = field_access %0 "name" : text @ (A,)
+  %7 = lift %6 to %2 : text @ (A, B)
+  %8 = projection from %2 {student_name: %3, course_title: %4, grade: %5, r: %2, n: %7} : {student_name: text, course_title: text, grade: int, r: {student_name: text, course_title: text, grade: int}, n: text} @ (A, B)
+  %9 = projection from %0 {x: %8} : {x: {student_name: text, course_title: text, grade: int, r: {student_name: text, course_title: text, grade: int}, n: text} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students.{x: results.{b: name = student_name}}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
+  %2 = lift %1 to %0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+  %3 = field_access %0 "name" : text @ (A,)
+  %4 = field_access %2 "student_name" : text @ (A, B)
+  %5 = lift %3 to %4 : text @ (A, B)
+  %6 = binary_expr = %5 %4 : bool @ (A, B)
+  %7 = projection from %2 {b: %6} : {b: bool} @ (A, B)
+  %8 = projection from %0 {x: %7} : {x: {b: bool} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students.{x: results.{n: name}}.{y: x.{b: n = "Ada"}}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
+  %2 = lift %1 to %0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+  %3 = field_access %0 "name" : text @ (A,)
+  %4 = lift %3 to %2 : text @ (A, B)
+  %5 = projection from %2 {n: %4} : {n: text} @ (A, B)
+  %6 = projection from %0 {x: %5} : {x: {n: text} @ (B,)} @ (A,)
+  %7 = field_access %6 "x" : {n: text} @ (A, B)
+  %8 = field_access %7 "n" : text @ (A, B)
+  %9 = literal 'Ada' : text
+  %10 = lift %9 to %8 : text @ (A, B)
+  %11 = binary_expr = %8 %10 : bool @ (A, B)
+  %12 = projection from %7 {b: %11} : {b: bool} @ (A, B)
+  %13 = projection from %6 {y: %12} : {y: {b: bool} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students.{x: {a: 1}.{n: cohort}}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal 1 : int
+  %2 = lift %1 to %0 : int @ (A,)
+  %3 = projection from %0 {a: %2} : {a: int} @ (A,)
+  %4 = field_access %0 "cohort" : int @ (A,)
+  %5 = projection from %3 {n: %4} : {n: int} @ (A,)
+  %6 = projection from %0 {x: %5} : {x: {n: int}} @ (A,)
+  
+  '''
+# ---
+# name: test_scope_queries[students[count(results[student_name = name]) > 1].{name}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
+  %2 = lift %1 to %0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+  %3 = field_access %2 "student_name" : text @ (A, B)
+  %4 = field_access %0 "name" : text @ (A,)
+  %5 = lift %4 to %3 : text @ (A, B)
+  %6 = binary_expr = %3 %5 : bool @ (A, B)
+  %7 = filter %2 by %6 : {student_name: text, course_title: text, grade: int} @ (A, C)
+  %8 = aggregate count %7 : int @ (A,)
+  %9 = literal 1 : int
+  %10 = lift %9 to %8 : int @ (A,)
+  %11 = binary_expr > %8 %10 : bool @ (A,)
+  %12 = filter %0 by %11 : {name: text, cohort: int} @ (D,)
+  %13 = field_access %12 "name" : text @ (D,)
+  %14 = projection from %12 {name: %13} : {name: text} @ (D,)
   
   '''
 # ---
@@ -212,8 +409,8 @@
 # name: test_scope_queries[{a: students, b: students}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %1 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %2 = projection {a: %0, b: %1} : {a: {name: text, cohort: int} @ (A,), b: {name: text, cohort: int} @ (A,)}
+  %1 = scan 'students' : {name: text, cohort: int} @ (B,)
+  %2 = projection {a: %0, b: %1} : {a: {name: text, cohort: int} @ (A,), b: {name: text, cohort: int} @ (B,)}
   
   '''
 # ---

@@ -64,6 +64,9 @@ class Annotator:
         # For the input of each projection, value projection, filter and
         # `group`, its type lifted to the enclosing row (`_visit_input`).
         self.input_types: dict[int, NqlType] = {}
+        # For the expression of each struct literal or projection item, its
+        # type lifted to the body's rows: what a later sibling reads.
+        self.binding_types: dict[int, NqlType] = {}
         # For each `group` call, its `by:` struct literal (a synthesized
         # `{*}` when omitted), so the builder builds what was annotated.
         self.group_bodies: dict[int, ast.StructLiteral] = {}
@@ -173,7 +176,7 @@ class Annotator:
 
         frame = BodyFrame()
         inner_scope: Scope = [*scope, frame]
-        struct_items: list[tuple[ast.StructItem, NqlType]] = []
+        out_fields: list[FieldDef] = []
         seen: set[str] = set()
         for item in node.fields:
             if isinstance(item, ast.Star):
@@ -185,21 +188,19 @@ class Annotator:
             if item.name in seen:
                 raise AnnotationError(f"duplicate field {item.name!r}", item.span)
             seen.add(item.name)
-            item_type = self.visit(item.expr, inner_scope, parent_cardinality)
+            item_type = self._lift_or_error(
+                self.visit(item.expr, inner_scope, parent_cardinality),
+                parent_cardinality,
+                f"field {item.name!r} has incompatible cardinality",
+                item.span,
+            )
+            self.binding_types[id(item.expr)] = item_type
             frame.entries.append((item.name, SiblingResolution(item.expr)))
-            struct_items.append((item, item_type))
-
-        out_fields: list[FieldDef] = []
-        for item, item_type in struct_items:
-            if parent_cardinality:
-                item_type = self._lift_or_error(
-                    item_type,
-                    parent_cardinality,
-                    f"field {item.name!r} has incompatible cardinality",
-                    item.span,
+            out_fields.append(
+                FieldDef(
+                    name=item.name, field_type=lower_cardinality(item_type, parent_cardinality)
                 )
-                item_type = lower_cardinality(item_type, parent_cardinality)
-            out_fields.append(FieldDef(name=item.name, field_type=item_type))
+            )
         return StructType(fields=tuple(out_fields), cardinality=parent_cardinality)
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
@@ -209,7 +210,7 @@ class Annotator:
         self.resolutions[id(node)] = resolution
         match resolution:
             case SiblingResolution(producer=producer):
-                return self.types[id(producer)]
+                return self.binding_types[id(producer)]
             case InputResolution(field_type=field_type):
                 return field_type
             case SchemaResolution(nql_type=nql_type):
@@ -486,6 +487,7 @@ class Annotator:
                         f"binding {name!r} has incompatible cardinality",
                         item.span,
                     )
+                    self.binding_types[id(expr)] = lifted_type
                     relative_type = lower_cardinality(lifted_type, input_type.cardinality)
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)

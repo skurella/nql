@@ -107,7 +107,6 @@ ANNOTATION_ERROR_QUERIES = [
     # `by:` is a projection body: forward references fail, and an aggregate
     # in it folds against the grouped element.
     "group(results, by: {h: g + 1, g: grade})",
-    "group(results, by: {n: count(results)})",
     "group(staff, by: title)",
     # Arguments are checked by the annotator, not the parser.
     "group(staff, by: {title}, by: {name})",
@@ -142,25 +141,28 @@ ANNOTATION_ERROR_QUERIES = [
     "any(true)",
     "all(1 = 1)",
     "any(any(students.cohort > 0))",
-    "students[any(students.cohort > 2000)]",
     "count(lectures)",
     "count(cohort)",
     "sum(sum(courses.lectures.week))",
     "courses.{n: sum(sum(lectures.week))}",
     "degrees.{n: count(years)}.{m: count(n)}",
-    # Known limitation: a path rooted at the context's own table shares the
-    # row's alignment, so there is nothing left to fold.
-    "students[cohort = max(students.cohort)].{name}",
-    "courses.{n: count(courses)}",
-    # ...also from a nested row, which runs once per enclosing row.
-    "students.{x: results.{n: count(name)}}",
-    # Inside a row, a filter or group needs an input with an axis beyond the
-    # row: a single value is one value per row.
+    # A value of the current row is a single value: it cannot be filtered or
+    # grouped.
+    "students.{x: cohort[it > 2023]}",
+    'students.{x: name[it != "x"]}',
+    "students.{x: it[true]}",
+    "students.{g: group(it)}",
+    "students.(cohort[it > 2023])",
     "courses.{x: term[true]}",
     'courses.{x: {a: title}[a = "VLSI Design"]}',
     "courses.{x: group({t: title}, by: {t})}",
-    "students.{x: it[true]}",
-    "students[cohort = max(students[true].cohort)].{name}",
+    "students.{x: results.{n: count(name)}}",
+    # Two references to a table are unrelated lists, so they do not pair
+    # pointwise.
+    "students.cohort + students.cohort",
+    "students.cohort[students.cohort >= 2024]",
+    'courses.lectures[courses.staff_name = "Mead"]',
+    "students.{x: results.{b: grade = results.grade}}",
     # Function names are ordinary names outside call position...
     "count",
     "count.x",
@@ -486,7 +488,7 @@ def test_projection_reports_overlapping_cardinality_suffix_as_annotation_error(
     annotation_error_matches_snapshot: AnnotationErrorChecker,
 ) -> None:
     assert annotation_error_matches_snapshot(
-        "courses.modules.sessions.{x: courses.labs.sessions.records.id}",
+        "courses.{x: modules.sessions.{y: labs.sessions.records.id}}",
         _overlapping_suffix_catalog(),
     )
 
@@ -495,7 +497,7 @@ def test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_err
     annotation_error_matches_snapshot: AnnotationErrorChecker,
 ) -> None:
     assert annotation_error_matches_snapshot(
-        "courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}",
+        "courses.{x: modules.sessions.{w: {y: labs.sessions.records.id}}}",
         _overlapping_suffix_catalog(),
     )
 
@@ -504,6 +506,6 @@ def test_value_projection_reports_overlapping_cardinality_suffix_as_annotation_e
     annotation_error_matches_snapshot: AnnotationErrorChecker,
 ) -> None:
     assert annotation_error_matches_snapshot(
-        "courses.modules.sessions.(courses.labs.sessions.records.id)",
+        "courses.{x: modules.sessions.(labs.sessions.records.id)}",
         _overlapping_suffix_catalog(),
     )

@@ -446,9 +446,10 @@ the name:
 - A *StructItem* (`b: a + 1` in a projection, or `{a: 1, b: a + 1}`'s
   `a` in a struct literal) binds its name to a `SiblingResolution`
   pointing at the producer's *AST node*. A later sibling ref
-  lowers to the producer's already-built LQP — so you get a direct
-  edge to the same node, no access wrapper, even from inside a nested
-  projection.
+  lowers to the producer's already-built LQP as the body stores it
+  (lifted to the body's rows when it is not already there) — so you
+  get a direct edge to the same node, no access wrapper, even from
+  inside a nested projection.
   A bare item (`{x: 1}.{x}`) is a StructItem too — the parser
   desugars it to `x: x` — so it binds to a `SiblingResolution`
   pointing at its `NameRef`. That `NameRef` usually resolves to an

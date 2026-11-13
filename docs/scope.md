@@ -65,7 +65,9 @@ These apply uniformly to annotation and execution.
   changing it does not touch scope construction.
 - Within a sequential body, the active frame is mutated in place as
   siblings complete. Later siblings see the mutations because the scope
-  list passed to each child holds a reference to the same frame.
+  list passed to each child holds a reference to the same frame. A
+  sibling denotes the item as the body stores it, lifted to the body's
+  rows.
 - A struct literal extends scope with one growing frame for its body. A
   projection extends scope with two frames: an *input frame* (derived
   from the result of visiting the input expression) and a growing
@@ -81,10 +83,16 @@ These apply uniformly to annotation and execution.
   expression, predicate or keys are visited. So a value of an enclosing
   row is that row's value: in `students.{x: results.{n: name}}`, `n` is
   the current student's name.
+- A catalog name is the whole table wherever it appears, unrelated to
+  any row or to another reference to it: only values reached through
+  input frames, `it` and siblings are a row's own. So
+  `courses.{n: count(courses)}` is the number of courses and
+  `students.cohort + students.cohort` does not pair the two lists. A
+  single struct nested in a row becomes one copy per row.
 - A filter extends scope only for its predicate. It requires an input
-  with an axis beyond the enclosing row (`courses.{x: term[true]}` and
-  `students.{x: it[true]}` are annotation errors) and pushes an input
-  frame derived from
+  with an axis beyond the enclosing row — a value of the current row is
+  one value, so `students.{x: it[true]}` is an annotation error — and
+  pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
 - A value projection `x.(e)` evaluates `e` per element of `x`. `e` sees
@@ -124,9 +132,8 @@ These apply uniformly to annotation and execution.
   `courses.{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The cardinality of the
-  innermost input frame with rows (projection, value projection, filter
-  predicate or `by:` body, skipping projections and value projections
-  over a single struct; `()` when there is none) determines the
+  innermost input frame (projection, value projection, filter predicate
+  or `by:` body; `()` when there is none) determines the
   aggregate's result cardinality: the aggregate folds every operand axis
   it does not share with that frame.
 - Literals, arithmetic, unary, aggregate, field access, and field

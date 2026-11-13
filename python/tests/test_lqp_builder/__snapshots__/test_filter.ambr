@@ -1,18 +1,4 @@
 # serializer version: 1
-# name: test_filter_queries[courses.lectures[courses.staff_name = "Mead"]]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %3 = field_access %2 "staff_name" : text @ (A,)
-  %4 = literal 'Mead' : text
-  %5 = lift %4 to %3 : text @ (A,)
-  %6 = binary_expr = %3 %5 : bool @ (A,)
-  %7 = lift %6 to %1 : bool @ (A, B)
-  %8 = filter %1 by %7 : {week: int, title: text} @ (A, D)
-  
-  '''
-# ---
 # name: test_filter_queries[courses.lectures[week > 1].{title}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -96,19 +82,6 @@
   %8 = lift %7 to %6 : int @ (A,)
   %9 = binary_expr > %6 %8 : bool @ (A,)
   %10 = filter %5 by %9 : {name: text, count: int} @ (D,)
-  
-  '''
-# ---
-# name: test_filter_queries[students.cohort[students.cohort >= 2024]]
-  '''
-  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %1 = field_access %0 "cohort" : int @ (A,)
-  %2 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %3 = field_access %2 "cohort" : int @ (A,)
-  %4 = literal 2024 : int
-  %5 = lift %4 to %3 : int @ (A,)
-  %6 = binary_expr >= %3 %5 : bool @ (A,)
-  %7 = filter %1 by %6 : int @ (B,)
   
   '''
 # ---

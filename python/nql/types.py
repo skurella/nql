@@ -49,6 +49,29 @@ def lift_cardinality(t: NqlType, parent: Cardinality) -> NqlType:
     return replace(t, cardinality=cardinality)
 
 
+def fresh_axes(t: NqlType) -> NqlType:
+    """`t` with every axis, its own and its fields', replaced by a fresh one
+    (one per original axis). Each reference to a catalog table is a value of
+    its own, unrelated to the rows of another reference to it."""
+    fresh: dict[Alignment, Alignment] = {}
+
+    def rename(cardinality: Cardinality) -> Cardinality:
+        for alignment in cardinality:
+            if alignment not in fresh:
+                fresh[alignment] = Alignment()
+        return tuple(fresh[a] for a in cardinality)
+
+    def copy(nested: NqlType) -> NqlType:
+        if isinstance(nested, StructType):
+            nested = replace(
+                nested,
+                fields=tuple(replace(f, field_type=copy(f.field_type)) for f in nested.fields),
+            )
+        return replace(nested, cardinality=rename(nested.cardinality))
+
+    return copy(t)
+
+
 def lower_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
     """Strip `prefix` from the start of `t.cardinality`. Used to convert
     a binding's effective type to its relative type before storing in a

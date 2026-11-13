@@ -11,13 +11,13 @@
 # ---
 # name: test_typed_spans[courses.lectures.{week, course_titles: courses.title}]
   '''
-  [0:53] courses.lectures.{week, course_titles: courses.title}: {week: int, course_titles: text} @ (A, B)
+  [0:53] courses.lectures.{week, course_titles: courses.title}: {week: int, course_titles: text @ (C,)} @ (A, B)
   [0:16] courses.lectures: {week: int, title: text} @ (A, B)
-  [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (D,)} @ (A,)
   [18:22] week: int @ (A, B)
-  [24:52] course_titles: courses.title: text @ (A,)
-  [39:52] courses.title: text @ (A,)
-  [39:46] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  [24:52] course_titles: courses.title: text @ (C,)
+  [39:52] courses.title: text @ (C,)
+  [39:46] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (C,)
   
   '''
 # ---

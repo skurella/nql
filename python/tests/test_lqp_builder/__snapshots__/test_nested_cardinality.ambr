@@ -23,10 +23,10 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
-  %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %4 = field_access %3 "title" : text @ (A,)
-  %5 = lift %4 to %1 : text @ (A, B)
-  %6 = projection from %1 {week: %2, course_titles: %5} : {week: int, course_titles: text} @ (A, B)
+  %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (D,)
+  %4 = field_access %3 "title" : text @ (D,)
+  %5 = lift %4 to %1 : text @ (A, B, D)
+  %6 = projection from %1 {week: %2, course_titles: %5} : {week: int, course_titles: text @ (D,)} @ (A, B)
   
   '''
 # ---
@@ -35,11 +35,11 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
-  %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %4 = field_access %3 "labs" : {week: int, room: text} @ (A, C)
-  %5 = field_access %4 "room" : text @ (A, C)
-  %6 = lift %5 to %1 : text @ (A, B, C)
-  %7 = projection from %1 {week: %2, lab_rooms: %6} : {week: int, lab_rooms: text @ (C,)} @ (A, B)
+  %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (D,)
+  %4 = field_access %3 "labs" : {week: int, room: text} @ (D, F)
+  %5 = field_access %4 "room" : text @ (D, F)
+  %6 = lift %5 to %1 : text @ (A, B, D, F)
+  %7 = projection from %1 {week: %2, lab_rooms: %6} : {week: int, lab_rooms: text @ (D, F)} @ (A, B)
   
   '''
 # ---

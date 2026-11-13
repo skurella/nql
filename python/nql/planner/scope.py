@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast
-from nql.types import Cardinality, NqlType, StructType, lift_cardinality
+from nql.types import Cardinality, NqlType, StructType, fresh_axes, lift_cardinality
 
 
 @dataclass
@@ -75,8 +75,9 @@ class InputFrame:
     value projection or a filter. Lookups through it produce
     InputResolution values pinned to the input expression so the LQP
     builder can wrap them in FieldAccessNodes.
-    The full input type is held so resolutions can carry the lifted
-    field type — the builder reads that and never touches cardinality."""
+    `input_type` is the input's type lifted to the enclosing row, so
+    resolutions carry the field type as the body sees it — the builder
+    reads that and never touches cardinality."""
 
     input_expr: ast.Expression
     input_type: NqlType
@@ -109,13 +110,15 @@ class PipeFrame:
 @dataclass
 class SchemaFrame:
     """Root frame backed by a SchemaCatalog. Sits at the bottom of the initial
-    scope and is checked last, so local bindings always shadow catalog names."""
+    scope and is checked last, so local bindings always shadow catalog names.
+    Each lookup gives the table fresh axes: every reference is the whole
+    table, unrelated to the rows of any other reference (docs/scope.md)."""
 
     _catalog: SchemaCatalog
 
     def lookup(self, name: str) -> SchemaResolution | None:
         if name in self._catalog:
-            return SchemaResolution(key=name, nql_type=self._catalog.get_type(name))
+            return SchemaResolution(key=name, nql_type=fresh_axes(self._catalog.get_type(name)))
         return None
 
 
@@ -139,13 +142,12 @@ def resolve(scope: Scope, name: str) -> Resolution | None:
 
 def context_cardinality(scope: Scope) -> Cardinality:
     """The row cardinality of the innermost projection, value projection,
-    filter or `group` input frame whose input has rows, or `()` when no
-    such frame encloses the current position. Only input frames introduce
-    rows: a struct literal's body takes its enclosing cardinality, a
-    projection's output has its input's rows, and a projection over a single
-    struct (`courses.{x: {l: lectures}.{...}}`) adds none, so the enclosing
-    row stays the context."""
+    filter or `group` input frame, or `()` when no such frame encloses the
+    current position. Only input frames introduce rows: a struct literal's
+    body takes its enclosing cardinality, and a projection's output has its
+    input's rows. An input is lifted to the enclosing row (docs/scope.md),
+    so the innermost input frame holds every enclosing row."""
     for frame in reversed(scope):
-        if isinstance(frame, InputFrame) and frame.input_type.cardinality:
+        if isinstance(frame, InputFrame):
             return frame.input_type.cardinality
     return ()
