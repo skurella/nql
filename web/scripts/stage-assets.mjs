@@ -28,7 +28,7 @@ async function stagePyodideRuntime() {
   const runtimeFiles = [
     "package.json",
     "pyodide.js",
-    "pyodide.asm.js",
+    "pyodide.asm.mjs",
     "pyodide.asm.wasm",
     "pyodide-lock.json",
     "python_stdlib.zip",
