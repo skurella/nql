@@ -455,8 +455,14 @@
 # name: test_annotation_error[courses.{t: title, x: students.{n: t}}]
   "binding 'n' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
+# name: test_annotation_error[courses.{x: students.(title)}]
+  'value projection reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet'
+# ---
 # name: test_annotation_error[courses.{x: {*}}]
   "'*' needs an input to expand; it is allowed only in a projection or a 'by:' key list"
+# ---
+# name: test_annotation_error[degrees.years.(degrees)]
+  'value projection reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet'
 # ---
 # name: test_annotation_error[degrees.years.{d: degrees}]
   "binding 'd' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
@@ -598,6 +604,9 @@
 # ---
 # name: test_annotation_error[not 1]
   "unary 'not' not supported for this type"
+# ---
+# name: test_annotation_error[students.(results.({n: name}))]
+  'value projection reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet'
 # ---
 # name: test_annotation_error[students.cohort + students[cohort >= 2024].cohort]
   "operator '+' not supported for these types"

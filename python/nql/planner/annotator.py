@@ -401,13 +401,17 @@ class Annotator:
         """`input.(expr)`, typed like one projection item (docs/scope.md)."""
         input_type = self.visit(node.obj, scope)
         input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
-        expr_type = self.visit(node.expr, [*scope, input_frame], input_type.cardinality)
-        return self._lift_or_error(
+        expr_scope: Scope = [*scope, input_frame]
+        expr_type = self.visit(node.expr, expr_scope, input_type.cardinality)
+        lifted_type = self._lift_or_error(
             expr_type,
             input_type.cardinality,
             "value projection has incompatible cardinality",
             node.expr.span,
         )
+        relative_type = lower_cardinality(lifted_type, input_type.cardinality)
+        _check_row_axes(relative_type, input_type, expr_scope, "value projection", node.expr.span)
+        return lifted_type
 
     def _visit_projection_body(
         self,
@@ -424,12 +428,6 @@ class Annotator:
 
         output_frame = BodyFrame()
         item_scope: Scope = [*scope, input_frame, output_frame]
-        row_axes = {
-            axis
-            for frame in item_scope
-            if isinstance(frame, InputFrame)
-            for axis in frame.input_type.cardinality
-        }
         out_fields: list[FieldDef] = []
         seen: set[str] = set()
         spans: dict[str, Span] = {}
@@ -462,21 +460,9 @@ class Annotator:
                         item.span,
                     )
                     relative_type = lower_cardinality(lifted_type, input_type.cardinality)
-                    # A binding stored relative to an input with rows cannot carry,
-                    # at any depth, an axis of the input or of an enclosing row:
-                    # that happens when a name from an enclosing row is read in a
-                    # body that runs once for all of that row's elements (it holds
-                    # the whole column), or when an ancestor row is embedded in its
-                    # own child row. Either way the stored type repeats the axis.
-                    # (A body over a single struct stores full types; its result
-                    # is checked where it is bound into a body over rows.)
-                    if input_type.cardinality and _mentions_axes(relative_type, row_axes):
-                        raise AnnotationError(
-                            f"binding {name!r} reads a value of an enclosing row inside a"
-                            " projection over rows unrelated to that row, or embeds an"
-                            " ancestor row in its own child row; this is not supported yet",
-                            item.span,
-                        )
+                    _check_row_axes(
+                        relative_type, input_type, item_scope, f"binding {name!r}", item.span
+                    )
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)
                     spans[name] = item.span
@@ -494,6 +480,33 @@ class Annotator:
             if detail := str(exc):
                 message = f"{message}: {detail}"
             raise AnnotationError(message, span) from None
+
+
+def _check_row_axes(
+    relative_type: NqlType, input_type: NqlType, scope: Scope, what: str, span: Span
+) -> None:
+    """A value computed per element of an input with rows (a projection item or
+    a value projection) cannot carry, at any depth, an axis of the input or of
+    an enclosing row: that happens when a name from an enclosing row is read in
+    a body that runs once for all of that row's elements (it holds the whole
+    column), or when an ancestor row is embedded in its own child row. Either
+    way its type repeats the axis. (A body over a single struct keeps full
+    types; its result is checked where it is used per element of rows.)"""
+    if not input_type.cardinality:
+        return
+    row_axes = {
+        axis
+        for frame in scope
+        if isinstance(frame, InputFrame)
+        for axis in frame.input_type.cardinality
+    }
+    if _mentions_axes(relative_type, row_axes):
+        raise AnnotationError(
+            f"{what} reads a value of an enclosing row inside a projection over rows"
+            " unrelated to that row, or embeds an ancestor row in its own child row;"
+            " this is not supported yet",
+            span,
+        )
 
 
 def _mentions_axes(nql_type: NqlType, axes: set[Alignment]) -> bool:

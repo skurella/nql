@@ -160,6 +160,10 @@ ANNOTATION_ERROR_QUERIES = [
     "students.{x: group(results, by: {name})}",
     "students.{x: group(results, by: {k: it.grade, j: cohort})}",
     "students[count(results.{n: name}) > 0]",
+    # The same holds for a value projection's result.
+    "students.(results.({n: name}))",
+    "degrees.years.(degrees)",
+    "courses.{x: students.(title)}",
     "students.{x: results.{n: {a: name}}}",
     "students.{x: {a: 1}.{n: cohort}}",
     "students.{x: results.{y: {a: 1}.{n: name}}}",

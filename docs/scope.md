@@ -74,15 +74,16 @@ These apply uniformly to annotation and execution.
   structural — it reads the input frame's fields directly. The input
   need not be a struct: a non-struct input frame contributes no names,
   and `*` over it is an annotation error.
-- A projection body (or `by:` body) over an input with rows is evaluated
-  once, not once per row of an enclosing row it is unrelated to, and
-  per-row correlation (reference-site lift, see `docs/cardinality.md`)
-  does not exist yet. So a binding over an input with rows whose type
-  carries an axis of the input or of an enclosing row, at any depth, is
-  an annotation error: in `students.{x: results.{n: name}}`, `name` would
-  be the whole students column, and in `degrees.years.{d: degrees}`,
-  `d`'s type would repeat the `years` axis. An aggregate, filter or
-  `group` of such a value is not rejected and works on the whole column:
+- A projection body (or `by:` body, or value projection) over an input
+  with rows is evaluated once, not once per row of an enclosing row it
+  is unrelated to, and per-row correlation (reference-site lift, see
+  `docs/cardinality.md`) does not exist yet. So a binding (or value
+  projection result) over an input with rows whose type carries an axis
+  of the input or of an enclosing row, at any depth, is an annotation
+  error: in `students.{x: results.{n: name}}`, `name` would be the whole
+  students column, and in `degrees.years.{d: degrees}`, `d`'s type would
+  repeat the `years` axis. An aggregate, filter or `group` of such a
+  value is not rejected and works on the whole column:
   `courses.{x: students.{n: count(lectures)}}` counts every course's
   lectures.
 - A filter extends scope only for its predicate. It requires a
