@@ -56,6 +56,10 @@ These apply to every agent that prepares a PR:
   changes what existing queries mean, run every query in
   `python/tests/queries.py` on `main` and on the branch, and account
   for each difference in the PR description.
+- **A visible change to the website comes with screenshots.** When a
+  PR changes how `web/` looks or behaves, show the owner before and
+  after screenshots of each affected view in the session chat: before
+  from `main`, after from the branch, at the same viewport and state.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
