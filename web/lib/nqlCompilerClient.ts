@@ -158,7 +158,7 @@ from nql.errors import AnnotationError, ParseError
 from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
-from nql.planner.lqp_format import format_lqp
+from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from sample_catalog import make_catalog
 
@@ -177,23 +177,22 @@ def describe_schema():
         return None
 
 
-def describe_plan(lqp_node):
+def describe_plan(lqp_node, formatter):
     # The graph view is optional; without it the plan tab shows the text plan.
     try:
         from nql.tooling.plan_graph import lqp_graph
 
-        return lqp_graph(lqp_node)
+        return lqp_graph(lqp_node, type_formatter=formatter)
     except Exception:
         return None
 
 
-def describe_result_type(nql_type):
+def describe_result_type(nql_type, formatter):
     # The Result tab draws its grid from this; without it, it shows JSON.
     try:
-        from nql.planner.lqp_format import TypeFormatter
         from nql.tooling.schema_display import describe_type
 
-        return describe_type("", nql_type, (), TypeFormatter())
+        return describe_type("", nql_type, (), formatter)
     except Exception:
         return None
 
@@ -236,7 +235,10 @@ def run_nql(query):
 
     builder = Builder(annotator)
     lqp_node = builder.build(ast_node)
-    plan = format_lqp(lqp_node)
+    # One formatter per run names each alignment the same in every view. The
+    # text plan formats first, so its names match format_lqp's on their own.
+    formatter = TypeFormatter()
+    plan = format_lqp(lqp_node, type_formatter=formatter)
 
     executor = Executor(catalog)
     try:
@@ -258,7 +260,7 @@ def run_nql(query):
         "run_id": 0,
         "result": json.loads(json.dumps(result)),
         "plan": plan,
-        "plan_graph": describe_plan(lqp_node),
-        "result_type": describe_result_type(result_type),
+        "plan_graph": describe_plan(lqp_node, formatter),
+        "result_type": describe_result_type(result_type, formatter),
     }
 `;

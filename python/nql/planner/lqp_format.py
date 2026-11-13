@@ -8,7 +8,7 @@ from nql.planner import lqp
 
 class TypeFormatter:
     def __init__(self) -> None:
-        self._alignment_names: dict[int, str] = {}
+        self._alignment_names: dict[types.Alignment, str] = {}
 
     def format(self, nql_type: types.NqlType) -> str:
         cardinality = self._format_cardinality(nql_type.cardinality)
@@ -41,21 +41,21 @@ class TypeFormatter:
         return [self._alignment_name(alignment) for alignment in cardinality]
 
     def _alignment_name(self, alignment: types.Alignment) -> str:
-        key = id(alignment)
-        if key not in self._alignment_names:
+        if alignment not in self._alignment_names:
             n = len(self._alignment_names) + 1
             name = ""
             while n > 0:
                 n, remainder = divmod(n - 1, 26)
                 name = chr(ord("A") + remainder) + name
-            self._alignment_names[key] = name
-        return self._alignment_names[key]
+            self._alignment_names[alignment] = name
+        return self._alignment_names[alignment]
 
 
-def format_lqp(root: lqp.LQPNode) -> str:
+def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None) -> str:
     """Serialize an LQP to SSA-style text: one node per line, post-order DFS,
-    shared nodes emitted once and referenced by %N elsewhere."""
-    type_formatter = TypeFormatter()
+    shared nodes emitted once and referenced by %N elsewhere. Pass a
+    `type_formatter` to share its alignment names with other output."""
+    type_formatter = type_formatter or TypeFormatter()
     ids: dict[int, int] = {}
     lines: list[str] = []
 
