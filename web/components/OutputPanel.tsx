@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import PlanGraph from "@/components/PlanGraph";
-import ResultTable from "@/components/ResultTable";
+import ResultGrid, { fitsType } from "@/components/ResultGrid";
 import type { RunResponse } from "@/lib/types";
 
 interface Props {
@@ -14,43 +14,47 @@ interface Props {
 export default function OutputPanel({ response, loading }: Props) {
   const plan = response?.ok ? response.plan : null;
   const planGraph = response?.ok ? response.plan_graph : undefined;
-  const [tab, setTab] = useState<"result" | "plan">("result");
+  const [tab, setTab] = useState<"result" | "json" | "plan">("result");
   const [planView, setPlanView] = useState<"graph" | "text">("graph");
-  const [resultView, setResultView] = useState<"table" | "json">("table");
 
   return (
     <div className="pgOutput">
       <div className="pgOutputTabBar">
-        <button className={"tabBtn" + (tab === "result" ? " active" : "")} onClick={() => setTab("result")}>
-          Result
-        </button>
-        <button className={"tabBtn" + (tab === "plan" ? " active" : "")} onClick={() => setTab("plan")}>
-          Query Plan
-        </button>
+        {TABS.map(([key, label]) => (
+          <button key={key} className={"tabBtn" + (tab === key ? " active" : "")} onClick={() => setTab(key)}>
+            {label}
+          </button>
+        ))}
       </div>
-      {tab === "result" ? (
-        <>
-          {response?.ok && !loading ? (
-            <ViewToggle label="Result view" options={RESULT_VIEWS} value={resultView} onChange={setResultView} />
-          ) : null}
-          <div className="pgOutputBody">
-            {loading ? (
-              <span className="pgEmptyState">Running&hellip;</span>
-            ) : !response ? (
-              <span className="pgEmptyState">Run a query to see results.</span>
-            ) : !response.ok ? (
-              <>
-                <div className="pgErrorBadge">{response.error.kind}</div>
-                <pre className="pgErrorPre">{response.error.message}</pre>
-                {response.error.snippet ? <pre className="pgErrorSnippet">{response.error.snippet}</pre> : null}
-              </>
-            ) : resultView === "table" ? (
-              <ResultTable value={response.result} />
-            ) : (
+      {tab !== "plan" ? (
+        <div className="pgOutputBody">
+          {loading ? (
+            <span className="pgEmptyState">Running&hellip;</span>
+          ) : !response ? (
+            <span className="pgEmptyState">Run a query to see results.</span>
+          ) : !response.ok ? (
+            <>
+              <div className="pgErrorBadge">{response.error.kind}</div>
+              <pre className="pgErrorPre">{response.error.message}</pre>
+              {response.error.snippet ? <pre className="pgErrorSnippet">{response.error.snippet}</pre> : null}
+            </>
+          ) : tab === "result" && response.result_type && fitsType(response.result, response.result_type) ? (
+            <ResultGrid value={response.result} type={response.result_type} />
+          ) : (
+            <>
+              {tab === "result" ? (
+                <p className="pgResultNote">
+                  {response.result_type ? (
+                    <>This result&rsquo;s shape does not match its type, so it is shown as JSON.</>
+                  ) : (
+                    <>This result has no type to draw a table from, so it is shown as JSON.</>
+                  )}
+                </p>
+              ) : null}
               <pre className="pgResultPre">{JSON.stringify(response.result, null, 2)}</pre>
-            )}
-          </div>
-        </>
+            </>
+          )}
+        </div>
       ) : plan === null ? (
         <div className="pgOutputBody">
           <span className="pgEmptyState">Run a valid query to inspect its LQP.</span>
@@ -67,9 +71,10 @@ export default function OutputPanel({ response, loading }: Props) {
   );
 }
 
-const RESULT_VIEWS = [
-  { value: "table", label: "Table" },
-  { value: "json", label: "JSON" },
+const TABS = [
+  ["result", "Result"],
+  ["json", "JSON"],
+  ["plan", "Query Plan"],
 ] as const;
 
 const PLAN_VIEWS = [

@@ -757,7 +757,9 @@ span.pgSchemaTwisty { cursor: default; }
   text-transform: uppercase;
 }
 .pgOutputBody {
-  padding: 0.85rem 1.1rem;
+  /* The result grid's sticky offsets subtract this padding. */
+  --pg-body-pad-top: 0.85rem;
+  padding: var(--pg-body-pad-top) 1.1rem 0.85rem;
   font-size: 0.82rem;
   line-height: 1.7;
   min-height: 50px;
@@ -790,7 +792,7 @@ span.pgSchemaTwisty { cursor: default; }
 .pgErrorPanel { border-color: var(--red-md); color: var(--red); }
 
 /* Plan panel */
-/* Output panel (Result / Query Plan tabs) */
+/* Output panel (Result / JSON / Query Plan tabs) */
 .pgOutput {
   border: 1px solid var(--line);
   border-radius: var(--r);
@@ -982,9 +984,37 @@ span.pgSchemaTwisty { cursor: default; }
   border: 1px solid var(--ink-4);
 }
 
-/* Result table (components/ResultTable.tsx). Tables nest inside cells. */
+/* Result grid (components/ResultGrid.tsx): one grid per table, cells placed
+   explicitly; a top-level struct is a field/value table (.rtTable). */
 .rtRoot { color: var(--ink); }
-.rtRoot:has(> .rtTable) { width: max-content; min-width: 100%; }
+.rtRoot:has(> .rgGrid, > .rtTable) { width: max-content; min-width: 100%; }
+.rgGrid {
+  --rg-head: 1.75rem;
+  display: grid;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  background: var(--surface);
+}
+.rgCell, .rgHead {
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 0.2rem 0.5rem;
+  min-width: 0;
+}
+.rgHead {
+  display: flex;
+  align-items: flex-end;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rgSticky { position: sticky; z-index: 1; }
+.rgHold { position: sticky; }
+.rgAxis { min-width: 1.6rem; background: var(--surface-2); color: var(--ink-4); text-align: center; }
+.rgRowStart { border-top: 1px solid var(--line-2); }
 .rtTable {
   border-collapse: separate;
   border-spacing: 0;
@@ -998,20 +1028,17 @@ span.pgSchemaTwisty { cursor: default; }
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   padding: 0.2rem 0.5rem;
-  text-align: left;
+  text-align: right;
   vertical-align: top;
 }
+.rtTable td { text-align: left; }
 .rtTable th { background: var(--surface-2); color: var(--ink-2); font-weight: 600; white-space: nowrap; }
-/* Sticky offsets count from .pgOutputBody's content edge; -0.85rem cancels its top padding. */
-.rtRoot > .rtTable > thead th { position: sticky; top: -0.85rem; z-index: 1; }
-.rtTable th.rtRowNum { color: var(--ink-4); font-weight: 400; text-align: right; }
-.rtTable tr.rtGroupStart > th, .rtTable tr.rtGroupStart > td { border-top: 1px solid var(--line-2); }
-.rtRecord > tbody > tr > th { text-align: right; }
 .rtText { white-space: pre-wrap; overflow-wrap: anywhere; }
-.rtTable .rtText { display: inline-block; max-width: 32ch; }
+.rgGrid .rtText, .rtTable .rtText { display: inline-block; max-width: 32ch; }
 .rtNum { white-space: nowrap; color: var(--blue); }
 .rtBool { white-space: nowrap; color: var(--green); }
 .rtNull, .rtMuted { color: var(--ink-4); font-style: italic; white-space: nowrap; }
+.pgResultNote { margin: 0 0 0.6rem; color: var(--ink-3); font-size: 0.78rem; }
 
 /* Feedback */
 .pgFeedback { display: grid; gap: 0.5rem; }
