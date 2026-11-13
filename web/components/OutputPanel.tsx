@@ -32,10 +32,8 @@ export default function OutputPanel({ response, loading }: Props) {
           ) : !response.ok ? (
             <>
               <div className="pgErrorBadge">{response.error.kind}</div>
-              {response.error.span ? (
-                <div className="pgSpanNote">at position {response.error.span.start}–{response.error.span.end}</div>
-              ) : null}
               <pre className="pgErrorPre">{response.error.message}</pre>
+              {response.error.snippet ? <pre className="pgErrorSnippet">{response.error.snippet}</pre> : null}
             </>
           ) : (
             <pre className="pgResultPre">{JSON.stringify(response.result, null, 2)}</pre>

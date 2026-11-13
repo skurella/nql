@@ -17,6 +17,8 @@ export interface RunError {
     kind: "parse" | "annotation" | "execution";
     message: string;
     span: SpanInfo | null;
+    /** The query with the span underlined; null when there is no span. */
+    snippet: string | null;
   };
 }
 

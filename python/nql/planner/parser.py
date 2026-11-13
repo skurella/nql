@@ -213,7 +213,9 @@ class Parser:
             tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
             return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
-            raise ParseError(_format_parse_error(e), _error_span(e, source)) from e
+            span = _error_span(e, source)
+            message = f"{_unexpected_input_summary(e)} at {_line_column(source, span.start)}"
+            raise ParseError(message, span) from e
         except VisitError as e:
             if isinstance(e.orig_exc, ParseError):
                 raise e.orig_exc from None
@@ -222,29 +224,31 @@ class Parser:
 
 def _error_span(error: UnexpectedInput, source: str) -> Span:
     """The offending input: the whole unexpected token, one unexpected
-    character, or a zero-width span at end of input."""
+    character, or a zero-width span just past the last token at end of input.
+    (Lark reports end of input at the last token's position, not past it.)"""
+    if isinstance(error, UnexpectedEOF) or (
+        isinstance(error, UnexpectedToken) and cast(Token, cast(Any, error).token).type == "$END"
+    ):
+        end = len(source.rstrip())
+        return Span(end, end)
     if isinstance(error, UnexpectedToken):
         token = cast(Token, cast(Any, error).token)
-        if token.type != "$END" and token.start_pos is not None and token.end_pos is not None:
+        if token.start_pos is not None and token.end_pos is not None:
             return Span(token.start_pos, token.end_pos)
     position = getattr(error, "pos_in_stream", None)
     if not isinstance(position, int):
-        return Span(len(source), len(source))
+        end = len(source.rstrip())
+        return Span(end, end)
     if isinstance(error, UnexpectedCharacters):
         return Span(position, position + 1)
     return Span(position, position)
 
 
-def _format_parse_error(error: UnexpectedInput) -> str:
-    return f"{_unexpected_input_summary(error)}{_format_location(error)}"
-
-
-def _format_location(error: UnexpectedInput) -> str:
-    line = getattr(error, "line", None)
-    column = getattr(error, "column", None)
-    if isinstance(line, int) and isinstance(column, int):
-        return f" at line {line}, column {column}"
-    return ""
+def _line_column(source: str, offset: int) -> str:
+    """1-based line and column of `offset`, matching the error's span."""
+    line_start = source.rfind("\n", 0, offset) + 1
+    line = source.count("\n", 0, offset) + 1
+    return f"line {line}, column {offset - line_start + 1}"
 
 
 def _unexpected_input_summary(error: UnexpectedInput) -> str:

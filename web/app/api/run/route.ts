@@ -26,6 +26,7 @@ interface ClientOutcomeError {
     kind: "parse" | "annotation" | "execution";
     message: string;
     span: SpanInfo | null;
+    snippet: string | null;
   };
 }
 
@@ -99,15 +100,17 @@ function parseClientOutcome(value: unknown): ClientOutcome | null {
       kind?: unknown;
       message?: unknown;
       span?: unknown;
+      snippet?: unknown;
     };
     const kind = errorCandidate.kind;
     if (kind !== "parse" && kind !== "annotation" && kind !== "execution") {
       return null;
     }
     const message = typeof errorCandidate.message === "string" ? errorCandidate.message : "";
+    const snippet = typeof errorCandidate.snippet === "string" ? errorCandidate.snippet : null;
     return {
       ok: false,
-      error: { kind, message, span: parseSpan(errorCandidate.span) },
+      error: { kind, message, span: parseSpan(errorCandidate.span), snippet },
     };
   }
   return null;
