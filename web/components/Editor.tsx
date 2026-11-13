@@ -1,19 +1,23 @@
 "use client";
 
-import { useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { setDiagnosticsEffect } from "@codemirror/lint";
 import { oneDarkTheme } from "@codemirror/theme-one-dark";
-import CodeMirror, { Prec, keymap } from "@uiw/react-codemirror";
+import CodeMirror, { type EditorView, Prec, keymap } from "@uiw/react-codemirror";
 
+import { type EditorError, errorDiagnostics, errorMarking } from "@/lib/errorMarking";
 import { nql } from "@/lib/nqlLanguage";
 
 interface Props {
   value: string;
   onChange: (value: string) => void;
   onRun: () => void;
+  /** The last run's error, marked in the text until the next edit. */
+  error: EditorError | null;
 }
 
-export default function Editor({ value, onChange, onRun }: Props) {
+export default function Editor({ value, onChange, onRun, error }: Props) {
   // CodeMirror's default keymap binds Mod-Enter to insertBlankLine and handles
   // the key before it bubbles to React, so the run shortcut must live in the
   // editor's own keymap at highest precedence.
@@ -22,12 +26,20 @@ export default function Editor({ value, onChange, onRun }: Props) {
   const extensions = useMemo(
     () => [
       nql(),
+      errorMarking,
       Prec.highest(
         keymap.of([{ key: "Mod-Enter", run: () => { onRunRef.current(); return true; } }]),
       ),
     ],
     [],
   );
+
+  const [view, setView] = useState<EditorView | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    const diagnostics = errorDiagnostics(error, view.state.doc.toString());
+    view.dispatch({ effects: setDiagnosticsEffect.of(diagnostics) });
+  }, [view, error]);
 
   const dark = usePrefersDark();
 
@@ -36,6 +48,7 @@ export default function Editor({ value, onChange, onRun }: Props) {
       value={value}
       onChange={onChange}
       extensions={extensions}
+      onCreateEditor={setView}
       // Only the editor follows the OS colour scheme for now; token colours
       // for dark mode are in globals.css. oneDarkTheme is the editor chrome
       // only (background, caret, selection, gutter), not its syntax colours.
@@ -46,6 +59,8 @@ export default function Editor({ value, onChange, onRun }: Props) {
         dropCursor: false,
         allowMultipleSelections: false,
         indentOnInput: false,
+        // Mod-Shift-m would open the (unstyled) lint panel.
+        lintKeymap: false,
       }}
       placeholder="customers"
       height="188px"
