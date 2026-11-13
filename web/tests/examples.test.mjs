@@ -93,7 +93,15 @@ def run_query(query):
 
 
 def run_query_json(query):
-    return json.dumps(run_query(query))
+    # The result and its type, as the playground's Result tab gets them.
+    from nql.planner.lqp_format import TypeFormatter
+    from nql.tooling.schema_display import describe_type
+
+    ast = parser.parse(query)
+    ann = Annotator(catalog)
+    result_type = ann.annotate(ast)
+    result = Executor(catalog).execute(Builder(ann).build(ast))
+    return json.dumps({"result": result, "type": describe_type("", result_type, (), TypeFormatter())})
 `);
 });
 
@@ -121,11 +129,14 @@ for (const step of tour.steps) {
   for (const example of step.examples) {
     test(`tour ${step.id}: ${JSON.stringify(example.query)}`, () => {
       pyodide.globals.set("_q", example.query);
-      const result = JSON.parse(pyodide.runPython("run_query_json(_q)"));
+      const { result, type } = JSON.parse(pyodide.runPython("run_query_json(_q)"));
       if (updateResults) {
         example.result = result;
+        example.type = type;
       } else {
-        assert.deepEqual(result, example.result, "stored result is stale; run UPDATE_EXAMPLE_RESULTS=1 npm test");
+        const stale = "stored result is stale; run UPDATE_EXAMPLE_RESULTS=1 npm test";
+        assert.deepEqual(result, example.result, stale);
+        assert.deepEqual(type, example.type, stale);
       }
     });
   }

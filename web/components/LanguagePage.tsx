@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import LanguageTour, { type TourLayout } from "@/components/LanguageTour";
+import LanguageTour from "@/components/LanguageTour";
 import Nav from "@/components/Nav";
 import NqlCode from "@/components/NqlCode";
 import { SUPPORTED_EXAMPLES, PLANNED_EXAMPLES, type FeatureExample } from "@/lib/languageExamples";
@@ -44,7 +44,7 @@ function FeatureBlock({ name, children, tryable }: { name: string; children: Rea
   );
 }
 
-export default function LanguagePage({ layout }: { layout?: TourLayout }) {
+export default function LanguagePage() {
   return (
     <div>
       <Nav />
@@ -59,7 +59,7 @@ export default function LanguagePage({ layout }: { layout?: TourLayout }) {
               Each step builds on the one before. The results below are produced by the
               interpreter; click <strong>Try &rarr;</strong> to run any example in the playground.
             </p>
-            <LanguageTour layout={layout} />
+            <LanguageTour />
           </div>
         </section>
 

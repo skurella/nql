@@ -10,6 +10,28 @@
             "price": 79,
             "qty": 2,
             "total": 158
+          },
+          "type": {
+            "name": "",
+            "type": "struct",
+            "axes": [],
+            "fields": [
+              {
+                "name": "price",
+                "type": "float",
+                "axes": []
+              },
+              {
+                "name": "qty",
+                "type": "int",
+                "axes": []
+              },
+              {
+                "name": "total",
+                "type": "float",
+                "axes": []
+              }
+            ]
           }
         }
       ]
@@ -24,7 +46,14 @@
             "Alice",
             "Bob",
             "Carol"
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "text",
+            "axes": [
+              "A"
+            ]
+          }
         },
         {
           "query": "customers.orders.status",
@@ -39,7 +68,15 @@
             [
               "delivered"
             ]
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "text",
+            "axes": [
+              "A",
+              "B"
+            ]
+          }
         }
       ]
     },
@@ -62,12 +99,43 @@
               "name": "Carol",
               "country": "NL"
             }
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "struct",
+            "axes": [
+              "A"
+            ],
+            "fields": [
+              {
+                "name": "name",
+                "type": "text",
+                "axes": []
+              },
+              {
+                "name": "country",
+                "type": "text",
+                "axes": []
+              }
+            ]
+          }
         },
         {
           "query": "{x: 2}.{z: x * 3}",
           "result": {
             "z": 6
+          },
+          "type": {
+            "name": "",
+            "type": "struct",
+            "axes": [],
+            "fields": [
+              {
+                "name": "z",
+                "type": "int",
+                "axes": []
+              }
+            ]
           }
         }
       ]
@@ -82,7 +150,14 @@
             2,
             1,
             1
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "int",
+            "axes": [
+              "A"
+            ]
+          }
         },
         {
           "query": "customers.orders.items.(price * quantity)",
@@ -107,7 +182,16 @@
                 158
               ]
             ]
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "float",
+            "axes": [
+              "A",
+              "B",
+              "C"
+            ]
+          }
         }
       ]
     },
@@ -120,13 +204,27 @@
           "result": [
             "Alice",
             "Carol"
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "text",
+            "axes": [
+              "A"
+            ]
+          }
         },
         {
           "query": "customers[any(orders.status = \"pending\")].name",
           "result": [
             "Alice"
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "text",
+            "axes": [
+              "A"
+            ]
+          }
         }
       ]
     },
@@ -155,7 +253,16 @@
                 79
               ]
             ]
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "float",
+            "axes": [
+              "A",
+              "B",
+              "C"
+            ]
+          }
         }
       ]
     },
@@ -164,7 +271,7 @@
       "title": "Naming an outer value",
       "examples": [
         {
-          "query": "customers.{customer: name, lines: orders.items.{customer, name, quantity}}",
+          "query": "customers.{\n  customer: name,\n  lines: orders.items.{customer, name, quantity}\n}",
           "result": [
             {
               "customer": "Alice",
@@ -219,7 +326,46 @@
                 ]
               ]
             }
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "struct",
+            "axes": [
+              "A"
+            ],
+            "fields": [
+              {
+                "name": "customer",
+                "type": "text",
+                "axes": []
+              },
+              {
+                "name": "lines",
+                "type": "struct",
+                "axes": [
+                  "B",
+                  "C"
+                ],
+                "fields": [
+                  {
+                    "name": "customer",
+                    "type": "text",
+                    "axes": []
+                  },
+                  {
+                    "name": "name",
+                    "type": "text",
+                    "axes": []
+                  },
+                  {
+                    "name": "quantity",
+                    "type": "int",
+                    "axes": []
+                  }
+                ]
+              }
+            ]
+          }
         }
       ]
     },
@@ -229,7 +375,12 @@
       "examples": [
         {
           "query": "sum(customers.orders.items.price)",
-          "result": 694.5
+          "result": 694.5,
+          "type": {
+            "name": "",
+            "type": "float",
+            "axes": []
+          }
         },
         {
           "query": "customers.{name, spent: sum(orders.items.price)}",
@@ -246,7 +397,26 @@
               "name": "Carol",
               "spent": 79
             }
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "struct",
+            "axes": [
+              "A"
+            ],
+            "fields": [
+              {
+                "name": "name",
+                "type": "text",
+                "axes": []
+              },
+              {
+                "name": "spent",
+                "type": "float",
+                "axes": []
+              }
+            ]
+          }
         },
         {
           "query": "customers.orders.{status, spent: sum(items.price)}",
@@ -273,7 +443,27 @@
                 "spent": 79
               }
             ]
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "struct",
+            "axes": [
+              "A",
+              "B"
+            ],
+            "fields": [
+              {
+                "name": "status",
+                "type": "text",
+                "axes": []
+              },
+              {
+                "name": "spent",
+                "type": "float",
+                "axes": []
+              }
+            ]
+          }
         }
       ]
     },
@@ -292,7 +482,26 @@
               "country": "DE",
               "n": 1
             }
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "struct",
+            "axes": [
+              "A"
+            ],
+            "fields": [
+              {
+                "name": "country",
+                "type": "text",
+                "axes": []
+              },
+              {
+                "name": "n",
+                "type": "int",
+                "axes": []
+              }
+            ]
+          }
         }
       ]
     },
@@ -302,7 +511,12 @@
       "examples": [
         {
           "query": "customers.orders.items[price > 50] | count(it)",
-          "result": 4
+          "result": 4,
+          "type": {
+            "name": "",
+            "type": "int",
+            "axes": []
+          }
         }
       ]
     },
@@ -331,7 +545,36 @@
               "items_total": 158,
               "shipping_total": 8
             }
-          ]
+          ],
+          "type": {
+            "name": "",
+            "type": "struct",
+            "axes": [
+              "A"
+            ],
+            "fields": [
+              {
+                "name": "name",
+                "type": "text",
+                "axes": []
+              },
+              {
+                "name": "order_count",
+                "type": "int",
+                "axes": []
+              },
+              {
+                "name": "items_total",
+                "type": "float",
+                "axes": []
+              },
+              {
+                "name": "shipping_total",
+                "type": "float",
+                "axes": []
+              }
+            ]
+          }
         }
       ]
     }

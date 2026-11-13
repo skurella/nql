@@ -1303,20 +1303,13 @@ span.pgSchemaTwisty { cursor: default; }
 }
 
 /* Language tour (components/LanguageTour.tsx). */
-.tourExamples { display: flex; flex-direction: column; gap: 0.75rem; }
+.tourExamples { display: flex; flex-direction: column; gap: 1rem; }
 .tourStepNum {
   display: inline-block;
   min-width: 1.4rem;
   margin-right: 0.5rem;
   color: var(--blue);
   font-family: var(--mono);
-}
-.tourResult {
-  padding: 0.75rem 1rem;
-  overflow-x: auto;
-  font-size: 0.78rem;
-  background: var(--surface);
-  border-top: 1px solid var(--line);
 }
 .tourSchema {
   max-width: 26rem;
@@ -1325,16 +1318,22 @@ span.pgSchemaTwisty { cursor: default; }
   border-radius: var(--r);
   background: var(--surface-3);
 }
-@media (min-width: 960px) {
-  .tourSide { flex-direction: row; }
-  .tourSide > .tourQuery { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; }
-  .tourSide > .tourResult { flex: 1 1 50%; min-width: 0; border-top: none; border-left: 1px solid var(--line); }
-}
-.tourQuery > .ovPre { flex: 1; }
-.tourDetails > summary { cursor: pointer; list-style: none; }
-.tourDetails > summary::-webkit-details-marker { display: none; }
-.tourDetails > summary .ovComment::before { content: "\25B8\00a0"; font-style: normal; }
-.tourDetails[open] > summary .ovComment::before { content: "\25BE\00a0"; }
-.tourQueryRow { display: flex; align-items: flex-start; gap: 0.5rem; padding-right: 0.75rem; }
-.tourQueryRow > .ovTryBtn { margin-top: 0.7rem; }
 .ovFeatureHeader .prose code { white-space: nowrap; }
+.tourExample { display: grid; grid-template-columns: 1fr; gap: 0.5rem; align-items: start; }
+@media (min-width: 960px) {
+  .tourExample { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; }
+}
+.tourQuery {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-right: 0.75rem;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.tourQuery > .ovPre { flex: 1; min-width: 0; }
+.tourQuery > .ovTryBtn { margin-top: 0.7rem; }
+.tourResult { min-width: 0; overflow-x: auto; font-size: 0.78rem; padding-top: 0.25rem; }
+.tourResult .rtRoot { min-width: 0; }
+.tourResult .rgGrid { display: inline-grid; }

@@ -3,13 +3,11 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 
 import NqlCode from "@/components/NqlCode";
-import ResultTable from "@/components/ResultTable";
+import ResultGrid from "@/components/ResultGrid";
 import { SchemaTree } from "@/components/SchemaPanel";
 import { playgroundHref } from "@/lib/playgroundLink";
 import tour from "@/lib/tourExamples.json";
 import type { SchemaDisplayNode } from "@/lib/types";
-
-export type TourLayout = "stacked" | "side" | "toggle";
 
 // The prose of each step; the queries and their recorded results live in
 // lib/tourExamples.json, checked by tests/examples.test.mjs.
@@ -89,6 +87,7 @@ const PROSE: Record<string, ReactNode> = {
 interface TourExample {
   query: string;
   result: unknown;
+  type: SchemaDisplayNode;
 }
 
 function TryLink({ query }: { query: string }) {
@@ -99,53 +98,21 @@ function TryLink({ query }: { query: string }) {
   );
 }
 
-function Example({ example, layout }: { example: TourExample; layout: TourLayout }) {
-  const query = <pre className="ovPre"><NqlCode code={example.query} /></pre>;
-  const result = (
-    <div className="tourResult">
-      <ResultTable value={example.result} />
-    </div>
-  );
-  if (layout === "toggle") {
-    return (
-      <div className="ovCard">
-        {query}
-        <details className="tourDetails">
-          <summary className="ovCardFooter">
-            <span className="ovComment">Result</span>
-            <TryLink query={example.query} />
-          </summary>
-          {result}
-        </details>
-      </div>
-    );
-  }
-  if (layout === "side") {
-    return (
-      <div className="ovCard tourSide">
-        <div className="tourQuery">
-          {query}
-          <div className="ovCardFooter">
-            <span />
-            <TryLink query={example.query} />
-          </div>
-        </div>
-        {result}
-      </div>
-    );
-  }
+function Example({ example }: { example: TourExample }) {
   return (
-    <div className="ovCard">
-      <div className="tourQueryRow">
-        {query}
+    <div className="tourExample">
+      <div className="tourQuery">
+        <pre className="ovPre"><NqlCode code={example.query} /></pre>
         <TryLink query={example.query} />
       </div>
-      {result}
+      <div className="tourResult">
+        <ResultGrid value={example.result} type={example.type} />
+      </div>
     </div>
   );
 }
 
-export default function LanguageTour({ layout = "stacked" }: { layout?: TourLayout }) {
+export default function LanguageTour() {
   return (
     <div className="ovList">
       <div className="ovFeature">
@@ -171,7 +138,7 @@ export default function LanguageTour({ layout = "stacked" }: { layout?: TourLayo
           </div>
           <div className="tourExamples">
             {step.examples.map((example) => (
-              <Example key={example.query} example={example} layout={layout} />
+              <Example key={example.query} example={example as TourExample} />
             ))}
           </div>
         </div>
