@@ -43,3 +43,37 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
             ],
         },
     ]
+
+
+def test_describe_counts_list_levels_beyond_the_parent() -> None:
+    # Field access lifts a field's type into its parent's cardinality, so a
+    # field may store the parent's axes as a prefix of its own.
+    people = Alignment()
+    tags = Alignment()
+    visits = Alignment()
+    catalog = SchemaCatalog()
+    catalog.register(
+        "people",
+        StructType(
+            fields=(
+                FieldDef("tags", TextType(cardinality=(people, tags))),
+                FieldDef(
+                    "visits",
+                    StructType(fields=(FieldDef("day", TextType()),), cardinality=(people, visits)),
+                ),
+            ),
+            cardinality=(people,),
+        ),
+        [],
+    )
+
+    assert catalog.describe() == [
+        {
+            "name": "people",
+            "type": "struct[]",
+            "fields": [
+                {"name": "tags", "type": "text[]"},
+                {"name": "visits", "type": "struct[]", "fields": [{"name": "day", "type": "text"}]},
+            ],
+        },
+    ]

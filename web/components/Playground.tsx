@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { type EditorView, ExternalChange } from "@uiw/react-codemirror";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
@@ -38,11 +37,6 @@ export default function Playground({ examples, initialQuery }: Props) {
   const [compilerError, setCompilerError] = useState<string | null>(null);
   const [isMac, setIsMac] = useState(false);
   const [schema, setSchema] = useState<SchemaNode[] | null>(null);
-  const editorViewRef = useRef<EditorView | null>(null);
-  // Whether the editor's cursor was placed by the user (or by a schema insert)
-  // since the document was last replaced from outside; until then the cursor
-  // sits at the start and inserts go to the end instead.
-  const cursorPlacedRef = useRef(false);
 
   useEffect(() => { setIsMac(/Mac/i.test(navigator.platform)); }, []);
 
@@ -108,26 +102,6 @@ export default function Playground({ examples, initialQuery }: Props) {
     }
   }
 
-  function insertName(name: string) {
-    const view = editorViewRef.current;
-    if (!view) return;
-    const end = view.state.doc.length;
-    const { from, to } = cursorPlacedRef.current ? view.state.selection.main : { from: end, to: end };
-    view.dispatch({
-      changes: { from, to, insert: name },
-      selection: { anchor: from + name.length },
-      scrollIntoView: true,
-      // Not a keystroke: an ordinary transaction would start the editor's
-      // typing latch and delay the next example click from showing.
-      annotations: ExternalChange.of(true),
-    });
-    // External changes don't reach onChange, so sync the query here.
-    setQuery(view.state.doc.toString());
-    cursorPlacedRef.current = true;
-    // On touch screens focusing would pop up the keyboard over the schema.
-    if (window.matchMedia("(pointer: fine)").matches) view.focus();
-  }
-
   function handleKeyDown(event: React.KeyboardEvent) {
     // The editor handles its own Mod-Enter (and prevents default); this covers
     // focus elsewhere in the pane, e.g. the Run button.
@@ -157,20 +131,13 @@ export default function Playground({ examples, initialQuery }: Props) {
         <SchemaPanel
           status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}
           schema={schema}
-          onPick={insertName}
         />
-        <div className="pgEditorWrap" onFocus={() => { cursorPlacedRef.current = true; }}>
+        <div className="pgEditorWrap">
           <div className="pgEditorBar">
             <span className="pgEditorLabel">editor</span>
             <span className="pgRuntimeBadge">WASM · browser</span>
           </div>
-          <Editor
-            value={query}
-            onChange={setQuery}
-            onRun={() => void handleRun()}
-            error={editorError}
-            onReady={(view) => { editorViewRef.current = view; }}
-          />
+          <Editor value={query} onChange={setQuery} onRun={() => void handleRun()} error={editorError} />
         </div>
       </div>
 
@@ -203,7 +170,7 @@ export default function Playground({ examples, initialQuery }: Props) {
             <button
               key={ex}
               className={"pgExampleBtn" + (query === ex ? " active" : "")}
-              onClick={() => { setQuery(ex); cursorPlacedRef.current = false; }}
+              onClick={() => setQuery(ex)}
               title={ex}
             >
               <NqlCode code={ex} />

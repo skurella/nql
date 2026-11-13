@@ -7,7 +7,6 @@ import type { SchemaNode } from "@/lib/types";
 interface Props {
   status: "loading" | "ready" | "unavailable";
   schema: SchemaNode[] | null;
-  onPick: (name: string) => void;
 }
 
 /**
@@ -15,7 +14,7 @@ interface Props {
  * tall as it on wide screens; below 960px a collapsed bar that the user opens
  * (CSS decides which, so there is no hydration flip).
  */
-export default function SchemaPanel({ status, schema, onPick }: Props) {
+export default function SchemaPanel({ status, schema }: Props) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
 
@@ -34,7 +33,7 @@ export default function SchemaPanel({ status, schema, onPick }: Props) {
       </button>
       <div id={bodyId} className="pgSchemaBody">
         {status === "ready" && schema ? (
-          <SchemaTree nodes={schema} onPick={onPick} />
+          <SchemaTree nodes={schema} />
         ) : (
           <p className="pgSchemaHint">
             {status === "loading" ? <>Loading schema&hellip;</> : "Schema unavailable."}
@@ -45,17 +44,17 @@ export default function SchemaPanel({ status, schema, onPick }: Props) {
   );
 }
 
-function SchemaTree({ nodes, onPick }: { nodes: SchemaNode[]; onPick: (name: string) => void }) {
+function SchemaTree({ nodes }: { nodes: SchemaNode[] }) {
   return (
     <ul className="pgSchemaTree">
       {nodes.map((node) => (
-        <SchemaItem key={node.name} node={node} onPick={onPick} />
+        <SchemaItem key={node.name} node={node} />
       ))}
     </ul>
   );
 }
 
-function SchemaItem({ node, onPick }: { node: SchemaNode; onPick: (name: string) => void }) {
+function SchemaItem({ node }: { node: SchemaNode }) {
   const [expanded, setExpanded] = useState(true);
   const fields = node.fields;
 
@@ -75,17 +74,10 @@ function SchemaItem({ node, onPick }: { node: SchemaNode; onPick: (name: string)
         ) : (
           <span className="pgSchemaTwisty" aria-hidden="true" />
         )}
-        <button
-          type="button"
-          className="pgSchemaName"
-          title={`Insert ${node.name}`}
-          onClick={() => onPick(node.name)}
-        >
-          {node.name}
-        </button>
+        <span className="pgSchemaName">{node.name}</span>
         <span className="pgSchemaType">{node.type}</span>
       </div>
-      {fields && expanded ? <SchemaTree nodes={fields} onPick={onPick} /> : null}
+      {fields && expanded ? <SchemaTree nodes={fields} /> : null}
     </li>
   );
 }

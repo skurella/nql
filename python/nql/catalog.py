@@ -3,12 +3,14 @@ from typing import NotRequired, TypedDict, assert_never
 from nql.exec.values import Value
 from nql.types import (
     BoolType,
+    Cardinality,
     FloatType,
     IntType,
     NqlType,
     StructType,
     TextType,
     TimestampType,
+    lift_cardinality,
 )
 
 
@@ -39,19 +41,21 @@ class SchemaCatalog:
 
     def describe(self) -> list[SchemaNode]:
         """The registered entries' types, in registration order."""
-        return [_describe(name, nql_type) for name, (nql_type, _) in self._entries.items()]
+        return [_describe(name, nql_type, ()) for name, (nql_type, _) in self._entries.items()]
 
 
-def _describe(name: str, nql_type: NqlType) -> SchemaNode:
-    # A field's type stores its cardinality relative to the enclosing struct;
-    # each axis is one level of list, so `struct[]` is a nested table.
-    lists = "[]" * len(nql_type.cardinality)
+def _describe(name: str, nql_type: NqlType, parent: Cardinality) -> SchemaNode:
+    # Fit the type into its parent's cardinality the way field access does
+    # (a field may store its cardinality relative to the parent or including
+    # the parent's axes); every axis it adds is one level of list.
+    cardinality = lift_cardinality(nql_type, parent).cardinality
+    lists = "[]" * (len(cardinality) - len(parent))
     match nql_type:
         case StructType(fields=fields):
             return {
                 "name": name,
                 "type": "struct" + lists,
-                "fields": [_describe(f.name, f.field_type) for f in fields],
+                "fields": [_describe(f.name, f.field_type, cardinality) for f in fields],
             }
         case IntType():
             scalar = "int"
