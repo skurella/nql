@@ -218,6 +218,7 @@ def test_parse_field_ref_and_projection(
         "x[p].(e)",
         "x.(y.(z))",
         "-x.(y)",
+        "x | y.(z)",
     ],
 )
 def test_parse_paren_step(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:

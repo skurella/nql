@@ -32,6 +32,14 @@
   
   '''
 # ---
+# name: test_paren_step_queries[courses.(lectures | count(it))]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  
+  '''
+# ---
 # name: test_paren_step_queries[courses.(lectures)]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -188,6 +196,13 @@
   
   '''
 # ---
+# name: test_paren_step_queries[students | it.(name)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  
+  '''
+# ---
 # name: test_paren_step_queries[students.(1)]
   '''
   %0 = literal 1 : int
@@ -232,6 +247,13 @@
   %0 = scan 'department' : text
   %1 = scan 'students' : {name: text, cohort: int} @ (A,)
   %2 = lift %0 to %1 : text @ (A,)
+  
+  '''
+# ---
+# name: test_paren_step_queries[students.(it | it.name)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
   
   '''
 # ---

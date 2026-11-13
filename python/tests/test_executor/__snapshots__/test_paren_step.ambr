@@ -23,6 +23,15 @@
   ]
   '''
 # ---
+# name: test_paren_step_queries[courses.(lectures | count(it))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
 # name: test_paren_step_queries[courses.(lectures)]
   '''
   [
@@ -443,6 +452,15 @@
   ]
   '''
 # ---
+# name: test_paren_step_queries[students | it.(name)]
+  '''
+  [
+    "Ada",
+    "Grace",
+    "Katherine"
+  ]
+  '''
+# ---
 # name: test_paren_step_queries[students.(1)]
   '''
   [
@@ -484,6 +502,15 @@
     "Electronic Engineering",
     "Electronic Engineering",
     "Electronic Engineering"
+  ]
+  '''
+# ---
+# name: test_paren_step_queries[students.(it | it.name)]
+  '''
+  [
+    "Ada",
+    "Grace",
+    "Katherine"
   ]
   '''
 # ---

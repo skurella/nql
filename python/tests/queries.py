@@ -515,4 +515,8 @@ PAREN_STEP_QUERIES = [
     "students.(it).{name}",
     "students.(cohort)[it > 2023]",
     "students.(cohort).(it + 1)",
+    # With a pipe, the innermost binding of `it` wins either way.
+    "students | it.(name)",
+    "students.(it | it.name)",
+    "courses.(lectures | count(it))",
 ]

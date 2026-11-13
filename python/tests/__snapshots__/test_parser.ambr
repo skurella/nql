@@ -1168,6 +1168,20 @@
   
   '''
 # ---
+# name: test_parse_paren_step[x | y.(z)]
+  '''
+  pipe @0:9
+    input:
+      name_ref "x" @0:1
+    body:
+      paren_step @4:9
+        obj:
+          name_ref "y" @4:5
+        expr:
+          name_ref "z" @7:8
+  
+  '''
+# ---
 # name: test_parse_paren_step[x.(a + 1).b]
   '''
   field_access "b" @0:11

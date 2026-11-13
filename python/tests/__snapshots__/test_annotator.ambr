@@ -1067,6 +1067,9 @@
 # name: test_paren_step_annotations[courses.(count(students))]
   'int @ (A,)'
 # ---
+# name: test_paren_step_annotations[courses.(lectures | count(it))]
+  'int @ (A,)'
+# ---
 # name: test_paren_step_annotations[courses.(lectures)]
   '{week: int, title: text} @ (A, B)'
 # ---
@@ -1115,6 +1118,9 @@
 # name: test_paren_step_annotations[group(students, by: {cohort}).(count(value))]
   'int @ (A,)'
 # ---
+# name: test_paren_step_annotations[students | it.(name)]
+  'text @ (A,)'
+# ---
 # name: test_paren_step_annotations[students.(1)]
   'int @ (A,)'
 # ---
@@ -1128,6 +1134,9 @@
   'int @ (A,)'
 # ---
 # name: test_paren_step_annotations[students.(department)]
+  'text @ (A,)'
+# ---
+# name: test_paren_step_annotations[students.(it | it.name)]
   'text @ (A,)'
 # ---
 # name: test_paren_step_annotations[students.(it).{name}]
