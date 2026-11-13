@@ -27,6 +27,7 @@ from nql.planner.ast import (
     Literal,
     NamedArgument,
     NameRef,
+    Pipe,
     Projection,
     Star,
     StructItem,
@@ -127,6 +128,11 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     def or_expr(self, children: list[object]) -> BinaryExpr:
         return self._binary("or", [children[0], children[2]])
+
+    def pipe(self, children: list[object]) -> Pipe:
+        piped = cast(Expression, children[0])
+        body = cast(Expression, children[1])
+        return Pipe(span=Span(piped.span.start, body.span.end), input=piped, body=body)
 
     @v_args(meta=True)
     def neg(self, meta: Meta, children: list[object]) -> UnaryExpr:

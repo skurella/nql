@@ -384,7 +384,7 @@ IT_QUERIES = [
     "group(students, by: {c: it.cohort})",
     # `it` passed whole to an aggregate.
     "courses.{n: count(it.lectures)}",
-    # The innermost projection or filter wins; an outer `it` is reached
+    # The innermost binding wins; an outer `it` is reached
     # through a sibling.
     "courses.{c: it.title, x: lectures.{w: it.week}}",
     "courses.{c: it, x: lectures.{w: week, t: c.title}}",
@@ -395,4 +395,96 @@ IT_QUERIES = [
     "students.{r: {s: it, n: it.name}}",
     # Identifiers that merely start with `it` are ordinary names.
     "{item: 1, its: 2}.{item, its}",
+]
+
+PIPE_QUERIES = [
+    # `it` is the piped value as a whole, all list levels included.
+    "students | count(it)",
+    "courses.lectures | count(it)",
+    "students | group(it, by: {cohort})",
+    "students | group(it)",
+    "students | {a: it.name}",
+    # A chain of pipes associates to the left.
+    "students | group(it, by: {cohort}) | count(it)",
+    # An anonymous let.
+    "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+    # A scalar on the left.
+    "42 | it + 1",
+    "term.weeks | it * 2",
+    # A pipe as a postfix input.
+    "(students | it).{name}",
+    # Inside a projection item, a filter predicate, a call argument and a
+    # `by:` item. The pipe adds no rows, so the aggregate context is the
+    # enclosing one.
+    "courses.{n: lectures | count(it)}",
+    "degrees[years | count(it) > 0]",
+    "count(students | it)",
+    "sum(courses | it.lectures.week)",
+    "group(students, by: {c: cohort | it})",
+    # The pipe opens no fields, so names resolve as without it: through an
+    # enclosing input frame...
+    "courses.{x: lectures | title}",
+    "courses.{n: lectures | count(it) + count(labs)}",
+    # ...or to an enclosing sibling. The input need not be used.
+    "{a: 1, b: 2 | a}",
+    # A struct literal on either side stands in the pipe's own position.
+    "courses.{x: lectures | {a: count(it)}}",
+    "courses.{x: {a: title} | it}",
+    # ...so it differs from the same literal as a projection input, which
+    # is not in a row position.
+    "courses.{x: {a: title} | it.{b: a}}",
+    # An inner pipe rebinds `it` for its body only.
+    "1 | (2 | it) + it",
+    # The loosest operator: the body is the whole `or`.
+    "students | count(it) > 1 or false",
+    # The input is evaluated only when the body reads `it`.
+    "1 / 0 | 2",
+    # The innermost binding wins: a projection or filter inside a pipe body
+    # rebinds `it`, and a pipe inside a projection or filter rebinds it for
+    # its body; the outer value is reached through a sibling.
+    "students | it.{s: it, n: name}",
+    "students[it | it.cohort > 2023]",
+    "courses.{c: it, n: lectures | count(it), t: c.title}",
+    "students.{x: it | it.name}",
+]
+
+# Piped queries and their prefix forms: each pair has the same type, LQP
+# and result. Each pipe body uses `it` once; a second use would share the
+# input's LQP where the prefix form builds it twice.
+PIPE_EQUIVALENCES = [
+    ("students | group(it, by: {cohort}) | count(it)", "count(group(students, by: {cohort}))"),
+    ("count(students | it)", "count(students)"),
+    ("group(students, by: {c: cohort | it})", "group(students, by: {c: cohort})"),
+    ("courses.{x: lectures | title}", "courses.{x: title}"),
+    ("students[it | it.cohort > 2023]", "students[it.cohort > 2023]"),
+    ("students.{x: it | it.name}", "students.{x: it.name}"),
+    ("(students | it).{name}", "students.{name}"),
+    ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
+    ("courses.{x: lectures | {a: count(it)}}", "courses.{x: {a: count(lectures)}}"),
+    (
+        "courses.{n: lectures | count(it) + count(labs)}",
+        "courses.{n: count(lectures) + count(labs)}",
+    ),
+    ("courses.{x: lectures | it[week > 1]}", "courses.{x: lectures[week > 1]}"),
+    ("courses.{x: lectures | group(it, by: {week})}", "courses.{x: group(lectures, by: {week})}"),
+    ("students | count(it) > 1 or false", "count(students) > 1 or false"),
+    ("students | count(it)", "count(students)"),
+    ("courses.lectures | count(it)", "count(courses.lectures)"),
+    ("courses.{n: lectures | count(it)}", "courses.{n: count(lectures)}"),
+    ("students | group(it, by: {cohort})", "group(students, by: {cohort})"),
+    ("students | group(it)", "group(students)"),
+    ("degrees[years | count(it) > 0]", "degrees[count(years) > 0]"),
+    ("42 | it + 1", "42 + 1"),
+    ("term.weeks | it * 2", "term.weeks * 2"),
+    ("students | it.{s: it, n: name}", "students.{s: it, n: name}"),
+    ("sum(courses | it.lectures.week)", "sum(courses.lectures.week)"),
+]
+
+# Pairs with the same type and result whose LQPs differ: the piped form
+# reads the input once and shares it.
+PIPE_RESULT_EQUIVALENCES = [
+    (
+        "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+        "{a: term.name, w: term.weeks, d: term.weeks * 2}",
+    ),
 ]

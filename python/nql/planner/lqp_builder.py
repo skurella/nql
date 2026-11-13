@@ -122,6 +122,11 @@ class Builder:
                 return self._lower_resolution(self._annotator.resolution_of(node))
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
+            case ast.Pipe():
+                # No node of its own: `it` in the body is a direct edge to the
+                # input's built LQP.
+                self._build(node.input, parent_lqp)
+                return self._build(node.body, parent_lqp)
             case _:
                 assert_never(node)
 

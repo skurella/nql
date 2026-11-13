@@ -1,7 +1,7 @@
 # Scope
 
 How identifiers in an NQL expression resolve to the entries declared by
-surrounding constructs (struct literals, projections, filters). The same
+surrounding constructs (struct literals, projections, filters, pipes). The same
 model governs both annotation (resolving a name to a field definition) and
 execution (resolving a name to a value).
 
@@ -19,7 +19,7 @@ execution (resolving a name to a value).
   is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
   (a struct literal body, a projection's output / input, or a filter's
-  input).
+  input). A pipe's frame is the exception: it holds only `it`.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -77,15 +77,23 @@ These apply uniformly to annotation and execution.
   non-singleton input and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
-- `it` is the innermost input frame's element: inside a projection body
+- `it` is bound by the innermost projection, filter or pipe: inside a projection body
   (a `group` `by:` body included) the current element of the input (the whole input when it is not a
-  list), inside a filter predicate the element being tested. It is bound
+  list), inside a filter predicate the element being tested, inside a
+  pipe's body as below. It is bound
   whether or not the element is a struct (`students.cohort[it >= 2024]`),
-  and the innermost projection or filter wins; a struct literal does not
+  and the innermost binding wins; a struct literal does not
   rebind it. `it` is a reserved word — it cannot name a field or a
-  function — and using it outside any projection or filter is an
-  annotation error. To reach an outer `it` from a nested body, bind it to
+  function — and using it outside any projection body, filter predicate
+  or pipe body is an annotation error. To reach an outer `it` from a nested body, bind it to
   a sibling first: `courses.{c: it, x: lectures.{t: c.title}}`.
+- A pipe `x | e` visits `x` in the current scope, then evaluates `e` once
+  with one extra frame that binds only `it`, to `x` as a whole: all its
+  list levels, not an element. The frame contributes no names and no
+  rows, so names in `e` resolve and aggregates fold exactly as they would
+  without the pipe: `courses.{n: lectures | count(it)}` is
+  `courses.{n: count(lectures)}`. The pipe's result is `e`'s; at
+  execution `x` is evaluated only when `e` reads `it`.
 - `group(x, by: {…})` derives a new struct-typed table from `x`. Its `by:`
   body is scoped exactly like the body of `x.{…}`: an input frame for the
   grouped element plus a growing output frame. The result's fields are the key
@@ -179,7 +187,7 @@ def visit(node, scope: Scope) -> Result:
             return ... # uses scope, contributes nothing
 
         case NameRef("it"):
-            return innermost_input_frame(scope).it   # error when there is none
+            return innermost_it_binding(scope)       # error when there is none
 
         case StructLiteral(fields):
             frame = Frame()
@@ -205,6 +213,10 @@ def visit(node, scope: Scope) -> Result:
             predicate_scope = [*scope, predicate_frame]
             visit(predicate, predicate_scope)
             return filter_result(input_result)
+
+        case Pipe(input, body):
+            input_result = visit(input, scope)              # at execution, only if `it` is read
+            return visit(body, [*scope, PipeFrame(it=input_result)])  # binds only `it`
 
         case Call("group", [input], by=keys):
             input_result = visit(input, scope)

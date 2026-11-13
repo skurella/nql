@@ -60,6 +60,12 @@ def format_ast(root: ast.Expression) -> str:
                 walk(obj, indent + 2)
                 for item in items:
                     walk(item, indent + 2)
+            case ast.Pipe(input=input, body=body):
+                lines.append(f"{prefix}pipe {span(node)}")
+                lines.append(f"{prefix}  input:")
+                walk(input, indent + 4)
+                lines.append(f"{prefix}  body:")
+                walk(body, indent + 4)
             case _:
                 assert_never(node)
 

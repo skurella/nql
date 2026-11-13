@@ -43,6 +43,7 @@ PARSE_ERROR_QUERIES = [
     "t.{not a}",
     "{{x: 1}}",
     "{{x: 1}.x}",
+    "t.{a | b}",
     # There is no `group_by` method; grouping is `group(x, by: {...})`.
     "staff.group_by(title)",
     # Positional arguments come first; a named argument needs a name and a value.
@@ -53,6 +54,10 @@ PARSE_ERROR_QUERIES = [
     "f(,)",
     # `42.` lexes as a float, so a literal needs parentheses: `(42).{x}`.
     "42.{x}",
+    # A pipe needs both sides.
+    "1 |",
+    "| 1",
+    "1 || 2",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -273,6 +278,34 @@ def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str
     ],
 )
 def test_parse_call_arguments(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# --- Pipe ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "a | f(it)",
+        # The loosest binary operator, left-associative.
+        "a | b | c",
+        "a | (b | c)",
+        "a or b | c",
+        "a | b or c",
+        "a.b | f(it) + 1",
+        "a + 1 | it",
+        "a | it > 1",
+        "a | it = 1 and true",
+        # Valid wherever an expression is.
+        "{x: a | it}",
+        "f(a | it)",
+        "group(a, by: b | c)",
+        "t[a | it]",
+        "(a | it).b",
+    ],
+)
+def test_parse_pipe(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 
