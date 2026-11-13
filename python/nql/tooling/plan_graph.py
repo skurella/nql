@@ -76,14 +76,15 @@ def _kind_and_detail(n: lqp.LQPNode) -> tuple[str, str | None]:
             assert_never(n)
 
 
-def lqp_graph(root: lqp.LQPNode) -> dict[str, Any]:
+def lqp_graph(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None) -> dict[str, Any]:
     """Describe an LQP as JSON-ready nodes and producer-to-consumer edges.
 
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `axes` names the
     output type's cardinality, outermost first; empty for a singleton.
-    `type_tree` is the output type as a schema-style tree."""
-    type_formatter = TypeFormatter()
+    `type_tree` is the output type as a schema-style tree. Pass the
+    `type_formatter` given to `format_lqp` to share its alignment names."""
+    type_formatter = type_formatter or TypeFormatter()
     ids: dict[int, int] = {}
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []

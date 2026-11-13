@@ -6,9 +6,10 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
-from nql.planner.lqp_format import format_lqp
+from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
+from nql.types import Alignment, IntType
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     AGGREGATE_QUERIES,
@@ -130,3 +131,23 @@ def test_type_tree_names_alignments_like_the_edges(catalog: SchemaCatalog) -> No
             {"name": "cohort", "type": "int", "axes": []},
         ],
     }
+
+
+def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> None:
+    """A formatter passed to both keeps the names it already gave out, and
+    the graph and the text plan continue from them identically."""
+    node = Parser().parse("students[cohort >= 2023].{name}")
+    annotator = Annotator(catalog)
+    annotator.annotate(node)
+    root = Builder(annotator).build(node)
+    formatter = TypeFormatter()
+    seed = Alignment()
+    assert formatter.format(IntType(cardinality=(seed,))) == "int @ (A,)"
+    text = format_lqp(root, type_formatter=formatter)
+    assert text != format_lqp(root)
+    assert re.findall(r"@ \(([A-Z]+)", text)[0] == "B"
+    graph = lqp_graph(root, type_formatter=formatter)
+    lines = text.splitlines()
+    for graph_node, line in zip(graph["nodes"], lines, strict=True):
+        assert graph_node["type"] == line.rsplit(" : ", 1)[1]
+    assert formatter.alignment_names((seed,)) == ["A"]

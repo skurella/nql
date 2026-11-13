@@ -103,6 +103,9 @@ def test_parse_literals(ast_matches_snapshot: Callable[[str], bool], source: str
         # `*` parses in any brace body; the annotator decides where it is allowed.
         "{*}",
         "{a: 1, *}",
+        # An item spans its parenthesised value whole.
+        "{a: (1)}",
+        "{(a)}",
     ],
 )
 def test_parse_struct_literals(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
@@ -302,6 +305,8 @@ def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str
         "f(a: 1, b: 2)",
         "f(x, by: {k})",
         "f(x, y, by: {k}, z: 1,)",
+        # A named argument spans its parenthesised value whole.
+        "f(k: (a + b))",
     ],
 )
 def test_parse_call_arguments(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:

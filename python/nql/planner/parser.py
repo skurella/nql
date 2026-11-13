@@ -69,14 +69,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
                 f"'it' is a reserved word and cannot name a {what}", cls._to_span(name_tok)
             )
 
-    def struct_item(self, children: list[object]) -> StructItem:
+    @v_args(meta=True)
+    def struct_item(self, meta: Meta, children: list[object]) -> StructItem:
         name_tok = cast(Token, children[0])
         self._reject_it(name_tok, "field")
         expr = cast(Expression, children[1])
-        assert name_tok.start_pos is not None
-        return StructItem(
-            span=Span(name_tok.start_pos, expr.span.end), name=str(name_tok), expr=expr
-        )
+        return StructItem(span=self._meta_span(meta), name=str(name_tok), expr=expr)
 
     @v_args(meta=True)
     def keyless_item(self, meta: Meta, children: list[object]) -> StructItem:
@@ -87,7 +85,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
                 "could not infer the name of the field; give it a name, e.g. {n: ...}",
                 Span(meta.start_pos, meta.end_pos),
             )
-        return StructItem(span=expr.span, name=name, expr=expr)
+        return StructItem(span=self._meta_span(meta), name=name, expr=expr)
 
     def body_items(self, children: list[BodyItem]) -> list[BodyItem]:
         return list(children)
@@ -96,56 +94,72 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def struct_literal(self, meta: Meta, children: list[list[BodyItem]]) -> StructLiteral:
         return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children[0]))
 
-    def _binary(self, op: str, children: list[object]) -> BinaryExpr:
+    # Composite nodes span their rule's whole match (`meta`), not their
+    # operands' spans: parentheses make no AST node, so `(1 + 2) * 3` must
+    # take its start from the rule to include the opening parenthesis.
+    @staticmethod
+    def _meta_span(meta: Meta) -> Span:
+        return Span(meta.start_pos, meta.end_pos)
+
+    def _binary(self, op: str, meta: Meta, children: list[object]) -> BinaryExpr:
         left = cast(Expression, children[0])
         right = cast(Expression, children[1])
-        return BinaryExpr(span=Span(left.span.start, right.span.end), op=op, left=left, right=right)
+        return BinaryExpr(span=self._meta_span(meta), op=op, left=left, right=right)
 
-    def add(self, children: list[object]) -> BinaryExpr:
-        return self._binary("+", children)
+    @v_args(meta=True)
+    def add(self, meta: Meta, children: list[object]) -> BinaryExpr:
+        return self._binary("+", meta, children)
 
-    def sub(self, children: list[object]) -> BinaryExpr:
-        return self._binary("-", children)
+    @v_args(meta=True)
+    def sub(self, meta: Meta, children: list[object]) -> BinaryExpr:
+        return self._binary("-", meta, children)
 
-    def mul(self, children: list[object]) -> BinaryExpr:
-        return self._binary("*", children)
+    @v_args(meta=True)
+    def mul(self, meta: Meta, children: list[object]) -> BinaryExpr:
+        return self._binary("*", meta, children)
 
-    def div(self, children: list[object]) -> BinaryExpr:
-        return self._binary("/", children)
+    @v_args(meta=True)
+    def div(self, meta: Meta, children: list[object]) -> BinaryExpr:
+        return self._binary("/", meta, children)
 
-    def mod(self, children: list[object]) -> BinaryExpr:
-        return self._binary("%", children)
+    @v_args(meta=True)
+    def mod(self, meta: Meta, children: list[object]) -> BinaryExpr:
+        return self._binary("%", meta, children)
 
-    def comparison_expr(self, children: list[object]) -> BinaryExpr:
+    @v_args(meta=True)
+    def comparison_expr(self, meta: Meta, children: list[object]) -> BinaryExpr:
         operator = cast(Token, children[1])
-        return self._binary(str(operator), [children[0], children[2]])
+        return self._binary(str(operator), meta, [children[0], children[2]])
 
-    def and_expr(self, children: list[object]) -> BinaryExpr:
-        return self._binary("and", [children[0], children[2]])
+    @v_args(meta=True)
+    def and_expr(self, meta: Meta, children: list[object]) -> BinaryExpr:
+        return self._binary("and", meta, [children[0], children[2]])
 
-    def or_expr(self, children: list[object]) -> BinaryExpr:
-        return self._binary("or", [children[0], children[2]])
+    @v_args(meta=True)
+    def or_expr(self, meta: Meta, children: list[object]) -> BinaryExpr:
+        return self._binary("or", meta, [children[0], children[2]])
 
-    def pipe(self, children: list[object]) -> Pipe:
+    @v_args(meta=True)
+    def pipe(self, meta: Meta, children: list[object]) -> Pipe:
         piped = cast(Expression, children[0])
         body = cast(Expression, children[1])
-        return Pipe(span=Span(piped.span.start, body.span.end), input=piped, body=body)
+        return Pipe(span=self._meta_span(meta), input=piped, body=body)
 
     @v_args(meta=True)
     def neg(self, meta: Meta, children: list[object]) -> UnaryExpr:
         operand = cast(Expression, children[0])
-        return UnaryExpr(span=Span(meta.start_pos, operand.span.end), op="-", operand=operand)
+        return UnaryExpr(span=self._meta_span(meta), op="-", operand=operand)
 
     @v_args(meta=True)
     def not_expr(self, meta: Meta, children: list[object]) -> UnaryExpr:
         operand = cast(Expression, children[1])
-        return UnaryExpr(span=Span(meta.start_pos, operand.span.end), op="not", operand=operand)
+        return UnaryExpr(span=self._meta_span(meta), op="not", operand=operand)
 
-    def field_access(self, children: list[object]) -> FieldAccess:
+    @v_args(meta=True)
+    def field_access(self, meta: Meta, children: list[object]) -> FieldAccess:
         obj = cast(Expression, children[0])
         name_tok = cast(Token, children[1])
-        assert name_tok.end_pos is not None
-        return FieldAccess(span=Span(obj.span.start, name_tok.end_pos), obj=obj, name=str(name_tok))
+        return FieldAccess(span=self._meta_span(meta), obj=obj, name=str(name_tok))
 
     def name_ref(self, children: list[Token]) -> NameRef:
         tok = children[0]
@@ -159,27 +173,25 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def projection(self, meta: Meta, children: list[object]) -> Projection:
         obj = cast(Expression, children[0])
         items = cast("list[BodyItem]", children[1])
-        return Projection(span=Span(obj.span.start, meta.end_pos), obj=obj, items=items)
+        return Projection(span=self._meta_span(meta), obj=obj, items=items)
 
     @v_args(meta=True)
     def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
         obj = cast(Expression, children[0])
         expr = cast(Expression, children[1])
-        return ValueProjection(span=Span(obj.span.start, meta.end_pos), obj=obj, expr=expr)
+        return ValueProjection(span=self._meta_span(meta), obj=obj, expr=expr)
 
     @v_args(meta=True)
     def filter_expr(self, meta: Meta, children: list[object]) -> Filter:
         obj = cast(Expression, children[0])
         predicate = cast(Expression, children[1])
-        return Filter(span=Span(obj.span.start, meta.end_pos), obj=obj, predicate=predicate)
+        return Filter(span=self._meta_span(meta), obj=obj, predicate=predicate)
 
-    def named_arg(self, children: list[object]) -> NamedArgument:
+    @v_args(meta=True)
+    def named_arg(self, meta: Meta, children: list[object]) -> NamedArgument:
         name_tok = cast(Token, children[0])
         expr = cast(Expression, children[1])
-        assert name_tok.start_pos is not None
-        return NamedArgument(
-            span=Span(name_tok.start_pos, expr.span.end), name=str(name_tok), expr=expr
-        )
+        return NamedArgument(span=self._meta_span(meta), name=str(name_tok), expr=expr)
 
     def call_args(self, children: list[object]) -> list[object]:
         return list(children)

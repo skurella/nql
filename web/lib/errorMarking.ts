@@ -82,7 +82,7 @@ export function errorDiagnostics(editorError: EditorError | null, doc: string): 
 
 /** Spans count code points (Python string offsets); CodeMirror positions
  * count UTF-16 code units, which differ after astral-plane characters. */
-function codePointToUtf16(text: string, offset: number): number {
+export function codePointToUtf16(text: string, offset: number): number {
   let units = 0;
   let points = 0;
   for (const char of text) {

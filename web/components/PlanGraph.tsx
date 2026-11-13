@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { SchemaTree } from "@/components/SchemaPanel";
-import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode, SchemaDisplayNode } from "@/lib/types";
+import { TypeWithAxes, axisColour, renderTypeWithAxes } from "@/components/TypeWithAxes";
+import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode } from "@/lib/types";
 
 // Sizes in SVG units; text is DM Mono at FONT px, so width follows the character count.
 const FONT = 12;
@@ -20,7 +21,6 @@ const ROLE_BACK = 16;
 const ROLE_GAP = 4;
 const CHIP = 17;
 const CHIP_FONT = 11.5;
-const AXIS_COLOURS = 8;
 const RESULT_W = 72;
 const RESULT_H = 26;
 const RESULT_KEY = "result";
@@ -66,13 +66,6 @@ interface Layout {
 function nodeText(node: PlanGraphNode): string {
   const text = node.detail !== undefined ? `${node.kind} ${node.detail}` : node.kind;
   return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS - 1) + "…" : text;
-}
-
-/** Each alignment keeps one colour throughout the graph. */
-function axisColour(name: string): number {
-  let n = 0;
-  for (const ch of name) n = n * 26 + (ch.charCodeAt(0) - 64);
-  return (n - 1) % AXIS_COLOURS;
 }
 
 /** The point `distance` back from the end of a polyline. */
@@ -201,22 +194,6 @@ function axisFocus(graph: PlanGraphData, name: string): AxisFocus {
     folds: new Set([...fedBy].filter((id) => !carriers.has(id))),
   };
 }
-
-/** A type with one `[]` per level of list, each holding its alignment as a chip: `struct[E][B]`. */
-function TypeWithAxes({ node }: { node: SchemaDisplayNode }) {
-  return (
-    <span className="pgPlanTypeAxes">
-      {node.type}
-      {node.axes.map((name, i) => (
-        <span key={i}>
-          [<span className={`pgPlanChip axis${axisColour(name)}`}>{name}</span>]
-        </span>
-      ))}
-    </span>
-  );
-}
-
-const renderTypeWithAxes = (node: SchemaDisplayNode) => <TypeWithAxes node={node} />;
 
 /** Nodes named as in the graph: the id in its circle, then kind and detail. */
 function NodeList({ ids, byId }: { ids: number[]; byId: Map<number, PlanGraphNode> }) {
