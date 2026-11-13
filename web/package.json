@@ -17,10 +17,12 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run stage-assets",
-    "test": "node scripts/check-examples.mjs"
+    "test": "node scripts/check-highlighting.mjs && node scripts/check-examples.mjs"
   },
   "dependencies": {
+    "@codemirror/language": "^6.12.3",
     "@codemirror/theme-one-dark": "^6.1.2",
+    "@lezer/highlight": "^1.2.3",
     "@opennextjs/cloudflare": "^1.19.8",
     "@uiw/react-codemirror": "^4.23.7",
     "next": "^16.2.6",

@@ -1,5 +1,6 @@
 import FadeObserver from "@/components/FadeObserver";
 import Nav from "@/components/Nav";
+import NqlCode from "@/components/NqlCode";
 import Playground from "@/components/Playground";
 import Tabs from "@/components/Tabs";
 
@@ -13,12 +14,12 @@ const PLAYGROUND_EXAMPLES = [
 function NqlHeroExample() {
   return (
     <pre>
-      <span className="sf">customers</span>{".{\n"}
-      {"  "}<span className="sf">name</span>{",\n"}
-      {"  "}<span className="sf">order_count</span>{":    count("}<span className="sf">orders</span>{"),\n"}
-      {"  "}<span className="sf">items_total</span>{":    sum("}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">price</span>{" * "}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">quantity</span>{"),\n"}
-      {"  "}<span className="sf">shipping_total</span>{": sum("}<span className="sf">orders</span>{"."}<span className="sf">shipments</span>{"."}<span className="sf">cost</span>{")\n"}
-      {"}"}
+      <NqlCode code={`customers.{
+  name,
+  order_count:    count(orders),
+  items_total:    sum(orders.items.price * orders.items.quantity),
+  shipping_total: sum(orders.shipments.cost)
+}`} />
     </pre>
   );
 }
@@ -26,14 +27,14 @@ function NqlHeroExample() {
 function VisionCode1() {
   return (
     <pre>
-      <span className="sf">customers</span>{".{\n"}
-      {"  *,\n"}
-      {"  "}<span className="sf">orders</span>{": "}<span className="sf">orders</span>{"["}<span className="sf">customer_id</span>{" = "}<span className="sf">id</span>{"].{\n"}
-      {"    *,\n"}
-      {"    "}<span className="sf">items</span>{": "}<span className="sf">order_items</span>{"["}<span className="sf">order_id</span>{" = "}<span className="sf">id</span>{"]\n"}
-      {"  },\n"}
-      {"  "}<span className="sf">lifetime_value</span>{": sum("}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">price</span>{" * "}<span className="sf">orders</span>{"."}<span className="sf">items</span>{"."}<span className="sf">quantity</span>{")\n"}
-      {"}"}
+      <NqlCode code={`customers.{
+  *,
+  orders: orders[customer_id = id].{
+    *,
+    items: order_items[order_id = id]
+  },
+  lifetime_value: sum(orders.items.price * orders.items.quantity)
+}`} />
     </pre>
   );
 }
@@ -41,14 +42,14 @@ function VisionCode1() {
 function VisionCode2() {
   return (
     <pre>
-      <span className="sf">customers</span>{"["}<span className="sf">country</span>{" = "}<span className="ss">{"\"DE\""}</span>{"].{\n"}
-      {"  "}<span className="sf">name</span>{",\n"}
-      {"  "}<span className="sf">orders</span>{"["}<span className="sf">created</span>{"::date > "}<span className="ss">{"\"2024-01-01\""}</span>{"].{\n"}
-      {"    "}<span className="sf">created</span>{"::date,\n"}
-      {"    "}<span className="sf">status</span>{",\n"}
-      {"    "}<span className="sf">total</span>{": sum("}<span className="sf">items</span>{"."}<span className="sf">price</span>{" * "}<span className="sf">items</span>{"."}<span className="sf">quantity</span>{")\n"}
-      {"  }\n"}
-      {"}"}
+      <NqlCode code={`customers[country = "DE"].{
+  name,
+  orders[created::date > "2024-01-01"].{
+    created::date,
+    status,
+    total: sum(items.price * items.quantity)
+  }
+}`} />
     </pre>
   );
 }
@@ -56,13 +57,14 @@ function VisionCode2() {
 function VisionCode3() {
   return (
     <pre>
-      <span className="sc">{"-- View \"customer\": reads from customers, scoped to the requesting user."}</span>{"\n"}
-      <span className="sf">customers</span>{"["}<span className="sf">$user</span>{".role = "}<span className="ss">{"\"admin\""}</span>{" "}<span className="sk">or</span>{" "}<span className="sf">id</span>{" = "}<span className="sf">$user</span>{".customer_id].{\n"}
-      {"  "}<span className="sf">name</span>{",\n"}
-      {"  "}<span className="sf">orders</span>{"["}<span className="sf">status</span>{" != "}<span className="ss">{"\"delivered\""}</span>{"].{created, status, total}\n"}
-      {"}[=]\n\n"}
-      <span className="sc">{"-- Frontend scope exposes only RBAC-protected views; no backend required."}</span>{"\n"}
-      <span className="sf">customer</span>{".{"}<span className="sf">name</span>{", "}<span className="sf">orders</span>{".{"}<span className="sf">created</span>{", "}<span className="sf">status</span>{"}}"}
+      <NqlCode code={`-- View "customer": reads from customers, scoped to the requesting user.
+customers[$user.role = "admin" or id = $user.customer_id].{
+  name,
+  orders[status != "delivered"].{created, status, total}
+}[=]
+
+-- Frontend scope exposes only RBAC-protected views; no backend required.
+customer.{name, orders.{created, status}}`} />
     </pre>
   );
 }
@@ -81,8 +83,7 @@ function VisionCode4() {
           {"    "}<span className="sc">{"// View: tasks per worker, ordered by priority."}</span>{"\n"}
           {"    "}<span className="sc">{"#[nql_view]"}</span>{"\n"}
           {"    "}<span className="sk">fn</span>{" tasks_by_worker() {\n"}
-          {"        nql!("}<span className="sf">workers</span>{".{*, "}<span className="sf">tasks</span>{": "}<span className="sf">tasks</span>{"["}<span className="sf">worker_id</span>{" = "}<span className="sf">id</span>{"]\n"}
-          {"            .order_by("}<span className="sf">priority</span>{" "}<span className="sk">desc</span>{")})\n"}
+          {"        nql!("}<NqlCode code={"workers.{*, tasks: tasks[worker_id = id]\n            .order_by(priority desc)}"} />{")\n"}
           {"    }\n"}
           {"}"}
         </pre>
@@ -91,8 +92,7 @@ function VisionCode4() {
         <pre>
           <span className="sc">{"// Worker requests its assigned tasks via NQL."}</span>{"\n"}
           <span className="sk">let</span>{" my_work = nql!(\n"}
-          {"    "}<span className="sf">tasks_by_worker</span>{"["}<span className="sf">id</span>{" = "}<span className="sf">$self</span>{".id]\n"}
-          {"        ."}<span className="sf">tasks</span>{"["}<span className="sf">status</span>{" = "}<span className="ss">{"\"pending\""}</span>{"][:10]\n"}
+          <NqlCode code={'    tasks_by_worker[id = $self.id]\n        .tasks[status = "pending"][:10]'} />{"\n"}
           {");\n\n"}
           <span className="sk">let</span>{" batch = my_work.latest()."}<span className="sk">await</span>{"?;"}
         </pre>
@@ -107,10 +107,7 @@ function VisionCode5() {
       <span className="sc">{"// Rerenders automatically as underlying data changes."}</span>{"\n"}
       <span className="sk">function</span>{" CustomerOrders({ userId }) {\n"}
       {"  "}<span className="sk">const</span>{" { data } = useNqlQuery(nql`\n"}
-      {"    "}<span className="sf">customers</span>{"["}<span className="sf">id</span>{" = "}<span className="sf">$userId</span>{"].{\n"}
-      {"      "}<span className="sf">name</span>{",\n"}
-      {"      "}<span className="sf">orders</span>{"["}<span className="sf">status</span>{" != "}<span className="ss">{"\"delivered\""}</span>{"].{created, status, total}\n"}
-      {"    }.[=]\n"}
+      <NqlCode code={'    customers[id = $userId].{\n      name,\n      orders[status != "delivered"].{created, status, total}\n    }.[=]'} />{"\n"}
       {"  `);\n"}
       {"  "}<span className="sk">return</span>{" data\n"}
       {"    ? data.orders.map(o => <OrderRow key={o.created} order={o} />)\n"}

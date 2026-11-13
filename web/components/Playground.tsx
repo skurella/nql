@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
 import Feedback from "@/components/Feedback";
+import NqlCode from "@/components/NqlCode";
 import OutputPanel from "@/components/OutputPanel";
 import {
   PythonRuntimeUnauthorizedError,
@@ -159,7 +160,7 @@ export default function Playground({ examples, initialQuery }: Props) {
               onClick={() => setQuery(ex)}
               title={ex}
             >
-              {ex}
+              <NqlCode code={ex} />
             </button>
           ))}
         </div>

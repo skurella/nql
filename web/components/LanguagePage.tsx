@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import Nav from "@/components/Nav";
+import NqlCode from "@/components/NqlCode";
 import { SUPPORTED_EXAMPLES, PLANNED_EXAMPLES, type FeatureExample } from "@/lib/languageExamples";
 
 function tryLink(query: string) {
@@ -10,7 +11,7 @@ function tryLink(query: string) {
 function ExampleCard({ ex, tryable }: { ex: FeatureExample; tryable: boolean }) {
   return (
     <div className="ovCard">
-      <pre className="ovPre">{ex.query}</pre>
+      <pre className="ovPre"><NqlCode code={ex.query} /></pre>
       <div className="ovCardFooter">
         {ex.comment ? <span className="ovComment">{ex.comment}</span> : <span />}
         {tryable && (
