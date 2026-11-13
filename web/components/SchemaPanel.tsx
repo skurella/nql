@@ -47,7 +47,7 @@ export default function SchemaPanel({ status, schema }: Props) {
 /** A type, by default with one `[]` per level of list: `struct[]`, `int[][]`. */
 type RenderType = (node: SchemaDisplayNode) => ReactNode;
 
-const listBrackets: RenderType = (node) => node.type + "[]".repeat(node.axes.length);
+export const listBrackets: RenderType = (node) => node.type + "[]".repeat(node.axes.length);
 
 /** A tree of fields and their types. The plan graph reuses it, drawing each alignment as a chip inside its `[]`. */
 export function SchemaTree({
