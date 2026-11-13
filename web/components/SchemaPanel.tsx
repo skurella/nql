@@ -2,11 +2,11 @@
 
 import { useId, useState } from "react";
 
-import type { SchemaNode } from "@/lib/types";
+import type { SchemaDisplayNode } from "@/lib/types";
 
 interface Props {
   status: "loading" | "ready" | "unavailable";
-  schema: SchemaNode[] | null;
+  schema: SchemaDisplayNode[] | null;
 }
 
 /**
@@ -44,7 +44,7 @@ export default function SchemaPanel({ status, schema }: Props) {
   );
 }
 
-function SchemaTree({ nodes }: { nodes: SchemaNode[] }) {
+function SchemaTree({ nodes }: { nodes: SchemaDisplayNode[] }) {
   return (
     <ul className="pgSchemaTree">
       {nodes.map((node) => (
@@ -54,7 +54,7 @@ function SchemaTree({ nodes }: { nodes: SchemaNode[] }) {
   );
 }
 
-function SchemaItem({ node }: { node: SchemaNode }) {
+function SchemaItem({ node }: { node: SchemaDisplayNode }) {
   const [expanded, setExpanded] = useState(true);
   const fields = node.fields;
 

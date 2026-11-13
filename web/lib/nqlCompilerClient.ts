@@ -1,4 +1,4 @@
-import type { RunResponse, SchemaNode } from "@/lib/types";
+import type { RunResponse, SchemaDisplayNode } from "@/lib/types";
 
 interface PyodideApi {
   FS: {
@@ -21,7 +21,7 @@ interface PyodideProxy {
 interface CompilerRuntime {
   runQuery(query: string): RunResponse;
   /** The sample catalog's schema; null if it could not be described. */
-  schema: SchemaNode[] | null;
+  schema: SchemaDisplayNode[] | null;
 }
 
 interface PythonManifestResponse {
@@ -83,12 +83,12 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
   };
 }
 
-function readSchema(pyodide: PyodideApi): SchemaNode[] | null {
+function readSchema(pyodide: PyodideApi): SchemaDisplayNode[] | null {
   const proxy = pyodide.runPython("describe_schema()") as PyodideProxy | undefined;
   // Python None arrives as undefined, not as a proxy.
   if (proxy === undefined) return null;
   try {
-    return proxy.toJs({ dict_converter: Object.fromEntries }) as SchemaNode[];
+    return proxy.toJs({ dict_converter: Object.fromEntries }) as SchemaDisplayNode[];
   } finally {
     proxy.destroy?.();
   }

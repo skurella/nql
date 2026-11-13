@@ -15,7 +15,7 @@ import {
   ensureCompilerLoaded,
   runNqlQuery,
 } from "@/lib/nqlCompilerClient";
-import type { RunResponse, SchemaNode } from "@/lib/types";
+import type { RunResponse, SchemaDisplayNode } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
@@ -36,7 +36,7 @@ export default function Playground({ examples, initialQuery }: Props) {
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
   const [isMac, setIsMac] = useState(false);
-  const [schema, setSchema] = useState<SchemaNode[] | null>(null);
+  const [schema, setSchema] = useState<SchemaDisplayNode[] | null>(null);
 
   useEffect(() => { setIsMac(/Mac/i.test(navigator.platform)); }, []);
 
