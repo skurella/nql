@@ -2,13 +2,18 @@
    DESIGN TOKENS
    ═══════════════════════════════════════════════════════════════ */
 :root {
+  color-scheme: light dark;
+
   --blue:      #1d4ed8;
   --blue-lt:   #eff6ff;
   --blue-md:   #bfdbfe;
+  --on-blue:   #fff;
   --green:     #15803d;
   --green-lt:  #f0fdf4;
+  --green-md:  #bbf7d0;
   --red:       #dc2626;
   --red-lt:    #fef2f2;
+  --red-md:    #fecaca;
 
   --ink:       #111827;
   --ink-2:     #374151;
@@ -19,12 +24,40 @@
   --surface-3: #f3f4f6;
   --line:      #e5e7eb;
   --line-2:    #d1d5db;
+  --nav-bg:    rgba(255,255,255,0.95);
 
   --sans: 'Geist', system-ui, sans-serif;
   --mono: 'DM Mono', monospace;
 
   --r:   8px;
   --gap: 1rem;
+}
+
+/* Dark mode follows the OS setting; there is deliberately no toggle. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --blue:      #60a5fa;
+    --blue-lt:   #15213a;
+    --blue-md:   #1e3a8a;
+    --on-blue:   #0b1220;
+    --green:     #4ade80;
+    --green-lt:  #0f2a1b;
+    --green-md:  #166534;
+    --red:       #f87171;
+    --red-lt:    #2c1417;
+    --red-md:    #991b1b;
+
+    --ink:       #f3f4f6;
+    --ink-2:     #d1d5db;
+    --ink-3:     #9ca3af;
+    --ink-4:     #8a93a3;
+    --surface:   #111827;
+    --surface-2: #161e2c;
+    --surface-3: #1c2433;
+    --line:      #283041;
+    --line-2:    #3a4354;
+    --nav-bg:    rgba(17,24,39,0.95);
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -168,7 +201,7 @@ code {
   border: 1px solid;
 }
 .badgeBlue    { color: var(--blue);  background: var(--blue-lt);  border-color: var(--blue-md); }
-.badgeGreen   { color: var(--green); background: var(--green-lt); border-color: #bbf7d0; }
+.badgeGreen   { color: var(--green); background: var(--green-lt); border-color: var(--green-md); }
 .badgeNeutral { color: var(--ink-4); background: var(--surface-2); border-color: var(--line); }
 
 /* Status dot */
@@ -211,7 +244,7 @@ code {
   text-decoration: none;
   border: 1.5px solid transparent;
 }
-.btnPrimary { background: var(--blue); color: #fff; border-color: var(--blue); }
+.btnPrimary { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
 .btnPrimary:hover { opacity: 0.88; }
 .btnGhost   { background: transparent; color: var(--ink-3); border-color: var(--line-2); }
 .btnGhost:hover { border-color: var(--blue); color: var(--blue); }
@@ -265,21 +298,18 @@ code {
 .nql-bracket, .nql-punctuation { color: var(--hl-punct); }
 .nql-invalid  { color: var(--red); text-decoration: underline wavy var(--red); }
 
-/* Dark mode: only the playground editor switches for now (One Dark palette;
-   the editor chrome comes from oneDarkTheme in components/Editor.tsx). */
 @media (prefers-color-scheme: dark) {
-  .pgEditorWrap {
-    --hl-comment:   #7f848e;
-    --hl-keyword:   #c678dd;
-    --hl-literal:   #d19a66;
-    --hl-string:    #98c379;
-    --hl-call:      #61afef;
-    --hl-field:     #abb2bf;
-    --hl-field-def: #e5c07b;
-    --hl-param:     #e5c07b;
-    --hl-type:      #e5c07b;
-    --hl-operator:  #56b6c2;
-    --hl-punct:     #abb2bf;
+  :root {
+    --hl-comment:   #8a93a3;
+    --hl-keyword:   #c084fc;
+    --hl-literal:   #fb923c;
+    --hl-string:    #4ade80;
+    --hl-call:      #60a5fa;
+    --hl-field-def: #2dd4bf;
+    --hl-param:     #f472b6;
+    --hl-type:      #38bdf8;
+    --hl-operator:  #9ca3af;
+    --hl-punct:     #8a93a3;
   }
 }
 
@@ -384,7 +414,7 @@ code {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(255,255,255,0.95);
+  background: var(--nav-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
@@ -677,7 +707,7 @@ span.pgSchemaTwisty { cursor: default; }
   align-items: center;
   gap: 0.4rem;
   background: var(--blue);
-  color: #fff;
+  color: var(--on-blue);
   border: none;
   font-family: var(--sans);
   font-weight: 600;
@@ -743,7 +773,7 @@ span.pgSchemaTwisty { cursor: default; }
   color: var(--ink-3);
   font-size: 0.875rem;
 }
-.pgErrorPanel { border-color: #fecaca; color: var(--red); }
+.pgErrorPanel { border-color: var(--red-md); color: var(--red); }
 
 /* Plan panel */
 /* Output panel (Result / Query Plan tabs) */
@@ -877,7 +907,7 @@ span.pgSchemaTwisty { cursor: default; }
   width: 100%;
   min-height: 40px;
   background: var(--blue);
-  color: #fff;
+  color: var(--on-blue);
   border: none;
   border-radius: var(--r);
   font-weight: 600;
@@ -1022,4 +1052,8 @@ span.pgSchemaTwisty { cursor: default; }
 .ovTryBtn:hover {
   background: var(--blue-md);
   border-color: var(--blue);
+}
+@media (prefers-color-scheme: dark) {
+  /* --blue text on the dark --blue-md fill is too low-contrast. */
+  .ovTryBtn:hover { color: var(--ink); }
 }
