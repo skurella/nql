@@ -1,17 +1,35 @@
 "use client";
 
-import CodeMirror from "@uiw/react-codemirror";
+import { useMemo, useRef } from "react";
+
+import CodeMirror, { Prec, keymap } from "@uiw/react-codemirror";
 
 interface Props {
   value: string;
   onChange: (value: string) => void;
+  onRun: () => void;
 }
 
-export default function Editor({ value, onChange }: Props) {
+export default function Editor({ value, onChange, onRun }: Props) {
+  // CodeMirror's default keymap binds Mod-Enter to insertBlankLine and handles
+  // the key before it bubbles to React, so the run shortcut must live in the
+  // editor's own keymap at highest precedence.
+  const onRunRef = useRef(onRun);
+  onRunRef.current = onRun;
+  const extensions = useMemo(
+    () => [
+      Prec.highest(
+        keymap.of([{ key: "Mod-Enter", run: () => { onRunRef.current(); return true; } }]),
+      ),
+    ],
+    [],
+  );
+
   return (
     <CodeMirror
       value={value}
       onChange={onChange}
+      extensions={extensions}
       basicSetup={{
         lineNumbers: true,
         foldGutter: false,
