@@ -23,6 +23,12 @@ const webDir = join(__dirname, "..");
 
 const examples = JSON.parse(readFileSync(join(webDir, "lib/languageExamples.json"), "utf8"));
 const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json"), "utf8"));
+for (const [name, s] of Object.entries(landing.snippets)) {
+  if (typeof s.runs !== "boolean" || typeof s.query !== "string") {
+    console.error(`landingExamples.json: snippet "${name}" needs a boolean "runs" and a string "query"`);
+    process.exit(1);
+  }
+}
 const queries = [
   ...examples.supported.flatMap((section) => section.examples.map((ex) => ex.query)),
   ...landing.playground,
