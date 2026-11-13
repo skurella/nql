@@ -68,8 +68,8 @@
     {
       "name": "Ordering and slicing",
       "examples": [
-        { "query": "customers.(sort(orders, by: desc(created))[:3])", "comment": "3 most recent orders of each customer" },
-        { "query": "customers.(sort(orders, by: created)[0])", "comment": "oldest order of each customer—one struct per customer" }
+        { "query": "sort(customers, by: name)", "comment": "customers in alphabetical order" },
+        { "query": "customers.(sort(orders, by: desc(created))[:3])", "comment": "3 most recent orders of each customer" }
       ]
     },
     {
@@ -81,19 +81,18 @@
       ]
     },
     {
-      "name": "Union and distinct",
+      "name": "Union",
       "examples": [
-        { "query": "union(shipped_orders, pending_orders)", "comment": "deduplicated" },
-        { "query": "union_all(orders_2024, orders_2025)", "comment": "all rows including duplicates" },
-        { "query": "distinct(customers.orders.items, by: {name})", "comment": "sugar for group then drop value" }
+        { "query": "union(orders_2024, orders_2025)", "comment": "all rows including duplicates" },
+        { "query": "union(shipped_orders, pending_orders, unique: true)", "comment": "deduplicated" }
       ]
     },
     {
       "name": "Flatten (lateral unnest)",
       "examples": [
         {
-          "query": "customers.orders.{\n    items: flatten(\n        group(\n            items.{name, price, cheap: price < 50},\n            by: {cheap}\n        ).{cheap, group_count: count(value), value},\n        value\n    )\n}",
-          "comment": "every item row carries its group's count"
+          "query": "customers.orders.{\n    items: group(items, by: {cheap: price < 50})\n        | it.{cheap, category_count: count(value), value}\n        | flatten(it, value)\n}",
+          "comment": "every item row carries its category's count"
         }
       ]
     },
@@ -101,11 +100,11 @@
       "name": "Recursive traversal",
       "examples": [
         {
-          "query": "recurse(\n  categories[name = \"Electronics\"][0],\n  c => c.subcategories\n)",
+          "query": "recurse(\n  categories[name = \"Electronics\"],\n  c => c.subcategories\n)",
           "comment": "BFS from a starting node"
         },
         {
-          "query": "recurse(\n  categories[name = \"Electronics\"][0].{*, depth: 0},\n  c => c.subcategories.{*, depth: c.depth + 1},\n  distinct: {name}\n)",
+          "query": "recurse(\n  categories[name = \"Electronics\"].{*, depth: 0},\n  c => c.subcategories.{*, depth: c.depth + 1},\n  distinct: {name}\n)",
           "comment": "depth-annotated traversal with cycle detection"
         }
       ]

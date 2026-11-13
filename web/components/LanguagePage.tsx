@@ -188,12 +188,10 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Union and distinct" tryable={false}>
+              <FeatureBlock name="Union" tryable={false}>
                 <p className="prose">
-                  Combine tables with <code>union(a, b)</code> (deduplicated) or{" "}
-                  <code>union_all(a, b)</code> (preserving duplicates).{" "}
-                  <code>distinct(x, by: {"{"}key{"}"})</code> is sugar for <code>group</code> then
-                  drop <code>value</code>.
+                  <code>union(a, b)</code> combines tables, keeping duplicates. Pass{" "}
+                  <code>unique: true</code> to drop them.
                 </p>
               </FeatureBlock>
 
