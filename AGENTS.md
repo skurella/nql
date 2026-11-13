@@ -15,6 +15,56 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
 
+## Orchestrated multi-PR work
+
+When an effort is split into several PRs coordinated by an
+orchestrator session:
+
+- **One child session per PR, running Opus.** The orchestrator briefs
+  it with the step, the relevant spec or design text, and anything
+  already established; the child implements, verifies, pushes and
+  opens the PR.
+- **Fable subagents review, and only review.** The child has a fresh
+  Fable subagent review its plan before implementing, and the
+  implementation before opening the PR. The reviewer gets the plan or
+  diff and the relevant spec, not the child's conclusions. Iterate until
+  a round has no substantive findings; record any rejected finding and
+  why.
+- **PR descriptions do not restate CI.** No "Verification" section
+  listing ruff, pyright or pytest. Describe testing only when it is
+  non-trivial or not automated in CI: a complex test plan, a manual
+  check, an experiment whose result the reader needs.
+- **No generated-by footer in PR descriptions.** Leave out the
+  "Generated with Claude Code" line.
+- **Never post on GitHub as the owner.** No PR comments, review
+  replies or issue comments: they appear under the owner's account.
+  Report in the session chat instead. Opening a PR and editing its
+  description are the only GitHub writes.
+- **The repo owner is the author of every commit.** Before
+  committing, set git `user.name` and `user.email` to the author of
+  the latest commit on `main`, so no commit is authored by "Claude"
+  (GitHub otherwise adds Claude as co-author on squash merge). Do not
+  add a `Co-Authored-By` line for Claude.
+- **Changes are named, not numbered.** No "step 2" in PR titles,
+  bodies or branch names; a change is identified by its title.
+- **Separate sessions, separate branches, separate PRs.** Each child
+  session gets its own fresh branch, created from current `main` and
+  named after the change. A session never pushes to a branch another
+  session has used, including one whose PR is already merged.
+- **Merges are announced.** Each child tells the orchestrator as soon
+  as its PR is merged. The orchestrator then tells every child with
+  an open PR what landed, so each can re-check its approach against
+  the new `main` and rebase its own branch onto it. Only merges are
+  relayed between sessions; changes to a PR that is still open are
+  not, since they are noise until they land.
+- **No cross-session stacking.** If PRs ever need to stack, one
+  session handles the whole stack rather than several sessions
+  coordinating branches.
+- **Doc edits stay minimal.** Change only statements the PR makes
+  false or newly true. Do not restate one fact across `docs/`,
+  `AGENTS.md` and docstrings, and rewrite an outdated example rather
+  than adding a "this works today" caveat beside it.
+
 ## NQL is not SQL (load-bearing)
 
 NQL's data model **nests**: a struct field can be a table, a query
@@ -51,8 +101,8 @@ cd python && uv run ruff check . && uv run ruff format --check . && uv run pyrig
 Pipeline: **parse → annotate → build LQP → execute.**
 
 - `nql/planner/parser.py` (+ `grammar.lark`) — Lark grammar to AST in `ast.py`.
-- `nql/planner/annotator.py` — type-checks the AST. `visit(node, scope) -> NqlType`. Records side-tables keyed by `id(node)`: `types` (every node's inferred type), `resolutions` (a tagged resolution per name reference, see `nql/planner/scope.py`), `star_expansions` (the names a `*` expands to).
-- `nql/planner/lqp_builder.py` — converts the annotated AST into the LQP (`lqp.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, name references that cross a projection's input frame lower to a `FieldAccessNode` over the LQP of the frame that resolved the name (possibly an enclosing one). Each AST node is built once (`_built`); references reuse that LQP and `_field_access` is memoized; producing the *literal AST-built form* with no optimization passes (static-shortcut/CSE are deferred).
+- `nql/planner/annotator.py` — type-checks the AST. `visit(node, scope) -> NqlType`. Records side-tables keyed by `id(node)`: `types` (every node's inferred type), `resolutions` (tagged `SiblingResolution` / `InputResolution` per name reference, see `nql/planner/scope.py`), `star_expansions` (the names a `*` expands to).
+- `nql/planner/lqp_builder.py` — converts the annotated AST into the LQP (`lqp.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, references that cross a projection's input frame lower to a `FieldAccessNode`. `build` and `_field_access` are memoized; producing the *literal AST-built form* with no optimization passes (static-shortcut/CSE are deferred).
 - `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` and operator dispatch live in `nql/exec/values.py` and `nql/exec/ops.py`.
 
 ### Scope model (load-bearing — see `docs/scope.md`)
@@ -61,10 +111,10 @@ Pipeline: **parse → annotate → build LQP → execute.**
 - A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input expression's result (`StructType.fields` at annotation; the produced dict at execution), plus a growing `output_frame`.
 - Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced at annotation, not at runtime.
 - Forward references inside a body fail by construction: a frame contains only entries whose phase has completed, and siblings see each other via in-place mutation of a shared frame reference.
-- `Star` resolves only against the projection's `input_frame` (structural lookup); the `by:` body of `group(x, by: {…})` is scoped like a projection body over the grouped element. A bare projection item `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `StructItem` body / `NameRef`.
+- `BareField` / `Star` resolve only against the projection's `input_frame` (structural lookup). `ComputedField` and `FieldRef` walk the full scope.
 
 The annotator and executor are intentionally structurally identical — when changing one, mirror it in the other or you'll re-introduce the runtime/annotation skew that `docs/scope.md` exists to prevent.
 
 ### Out of scope today
 
-Tables, `ordered_table`, relationships / `.rel`, richer `*` semantics beyond skip-already-seen, and frame aliasing / qualified lookup (`combined.all_time_best`) are described in `docs/query-language.md` but **not implemented**.
+Tables, `ordered_table`, relationships / `.rel`, richer `*` semantics beyond skip-already-seen, and frame aliasing / qualified lookup (`combined.all_time_best`) are described in `docs/query-language.md` but **not implemented**. `docs/scope.md` covers struct-typed inputs only.
