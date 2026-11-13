@@ -38,6 +38,10 @@ from nql.span import Span
 
 
 class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
+    def __init__(self, source: str) -> None:
+        super().__init__()
+        self._source = source
+
     @staticmethod
     def _to_span(tok: Token) -> Span:
         assert tok.start_pos is not None
@@ -85,9 +89,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         # Lark drops parentheses from the tree, but the item's range keeps them.
         parenthesised = (meta.start_pos, meta.end_pos) != (expr.span.start, expr.span.end)
         if name is None or parenthesised:
+            text = self._source[meta.start_pos : meta.end_pos]
             raise ParseError(
-                "an item without a name must be a dotted path such as a.b or a.b.{...};"
-                " give it a name, e.g. {n: ...}",
+                f"could not infer the name of the field {text!r}: only a dotted path"
+                f" such as a.b or a.b.{{...}} names its field; write {f'name: {text}'!r}",
                 Span(meta.start_pos, meta.end_pos),
             )
         return StructItem(span=expr.span, name=name, expr=expr)
@@ -201,14 +206,13 @@ class Parser:
             parser="lalr",
             propagate_positions=True,
         )
-        self._transformer = _Transformer()
 
     def parse(self, source: str) -> Expression:
         if not source.strip():
             raise ParseError("empty input", Span(0, 0))
         try:
             tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
-            return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
+            return cast(Expression, _Transformer(source).transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
             pos = _error_position(e, source)
             message = _format_parse_error(e, source)
