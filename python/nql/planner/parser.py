@@ -101,6 +101,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def _meta_span(meta: Meta) -> Span:
         return Span(meta.start_pos, meta.end_pos)
 
+    @staticmethod
+    def _operator_span(operator: Token, meta: Meta) -> Span:
+        """A postfix's own text: from its operator (`.` or `[`) to its end."""
+        assert operator.start_pos is not None
+        return Span(operator.start_pos, meta.end_pos)
+
     def _binary(self, op: str, meta: Meta, children: list[object]) -> BinaryExpr:
         left = cast(Expression, children[0])
         right = cast(Expression, children[1])
@@ -172,8 +178,14 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def projection(self, meta: Meta, children: list[object]) -> Projection:
         obj = cast(Expression, children[0])
-        items = cast("list[BodyItem]", children[1])
-        return Projection(span=self._meta_span(meta), obj=obj, items=items)
+        dot = cast(Token, children[1])
+        items = cast("list[BodyItem]", children[2])
+        return Projection(
+            span=self._meta_span(meta),
+            obj=obj,
+            items=items,
+            suffix_span=self._operator_span(dot, meta),
+        )
 
     @v_args(meta=True)
     def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
@@ -184,8 +196,14 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def filter_expr(self, meta: Meta, children: list[object]) -> Filter:
         obj = cast(Expression, children[0])
-        predicate = cast(Expression, children[1])
-        return Filter(span=self._meta_span(meta), obj=obj, predicate=predicate)
+        bracket = cast(Token, children[1])
+        predicate = cast(Expression, children[2])
+        return Filter(
+            span=self._meta_span(meta),
+            obj=obj,
+            predicate=predicate,
+            suffix_span=self._operator_span(bracket, meta),
+        )
 
     @v_args(meta=True)
     def named_arg(self, meta: Meta, children: list[object]) -> NamedArgument:

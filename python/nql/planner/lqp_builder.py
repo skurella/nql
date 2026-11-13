@@ -64,7 +64,13 @@ class Builder:
         self._built[id(node)] = result
         # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
         # keeps the inner span, and a sibling ref keeps its definition's.
-        self._spans.setdefault(id(result), node.span)
+        # A filter or projection is its own `[...]` / `.{...}`, not its input.
+        match node:
+            case ast.Filter(suffix_span=span) | ast.Projection(suffix_span=span):
+                pass
+            case _:
+                span = node.span
+        self._spans.setdefault(id(result), span)
         return result
 
     def _built_lqp(self, node: ast.Expression) -> lqp.LQPNode:

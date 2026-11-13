@@ -197,3 +197,22 @@ def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatal
     assert ("projection", "{cohort}") in spans
     spans = spans_by_kind("students.{*}", catalog)
     assert ("field_access", "*") in spans
+
+
+@pytest.mark.parametrize(
+    ("source", "kind", "text"),
+    [
+        ("students[cohort > 2023].{name}", "filter", "[cohort > 2023]"),
+        ("students[cohort > 2023].{name}", "projection", ".{name}"),
+        ("(students | it).{name}", "projection", ".{name}"),
+        ("((students)) [cohort > 2023]", "filter", "[cohort > 2023]"),
+        ("students\n  .{name}", "projection", ".{name}"),
+        ("( students ) . { name }", "projection", ". { name }"),
+        ('students[cohort > 2023][name = "Ann"]', "filter", "[cohort > 2023]"),
+        ('students[cohort > 2023][name = "Ann"]', "filter", '[name = "Ann"]'),
+    ],
+)
+def test_filter_and_projection_span_their_own_text(
+    source: str, kind: str, text: str, catalog: SchemaCatalog
+) -> None:
+    assert (kind, text) in spans_by_kind(source, catalog)
