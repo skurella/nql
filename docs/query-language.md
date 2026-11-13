@@ -196,9 +196,9 @@ customer          -- bare name: scan, returns table
 T.{ field, name: expr, nested_field.{ subfield } }
 ```
 
+- `name: expr` — compute a field
 - Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution and Frame Labels below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
-- `name: expr` — compute a field; name is required
-- `nested_field.{ ... }` — drill into a field and project sub-fields
+- An item without `name:` (in any brace body) takes the name its expression implies: a name implies itself, a field step `.b` implies `b`, and a `.{ ... }` step keeps the name of what it projects. So `a.b.c` is `c: a.b.c` and `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields). Any other expression (a filter, a call, an operator, a literal, `it`) implies no name and needs `name:`
 - `a.b.c` — field path: navigate into nested structs in expressions and filters without a full projection block
 - `*` — include all fields (bare wildcard inside a block; `T.{*}` is equivalent to `T`)
 - `.rel.{ ... }` — follow a schema-defined relationship (see Relationship operator below)
@@ -535,7 +535,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Scan | `Table` | bare name |
 | Frame label | `T as name .{ }` | names a scope frame for explicit field qualification |
 | Project | `T.{ fields }` | `.{*}` for all |
-| Computed field | `name: expr` inside `.{}` | name required |
+| Computed field | `name: expr` inside `.{}` | |
 | Field path | `a.b.c` | navigate nested structs; null propagates automatically |
 | Filter | `T[condition]` | chainable |
 | Cast | `expr::type` | target type must match source nullability; compile error otherwise |
@@ -614,8 +614,6 @@ Computed fields use `name: expr` syntax:
 ```
 product.{name, discounted_price: price * 0.9}
 ```
-
-A name is required for every computed field. An unnamed computed expression is a compile error.
 
 ---
 

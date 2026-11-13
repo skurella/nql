@@ -41,6 +41,9 @@
 # name: test_access_and_projection_annotations[students.{student: name}]
   '{student: text} @ (A,)'
 # ---
+# name: test_access_and_projection_annotations[students.{term.name}]
+  '{name: text} @ (A,)'
+# ---
 # name: test_access_and_projection_annotations[students.{x: cohort}.{y: x}]
   '{y: int} @ (A,)'
 # ---
@@ -59,8 +62,29 @@
 # name: test_access_and_projection_annotations[{a: 1}.{b: a, c: b + 2}]
   '{b: int, c: int}'
 # ---
+# name: test_access_and_projection_annotations[{a: {b: 1}}.{(a).b}]
+  '{b: int}'
+# ---
+# name: test_access_and_projection_annotations[{a: {b: 1}}.{a.b, c: b + 1}]
+  '{b: int, c: int}'
+# ---
+# name: test_access_and_projection_annotations[{a: {b: 1}}.{a.b}]
+  '{b: int}'
+# ---
 # name: test_access_and_projection_annotations[{a: {b: 99}}.a.b]
   'int'
+# ---
+# name: test_access_and_projection_annotations[{a: {b: {c: 1}}}.{a.b.c}]
+  '{c: int}'
+# ---
+# name: test_access_and_projection_annotations[{a: {b: {c: 1}}}.{a.b.{c}}]
+  '{b: {c: int}}'
+# ---
+# name: test_access_and_projection_annotations[{a: {x: 1, y: 2}}.{a.{x, y}}]
+  '{a: {x: int, y: int}}'
+# ---
+# name: test_access_and_projection_annotations[{a: {x: 1}}.{a.{x}.x}]
+  '{x: int}'
 # ---
 # name: test_access_and_projection_annotations[{count: 1}.count]
   'int'
@@ -449,6 +473,12 @@
 # name: test_annotation_error[group(by: {title})]
   "function 'group' takes 1 positional argument, got 0"
 # ---
+# name: test_annotation_error[group(courses, by: {lectures.{week}})]
+  "group key 'lectures' is named like an element field but does not read it; rename the key"
+# ---
+# name: test_annotation_error[group(courses.lectures, by: {courses.title})]
+  "group key 'title' is named like an element field but does not read it; rename the key"
+# ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {*})]
   "group key 'value' conflicts with group value field"
 # ---
@@ -626,6 +656,12 @@
 # name: test_annotation_error[{a: foo(1), b: bar(2)}]
   "unknown function 'foo'"
 # ---
+# name: test_annotation_error[{a: {x: 1}, b: {x: 2}, a.x, b.x}]
+  "duplicate field 'x'"
+# ---
+# name: test_annotation_error[{a: {x: 1}, b: {x: 2}}.{a.x, b.x}]
+  "duplicate output field 'x'"
+# ---
 # name: test_annotation_error[{b: a, a: 1}]
   "name 'a' not in scope"
 # ---
@@ -701,6 +737,9 @@
 # name: test_filter_annotations[courses.{count: lectures}.count[week > 1]]
   '{week: int, title: text} @ (A, B)'
 # ---
+# name: test_filter_annotations[courses.{lectures[week > 1].title}]
+  '{title: text @ (B,)} @ (A,)'
+# ---
 # name: test_filter_annotations[degrees.{name, count: count(years.modules)}[count > 2]]
   '{name: text, count: int} @ (A,)'
 # ---
@@ -766,6 +805,9 @@
 # ---
 # name: test_group_by_annotations[group(courses, by: {l: lectures[week > 5]}).{n: count(l), m: count(value)}]
   '{n: int, m: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {lectures.week})]
+  '{week: int @ (B,), value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (D,)} @ (C,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(courses, by: {lectures}).{n: count(lectures)}]
   '{n: int} @ (A,)'
@@ -962,6 +1004,9 @@
 # name: test_it_annotations[students.{b: cohort > 2023}.b[it]]
   'bool @ (A,)'
 # ---
+# name: test_it_annotations[students.{it.name}]
+  '{name: text} @ (A,)'
+# ---
 # name: test_it_annotations[students.{n: it.name}]
   '{n: text} @ (A,)'
 # ---
@@ -1013,6 +1058,12 @@
 # name: test_nested_cardinality_annotations[courses.{t: title, x: labs.{t, room}}]
   '{t: text, x: {t: text, room: text} @ (B,)} @ (A,)'
 # ---
+# name: test_nested_cardinality_annotations[courses.{title, lectures.week}]
+  '{title: text, week: int @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[courses.{title, lectures.{week}}]
+  '{title: text, lectures: {week: int} @ (B,)} @ (A,)'
+# ---
 # name: test_nested_cardinality_annotations[courses.{x: labs.{n: count(lectures)}}]
   '{x: {n: int} @ (B,)} @ (A,)'
 # ---
@@ -1036,6 +1087,12 @@
 # ---
 # name: test_nested_cardinality_annotations[courses.{x: lectures[week > count(labs)].{title}}]
   '{x: {title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[degrees.{name, years.modules.credits}]
+  '{name: text, credits: int @ (B, C)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[degrees.{years.modules}]
+  '{modules: {code: text, credits: int} @ (B, C)} @ (A,)'
 # ---
 # name: test_pipe_annotation_error[it | 1]
   "name 'it' not in scope"
@@ -1394,6 +1451,12 @@
 # name: test_value_construction_annotations[{a: 1, b: {c: a}}]
   '{a: int, b: {c: int}}'
 # ---
+# name: test_value_construction_annotations[{a: {b: {c: 1}}, a.b.c}]
+  '{a: {b: {c: int}}, c: int}'
+# ---
+# name: test_value_construction_annotations[{a: {b: {c: 1}}, a.b.{c}}]
+  '{a: {b: {c: int}}, b: {c: int}}'
+# ---
 # name: test_value_construction_annotations[{any: true, all: any}]
   '{any: bool, all: bool}'
 # ---
@@ -1426,6 +1489,18 @@
 # ---
 # name: test_value_construction_annotations[{sum: 1, x: sum}]
   '{sum: int, x: int}'
+# ---
+# name: test_value_construction_annotations[{term.name, n: name}]
+  '{name: text, n: text}'
+# ---
+# name: test_value_construction_annotations[{term.name}]
+  '{name: text}'
+# ---
+# name: test_value_construction_annotations[{term.{name, weeks}.{weeks}}]
+  '{term: {weeks: int}}'
+# ---
+# name: test_value_construction_annotations[{term.{name, weeks}}]
+  '{term: {name: text, weeks: int}}'
 # ---
 # name: test_value_construction_annotations[{x: 1}]
   '{x: int}'

@@ -600,12 +600,10 @@
   '''
 # ---
 # name: test_parse_error[students.{count(name)}]
-  '''
-  unexpected token '(' at line 1, column 16
-  
-  students.{count(name)}
-                 ^
-  '''
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[students.{name | it}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
   '''
@@ -639,13 +637,38 @@
        ^
   '''
 # ---
+# name: test_parse_error[t.{(a + 1)}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{-a}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a + 1}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a | b}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a.(x)}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a.b[x]}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{a[x].{y}}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{f(x)}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[t.{not a}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_error[{1}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_error[{count(1)}]
-  '''
-  unexpected token '(' at line 1, column 7
-  
-  {count(1)}
-        ^
-  '''
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{x: 1}.x(1)]
   '''
@@ -662,6 +685,9 @@
   {x: 1}{x}
         ^
   '''
+# ---
+# name: test_parse_error[{{x: 1}}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[| 1]
   '''
@@ -1055,22 +1081,193 @@
   '''
 # ---
 # name: test_parse_it_reserved[group(t, by: {it})]
-  "'it' is a reserved word and cannot name a field"
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[it(1)]
   "'it' is a reserved word and cannot name a function"
 # ---
+# name: test_parse_it_reserved[t.{a.it}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_it_reserved[t.{a: 1, it: 2}]
   "'it' is a reserved word and cannot name a field"
 # ---
+# name: test_parse_it_reserved[t.{it.{x}}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_it_reserved[t.{it}]
-  "'it' is a reserved word and cannot name a field"
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[{it: 1}]
   "'it' is a reserved word and cannot name a field"
 # ---
 # name: test_parse_it_reserved[{it}]
-  "'it' is a reserved word and cannot name a field"
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_keyless_items[group(t, by: {a.b})]
+  '''
+  call "group" @0:19
+    name_ref "t" @6:7
+    named_arg "by" @9:18
+      struct @13:18
+        struct_item "b" @14:17
+          field_access "b" @14:17
+            name_ref "a" @14:15
+  
+  '''
+# ---
+# name: test_parse_keyless_items[t.{ a . b }]
+  '''
+  projection @0:11
+    name_ref "t" @0:1
+    struct_item "b" @4:9
+      field_access "b" @4:9
+        name_ref "a" @4:5
+  
+  '''
+# ---
+# name: test_parse_keyless_items[t.{a.b, c: b}]
+  '''
+  projection @0:13
+    name_ref "t" @0:1
+    struct_item "b" @3:6
+      field_access "b" @3:6
+        name_ref "a" @3:4
+    struct_item "c" @8:12
+      name_ref "b" @11:12
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{"s".x}]
+  '''
+  struct @0:7
+    struct_item "x" @1:6
+      field_access "x" @1:6
+        literal 's' @1:4
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{(a).b}]
+  '''
+  struct @0:7
+    struct_item "b" @2:6
+      field_access "b" @2:6
+        name_ref "a" @2:3
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{(a.b)}]
+  '''
+  struct @0:7
+    struct_item "b" @2:5
+      field_access "b" @2:5
+        name_ref "a" @2:3
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.b.c}]
+  '''
+  struct @0:7
+    struct_item "c" @1:6
+      field_access "c" @1:6
+        field_access "b" @1:4
+          name_ref "a" @1:2
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.b.{x}}]
+  '''
+  struct @0:9
+    struct_item "b" @1:8
+      projection @1:8
+        field_access "b" @1:4
+          name_ref "a" @1:2
+        struct_item "x" @6:7
+          name_ref "x" @6:7
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.b}]
+  '''
+  struct @0:5
+    struct_item "b" @1:4
+      field_access "b" @1:4
+        name_ref "a" @1:2
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.{x, y}}]
+  '''
+  struct @0:10
+    struct_item "a" @1:9
+      projection @1:9
+        name_ref "a" @1:2
+        struct_item "x" @4:5
+          name_ref "x" @4:5
+        struct_item "y" @7:8
+          name_ref "y" @7:8
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.{x}.b}]
+  '''
+  struct @0:9
+    struct_item "b" @1:8
+      field_access "b" @1:8
+        projection @1:6
+          name_ref "a" @1:2
+          struct_item "x" @4:5
+            name_ref "x" @4:5
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.{x}.{y}}]
+  '''
+  struct @0:11
+    struct_item "a" @1:10
+      projection @1:10
+        projection @1:6
+          name_ref "a" @1:2
+          struct_item "x" @4:5
+            name_ref "x" @4:5
+        struct_item "y" @8:9
+          name_ref "y" @8:9
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a[x].b}]
+  '''
+  struct @0:8
+    struct_item "b" @1:7
+      field_access "b" @1:7
+        filter @1:5
+          obj:
+            name_ref "a" @1:2
+          predicate:
+            name_ref "x" @3:4
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{f(x).b}]
+  '''
+  struct @0:8
+    struct_item "b" @1:7
+      field_access "b" @1:7
+        call "f" @1:5
+          name_ref "x" @3:4
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{{x: 1}.x}]
+  '''
+  struct @0:10
+    struct_item "x" @1:9
+      field_access "x" @1:9
+        struct @1:7
+          struct_item "x" @2:6
+            literal 1 @5:6
+  
+  '''
 # ---
 # name: test_parse_literals[  42]
   '''

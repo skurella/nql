@@ -34,6 +34,7 @@ from nql.planner.ast import (
     StructLiteral,
     UnaryExpr,
     ValueProjection,
+    implied_name,
 )
 from nql.span import Span
 
@@ -70,14 +71,23 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     def struct_item(self, children: list[object]) -> StructItem:
         name_tok = cast(Token, children[0])
-        name = str(name_tok)
         self._reject_it(name_tok, "field")
-        if len(children) == 1:
-            expr: Expression = NameRef(span=self._to_span(name_tok), name=name)
-            return StructItem(span=self._to_span(name_tok), name=name, expr=expr)
         expr = cast(Expression, children[1])
         assert name_tok.start_pos is not None
-        return StructItem(span=Span(name_tok.start_pos, expr.span.end), name=name, expr=expr)
+        return StructItem(
+            span=Span(name_tok.start_pos, expr.span.end), name=str(name_tok), expr=expr
+        )
+
+    @v_args(meta=True)
+    def keyless_item(self, meta: Meta, children: list[object]) -> StructItem:
+        expr = cast(Expression, children[0])
+        name = implied_name(expr)
+        if name is None:
+            raise ParseError(
+                "could not infer the name of the field; give it a name, e.g. {n: ...}",
+                Span(meta.start_pos, meta.end_pos),
+            )
+        return StructItem(span=expr.span, name=name, expr=expr)
 
     def body_items(self, children: list[BodyItem]) -> list[BodyItem]:
         return list(children)

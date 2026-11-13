@@ -20,6 +20,14 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{department}",
     "{department, term}",
     "{department, summary: {term}}",
+    # An item without `name:` takes the name its expression implies: `{a.b}`
+    # is `{b: a.b}`, `{a.b.{c}}` is `{b: a.b.{c}}`.
+    "{term.name}",
+    "{a: {b: {c: 1}}, a.b.c}",
+    "{a: {b: {c: 1}}, a.b.{c}}",
+    "{term.{name, weeks}}",
+    "{term.name, n: name}",
+    "{term.{name, weeks}.{weeks}}",
     # Function names are not keywords: outside call position they are
     # ordinary names, and identifiers that merely start with one lex whole.
     "{count: 1}",
@@ -98,6 +106,8 @@ FILTER_QUERIES = [
     "courses.{count: lectures}.count[week > 1]",
     "degrees.{name, count: count(years.modules)}[count > 2]",
     "students[cohort % 2 = 0].{name}",
+    # A field step names an item whatever it reads from.
+    "courses.{lectures[week > 1].title}",
     # The predicate reads the input's own column, so it is aligned.
     "students.cohort[students.cohort >= 2024]",
 ]
@@ -156,6 +166,8 @@ GROUP_BY_QUERIES = [
     "group(courses, by: {l: lectures[week > 5]}).{n: count(l), m: count(value)}",
     "group(results, by: {e: {}})",
     "group(courses, by: {k: {l: lectures, t: title}})",
+    # A key without `name:` is named by its expression.
+    "group(courses, by: {lectures.week})",
     # Element fields shadow outer names in `by:`; groups nest and compose.
     "courses.{x: group(lectures, by: {title})}",
     "courses.{x: group(lectures[week > 1], by: {w: week})}",
@@ -260,6 +272,16 @@ ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1}.{x, y: x + 1}",
     "{x: 1, y: 2}.{y, *}",
     "{students: 1}.{students}",
+    # An item without `name:` is likewise named by its expression, and a later
+    # sibling refers to it by that name. Parentheses are transparent.
+    "{a: {b: 1}}.{a.b}",
+    "{a: {b: {c: 1}}}.{a.b.c}",
+    "{a: {x: 1, y: 2}}.{a.{x, y}}",
+    "{a: {b: {c: 1}}}.{a.b.{c}}",
+    "{a: {b: 1}}.{a.b, c: b + 1}",
+    "students.{term.name}",
+    "{a: {x: 1}}.{a.{x}.x}",
+    "{a: {b: 1}}.{(a).b}",
     # Function names used as field names.
     "{count: 1}.count",
     "{count: 1}.{count}",
@@ -332,6 +354,11 @@ NESTED_CARDINALITY_QUERIES = [
     # Bare items (`{x}` is `{x: x}`) resolving to an enclosing input or sibling.
     "courses.{x: lectures.{staff_name}}",
     "courses.{t: title, x: labs.{t, room}}",
+    # Items without `name:` through nested tables.
+    "courses.{title, lectures.{week}}",
+    "courses.{title, lectures.week}",
+    "degrees.{years.modules}",
+    "degrees.{name, years.modules.credits}",
 ]
 
 IT_QUERIES = [
@@ -371,6 +398,8 @@ IT_QUERIES = [
     "degrees[count(years[count(it.modules) > 0]) > 1].{name}",
     # A struct literal does not rebind it.
     "students.{r: {s: it, n: it.name}}",
+    # `it` names nothing, but a field step after it does.
+    "students.{it.name}",
     # Identifiers that merely start with `it` are ordinary names.
     "{item: 1, its: 2}.{item, its}",
 ]

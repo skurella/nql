@@ -59,6 +59,32 @@
   }
   '''
 # ---
+# name: test_value_construction_queries[{a: {b: {c: 1}}, a.b.c}]
+  '''
+  {
+    "a": {
+      "b": {
+        "c": 1
+      }
+    },
+    "c": 1
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{a: {b: {c: 1}}, a.b.{c}}]
+  '''
+  {
+    "a": {
+      "b": {
+        "c": 1
+      }
+    },
+    "b": {
+      "c": 1
+    }
+  }
+  '''
+# ---
 # name: test_value_construction_queries[{any: true, all: any}]
   '''
   {
@@ -154,6 +180,40 @@
   {
     "sum": 1,
     "x": 1
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{term.name, n: name}]
+  '''
+  {
+    "n": "Spring 2026",
+    "name": "Spring 2026"
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{term.name}]
+  '''
+  {
+    "name": "Spring 2026"
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{term.{name, weeks}.{weeks}}]
+  '''
+  {
+    "term": {
+      "weeks": 12
+    }
+  }
+  '''
+# ---
+# name: test_value_construction_queries[{term.{name, weeks}}]
+  '''
+  {
+    "term": {
+      "name": "Spring 2026",
+      "weeks": 12
+    }
   }
   '''
 # ---

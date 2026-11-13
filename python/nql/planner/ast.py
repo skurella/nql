@@ -160,3 +160,16 @@ Expression = (
     | Pipe
     | ValueProjection
 )
+
+
+def implied_name(expr: Expression) -> str | None:
+    """The field name an item without `name:` takes from `expr`, or None if
+    it implies none: `a` is `a`, `x.b` is `b`, and `x.{...}` keeps the name
+    of `x`. `it` names nothing."""
+    match expr:
+        case NameRef(name=name) | FieldAccess(name=name):
+            return name if name != IT else None
+        case Projection(obj=obj):
+            return implied_name(obj)
+        case _:
+            return None

@@ -56,7 +56,9 @@ named_arg: IDENT ":" expression
 // annotator rejects it where there is no input to expand it against.
 body_items: (body_item ("," body_item)* ","?)?
 ?body_item: star | struct_item
-struct_item: IDENT (":" expression)?
+// An item without `name:` parses as any expression; the parser names it.
+struct_item: IDENT ":" expression
+           | expression -> keyless_item
 
 star: "*"
 

@@ -60,6 +60,9 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.{a: x + 1}.{b: x}",
     "{x: 1}.{a: x}.{x}",
     "{x: 1}.{y: 2, y}",
+    # Items without `name:` that imply the same name collide.
+    "{a: {x: 1}, b: {x: 2}}.{a.x, b.x}",
+    "{a: {x: 1}, b: {x: 2}, a.x, b.x}",
     "{x: 1}.{*, x}",
     "1 and true",
     "1 or true",
@@ -96,6 +99,10 @@ ANNOTATION_ERROR_QUERIES = [
     "group(group(results, by: {student_name}), by: {value: student_name})",
     "group(staff, by: {title: name, title})",
     "group(staff, by: {value: title})",
+    # A key without `name:` named like an element field must still read that
+    # field as a bare name.
+    "group(courses, by: {lectures.{week}})",
+    "group(courses.lectures, by: {courses.title})",
     "group(group(results, by: {student_name}), by: {*})",
     "group(results, by: {*, grade: grade})",
     # `by:` is a projection body: forward references fail, and an aggregate

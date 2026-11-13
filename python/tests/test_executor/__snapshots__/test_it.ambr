@@ -553,6 +553,21 @@
   ]
   '''
 # ---
+# name: test_it_queries[students.{it.name}]
+  '''
+  [
+    {
+      "name": "Ada"
+    },
+    {
+      "name": "Grace"
+    },
+    {
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
 # name: test_it_queries[students.{n: it.name}]
   '''
   [

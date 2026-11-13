@@ -2,6 +2,9 @@ from collections.abc import Callable
 
 import pytest
 
+from nql.errors import ParseError
+from nql.planner.parser import Parser
+from nql.span import Span
 from tests.conftest import ParseErrorChecker
 
 PARSE_ERROR_QUERIES = [
@@ -26,6 +29,21 @@ PARSE_ERROR_QUERIES = [
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
+    # An item without `name:` needs an expression that implies one: a name, a
+    # field step, or a `{ }` step over such an expression.
+    "t.{a.b[x]}",
+    "t.{a[x].{y}}",
+    "t.{(a + 1)}",
+    "{1}",
+    "t.{a + 1}",
+    "t.{-a}",
+    "t.{not a}",
+    "{{x: 1}}",
+    "t.{f(x)}",
+    "t.{a | b}",
+    # A value projection implies no name.
+    "t.{a.(x)}",
+    "students.{name | it}",
     # There is no `group_by` method; grouping is `group(x, by: {...})`.
     "staff.group_by(title)",
     # Positional arguments come first; a named argument needs a name and a value.
@@ -204,6 +222,40 @@ def test_parse_field_ref_and_projection(
     assert ast_matches_snapshot(source)
 
 
+# --- Keyless items ------------------------------------------------------------
+
+
+# An item without `name:` takes the name its expression implies.
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{a.b}",
+        "{a.b.c}",
+        "{a.{x, y}}",
+        "{a.b.{x}}",
+        "{a.{x}.b}",
+        "{a.{x}.{y}}",
+        "{a[x].b}",
+        "{f(x).b}",
+        '{"s".x}',
+        "{{x: 1}.x}",
+        "{(a.b)}",
+        "{(a).b}",
+        "t.{a.b, c: b}",
+        "t.{ a . b }",
+        "group(t, by: {a.b})",
+    ],
+)
+def test_parse_keyless_items(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+def test_keyless_item_error_spans_the_item(parser: Parser) -> None:
+    with pytest.raises(ParseError) as exc_info:
+        parser.parse("{(a + 1)}")
+    assert exc_info.value.span == Span(1, 8)
+
+
 # --- Value projection --------------------------------------------------------
 
 
@@ -349,7 +401,8 @@ def test_parse_function_name_as_name(
 # --- `it` --------------------------------------------------------------------
 
 
-# `it` is a reserved word: it cannot name a field or a function.
+# `it` is a reserved word: it cannot name a field or a function, so an item
+# without `name:` cannot take the name `it`.
 @pytest.mark.parametrize(
     "source",
     [
@@ -359,6 +412,8 @@ def test_parse_function_name_as_name(
         "t.{a: 1, it: 2}",
         "it(1)",
         "group(t, by: {it})",
+        "t.{a.it}",
+        "t.{it.{x}}",
     ],
 )
 def test_parse_it_reserved(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:
