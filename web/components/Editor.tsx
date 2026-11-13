@@ -15,9 +15,10 @@ interface Props {
   onRun: () => void;
   /** The last run's error, marked in the text until the next edit. */
   error: EditorError | null;
+  onReady?: (view: EditorView) => void;
 }
 
-export default function Editor({ value, onChange, onRun, error }: Props) {
+export default function Editor({ value, onChange, onRun, error, onReady }: Props) {
   // CodeMirror's default keymap binds Mod-Enter to insertBlankLine and handles
   // the key before it bubbles to React, so the run shortcut must live in the
   // editor's own keymap at highest precedence.
@@ -48,7 +49,7 @@ export default function Editor({ value, onChange, onRun, error }: Props) {
       value={value}
       onChange={onChange}
       extensions={extensions}
-      onCreateEditor={setView}
+      onCreateEditor={(created) => { setView(created); onReady?.(created); }}
       // Only the editor follows the OS colour scheme for now; token colours
       // for dark mode are in globals.css. oneDarkTheme is the editor chrome
       // only (background, caret, selection, gutter), not its syntax colours.
