@@ -1,11 +1,11 @@
 # serializer version: 1
-# name: test_paren_step_queries[(42).(it + 1)]
+# name: test_value_projection_queries[(42).(it + 1)]
   '43'
 # ---
-# name: test_paren_step_queries[count(courses.(lectures))]
+# name: test_value_projection_queries[count(courses.(lectures))]
   '9'
 # ---
-# name: test_paren_step_queries[courses.(count(lectures))]
+# name: test_value_projection_queries[courses.(count(lectures))]
   '''
   [
     3,
@@ -14,7 +14,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.(count(students))]
+# name: test_value_projection_queries[courses.(count(students))]
   '''
   [
     3,
@@ -23,7 +23,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.(lectures | count(it))]
+# name: test_value_projection_queries[courses.(lectures | count(it))]
   '''
   [
     3,
@@ -32,7 +32,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.(lectures)]
+# name: test_value_projection_queries[courses.(lectures)]
   '''
   [
     [
@@ -80,7 +80,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.(lectures.(it.week))]
+# name: test_value_projection_queries[courses.(lectures.(it.week))]
   '''
   [
     [
@@ -101,7 +101,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.(lectures.week)]
+# name: test_value_projection_queries[courses.(lectures.week)]
   '''
   [
     [
@@ -122,7 +122,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.(students.name)]
+# name: test_value_projection_queries[courses.(students.name)]
   '''
   [
     [
@@ -143,7 +143,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.({t: title, n: count(lectures)})]
+# name: test_value_projection_queries[courses.({t: title, n: count(lectures)})]
   '''
   [
     {
@@ -161,7 +161,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.({t: title}).t]
+# name: test_value_projection_queries[courses.({t: title}).t]
   '''
   [
     "Signals and Systems",
@@ -170,7 +170,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.lectures.(week)]
+# name: test_value_projection_queries[courses.lectures.(week)]
   '''
   [
     [
@@ -191,7 +191,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.{a: lectures.(week), b: sum(a)}]
+# name: test_value_projection_queries[courses.{a: lectures.(week), b: sum(a)}]
   '''
   [
     {
@@ -221,7 +221,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.{t: title, x: lectures.(t)}]
+# name: test_value_projection_queries[courses.{t: title, x: lectures.(t)}]
   '''
   [
     {
@@ -251,7 +251,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.{title, w: lectures.(week * 2)}]
+# name: test_value_projection_queries[courses.{title, w: lectures.(week * 2)}]
   '''
   [
     {
@@ -281,7 +281,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses.{x: lectures.(labs)}]
+# name: test_value_projection_queries[courses.{x: lectures.(labs)}]
   '''
   [
     {
@@ -389,7 +389,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[courses[any(labs.(room = "CAD Lab"))].{title}]
+# name: test_value_projection_queries[courses[any(labs.(room = "CAD Lab"))].{title}]
   '''
   [
     {
@@ -398,7 +398,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[degrees.(sum(years.modules.credits))]
+# name: test_value_projection_queries[degrees.(sum(years.modules.credits))]
   '''
   [
     65,
@@ -407,7 +407,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[degrees.(years.(modules.(credits)))]
+# name: test_value_projection_queries[degrees.(years.(modules.(credits)))]
   '''
   [
     [
@@ -429,7 +429,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[degrees.years.(count(modules))]
+# name: test_value_projection_queries[degrees.years.(count(modules))]
   '''
   [
     [
@@ -444,7 +444,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[group(students, by: {cohort}).(count(value))]
+# name: test_value_projection_queries[group(students, by: {cohort}).(count(value))]
   '''
   [
     2,
@@ -452,7 +452,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students | it.(name)]
+# name: test_value_projection_queries[students | it.(name)]
   '''
   [
     "Ada",
@@ -461,7 +461,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(1)]
+# name: test_value_projection_queries[students.(1)]
   '''
   [
     1,
@@ -470,7 +470,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(cohort + 1)]
+# name: test_value_projection_queries[students.(cohort + 1)]
   '''
   [
     2025,
@@ -479,7 +479,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(cohort).(it + 1)]
+# name: test_value_projection_queries[students.(cohort).(it + 1)]
   '''
   [
     2025,
@@ -488,7 +488,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(cohort)[it > 2023]]
+# name: test_value_projection_queries[students.(cohort)[it > 2023]]
   '''
   [
     2024,
@@ -496,7 +496,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(department)]
+# name: test_value_projection_queries[students.(department)]
   '''
   [
     "Electronic Engineering",
@@ -505,7 +505,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(it | it.name)]
+# name: test_value_projection_queries[students.(it | it.name)]
   '''
   [
     "Ada",
@@ -514,7 +514,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(it).{name}]
+# name: test_value_projection_queries[students.(it).{name}]
   '''
   [
     {
@@ -529,7 +529,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(it)]
+# name: test_value_projection_queries[students.(it)]
   '''
   [
     {
@@ -547,7 +547,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(it.name)]
+# name: test_value_projection_queries[students.(it.name)]
   '''
   [
     "Ada",
@@ -556,7 +556,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.(name)]
+# name: test_value_projection_queries[students.(name)]
   '''
   [
     "Ada",
@@ -565,7 +565,7 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students.cohort.(it * 2)]
+# name: test_value_projection_queries[students.cohort.(it * 2)]
   '''
   [
     4048,
@@ -574,24 +574,24 @@
   ]
   '''
 # ---
-# name: test_paren_step_queries[students[cohort > 9999].(1)]
+# name: test_value_projection_queries[students[cohort > 9999].(1)]
   '[]'
 # ---
-# name: test_paren_step_queries[sum(courses.(count(lectures)))]
+# name: test_value_projection_queries[sum(courses.(count(lectures)))]
   '9'
 # ---
-# name: test_paren_step_queries[term.(1)]
+# name: test_value_projection_queries[term.(1)]
   '1'
 # ---
-# name: test_paren_step_queries[term.(count(students))]
+# name: test_value_projection_queries[term.(count(students))]
   '3'
 # ---
-# name: test_paren_step_queries[term.(weeks * 2)]
+# name: test_value_projection_queries[term.(weeks * 2)]
   '24'
 # ---
-# name: test_paren_step_queries[{count: 2, price: 3}.(count * price)]
+# name: test_value_projection_queries[{count: 2, price: 3}.(count * price)]
   '6'
 # ---
-# name: test_paren_step_queries[{x: 1}.(x)]
+# name: test_value_projection_queries[{x: 1}.(x)]
   '1'
 # ---

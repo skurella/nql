@@ -1114,115 +1114,6 @@
   
   '''
 # ---
-# name: test_parse_paren_step[(x).(y)]
-  '''
-  paren_step @1:7
-    obj:
-      name_ref "x" @1:2
-    expr:
-      name_ref "y" @5:6
-  
-  '''
-# ---
-# name: test_parse_paren_step[-x.(y)]
-  '''
-  unary_expr - @0:6
-    paren_step @1:6
-      obj:
-        name_ref "x" @1:2
-      expr:
-        name_ref "y" @4:5
-  
-  '''
-# ---
-# name: test_parse_paren_step[f(x).(y)]
-  '''
-  paren_step @0:8
-    obj:
-      call "f" @0:4
-        name_ref "x" @2:3
-    expr:
-      name_ref "y" @6:7
-  
-  '''
-# ---
-# name: test_parse_paren_step[items.(count * price)]
-  '''
-  paren_step @0:21
-    obj:
-      name_ref "items" @0:5
-    expr:
-      binary_expr * @7:20
-        name_ref "count" @7:12
-        name_ref "price" @15:20
-  
-  '''
-# ---
-# name: test_parse_paren_step[students.(name)]
-  '''
-  paren_step @0:15
-    obj:
-      name_ref "students" @0:8
-    expr:
-      name_ref "name" @10:14
-  
-  '''
-# ---
-# name: test_parse_paren_step[x | y.(z)]
-  '''
-  pipe @0:9
-    input:
-      name_ref "x" @0:1
-    body:
-      paren_step @4:9
-        obj:
-          name_ref "y" @4:5
-        expr:
-          name_ref "z" @7:8
-  
-  '''
-# ---
-# name: test_parse_paren_step[x.(a + 1).b]
-  '''
-  field_access "b" @0:11
-    paren_step @0:9
-      obj:
-        name_ref "x" @0:1
-      expr:
-        binary_expr + @3:8
-          name_ref "a" @3:4
-          literal 1 @7:8
-  
-  '''
-# ---
-# name: test_parse_paren_step[x.(y.(z))]
-  '''
-  paren_step @0:9
-    obj:
-      name_ref "x" @0:1
-    expr:
-      paren_step @3:8
-        obj:
-          name_ref "y" @3:4
-        expr:
-          name_ref "z" @6:7
-  
-  '''
-# ---
-# name: test_parse_paren_step[x[p].(e)]
-  '''
-  paren_step @0:8
-    obj:
-      filter @0:4
-        obj:
-          name_ref "x" @0:1
-        predicate:
-          name_ref "p" @2:3
-    expr:
-      name_ref "e" @6:7
-  
-  '''
-# ---
 # name: test_parse_pipe[(a | it).b]
   '''
   field_access "b" @1:10
@@ -1472,6 +1363,115 @@
 # name: test_parse_struct_literals[{}]
   '''
   struct @0:2
+  
+  '''
+# ---
+# name: test_parse_value_projection[(x).(y)]
+  '''
+  value_projection @1:7
+    obj:
+      name_ref "x" @1:2
+    expr:
+      name_ref "y" @5:6
+  
+  '''
+# ---
+# name: test_parse_value_projection[-x.(y)]
+  '''
+  unary_expr - @0:6
+    value_projection @1:6
+      obj:
+        name_ref "x" @1:2
+      expr:
+        name_ref "y" @4:5
+  
+  '''
+# ---
+# name: test_parse_value_projection[f(x).(y)]
+  '''
+  value_projection @0:8
+    obj:
+      call "f" @0:4
+        name_ref "x" @2:3
+    expr:
+      name_ref "y" @6:7
+  
+  '''
+# ---
+# name: test_parse_value_projection[items.(count * price)]
+  '''
+  value_projection @0:21
+    obj:
+      name_ref "items" @0:5
+    expr:
+      binary_expr * @7:20
+        name_ref "count" @7:12
+        name_ref "price" @15:20
+  
+  '''
+# ---
+# name: test_parse_value_projection[students.(name)]
+  '''
+  value_projection @0:15
+    obj:
+      name_ref "students" @0:8
+    expr:
+      name_ref "name" @10:14
+  
+  '''
+# ---
+# name: test_parse_value_projection[x | y.(z)]
+  '''
+  pipe @0:9
+    input:
+      name_ref "x" @0:1
+    body:
+      value_projection @4:9
+        obj:
+          name_ref "y" @4:5
+        expr:
+          name_ref "z" @7:8
+  
+  '''
+# ---
+# name: test_parse_value_projection[x.(a + 1).b]
+  '''
+  field_access "b" @0:11
+    value_projection @0:9
+      obj:
+        name_ref "x" @0:1
+      expr:
+        binary_expr + @3:8
+          name_ref "a" @3:4
+          literal 1 @7:8
+  
+  '''
+# ---
+# name: test_parse_value_projection[x.(y.(z))]
+  '''
+  value_projection @0:9
+    obj:
+      name_ref "x" @0:1
+    expr:
+      value_projection @3:8
+        obj:
+          name_ref "y" @3:4
+        expr:
+          name_ref "z" @6:7
+  
+  '''
+# ---
+# name: test_parse_value_projection[x[p].(e)]
+  '''
+  value_projection @0:8
+    obj:
+      filter @0:4
+        obj:
+          name_ref "x" @0:1
+        predicate:
+          name_ref "p" @2:3
+    expr:
+      name_ref "e" @6:7
   
   '''
 # ---

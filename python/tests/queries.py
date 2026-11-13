@@ -467,7 +467,7 @@ PIPE_RESULT_EQUIVALENCES = [
     ),
 ]
 
-PAREN_STEP_QUERIES = [
+VALUE_PROJECTION_QUERIES = [
     # `x.(e)` is `e` per element of `x`: over a table, a single struct, a
     # scalar list, a nested path.
     "students.(name)",
@@ -478,11 +478,11 @@ PAREN_STEP_QUERIES = [
     "students.cohort.(it * 2)",
     "courses.lectures.(week)",
     "(42).(it + 1)",
-    # `it` is the element; the innermost step wins.
+    # `it` is the element; the innermost value projection wins.
     "students.(it)",
     "students.(it.name)",
     "courses.(lectures.(it.week))",
-    # An aggregate's context is the step's input rows; a single struct adds none.
+    # An aggregate's context is the input's rows; a single struct adds none.
     "courses.(count(lectures))",
     "degrees.(sum(years.modules.credits))",
     "degrees.years.(count(modules))",
@@ -510,7 +510,7 @@ PAREN_STEP_QUERIES = [
     "courses.{t: title, x: lectures.(t)}",
     "courses.{a: lectures.(week), b: sum(a)}",
     'courses[any(labs.(room = "CAD Lab"))].{title}',
-    # Followed by a field access, a projection, a filter or another step.
+    # Followed by a field access, a projection, a filter or another value projection.
     "courses.({t: title}).t",
     "students.(it).{name}",
     "students.(cohort)[it > 2023]",

@@ -140,8 +140,8 @@ class Pipe(Node):
 
 
 @dataclass(eq=False)
-class ParenStep(Node):
-    """A `<input>.(<expr>)` expression, the `( )` step (docs/scope.md)."""
+class ValueProjection(Node):
+    """A `<input>.(<expr>)` expression, a value projection (docs/scope.md)."""
 
     obj: Expression
     expr: Expression
@@ -158,5 +158,5 @@ Expression = (
     | NameRef
     | Projection
     | Pipe
-    | ParenStep
+    | ValueProjection
 )

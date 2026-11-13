@@ -1,7 +1,7 @@
 # Scope
 
 How identifiers in an NQL expression resolve to the entries declared by
-surrounding constructs (struct literals, projections, `( )` steps,
+surrounding constructs (struct literals, projections, value projections,
 filters, pipes). The same model governs both annotation (resolving a name
 to a field definition) and execution (resolving a name to a value).
 
@@ -19,7 +19,8 @@ to a field definition) and execution (resolving a name to a value).
   is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
   (a struct literal body, a projection's output / input, or the input
-  of a `( )` step or a filter). A pipe's frame is the exception: it holds only `it`.
+  of a value projection or a filter). A pipe's frame is the exception:
+  it holds only `it`.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -77,23 +78,23 @@ These apply uniformly to annotation and execution.
   non-singleton input and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
-- A `( )` step `x.(e)` evaluates `e` per element of `x`. `e` sees what an
-  item of `x.{…}` sees — an input frame derived from `x`, then the outer
+- A value projection `x.(e)` evaluates `e` per element of `x`. `e` sees
+  what an item of `x.{…}` sees — an input frame derived from `x`, then the outer
   frames — but there is no output frame, since there are no siblings.
   The result is `e`'s value fitted to `x`'s rows like a projection item
   (the value itself when `x` is not a list): a row-independent value is
   repeated per row and a nested list stays nested, so `courses.(lectures)`
   is a list of lists.
-- `it` is bound by the innermost projection, `( )` step, filter or pipe:
-  inside a projection body (a `group` `by:` body included) or a `( )`
-  step, the current element of the input (the whole input when it is not
-  a list); inside a filter predicate, the element being tested; inside a
+- `it` is bound by the innermost projection, value projection, filter or
+  pipe: inside a projection body (a `group` `by:` body included) or a
+  value projection, the current element of the input (the whole input
+  when it is not a list); inside a filter predicate, the element being tested; inside a
   pipe's body as below. It is bound
   whether or not the element is a struct (`students.cohort[it >= 2024]`),
   and the innermost binding wins; a struct literal does not
   rebind it. `it` is a reserved word — it cannot name a field or a
-  function — and using it outside any projection body, `( )` step, filter
-  predicate or pipe body is an annotation error. To reach an outer `it` from a nested body, bind it to
+  function — and using it outside any projection body, value projection,
+  filter predicate or pipe body is an annotation error. To reach an outer `it` from a nested body, bind it to
   a sibling first: `courses.{c: it, x: lectures.{t: c.title}}`.
 - A pipe `x | e` visits `x` in the current scope, then evaluates `e` once
   with one extra frame that binds only `it`, to `x` as a whole: all its
@@ -114,15 +115,16 @@ These apply uniformly to annotation and execution.
   `courses.{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The cardinality of the
-  innermost input frame with rows (projection, `( )` step, filter
+  innermost input frame with rows (projection, value projection, filter
   predicate or `by:` body, skipping
-  projections and `( )` steps over a single struct; `()` when there
+  projections and value projections over a single struct; `()` when
+  there
   is none) determines the aggregate's result cardinality: the aggregate
   folds every operand axis it does not share with that frame.
 - Literals, arithmetic, unary, aggregate, field access, and field
   reference expressions pass scope to their children unchanged.
-- Names visible *across* a projection or `( )` step boundary are bounded
-  by the input expression's result — there is no automatic walk-through to
+- Names visible *across* a projection or value projection boundary are
+  bounded by the input expression's result — there is no automatic walk-through to
   grandparent frames. If you want such a name to remain visible, plumb
   it through.
 
@@ -215,7 +217,7 @@ def visit(node, scope: Scope) -> Result:
                 output_frame.append(Entry(item.name, child_result))
             return frame_to_result(output_frame)            # struct type / value
 
-        case ParenStep(input, expr):
+        case ValueProjection(input, expr):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # as in Projection
             child_result = visit(expr, [*scope, input_frame])

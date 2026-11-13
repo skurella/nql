@@ -41,7 +41,7 @@ PARSE_ERROR_QUERIES = [
     "1 |",
     "| 1",
     "1 || 2",
-    # A `( )` step holds exactly one expression and is not a call.
+    # A value projection holds exactly one expression and is not a call.
     "students.()",
     "students.(name",
     "students.(a)(b)",
@@ -204,7 +204,7 @@ def test_parse_field_ref_and_projection(
     assert ast_matches_snapshot(source)
 
 
-# --- ( ) step ----------------------------------------------------------------
+# --- Value projection --------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -221,7 +221,7 @@ def test_parse_field_ref_and_projection(
         "x | y.(z)",
     ],
 )
-def test_parse_paren_step(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+def test_parse_value_projection(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 

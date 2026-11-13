@@ -32,7 +32,7 @@
 
 ?postfix: postfix "." IDENT -> field_access
         | postfix "." "{" body_items "}" -> projection
-        | postfix "." "(" expression ")" -> paren_step
+        | postfix "." "(" expression ")" -> value_projection
         | postfix "[" expression "]" -> filter_expr
         | atom
 

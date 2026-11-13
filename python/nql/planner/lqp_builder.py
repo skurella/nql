@@ -21,8 +21,8 @@ class Builder:
 
     - Sibling references inside a struct/projection body lower to direct
       edges into the bound node's already-built LQP.
-    - Name references that cross the input frame of a projection, `( )`
-      step or filter lower to a FieldAccessNode wrapping that input's LQP.
+    - Name references that cross the input frame of a projection, value
+      projection or filter lower to a FieldAccessNode wrapping that input's LQP.
     - The dot-access syntax (`.foo`) always lowers to a FieldAccessNode.
 
     Each AST node is built once; a reference, possibly through an
@@ -127,8 +127,8 @@ class Builder:
                 # input's built LQP.
                 self._build(node.input, parent_lqp)
                 return self._build(node.body, parent_lqp)
-            case ast.ParenStep():
-                return self._build_paren_step(node, parent_lqp)
+            case ast.ValueProjection():
+                return self._build_value_projection(node, parent_lqp)
             case _:
                 assert_never(node)
 
@@ -219,9 +219,11 @@ class Builder:
             input=input_lqp if output_type.cardinality else None,
         )
 
-    def _build_paren_step(self, node: ast.ParenStep, parent_lqp: lqp.LQPNode | None) -> lqp.LQPNode:
+    def _build_value_projection(
+        self, node: ast.ValueProjection, parent_lqp: lqp.LQPNode | None
+    ) -> lqp.LQPNode:
         # Built like one projection item over the input, without a node to
-        # assemble a struct: the fitted value is the step's LQP.
+        # assemble a struct: the fitted value is its LQP.
         input_lqp = self._build(node.obj, parent_lqp)
         rows = input_lqp.output_type.cardinality
         value_lqp = self._build(node.expr, input_lqp)

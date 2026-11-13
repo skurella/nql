@@ -27,13 +27,13 @@ from nql.planner.ast import (
     Literal,
     NamedArgument,
     NameRef,
-    ParenStep,
     Pipe,
     Projection,
     Star,
     StructItem,
     StructLiteral,
     UnaryExpr,
+    ValueProjection,
 )
 from nql.span import Span
 
@@ -152,10 +152,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return Projection(span=Span(obj.span.start, meta.end_pos), obj=obj, items=items)
 
     @v_args(meta=True)
-    def paren_step(self, meta: Meta, children: list[object]) -> ParenStep:
+    def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
         obj = cast(Expression, children[0])
         expr = cast(Expression, children[1])
-        return ParenStep(span=Span(obj.span.start, meta.end_pos), obj=obj, expr=expr)
+        return ValueProjection(span=Span(obj.span.start, meta.end_pos), obj=obj, expr=expr)
 
     @v_args(meta=True)
     def filter_expr(self, meta: Meta, children: list[object]) -> Filter:

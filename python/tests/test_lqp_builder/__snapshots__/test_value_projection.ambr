@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: test_paren_step_queries[(42).(it + 1)]
+# name: test_value_projection_queries[(42).(it + 1)]
   '''
   %0 = literal 42 : int
   %1 = literal 1 : int
@@ -7,7 +7,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[count(courses.(lectures))]
+# name: test_value_projection_queries[count(courses.(lectures))]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -15,7 +15,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.(count(lectures))]
+# name: test_value_projection_queries[courses.(count(lectures))]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -23,7 +23,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.(count(students))]
+# name: test_value_projection_queries[courses.(count(students))]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = aggregate count %0 : int
@@ -32,7 +32,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.(lectures | count(it))]
+# name: test_value_projection_queries[courses.(lectures | count(it))]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -40,22 +40,14 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.(lectures)]
+# name: test_value_projection_queries[courses.(lectures)]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   
   '''
 # ---
-# name: test_paren_step_queries[courses.(lectures.(it.week))]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = field_access %1 "week" : int @ (A, B)
-  
-  '''
-# ---
-# name: test_paren_step_queries[courses.(lectures.week)]
+# name: test_value_projection_queries[courses.(lectures.(it.week))]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -63,7 +55,15 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.(students.name)]
+# name: test_value_projection_queries[courses.(lectures.week)]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  
+  '''
+# ---
+# name: test_value_projection_queries[courses.(students.name)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -72,7 +72,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.({t: title, n: count(lectures)})]
+# name: test_value_projection_queries[courses.({t: title, n: count(lectures)})]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
@@ -82,7 +82,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.({t: title}).t]
+# name: test_value_projection_queries[courses.({t: title}).t]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
@@ -91,7 +91,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.lectures.(week)]
+# name: test_value_projection_queries[courses.lectures.(week)]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -99,7 +99,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.{a: lectures.(week), b: sum(a)}]
+# name: test_value_projection_queries[courses.{a: lectures.(week), b: sum(a)}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -109,7 +109,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.{t: title, x: lectures.(t)}]
+# name: test_value_projection_queries[courses.{t: title, x: lectures.(t)}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
@@ -119,7 +119,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.{title, w: lectures.(week * 2)}]
+# name: test_value_projection_queries[courses.{title, w: lectures.(week * 2)}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
@@ -132,7 +132,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses.{x: lectures.(labs)}]
+# name: test_value_projection_queries[courses.{x: lectures.(labs)}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
@@ -142,7 +142,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[courses[any(labs.(room = "CAD Lab"))].{title}]
+# name: test_value_projection_queries[courses[any(labs.(room = "CAD Lab"))].{title}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
@@ -157,7 +157,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[degrees.(sum(years.modules.credits))]
+# name: test_value_projection_queries[degrees.(sum(years.modules.credits))]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
   %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
@@ -167,7 +167,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[degrees.(years.(modules.(credits)))]
+# name: test_value_projection_queries[degrees.(years.(modules.(credits)))]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
   %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
@@ -176,7 +176,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[degrees.years.(count(modules))]
+# name: test_value_projection_queries[degrees.years.(count(modules))]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
   %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
@@ -185,7 +185,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[group(students, by: {cohort}).(count(value))]
+# name: test_value_projection_queries[group(students, by: {cohort}).(count(value))]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -196,14 +196,14 @@
   
   '''
 # ---
-# name: test_paren_step_queries[students | it.(name)]
+# name: test_value_projection_queries[students | it.(name)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
   
   '''
 # ---
-# name: test_paren_step_queries[students.(1)]
+# name: test_value_projection_queries[students.(1)]
   '''
   %0 = literal 1 : int
   %1 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -211,7 +211,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[students.(cohort + 1)]
+# name: test_value_projection_queries[students.(cohort + 1)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -221,7 +221,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[students.(cohort).(it + 1)]
+# name: test_value_projection_queries[students.(cohort).(it + 1)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -231,7 +231,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[students.(cohort)[it > 2023]]
+# name: test_value_projection_queries[students.(cohort)[it > 2023]]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -242,7 +242,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[students.(department)]
+# name: test_value_projection_queries[students.(department)]
   '''
   %0 = scan 'department' : text
   %1 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -250,14 +250,14 @@
   
   '''
 # ---
-# name: test_paren_step_queries[students.(it | it.name)]
+# name: test_value_projection_queries[students.(it | it.name)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
   
   '''
 # ---
-# name: test_paren_step_queries[students.(it).{name}]
+# name: test_value_projection_queries[students.(it).{name}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -265,27 +265,27 @@
   
   '''
 # ---
-# name: test_paren_step_queries[students.(it)]
+# name: test_value_projection_queries[students.(it)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   
   '''
 # ---
-# name: test_paren_step_queries[students.(it.name)]
-  '''
-  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %1 = field_access %0 "name" : text @ (A,)
-  
-  '''
-# ---
-# name: test_paren_step_queries[students.(name)]
+# name: test_value_projection_queries[students.(it.name)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
   
   '''
 # ---
-# name: test_paren_step_queries[students.cohort.(it * 2)]
+# name: test_value_projection_queries[students.(name)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  
+  '''
+# ---
+# name: test_value_projection_queries[students.cohort.(it * 2)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -295,7 +295,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[students[cohort > 9999].(1)]
+# name: test_value_projection_queries[students[cohort > 9999].(1)]
   '''
   %0 = literal 1 : int
   %1 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -308,7 +308,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[sum(courses.(count(lectures)))]
+# name: test_value_projection_queries[sum(courses.(count(lectures)))]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -317,20 +317,20 @@
   
   '''
 # ---
-# name: test_paren_step_queries[term.(1)]
+# name: test_value_projection_queries[term.(1)]
   '''
   %0 = literal 1 : int
   
   '''
 # ---
-# name: test_paren_step_queries[term.(count(students))]
+# name: test_value_projection_queries[term.(count(students))]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = aggregate count %0 : int
   
   '''
 # ---
-# name: test_paren_step_queries[term.(weeks * 2)]
+# name: test_value_projection_queries[term.(weeks * 2)]
   '''
   %0 = scan 'term' : {name: text, weeks: int}
   %1 = field_access %0 "weeks" : int
@@ -339,7 +339,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[{count: 2, price: 3}.(count * price)]
+# name: test_value_projection_queries[{count: 2, price: 3}.(count * price)]
   '''
   %0 = literal 2 : int
   %1 = literal 3 : int
@@ -350,7 +350,7 @@
   
   '''
 # ---
-# name: test_paren_step_queries[{x: 1}.(x)]
+# name: test_value_projection_queries[{x: 1}.(x)]
   '''
   %0 = literal 1 : int
   %1 = projection {x: %0} : {x: int}
