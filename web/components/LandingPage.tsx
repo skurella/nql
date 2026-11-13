@@ -17,7 +17,7 @@ function NqlHeroExample() {
       <NqlCode code={`customers.{
   name,
   order_count:    count(orders),
-  items_total:    sum(orders.items.price * orders.items.quantity),
+  items_total:    sum(orders.items.(price * quantity)),
   shipping_total: sum(orders.shipments.cost)
 }`} />
     </pre>
@@ -33,7 +33,7 @@ function VisionCode1() {
     *,
     items: order_items[order_id = id]
   },
-  lifetime_value: sum(orders.items.price * orders.items.quantity)
+  lifetime_value: sum(orders.items.(price * quantity))
 }`} />
     </pre>
   );
@@ -47,7 +47,7 @@ function VisionCode2() {
   orders[created::date > "2024-01-01"].{
     created::date,
     status,
-    total: sum(items.price * items.quantity)
+    total: sum(items.(price * quantity))
   }
 }`} />
     </pre>
@@ -83,7 +83,7 @@ function VisionCode4() {
           {"    "}<span className="sc">{"// View: tasks per worker, ordered by priority."}</span>{"\n"}
           {"    "}<span className="sc">{"#[nql_view]"}</span>{"\n"}
           {"    "}<span className="sk">fn</span>{" tasks_by_worker() {\n"}
-          {"        nql!("}<NqlCode code={"workers.{*, tasks: tasks[worker_id = id]\n            .order_by(priority desc)}"} />{")\n"}
+          {"        nql!("}<NqlCode code={"workers.{\n            *,\n            tasks: sort(tasks[worker_id = id], by: desc(priority))\n        }"} />{")\n"}
           {"    }\n"}
           {"}"}
         </pre>
@@ -373,10 +373,10 @@ export default function LandingPage() {
                 { dot: "dotDone",   name: "Executor",              desc: "Struct evaluation, catalog-backed scans, arithmetic",          status: "statusDone",   label: "Done"    },
                 { dot: "dotDone",   name: "Table primitives",      desc: "Scan, filter, project; nested tables; cross-scope access",     status: "statusDone",   label: "Done"    },
                 { dot: "dotDone",   name: "Aggregates & grouping", desc: <><code>count</code>, <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code>, <code>any</code>, <code>all</code>, <code>group</code></>,                                             status: "statusDone",   label: "Done"    },
-                { dot: "dotSoon",   name: "Nullability",           desc: <><code>T?</code>, propagation, <code>.or()</code>, <code>!</code>, <code>.has_value()</code></>,                                     status: "statusSoon",   label: "Next"    },
+                { dot: "dotSoon",   name: "Nullability",           desc: <><code>T?</code>, propagation, <code>??</code>, <code>!</code>, <code>has_value</code></>,                                     status: "statusSoon",   label: "Next"    },
                 { dot: "dotSoon",   name: "Semi-structured data",  desc: <><code>dyn</code> type, type casting, lazy annotation</>,                                                                             status: "statusSoon",   label: "Next"    },
                 { dot: "dotFuture", name: "Flatten & recurse",     desc: "Lateral unnest, graph traversal",                                                                                                     status: "statusFuture", label: "Planned" },
-                { dot: "dotFuture", name: "Ordering & slicing",    desc: <><code>order_by</code>, slice notation <code>[:n]</code>, <code>ordered_table</code> type</>,                                        status: "statusFuture", label: "Planned" },
+                { dot: "dotFuture", name: "Ordering & slicing",    desc: <><code>sort</code>, slice notation <code>[:n]</code>, <code>ordered_table</code> type</>,                                        status: "statusFuture", label: "Planned" },
                 { dot: "dotFuture", name: "Optimizer passes",      desc: "Constant folding, projection elimination, predicate pushdown",                                                                        status: "statusFuture", label: "Planned" },
                 { dot: "dotFuture", name: "SQL backend",           desc: "Lower sections of the NQL LQP to SQL",                                                                                               status: "statusFuture", label: "Planned" },
               ].map(({ dot, name, desc, status, label }) => (

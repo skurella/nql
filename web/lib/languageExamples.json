@@ -66,44 +66,34 @@
   ],
   "planned": [
     {
-      "name": "Ordering, slicing, and rank",
+      "name": "Ordering and slicing",
       "examples": [
-        { "query": "customers.orders.order_by(created desc)[:3]", "comment": "3 most recent orders" },
-        { "query": "customers.orders.order_by(created asc)[0]", "comment": "oldest order — returns struct" },
-        { "query": "customers.orders.order_by(created desc).rank()", "comment": "annotate each row with its position" }
+        { "query": "customers.(sort(orders, by: desc(created))[:3])", "comment": "3 most recent orders of each customer" },
+        { "query": "customers.(sort(orders, by: created)[0])", "comment": "oldest order of each customer—one struct per customer" }
       ]
     },
     {
       "name": "Nullability",
       "examples": [
-        { "query": "price.or(0.0)", "comment": "float? → float, fallback" },
+        { "query": "price ?? 0.0", "comment": "float? → float, fallback" },
         { "query": "price!", "comment": "float? → float, runtime error if null" },
-        { "query": "price.has_value()", "comment": "float? → bool, narrow in filter" }
+        { "query": "has_value(price)", "comment": "float? → bool, narrow in filter" }
       ]
     },
     {
       "name": "Union and distinct",
       "examples": [
-        { "query": "shipped_orders union pending_orders", "comment": "deduplicated" },
-        { "query": "orders_2024 union all orders_2025", "comment": "all rows including duplicates" },
-        { "query": "customers.orders.items.distinct(name)", "comment": "sugar for group then drop value" }
+        { "query": "union(shipped_orders, pending_orders)", "comment": "deduplicated" },
+        { "query": "union_all(orders_2024, orders_2025)", "comment": "all rows including duplicates" },
+        { "query": "distinct(customers.orders.items, by: {name})", "comment": "sugar for group then drop value" }
       ]
     },
     {
       "name": "Flatten (lateral unnest)",
       "examples": [
         {
-          "query": "customers.orders.{\n    items: group(items.{name, price, cheap: price < 50}, by: {cheap})\n        .{cheap, group_count: count(value), value}\n        .flatten(value)\n}",
+          "query": "customers.orders.{\n    items: flatten(\n        group(items.{name, price, cheap: price < 50}, by: {cheap})\n            .{cheap, group_count: count(value), value},\n        value\n    )\n}",
           "comment": "every item row carries its group's count"
-        }
-      ]
-    },
-    {
-      "name": "Prefix and running aggregates",
-      "examples": [
-        {
-          "query": "customers.{\n    orders: orders.order_by(created).{\n        running_total: sum(prefix(items.price)),\n        *\n    }\n}",
-          "comment": "cumulative spend per customer, no frame clause"
         }
       ]
     },
@@ -111,21 +101,21 @@
       "name": "Recursive traversal",
       "examples": [
         {
-          "query": "categories[name = \"Electronics\"][0]\n  .recurse({.subcategories})",
+          "query": "recurse(\n  categories[name = \"Electronics\"][0],\n  c => c.subcategories\n)",
           "comment": "BFS from a starting node"
         },
         {
-          "query": "categories[name = \"Electronics\"][0].{*, depth: 0}\n  .recurse(\n    {.subcategories.{*, depth: depth + 1}},\n    distinct: {name}\n  )",
+          "query": "recurse(\n  categories[name = \"Electronics\"][0].{*, depth: 0},\n  c => c.subcategories.{*, depth: c.depth + 1},\n  distinct: {name}\n)",
           "comment": "depth-annotated traversal with cycle detection"
         }
       ]
     },
     {
-      "name": "Frame labels",
+      "name": "Naming values",
       "examples": [
         {
-          "query": "(orders_2024 union orders_2025) as combined .{\n    max_spend: max(items.price),\n    items: items.{\n        *,\n        vs_max: price - combined.max_spend\n    }\n}",
-          "comment": "outer aggregate visible inside nested projection"
+          "query": "union(orders_2024, orders_2025) | combined => combined.items.{\n    *,\n    vs_max: price - max(combined.items.price)\n}",
+          "comment": "the whole list, by name, inside its own rows"
         }
       ]
     }

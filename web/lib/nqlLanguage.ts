@@ -103,7 +103,7 @@ function token(stream: StringStream, state: State): NqlToken | null {
     const word = stream.current();
     const reserved = KEYWORDS.has(word) || BOOLEANS.has(word);
     // `not(a)` / `a and(b)` are operators, not calls; after `.` any word is a
-    // field or method (`x.and`, spec's `price.or(0.0)`).
+    // field (`x.and`); a call after `.` is still coloured as a call.
     if (stream.match(/^\s*\(/, false) && (afterDot || !reserved)) return "call";
     if (afterDot) return "field";
     // `name: expr` in a struct body, or a named argument (`by: …`).
@@ -119,7 +119,7 @@ function token(stream: StringStream, state: State): NqlToken | null {
     state.afterCast = true;
     return "operator";
   }
-  if (stream.match(/^(!=|<=|>=|[=<>+\-*/%|!])/)) return "operator";
+  if (stream.match(/^(\?\?|=>|!=|<=|>=|[=<>+\-*/%|!])/)) return "operator";
   if (stream.match(/^[{}()[\]]/)) return "bracket";
   if (stream.eat(".")) {
     state.afterDot = true;
