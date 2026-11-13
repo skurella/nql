@@ -50,6 +50,10 @@ These apply to every agent that prepares a PR:
   not create.
 - **The owner merges.** Do not merge a PR unless the owner says so in
   your session.
+- **A PR's description is its merge commit message.** A squash
+  merge uses the PR title with ` (#N)` appended as the commit title
+  and the PR description verbatim as the body. Do not write a shorter
+  or different message by hand.
 - **Refactors go first, in their own PR.** A behaviour change does
   not carry the restructuring that prepares for it.
 - **A semantic change reports a before/after comparison.** When a PR
