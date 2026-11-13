@@ -1301,3 +1301,40 @@ span.pgSchemaTwisty { cursor: default; }
   /* --blue text on the dark --blue-md fill is too low-contrast. */
   .ovTryBtn:hover { color: var(--ink); }
 }
+
+/* Language tour (components/LanguageTour.tsx). */
+.tourExamples { display: flex; flex-direction: column; gap: 0.75rem; }
+.tourStepNum {
+  display: inline-block;
+  min-width: 1.4rem;
+  margin-right: 0.5rem;
+  color: var(--blue);
+  font-family: var(--mono);
+}
+.tourResult {
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  font-size: 0.78rem;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.tourSchema {
+  max-width: 26rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-3);
+}
+@media (min-width: 960px) {
+  .tourSide { flex-direction: row; }
+  .tourSide > .tourQuery { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; }
+  .tourSide > .tourResult { flex: 1 1 50%; min-width: 0; border-top: none; border-left: 1px solid var(--line); }
+}
+.tourQuery > .ovPre { flex: 1; }
+.tourDetails > summary { cursor: pointer; list-style: none; }
+.tourDetails > summary::-webkit-details-marker { display: none; }
+.tourDetails > summary .ovComment::before { content: "\25B8\00a0"; font-style: normal; }
+.tourDetails[open] > summary .ovComment::before { content: "\25BE\00a0"; }
+.tourQueryRow { display: flex; align-items: flex-start; gap: 0.5rem; padding-right: 0.75rem; }
+.tourQueryRow > .ovTryBtn { margin-top: 0.7rem; }
+.ovFeatureHeader .prose code { white-space: nowrap; }

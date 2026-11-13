@@ -4,6 +4,10 @@
  * languageExamples.json, and the playground examples and `runs: true` snippets
  * from landingExamples.json.
  *
+ * The tour examples in tourExamples.json also store their result, which the
+ * language page shows; this test fails when a stored result is stale. Rewrite
+ * the stored results with `UPDATE_EXAMPLE_RESULTS=1 npm test`.
+ *
  * The JSON files are the single source of truth — both the pages and this test
  * read from them, so they cannot drift.
  *
@@ -11,8 +15,8 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "fs";
-import { before, test } from "node:test";
+import { readFileSync, readdirSync, statSync, writeFileSync } from "fs";
+import { after, before, test } from "node:test";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { loadPyodide } from "pyodide";
@@ -24,6 +28,9 @@ const webDir = join(__dirname, "..");
 
 const examples = JSON.parse(readFileSync(join(webDir, "lib/languageExamples.json"), "utf8"));
 const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json"), "utf8"));
+const tourPath = join(webDir, "lib/tourExamples.json");
+const tour = JSON.parse(readFileSync(tourPath, "utf8"));
+const updateResults = process.env.UPDATE_EXAMPLE_RESULTS === "1";
 
 test("landingExamples.json snippets have a boolean `runs` and a string `query`", () => {
   for (const [name, s] of Object.entries(landing.snippets)) {
@@ -63,6 +70,7 @@ before(async () => {
   pyodide = await loadPyodide();
   mountDir("/home/pyodide/staged-python", stagedPythonDir);
   await pyodide.runPythonAsync(`
+import json
 import sys
 sys.path.insert(0, "/home/pyodide/staged-python")
 
@@ -82,6 +90,10 @@ def run_query(query):
     ann.annotate(ast)
     lqp = Builder(ann).build(ast)
     return Executor(catalog).execute(lqp)
+
+
+def run_query_json(query):
+    return json.dumps(run_query(query))
 `);
 });
 
@@ -93,3 +105,32 @@ for (const query of queries) {
     pyodide.runPython("run_query(_q)");
   });
 }
+
+test("tour schema", () => {
+  const schema = JSON.parse(
+    pyodide.runPython("from nql.tooling.schema_display import describe_schema\njson.dumps(describe_schema(catalog))"),
+  );
+  if (updateResults) {
+    tour.schema = schema;
+  } else {
+    assert.deepEqual(schema, tour.schema, "stored schema is stale; run UPDATE_EXAMPLE_RESULTS=1 npm test");
+  }
+});
+
+for (const step of tour.steps) {
+  for (const example of step.examples) {
+    test(`tour ${step.id}: ${JSON.stringify(example.query)}`, () => {
+      pyodide.globals.set("_q", example.query);
+      const result = JSON.parse(pyodide.runPython("run_query_json(_q)"));
+      if (updateResults) {
+        example.result = result;
+      } else {
+        assert.deepEqual(result, example.result, "stored result is stale; run UPDATE_EXAMPLE_RESULTS=1 npm test");
+      }
+    });
+  }
+}
+
+after(() => {
+  if (updateResults) writeFileSync(tourPath, JSON.stringify(tour, null, 2) + "\n");
+});

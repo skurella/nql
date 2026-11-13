@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import LanguageTour, { type TourLayout } from "@/components/LanguageTour";
 import Nav from "@/components/Nav";
 import NqlCode from "@/components/NqlCode";
 import { SUPPORTED_EXAMPLES, PLANNED_EXAMPLES, type FeatureExample } from "@/lib/languageExamples";
@@ -43,118 +44,22 @@ function FeatureBlock({ name, children, tryable }: { name: string; children: Rea
   );
 }
 
-export default function LanguagePage() {
+export default function LanguagePage({ layout }: { layout?: TourLayout }) {
   return (
     <div>
       <Nav />
 
       <main>
-        {/* ── Supported ────────────────────────────────────────────── */}
+        {/* ── Tour ───────────────────────────────────────────────── */}
         <section className="section">
           <div className="wrap">
-            <span className="eyebrow">Currently implemented</span>
+            <span className="eyebrow">Language tour</span>
             <h2 className="sectionTitle">A small core that composes.</h2>
             <p className="lead">
-              Every operation has a precise input/output type. They chain naturally.
-              Click <strong>Try &rarr;</strong> to run any example in the playground.
+              Each step builds on the one before. The results below are produced by the
+              interpreter; click <strong>Try &rarr;</strong> to run any example in the playground.
             </p>
-            <div className="ovList">
-
-              {/* Type system reference */}
-              <div className="ovFeature">
-                <div className="ovFeatureHeader">
-                  <h3 className="ovFeatureName">Structural type system</h3>
-                  <p className="prose">
-                    Every expression has a statically-known type. The annotator catches
-                    field-not-found errors, type mismatches, and scope violations before
-                    any execution begins.
-                  </p>
-                </div>
-                <div style={{ border: "1px solid var(--line)", borderRadius: "var(--r)", overflow: "hidden" }}>
-                  <table className="typeTable">
-                    <thead><tr><th>Type</th><th>Description</th></tr></thead>
-                    <tbody>
-                      <tr><td>int</td><td>Integer</td></tr>
-                      <tr><td>float</td><td>Floating-point</td></tr>
-                      <tr><td>text</td><td>String</td></tr>
-                      <tr><td>bool</td><td>Boolean</td></tr>
-                      <tr><td>struct(&hellip;)</td><td>Record with named typed fields</td></tr>
-                      <tr><td>table(&hellip;)</td><td>At the logical level, an array of <code>struct</code>s</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <FeatureBlock name="Scalar expressions" tryable>
-                <p className="prose">
-                  Integers, floats, text strings, booleans. Arithmetic, comparisons, boolean
-                  logic, and unary negation. All operand types are statically checked.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Struct literals" tryable>
-                <p className="prose">
-                  A struct literal is a value, not a row. Fields can reference earlier siblings
-                  by name&mdash;scope grows left-to-right, deterministically. Nesting is unlimited.
-                </p>
-                <p className="prose">
-                  The type annotator resolves every name before execution. A forward reference is
-                  a compile error. Each field is in scope only for fields that follow it.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Table scan and projection" tryable>
-                <p className="prose">
-                  Named tables are accessible as bare names. The <code>{".{}"}</code> operator
-                  transforms any value per-row: items can be a bare name (shorthand for <code>name: name</code>),
-                  a <code>name: expr</code> computed field, or <code>*</code> for all fields
-                  not yet emitted.
-                </p>
-                <p className="prose">
-                  Both the input frame and the growing output frame are in scope while computing
-                  fields&mdash;so a later field can reference one you just defined.
-                </p>
-                <p className="prose">
-                  Scope does not cross projection boundaries. <code>{"{"}<wbr />x:1{"}"}<wbr />.{"{"}<wbr />a:x+1{"}"}<wbr />.{"{"}<wbr />b:x{"}"}</code> is
-                  a compile error&mdash;<code>x</code> isn&rsquo;t visible past the first projection.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Filter" tryable>
-                <p className="prose">
-                  Filter rows with <code>[condition]</code>. Conditions are boolean expressions
-                  over the current row&rsquo;s fields. Filters can reference computed fields and
-                  nest at any depth.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Nested tables" tryable>
-                <p className="prose">
-                  A table field can itself be a table. Access it with dot notation. Projection
-                  applies at the nested level. Inner projections can reference fields from outer
-                  scopes.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Aggregates" tryable>
-                <p className="prose">
-                  <code>count()</code>, <code>sum()</code>, <code>avg()</code>, <code>min()</code>,{" "}
-                  <code>max()</code>, <code>any()</code>, <code>all()</code> applied to tables or
-                  table-typed fields. An aggregate reads every nested level beneath its enclosing
-                  row: one value overall at top level, one per row inside a projection or filter.
-                  Filter before aggregating.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Group by" tryable>
-                <p className="prose">
-                  <code>group(rows, by: {"{"}key{"}"})</code> partitions rows. Each group becomes{" "}
-                  <code>{"{"}<wbr />key, value: table(non_key_rows){"}"}</code>. Aggregate inside
-                  the group, or project the <code>value</code> table.
-                </p>
-              </FeatureBlock>
-
-            </div>
+            <LanguageTour layout={layout} />
           </div>
         </section>
 
