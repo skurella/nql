@@ -116,11 +116,10 @@ These apply uniformly to annotation and execution.
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The cardinality of the
   innermost input frame with rows (projection, value projection, filter
-  predicate or `by:` body, skipping
-  projections and value projections over a single struct; `()` when
-  there
-  is none) determines the aggregate's result cardinality: the aggregate
-  folds every operand axis it does not share with that frame.
+  predicate or `by:` body, skipping projections and value projections
+  over a single struct; `()` when there is none) determines the
+  aggregate's result cardinality: the aggregate folds every operand axis
+  it does not share with that frame.
 - Literals, arithmetic, unary, aggregate, field access, and field
   reference expressions pass scope to their children unchanged.
 - Names visible *across* a projection or value projection boundary are
@@ -220,8 +219,7 @@ def visit(node, scope: Scope) -> Result:
         case ValueProjection(input, expr):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # as in Projection
-            child_result = visit(expr, [*scope, input_frame])
-            return fit_to_rows(child_result, input_result)
+            return visit(expr, [*scope, input_frame])       # value per element
 
         case Filter(input, predicate):
             input_result = visit(input, scope)
@@ -251,6 +249,4 @@ at execution they go through dict entries. `filter_result` keeps the
 input's value shape but mints a fresh alignment for the filtered axis, so
 later expressions cannot assume the filtered rows are aligned with the
 unfiltered input. `group_result` similarly mints a fresh grouped axis
-and a fresh nested `value` axis. `fit_to_rows` lifts a value to the
-input's cardinality, as a projection does for each item. The recursion
-shape itself is identical.
+and a fresh nested `value` axis. The recursion shape itself is identical.
