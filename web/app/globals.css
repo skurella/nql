@@ -244,6 +244,7 @@ code {
   --hl-string:   #15803d;
   --hl-call:     #2563eb;
   --hl-field:    #0f766e;
+  --hl-field-def: var(--hl-field);
   --hl-param:    #db2777;
   --hl-type:     #0369a1;
   --hl-operator: #6b7280;
@@ -254,13 +255,31 @@ code {
 .nql-bool, .nql-number { color: var(--hl-literal); }
 .nql-string   { color: var(--hl-string); }
 .nql-call     { color: var(--hl-call); }
-.nql-fieldDef { color: var(--hl-field); font-weight: 600; }
+.nql-fieldDef { color: var(--hl-field-def); font-weight: 600; }
 .nql-field, .nql-name { color: var(--hl-field); }
 .nql-param    { color: var(--hl-param); }
 .nql-castType { color: var(--hl-type); }
 .nql-operator { color: var(--hl-operator); }
 .nql-bracket, .nql-punctuation { color: var(--hl-punct); }
 .nql-invalid  { color: var(--red); text-decoration: underline wavy var(--red); }
+
+/* Dark mode: only the playground editor switches for now (One Dark palette;
+   the editor chrome comes from oneDarkTheme in components/Editor.tsx). */
+@media (prefers-color-scheme: dark) {
+  .pgEditorWrap {
+    --hl-comment:   #7f848e;
+    --hl-keyword:   #c678dd;
+    --hl-literal:   #d19a66;
+    --hl-string:    #98c379;
+    --hl-call:      #61afef;
+    --hl-field:     #e06c75;
+    --hl-field-def: #e5c07b;
+    --hl-param:     #e5c07b;
+    --hl-type:      #e5c07b;
+    --hl-operator:  #56b6c2;
+    --hl-punct:     #abb2bf;
+  }
+}
 
 /* Tabbed code block */
 .tabbedCode { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
