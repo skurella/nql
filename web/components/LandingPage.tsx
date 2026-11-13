@@ -3,23 +3,12 @@ import Nav from "@/components/Nav";
 import NqlCode from "@/components/NqlCode";
 import Playground from "@/components/Playground";
 import Tabs from "@/components/Tabs";
-
-const PLAYGROUND_EXAMPLES = [
-  "42",
-  "{x: 1, y: x + 2}",
-  "customers.name",
-  'customers[name="Alice"].{num_orders: count(orders)}',
-];
+import { PLAYGROUND_EXAMPLES, indentTail, snippet } from "@/lib/landingExamples";
 
 function NqlHeroExample() {
   return (
     <pre>
-      <NqlCode code={`customers.{
-  name,
-  order_count:    count(orders),
-  items_total:    sum(orders.items.(price * quantity)),
-  shipping_total: sum(orders.shipments.cost)
-}`} />
+      <NqlCode code={snippet("hero")} />
     </pre>
   );
 }
@@ -27,14 +16,7 @@ function NqlHeroExample() {
 function VisionCode1() {
   return (
     <pre>
-      <NqlCode code={`customers.{
-  *,
-  orders: orders[customer_id = id].{
-    *,
-    items: order_items[order_id = id]
-  },
-  lifetime_value: sum(orders.items.(price * quantity))
-}`} />
+      <NqlCode code={snippet("semanticModel")} />
     </pre>
   );
 }
@@ -42,14 +24,7 @@ function VisionCode1() {
 function VisionCode2() {
   return (
     <pre>
-      <NqlCode code={`customers[country = "DE"].{
-  name,
-  orders[created::date > "2024-01-01"].{
-    created::date,
-    status,
-    total: sum(items.(price * quantity))
-  }
-}`} />
+      <NqlCode code={snippet("semiStructured")} />
     </pre>
   );
 }
@@ -57,14 +32,7 @@ function VisionCode2() {
 function VisionCode3() {
   return (
     <pre>
-      <NqlCode code={`-- View "customer": reads from customers, scoped to the requesting user.
-customers[$user.role = "admin" or id = $user.customer_id].{
-  name,
-  orders[status != "delivered"].{created, status, total}
-}[=]
-
--- Frontend scope exposes only RBAC-protected views; no backend required.
-customer.{name, orders.{created, status}}`} />
+      <NqlCode code={snippet("accessControl")} />
     </pre>
   );
 }
@@ -83,7 +51,7 @@ function VisionCode4() {
           {"    "}<span className="sc">{"// View: tasks per worker, ordered by priority."}</span>{"\n"}
           {"    "}<span className="sc">{"#[nql_view]"}</span>{"\n"}
           {"    "}<span className="sk">fn</span>{" tasks_by_worker() {\n"}
-          {"        nql!("}<NqlCode code={"workers.{\n            *,\n            tasks: sort(tasks[worker_id = id], by: desc(priority))\n        }"} />{")\n"}
+          {"        nql!("}<NqlCode code={indentTail(snippet("coordinatorView"), "        ")} />{")\n"}
           {"    }\n"}
           {"}"}
         </pre>
@@ -92,7 +60,7 @@ function VisionCode4() {
         <pre>
           <span className="sc">{"// Worker requests its assigned tasks via NQL."}</span>{"\n"}
           <span className="sk">let</span>{" my_work = nql!(\n"}
-          <NqlCode code={'    tasks_by_worker[id = $self.id]\n        .tasks[status = "pending"][:10]'} />{"\n"}
+          <NqlCode code={"    " + indentTail(snippet("workerRequest"), "    ")} />{"\n"}
           {");\n\n"}
           <span className="sk">let</span>{" batch = my_work.latest()."}<span className="sk">await</span>{"?;"}
         </pre>
@@ -107,7 +75,7 @@ function VisionCode5() {
       <span className="sc">{"// Rerenders automatically as underlying data changes."}</span>{"\n"}
       <span className="sk">function</span>{" CustomerOrders({ userId }) {\n"}
       {"  "}<span className="sk">const</span>{" { data } = useNqlQuery(nql`\n"}
-      <NqlCode code={'    customers[id = $userId].{\n      name,\n      orders[status != "delivered"].{created, status, total}\n    }.[=]'} />{"\n"}
+      <NqlCode code={"    " + indentTail(snippet("liveView"), "    ")} />{"\n"}
       {"  `);\n"}
       {"  "}<span className="sk">return</span>{" data\n"}
       {"    ? data.orders.map(o => <OrderRow key={o.created} order={o} />)\n"}
@@ -141,7 +109,7 @@ export default function LandingPage() {
                 </p>
                 <div className="heroActions">
                   <a href="#playground" className="btn btnPrimary">Try the playground</a>
-                  <a href="#language" className="btn btnGhost">Language tour</a>
+                  <a href="/language" className="btn btnGhost">Language tour</a>
                   <a
                     href="https://github.com/skurella/nql"
                     target="_blank"

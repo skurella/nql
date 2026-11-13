@@ -1,6 +1,7 @@
 /**
  * Checks the NQL syntax highlighter (lib/nqlLanguage.ts) against every example
- * query in languageExamples.json, supported and planned: the tokens must
+ * query in languageExamples.json (supported and planned) and landingExamples.json
+ * (playground examples and every snippet): the tokens must
  * reproduce the source exactly and none may be `invalid`. Catches the
  * highlighter falling behind the grammar or the spec.
  *
@@ -16,9 +17,14 @@ import { tokenizeNql } from "../lib/nqlLanguage.ts";
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const examples = JSON.parse(readFileSync(join(webDir, "lib/languageExamples.json"), "utf8"));
-const queries = [...examples.supported, ...examples.planned].flatMap((section) =>
-  section.examples.map((ex) => ex.query),
-);
+const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json"), "utf8"));
+const queries = [
+  ...[...examples.supported, ...examples.planned].flatMap((section) =>
+    section.examples.map((ex) => ex.query),
+  ),
+  ...landing.playground,
+  ...Object.values(landing.snippets).map((s) => s.query),
+];
 
 let failures = 0;
 for (const query of queries) {
