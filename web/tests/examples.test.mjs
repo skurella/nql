@@ -1,8 +1,8 @@
 /**
  * Validates every runnable site example by running it through the NQL
- * interpreter via Pyodide (Node.js): the "supported" examples from
- * languageExamples.json, and the playground examples and `runs: true` snippets
- * from landingExamples.json.
+ * interpreter via Pyodide (Node.js): the playground examples and `runs: true`
+ * snippets from landingExamples.json, and the tour examples from
+ * tourExamples.json.
  *
  * The tour examples in tourExamples.json also store their result, which the
  * language page shows; this test fails when a stored result is stale. Rewrite
@@ -26,7 +26,6 @@ const webDir = join(__dirname, "..");
 
 // ── Load examples ────────────────────────────────────────────────────────────
 
-const examples = JSON.parse(readFileSync(join(webDir, "lib/languageExamples.json"), "utf8"));
 const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json"), "utf8"));
 const tourPath = join(webDir, "lib/tourExamples.json");
 const tour = JSON.parse(readFileSync(tourPath, "utf8"));
@@ -40,7 +39,6 @@ test("landingExamples.json snippets have a boolean `runs` and a string `query`",
 });
 
 const queries = [
-  ...examples.supported.flatMap((section) => section.examples.map((ex) => ex.query)),
   ...landing.playground,
   ...Object.values(landing.snippets).filter((s) => s.runs).map((s) => s.query),
 ];

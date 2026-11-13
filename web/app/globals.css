@@ -1280,28 +1280,6 @@ span.pgSchemaTwisty { cursor: default; }
   white-space: nowrap;
 }
 
-.ovTryBtn {
-  flex-shrink: 0;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--blue);
-  letter-spacing: 0.02em;
-  padding: 0.15rem 0.5rem;
-  border: 1px solid var(--blue-md);
-  border-radius: 4px;
-  background: var(--blue-lt);
-  transition: background 0.12s, border-color 0.12s;
-  white-space: nowrap;
-}
-.ovTryBtn:hover {
-  background: var(--blue-md);
-  border-color: var(--blue);
-}
-@media (prefers-color-scheme: dark) {
-  /* --blue text on the dark --blue-md fill is too low-contrast. */
-  .ovTryBtn:hover { color: var(--ink); }
-}
-
 /* Language tour (components/LanguageTour.tsx). */
 .tourExamples { display: flex; flex-direction: column; gap: 1rem; }
 .tourStepNum {

@@ -1,45 +1,31 @@
-import Link from "next/link";
-
 import LanguageTour from "@/components/LanguageTour";
 import Nav from "@/components/Nav";
 import NqlCode from "@/components/NqlCode";
-import { SUPPORTED_EXAMPLES, PLANNED_EXAMPLES, type FeatureExample } from "@/lib/languageExamples";
-import { playgroundHref } from "@/lib/playgroundLink";
+import { PLANNED_EXAMPLES, type FeatureExample } from "@/lib/languageExamples";
 
-function ExampleCard({ ex, tryable }: { ex: FeatureExample; tryable: boolean }) {
+function ExampleCard({ ex }: { ex: FeatureExample }) {
   return (
     <div className="ovCard">
       <pre className="ovPre"><NqlCode code={ex.query} /></pre>
-      <div className="ovCardFooter">
-        {ex.comment ? <span className="ovComment">{ex.comment}</span> : <span />}
-        {tryable && (
-          <Link className="ovTryBtn" href={playgroundHref(ex.query)}>
-            Try &rarr;
-          </Link>
-        )}
-      </div>
+      {ex.comment ? (
+        <div className="ovCardFooter">
+          <span className="ovComment">{ex.comment}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function ExampleGrid({ name, tryable }: { name: string; tryable: boolean }) {
-  const map = tryable ? SUPPORTED_EXAMPLES : PLANNED_EXAMPLES;
-  const examples = map[name] ?? [];
-  return (
-    <div className="ovExamples">
-      {examples.map((ex: FeatureExample, i: number) => <ExampleCard key={i} ex={ex} tryable={tryable} />)}
-    </div>
-  );
-}
-
-function FeatureBlock({ name, children, tryable }: { name: string; children: React.ReactNode; tryable: boolean }) {
+function FeatureBlock({ name, children }: { name: string; children: React.ReactNode }) {
   return (
     <div className="ovFeature">
       <div className="ovFeatureHeader">
         <h3 className="ovFeatureName">{name}</h3>
         {children}
       </div>
-      <ExampleGrid name={name} tryable={tryable} />
+      <div className="ovExamples">
+        {(PLANNED_EXAMPLES[name] ?? []).map((ex, i) => <ExampleCard key={i} ex={ex} />)}
+      </div>
     </div>
   );
 }
@@ -56,8 +42,8 @@ export default function LanguagePage() {
             <span className="eyebrow">Language tour</span>
             <h2 className="sectionTitle">A small core that composes.</h2>
             <p className="lead">
-              Each step builds on the one before. The results below are produced by the
-              interpreter; click <strong>Try &rarr;</strong> to run any example in the playground.
+              Each step builds on the one before. Every result below comes from the interpreter,
+              and every query opens in the playground.
             </p>
             <LanguageTour />
           </div>
@@ -75,7 +61,7 @@ export default function LanguagePage() {
             </p>
             <div className="ovList">
 
-              <FeatureBlock name="Ordering and slicing" tryable={false}>
+              <FeatureBlock name="Ordering and slicing">
                 <p className="prose">
                   <code>sort(x, by: key)</code> produces an <code>ordered_table</code>&mdash;a
                   first-class type that statically gates order-dependent operations like slicing.
@@ -83,21 +69,21 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Nullability" tryable={false}>
+              <FeatureBlock name="Nullability">
                 <p className="prose">
                   Non-nullable by default. <code>T?</code> marks a nullable type. Null propagates
                   automatically through any expression. Resolution is always deliberate.
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Union" tryable={false}>
+              <FeatureBlock name="Union">
                 <p className="prose">
                   <code>union(a, b)</code> combines tables, keeping duplicates. Pass{" "}
                   <code>unique: true</code> to drop them.
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Flatten (lateral unnest)" tryable={false}>
+              <FeatureBlock name="Flatten (lateral unnest)">
                 <p className="prose">
                   <code>flatten(x, nested_table)</code> laterally unnests a nested table, propagating
                   outer fields into each inner row. Enables the window function pattern without
@@ -105,7 +91,7 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Prefix and running totals" tryable={false}>
+              <FeatureBlock name="Prefix and running totals">
                 <p className="prose">
                   <code>prefix(x, of: v, into: {"{"}&hellip;{"}"})</code> collects <code>v</code> from
                   the first row up to and including each row, and <code>into</code> reduces that list
@@ -114,7 +100,7 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Recursive traversal" tryable={false}>
+              <FeatureBlock name="Recursive traversal">
                 <p className="prose">
                   <code>recurse(start, step)</code> applies a step function repeatedly from a
                   starting node, always producing an <code>ordered_table</code>. Supports BFS/DFS,
@@ -122,7 +108,7 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Naming values" tryable={false}>
+              <FeatureBlock name="Naming values">
                 <p className="prose">
                   <code>x | name =&gt; body</code>{" "}names a value for the body, making it
                   referenceable inside nested scopes.
