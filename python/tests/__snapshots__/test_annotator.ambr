@@ -1037,6 +1037,105 @@
 # name: test_nested_cardinality_annotations[courses.{x: lectures[week > count(labs)].{title}}]
   '{x: {title: text} @ (B,)} @ (A,)'
 # ---
+# name: test_pipe_annotation_error[it | 1]
+  "name 'it' not in scope"
+# ---
+# name: test_pipe_annotation_error[students | count(name)]
+  "name 'name' not in scope"
+# ---
+# name: test_pipe_annotation_error[students.{a: name} | a]
+  "name 'a' not in scope"
+# ---
+# name: test_pipe_annotation_error[term | weeks]
+  "name 'weeks' not in scope"
+# ---
+# name: test_pipe_annotation_error[{a: 1} | a + 1]
+  "name 'a' not in scope"
+# ---
+# name: test_pipe_annotations[(students | it).{name}]
+  '{name: text} @ (A,)'
+# ---
+# name: test_pipe_annotations[1 / 0 | 2]
+  'int'
+# ---
+# name: test_pipe_annotations[1 | (2 | it) + it]
+  'int'
+# ---
+# name: test_pipe_annotations[42 | it + 1]
+  'int'
+# ---
+# name: test_pipe_annotations[count(students | it)]
+  'int'
+# ---
+# name: test_pipe_annotations[courses.lectures | count(it)]
+  'int'
+# ---
+# name: test_pipe_annotations[courses.{c: it, n: lectures | count(it), t: c.title}]
+  '{c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, n: int, t: text} @ (A,)'
+# ---
+# name: test_pipe_annotations[courses.{n: lectures | count(it) + count(labs)}]
+  '{n: int} @ (A,)'
+# ---
+# name: test_pipe_annotations[courses.{n: lectures | count(it)}]
+  '{n: int} @ (A,)'
+# ---
+# name: test_pipe_annotations[courses.{x: lectures | title}]
+  '{x: text} @ (A,)'
+# ---
+# name: test_pipe_annotations[courses.{x: lectures | {a: count(it)}}]
+  '{x: {a: int}} @ (A,)'
+# ---
+# name: test_pipe_annotations[courses.{x: {a: title} | it.{b: a}}]
+  '{x: {b: text}} @ (A,)'
+# ---
+# name: test_pipe_annotations[courses.{x: {a: title} | it}]
+  '{x: {a: text}} @ (A,)'
+# ---
+# name: test_pipe_annotations[degrees[years | count(it) > 0]]
+  '{name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_pipe_annotations[group(students, by: {c: cohort | it})]
+  '{c: int, value: {name: text, cohort: int} @ (B,)} @ (A,)'
+# ---
+# name: test_pipe_annotations[students | count(it) > 1 or false]
+  'bool'
+# ---
+# name: test_pipe_annotations[students | count(it)]
+  'int'
+# ---
+# name: test_pipe_annotations[students | group(it)]
+  '{name: text, cohort: int, value: {} @ (B,)} @ (A,)'
+# ---
+# name: test_pipe_annotations[students | group(it, by: {cohort}) | count(it)]
+  'int'
+# ---
+# name: test_pipe_annotations[students | group(it, by: {cohort})]
+  '{cohort: int, value: {name: text} @ (B,)} @ (A,)'
+# ---
+# name: test_pipe_annotations[students | it.{s: it, n: name}]
+  '{s: {name: text, cohort: int}, n: text} @ (A,)'
+# ---
+# name: test_pipe_annotations[students | {a: it.name}]
+  '{a: text @ (A,)}'
+# ---
+# name: test_pipe_annotations[students.{x: it | it.name}]
+  '{x: text} @ (A,)'
+# ---
+# name: test_pipe_annotations[students[it | it.cohort > 2023]]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_pipe_annotations[sum(courses | it.lectures.week)]
+  'int'
+# ---
+# name: test_pipe_annotations[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
+  '{a: text, w: int, d: int}'
+# ---
+# name: test_pipe_annotations[term.weeks | it * 2]
+  'int'
+# ---
+# name: test_pipe_annotations[{a: 1, b: 2 | a}]
+  '{a: int, b: int}'
+# ---
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
   "binding 'x' has incompatible cardinality: alignment combination is not supported"
 # ---

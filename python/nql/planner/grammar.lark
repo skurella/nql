@@ -2,7 +2,11 @@
 
 ?start: expression
 
-?expression: or_expr
+?expression: pipe_expr
+
+// `x | e`: the loosest binary operator.
+?pipe_expr: pipe_expr "|" or_expr -> pipe
+          | or_expr
 
 ?or_expr: or_expr OR and_expr -> or_expr
         | and_expr

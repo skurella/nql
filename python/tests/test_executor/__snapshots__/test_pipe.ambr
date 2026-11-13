@@ -1,0 +1,471 @@
+# serializer version: 1
+# name: test_pipe_queries[(students | it).{name}]
+  '''
+  [
+    {
+      "name": "Ada"
+    },
+    {
+      "name": "Grace"
+    },
+    {
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[1 / 0 | 2]
+  '2'
+# ---
+# name: test_pipe_queries[1 | (2 | it) + it]
+  '3'
+# ---
+# name: test_pipe_queries[42 | it + 1]
+  '43'
+# ---
+# name: test_pipe_queries[count(students | it)]
+  '3'
+# ---
+# name: test_pipe_queries[courses.lectures | count(it)]
+  '9'
+# ---
+# name: test_pipe_queries[courses.{c: it, n: lectures | count(it), t: c.title}]
+  '''
+  [
+    {
+      "c": {
+        "labs": [
+          {
+            "room": "Analog Lab",
+            "week": 1
+          },
+          {
+            "room": "Signals Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "Continuous-Time Signals",
+            "week": 1
+          },
+          {
+            "title": "Fourier Series",
+            "week": 2
+          },
+          {
+            "title": "Laplace Transforms",
+            "week": 3
+          }
+        ],
+        "staff_name": "Nyquist",
+        "title": "Signals and Systems"
+      },
+      "n": 3,
+      "t": "Signals and Systems"
+    },
+    {
+      "c": {
+        "labs": [
+          {
+            "room": "Comms Lab",
+            "week": 1
+          },
+          {
+            "room": "Networks Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "Entropy",
+            "week": 1
+          },
+          {
+            "title": "Mutual Information",
+            "week": 2
+          },
+          {
+            "title": "Channel Capacity",
+            "week": 3
+          }
+        ],
+        "staff_name": "Shannon",
+        "title": "Information Theory"
+      },
+      "n": 3,
+      "t": "Information Theory"
+    },
+    {
+      "c": {
+        "labs": [
+          {
+            "room": "Clean Room",
+            "week": 1
+          },
+          {
+            "room": "CAD Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "CMOS Logic",
+            "week": 1
+          },
+          {
+            "title": "Layout",
+            "week": 2
+          },
+          {
+            "title": "Timing",
+            "week": 3
+          }
+        ],
+        "staff_name": "Mead",
+        "title": "VLSI Design"
+      },
+      "n": 3,
+      "t": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[courses.{n: lectures | count(it) + count(labs)}]
+  '''
+  [
+    {
+      "n": 5
+    },
+    {
+      "n": 5
+    },
+    {
+      "n": 5
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[courses.{n: lectures | count(it)}]
+  '''
+  [
+    {
+      "n": 3
+    },
+    {
+      "n": 3
+    },
+    {
+      "n": 3
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[courses.{x: lectures | title}]
+  '''
+  [
+    {
+      "x": "Signals and Systems"
+    },
+    {
+      "x": "Information Theory"
+    },
+    {
+      "x": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[courses.{x: lectures | {a: count(it)}}]
+  '''
+  [
+    {
+      "x": {
+        "a": 3
+      }
+    },
+    {
+      "x": {
+        "a": 3
+      }
+    },
+    {
+      "x": {
+        "a": 3
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[courses.{x: {a: title} | it.{b: a}}]
+  '''
+  [
+    {
+      "x": {
+        "b": "Signals and Systems"
+      }
+    },
+    {
+      "x": {
+        "b": "Information Theory"
+      }
+    },
+    {
+      "x": {
+        "b": "VLSI Design"
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[courses.{x: {a: title} | it}]
+  '''
+  [
+    {
+      "x": {
+        "a": "Signals and Systems"
+      }
+    },
+    {
+      "x": {
+        "a": "Information Theory"
+      }
+    },
+    {
+      "x": {
+        "a": "VLSI Design"
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[degrees[years | count(it) > 0]]
+  '''
+  [
+    {
+      "name": "MEng Electronic Engineering",
+      "years": [
+        {
+          "modules": [
+            {
+              "code": "EE101",
+              "credits": 15
+            },
+            {
+              "code": "EE102",
+              "credits": 30
+            }
+          ],
+          "year": 1
+        },
+        {
+          "modules": [
+            {
+              "code": "EE201",
+              "credits": 20
+            }
+          ],
+          "year": 2
+        }
+      ]
+    },
+    {
+      "name": "BEng Electrical Engineering",
+      "years": [
+        {
+          "modules": [
+            {
+              "code": "EE103",
+              "credits": 15
+            }
+          ],
+          "year": 1
+        },
+        {
+          "modules": [],
+          "year": 2
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[group(students, by: {c: cohort | it})]
+  '''
+  [
+    {
+      "c": 2024,
+      "value": [
+        {
+          "cohort": 2024,
+          "name": "Ada"
+        },
+        {
+          "cohort": 2024,
+          "name": "Katherine"
+        }
+      ]
+    },
+    {
+      "c": 2023,
+      "value": [
+        {
+          "cohort": 2023,
+          "name": "Grace"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[students | count(it) > 1 or false]
+  'true'
+# ---
+# name: test_pipe_queries[students | count(it)]
+  '3'
+# ---
+# name: test_pipe_queries[students | group(it)]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "name": "Ada",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "cohort": 2023,
+      "name": "Grace",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "cohort": 2024,
+      "name": "Katherine",
+      "value": [
+        {}
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[students | group(it, by: {cohort}) | count(it)]
+  '2'
+# ---
+# name: test_pipe_queries[students | group(it, by: {cohort})]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "value": [
+        {
+          "name": "Ada"
+        },
+        {
+          "name": "Katherine"
+        }
+      ]
+    },
+    {
+      "cohort": 2023,
+      "value": [
+        {
+          "name": "Grace"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[students | it.{s: it, n: name}]
+  '''
+  [
+    {
+      "n": "Ada",
+      "s": {
+        "cohort": 2024,
+        "name": "Ada"
+      }
+    },
+    {
+      "n": "Grace",
+      "s": {
+        "cohort": 2023,
+        "name": "Grace"
+      }
+    },
+    {
+      "n": "Katherine",
+      "s": {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[students | {a: it.name}]
+  '''
+  {
+    "a": [
+      "Ada",
+      "Grace",
+      "Katherine"
+    ]
+  }
+  '''
+# ---
+# name: test_pipe_queries[students.{x: it | it.name}]
+  '''
+  [
+    {
+      "x": "Ada"
+    },
+    {
+      "x": "Grace"
+    },
+    {
+      "x": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[students[it | it.cohort > 2023]]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "name": "Ada"
+    },
+    {
+      "cohort": 2024,
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_pipe_queries[sum(courses | it.lectures.week)]
+  '18'
+# ---
+# name: test_pipe_queries[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
+  '''
+  {
+    "a": "Spring 2026",
+    "d": 24,
+    "w": 12
+  }
+  '''
+# ---
+# name: test_pipe_queries[term.weeks | it * 2]
+  '24'
+# ---
+# name: test_pipe_queries[{a: 1, b: 2 | a}]
+  '''
+  {
+    "a": 1,
+    "b": 1
+  }
+  '''
+# ---

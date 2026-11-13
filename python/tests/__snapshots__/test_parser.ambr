@@ -468,6 +468,22 @@
         ^
   '''
 # ---
+# name: test_parse_error[1 |]
+  '''
+  unexpected end of input at line 1, column 3
+  
+  1 |
+    ^
+  '''
+# ---
+# name: test_parse_error[1 || 2]
+  '''
+  unexpected token '|' at line 1, column 4
+  
+  1 || 2
+     ^
+  '''
+# ---
 # name: test_parse_error[42.{x}]
   '''
   unexpected token '{' at line 1, column 4
@@ -613,6 +629,14 @@
   
   {x: 1}{x}
         ^
+  '''
+# ---
+# name: test_parse_error[| 1]
+  '''
+  unexpected token '|' at line 1, column 1
+  
+  | 1
+  ^
   '''
 # ---
 # name: test_parse_field_access[{a: {b: 2}}.a.b]
@@ -1055,6 +1079,182 @@
 # name: test_parse_literals[true]
   '''
   literal True @0:4
+  
+  '''
+# ---
+# name: test_parse_pipe[(a | it).b]
+  '''
+  field_access "b" @1:10
+    pipe @1:7
+      input:
+        name_ref "a" @1:2
+      body:
+        name_ref "it" @5:7
+  
+  '''
+# ---
+# name: test_parse_pipe[a + 1 | it]
+  '''
+  pipe @0:10
+    input:
+      binary_expr + @0:5
+        name_ref "a" @0:1
+        literal 1 @4:5
+    body:
+      name_ref "it" @8:10
+  
+  '''
+# ---
+# name: test_parse_pipe[a or b | c]
+  '''
+  pipe @0:10
+    input:
+      binary_expr or @0:6
+        name_ref "a" @0:1
+        name_ref "b" @5:6
+    body:
+      name_ref "c" @9:10
+  
+  '''
+# ---
+# name: test_parse_pipe[a | (b | c)]
+  '''
+  pipe @0:10
+    input:
+      name_ref "a" @0:1
+    body:
+      pipe @5:10
+        input:
+          name_ref "b" @5:6
+        body:
+          name_ref "c" @9:10
+  
+  '''
+# ---
+# name: test_parse_pipe[a | b or c]
+  '''
+  pipe @0:10
+    input:
+      name_ref "a" @0:1
+    body:
+      binary_expr or @4:10
+        name_ref "b" @4:5
+        name_ref "c" @9:10
+  
+  '''
+# ---
+# name: test_parse_pipe[a | b | c]
+  '''
+  pipe @0:9
+    input:
+      pipe @0:5
+        input:
+          name_ref "a" @0:1
+        body:
+          name_ref "b" @4:5
+    body:
+      name_ref "c" @8:9
+  
+  '''
+# ---
+# name: test_parse_pipe[a | f(it)]
+  '''
+  pipe @0:9
+    input:
+      name_ref "a" @0:1
+    body:
+      call "f" @4:9
+        name_ref "it" @6:8
+  
+  '''
+# ---
+# name: test_parse_pipe[a | it = 1 and true]
+  '''
+  pipe @0:19
+    input:
+      name_ref "a" @0:1
+    body:
+      binary_expr and @4:19
+        binary_expr = @4:10
+          name_ref "it" @4:6
+          literal 1 @9:10
+        literal True @15:19
+  
+  '''
+# ---
+# name: test_parse_pipe[a | it > 1]
+  '''
+  pipe @0:10
+    input:
+      name_ref "a" @0:1
+    body:
+      binary_expr > @4:10
+        name_ref "it" @4:6
+        literal 1 @9:10
+  
+  '''
+# ---
+# name: test_parse_pipe[a.b | f(it) + 1]
+  '''
+  pipe @0:15
+    input:
+      field_access "b" @0:3
+        name_ref "a" @0:1
+    body:
+      binary_expr + @6:15
+        call "f" @6:11
+          name_ref "it" @8:10
+        literal 1 @14:15
+  
+  '''
+# ---
+# name: test_parse_pipe[f(a | it)]
+  '''
+  call "f" @0:9
+    pipe @2:8
+      input:
+        name_ref "a" @2:3
+      body:
+        name_ref "it" @6:8
+  
+  '''
+# ---
+# name: test_parse_pipe[group(a, by: b | c)]
+  '''
+  call "group" @0:19
+    name_ref "a" @6:7
+    named_arg "by" @9:18
+      pipe @13:18
+        input:
+          name_ref "b" @13:14
+        body:
+          name_ref "c" @17:18
+  
+  '''
+# ---
+# name: test_parse_pipe[t[a | it]]
+  '''
+  filter @0:9
+    obj:
+      name_ref "t" @0:1
+    predicate:
+      pipe @2:8
+        input:
+          name_ref "a" @2:3
+        body:
+          name_ref "it" @6:8
+  
+  '''
+# ---
+# name: test_parse_pipe[{x: a | it}]
+  '''
+  struct @0:11
+    struct_item "x" @1:10
+      pipe @4:10
+        input:
+          name_ref "a" @4:5
+        body:
+          name_ref "it" @8:10
   
   '''
 # ---
