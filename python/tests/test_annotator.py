@@ -160,6 +160,9 @@ ANNOTATION_ERROR_QUERIES = [
     "students.{x: group(results, by: {name})}",
     "students.{x: group(results, by: {k: it.grade, j: cohort})}",
     "students[count(results.{n: name}) > 0]",
+    # Items without `name:` are bindings like any other.
+    "students.{results.{name}}",
+    "degrees.years.{degrees}",
     # The same holds for a value projection's result.
     "students.(results.({n: name}))",
     "degrees.years.(degrees)",

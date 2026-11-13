@@ -467,6 +467,9 @@
 # name: test_annotation_error[degrees.years.{d: degrees}]
   "binding 'd' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
+# name: test_annotation_error[degrees.years.{degrees}]
+  "binding 'degrees' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
+# ---
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
   "aggregate 'count' operand has no axis to fold beneath the enclosing context"
 # ---
@@ -616,6 +619,9 @@
 # ---
 # name: test_annotation_error[students.cohort[value >= 2024]]
   "name 'value' not in scope"
+# ---
+# name: test_annotation_error[students.{results.{name}}]
+  "binding 'name' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
 # ---
 # name: test_annotation_error[students.{s: it, x: results.{n: s}}]
   "binding 'n' reads a value of an enclosing row inside a projection over rows unrelated to that row, or embeds an ancestor row in its own child row; this is not supported yet"
