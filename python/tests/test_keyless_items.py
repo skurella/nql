@@ -46,7 +46,11 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
             "courses.{title, lectures: lectures.(week + 1)}",
         ),
         ("{students.(cohort)}", "{students: students.(cohort)}"),
-        ("{term | term.{weeks}}", "{term: term | term.{weeks}}"),
+        ("{students | term.{weeks}}", "{term: students | term.{weeks}}"),
+        (
+            "courses.{title, lectures | labs.{room}}",
+            "courses.{title, labs: lectures | labs.{room}}",
+        ),
     ],
 )
 def test_keyless_item_matches_named_item(

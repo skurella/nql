@@ -442,7 +442,8 @@ PIPE_QUERIES = [
     "courses.{c: it, n: lectures | count(it), t: c.title}",
     "students.{x: it | it.name}",
     # A pipe takes the name of its body.
-    "{term | term.{weeks}}",
+    "{students | term.{weeks}}",
+    "courses.{title, lectures | labs.{room}}",
 ]
 
 # Piped queries and their prefix forms: each pair has the same type, LQP

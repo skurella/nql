@@ -161,6 +161,45 @@
   ]
   '''
 # ---
+# name: test_pipe_queries[courses.{title, lectures | labs.{room}}]
+  '''
+  [
+    {
+      "labs": [
+        {
+          "room": "Analog Lab"
+        },
+        {
+          "room": "Signals Lab"
+        }
+      ],
+      "title": "Signals and Systems"
+    },
+    {
+      "labs": [
+        {
+          "room": "Comms Lab"
+        },
+        {
+          "room": "Networks Lab"
+        }
+      ],
+      "title": "Information Theory"
+    },
+    {
+      "labs": [
+        {
+          "room": "Clean Room"
+        },
+        {
+          "room": "CAD Lab"
+        }
+      ],
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
 # name: test_pipe_queries[courses.{x: lectures | title}]
   '''
   [
@@ -469,7 +508,7 @@
   }
   '''
 # ---
-# name: test_pipe_queries[{term | term.{weeks}}]
+# name: test_pipe_queries[{students | term.{weeks}}]
   '''
   {
     "term": {

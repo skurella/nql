@@ -1104,6 +1104,9 @@
 # name: test_parse_it_reserved[it(1)]
   "'it' is a reserved word and cannot name a function"
 # ---
+# name: test_parse_it_reserved[t.{a | it}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_it_reserved[t.{a.it}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---

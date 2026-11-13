@@ -419,6 +419,7 @@ def test_parse_function_name_as_name(
         "t.{it[x]}",
         "t.{it.(x)}",
         "t.{it.name}",
+        "t.{a | it}",
     ],
 )
 def test_parse_it_reserved(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:
