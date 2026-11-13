@@ -1,0 +1,94 @@
+import { type Diagnostic, diagnosticCount, lintGutter, linter, setDiagnosticsEffect } from "@codemirror/lint";
+import {
+  EditorState,
+  EditorView,
+  type Extension,
+  activateHover,
+  closeHoverTooltips,
+} from "@uiw/react-codemirror";
+
+import type { RunError } from "@/lib/types";
+
+/** A failed run's error together with the query text it was reported for. */
+export interface EditorError {
+  query: string;
+  error: RunError["error"];
+}
+
+/** Lint state without a lint source: diagnostics come only from Run. Any
+ * edit clears them in the same transaction, so an underline never sits on
+ * text that has changed since the run. */
+export const errorMarking: Extension = [
+  linter(null),
+  lintGutter(),
+  EditorState.transactionExtender.of((tr) =>
+    tr.docChanged && diagnosticCount(tr.startState) > 0
+      ? { effects: setDiagnosticsEffect.of([]) }
+      : null,
+  ),
+  EditorView.domEventHandlers({ pointerup: showHoverOnTap }),
+  EditorView.theme({
+    ".cm-lintRange-error": {
+      backgroundImage: "none",
+      textDecorationLine: "underline",
+      textDecorationStyle: "wavy",
+      textDecorationColor: "var(--red)",
+      textDecorationSkipInk: "none",
+    },
+    ".cm-lintPoint-error:after": { borderBottomColor: "var(--red)" },
+    ".cm-diagnostic-error": { borderLeftColor: "var(--red)" },
+    ".cm-lint-marker-error": {
+      content: "none",
+      boxSizing: "border-box",
+      width: "0.7em",
+      height: "0.7em",
+      margin: "0.15em",
+      borderRadius: "50%",
+      background: "var(--red)",
+    },
+  }),
+];
+
+/** Hover popups don't reliably open on touch screens, so a tap opens the
+ * ones at the tapped position (the error message, if the tap is on marked
+ * text) until the next tap in the editor or an edit. The hit test is the one
+ * CodeMirror uses for hover, so a tap on empty space opens nothing. */
+function showHoverOnTap(event: PointerEvent, view: EditorView): boolean {
+  if (event.pointerType !== "touch") return false;
+  view.dispatch({ effects: closeHoverTooltips });
+  const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+  const coords = pos === null ? null : view.coordsAtPos(pos);
+  const slack = view.defaultCharacterWidth;
+  const onText = coords !== null
+    && event.clientY >= coords.top && event.clientY <= coords.bottom
+    && event.clientX >= coords.left - slack && event.clientX <= coords.right + slack;
+  if (pos === null || !coords || !onText) return false;
+  const side = event.clientX < coords.left ? -1 : 1;
+  activateHover(view, pos, side, { until: (tr) => tr.docChanged });
+  return false;
+}
+
+/** The diagnostics to show for `error` in a document reading `doc`: none
+ * when the error has no span or the document is no longer the query that
+ * failed. */
+export function errorDiagnostics(editorError: EditorError | null, doc: string): Diagnostic[] {
+  if (!editorError || editorError.query !== doc) return [];
+  const { kind, message, span } = editorError.error;
+  if (!span) return [];
+  const from = codePointToUtf16(doc, span.start);
+  const to = Math.max(from, codePointToUtf16(doc, span.end));
+  return [{ from, to, severity: "error", source: kind, message }];
+}
+
+/** Spans count code points (Python string offsets); CodeMirror positions
+ * count UTF-16 code units, which differ after astral-plane characters. */
+function codePointToUtf16(text: string, offset: number): number {
+  let units = 0;
+  let points = 0;
+  for (const char of text) {
+    if (points >= offset) break;
+    units += char.length;
+    points += 1;
+  }
+  return units;
+}

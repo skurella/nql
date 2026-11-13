@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import Feedback from "@/components/Feedback";
 import NqlCode from "@/components/NqlCode";
 import OutputPanel from "@/components/OutputPanel";
+import type { EditorError } from "@/lib/errorMarking";
 import {
   PythonRuntimeUnauthorizedError,
   ensureCompilerLoaded,
@@ -29,6 +30,7 @@ export default function Playground({ examples, initialQuery }: Props) {
   const [query, setQuery] = useState(initialQuery ?? examples?.[0] ?? "");
   const [response, setResponse] = useState<RunResponse | null>(null);
   const [runId, setRunId] = useState<number | null>(null);
+  const [editorError, setEditorError] = useState<EditorError | null>(null);
   const [running, setRunning] = useState(false);
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
@@ -61,6 +63,7 @@ export default function Playground({ examples, initialQuery }: Props) {
     setRunning(true);
     setResponse(null);
     setRunId(null);
+    setEditorError(null);
     try {
       const localOutcome = await runNqlQuery(query);
       const logResponse = await fetch("/api/run", {
@@ -76,6 +79,7 @@ export default function Playground({ examples, initialQuery }: Props) {
       if (!logResponse.ok) throw new Error(`Failed to log run (HTTP ${logResponse.status})`);
       const persisted = (await logResponse.json()) as RunResponse;
       setResponse(persisted);
+      if (!persisted.ok) setEditorError({ query, error: persisted.error });
       setRunId(persisted.run_id);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -125,7 +129,7 @@ export default function Playground({ examples, initialQuery }: Props) {
           <span className="pgEditorLabel">editor</span>
           <span className="pgRuntimeBadge">WASM · browser</span>
         </div>
-        <Editor value={query} onChange={setQuery} onRun={() => void handleRun()} />
+        <Editor value={query} onChange={setQuery} onRun={() => void handleRun()} error={editorError} />
       </div>
 
       <div className="pgRunRow">
