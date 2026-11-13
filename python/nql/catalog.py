@@ -13,8 +13,8 @@ from nql.types import (
 
 
 class SchemaNode(TypedDict):
-    """A catalog entry or field as shown to a user: a scalar type name, or a
-    `table` / `struct` with its fields."""
+    """A catalog entry or field as shown to a user: its type, with `[]` per
+    level of list (`int`, `int[]`, `struct[]`), and a struct's fields."""
 
     name: str
     type: str
@@ -43,13 +43,14 @@ class SchemaCatalog:
 
 
 def _describe(name: str, nql_type: NqlType) -> SchemaNode:
+    # A field's type stores its cardinality relative to the enclosing struct;
+    # each axis is one level of list, so `struct[]` is a nested table.
+    lists = "[]" * len(nql_type.cardinality)
     match nql_type:
-        case StructType(fields=fields, cardinality=cardinality):
-            # A field's type stores its cardinality relative to the enclosing
-            # struct, so a non-empty cardinality means a nested table.
+        case StructType(fields=fields):
             return {
                 "name": name,
-                "type": "table" if cardinality else "struct",
+                "type": "struct" + lists,
                 "fields": [_describe(f.name, f.field_type) for f in fields],
             }
         case IntType():
@@ -64,5 +65,4 @@ def _describe(name: str, nql_type: NqlType) -> SchemaNode:
             scalar = "timestamp"
         case _:
             assert_never(nql_type)
-    assert not nql_type.cardinality, f"no schema notation for a list of scalars: {name}"
-    return {"name": name, "type": scalar}
+    return {"name": name, "type": scalar + lists}

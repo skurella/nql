@@ -27,7 +27,7 @@ export type RunResponse = RunSuccess | RunError;
 /** A catalog entry or field, as described by `SchemaCatalog.describe()`. */
 export interface SchemaNode {
   name: string;
-  /** A scalar type name, or "table" / "struct" when `fields` is present. */
+  /** The type, with `[]` per level of list: "int", "text[]", "struct[]". */
   type: string;
   fields?: SchemaNode[];
 }
