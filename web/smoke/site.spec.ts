@@ -2,7 +2,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 
 import { SMOKE_PASSWORD } from "./env";
 
-// Asserts on behaviour and stable hooks (roles, CodeMirror's `.cm-content`,
+// Asserts on behaviour and stable hooks (test ids, CodeMirror's `.cm-content`,
 // API responses, data values), not on layout or copy.
 
 // Every test fails on uncaught page errors or failed requests for the site's
@@ -81,7 +81,7 @@ test("playground logs in and runs queries", async ({ page }) => {
     // `carol@example.com` is a data value, not query text, so it shows only
     // once the query has run, however the result is rendered.
     await editor.fill("customers.{email}");
-    const run = page.getByRole("button", { name: "Run", exact: true });
+    const run = page.getByTestId("run-button");
     // With a non-empty query, Run is enabled once the Pyodide runtime is ready.
     await expect(run).toBeEnabled({ timeout: 90_000 });
     const response = runResponse(page);
@@ -93,7 +93,7 @@ test("playground logs in and runs queries", async ({ page }) => {
   await test.step("invalid query via the Run button shows an error", async () => {
     await editor.fill("customers.{");
     const response = runResponse(page);
-    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await page.getByTestId("run-button").click();
     const body = await response;
     expect(body).toMatchObject({ ok: false, error: { kind: "parse" } });
     const firstLine = (body.error.message as string).split("\n")[0];

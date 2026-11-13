@@ -5,7 +5,7 @@ This file provides guidance to Claude Code and Codex when working in the `web/` 
 ## Dev commands
 
 ```sh
-npm run dev          # Next.js dev server (fast iteration; reads .env.development.local)
+npm run dev          # Next.js dev server (fast iteration; reads .dev.vars)
 npm run preview      # Cloudflare local preview via wrangler (reads .dev.vars; closest to prod)
 npm run typecheck    # tsc --noEmit
 npm run deploy       # full build + wrangler deploy (requires CLOUDFLARE_API_TOKEN in env)
@@ -23,20 +23,17 @@ time locally: `npx playwright install chromium`.
 
 ## Environment / secrets
 
-Three separate files — never conflate them:
-
 | File | Read by | Purpose |
 |---|---|---|
-| `.env.development.local` | `next dev` only | Local secrets for `npm run dev` |
-| `.dev.vars` | `wrangler dev` / `preview` | Local secrets for Cloudflare preview |
+| `.dev.vars` | `next dev` (through `initOpenNextCloudflareForDev`), `wrangler dev` / `preview` | Local secrets |
 | Cloudflare dashboard secrets | deployed Worker | Production secrets |
 
-**Never put `SPEC_PASSWORD` or `SPEC_SIGNING_KEY` in `.env.local`.** Next.js/esbuild
+**Never put `SPEC_PASSWORD` or `SPEC_SIGNING_KEY` in any `.env*` file.** Next.js/esbuild
 inlines `.env.local` values at build time; they get baked into the deployed Cloudflare
-Worker bundle and shadow the real Cloudflare secrets at runtime.
-
-`.env.development.local` is loaded by `next dev` but intentionally **not** by
-`next build`, so values there are never baked into a production bundle.
+Worker bundle and shadow the real Cloudflare secrets at runtime. `opennextjs-cloudflare
+build` also copies `.env`, `.env.local` and `.env.{production,development,test}[.local]`
+into `.open-next/cloudflare/next-env.mjs`, so even `.env.development.local` ships in the
+bundle.
 
 ## Cloudflare types (`cloudflare-env.d.ts`)
 
@@ -65,7 +62,7 @@ point to another worker. Answer Y to cut over.
 
 ## Authentication in local testing
 
-The local password is `nql` (from `.dev.vars` / `.env.development.local`).
+The local password is `nql` (from `.dev.vars`).
 
 To generate a valid session token programmatically (e.g. for Playwright scripts):
 

@@ -142,7 +142,7 @@ export default function Playground({ examples, initialQuery }: Props) {
       </div>
 
       <div className="pgRunRow">
-        <button className="pgRunBtn" onClick={() => void handleRun()} disabled={runDisabled}>
+        <button className="pgRunBtn" data-testid="run-button" onClick={() => void handleRun()} disabled={runDisabled}>
           <svg width="9" height="10" viewBox="0 0 10 11" fill="currentColor" aria-hidden="true">
             <path d="M0 0l10 5.5L0 11V0z"/>
           </svg>

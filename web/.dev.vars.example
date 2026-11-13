@@ -1,6 +1,5 @@
-# Wrangler reads this file for `wrangler dev` / `npm run preview`.
-# Next.js reads `.env.local` for `npm run dev` — symlink it once:
-#   ln -s .dev.vars .env.local
+# Read by `npm run dev` (through initOpenNextCloudflareForDev) and by
+# `wrangler dev` / `npm run preview`.
 #
 # Generate SPEC_SIGNING_KEY with:
 #   python -c 'import secrets; print(secrets.token_hex(32))'
