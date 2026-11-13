@@ -12,8 +12,14 @@ const NODE_H = 30;
 const ID_D = 18;
 const ID_GAP = 7;
 const MAX_CHARS = 48;
-const LABEL_FONT = 10.5;
-const LABEL_CHAR = LABEL_FONT * 0.6;
+const ROLE_FONT = 10.5;
+const ROLE_CHAR = ROLE_FONT * 0.6;
+// How far back from the arrowhead a role label sits along its edge, and how far beside it.
+const ROLE_BACK = 16;
+const ROLE_GAP = 4;
+const CHIP = 13;
+const CHIP_FONT = 9;
+const AXIS_COLOURS = 8;
 const RESULT_W = 72;
 const RESULT_H = 26;
 const RESULT_KEY = "result";
@@ -22,23 +28,13 @@ const FIT_MIN_ZOOM = 0.75;
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 2;
 
-// Node colour by role in the plan: where data comes from, how it is read,
-// what assembles it, what selects or reshapes it, and what computes on it.
-const KIND_CATEGORY: Record<string, string> = {
-  scan: "source",
-  literal: "source",
-  field_access: "access",
-  projection: "assemble",
-  group: "assemble",
-  filter: "select",
-  lift: "reshape",
-  binary_expr: "compute",
-  unary_expr: "compute",
-  aggregate: "compute",
-};
-
 // Consumers whose input slots are not self-explanatory get their role on the edge.
 const ROLE_KINDS = new Set(["projection", "lift", "filter", "group", "binary_expr"]);
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 interface LaidOutNode {
   node: PlanGraphNode;
@@ -50,15 +46,17 @@ interface LaidOutNode {
 
 interface LaidOutEdge {
   shape: boolean;
-  points: { x: number; y: number }[];
-  label: { text: string; x: number; y: number } | null;
+  points: Point[];
+  /** The producer's cardinality, drawn as chips at dagre's label position. */
+  axes: { names: string[]; at: Point } | null;
+  role: { text: string; at: Point; anchor: "start" | "end" } | null;
 }
 
 interface Layout {
   width: number;
   height: number;
   nodes: LaidOutNode[];
-  result: { x: number; y: number };
+  result: Point;
   edges: LaidOutEdge[];
 }
 
@@ -67,21 +65,50 @@ function nodeText(node: PlanGraphNode): string {
   return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS - 1) + "…" : text;
 }
 
-/** An edge carries its producer's value, so it is labelled with the producer's cardinality. */
-function edgeLabel(role: string | null, producer: PlanGraphNode): string | null {
-  const axes = producer.cardinality === "()" ? null : `@ ${producer.cardinality}`;
-  if (role && axes) return `${role} ${axes}`;
-  return role ?? axes;
+/** Each alignment keeps one colour throughout the graph. */
+function axisColour(name: string): number {
+  let n = 0;
+  for (const ch of name) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return (n - 1) % AXIS_COLOURS;
 }
 
-function labelSize(text: string) {
-  return { width: text.length * LABEL_CHAR + 6, height: LABEL_FONT + 4 };
+/** The point `distance` back from the end of a polyline. */
+function pointBeforeEnd(points: Point[], distance: number): Point {
+  let left = distance;
+  for (let i = points.length - 1; i > 0; i--) {
+    const a = points[i - 1];
+    const b = points[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len >= left) {
+      const t = len === 0 ? 0 : left / len;
+      return { x: b.x + (a.x - b.x) * t, y: b.y + (a.y - b.y) * t };
+    }
+    left -= len;
+  }
+  return points[0] ?? { x: 0, y: 0 };
+}
+
+/** Puts a role label beside its edge near the arrowhead, on the side the edge comes
+ * from, so it covers neither the line nor the arrow and converging labels fan out. */
+function placeRole(text: string, points: Point[]): NonNullable<LaidOutEdge["role"]> {
+  const at = pointBeforeEnd(points, ROLE_BACK);
+  const end = points[points.length - 1];
+  const dx = end.x - at.x;
+  const dy = end.y - at.y;
+  if (Math.abs(dx) < 0.4 * Math.abs(dy)) {
+    // Mostly vertical: label to the right of the line.
+    return { text, at: { x: at.x + ROLE_GAP, y: at.y }, anchor: "start" };
+  }
+  // Slanted: label above the line, on the side it arrives from.
+  return dx > 0
+    ? { text, at: { x: at.x - ROLE_GAP, y: at.y - ROLE_FONT / 2 - 1 }, anchor: "end" }
+    : { text, at: { x: at.x + ROLE_GAP, y: at.y - ROLE_FONT / 2 - 1 }, anchor: "start" };
 }
 
 async function computeLayout(graph: PlanGraphData): Promise<Layout> {
   const { default: dagre } = await import("@dagrejs/dagre");
   const g = new dagre.graphlib.Graph({ multigraph: true });
-  g.setGraph({ rankdir: "TB", nodesep: 24, ranksep: 34, edgesep: 12, marginx: 12, marginy: 12 });
+  g.setGraph({ rankdir: "TB", nodesep: 28, ranksep: 40, edgesep: 14, marginx: 14, marginy: 12 });
   g.setDefaultEdgeLabel(() => ({}));
 
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -91,17 +118,16 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
   }
   g.setNode(RESULT_KEY, { width: RESULT_W, height: RESULT_H });
 
-  type Pending = { v: string; w: string; name: string; shape: boolean; label: string | null };
+  type Pending = { v: string; w: string; name: string; shape: boolean; axes: string[]; role: string | null };
   const pending: Pending[] = graph.edges.map((edge: PlanGraphEdge, i) => {
-    const producer = byId.get(edge.source)!;
     const consumer = byId.get(edge.target)!;
-    const role = ROLE_KINDS.has(consumer.kind) ? edge.role : null;
     return {
       v: String(edge.source),
       w: String(edge.target),
       name: String(i),
       shape: edge.shape === true,
-      label: edgeLabel(role, producer),
+      axes: byId.get(edge.source)!.axes,
+      role: ROLE_KINDS.has(consumer.kind) ? edge.role : null,
     };
   });
   pending.push({
@@ -109,10 +135,13 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     w: RESULT_KEY,
     name: RESULT_KEY,
     shape: false,
-    label: edgeLabel(null, byId.get(graph.root)!),
+    axes: byId.get(graph.root)!.axes,
+    role: null,
   });
   for (const e of pending) {
-    g.setEdge(e.v, e.w, e.label ? { ...labelSize(e.label), labelpos: "c" } : {}, e.name);
+    // Reserve room mid-edge for the chips; role labels sit by the arrowhead.
+    const label = e.axes.length > 0 ? { width: e.axes.length * CHIP + 4, height: CHIP + 2, labelpos: "c" as const } : {};
+    g.setEdge(e.v, e.w, label, e.name);
   }
 
   dagre.layout(g);
@@ -124,10 +153,13 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
   const r = g.node(RESULT_KEY);
   const edges = pending.map((p) => {
     const e = g.edge({ v: p.v, w: p.w, name: p.name });
+    const points = e.points ?? [];
     return {
       shape: p.shape,
-      points: e.points ?? [],
-      label: p.label && e.x !== undefined && e.y !== undefined ? { text: p.label, x: e.x, y: e.y } : null,
+      points,
+      axes:
+        p.axes.length > 0 && e.x !== undefined && e.y !== undefined ? { names: p.axes, at: { x: e.x, y: e.y } } : null,
+      role: p.role && points.length > 1 ? placeRole(p.role, points) : null,
     };
   });
   const label = g.graph();
@@ -141,7 +173,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
 }
 
 /** A B-spline through dagre's control points (the same curve as d3's curveBasis). */
-function splinePath(points: { x: number; y: number }[]): string {
+function splinePath(points: Point[]): string {
   if (points.length === 0) return "";
   const p = points;
   if (p.length < 3) return `M${p[0].x},${p[0].y}` + p.slice(1).map((q) => `L${q.x},${q.y}`).join("");
@@ -159,6 +191,31 @@ function splinePath(points: { x: number; y: number }[]): string {
   const b = p[p.length - 1];
   d += `C${(2 * a.x + b.x) / 3},${(2 * a.y + b.y) / 3} ${(a.x + 2 * b.x) / 3},${(a.y + 2 * b.y) / 3} ${b.x},${b.y}`;
   return d;
+}
+
+function AxisChips({ names, at }: { names: string[]; at: Point }) {
+  const left = at.x - (names.length * CHIP) / 2;
+  const top = at.y - CHIP / 2;
+  return (
+    <g className="pgPlanAxes">
+      <title>{`@ (${names.join(", ")}${names.length === 1 ? "," : ""})`}</title>
+      {names.map((name, i) => (
+        <g key={i} className={`pgPlanAxis axis${axisColour(name)}`}>
+          <rect x={left + i * CHIP} y={top} width={CHIP} height={CHIP} />
+          <text
+            x={left + i * CHIP + CHIP / 2}
+            y={at.y}
+            fontSize={name.length > 1 ? CHIP_FONT - 2 : CHIP_FONT}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            {name}
+          </text>
+        </g>
+      ))}
+      <rect className="pgPlanAxesOutline" x={left} y={top} width={names.length * CHIP} height={CHIP} rx={3} />
+    </g>
+  );
 }
 
 export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
@@ -247,17 +304,19 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
               markerEnd="url(#pgPlanArrow)"
             />
           ))}
-          {layout.edges.map(({ label }, i) =>
-            label ? (
-              <g key={i} className="pgPlanEdgeLabel">
+          {layout.edges.map(({ axes }, i) => (axes ? <AxisChips key={i} names={axes.names} at={axes.at} /> : null))}
+          {layout.edges.map(({ role }, i) =>
+            role ? (
+              <g key={i} className="pgPlanRole">
                 <rect
-                  x={label.x - labelSize(label.text).width / 2}
-                  y={label.y - labelSize(label.text).height / 2}
-                  rx={3}
-                  {...labelSize(label.text)}
+                  x={role.anchor === "start" ? role.at.x - 1 : role.at.x - role.text.length * ROLE_CHAR - 1}
+                  y={role.at.y - ROLE_FONT / 2 - 1}
+                  width={role.text.length * ROLE_CHAR + 2}
+                  height={ROLE_FONT + 2}
+                  rx={2}
                 />
-                <text x={label.x} y={label.y} fontSize={LABEL_FONT} textAnchor="middle" dominantBaseline="central">
-                  {label.text}
+                <text x={role.at.x} y={role.at.y} fontSize={ROLE_FONT} textAnchor={role.anchor} dominantBaseline="central">
+                  {role.text}
                 </text>
               </g>
             ) : null,
@@ -269,9 +328,7 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
             return (
               <g
                 key={node.id}
-                className={
-                  `pgPlanNode ${KIND_CATEGORY[node.kind] ?? "other"}` + (selected === node.id ? " selected" : "")
-                }
+                className={`pgPlanNode kind-${node.kind}` + (selected === node.id ? " selected" : "")}
                 tabIndex={0}
                 role="button"
                 aria-label={`${node.id}: ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`}

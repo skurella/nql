@@ -60,7 +60,7 @@ def test_graph_matches_text_plan(source: str, catalog: SchemaCatalog) -> None:
         kind = expression.split(" ", 1)[0]
         assert (node["kind"], node["type"]) == (kind, type_text)
         axes = type_text.rsplit(" @ ", 1)[1] if type_text.endswith(")") else "()"
-        assert node["cardinality"] == axes
+        assert node["axes"] == re.findall(r"[A-Z]+", axes)
         sources = [edge["source"] for edge in graph["edges"] if edge["target"] == node["id"]]
         if kind in ("literal", "scan"):
             assert sources == []
@@ -110,6 +110,6 @@ def test_literal_detail_is_nql_source(source: str, detail: str, catalog: SchemaC
             "kind": "literal",
             "detail": detail,
             "type": graph["nodes"][0]["type"],
-            "cardinality": "()",
+            "axes": [],
         }
     ]

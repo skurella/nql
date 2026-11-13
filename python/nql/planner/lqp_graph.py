@@ -77,8 +77,8 @@ def lqp_graph(root: lqp.LQPNode) -> dict[str, Any]:
     """Describe an LQP as JSON-ready nodes and producer-to-consumer edges.
 
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
-    same post-order walk, each shared node emitted once. `cardinality` is the
-    output type's alignment tuple, `()` for a singleton."""
+    same post-order walk, each shared node emitted once. `axes` names the
+    output type's cardinality, outermost first; empty for a singleton."""
     type_formatter = TypeFormatter()
     ids: dict[int, int] = {}
     nodes: list[dict[str, Any]] = []
@@ -97,7 +97,7 @@ def lqp_graph(root: lqp.LQPNode) -> dict[str, Any]:
         if detail is not None:
             node["detail"] = detail
         node["type"] = type_formatter.format(n.output_type)
-        node["cardinality"] = type_formatter.format_axes(n.output_type.cardinality)
+        node["axes"] = type_formatter.alignment_names(n.output_type.cardinality)
         nodes.append(node)
         for role, child, shape in slots:
             edge: dict[str, Any] = {"source": ids[id(child)], "target": idx, "role": role}
