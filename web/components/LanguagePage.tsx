@@ -173,11 +173,11 @@ export default function LanguagePage() {
             </p>
             <div className="ovList">
 
-              <FeatureBlock name="Ordering, slicing, and rank" tryable={false}>
+              <FeatureBlock name="Ordering and slicing" tryable={false}>
                 <p className="prose">
-                  <code>order_by(field)</code> produces an <code>ordered_table</code>&mdash;a
-                  first-class type that statically gates order-dependent operations like slicing
-                  and ranking.
+                  <code>sort(x, by: key)</code> produces an <code>ordered_table</code>&mdash;a
+                  first-class type that statically gates order-dependent operations like slicing.
+                  Wrap a key in <code>desc()</code> to sort in descending order.
                 </p>
               </FeatureBlock>
 
@@ -188,42 +188,42 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Union and distinct" tryable={false}>
+              <FeatureBlock name="Union" tryable={false}>
                 <p className="prose">
-                  Combine tables with <code>union</code> (deduplicated) or <code>union all</code>{" "}
-                  (preserving duplicates). <code>distinct(fields)</code> is sugar for{" "}
-                  <code>group</code> then drop <code>value</code>.
+                  <code>union(a, b)</code> combines tables, keeping duplicates. Pass{" "}
+                  <code>unique: true</code> to drop them.
                 </p>
               </FeatureBlock>
 
               <FeatureBlock name="Flatten (lateral unnest)" tryable={false}>
                 <p className="prose">
-                  <code>flatten(nested_table)</code> laterally unnests a nested table, propagating
+                  <code>flatten(x, nested_table)</code> laterally unnests a nested table, propagating
                   outer fields into each inner row. Enables the window function pattern without
                   frame clause syntax.
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Prefix and running aggregates" tryable={false}>
+              <FeatureBlock name="Prefix and running totals" tryable={false}>
                 <p className="prose">
-                  <code>prefix(field)</code> gives each row a nested table of all preceding values.
-                  Wrap it in any aggregate for running totals&mdash;no frame clause syntax needed.
+                  <code>prefix(x, of: v, into: {"{"}&hellip;{"}"})</code> collects <code>v</code> from
+                  the first row up to and including each row, and <code>into</code> reduces that list
+                  to fields added to the row. <code>of</code> defaults to the row itself,{" "}
+                  <code>into</code> to <code>{"{"}value: it{"}"}</code>.
                 </p>
               </FeatureBlock>
 
               <FeatureBlock name="Recursive traversal" tryable={false}>
                 <p className="prose">
-                  <code>recurse({"{"}<wbr />step{"}"})</code> walks a relationship repeatedly from a
+                  <code>recurse(start, step)</code> applies a step function repeatedly from a
                   starting node, always producing an <code>ordered_table</code>. Supports BFS/DFS,
                   depth annotation, and cycle detection.
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Frame labels" tryable={false}>
+              <FeatureBlock name="Naming values" tryable={false}>
                 <p className="prose">
-                  <code>as label</code>{" "}assigns a name to a table expression,
-                  making it referenceable inside a nested scope&mdash;without crossing projection
-                  boundaries.
+                  <code>x | name =&gt; body</code>{" "}names a value for the body, making it
+                  referenceable inside nested scopes.
                 </p>
               </FeatureBlock>
 
