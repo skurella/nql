@@ -1115,8 +1115,8 @@
 # name: test_pipe_annotations[courses.{n: lectures | count(it)}]
   '{n: int} @ (A,)'
 # ---
-# name: test_pipe_annotations[courses.{title, lectures | labs.{room}}]
-  '{title: text, labs: {room: text} @ (B,)} @ (A,)'
+# name: test_pipe_annotations[courses.{title, lectures | it[week > 1]}]
+  '{title: text, lectures: {week: int, title: text} @ (B,)} @ (A,)'
 # ---
 # name: test_pipe_annotations[courses.{x: lectures | title}]
   '{x: text} @ (A,)'
@@ -1175,7 +1175,13 @@
 # name: test_pipe_annotations[{a: 1, b: 2 | a}]
   '{a: int, b: int}'
 # ---
+# name: test_pipe_annotations[{students | count(it)}]
+  '{students: int}'
+# ---
 # name: test_pipe_annotations[{students | term.{weeks}}]
+  '{students: {weeks: int}}'
+# ---
+# name: test_pipe_annotations[{term | it.{weeks}}]
   '{term: {weeks: int}}'
 # ---
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error

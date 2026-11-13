@@ -37,7 +37,7 @@ PARSE_ERROR_QUERIES = [
     "t.{a.{x}.b}",
     "t.{a.b[x]}",
     "t.{a.b.(x)}",
-    "t.{a | it.b}",
+    "t.{a.b | it}",
     "t.{(a + 1)}",
     "{1}",
     "t.{a + 1}",
@@ -45,8 +45,7 @@ PARSE_ERROR_QUERIES = [
     "t.{not a}",
     "{{x: 1}}",
     "t.{f(x)}",
-    "students.{name | it}",
-    "t.{a | it[x]}",
+    "t.{1 | it}",
     "t.{f(x).(y)}",
     "t.{f(x)[y]}",
     # There is no `group_by` method; grouping is `group(x, by: {...})`.
@@ -238,11 +237,13 @@ def test_parse_field_ref_and_projection(
         "{a.{x}.{y}}",
         "{(a).{x}}",
         "{(a.{x})}",
-        # A `.( )` step and a filter keep the name; a pipe takes its body's.
+        # A `.( )` step, a filter and a pipe keep the name of their input.
         "{a.(x)}",
         "{a[x]}",
         "{a[x].{y}}",
         "{a | b}",
+        "{a | it.b}",
+        "{a | it[x]}",
         "t.{a.{b}, c: a}",
         "t.{ a . { b } }",
         "group(t, by: {a.{b}})",
@@ -419,7 +420,7 @@ def test_parse_function_name_as_name(
         "t.{it[x]}",
         "t.{it.(x)}",
         "t.{it.name}",
-        "t.{a | it}",
+        "t.{it | a}",
     ],
 )
 def test_parse_it_reserved(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:

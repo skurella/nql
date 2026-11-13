@@ -164,15 +164,12 @@ Expression = (
 
 def implied_name(expr: Expression) -> str | None:
     """The field name an item without `name:` takes from `expr`, or None if
-    it implies none: `a` is `a`; `x.{...}`, `x.(e)` and `x[p]` keep the name
-    of `x`; `x | e` takes the name of `e`. A field step `x.b` and `it` name
-    nothing."""
+    it implies none: `a` is `a`; `x.{...}`, `x.(e)`, `x[p]` and `x | e` keep
+    the name of `x`. A field step `x.b` and `it` name nothing."""
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
-        case Projection(obj=obj) | ValueProjection(obj=obj) | Filter(obj=obj):
+        case Projection(obj=obj) | ValueProjection(obj=obj) | Filter(obj=obj) | Pipe(input=obj):
             return implied_name(obj)
-        case Pipe(body=body):
-            return implied_name(body)
         case _:
             return None

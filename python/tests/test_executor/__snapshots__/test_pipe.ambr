@@ -161,38 +161,44 @@
   ]
   '''
 # ---
-# name: test_pipe_queries[courses.{title, lectures | labs.{room}}]
+# name: test_pipe_queries[courses.{title, lectures | it[week > 1]}]
   '''
   [
     {
-      "labs": [
+      "lectures": [
         {
-          "room": "Analog Lab"
+          "title": "Fourier Series",
+          "week": 2
         },
         {
-          "room": "Signals Lab"
+          "title": "Laplace Transforms",
+          "week": 3
         }
       ],
       "title": "Signals and Systems"
     },
     {
-      "labs": [
+      "lectures": [
         {
-          "room": "Comms Lab"
+          "title": "Mutual Information",
+          "week": 2
         },
         {
-          "room": "Networks Lab"
+          "title": "Channel Capacity",
+          "week": 3
         }
       ],
       "title": "Information Theory"
     },
     {
-      "labs": [
+      "lectures": [
         {
-          "room": "Clean Room"
+          "title": "Layout",
+          "week": 2
         },
         {
-          "room": "CAD Lab"
+          "title": "Timing",
+          "week": 3
         }
       ],
       "title": "VLSI Design"
@@ -508,7 +514,23 @@
   }
   '''
 # ---
+# name: test_pipe_queries[{students | count(it)}]
+  '''
+  {
+    "students": 3
+  }
+  '''
+# ---
 # name: test_pipe_queries[{students | term.{weeks}}]
+  '''
+  {
+    "students": {
+      "weeks": 12
+    }
+  }
+  '''
+# ---
+# name: test_pipe_queries[{term | it.{weeks}}]
   '''
   {
     "term": {

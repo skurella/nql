@@ -602,9 +602,6 @@
 # name: test_parse_error[students.{count(name)}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
-# name: test_parse_error[students.{name | it}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
-# ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
   '''
   unexpected token '{' at line 1, column 25
@@ -643,13 +640,13 @@
 # name: test_parse_error[t.{-a}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
+# name: test_parse_error[t.{1 | it}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_error[t.{a + 1}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
-# name: test_parse_error[t.{a | it.b}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
-# ---
-# name: test_parse_error[t.{a | it[x]}]
+# name: test_parse_error[t.{a.b | it}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a.b.(x)}]
@@ -1104,14 +1101,14 @@
 # name: test_parse_it_reserved[it(1)]
   "'it' is a reserved word and cannot name a function"
 # ---
-# name: test_parse_it_reserved[t.{a | it}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
-# ---
 # name: test_parse_it_reserved[t.{a.it}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[t.{a: 1, it: 2}]
   "'it' is a reserved word and cannot name a field"
+# ---
+# name: test_parse_it_reserved[t.{it | a}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[t.{it.(x)}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
@@ -1199,12 +1196,41 @@
 # name: test_parse_keyless_items[{a | b}]
   '''
   struct @0:7
-    struct_item "b" @1:6
+    struct_item "a" @1:6
       pipe @1:6
         input:
           name_ref "a" @1:2
         body:
           name_ref "b" @5:6
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a | it.b}]
+  '''
+  struct @0:10
+    struct_item "a" @1:9
+      pipe @1:9
+        input:
+          name_ref "a" @1:2
+        body:
+          field_access "b" @5:9
+            name_ref "it" @5:7
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a | it[x]}]
+  '''
+  struct @0:11
+    struct_item "a" @1:10
+      pipe @1:10
+        input:
+          name_ref "a" @1:2
+        body:
+          filter @5:10
+            obj:
+              name_ref "it" @5:7
+            predicate:
+              name_ref "x" @8:9
   
   '''
 # ---

@@ -75,14 +75,17 @@
   
   '''
 # ---
-# name: test_pipe_queries[courses.{title, lectures | labs.{room}}]
+# name: test_pipe_queries[courses.{title, lectures | it[week > 1]}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
-  %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = field_access %2 "room" : text @ (A, C)
-  %4 = projection from %2 {room: %3} : {room: text} @ (A, C)
-  %5 = projection from %0 {title: %1, labs: %4} : {title: text, labs: {room: text} @ (C,)} @ (A,)
+  %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %3 = field_access %2 "week" : int @ (A, B)
+  %4 = literal 1 : int
+  %5 = lift %4 to %3 : int @ (A, B)
+  %6 = binary_expr > %3 %5 : bool @ (A, B)
+  %7 = filter %2 by %6 : {week: int, title: text} @ (A, D)
+  %8 = projection from %0 {title: %1, lectures: %7} : {title: text, lectures: {week: int, title: text} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -264,7 +267,24 @@
   
   '''
 # ---
+# name: test_pipe_queries[{students | count(it)}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = aggregate count %0 : int
+  %2 = projection {students: %1} : {students: int}
+  
+  '''
+# ---
 # name: test_pipe_queries[{students | term.{weeks}}]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "weeks" : int
+  %2 = projection {weeks: %1} : {weeks: int}
+  %3 = projection {students: %2} : {students: {weeks: int}}
+  
+  '''
+# ---
+# name: test_pipe_queries[{term | it.{weeks}}]
   '''
   %0 = scan 'term' : {name: text, weeks: int}
   %1 = field_access %0 "weeks" : int
