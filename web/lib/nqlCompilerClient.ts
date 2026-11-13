@@ -140,6 +140,7 @@ import sys
 sys.path.insert(0, "/home/pyodide/staged-python")
 
 from nql.catalog import SchemaCatalog
+from nql.error_format import format_snippet
 from nql.errors import AnnotationError, ParseError
 from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
@@ -271,6 +272,7 @@ def run_nql(query):
                 "kind": "parse",
                 "message": str(error),
                 "span": span_to_json(error.span),
+                "snippet": format_snippet(error.span, query),
             },
         }
 
@@ -285,6 +287,7 @@ def run_nql(query):
                 "kind": "annotation",
                 "message": str(error),
                 "span": span_to_json(error.span),
+                "snippet": format_snippet(error.span, query),
             },
         }
 
@@ -303,6 +306,7 @@ def run_nql(query):
                 "kind": "execution",
                 "message": str(error),
                 "span": None,
+                "snippet": None,
             },
         }
 

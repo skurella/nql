@@ -78,7 +78,7 @@ export default function Playground({ examples, initialQuery }: Props) {
       setRunId(persisted.run_id);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      setResponse({ ok: false, run_id: 0, error: { kind: "execution", message, span: null } });
+      setResponse({ ok: false, run_id: 0, error: { kind: "execution", message, span: null, snippet: null } });
     } finally {
       setRunning(false);
     }
@@ -170,7 +170,7 @@ export default function Playground({ examples, initialQuery }: Props) {
 
 type ClientOutcomePayload =
   | { ok: true; result: unknown; plan: string }
-  | { ok: false; error: { kind: "parse" | "annotation" | "execution"; message: string; span: { start: number; end: number } | null } };
+  | { ok: false; error: { kind: "parse" | "annotation" | "execution"; message: string; span: { start: number; end: number } | null; snippet: string | null } };
 
 function stripRunId(outcome: RunResponse): ClientOutcomePayload {
   if (outcome.ok) return { ok: true, result: outcome.result, plan: outcome.plan };

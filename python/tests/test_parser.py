@@ -2,9 +2,6 @@ from collections.abc import Callable
 
 import pytest
 
-from nql.errors import ParseError
-from nql.planner.parser import Parser
-from nql.span import Span
 from tests.conftest import ParseErrorChecker
 
 PARSE_ERROR_QUERIES = [
@@ -37,6 +34,7 @@ PARSE_ERROR_QUERIES = [
     "t.{a.{x}.b}",
     "t.{a.b[x]}",
     "t.{(a + 1)}",
+    "{(a + 1)}",
     "{1}",
     "t.{a + 1}",
     "t.{-a}",
@@ -249,12 +247,6 @@ def test_parse_field_ref_and_projection(
 )
 def test_parse_keyless_items(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
-
-
-def test_keyless_item_error_spans_the_item(parser: Parser) -> None:
-    with pytest.raises(ParseError) as exc_info:
-        parser.parse("{(a + 1)}")
-    assert exc_info.value.span == Span(1, 8)
 
 
 # --- Value projection --------------------------------------------------------
