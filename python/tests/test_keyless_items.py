@@ -23,7 +23,7 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
     )
 
 
-# A keyless path item means the same as its `name: path` spelling.
+# An item without `name:` means the same as its explicitly named spelling.
 @pytest.mark.parametrize(
     ("keyless", "named"),
     [
@@ -46,6 +46,17 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
             "degrees.{name, credits: years.modules.credits}",
         ),
         ("group(courses, by: {lectures.week})", "group(courses, by: {week: lectures.week})"),
+        ("{term.{name, weeks}.{weeks}}", "{term: term.{name, weeks}.{weeks}}"),
+        ("{a: {x: 1}}.{a.{x}.x}", "{a: {x: 1}}.{x: a.{x}.x}"),
+        ("{a: {b: 1}}.{(a).b}", "{a: {b: 1}}.{b: (a).b}"),
+        ("courses.{lectures[week > 1].title}", "courses.{title: lectures[week > 1].title}"),
+        ("students.{it.name}", "students.{name: it.name}"),
+        ("{{x: 1}.x}", "{x: {x: 1}.x}"),
+        ("{a: {b: 1}}.{(a.b)}", "{a: {b: 1}}.{b: a.b}"),
+        (
+            "courses.{group(lectures, by: {week}).week}",
+            "courses.{week: group(lectures, by: {week}).week}",
+        ),
     ],
 )
 def test_keyless_item_matches_named_item(

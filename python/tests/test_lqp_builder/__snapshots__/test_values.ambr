@@ -205,6 +205,18 @@
   
   '''
 # ---
+# name: test_value_construction_queries[{term.{name, weeks}.{weeks}}]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "name" : text
+  %2 = field_access %0 "weeks" : int
+  %3 = projection {name: %1, weeks: %2} : {name: text, weeks: int}
+  %4 = field_access %3 "weeks" : int
+  %5 = projection {weeks: %4} : {weeks: int}
+  %6 = projection {term: %5} : {term: {weeks: int}}
+  
+  '''
+# ---
 # name: test_value_construction_queries[{term.{name, weeks}}]
   '''
   %0 = scan 'term' : {name: text, weeks: int}

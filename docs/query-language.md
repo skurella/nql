@@ -196,9 +196,9 @@ customer          -- bare name: scan, returns table
 T.{ field, name: expr, nested_field.{ subfield } }
 ```
 
-- Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution and Frame Labels below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
-- A dotted path without a name (in any brace body) — `a.b.c`, optionally ending in one `.{ ... }` step — takes the name of its last name step: `a.b.c` is `c: a.b.c`, `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields). Any other item (a filter step, a call, parentheses, an operator, a literal, or a path through `it`) needs a name
 - `name: expr` — compute a field
+- Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution and Frame Labels below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
+- An item without `name:` (in any brace body) takes the name its expression implies: a name implies itself, a field step `.b` implies `b`, and a `.{ ... }` step keeps the name of what it projects. So `a.b.c` is `c: a.b.c` and `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields). Any other expression (a filter, a call, an operator, a literal, `it`) implies no name and needs `name:`
 - `a.b.c` — field path: navigate into nested structs in expressions and filters without a full projection block
 - `*` — include all fields (bare wildcard inside a block; `T.{*}` is equivalent to `T`)
 - `.rel.{ ... }` — follow a schema-defined relationship (see Relationship operator below)

@@ -198,6 +198,15 @@
   }
   '''
 # ---
+# name: test_value_construction_queries[{term.{name, weeks}.{weeks}}]
+  '''
+  {
+    "term": {
+      "weeks": 12
+    }
+  }
+  '''
+# ---
 # name: test_value_construction_queries[{term.{name, weeks}}]
   '''
   {

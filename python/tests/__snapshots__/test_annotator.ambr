@@ -62,6 +62,9 @@
 # name: test_access_and_projection_annotations[{a: 1}.{b: a, c: b + 2}]
   '{b: int, c: int}'
 # ---
+# name: test_access_and_projection_annotations[{a: {b: 1}}.{(a).b}]
+  '{b: int}'
+# ---
 # name: test_access_and_projection_annotations[{a: {b: 1}}.{a.b, c: b + 1}]
   '{b: int, c: int}'
 # ---
@@ -79,6 +82,9 @@
 # ---
 # name: test_access_and_projection_annotations[{a: {x: 1, y: 2}}.{a.{x, y}}]
   '{a: {x: int, y: int}}'
+# ---
+# name: test_access_and_projection_annotations[{a: {x: 1}}.{a.{x}.x}]
+  '{x: int}'
 # ---
 # name: test_access_and_projection_annotations[{count: 1}.count]
   'int'
@@ -731,6 +737,9 @@
 # name: test_filter_annotations[courses.{count: lectures}.count[week > 1]]
   '{week: int, title: text} @ (A, B)'
 # ---
+# name: test_filter_annotations[courses.{lectures[week > 1].title}]
+  '{title: text @ (B,)} @ (A,)'
+# ---
 # name: test_filter_annotations[degrees.{name, count: count(years.modules)}[count > 2]]
   '{name: text, count: int} @ (A,)'
 # ---
@@ -994,6 +1003,9 @@
 # ---
 # name: test_it_annotations[students.{b: cohort > 2023}.b[it]]
   'bool @ (A,)'
+# ---
+# name: test_it_annotations[students.{it.name}]
+  '{name: text} @ (A,)'
 # ---
 # name: test_it_annotations[students.{n: it.name}]
   '{n: text} @ (A,)'
@@ -1483,6 +1495,9 @@
 # ---
 # name: test_value_construction_annotations[{term.name}]
   '{name: text}'
+# ---
+# name: test_value_construction_annotations[{term.{name, weeks}.{weeks}}]
+  '{term: {weeks: int}}'
 # ---
 # name: test_value_construction_annotations[{term.{name, weeks}}]
   '{term: {name: text, weeks: int}}'

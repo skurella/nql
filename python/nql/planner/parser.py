@@ -33,6 +33,7 @@ from nql.planner.ast import (
     StructItem,
     StructLiteral,
     UnaryExpr,
+    implied_name,
 )
 from nql.span import Span
 
@@ -78,16 +79,11 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     @v_args(meta=True)
     def keyless_item(self, meta: Meta, children: list[object]) -> StructItem:
-        """An item without `name:` (docs/query-language.md, Project)."""
         expr = cast(Expression, children[0])
-        path = expr.obj if isinstance(expr, Projection) else expr
-        name = _path_name(path)
-        # Lark drops parentheses from the tree, but the item's range keeps them.
-        parenthesised = (meta.start_pos, meta.end_pos) != (expr.span.start, expr.span.end)
-        if name is None or parenthesised:
+        name = implied_name(expr)
+        if name is None:
             raise ParseError(
-                "could not infer the name of the field: only a dotted path such as a.b"
-                " or a.b.{...} has one; give it a name, e.g. {n: ...}",
+                "could not infer the name of the field; give it a name, e.g. {n: ...}",
                 Span(meta.start_pos, meta.end_pos),
             )
         return StructItem(span=expr.span, name=name, expr=expr)
@@ -217,18 +213,6 @@ class Parser:
             if isinstance(e.orig_exc, ParseError):
                 raise e.orig_exc from None
             raise
-
-
-def _path_name(expr: Expression) -> str | None:
-    """The last name of `a.b.c`, or None if `expr` is not such a path. `it` is
-    not a name, so a path cannot start or end with it."""
-    match expr:
-        case NameRef(name=name) if name != IT:
-            return name
-        case FieldAccess(obj=obj, name=name) if name != IT and _path_name(obj) is not None:
-            return name
-        case _:
-            return None
 
 
 def _error_position(error: UnexpectedInput, source: str) -> int:

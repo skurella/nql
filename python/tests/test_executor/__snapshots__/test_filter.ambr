@@ -123,6 +123,30 @@
   ]
   '''
 # ---
+# name: test_filter_queries[courses.{lectures[week > 1].title}]
+  '''
+  [
+    {
+      "title": [
+        "Fourier Series",
+        "Laplace Transforms"
+      ]
+    },
+    {
+      "title": [
+        "Mutual Information",
+        "Channel Capacity"
+      ]
+    },
+    {
+      "title": [
+        "Layout",
+        "Timing"
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_filter_queries[degrees.{name, count: count(years.modules)}[count > 2]]
   '''
   [

@@ -59,7 +59,7 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.{a: x + 1}.{b: x}",
     "{x: 1}.{a: x}.{x}",
     "{x: 1}.{y: 2, y}",
-    # Keyless path items named alike collide.
+    # Items without `name:` that imply the same name collide.
     "{a: {x: 1}, b: {x: 2}}.{a.x, b.x}",
     "{a: {x: 1}, b: {x: 2}, a.x, b.x}",
     "{x: 1}.{*, x}",
@@ -98,8 +98,8 @@ ANNOTATION_ERROR_QUERIES = [
     "group(group(results, by: {student_name}), by: {value: student_name})",
     "group(staff, by: {title: name, title})",
     "group(staff, by: {value: title})",
-    # A keyless path key named like an element field must read that field
-    # as a bare name.
+    # A key without `name:` named like an element field must still read that
+    # field as a bare name.
     "group(courses, by: {lectures.{week}})",
     "group(courses.lectures, by: {courses.title})",
     "group(group(results, by: {student_name}), by: {*})",

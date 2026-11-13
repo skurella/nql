@@ -511,9 +511,6 @@
                  ^
   '''
 # ---
-# name: test_parse_error[courses.{lectures[week > 1].title}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
-# ---
 # name: test_parse_error[f(,)]
   '''
   unexpected token ',' at line 1, column 3
@@ -571,10 +568,10 @@
   '''
 # ---
 # name: test_parse_error[students.{count(name)}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[students.{name | it}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[students[cohort >= 2024]{name}]
   '''
@@ -608,41 +605,35 @@
        ^
   '''
 # ---
-# name: test_parse_error[t.{(a).b}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
-# ---
-# name: test_parse_error[t.{(a.b)}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+# name: test_parse_error[t.{(a + 1)}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{-a}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a + 1}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a | b}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{a.b[x]}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
-# name: test_parse_error[t.{a.{x}.b}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+# name: test_parse_error[t.{a[x].{y}}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
-# name: test_parse_error[t.{a.{x}.{y}}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+# name: test_parse_error[t.{f(x)}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{not a}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
-# ---
-# name: test_parse_error[{"s".x}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{1}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{count(1)}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[{x: 1}.x(1)]
   '''
@@ -660,11 +651,8 @@
         ^
   '''
 # ---
-# name: test_parse_error[{{x: 1}.x}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
-# ---
 # name: test_parse_error[{{x: 1}}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[| 1]
   '''
@@ -1058,31 +1046,28 @@
   '''
 # ---
 # name: test_parse_it_reserved[group(t, by: {it})]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[it(1)]
   "'it' is a reserved word and cannot name a function"
 # ---
 # name: test_parse_it_reserved[t.{a.it}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[t.{a: 1, it: 2}]
   "'it' is a reserved word and cannot name a field"
 # ---
-# name: test_parse_it_reserved[t.{it.name}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
-# ---
 # name: test_parse_it_reserved[t.{it.{x}}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[t.{it}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[{it: 1}]
   "'it' is a reserved word and cannot name a field"
 # ---
 # name: test_parse_it_reserved[{it}]
-  'could not infer the name of the field: only a dotted path such as a.b or a.b.{...} has one; give it a name, e.g. {n: ...}'
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_keyless_items[group(t, by: {a.b})]
   '''
@@ -1115,6 +1100,33 @@
         name_ref "a" @3:4
     struct_item "c" @8:12
       name_ref "b" @11:12
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{"s".x}]
+  '''
+  struct @0:7
+    struct_item "x" @1:6
+      field_access "x" @1:6
+        literal 's' @1:4
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{(a).b}]
+  '''
+  struct @0:7
+    struct_item "b" @2:6
+      field_access "b" @2:6
+        name_ref "a" @2:3
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{(a.b)}]
+  '''
+  struct @0:7
+    struct_item "b" @2:5
+      field_access "b" @2:5
+        name_ref "a" @2:3
   
   '''
 # ---
@@ -1159,6 +1171,66 @@
           name_ref "x" @4:5
         struct_item "y" @7:8
           name_ref "y" @7:8
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.{x}.b}]
+  '''
+  struct @0:9
+    struct_item "b" @1:8
+      field_access "b" @1:8
+        projection @1:6
+          name_ref "a" @1:2
+          struct_item "x" @4:5
+            name_ref "x" @4:5
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.{x}.{y}}]
+  '''
+  struct @0:11
+    struct_item "a" @1:10
+      projection @1:10
+        projection @1:6
+          name_ref "a" @1:2
+          struct_item "x" @4:5
+            name_ref "x" @4:5
+        struct_item "y" @8:9
+          name_ref "y" @8:9
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a[x].b}]
+  '''
+  struct @0:8
+    struct_item "b" @1:7
+      field_access "b" @1:7
+        filter @1:5
+          obj:
+            name_ref "a" @1:2
+          predicate:
+            name_ref "x" @3:4
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{f(x).b}]
+  '''
+  struct @0:8
+    struct_item "b" @1:7
+      field_access "b" @1:7
+        call "f" @1:5
+          name_ref "x" @3:4
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{{x: 1}.x}]
+  '''
+  struct @0:10
+    struct_item "x" @1:9
+      field_access "x" @1:9
+        struct @1:7
+          struct_item "x" @2:6
+            literal 1 @5:6
   
   '''
 # ---

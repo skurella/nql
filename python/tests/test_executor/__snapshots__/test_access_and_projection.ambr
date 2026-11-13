@@ -287,6 +287,13 @@
   }
   '''
 # ---
+# name: test_access_and_projection_queries[{a: {b: 1}}.{(a).b}]
+  '''
+  {
+    "b": 1
+  }
+  '''
+# ---
 # name: test_access_and_projection_queries[{a: {b: 1}}.{a.b, c: b + 1}]
   '''
   {
@@ -328,6 +335,13 @@
       "x": 1,
       "y": 2
     }
+  }
+  '''
+# ---
+# name: test_access_and_projection_queries[{a: {x: 1}}.{a.{x}.x}]
+  '''
+  {
+    "x": 1
   }
   '''
 # ---
