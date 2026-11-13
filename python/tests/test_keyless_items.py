@@ -51,6 +51,18 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
         ("{a: {b: 1}}.{(a).b}", "{a: {b: 1}}.{b: (a).b}"),
         ("courses.{lectures[week > 1].title}", "courses.{title: lectures[week > 1].title}"),
         ("students.{it.name}", "students.{name: it.name}"),
+        ("courses.{title, lectures[week > 1]}", "courses.{title, lectures: lectures[week > 1]}"),
+        ("{students[cohort >= 2024]}", "{students: students[cohort >= 2024]}"),
+        (
+            "courses.{title, lectures.(week + 1)}",
+            "courses.{title, lectures: lectures.(week + 1)}",
+        ),
+        ("{students.(cohort)}", "{students: students.(cohort)}"),
+        (
+            "courses.{title, lectures | it.week}",
+            "courses.{title, week: lectures | it.week}",
+        ),
+        ("{term | it.name}", "{name: term | it.name}"),
         ("{{x: 1}.x}", "{x: {x: 1}.x}"),
         ("{a: {b: 1}}.{(a.b)}", "{a: {b: 1}}.{b: a.b}"),
         (

@@ -67,6 +67,20 @@
   
   '''
 # ---
+# name: test_filter_queries[courses.{title, lectures[week > 1]}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %3 = field_access %2 "week" : int @ (A, B)
+  %4 = literal 1 : int
+  %5 = lift %4 to %3 : int @ (A, B)
+  %6 = binary_expr > %3 %5 : bool @ (A, B)
+  %7 = filter %2 by %6 : {week: int, title: text} @ (A, D)
+  %8 = projection from %0 {title: %1, lectures: %7} : {title: text, lectures: {week: int, title: text} @ (D,)} @ (A,)
+  
+  '''
+# ---
 # name: test_filter_queries[degrees.{name, count: count(years.modules)}[count > 2]]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -242,6 +256,18 @@
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
   %6 = projection {filtered: %5} : {filtered: {name: text, cohort: int} @ (B,)}
+  
+  '''
+# ---
+# name: test_filter_queries[{students[cohort >= 2024]}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2024 : int
+  %3 = lift %2 to %1 : int @ (A,)
+  %4 = binary_expr >= %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
+  %6 = projection {students: %5} : {students: {name: text, cohort: int} @ (B,)}
   
   '''
 # ---

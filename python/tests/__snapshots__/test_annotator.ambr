@@ -474,10 +474,13 @@
   "function 'group' takes 1 positional argument, got 0"
 # ---
 # name: test_annotation_error[group(courses, by: {lectures.{week}})]
-  "group key 'lectures' is named like an element field but does not read it; rename the key"
+  "group key 'lectures' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
+# ---
+# name: test_annotation_error[group(courses, by: {lectures[week > 1]})]
+  "group key 'lectures' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(courses.lectures, by: {courses.title})]
-  "group key 'title' is named like an element field but does not read it; rename the key"
+  "group key 'title' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {*})]
   "group key 'value' conflicts with group value field"
@@ -489,10 +492,10 @@
   "duplicate output field 'grade'"
 # ---
 # name: test_annotation_error[group(results, by: {grade: grade + 1})]
-  "group key 'grade' is named like an element field but does not read it; rename the key"
+  "group key 'grade' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(results, by: {grade: student_name})]
-  "group key 'grade' is named like an element field but does not read it; rename the key"
+  "group key 'grade' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(results, by: {h: g + 1, g: grade})]
   "name 'g' not in scope"
@@ -519,7 +522,7 @@
   "name 'missing' not in scope"
 # ---
 # name: test_annotation_error[group(staff, by: {name: title})]
-  "group key 'name' is named like an element field but does not read it; rename the key"
+  "group key 'name' is named like an element field but does not read it; give the key another name, e.g. {k: ...}"
 # ---
 # name: test_annotation_error[group(staff, by: {title, title})]
   "duplicate output field 'title'"
@@ -740,6 +743,9 @@
 # name: test_filter_annotations[courses.{lectures[week > 1].title}]
   '{title: text @ (B,)} @ (A,)'
 # ---
+# name: test_filter_annotations[courses.{title, lectures[week > 1]}]
+  '{title: text, lectures: {week: int, title: text} @ (B,)} @ (A,)'
+# ---
 # name: test_filter_annotations[degrees.{name, count: count(years.modules)}[count > 2]]
   '{name: text, count: int} @ (A,)'
 # ---
@@ -778,6 +784,9 @@
 # ---
 # name: test_filter_annotations[{filtered: students[cohort >= 2024]}]
   '{filtered: {name: text, cohort: int} @ (A,)}'
+# ---
+# name: test_filter_annotations[{students[cohort >= 2024]}]
+  '{students: {name: text, cohort: int} @ (A,)}'
 # ---
 # name: test_group_by_annotations[courses.{x: group(lectures, by: {l: labs.week})}]
   '{x: {l: int @ (C,), value: {week: int, title: text} @ (D,)} @ (B,)} @ (A,)'
@@ -1136,6 +1145,9 @@
 # name: test_pipe_annotations[courses.{n: lectures | count(it)}]
   '{n: int} @ (A,)'
 # ---
+# name: test_pipe_annotations[courses.{title, lectures | it.week}]
+  '{title: text, week: int @ (B,)} @ (A,)'
+# ---
 # name: test_pipe_annotations[courses.{x: lectures | title}]
   '{x: text} @ (A,)'
 # ---
@@ -1192,6 +1204,9 @@
 # ---
 # name: test_pipe_annotations[{a: 1, b: 2 | a}]
   '{a: int, b: int}'
+# ---
+# name: test_pipe_annotations[{term | it.name}]
+  '{name: text}'
 # ---
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
   "binding 'x' has incompatible cardinality: alignment combination is not supported"
@@ -1568,6 +1583,9 @@
 # name: test_value_projection_annotations[courses.{t: title, x: lectures.(t)}]
   '{t: text, x: text @ (B,)} @ (A,)'
 # ---
+# name: test_value_projection_annotations[courses.{title, lectures.(week + 1)}]
+  '{title: text, lectures: int @ (B,)} @ (A,)'
+# ---
 # name: test_value_projection_annotations[courses.{title, w: lectures.(week * 2)}]
   '{title: text, w: int @ (B,)} @ (A,)'
 # ---
@@ -1642,6 +1660,9 @@
 # ---
 # name: test_value_projection_annotations[{count: 2, price: 3}.(count * price)]
   'int'
+# ---
+# name: test_value_projection_annotations[{students.(cohort)}]
+  '{students: int @ (A,)}'
 # ---
 # name: test_value_projection_annotations[{x: 1}.(x)]
   'int'

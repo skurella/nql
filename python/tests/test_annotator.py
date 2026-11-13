@@ -103,6 +103,7 @@ ANNOTATION_ERROR_QUERIES = [
     # field as a bare name.
     "group(courses, by: {lectures.{week}})",
     "group(courses.lectures, by: {courses.title})",
+    "group(courses, by: {lectures[week > 1]})",
     "group(group(results, by: {student_name}), by: {*})",
     "group(results, by: {*, grade: grade})",
     # `by:` is a projection body: forward references fail, and an aggregate

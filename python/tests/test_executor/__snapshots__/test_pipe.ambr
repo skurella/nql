@@ -161,6 +161,36 @@
   ]
   '''
 # ---
+# name: test_pipe_queries[courses.{title, lectures | it.week}]
+  '''
+  [
+    {
+      "title": "Signals and Systems",
+      "week": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "title": "Information Theory",
+      "week": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "title": "VLSI Design",
+      "week": [
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_pipe_queries[courses.{x: lectures | title}]
   '''
   [
@@ -466,6 +496,13 @@
   {
     "a": 1,
     "b": 1
+  }
+  '''
+# ---
+# name: test_pipe_queries[{term | it.name}]
+  '''
+  {
+    "name": "Spring 2026"
   }
   '''
 # ---

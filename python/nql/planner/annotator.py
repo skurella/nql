@@ -370,7 +370,7 @@ class Annotator:
             assert isinstance(renamed, ast.StructItem)
             raise AnnotationError(
                 f"group key {renamed.name!r} is named like an element field but does not"
-                " read it; rename the key",
+                " read it; give the key another name, e.g. {k: ...}",
                 renamed.span,
             )
 

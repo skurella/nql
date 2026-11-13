@@ -29,10 +29,7 @@ PARSE_ERROR_QUERIES = [
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
-    # An item without `name:` needs an expression that implies one: a name, a
-    # field step, or a `{ }` step over such an expression.
-    "t.{a.b[x]}",
-    "t.{a[x].{y}}",
+    # An item without `name:` needs an expression that implies a name.
     "t.{(a + 1)}",
     "{1}",
     "t.{a + 1}",
@@ -40,10 +37,10 @@ PARSE_ERROR_QUERIES = [
     "t.{not a}",
     "{{x: 1}}",
     "t.{f(x)}",
-    "t.{a | b}",
-    # A value projection implies no name.
-    "t.{a.(x)}",
     "students.{name | it}",
+    "t.{a | it[x]}",
+    "t.{f(x).(y)}",
+    "t.{f(x)[y]}",
     # There is no `group_by` method; grouping is `group(x, by: {...})`.
     "staff.group_by(title)",
     # Positional arguments come first; a named argument needs a name and a value.
@@ -241,6 +238,12 @@ def test_parse_field_ref_and_projection(
         "{{x: 1}.x}",
         "{(a.b)}",
         "{(a).b}",
+        # A `.( )` step and a filter keep the name; a pipe takes its body's.
+        "{a.(x)}",
+        "{a.b[x]}",
+        "{a[x].{y}}",
+        "{a | b}",
+        "{a | it.b}",
         "t.{a.b, c: b}",
         "t.{ a . b }",
         "group(t, by: {a.b})",
@@ -414,6 +417,8 @@ def test_parse_function_name_as_name(
         "group(t, by: {it})",
         "t.{a.it}",
         "t.{it.{x}}",
+        "t.{it[x]}",
+        "t.{it.(x)}",
     ],
 )
 def test_parse_it_reserved(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:

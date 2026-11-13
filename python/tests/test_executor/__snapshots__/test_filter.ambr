@@ -147,6 +147,51 @@
   ]
   '''
 # ---
+# name: test_filter_queries[courses.{title, lectures[week > 1]}]
+  '''
+  [
+    {
+      "lectures": [
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "title": "Signals and Systems"
+    },
+    {
+      "lectures": [
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "title": "Information Theory"
+    },
+    {
+      "lectures": [
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
 # name: test_filter_queries[degrees.{name, count: count(years.modules)}[count > 2]]
   '''
   [
@@ -296,6 +341,22 @@
   '''
   {
     "filtered": [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ]
+  }
+  '''
+# ---
+# name: test_filter_queries[{students[cohort >= 2024]}]
+  '''
+  {
+    "students": [
       {
         "cohort": 2024,
         "name": "Ada"

@@ -646,16 +646,13 @@
 # name: test_parse_error[t.{a + 1}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
-# name: test_parse_error[t.{a | b}]
+# name: test_parse_error[t.{a | it[x]}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
-# name: test_parse_error[t.{a.(x)}]
+# name: test_parse_error[t.{f(x).(y)}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
-# name: test_parse_error[t.{a.b[x]}]
-  'could not infer the name of the field; give it a name, e.g. {n: ...}'
-# ---
-# name: test_parse_error[t.{a[x].{y}}]
+# name: test_parse_error[t.{f(x)[y]}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_error[t.{f(x)}]
@@ -1092,7 +1089,13 @@
 # name: test_parse_it_reserved[t.{a: 1, it: 2}]
   "'it' is a reserved word and cannot name a field"
 # ---
+# name: test_parse_it_reserved[t.{it.(x)}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
 # name: test_parse_it_reserved[t.{it.{x}}]
+  'could not infer the name of the field; give it a name, e.g. {n: ...}'
+# ---
+# name: test_parse_it_reserved[t.{it[x]}]
   'could not infer the name of the field; give it a name, e.g. {n: ...}'
 # ---
 # name: test_parse_it_reserved[t.{it}]
@@ -1165,6 +1168,43 @@
   
   '''
 # ---
+# name: test_parse_keyless_items[{a | b}]
+  '''
+  struct @0:7
+    struct_item "b" @1:6
+      pipe @1:6
+        input:
+          name_ref "a" @1:2
+        body:
+          name_ref "b" @5:6
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a | it.b}]
+  '''
+  struct @0:10
+    struct_item "b" @1:9
+      pipe @1:9
+        input:
+          name_ref "a" @1:2
+        body:
+          field_access "b" @5:9
+            name_ref "it" @5:7
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.(x)}]
+  '''
+  struct @0:7
+    struct_item "a" @1:6
+      value_projection @1:6
+        obj:
+          name_ref "a" @1:2
+        expr:
+          name_ref "x" @4:5
+  
+  '''
+# ---
 # name: test_parse_keyless_items[{a.b.c}]
   '''
   struct @0:7
@@ -1184,6 +1224,19 @@
           name_ref "a" @1:2
         struct_item "x" @6:7
           name_ref "x" @6:7
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a.b[x]}]
+  '''
+  struct @0:8
+    struct_item "b" @1:7
+      filter @1:7
+        obj:
+          field_access "b" @1:4
+            name_ref "a" @1:2
+        predicate:
+          name_ref "x" @5:6
   
   '''
 # ---
@@ -1245,6 +1298,21 @@
             name_ref "a" @1:2
           predicate:
             name_ref "x" @3:4
+  
+  '''
+# ---
+# name: test_parse_keyless_items[{a[x].{y}}]
+  '''
+  struct @0:10
+    struct_item "a" @1:9
+      projection @1:9
+        filter @1:5
+          obj:
+            name_ref "a" @1:2
+          predicate:
+            name_ref "x" @3:4
+        struct_item "y" @7:8
+          name_ref "y" @7:8
   
   '''
 # ---
