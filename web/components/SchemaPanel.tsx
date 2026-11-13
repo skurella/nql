@@ -11,17 +11,17 @@ interface Props {
 }
 
 /**
- * The sample catalog as a tree. A right-hand sidebar on wide screens; below 960px a
- * collapsed bar that the user opens (CSS decides which, so there is no
- * hydration flip).
+ * The sample catalog as a tree, fully expanded. Beside the editor and as
+ * tall as it on wide screens; below 960px a collapsed bar that the user opens
+ * (CSS decides which, so there is no hydration flip).
  */
 export default function SchemaPanel({ status, schema, onPick }: Props) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
 
   return (
-    <section className={"pgSchema" + (open ? " open" : "")} aria-label="Sample schema">
-      <div className="pgSchemaHeading">sample schema</div>
+    <section className={"pgSchema" + (open ? " open" : "")} aria-label="Schema">
+      <div className="pgSchemaHeading">schema</div>
       <button
         type="button"
         className="pgSchemaToggle"
@@ -30,11 +30,11 @@ export default function SchemaPanel({ status, schema, onPick }: Props) {
         onClick={() => setOpen((value) => !value)}
       >
         <Chevron />
-        sample schema
+        schema
       </button>
       <div id={bodyId} className="pgSchemaBody">
         {status === "ready" && schema ? (
-          <SchemaTree nodes={schema} depth={0} onPick={onPick} />
+          <SchemaTree nodes={schema} onPick={onPick} />
         ) : (
           <p className="pgSchemaHint">
             {status === "loading" ? <>Loading schema&hellip;</> : "Schema unavailable."}
@@ -45,18 +45,18 @@ export default function SchemaPanel({ status, schema, onPick }: Props) {
   );
 }
 
-function SchemaTree({ nodes, depth, onPick }: { nodes: SchemaNode[]; depth: number; onPick: (name: string) => void }) {
+function SchemaTree({ nodes, onPick }: { nodes: SchemaNode[]; onPick: (name: string) => void }) {
   return (
     <ul className="pgSchemaTree">
       {nodes.map((node) => (
-        <SchemaItem key={node.name} node={node} depth={depth} onPick={onPick} />
+        <SchemaItem key={node.name} node={node} onPick={onPick} />
       ))}
     </ul>
   );
 }
 
-function SchemaItem({ node, depth, onPick }: { node: SchemaNode; depth: number; onPick: (name: string) => void }) {
-  const [expanded, setExpanded] = useState(depth === 0);
+function SchemaItem({ node, onPick }: { node: SchemaNode; onPick: (name: string) => void }) {
+  const [expanded, setExpanded] = useState(true);
   const fields = node.fields;
 
   return (
@@ -85,7 +85,7 @@ function SchemaItem({ node, depth, onPick }: { node: SchemaNode; depth: number; 
         </button>
         <span className="pgSchemaType">{node.type}</span>
       </div>
-      {fields && expanded ? <SchemaTree nodes={fields} depth={depth + 1} onPick={onPick} /> : null}
+      {fields && expanded ? <SchemaTree nodes={fields} onPick={onPick} /> : null}
     </li>
   );
 }

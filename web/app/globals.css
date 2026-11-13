@@ -564,12 +564,13 @@ code {
 
 .pgPane { display: flex; flex-direction: column; gap: 0.65rem; min-width: 0; }
 
-/* Sample schema: a collapsed bar above the editor on narrow screens, a
-   sidebar to its right from 960px. */
-.pgWithSchema { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
+/* Schema: a collapsed bar above the editor on narrow screens; from 960px a
+   sidebar to the editor's right, exactly as tall as the editor (its own
+   content doesn't size the row; the tree scrolls). */
+.pgEditorRow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
 @media (min-width: 960px) {
-  .pgWithSchema { grid-template-columns: minmax(0, 1fr) 220px; gap: 1rem; align-items: start; }
-  .pgWithSchema > .pgSchema { order: 1; }
+  .pgEditorRow { grid-template-columns: minmax(0, 1fr) 220px; gap: 1rem; }
+  .pgEditorRow > .pgSchema { order: 1; contain: size; display: flex; flex-direction: column; }
 }
 .pgSchema {
   border: 1px solid var(--line);
@@ -580,10 +581,6 @@ code {
 }
 .pgSchemaHeading, .pgSchemaToggle {
   background: var(--surface-2);
-  font-family: var(--mono);
-  font-size: 0.65rem;
-  color: var(--ink-4);
-  letter-spacing: 0.05em;
   padding: 0.38rem 1rem;
 }
 .pgSchemaHeading { display: none; border-bottom: 1px solid var(--line); }
@@ -601,9 +598,10 @@ code {
 .pgSchemaBody { display: none; padding: 0.5rem 0.6rem 0.6rem; }
 .pgSchema.open .pgSchemaBody { display: block; }
 @media (min-width: 960px) {
-  .pgSchemaHeading { display: block; }
+  /* Same height as .pgEditorBar beside it, whose badge sets its height. */
+  .pgSchemaHeading { display: flex; align-items: center; min-height: 2.27rem; }
   .pgSchemaToggle { display: none; }
-  .pgSchemaBody { display: block; }
+  .pgSchemaBody { display: block; flex: 1; min-height: 0; overflow: auto; }
 }
 
 .pgSchemaChevron { transition: transform 0.12s; flex-shrink: 0; }
@@ -662,11 +660,13 @@ span.pgSchemaTwisty { cursor: default; }
   align-items: center;
   justify-content: space-between;
 }
-.pgEditorLabel {
-  font-family: var(--mono);
-  font-size: 0.65rem;
+.pgEditorLabel, .pgSchemaHeading, .pgSchemaToggle {
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ink-4);
-  letter-spacing: 0.05em;
 }
 .pgRuntimeBadge {
   font-size: 0.65rem;

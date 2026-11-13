@@ -153,18 +153,25 @@ export default function Playground({ examples, initialQuery }: Props) {
 
   const pane = (
     <div className="pgPane" onKeyDown={handleKeyDown}>
-      <div className="pgEditorWrap" onFocus={() => { cursorPlacedRef.current = true; }}>
-        <div className="pgEditorBar">
-          <span className="pgEditorLabel">editor</span>
-          <span className="pgRuntimeBadge">WASM · browser</span>
-        </div>
-        <Editor
-          value={query}
-          onChange={setQuery}
-          onRun={() => void handleRun()}
-          error={editorError}
-          onReady={(view) => { editorViewRef.current = view; }}
+      <div className="pgEditorRow">
+        <SchemaPanel
+          status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}
+          schema={schema}
+          onPick={insertName}
         />
+        <div className="pgEditorWrap" onFocus={() => { cursorPlacedRef.current = true; }}>
+          <div className="pgEditorBar">
+            <span className="pgEditorLabel">editor</span>
+            <span className="pgRuntimeBadge">WASM · browser</span>
+          </div>
+          <Editor
+            value={query}
+            onChange={setQuery}
+            onRun={() => void handleRun()}
+            error={editorError}
+            onReady={(view) => { editorViewRef.current = view; }}
+          />
+        </div>
       </div>
 
       <div className="pgRunRow">
@@ -188,17 +195,6 @@ export default function Playground({ examples, initialQuery }: Props) {
     </div>
   );
 
-  const workspace = (
-    <div className="pgWithSchema">
-      <SchemaPanel
-        status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}
-        schema={schema}
-        onPick={insertName}
-      />
-      {pane}
-    </div>
-  );
-
   if (examples && examples.length > 0) {
     return (
       <div className="pgLayout">
@@ -214,12 +210,12 @@ export default function Playground({ examples, initialQuery }: Props) {
             </button>
           ))}
         </div>
-        {workspace}
+        {pane}
       </div>
     );
   }
 
-  return workspace;
+  return pane;
 }
 
 type ClientOutcomePayload =
