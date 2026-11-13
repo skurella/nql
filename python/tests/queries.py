@@ -105,6 +105,7 @@ FILTER_QUERIES = [
     "students[cohort % 2 = 0].{name}",
     # A filter keeps the name of what it filters.
     "courses.{title, lectures[week > 1]}",
+    "courses.{title, lectures[week > 1].{title}}",
     "{students[cohort >= 2024]}",
     # The predicate reads the input's own column, so it is aligned.
     "students.cohort[students.cohort >= 2024]",
@@ -441,11 +442,6 @@ PIPE_QUERIES = [
     "students[it | it.cohort > 2023]",
     "courses.{c: it, n: lectures | count(it), t: c.title}",
     "students.{x: it | it.name}",
-    # A pipe keeps the name of its input.
-    "{term | it.{weeks}}",
-    "{students | count(it)}",
-    "{students | term.{weeks}}",
-    "courses.{title, lectures | it[week > 1]}",
 ]
 
 # Piped queries and their prefix forms: each pair has the same type, LQP
@@ -521,9 +517,6 @@ VALUE_PROJECTION_QUERIES = [
     "students.(department)",
     "courses.(count(students))",
     "courses.(students.name)",
-    # A value projection keeps the name of its input.
-    "courses.{title, lectures.(week + 1)}",
-    "{students.(cohort)}",
     "term.(1)",
     "students[cohort > 9999].(1)",
     # A struct literal body is a struct per row.

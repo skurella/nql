@@ -161,51 +161,6 @@
   ]
   '''
 # ---
-# name: test_pipe_queries[courses.{title, lectures | it[week > 1]}]
-  '''
-  [
-    {
-      "lectures": [
-        {
-          "title": "Fourier Series",
-          "week": 2
-        },
-        {
-          "title": "Laplace Transforms",
-          "week": 3
-        }
-      ],
-      "title": "Signals and Systems"
-    },
-    {
-      "lectures": [
-        {
-          "title": "Mutual Information",
-          "week": 2
-        },
-        {
-          "title": "Channel Capacity",
-          "week": 3
-        }
-      ],
-      "title": "Information Theory"
-    },
-    {
-      "lectures": [
-        {
-          "title": "Layout",
-          "week": 2
-        },
-        {
-          "title": "Timing",
-          "week": 3
-        }
-      ],
-      "title": "VLSI Design"
-    }
-  ]
-  '''
-# ---
 # name: test_pipe_queries[courses.{x: lectures | title}]
   '''
   [
@@ -511,31 +466,6 @@
   {
     "a": 1,
     "b": 1
-  }
-  '''
-# ---
-# name: test_pipe_queries[{students | count(it)}]
-  '''
-  {
-    "students": 3
-  }
-  '''
-# ---
-# name: test_pipe_queries[{students | term.{weeks}}]
-  '''
-  {
-    "students": {
-      "weeks": 12
-    }
-  }
-  '''
-# ---
-# name: test_pipe_queries[{term | it.{weeks}}]
-  '''
-  {
-    "term": {
-      "weeks": 12
-    }
   }
   '''
 # ---

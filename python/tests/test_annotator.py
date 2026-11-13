@@ -61,8 +61,8 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.{a: x}.{x}",
     "{x: 1}.{y: 2, y}",
     # Items without `name:` that imply the same name collide.
-    "{x: 1}.{x, x.(it + 1)}",
-    "{x: 1, x.(it + 1)}",
+    "{x: students, x[cohort > 0]}",
+    "students.{x: cohort, x[it > 0]}",
     "{x: 1}.{*, x}",
     "1 and true",
     "1 or true",

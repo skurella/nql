@@ -587,6 +587,9 @@
 # name: test_annotation_error[students.cohort[value >= 2024]]
   "name 'value' not in scope"
 # ---
+# name: test_annotation_error[students.{x: cohort, x[it > 0]}]
+  "duplicate output field 'x'"
+# ---
 # name: test_annotation_error[students[any(students.cohort > 2000)]]
   "aggregate 'any' operand has no axis to fold beneath the enclosing context"
 # ---
@@ -653,9 +656,6 @@
 # name: test_annotation_error[{f: 1}.{y: f\n(1)}]
   "unknown function 'f'"
 # ---
-# name: test_annotation_error[{x: 1, x.(it + 1)}]
-  "duplicate field 'x'"
-# ---
 # name: test_annotation_error[{x: 1, x: 2}]
   "duplicate field 'x'"
 # ---
@@ -689,9 +689,6 @@
 # name: test_annotation_error[{x: 1}.{b: c, c: 1}]
   "name 'c' not in scope"
 # ---
-# name: test_annotation_error[{x: 1}.{x, x.(it + 1)}]
-  "duplicate output field 'x'"
-# ---
 # name: test_annotation_error[{x: 1}.{x, x}]
   "duplicate output field 'x'"
 # ---
@@ -710,6 +707,9 @@
 # name: test_annotation_error[{x: 1}[x = 1]]
   'filter requires a non-singleton input'
 # ---
+# name: test_annotation_error[{x: students, x[cohort > 0]}]
+  "duplicate field 'x'"
+# ---
 # name: test_annotation_error[{x: summary}]
   "name 'summary' not in scope"
 # ---
@@ -724,6 +724,9 @@
 # ---
 # name: test_filter_annotations[courses.{count: lectures}.count[week > 1]]
   '{week: int, title: text} @ (A, B)'
+# ---
+# name: test_filter_annotations[courses.{title, lectures[week > 1].{title}}]
+  '{title: text, lectures: {title: text} @ (B,)} @ (A,)'
 # ---
 # name: test_filter_annotations[courses.{title, lectures[week > 1]}]
   '{title: text, lectures: {week: int, title: text} @ (B,)} @ (A,)'
@@ -1115,9 +1118,6 @@
 # name: test_pipe_annotations[courses.{n: lectures | count(it)}]
   '{n: int} @ (A,)'
 # ---
-# name: test_pipe_annotations[courses.{title, lectures | it[week > 1]}]
-  '{title: text, lectures: {week: int, title: text} @ (B,)} @ (A,)'
-# ---
 # name: test_pipe_annotations[courses.{x: lectures | title}]
   '{x: text} @ (A,)'
 # ---
@@ -1174,15 +1174,6 @@
 # ---
 # name: test_pipe_annotations[{a: 1, b: 2 | a}]
   '{a: int, b: int}'
-# ---
-# name: test_pipe_annotations[{students | count(it)}]
-  '{students: int}'
-# ---
-# name: test_pipe_annotations[{students | term.{weeks}}]
-  '{students: {weeks: int}}'
-# ---
-# name: test_pipe_annotations[{term | it.{weeks}}]
-  '{term: {weeks: int}}'
 # ---
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
   "binding 'x' has incompatible cardinality: alignment combination is not supported"
@@ -1550,9 +1541,6 @@
 # name: test_value_projection_annotations[courses.{t: title, x: lectures.(t)}]
   '{t: text, x: text @ (B,)} @ (A,)'
 # ---
-# name: test_value_projection_annotations[courses.{title, lectures.(week + 1)}]
-  '{title: text, lectures: int @ (B,)} @ (A,)'
-# ---
 # name: test_value_projection_annotations[courses.{title, w: lectures.(week * 2)}]
   '{title: text, w: int @ (B,)} @ (A,)'
 # ---
@@ -1627,9 +1615,6 @@
 # ---
 # name: test_value_projection_annotations[{count: 2, price: 3}.(count * price)]
   'int'
-# ---
-# name: test_value_projection_annotations[{students.(cohort)}]
-  '{students: int @ (A,)}'
 # ---
 # name: test_value_projection_annotations[{x: 1}.(x)]
   'int'

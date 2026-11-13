@@ -251,36 +251,6 @@
   ]
   '''
 # ---
-# name: test_value_projection_queries[courses.{title, lectures.(week + 1)}]
-  '''
-  [
-    {
-      "lectures": [
-        2,
-        3,
-        4
-      ],
-      "title": "Signals and Systems"
-    },
-    {
-      "lectures": [
-        2,
-        3,
-        4
-      ],
-      "title": "Information Theory"
-    },
-    {
-      "lectures": [
-        2,
-        3,
-        4
-      ],
-      "title": "VLSI Design"
-    }
-  ]
-  '''
-# ---
 # name: test_value_projection_queries[courses.{title, w: lectures.(week * 2)}]
   '''
   [
@@ -621,17 +591,6 @@
 # ---
 # name: test_value_projection_queries[{count: 2, price: 3}.(count * price)]
   '6'
-# ---
-# name: test_value_projection_queries[{students.(cohort)}]
-  '''
-  {
-    "students": [
-      2024,
-      2023,
-      2024
-    ]
-  }
-  '''
 # ---
 # name: test_value_projection_queries[{x: 1}.(x)]
   '1'

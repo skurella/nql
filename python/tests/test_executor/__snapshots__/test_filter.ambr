@@ -123,6 +123,45 @@
   ]
   '''
 # ---
+# name: test_filter_queries[courses.{title, lectures[week > 1].{title}}]
+  '''
+  [
+    {
+      "lectures": [
+        {
+          "title": "Fourier Series"
+        },
+        {
+          "title": "Laplace Transforms"
+        }
+      ],
+      "title": "Signals and Systems"
+    },
+    {
+      "lectures": [
+        {
+          "title": "Mutual Information"
+        },
+        {
+          "title": "Channel Capacity"
+        }
+      ],
+      "title": "Information Theory"
+    },
+    {
+      "lectures": [
+        {
+          "title": "Layout"
+        },
+        {
+          "title": "Timing"
+        }
+      ],
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
 # name: test_filter_queries[courses.{title, lectures[week > 1]}]
   '''
   [
