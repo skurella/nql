@@ -92,7 +92,7 @@
       "name": "Flatten (lateral unnest)",
       "examples": [
         {
-          "query": "customers.orders.{\n    items: flatten(\n        group(items.{name, price, cheap: price < 50}, by: {cheap})\n            .{cheap, group_count: count(value), value},\n        value\n    )\n}",
+          "query": "customers.orders.{\n    items: flatten(\n        group(\n            items.{name, price, cheap: price < 50},\n            by: {cheap}\n        ).{cheap, group_count: count(value), value},\n        value\n    )\n}",
           "comment": "every item row carries its group's count"
         }
       ]
@@ -114,7 +114,7 @@
       "name": "Naming values",
       "examples": [
         {
-          "query": "union(orders_2024, orders_2025) | combined => combined.items.{\n    *,\n    vs_max: price - max(combined.items.price)\n}",
+          "query": "union(orders_2024, orders_2025) | combined =>\n    combined.items.{\n        *,\n        vs_max: price - max(combined.items.price)\n    }",
           "comment": "the whole list, by name, inside its own rows"
         }
       ]
