@@ -24,7 +24,9 @@ throwaway config that spreads `playwright.config.ts` and sets
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
 queries and records their results in `lib/.generated/tourResults.json` (a failing tour
-query fails it; rerun it after editing `lib/tourExamples.json`). It runs automatically as a
+query fails it; rerun it after editing `lib/tourExamples.json`). After editing a
+Python file the playground runs, rerun it or restart `npm run dev` before the browser sees
+the change. It runs automatically as a
 `prebuild` hook when `next build` is called, so `npm run dev`, `npm run preview`, and
 `npm run deploy` all trigger it. You rarely need to call it manually.
 
@@ -114,6 +116,12 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
   second worktree with a symlinked `node_modules` cannot run
   `next dev`; for the "before" shot, temporarily restore `main`'s
   version of the changed files in the one dev server instead.
+  A UI choice put to the owner comes with a screenshot of each
+  option.
+- **Sticky cells need whole-pixel sizes.** Give rows and headers
+  that stay stuck on scroll whole-pixel heights and offsets;
+  fractional ones leave a 1px misalignment between sticky and
+  non-sticky cells.
 - **Changes to the language pipeline are announced first.** If web
   work needs a change under `python/nql/planner/` or
   `python/nql/exec/`, announce it to the language side before the PR
