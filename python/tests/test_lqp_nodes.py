@@ -1,0 +1,134 @@
+"""LQP nodes check their cardinality invariants on construction."""
+
+from collections.abc import Callable
+
+import pytest
+
+from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
+from nql.planner import lqp
+from nql.types import Alignment, BoolType, Cardinality, FieldDef, IntType, StructType
+
+a = Alignment()
+b = Alignment()
+
+
+def ints(*cardinality: Alignment) -> lqp.ScanNode:
+    return lqp.ScanNode(output_type=IntType(cardinality=cardinality), key="ints")
+
+
+def bools(*cardinality: Alignment) -> lqp.ScanNode:
+    return lqp.ScanNode(output_type=BoolType(cardinality=cardinality), key="bools")
+
+
+def rows(*cardinality: Alignment) -> lqp.ScanNode:
+    return lqp.ScanNode(output_type=row_type(cardinality), key="rows")
+
+
+def row_type(cardinality: Cardinality) -> StructType:
+    return StructType(fields=(FieldDef("x", IntType()),), cardinality=cardinality)
+
+
+def group_type(cardinality: Cardinality) -> StructType:
+    return StructType(
+        fields=(FieldDef("x", IntType()), FieldDef("value", row_type((Alignment(),)))),
+        cardinality=cardinality,
+    )
+
+
+def key_at(*cardinality: Alignment) -> lqp.ProjectionNode:
+    source = rows(*cardinality)
+    return lqp.ProjectionNode(
+        output_type=row_type(cardinality),
+        fields=(("x", lqp.FieldAccessNode(IntType(cardinality=cardinality), source, "x")),),
+        input=source if cardinality else None,
+    )
+
+
+VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
+    "binary_operands_differ": (
+        lambda: lqp.BinaryExprNode(IntType(cardinality=(a,)), BINARY_OPS["+"], ints(a), ints()),
+        "BinaryExprNode left",
+    ),
+    "binary_operands_at_different_alignments": (
+        lambda: lqp.BinaryExprNode(IntType(cardinality=(a,)), BINARY_OPS["+"], ints(a), ints(b)),
+        "BinaryExprNode left",
+    ),
+    "binary_output_differs": (
+        lambda: lqp.BinaryExprNode(IntType(), BINARY_OPS["+"], ints(a), ints(a)),
+        "BinaryExprNode left",
+    ),
+    "unary_output_differs": (
+        lambda: lqp.UnaryExprNode(IntType(), UNARY_OPS["-"], ints(a)),
+        "UnaryExprNode operand",
+    ),
+    "field_access_drops_producer_level": (
+        lambda: lqp.FieldAccessNode(IntType(), rows(a), "x"),
+        "FieldAccessNode output",
+    ),
+    "projection_table_without_input": (
+        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), None),
+        "table output .* needs an input",
+    ),
+    "projection_singleton_with_input": (
+        lambda: lqp.ProjectionNode(row_type(()), (("x", ints()),), rows()),
+        "single-struct output takes no input",
+    ),
+    "projection_input_differs": (
+        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), rows(b)),
+        "ProjectionNode input",
+    ),
+    "projection_field_drops_output_level": (
+        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints()),), rows(a)),
+        "ProjectionNode field 'x'",
+    ),
+    "projection_field_at_different_alignment": (
+        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(b)),), rows(a)),
+        "ProjectionNode field 'x'",
+    ),
+    "filter_singleton_input": (
+        lambda: lqp.FilterNode(row_type(()), rows(), bools()),
+        "FilterNode input has empty cardinality",
+    ),
+    "filter_predicate_differs": (
+        lambda: lqp.FilterNode(row_type((b,)), rows(a), bools()),
+        "FilterNode predicate",
+    ),
+    "filter_predicate_at_different_alignment": (
+        lambda: lqp.FilterNode(row_type((Alignment(),)), rows(a), bools(b)),
+        "FilterNode predicate",
+    ),
+    "filter_changes_outer_level": (
+        lambda: lqp.FilterNode(row_type((b, Alignment())), rows(a, a), bools(a, a)),
+        "does not keep the outer levels",
+    ),
+    "filter_reuses_last_alignment": (
+        lambda: lqp.FilterNode(row_type((a,)), rows(a), bools(a)),
+        "does not mint a fresh alignment",
+    ),
+    "group_singleton_input": (
+        lambda: lqp.GroupByNode(group_type(()), rows(), key_at()),
+        "GroupByNode input has empty cardinality",
+    ),
+    "group_key_differs": (
+        lambda: lqp.GroupByNode(group_type((b,)), rows(a), key_at()),
+        "GroupByNode key",
+    ),
+    "group_reuses_last_alignment": (
+        lambda: lqp.GroupByNode(group_type((a,)), rows(a), key_at(a)),
+        "does not mint a fresh alignment",
+    ),
+    "aggregate_keeps_operand_cardinality": (
+        lambda: lqp.AggregateNode(IntType(cardinality=(a,)), AGGREGATE_OPS["sum"], ints(a)),
+        "AggregateNode output",
+    ),
+    "aggregate_output_not_operand_prefix": (
+        lambda: lqp.AggregateNode(IntType(cardinality=(b,)), AGGREGATE_OPS["sum"], ints(a, a)),
+        "AggregateNode output",
+    ),
+}
+
+
+@pytest.mark.parametrize(("build", "message"), VIOLATIONS.values(), ids=VIOLATIONS.keys())
+def test_node_rejects_inconsistent_cardinality(build: Callable[[], object], message: str) -> None:
+    with pytest.raises(AssertionError, match=message):
+        build()

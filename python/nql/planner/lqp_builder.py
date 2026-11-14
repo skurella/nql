@@ -61,6 +61,12 @@ class Builder:
     def _build(self, node: ast.Expression, parent_lqp: lqp.LQPNode | None) -> lqp.LQPNode:
         assert id(node) not in self._built, "AST node lowered twice"
         result = self._build_node(node, parent_lqp)
+        # Nodes built outside `_build` (a group's key projection, `*` field
+        # accesses, lifts) are not covered by this check.
+        annotated_type = self._type_of(node)
+        assert result.output_type == annotated_type, (
+            f"LQP output type {result.output_type} differs from annotated {annotated_type}"
+        )
         self._built[id(node)] = result
         # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
         # keeps the inner span, and a sibling ref keeps its definition's.
@@ -91,11 +97,9 @@ class Builder:
                     field_lqp = self._build(field.expr, parent_lqp)
                     if output_type.cardinality:
                         assert parent_lqp is not None
-                        assert parent_lqp.output_type.cardinality == output_type.cardinality
                         field_lqp = self._lift_to(
                             field_lqp, output_type.cardinality, parent_lqp, field.expr.span
                         )
-                    self._assert_fitted(field_lqp, output_type.cardinality)
                     fields.append((field.name, field_lqp))
                 return lqp.ProjectionNode(
                     output_type=output_type,
@@ -114,8 +118,6 @@ class Builder:
                 output_type = self._type_of(node)
                 left = self._lift_to(left, output_type.cardinality, right, node.left.span)
                 right = self._lift_to(right, output_type.cardinality, left, node.right.span)
-                self._assert_fitted(left, output_type.cardinality)
-                self._assert_fitted(right, output_type.cardinality)
                 return lqp.BinaryExprNode(
                     output_type=output_type,
                     op=BINARY_OPS[node.op],
@@ -196,19 +198,6 @@ class Builder:
         self._spans[id(lift)] = span
         return lift
 
-    @staticmethod
-    def _assert_fitted(child: lqp.LQPNode, target: Cardinality) -> None:
-        # Local LQP invariant: every child of a multi-input node arrives at
-        # the cardinality `lift_cardinality` would produce when fitting
-        # the child under `target`. Catches any code path that bypasses
-        # `_lift_to` before the bad LQP propagates to execution.
-        assert (
-            lift_cardinality(child.output_type, target).cardinality == child.output_type.cardinality
-        ), (
-            f"unfitted child: cardinality {child.output_type.cardinality} "
-            f"not aligned to parent {target}"
-        )
-
     def _build_projection(
         self, node: ast.Projection, parent_lqp: lqp.LQPNode | None
     ) -> lqp.ProjectionNode:
@@ -236,7 +225,6 @@ class Builder:
                     item_lqp = self._lift_to(
                         item_lqp, output_type.cardinality, input_lqp, expr.span
                     )
-                    self._assert_fitted(item_lqp, output_type.cardinality)
                     items.append((name, item_lqp))
         return lqp.ProjectionNode(
             output_type=output_type,
@@ -255,7 +243,6 @@ class Builder:
         value_lqp = self._lift_to(
             value_lqp, input_lqp.output_type.cardinality, input_lqp, node.span
         )
-        self._assert_fitted(value_lqp, input_lqp.output_type.cardinality)
         return value_lqp
 
     def _build_filter(self, node: ast.Filter, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
@@ -264,7 +251,6 @@ class Builder:
         predicate_lqp = self._lift_to(
             predicate_lqp, input_lqp.output_type.cardinality, input_lqp, node.predicate.span
         )
-        self._assert_fitted(predicate_lqp, input_lqp.output_type.cardinality)
         return lqp.FilterNode(
             output_type=self._type_of(node),
             input=input_lqp,
