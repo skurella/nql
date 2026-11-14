@@ -22,10 +22,10 @@ const PROSE: Record<string, ReactNode> = {
   ),
   inside: (
     <p className="prose">
-      <code>x.{"{"}&hellip;{"}"}</code> evaluates the braces inside each element of <code>x</code>{" "}
-      and builds one struct per element (once, for a single struct). A bare name <code>{"{"}name{"}"}</code> is short
-      for <code>{"{"}name: name{"}"}</code>. The next step sees only what the braces produced: in{" "}
-      <code>{"{"}x: 2{"}"}.{"{"}z: x * 3{"}"}.{"{"}x{"}"}</code>, <code>x</code> is gone.
+      <code>x.{"{"}&hellip;{"}"}</code> replaces each element of <code>x</code> with a struct
+      defined in the braces. The struct can access the element it replaces as well as fields of
+      all structs it&rsquo;s nested in. Some field names can be inferred: a bare
+      name <code>{"{"}status{"}"}</code> is short for <code>{"{"}status: status{"}"}</code>.
     </p>
   ),
   "value-projection": (
@@ -36,41 +36,39 @@ const PROSE: Record<string, ReactNode> = {
   filters: (
     <p className="prose">
       <code>x[condition]</code> keeps the elements for which the condition holds. <code>any</code>{" "}
-      and <code>all</code> reduce a list of booleans, here one per order.
-    </p>
-  ),
-  it: (
-    <p className="prose">
-      <code>it</code> is the element itself. It is what you use when the elements are plain values
-      rather than structs.
+      and <code>all</code> reduce a list of booleans, here one per order. <code>it</code> is the
+      element itself. Useful when the elements are plain values rather than structs.
     </p>
   ),
   "outer-names": (
     <p className="prose">
-      Inside nested braces, names from the enclosing braces stay visible: the outer
-      element&rsquo;s fields and the fields defined before. An inner name hides an outer one:
-      items have their own <code>name</code>, so the customer&rsquo;s is stored first under
-      another.
+      Inside nested structs, names from the outer structs stay visible: each outer
+      element&rsquo;s fields and the fields defined before it. An inner name shadows an outer
+      one: items have their own <code>name</code>, so the customer&rsquo;s name is given an
+      alias.
     </p>
   ),
   aggregates: (
     <p className="prose">
-      An aggregate reduces every list level it is given. Where it stands decides the grain: the
-      whole catalog at the top level, each customer inside <code>customers.{"{"}&hellip;{"}"}</code>,
-      each order inside <code>orders.{"{"}&hellip;{"}"}</code>.
+      Aggregating functions reduce their entire input to a single value, regardless of its level
+      of nesting. The resulting granularity depends on where the function is invoked: a single
+      value for the entire catalog when called at the top level, a value per customer
+      inside <code>customers.{"{"}&hellip;{"}"}</code>, and per order
+      inside <code>orders.{"{"}&hellip;{"}"}</code>.
     </p>
   ),
   group: (
     <p className="prose">
-      <code>group(x, by: {"{"}&hellip;{"}"})</code> makes one row per distinct key, holding the
-      key&rsquo;s fields and <code>value</code>, the elements of that group.
+      <code>group(x, by: {"{"}&hellip;{"}"})</code> partitions a table&rsquo;s rows by a provided
+      grouping key. The table it returns contains one row per distinct key, holding the
+      key&rsquo;s fields, and <code>value</code>, a nested table with input data for each key.
+      The grouping key can be an arbitrary projection.
     </p>
   ),
   pipe: (
     <p className="prose">
-      <code>x | e</code> evaluates <code>e</code> once, with <code>it</code> bound to the whole
-      of <code>x</code>. <code>count(x)</code> and <code>x | count(it)</code> are the same; the pipe
-      reads better in chains.
+      In <code>x | e</code>, <code>e</code> can reference the result of <code>x</code>. It&rsquo;s
+      purely syntactic sugar. <code>count(x)</code> and <code>x | count(it)</code> are the same.
     </p>
   ),
   together: (
@@ -89,7 +87,8 @@ export default function LanguageTour() {
           <h3 className="ovFeatureName">The sample data</h3>
           <p className="prose">
             Every example runs against this catalog: customers, their orders, and each
-            order&rsquo;s items and shipments. <code>[]</code> marks a list.
+            order&rsquo;s items and shipments. <code>[]</code> marks a list. NQL was built for working
+            with nested data.
           </p>
         </div>
         <div className="tourSchema">

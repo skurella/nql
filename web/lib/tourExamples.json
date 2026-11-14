@@ -81,8 +81,73 @@
       ]
     },
     {
+      "id": "filters",
+      "title": "Filters",
+      "examples": [
+        {
+          "query": "customers[country = \"NL\"].name",
+          "result": [
+            "Alice",
+            "Carol"
+          ],
+          "type": {
+            "name": "",
+            "type": "text",
+            "axes": [
+              "A"
+            ]
+          }
+        },
+        {
+          "query": "customers[any(orders.status = \"pending\")].name",
+          "result": [
+            "Alice"
+          ],
+          "type": {
+            "name": "",
+            "type": "text",
+            "axes": [
+              "A"
+            ]
+          }
+        },
+        {
+          "query": "customers.orders.items.price[it > 50]",
+          "result": [
+            [
+              [
+                79
+              ],
+              [
+                129
+              ]
+            ],
+            [
+              [
+                349
+              ]
+            ],
+            [
+              [
+                79
+              ]
+            ]
+          ],
+          "type": {
+            "name": "",
+            "type": "float",
+            "axes": [
+              "A",
+              "B",
+              "C"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "inside",
-      "title": "Evaluate inside",
+      "title": "Projection to a struct",
       "examples": [
         {
           "query": "customers.{name, country}",
@@ -142,7 +207,7 @@
     },
     {
       "id": "value-projection",
-      "title": "Any value per element",
+      "title": "Projection to arbitrary types",
       "examples": [
         {
           "query": "customers.(count(orders))",
@@ -196,79 +261,8 @@
       ]
     },
     {
-      "id": "filters",
-      "title": "Filters",
-      "examples": [
-        {
-          "query": "customers[country = \"NL\"].name",
-          "result": [
-            "Alice",
-            "Carol"
-          ],
-          "type": {
-            "name": "",
-            "type": "text",
-            "axes": [
-              "A"
-            ]
-          }
-        },
-        {
-          "query": "customers[any(orders.status = \"pending\")].name",
-          "result": [
-            "Alice"
-          ],
-          "type": {
-            "name": "",
-            "type": "text",
-            "axes": [
-              "A"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "it",
-      "title": "it",
-      "examples": [
-        {
-          "query": "customers.orders.items.price[it > 50]",
-          "result": [
-            [
-              [
-                79
-              ],
-              [
-                129
-              ]
-            ],
-            [
-              [
-                349
-              ]
-            ],
-            [
-              [
-                79
-              ]
-            ]
-          ],
-          "type": {
-            "name": "",
-            "type": "float",
-            "axes": [
-              "A",
-              "B",
-              "C"
-            ]
-          }
-        }
-      ]
-    },
-    {
       "id": "outer-names",
-      "title": "Naming an outer value",
+      "title": "Referencing an outer value",
       "examples": [
         {
           "query": "customers.{\n  customer: name,\n  lines: orders.items.{customer, name, quantity}\n}",

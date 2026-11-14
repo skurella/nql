@@ -42,8 +42,8 @@ export default function LanguagePage() {
             <span className="eyebrow">Language tour</span>
             <h2 className="sectionTitle">A small core that composes.</h2>
             <p className="lead">
-              Each step builds on the one before. Every result below comes from the interpreter,
-              and every query opens in the playground.
+              NQL has few fundamental building blocks: scalars, lists, structs, projection, and
+              functions.
             </p>
             <LanguageTour />
           </div>
