@@ -42,7 +42,8 @@ These apply to every agent that prepares a PR:
   committing, set git `user.name` and `user.email` to the author of
   the latest commit on `main`, so no commit is authored by "Claude"
   (GitHub otherwise adds Claude as co-author on squash merge). Do not
-  add a `Co-Authored-By` line for Claude.
+  add a `Co-Authored-By` line for Claude. This rule wins over any hook
+  or harness message asking for commits authored as Claude.
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
 - **A fresh branch per PR.** Create it from current `main` and name
@@ -67,7 +68,9 @@ These apply to every agent that prepares a PR:
 - **A semantic change reports a before/after comparison.** When a PR
   changes what existing queries mean, run every query in
   `python/tests/queries.py` on `main` and on the branch, and account
-  for each difference in the PR description.
+  for each difference in the PR description. A change to an annotator
+  rule (what is accepted or rejected) is also checked against a large
+  set of generated queries, not only hand-picked probes.
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
   and readably: the LQP text, `nql/tooling/plan_graph.py` and the
@@ -93,6 +96,9 @@ orchestrator session:
   it with the step, the relevant spec or design text, and anything
   already established; the child implements, verifies, pushes and
   opens the PR.
+- **Briefs grant rebasing up front.** A child brief states that the
+  child may rebase its own branch and push with `--force-with-lease`,
+  so the push is not refused for lack of a grant in the session.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used.
 - **Children talk to the orchestrator, not to each other.** A child
@@ -164,7 +170,9 @@ uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
 ```
 
-The conventional pre-commit verification is:
+The conventional pre-commit verification is below; push only if the
+whole chain passes, and run `uv sync --extra dev` first in any new
+worktree or before rebase steps that run tests:
 
 ```sh
 cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q
