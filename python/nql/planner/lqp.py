@@ -25,7 +25,8 @@ class ProjectionNode(AbstractLQPNode):
     direct edges for sibling refs). For table output, `input` carries
     the producing LQP node and serves as a uniform shape source — used
     by the executor when bindings don't naturally cover the input
-    (`customers.{}`) and as the donor for any future lifts."""
+    (`customers.{}`) and as the donor for the lifts of names and literals
+    in its fields."""
 
     fields: tuple[tuple[str, LQPNode], ...]
     input: LQPNode | None
@@ -178,11 +179,10 @@ class UnaryExprNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class AggregateNode(AbstractLQPNode):
-    """Reduces `operand` along every cardinality axis it does not share with
-    the aggregate's enclosing context `K`. `output_type.cardinality` is the
-    shared prefix of `K` and `operand.output_type.cardinality`, a strict
-    prefix of the latter; all axes past it fold into one reduction (no
-    separate axis-merge node). This is the only LQP operator
+    """Reduces `operand` along every level past the aggregate's enclosing
+    context `K`. `output_type.cardinality` is `K`, and the operand's
+    cardinality starts with `K` and is longer; all levels past it fold into
+    one reduction (no separate merge node). This is the only LQP operator
     that lowers cardinality depth — `LiftNode` raises it, `FilterNode` and
     `ProjectionNode` preserve it."""
 

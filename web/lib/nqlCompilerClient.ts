@@ -221,7 +221,7 @@ def describe_result_type(nql_type, formatter):
     try:
         from nql.tooling.schema_display import describe_type
 
-        return describe_type("", nql_type, (), formatter)
+        return describe_type("", nql_type, formatter)
     except Exception:
         return None
 
@@ -253,7 +253,7 @@ def describe_spans(ast_node, annotator):
             {
                 "start": span.start,
                 "end": span.end,
-                "type_tree": describe_type("", nql_type, (), formatter),
+                "type_tree": describe_type("", nql_type, formatter),
             }
             for span, nql_type in typed_spans(ast_node, annotator)
         ]

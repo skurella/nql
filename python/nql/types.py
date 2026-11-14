@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from itertools import takewhile
 
 # --- Cardinality ------------------------------------------------------------
 
@@ -14,78 +13,33 @@ class Alignment:
 type Cardinality = tuple[Alignment, ...]
 
 
-def longest_common_prefix(left: Cardinality, right: Cardinality) -> Cardinality:
-    """Return the longest common prefix of two cardinality stacks."""
-    return tuple(
-        left_alignment
-        for left_alignment, _ in takewhile(
-            lambda pair: pair[0] is pair[1],
-            zip(left, right, strict=False),
-        )
-    )
-
-
-def lift_cardinality(t: NqlType, parent: Cardinality) -> NqlType:
-    """Fit `t` into `parent` using longest-common-prefix absorption.
-
-    If `parent = P ++ K` and `t.cardinality = P ++ C`, the lifted
-    effective cardinality is `P ++ K ++ C = parent ++ C`. This covers
-    ordinary prefix lifts, natural nesting, and divergent nested
-    embedding.
-    """
-    shared = longest_common_prefix(parent, t.cardinality)
-    parent_suffix = parent[len(shared) :]
-    t_cardinality_suffix = t.cardinality[len(shared) :]
-    # After the shared prefix, the parent and value suffixes must be
-    # disjoint. For example, fitting value `(a, c, d)` into parent
-    # `(a, b, c)` would otherwise produce `(a, b, c, c, d)`, duplicating
-    # the `c` alignment after the stacks have already diverged.
-    assert set(parent_suffix).isdisjoint(t_cardinality_suffix), (
-        "alignment combination is not supported"
-    )
-    cardinality = parent + t_cardinality_suffix
-    if cardinality == t.cardinality:
+def effective_type(t: NqlType, parent: Cardinality) -> NqlType:
+    """The effective type of a field whose relative type is `t`, read from a
+    struct at `parent`: `parent` followed by `t`'s own cardinality. Plain
+    concatenation: no shared leading part is absorbed, so an alignment may
+    repeat (`(C, C)`)."""
+    if not parent:
         return t
-    return replace(t, cardinality=cardinality)
+    return replace(t, cardinality=parent + t.cardinality)
 
 
-def lower_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
-    """Strip `prefix` from the start of `t.cardinality`. Used to convert
-    a binding's effective type to its relative type before storing in a
-    FieldDef under a struct of that prefix cardinality."""
-    if not prefix:
+def lower_cardinality(t: NqlType, depth: int) -> NqlType:
+    """Drop the first `depth` levels of `t.cardinality`: the inverse of
+    `effective_type`. Converts an item's effective type, computed per row of
+    a context of length `depth`, to its relative type."""
+    assert len(t.cardinality) >= depth
+    if not depth:
         return t
-    assert t.cardinality[: len(prefix)] == prefix
-    return replace(t, cardinality=t.cardinality[len(prefix) :])
+    return replace(t, cardinality=t.cardinality[depth:])
 
 
-def aggregate_cardinality(
-    operand_cardinality: Cardinality, context: Cardinality
-) -> Cardinality | None:
-    """The result cardinality of an aggregate whose operand is at
-    `operand_cardinality`, evaluated in `context`: the axes the operand
-    shares with the context. Every remaining operand axis is folded. None
-    when there is no remaining axis, i.e. nothing to fold."""
-    shared = longest_common_prefix(operand_cardinality, context)
-    if len(operand_cardinality) == len(shared):
-        return None
-    return shared
-
-
-def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality | None:
-    """Return the longer cardinality when one stack is a prefix of the other.
-
-    This is intentionally less general than `lift_cardinality`: binary
-    operators need exact pointwise operands after lifting, so divergent
-    stacks such as `(A, B)` and `(A, C)` are rejected rather than fitted
-    into `(A, B, C)`.
-    """
-    shared = longest_common_prefix(left, right)
-    if shared == left:
-        return right
-    if shared == right:
-        return left
-    return None
+def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality:
+    """The cardinality of a binary operator's result: the longer operand's.
+    The annotator has checked that the shorter operand is at exactly the
+    enclosing context, one value per row, so it is lifted to the longer one;
+    which levels pair is decided by position, never by comparing
+    alignments."""
+    return right if len(right) > len(left) else left
 
 
 # --- Scalar types -----------------------------------------------------------

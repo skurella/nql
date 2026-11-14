@@ -119,8 +119,8 @@ def _aggregate(value: Value, op: AggregateOp, result_depth: int, operand_depth: 
     """Folds every cardinality axis of `value` past the aggregate's result
     cardinality.
 
-    `result_depth` is the length of the result cardinality (the axes the
-    operand shares with the aggregate's context): the number of outer list
+    `result_depth` is the length of the result cardinality (the aggregate's
+    enclosing context): the number of outer list
     levels to walk, collecting a parallel list of reductions. At result
     depth 0 the remaining `operand_depth` levels are flattened into one
     list and reduced with `op`."""

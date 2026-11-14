@@ -215,6 +215,9 @@
 # name: test_aggregate_annotations[courses.{lecture_count: count(lectures)}]
   '{lecture_count: int} @ (A,)'
 # ---
+# name: test_aggregate_annotations[courses.{n: count(courses)}]
+  '{n: int} @ (A,)'
+# ---
 # name: test_aggregate_annotations[courses.{title, n: count(students)}]
   '{title: text, n: int} @ (A,)'
 # ---
@@ -286,6 +289,12 @@
 # ---
 # name: test_aggregate_annotations[min(students.cohort)]
   'int'
+# ---
+# name: test_aggregate_annotations[students[any(students.cohort > 2000)]]
+  '{name: text, cohort: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[students[cohort = max(students.cohort)].{name}]
+  '{name: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[students[cohort = max(students[true].cohort)].{name}]
   '{name: text} @ (A,)'
@@ -618,12 +627,12 @@
     | ^^^^^
   '''
 # ---
-# name: test_annotation_error[courses.lectures.(week + courses.lectures[week > 1].week)]
+# name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
   '''
-  operator '+' not supported for these types
+  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
-  1 | courses.lectures.(week + courses.lectures[week > 1].week)
-    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  1 | courses.lectures.week + courses.lectures[week > 1].week
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[courses.lectures.week + courses.title]
@@ -634,20 +643,20 @@
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[courses.lectures[courses.staff_name = "Mead"]]
+  '''
+  filter predicate has incompatible cardinality
+  
+  1 | courses.lectures[courses.staff_name = "Mead"]
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[courses.{a: lectures.week, b: a + a}]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
   1 | courses.{a: lectures.week, b: a + a}
     |                               ^^^^^
-  '''
-# ---
-# name: test_annotation_error[courses.{n: count(courses)}]
-  '''
-  aggregate 'count' operand has no axis to fold beneath the enclosing context
-  
-  1 | courses.{n: count(courses)}
-    |             ^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[courses.{n: sum(sum(lectures.week))}]
@@ -658,12 +667,44 @@
     |             ^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_annotation_error[courses.{q: lectures.week + lectures.week}]
+# name: test_annotation_error[courses.{q: lectures.week + lectures.week}0]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
   1 | courses.{q: lectures.week + lectures.week}
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.{q: lectures.week + lectures.week}1]
+  '''
+  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+  1 | courses.{q: lectures.week + lectures.week}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.{x: lectures.{g: group(it)}}]
+  '''
+  group requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | courses.{x: lectures.{g: group(it)}}
+    |                          ^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.{x: lectures.{y: it[week > 1]}}]
+  '''
+  filter requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | courses.{x: lectures.{y: it[week > 1]}}
+    |                          ^^
+  '''
+# ---
+# name: test_annotation_error[courses.{x: title[title = "VLSI Design"]}]
+  '''
+  filter requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | courses.{x: title[title = "VLSI Design"]}
+    |             ^^^^^
   '''
 # ---
 # name: test_annotation_error[courses.{x: {*}}]
@@ -680,6 +721,14 @@
   
   1 | courses[any(lectures.week > 1 and lectures.week < 3)]
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[degrees.{d: it, x: degrees.{a: d.years.year + years.year}}]
+  '''
+  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+  1 | degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
@@ -816,14 +865,6 @@
   
   1 | group(results, by: {h: g + 1, g: grade})
     |                        ^
-  '''
-# ---
-# name: test_annotation_error[group(results, by: {n: count(results)})]
-  '''
-  aggregate 'count' operand has no axis to fold beneath the enclosing context
-  
-  1 | group(results, by: {n: count(results)})
-    |                        ^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[group(results, by: {student_name}).value.{student_name}]
@@ -1074,20 +1115,28 @@
     | ^^^^^
   '''
 # ---
-# name: test_annotation_error[students.(cohort + students[cohort >= 2024].cohort)]
-  '''
-  operator '+' not supported for these types
-  
-  1 | students.(cohort + students[cohort >= 2024].cohort)
-    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[students.cohort + students.cohort]
+# name: test_annotation_error[students.cohort + students.cohort0]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
   1 | students.cohort + students.cohort
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[students.cohort + students.cohort1]
+  '''
+  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+  1 | students.cohort + students.cohort
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[students.cohort + students[cohort >= 2024].cohort]
+  '''
+  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+  1 | students.cohort + students[cohort >= 2024].cohort
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[students.cohort = students.cohort]
@@ -1114,6 +1163,14 @@
     |                 ^^^^^^
   '''
 # ---
+# name: test_annotation_error[students.cohort[students.cohort >= 2024]]
+  '''
+  filter predicate has incompatible cardinality
+  
+  1 | students.cohort[students.cohort >= 2024]
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[students.cohort[value >= 2024]]
   '''
   name 'value' not in scope
@@ -1122,28 +1179,20 @@
     |                 ^^^^^
   '''
 # ---
+# name: test_annotation_error[students.{c: cohort}.c + students.cohort]
+  '''
+  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+  1 | students.{c: cohort}.c + students.cohort
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[students.{x: cohort, x[it > 0]}]
   '''
   duplicate output field 'x'
   
   1 | students.{x: cohort, x[it > 0]}
     |                      ^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[students[any(students.cohort > 2000)]]
-  '''
-  aggregate 'any' operand has no axis to fold beneath the enclosing context
-  
-  1 | students[any(students.cohort > 2000)]
-    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[students[cohort = max(students.cohort)].{name}]
-  '''
-  aggregate 'max' operand has no axis to fold beneath the enclosing context
-  
-  1 | students[cohort = max(students.cohort)].{name}
-    |                   ^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[students[cohort]]
@@ -1468,9 +1517,6 @@
     |     ^^^^^^^
   '''
 # ---
-# name: test_filter_annotations[courses.lectures[courses.staff_name = "Mead"]]
-  '{week: int, title: text} @ (A, B)'
-# ---
 # name: test_filter_annotations[courses.lectures[week > 1].{title}]
   '{title: text} @ (A, B)'
 # ---
@@ -1489,7 +1535,7 @@
 # name: test_filter_annotations[degrees.{name, count: count(years.modules)}[count > 2]]
   '{name: text, count: int} @ (A,)'
 # ---
-# name: test_filter_annotations[students.cohort[students.cohort >= 2024]]
+# name: test_filter_annotations[students.cohort[it >= 2024]]
   'int @ (A,)'
 # ---
 # name: test_filter_annotations[students.{n: name, c: cohort}[c >= 2024]]
@@ -1597,6 +1643,9 @@
 # name: test_group_by_annotations[group(results, by: {k: {s: student_name}})]
   '{k: {s: text}, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(results, by: {n: count(results)})]
+  '{n: int, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(results, by: {passed: grade >= 90, *})]
   '{passed: bool, student_name: text, course_title: text, grade: int, value: {} @ (B,)} @ (A,)'
 # ---
@@ -1661,7 +1710,7 @@
   '{cohort: int, value: {} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[students.{x: group(results, by: {name})}]
-  '{x: {name: text @ (A,), value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)} @ (A,)'
+  '{x: {name: text, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[{k: 1, g: group(staff, by: {k})}]
   '{k: int, g: {k: int, value: {name: text, title: text} @ (B,)} @ (A,)}'
@@ -1826,10 +1875,10 @@
   '{meta: {week: int, course_title: text}} @ (A, B)'
 # ---
 # name: test_nested_cardinality_annotations[courses.lectures.{week, course_titles: courses.title}]
-  '{week: int, course_titles: text} @ (A, B)'
+  '{week: int, course_titles: text @ (A,)} @ (A, B)'
 # ---
 # name: test_nested_cardinality_annotations[courses.lectures.{week, lab_rooms: courses.labs.room}]
-  '{week: int, lab_rooms: text @ (C,)} @ (A, B)'
+  '{week: int, lab_rooms: text @ (A, C)} @ (A, B)'
 # ---
 # name: test_nested_cardinality_annotations[courses.{lectures}]
   '{lectures: {week: int, title: text} @ (B,)} @ (A,)'
@@ -2008,13 +2057,8 @@
 # name: test_pipe_annotations[{a: 1, b: 2 | a}]
   '{a: int, b: int}'
 # ---
-# name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
-  '''
-  binding 'x' has incompatible cardinality: alignment combination is not supported
-  
-  1 | courses.modules.sessions.{x: courses.labs.sessions.records.id}
-    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
+# name: test_projection_nests_an_overlapping_cardinality_suffix
+  '{x: int @ (A, D, C, E)} @ (A, B, C)'
 # ---
 # name: test_scalar_expression_annotations["hello" != "world"]
   'bool'
@@ -2175,6 +2219,12 @@
 # name: test_scalar_expression_annotations[{x: 3}.x * 2]
   'int'
 # ---
+# name: test_scope_annotations[count(courses)]
+  'int'
+# ---
+# name: test_scope_annotations[courses.lectures.{week, c: courses.title}]
+  '{week: int, c: text @ (A,)} @ (A, B)'
+# ---
 # name: test_scope_annotations[courses.{all_results: {grades: results.grade, curved: results.grade + 5}}]
   '{all_results: {grades: int @ (B,), curved: int @ (B,)}} @ (A,)'
 # ---
@@ -2184,29 +2234,86 @@
 # name: test_scope_annotations[courses.{all_results: {rows: results.{student_name, grade}}}]
   '{all_results: {rows: {student_name: text, grade: int} @ (B,)}} @ (A,)'
 # ---
+# name: test_scope_annotations[courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week]
+  'int @ (A, B, B)'
+# ---
+# name: test_scope_annotations[courses.{current: it, nested: courses}]
+  '{current: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, nested: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)} @ (A,)'
+# ---
 # name: test_scope_annotations[courses.{department: department, course: title}]
   '{department: text, course: text} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{n: count(courses.lectures)}]
+  '{n: int} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{p: lectures.week, q: lectures.(week + p)}]
+  '{p: int @ (B,), q: int @ (B, B)} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{q: lectures.(week + week)}]
+  '{q: int @ (B,)} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{report: {course: title, term: term.name}}]
   '{report: {course: text, term: text}} @ (A,)'
 # ---
+# name: test_scope_annotations[courses.{t: title, x: lectures.{week, c: t}}]
+  '{t: text, x: {week: int, c: text} @ (B,)} @ (A,)'
+# ---
 # name: test_scope_annotations[courses.{t: title, x: students.{n: t}}]
-  '{t: text, x: {n: text @ (A,)} @ (B,)} @ (A,)'
+  '{t: text, x: {n: text} @ (B,)} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{title, students}]
   '{title: text, students: {name: text, cohort: int} @ (B,)} @ (A,)'
 # ---
+# name: test_scope_annotations[courses.{x: courses[title = "VLSI Design"]}]
+  '{x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{x: lectures.{n: count(lectures)}}]
+  '{x: {n: int} @ (B,)} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{x: lectures.{y: staff_name = students.name}}]
+  '{x: {y: bool @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{x: students.{n: count(courses)}}]
+  '{x: {n: int} @ (B,)} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{x: students.{n: count(lectures)}}]
+  '{x: {n: int} @ (B,)} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{x: term.(name)}]
+  '{x: text} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{x: term.{n: name, t: title}}]
+  '{x: {n: text, t: text}} @ (A,)'
+# ---
+# name: test_scope_annotations[students.(cohort + cohort)]
+  'int @ (A,)'
+# ---
+# name: test_scope_annotations[students.{current: it, nested: students}.{d: nested.cohort - current.cohort}]
+  '{d: int @ (A,)} @ (A,)'
+# ---
 # name: test_scope_annotations[students.{department: department}]
   '{department: text} @ (A,)'
+# ---
+# name: test_scope_annotations[students.{n: name, m: students[name = n]}]
+  '{n: text, m: {name: text, cohort: int} @ (B,)} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{name, department}]
   '{name: text, department: text} @ (A,)'
 # ---
+# name: test_scope_annotations[students.{name, n: count(results[student_name = name])}]
+  '{name: text, n: int} @ (A,)'
+# ---
 # name: test_scope_annotations[students.{name, term}]
   '{name: text, term: {name: text, weeks: int}} @ (A,)'
 # ---
+# name: test_scope_annotations[students.{name, x: results.{n: name}}]
+  '{name: text, x: {n: text} @ (B,)} @ (A,)'
+# ---
 # name: test_scope_annotations[students.{report: {name: name, department: department}}]
   '{report: {name: text, department: text}} @ (A,)'
+# ---
+# name: test_scope_annotations[students.{share: cohort / sum(students.cohort)}]
+  '{share: int} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{term_name: term.name}]
   '{term_name: text} @ (A,)'
@@ -2232,13 +2339,8 @@
 # name: test_scope_annotations[{x: 1}.{y: {w: 2}.{w, x}}]
   '{y: {w: int, x: int}}'
 # ---
-# name: test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error
-  '''
-  field 'x' has incompatible cardinality: alignment combination is not supported
-  
-  1 | courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}
-    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
+# name: test_struct_literal_nests_an_overlapping_cardinality_suffix
+  '{wrapped: {x: int @ (A, D, C, E)}} @ (A, B, C)'
 # ---
 # name: test_value_construction_annotations["hello"]
   'text'
@@ -2515,11 +2617,6 @@
 # name: test_value_projection_annotations[{x: 1}.(x)]
   'int'
 # ---
-# name: test_value_projection_reports_overlapping_cardinality_suffix_as_annotation_error
-  '''
-  value projection has incompatible cardinality: alignment combination is not supported
-  
-  1 | courses.modules.sessions.(courses.labs.sessions.records.id)
-    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
+# name: test_value_projection_nests_an_overlapping_cardinality_suffix
+  'int @ (A, B, C, A, D, C, E)'
 # ---

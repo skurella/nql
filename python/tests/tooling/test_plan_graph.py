@@ -102,9 +102,8 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
 
 
 def test_lift_carries_its_zip_depth(catalog: SchemaCatalog) -> None:
-    # `courses.title` is zipped with each lecture's course; the literal
-    # pairs with nothing.
-    _, graph = build("courses.lectures.{course: courses.title, tag: 1}", catalog)
+    # `t` is zipped with each lecture's course; the literal pairs with nothing.
+    _, graph = build("courses.{t: title, x: lectures.{course: t, tag: 1}}", catalog)
     lifts = sorted(node["zip_depth"] for node in graph["nodes"] if node["kind"] == "lift")
     assert lifts == [0, 1]
     assert all("zip_depth" not in node for node in graph["nodes"] if node["kind"] != "lift")
@@ -200,7 +199,7 @@ def test_sibling_ref_shares_its_definition_span(catalog: SchemaCatalog) -> None:
 
 
 def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatalog) -> None:
-    # A lift spans the expression it fits; a group key spans its `by:` body.
+    # A lift spans the expression it lifts; a group key spans its `by:` body.
     spans = spans_by_kind("students[cohort >= 2023]", catalog)
     assert ("lift", "2023") in spans
     spans = spans_by_kind("group(students, by: {cohort})", catalog)

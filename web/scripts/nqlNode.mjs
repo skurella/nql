@@ -61,10 +61,10 @@ def describe_query(query):
     result = Executor(catalog).execute(Builder(ann).build(ast))
     formatter = TypeFormatter()
     spans = [
-        {"start": span.start, "end": span.end, "type_tree": describe_type("", t, (), formatter)}
+        {"start": span.start, "end": span.end, "type_tree": describe_type("", t, formatter)}
         for span, t in typed_spans(ast, ann)
     ]
-    return json.dumps({"result": result, "type": describe_type("", result_type, (), formatter), "spans": spans})
+    return json.dumps({"result": result, "type": describe_type("", result_type, formatter), "spans": spans})
 
 
 def describe_sample_schema():

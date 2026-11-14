@@ -6,14 +6,12 @@ from nql.catalog import SchemaCatalog
 from nql.planner.lqp_format import TypeFormatter
 from nql.types import (
     BoolType,
-    Cardinality,
     FloatType,
     IntType,
     NqlType,
     StructType,
     TextType,
     TimestampType,
-    lift_cardinality,
 )
 
 
@@ -32,28 +30,20 @@ class SchemaDisplayNode(TypedDict):
 def describe_schema(catalog: SchemaCatalog) -> list[SchemaDisplayNode]:
     """The registered entries' types, in registration order."""
     type_formatter = TypeFormatter()
-    return [
-        describe_type(name, catalog.get_type(name), (), type_formatter) for name in catalog.names()
-    ]
+    return [describe_type(name, catalog.get_type(name), type_formatter) for name in catalog.names()]
 
 
-def describe_type(
-    name: str, nql_type: NqlType, parent: Cardinality, type_formatter: TypeFormatter
-) -> SchemaDisplayNode:
-    """`nql_type` as a tree under `parent`'s cardinality, naming alignments with
-    `type_formatter` so names agree with other output from the same formatter."""
-    # Fit the type into its parent's cardinality the way field access does
-    # (a field may store its cardinality relative to the parent or including
-    # the parent's alignments); every alignment it adds is one level of list.
-    cardinality = lift_cardinality(nql_type, parent).cardinality
-    alignments = type_formatter.alignment_names(cardinality[len(parent) :])
+def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -> SchemaDisplayNode:
+    """`nql_type` as a tree, naming alignments with `type_formatter` so names
+    agree with other output from the same formatter. A field's type is
+    relative to its struct, so every level of its cardinality is one level of
+    list over its parent."""
+    alignments = type_formatter.alignment_names(nql_type.cardinality)
     node: SchemaDisplayNode = {"name": name, "type": "", "alignments": alignments}
     match nql_type.element:
         case StructType(fields=fields):
             node["type"] = "struct"
-            node["fields"] = [
-                describe_type(f.name, f.field_type, cardinality, type_formatter) for f in fields
-            ]
+            node["fields"] = [describe_type(f.name, f.field_type, type_formatter) for f in fields]
         case IntType():
             node["type"] = "int"
         case TextType():

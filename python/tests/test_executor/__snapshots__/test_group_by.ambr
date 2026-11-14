@@ -1637,6 +1637,37 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(results, by: {n: count(results)})]
+  '''
+  [
+    {
+      "n": 4,
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        },
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(results, by: {passed: grade >= 90, *})]
   '''
   [
@@ -2281,11 +2312,7 @@
     {
       "x": [
         {
-          "name": [
-            "Ada",
-            "Grace",
-            "Katherine"
-          ],
+          "name": "Ada",
           "value": [
             {
               "course_title": "Signals and Systems",
@@ -2314,11 +2341,7 @@
     {
       "x": [
         {
-          "name": [
-            "Ada",
-            "Grace",
-            "Katherine"
-          ],
+          "name": "Grace",
           "value": [
             {
               "course_title": "Signals and Systems",
@@ -2347,11 +2370,7 @@
     {
       "x": [
         {
-          "name": [
-            "Ada",
-            "Grace",
-            "Katherine"
-          ],
+          "name": "Katherine",
           "value": [
             {
               "course_title": "Signals and Systems",

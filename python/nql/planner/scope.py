@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast
-from nql.types import Cardinality, NqlType, StructType, lift_cardinality
+from nql.types import Cardinality, NqlType, StructType, effective_type
 
 
 @dataclass
@@ -21,7 +21,7 @@ class InputResolution:
     """A name resolved through an input frame. Names a field of the input
     expression of a projection, value projection or filter; the LQP
     builder lowers it to a FieldAccessNode wrapping the input. `field_type` is the field's
-    *effective* type (lifted by the input's cardinality) — precomputed
+    *effective* type (the input's cardinality followed by the field's) — precomputed
     here so the builder doesn't need cardinality logic. It's excluded
     from equality/hashing because it's a derived function of
     `(input_expr, field_name)`; two InputResolutions for the same
@@ -73,8 +73,8 @@ class InputFrame:
     value projection or a filter. Lookups through it produce
     InputResolution values pinned to the input expression so the LQP
     builder can wrap them in FieldAccessNodes.
-    The full input type is held so resolutions can carry the lifted
-    field type — the builder reads that and never touches cardinality."""
+    The full input type is held so resolutions can carry the field's
+    effective type — the builder reads that and never touches cardinality."""
 
     input_expr: ast.Expression
     input_type: NqlType
@@ -85,7 +85,7 @@ class InputFrame:
                 return InputResolution(
                     input_expr=self.input_expr,
                     field_name=name,
-                    field_type=lift_cardinality(
+                    field_type=effective_type(
                         input_struct.get_field(name).field_type, self.input_type.cardinality
                     ),
                 )
@@ -120,29 +120,39 @@ type Frame = BodyFrame | InputFrame | PipeFrame | SchemaFrame
 type Scope = list[Frame]
 
 
-def resolve(scope: Scope, name: str) -> Resolution | None:
+def resolve(scope: Scope, name: str) -> tuple[Resolution, Cardinality] | None:
     """Walk frames innermost → outermost. `it` binds only to the innermost
-    input or pipe frame; no other frame can bind it, since it is a reserved word."""
-    for frame in reversed(scope):
+    input or pipe frame; no other frame can bind it, since it is a reserved word.
+
+    Returns the resolution and the context of the frame it resolved in: the
+    rows the name is paired with (docs/scope.md)."""
+    for index in reversed(range(len(scope))):
+        frame = scope[index]
         if name == ast.IT:
             if isinstance(frame, InputFrame | PipeFrame):
-                return ItResolution(input_expr=frame.input_expr)
+                return ItResolution(input_expr=frame.input_expr), frame_context(scope, index)
             continue
         result = frame.lookup(name)
         if result is not None:
-            return result
+            return result, frame_context(scope, index)
     return None
 
 
+def frame_context(scope: Scope, index: int) -> Cardinality:
+    """The context of the frame at `index`: the enclosing context `K` of an
+    expression placed directly in it. For an input frame, its input's
+    cardinality; for any other frame, the context of the nearest input frame
+    beneath it; `()` for the schema frame."""
+    return context_cardinality(scope[: index + 1])
+
+
 def context_cardinality(scope: Scope) -> Cardinality:
-    """The row cardinality of the innermost projection, value projection,
-    filter or `group` input frame whose input has rows, or `()` when no
-    such frame encloses the current position. Only input frames introduce
-    rows: a struct literal's body takes its enclosing cardinality, a
-    projection's output has its input's rows, and a projection over a single
-    struct (`courses.{x: {l: lectures}.{...}}`) adds none, so the enclosing
-    row stays the context."""
+    """The enclosing context `K`: the cardinality of the innermost projection,
+    value projection, filter or `group` input frame, or `()` when no such
+    frame encloses the current position. Only input frames introduce rows:
+    a struct literal's body and a pipe's body take their enclosing context,
+    and a projection's output has its input's rows."""
     for frame in reversed(scope):
-        if isinstance(frame, InputFrame) and frame.input_type.cardinality:
+        if isinstance(frame, InputFrame):
             return frame.input_type.cardinality
     return ()
