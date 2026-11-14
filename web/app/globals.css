@@ -1048,7 +1048,9 @@ span.pgSchemaTwisty { cursor: default; }
 }
 .pgColumnsBtn:is(:hover, :focus-visible, .active) { color: var(--blue); }
 /* The disclosure triangles of the Columns button and of fold toggles, one size everywhere. */
-.pgCaret { display: inline-block; width: 0.75rem; margin-left: 0.25rem; font-size: 0.875rem; line-height: 1; text-align: center; }
+.pgCaret { display: inline-block; width: 0.75rem; margin-left: 0.25rem; font-size: 0.875rem; line-height: 1; text-align: center;
+  /* The glyph sits low in its box; this centres it on the lowercase letters. */
+  transform: translateY(-0.12em); }
 .rgFold .pgCaret { margin-left: 0; }
 .pgColumnsCount { margin-left: 0.4rem; padding: 0 0.35rem; border-radius: 4px; background: var(--blue-lt); color: var(--blue); }
 .rgMenu {
