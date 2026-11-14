@@ -164,6 +164,12 @@ export interface Cell {
   stickyRow?: number;
   /** Set on all but the last piece of a cell split at the edge of pinned columns. */
   joined?: boolean;
+  /**
+   * Set on a pinned piece of a split header that repeats the header's label,
+   * to be shown only while its pinned columns are stuck: the first piece,
+   * which has the label in place, has scrolled away by then.
+   */
+  whenStuck?: boolean;
 }
 
 export interface GridLayout {
@@ -305,7 +311,8 @@ function markPinned(cols: Col[], c: number, above: boolean, view: ResultView, ou
 /**
  * Splits each cell that spans pinned and unpinned columns where the two meet,
  * so that every piece either sticks or scrolls. The first piece keeps the
- * cell's key and content; the others are blank.
+ * cell's key and content. The others are blank, except that a header's later
+ * pinned pieces repeat it (see `Cell.whenStuck`).
  */
 function splitAtPinEdges(cells: Cell[], pinned: boolean[]): Cell[] {
   const out: Cell[] = [];
@@ -315,14 +322,16 @@ function splitAtPinEdges(cells: Cell[], pinned: boolean[]): Cell[] {
     for (let c = start + 1; c <= end; c++) {
       if (c < end && pinned[c] === pinned[start]) continue;
       const first = start === cell.col;
+      const repeat = !first && pinned[start] && cell.content.kind === "head";
       const piece: Cell = {
         ...cell,
         key: first ? cell.key : `${cell.key}:${start}`,
         col: start,
         colSpan: c - start,
-        content: first ? cell.content : { kind: "blank" },
+        content: first || repeat ? cell.content : { kind: "blank" },
       };
       if (c < end) piece.joined = true;
+      if (repeat) piece.whenStuck = true;
       out.push(piece);
       start = c;
     }

@@ -61,7 +61,9 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
                 <span className="pgSrOnly"> hidden</span>
               </span>
             ) : null}
-            <span aria-hidden="true"> {menuOpen ? <>&#9652;</> : <>&#9662;</>}</span>
+            <span className="pgCaret" aria-hidden="true">
+              {menuOpen ? <>&#9652;</> : <>&#9662;</>}
+            </span>
           </button>
         ) : null}
       </div>

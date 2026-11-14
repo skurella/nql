@@ -165,11 +165,12 @@ test("a cell across a pinned edge is split there, keeping its content in the fir
   }
   const pieces = grid.cells.filter((cell) => cell.key.startsWith("orders:head"));
   assert.deepEqual(
-    pieces.map((cell) => [cell.key, cell.col, cell.colSpan, cell.content.kind, cell.joined ?? false]),
+    pieces.map((cell) => [cell.key, cell.col, cell.colSpan, cell.content.kind, cell.joined ?? false, cell.whenStuck ?? false]),
     [
-      ["orders:head", 3, 2, "head", true],
-      ["orders:head:5", 5, 1, "blank", true],
-      ["orders:head:6", 6, 1, "blank", false],
+      ["orders:head", 3, 2, "head", true, false],
+      // The pinned piece repeats the label, for when the first piece has scrolled away.
+      ["orders:head:5", 5, 1, "head", true, true],
+      ["orders:head:6", 6, 1, "blank", false, false],
     ],
   );
 });

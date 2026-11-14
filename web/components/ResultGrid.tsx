@@ -64,6 +64,7 @@ function Grid({ list, col, view, update }: { list: unknown[]; col: Extract<Col, 
         const cell = grid.querySelector<HTMLElement>(`[data-pin-col="${c}"]`);
         const stuck = cell !== null && cell.getBoundingClientRect().left > origin + start + 0.5;
         grid.style.setProperty(`--rg-edge-${c}`, stuck ? "2px 0 0 var(--line-2)" : "none");
+        grid.style.setProperty(`--rg-stuck-${c}`, stuck ? "visible" : "hidden");
       }
     };
     const measure = () => {
@@ -119,7 +120,8 @@ function Grid({ list, col, view, update }: { list: unknown[]; col: Extract<Col, 
           (cell.content.kind === "more" ? " rgMoreCell" : "") +
           (cell.joined ? " rgJoined" : "") +
           (isPinned ? " rgPinned" : "");
-        const content = <CellContent content={cell.content} update={update} />;
+        let content = <CellContent content={cell.content} update={update} />;
+        if (cell.whenStuck) content = <span style={{ visibility: `var(--rg-stuck-${run[cell.col]}, hidden)` as "hidden" }}>{content}</span>;
         return (
           <div
             key={cell.key}
@@ -171,9 +173,9 @@ function CellContent({ content, update }: { content: Content; update: Update }) 
           title={fold === "open" ? "Fold" : "Unfold"}
           onClick={() => update((view) => toggle(view.folded, path))}
         >
-          <svg className={"rgFoldIcon" + (fold === "open" ? "" : " rgFoldIconShut")} viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M2.5 4.25 6 7.75l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <span className="pgCaret rgFoldIcon" aria-hidden="true">
+            {fold === "open" ? <>&#9662;</> : <>&#9656;</>}
+          </span>
           {label}
         </button>
       );

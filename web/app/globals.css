@@ -1032,8 +1032,7 @@ span.pgSchemaTwisty { cursor: default; }
   align-items: center;
   gap: 0.2rem;
 }
-.rgFoldIcon { width: 0.85rem; height: 0.85rem; flex-shrink: 0; color: var(--ink-3); transition: transform 0.12s; }
-.rgFoldIconShut { transform: rotate(-90deg); }
+.rgFoldIcon { color: var(--ink-3); }
 .rgFold:is(:hover, :focus-visible) .rgFoldIcon { color: var(--blue); }
 .pgColumnsBtn {
   margin-left: auto;
@@ -1048,6 +1047,9 @@ span.pgSchemaTwisty { cursor: default; }
   white-space: nowrap;
 }
 .pgColumnsBtn:is(:hover, :focus-visible, .active) { color: var(--blue); }
+/* The disclosure triangles of the Columns button and of fold toggles, one size everywhere. */
+.pgCaret { display: inline-block; width: 0.8rem; margin-left: 0.25rem; font-size: 1rem; line-height: 1; text-align: center; }
+.rgFold .pgCaret { margin-left: 0; }
 .pgColumnsCount { margin-left: 0.4rem; padding: 0 0.35rem; border-radius: 4px; background: var(--blue-lt); color: var(--blue); }
 .rgMenu {
   border-bottom: 1px solid var(--line);
