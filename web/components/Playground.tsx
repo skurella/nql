@@ -169,7 +169,7 @@ export default function Playground({ examples, linkable = false }: Props) {
       const logResponse = await fetch("/api/run", {
         method: "POST",
         headers: apiHeaders(),
-        body: JSON.stringify({ query, outcome: stripRunId(localOutcome) }),
+        body: JSON.stringify({ query, outcome: runLogOutcome(localOutcome) }),
       });
       if (logResponse.status === 401) {
         setCompilerStatus("unauthorized");
@@ -303,7 +303,7 @@ type ClientOutcomePayload =
   | { ok: true; result_json: string }
   | { ok: false; error: { kind: "parse" | "annotation" | "execution"; message: string; span: { start: number; end: number } | null; snippet: string | null } };
 
-function stripRunId(outcome: RunResponse): ClientOutcomePayload {
+function runLogOutcome(outcome: RunResponse): ClientOutcomePayload {
   if (outcome.ok) return { ok: true, result_json: resultJson(outcome.result) };
   return { ok: false, error: outcome.error };
 }

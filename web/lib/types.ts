@@ -22,10 +22,10 @@ export interface RunSuccess {
   run_id: number;
   result: unknown;
   plan: string;
-  /** The plan as a DAG; only on outcomes computed in the browser. */
+  /** The plan as a DAG; undefined when it could not be drawn. */
   plan_graph?: PlanGraph;
-  /** The result's type, for the Result tab; only on outcomes computed in the browser. */
-  result_type?: SchemaDisplayNode | null;
+  /** The result's type, for the Result tab; undefined when it could not be described. */
+  result_type?: SchemaDisplayNode;
 }
 
 /** An LQP node; `id` is its `%N` number in the text plan. */

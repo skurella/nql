@@ -1,8 +1,7 @@
 import tourResults from "./.generated/tourResults.json";
 import rawTour from "./tourExamples.json";
 
-import type { HoverSpan } from "./typeHover";
-import type { SchemaDisplayNode } from "./types";
+import type { SchemaDisplayNode, TypedSpan } from "./types";
 
 // The tour's queries are in tourExamples.json. scripts/tour-results.mjs runs
 // them at build time (after stage-assets) and records what the tour shows.
@@ -11,7 +10,7 @@ export interface TourExampleData {
   result: unknown;
   type: SchemaDisplayNode;
   /** The editor's hover types for the query. */
-  spans: HoverSpan[];
+  spans: TypedSpan[];
 }
 
 export interface TourStepData {
