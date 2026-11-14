@@ -91,6 +91,7 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
     assert ("literal", "2023") in details.values()
     assert ("binary_expr", ">=") in details.values()
     assert ("filter", None) in details.values()
+    assert ("lift", "zip 0") in details.values()
     shape = [(details[e["target"]][0], e["role"]) for e in graph["edges"] if e.get("shape")]
     # A binding named `input` is data; only the projection's input slot and
     # lift donors are shape edges.

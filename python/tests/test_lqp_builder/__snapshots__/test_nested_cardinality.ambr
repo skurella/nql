@@ -25,7 +25,7 @@
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %4 = field_access %3 "title" : text @ (A,)
-  %5 = lift %4 to %1 : text @ (A, B)
+  %5 = lift %4 to %1 zip 1 : text @ (A, B)
   %6 = projection from %1 {week: %2, course_titles: %5} : {week: int, course_titles: text} @ (A, B)
   
   '''
@@ -38,7 +38,7 @@
   %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %4 = field_access %3 "labs" : {week: int, room: text} @ (A, C)
   %5 = field_access %4 "room" : text @ (A, C)
-  %6 = lift %5 to %1 : text @ (A, B, C)
+  %6 = lift %5 to %1 zip 1 : text @ (A, B, C)
   %7 = projection from %1 {week: %2, lab_rooms: %6} : {week: int, lab_rooms: text @ (C,)} @ (A, B)
   
   '''
@@ -57,7 +57,7 @@
   %1 = field_access %0 "title" : text @ (A,)
   %2 = projection from %0 {t: %1} : {t: text} @ (A,)
   %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %4 = lift %2 to %3 : {t: text} @ (A, C)
+  %4 = lift %2 to %3 zip 1 : {t: text} @ (A, C)
   %5 = projection from %3 {n: %4} : {n: {t: text}} @ (A, C)
   %6 = projection from %0 {m: %2, x: %5} : {m: {t: text}, x: {n: {t: text}} @ (C,)} @ (A,)
   
@@ -69,13 +69,13 @@
   %1 = field_access %0 "staff_name" : text @ (A,)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %3 = literal 'Mead' : text
-  %4 = lift %3 to %1 : text @ (A,)
+  %4 = lift %3 to %1 zip 0 : text @ (A,)
   %5 = binary_expr = %1 %4 : bool @ (A,)
   %6 = field_access %2 "week" : int @ (A, C)
   %7 = literal 1 : int
-  %8 = lift %7 to %6 : int @ (A, C)
+  %8 = lift %7 to %6 zip 0 : int @ (A, C)
   %9 = binary_expr > %6 %8 : bool @ (A, C)
-  %10 = lift %5 to %9 : bool @ (A, C)
+  %10 = lift %5 to %9 zip 1 : bool @ (A, C)
   %11 = binary_expr or %10 %9 : bool @ (A, C)
   %12 = filter %2 by %11 : {week: int, room: text} @ (A, D)
   %13 = projection from %0 {s: %1, x: %12} : {s: text, x: {week: int, room: text} @ (D,)} @ (A,)
@@ -87,7 +87,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = lift %1 to %2 : text @ (A, C)
+  %3 = lift %1 to %2 zip 1 : text @ (A, C)
   %4 = projection from %2 {n: %3} : {n: text} @ (A, C)
   %5 = projection from %0 {t: %1, x: %4} : {t: text, x: {n: text} @ (C,)} @ (A,)
   
@@ -98,7 +98,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = lift %1 to %2 : text @ (A, C)
+  %3 = lift %1 to %2 zip 1 : text @ (A, C)
   %4 = field_access %2 "room" : text @ (A, C)
   %5 = projection from %2 {t: %3, room: %4} : {t: text, room: text} @ (A, C)
   %6 = projection from %0 {t: %1, x: %5} : {t: text, x: {t: text, room: text} @ (C,)} @ (A,)
@@ -122,7 +122,7 @@
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %3 = aggregate count %2 : int @ (A,)
-  %4 = lift %3 to %1 : int @ (A, C)
+  %4 = lift %3 to %1 zip 1 : int @ (A, C)
   %5 = projection from %1 {n: %4} : {n: int} @ (A, C)
   %6 = projection from %0 {x: %5} : {x: {n: int} @ (C,)} @ (A,)
   
@@ -134,13 +134,13 @@
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "staff_name" : text @ (A,)
   %3 = literal 'Mead' : text
-  %4 = lift %3 to %2 : text @ (A,)
+  %4 = lift %3 to %2 zip 0 : text @ (A,)
   %5 = binary_expr = %2 %4 : bool @ (A,)
   %6 = field_access %1 "week" : int @ (A, C)
   %7 = literal 1 : int
-  %8 = lift %7 to %6 : int @ (A, C)
+  %8 = lift %7 to %6 zip 0 : int @ (A, C)
   %9 = binary_expr > %6 %8 : bool @ (A, C)
-  %10 = lift %5 to %9 : bool @ (A, C)
+  %10 = lift %5 to %9 zip 1 : bool @ (A, C)
   %11 = binary_expr and %10 %9 : bool @ (A, C)
   %12 = projection from %1 {t: %11} : {t: bool} @ (A, C)
   %13 = projection from %0 {x: %12} : {x: {t: bool} @ (C,)} @ (A,)
@@ -152,7 +152,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "title" : text @ (A,)
-  %3 = lift %2 to %1 : text @ (A, C)
+  %3 = lift %2 to %1 zip 1 : text @ (A, C)
   %4 = projection from %1 {t: %3} : {t: text} @ (A, C)
   %5 = projection from %0 {x: %4} : {x: {t: text} @ (C,)} @ (A,)
   
@@ -163,7 +163,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "staff_name" : text @ (A,)
-  %3 = lift %2 to %1 : text @ (A, C)
+  %3 = lift %2 to %1 zip 1 : text @ (A, C)
   %4 = field_access %1 "room" : text @ (A, C)
   %5 = projection from %1 {a: %3, b: %4} : {a: text, b: text} @ (A, C)
   %6 = projection from %1 {t: %5} : {t: {a: text, b: text}} @ (A, C)
@@ -177,9 +177,9 @@
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %3 = field_access %0 "staff_name" : text @ (A,)
-  %4 = lift %3 to %2 : text @ (A, B)
+  %4 = lift %3 to %2 zip 1 : text @ (A, B)
   %5 = projection from %2 {c: %4} : {c: text} @ (A, B)
-  %6 = lift %5 to %1 : {c: text} @ (A, C, B)
+  %6 = lift %5 to %1 zip 1 : {c: text} @ (A, C, B)
   %7 = projection from %1 {y: %6} : {y: {c: text} @ (B,)} @ (A, C)
   %8 = projection from %0 {x: %7} : {x: {y: {c: text} @ (B,)} @ (C,)} @ (A,)
   
@@ -190,7 +190,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %0 "staff_name" : text @ (A,)
-  %3 = lift %2 to %1 : text @ (A, B)
+  %3 = lift %2 to %1 zip 1 : text @ (A, B)
   %4 = projection from %1 {staff_name: %3} : {staff_name: text} @ (A, B)
   %5 = projection from %0 {x: %4} : {x: {staff_name: text} @ (B,)} @ (A,)
   
@@ -203,9 +203,9 @@
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %3 = aggregate count %2 : int @ (A,)
   %4 = literal 1 : int
-  %5 = lift %4 to %3 : int @ (A,)
+  %5 = lift %4 to %3 zip 0 : int @ (A,)
   %6 = binary_expr > %3 %5 : bool @ (A,)
-  %7 = lift %6 to %1 : bool @ (A, B)
+  %7 = lift %6 to %1 zip 1 : bool @ (A, B)
   %8 = filter %1 by %7 : {week: int, title: text} @ (A, D)
   %9 = projection from %0 {x: %8} : {x: {week: int, title: text} @ (D,)} @ (A,)
   
@@ -218,7 +218,7 @@
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %4 = aggregate count %3 : int @ (A,)
-  %5 = lift %4 to %2 : int @ (A, B)
+  %5 = lift %4 to %2 zip 1 : int @ (A, B)
   %6 = binary_expr > %2 %5 : bool @ (A, B)
   %7 = filter %1 by %6 : {week: int, title: text} @ (A, D)
   %8 = field_access %7 "title" : text @ (A, D)

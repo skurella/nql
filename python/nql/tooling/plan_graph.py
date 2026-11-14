@@ -62,8 +62,8 @@ def _kind_and_detail(n: lqp.LQPNode) -> tuple[str, str | None]:
             return "projection", None
         case lqp.FieldAccessNode(field_name=name):
             return "field_access", name
-        case lqp.LiftNode():
-            return "lift", None
+        case lqp.LiftNode(zip_depth=zip_depth):
+            return "lift", f"zip {zip_depth}"
         case lqp.FilterNode():
             return "filter", None
         case lqp.GroupByNode():

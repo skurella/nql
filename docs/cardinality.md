@@ -566,22 +566,22 @@ LiftNode(producer=FieldAccess(Scan(sales), "total"),
 ```
 
 Runtime evaluation does not interpret this as an optimized join or
-physical query plan. It materializes the explicit LQP shape by walking
+physical query plan. Each lift carries `zip_depth`, the number of
+leading levels over which the producer is paired with the donor; LQP
+construction computes it from the types (today, the length of the
+producer's and donor's longest common prefix). Evaluation walks
 producer and donor values together:
 
-- while producer and donor have the same outer alignment, zip those
-  levels together;
-- when the donor has an outer alignment the producer lacks, broadcast
-  the producer across that donor level;
-- when donor levels are exhausted, keep whatever producer suffix remains
-  as the field's inner value.
+- zip the first `zip_depth` levels of producer and donor;
+- broadcast the producer across the donor's remaining levels;
+- keep whatever producer suffix remains as the field's inner value.
 
 For `customers.orders.{order_id, return_ids:
 customers.returns.return_id}`, the producer has cardinality `(A, C)` and
-the donor has `(A, B)`. Evaluation zips on `A`. For each customer, it
-keeps that customer's full `(C,)` return ID list and attaches the list to
-every `(B,)` order row for that customer, yielding cardinality
-`(A, B, C)`.
+the donor has `(A, B)`, so `zip_depth` is 1. Evaluation zips on `A`.
+For each customer, it keeps that customer's full `(C,)` return ID list
+and attaches the list to every `(B,)` order row for that customer,
+yielding cardinality `(A, B, C)`.
 
 Later reference-site lifts will need more metadata: the target outer
 stack, fresh alignment minting for `as`, and an explicit syntactic
