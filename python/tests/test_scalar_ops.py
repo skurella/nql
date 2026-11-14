@@ -3,15 +3,15 @@ import pytest
 from nql.exec.ops import BINARY_OPS, UNARY_OPS
 from nql.types import (
     BoolType,
+    ElementType,
     FloatType,
     IntType,
-    NqlType,
     StructType,
     TextType,
     TimestampType,
 )
 
-NON_NUMERIC_ELEMENTS: list[NqlType] = [
+NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TextType(),
     BoolType(),
     TimestampType(),
@@ -32,7 +32,7 @@ def test_arithmetic_resolves_numeric_element_types(op_name: str) -> None:
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">="])
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
-def test_arithmetic_and_ordering_reject_non_numeric(op_name: str, element: NqlType) -> None:
+def test_arithmetic_and_ordering_reject_non_numeric(op_name: str, element: ElementType) -> None:
     assert BINARY_OPS[op_name].resolve(element, IntType()) is None
     assert BINARY_OPS[op_name].resolve(IntType(), element) is None
 
@@ -70,7 +70,7 @@ def test_negation_preserves_numeric_scalar_kind() -> None:
 
 
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
-def test_negation_rejects_non_numeric(element: NqlType) -> None:
+def test_negation_rejects_non_numeric(element: ElementType) -> None:
     assert UNARY_OPS["-"].resolve(element) is None
 
 

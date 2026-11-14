@@ -81,12 +81,12 @@ class InputFrame:
 
     def lookup(self, name: str) -> Resolution | None:
         match self.input_type:
-            case StructType() as struct_type if struct_type.has_field(name):
+            case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
                 return InputResolution(
                     input_expr=self.input_expr,
                     field_name=name,
                     field_type=lift_cardinality(
-                        struct_type.get_field(name).field_type, struct_type.cardinality
+                        input_struct.get_field(name).field_type, self.input_type.cardinality
                     ),
                 )
             case _:

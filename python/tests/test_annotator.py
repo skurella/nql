@@ -5,7 +5,7 @@ from nql.planner import ast
 from nql.planner.annotator import Annotator
 from nql.planner.parser import Parser
 from nql.planner.scope import SchemaResolution, SiblingResolution
-from nql.types import Alignment, FieldDef, IntType, StructType, TextType
+from nql.types import Alignment, FieldDef, IntType, NqlType, StructType, TextType
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
@@ -363,7 +363,9 @@ def test_group_by_rejects_value_key_conflict(
     catalog = SchemaCatalog()
     catalog.register(
         "rows",
-        StructType(fields=(FieldDef("value", IntType()),), cardinality=(Alignment(),)),
+        NqlType(
+            StructType(fields=(FieldDef("value", NqlType(IntType())),)), cardinality=(Alignment(),)
+        ),
         [{"value": 1}],
     )
     assert annotation_error_matches_snapshot("group(rows, by: {value})", catalog)
@@ -376,8 +378,6 @@ def test_filter_mints_fresh_alignment_for_filtered_axis(
     annotator = Annotator(catalog)
     result_type = annotator.annotate(node)
     input_type = catalog.get_type("students")
-    assert isinstance(result_type, StructType)
-    assert isinstance(input_type, StructType)
     assert result_type.cardinality[0] is not input_type.cardinality[0]
 
 
@@ -389,8 +389,6 @@ def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
     result_type = annotator.annotate(node)
     assert isinstance(node, ast.Filter)
     input_type = annotator.type_of(node.obj)
-    assert isinstance(result_type, StructType)
-    assert isinstance(input_type, StructType)
     assert result_type.cardinality[0] is input_type.cardinality[0]
     assert result_type.cardinality[1] is not input_type.cardinality[1]
 
@@ -406,9 +404,6 @@ def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
     inner_result = annotator.type_of(inner_filter)
     assert isinstance(inner_filter, ast.Filter)
     pre_filter = annotator.type_of(inner_filter.obj)
-    assert isinstance(outer_result, StructType)
-    assert isinstance(inner_result, StructType)
-    assert isinstance(pre_filter, StructType)
     assert pre_filter.cardinality[0] is inner_result.cardinality[0]
     assert inner_result.cardinality[0] is outer_result.cardinality[0]
     inner_axes = {
@@ -423,15 +418,17 @@ def test_catalog_name_resolves_to_registered_type(parser: Parser, catalog: Schem
     node = parser.parse("department")
     ann = Annotator(catalog)
     ann.annotate(node)
-    assert ann.type_of(node) == TextType()
-    assert ann.resolution_of(node) == SchemaResolution(key="department", nql_type=TextType())
+    assert ann.type_of(node) == NqlType(TextType())
+    assert ann.resolution_of(node) == SchemaResolution(
+        key="department", nql_type=NqlType(TextType())
+    )
 
 
 def test_catalog_local_binding_shadows_catalog(parser: Parser, catalog: SchemaCatalog) -> None:
     node = parser.parse('{department: "Local Lab", y: department}.y')
     ann = Annotator(catalog)
     ann.annotate(node)
-    assert ann.type_of(node) == TextType()
+    assert ann.type_of(node) == NqlType(TextType())
     assert isinstance(node, ast.FieldAccess)
     assert isinstance(node.obj, ast.StructLiteral)
     local_department = _struct_field_value(node.obj, "department")
@@ -455,32 +452,31 @@ def _overlapping_suffix_catalog() -> SchemaCatalog:
     session_alignment = Alignment()
     lab_alignment = Alignment()
     record_alignment = Alignment()
-    module_session_type = StructType(
-        fields=(FieldDef("number", IntType()),),
+    module_session_type = NqlType(
+        StructType(fields=(FieldDef("number", NqlType(IntType())),)),
         cardinality=(session_alignment,),
     )
-    module_type = StructType(
-        fields=(FieldDef("sessions", module_session_type),),
+    module_type = NqlType(
+        StructType(fields=(FieldDef("sessions", module_session_type),)),
         cardinality=(module_alignment,),
     )
-    lab_record_type = StructType(
-        fields=(FieldDef("id", IntType()),),
-        cardinality=(record_alignment,),
+    lab_record_type = NqlType(
+        StructType(fields=(FieldDef("id", NqlType(IntType())),)), cardinality=(record_alignment,)
     )
-    lab_session_type = StructType(
-        fields=(FieldDef("records", lab_record_type),),
-        cardinality=(session_alignment,),
+    lab_session_type = NqlType(
+        StructType(fields=(FieldDef("records", lab_record_type),)), cardinality=(session_alignment,)
     )
-    lab_type = StructType(
-        fields=(FieldDef("sessions", lab_session_type),),
-        cardinality=(lab_alignment,),
+    lab_type = NqlType(
+        StructType(fields=(FieldDef("sessions", lab_session_type),)), cardinality=(lab_alignment,)
     )
     catalog.register(
         "courses",
-        StructType(
-            fields=(
-                FieldDef("modules", module_type),
-                FieldDef("labs", lab_type),
+        NqlType(
+            StructType(
+                fields=(
+                    FieldDef("modules", module_type),
+                    FieldDef("labs", lab_type),
+                )
             ),
             cardinality=(course_alignment,),
         ),

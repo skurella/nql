@@ -3,6 +3,7 @@ import pytest
 from nql.types import (
     Alignment,
     IntType,
+    NqlType,
     aggregate_cardinality,
     common_cardinality,
     lift_cardinality,
@@ -11,28 +12,30 @@ from nql.types import (
 
 def test_lift_cardinality_singleton_to_parent() -> None:
     alignment = Alignment()
-    assert lift_cardinality(IntType(), (alignment,)) == IntType(cardinality=(alignment,))
+    assert lift_cardinality(NqlType(IntType()), (alignment,)) == NqlType(
+        IntType(), cardinality=(alignment,)
+    )
 
 
 def test_lift_cardinality_same_cardinality_is_identity() -> None:
     alignment = Alignment()
-    nql_type = IntType(cardinality=(alignment,))
+    nql_type = NqlType(IntType(), cardinality=(alignment,))
     assert lift_cardinality(nql_type, (alignment,)) is nql_type
 
 
 def test_lift_cardinality_natural_nesting_is_identity() -> None:
     outer_alignment = Alignment()
     inner_alignment = Alignment()
-    nql_type = IntType(cardinality=(outer_alignment, inner_alignment))
+    nql_type = NqlType(IntType(), cardinality=(outer_alignment, inner_alignment))
     assert lift_cardinality(nql_type, (outer_alignment,)) is nql_type
 
 
 def test_lift_cardinality_unrelated_under_parent() -> None:
     parent_alignment = Alignment()
     value_alignment = Alignment()
-    assert lift_cardinality(IntType(cardinality=(value_alignment,)), (parent_alignment,)) == (
-        IntType(cardinality=(parent_alignment, value_alignment))
-    )
+    assert lift_cardinality(
+        NqlType(IntType(), cardinality=(value_alignment,)), (parent_alignment,)
+    ) == (NqlType(IntType(), cardinality=(parent_alignment, value_alignment)))
 
 
 def test_lift_cardinality_absorbs_shared_outer_prefix() -> None:
@@ -40,9 +43,9 @@ def test_lift_cardinality_absorbs_shared_outer_prefix() -> None:
     b = Alignment()
     c = Alignment()
     assert lift_cardinality(
-        IntType(cardinality=(a, c)),
+        NqlType(IntType(), cardinality=(a, c)),
         (a, b),
-    ) == IntType(cardinality=(a, b, c))
+    ) == NqlType(IntType(), cardinality=(a, b, c))
 
 
 def test_lift_cardinality_rejects_overlapping_suffixes() -> None:
@@ -52,7 +55,7 @@ def test_lift_cardinality_rejects_overlapping_suffixes() -> None:
     d = Alignment()
     with pytest.raises(AssertionError, match="not supported"):
         lift_cardinality(
-            IntType(cardinality=(a, c, d)),
+            NqlType(IntType(), cardinality=(a, c, d)),
             (a, b, c),
         )
 

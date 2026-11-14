@@ -6,31 +6,33 @@ import pytest
 
 from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import lqp
-from nql.types import Alignment, BoolType, Cardinality, FieldDef, IntType, StructType
+from nql.types import Alignment, BoolType, Cardinality, FieldDef, IntType, NqlType, StructType
 
 a = Alignment()
 b = Alignment()
 
 
 def ints(*cardinality: Alignment) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=IntType(cardinality=cardinality), key="ints")
+    return lqp.ScanNode(output_type=NqlType(IntType(), cardinality=cardinality), key="ints")
 
 
 def bools(*cardinality: Alignment) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=BoolType(cardinality=cardinality), key="bools")
+    return lqp.ScanNode(output_type=NqlType(BoolType(), cardinality=cardinality), key="bools")
 
 
 def rows(*cardinality: Alignment) -> lqp.ScanNode:
     return lqp.ScanNode(output_type=row_type(cardinality), key="rows")
 
 
-def row_type(cardinality: Cardinality) -> StructType:
-    return StructType(fields=(FieldDef("x", IntType()),), cardinality=cardinality)
+def row_type(cardinality: Cardinality) -> NqlType:
+    return NqlType(StructType(fields=(FieldDef("x", NqlType(IntType())),)), cardinality=cardinality)
 
 
-def group_type(cardinality: Cardinality) -> StructType:
-    return StructType(
-        fields=(FieldDef("x", IntType()), FieldDef("value", row_type((Alignment(),)))),
+def group_type(cardinality: Cardinality) -> NqlType:
+    return NqlType(
+        StructType(
+            fields=(FieldDef("x", NqlType(IntType())), FieldDef("value", row_type((Alignment(),))))
+        ),
         cardinality=cardinality,
     )
 
@@ -39,30 +41,36 @@ def key_at(*cardinality: Alignment) -> lqp.ProjectionNode:
     source = rows(*cardinality)
     return lqp.ProjectionNode(
         output_type=row_type(cardinality),
-        fields=(("x", lqp.FieldAccessNode(IntType(cardinality=cardinality), source, "x")),),
+        fields=(
+            ("x", lqp.FieldAccessNode(NqlType(IntType(), cardinality=cardinality), source, "x")),
+        ),
         input=source if cardinality else None,
     )
 
 
 VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_operands_differ": (
-        lambda: lqp.BinaryExprNode(IntType(cardinality=(a,)), BINARY_OPS["+"], ints(a), ints()),
+        lambda: lqp.BinaryExprNode(
+            NqlType(IntType(), cardinality=(a,)), BINARY_OPS["+"], ints(a), ints()
+        ),
         "BinaryExprNode left",
     ),
     "binary_operands_at_different_alignments": (
-        lambda: lqp.BinaryExprNode(IntType(cardinality=(a,)), BINARY_OPS["+"], ints(a), ints(b)),
+        lambda: lqp.BinaryExprNode(
+            NqlType(IntType(), cardinality=(a,)), BINARY_OPS["+"], ints(a), ints(b)
+        ),
         "BinaryExprNode left",
     ),
     "binary_output_differs": (
-        lambda: lqp.BinaryExprNode(IntType(), BINARY_OPS["+"], ints(a), ints(a)),
+        lambda: lqp.BinaryExprNode(NqlType(IntType()), BINARY_OPS["+"], ints(a), ints(a)),
         "BinaryExprNode left",
     ),
     "unary_output_differs": (
-        lambda: lqp.UnaryExprNode(IntType(), UNARY_OPS["-"], ints(a)),
+        lambda: lqp.UnaryExprNode(NqlType(IntType()), UNARY_OPS["-"], ints(a)),
         "UnaryExprNode operand",
     ),
     "field_access_drops_producer_level": (
-        lambda: lqp.FieldAccessNode(IntType(), rows(a), "x"),
+        lambda: lqp.FieldAccessNode(NqlType(IntType()), rows(a), "x"),
         "FieldAccessNode output",
     ),
     "projection_table_without_input": (
@@ -118,11 +126,15 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "does not mint a fresh alignment",
     ),
     "aggregate_keeps_operand_cardinality": (
-        lambda: lqp.AggregateNode(IntType(cardinality=(a,)), AGGREGATE_OPS["sum"], ints(a)),
+        lambda: lqp.AggregateNode(
+            NqlType(IntType(), cardinality=(a,)), AGGREGATE_OPS["sum"], ints(a)
+        ),
         "AggregateNode output",
     ),
     "aggregate_output_not_operand_prefix": (
-        lambda: lqp.AggregateNode(IntType(cardinality=(b,)), AGGREGATE_OPS["sum"], ints(a, a)),
+        lambda: lqp.AggregateNode(
+            NqlType(IntType(), cardinality=(b,)), AGGREGATE_OPS["sum"], ints(a, a)
+        ),
         "AggregateNode output",
     ),
 }

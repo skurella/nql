@@ -12,7 +12,7 @@ from nql.planner.scope import (
     SiblingResolution,
 )
 from nql.span import Span
-from nql.types import Cardinality, NqlType, StructType, lift_cardinality, longest_common_prefix
+from nql.types import Cardinality, NqlType, lift_cardinality, longest_common_prefix, struct_element
 
 
 class Builder:
@@ -266,11 +266,11 @@ class Builder:
         self._spans.setdefault(id(key_lqp), by.span)
         output_type = self._type_of(node)
         # The executor keeps in `value` rows the fields `value`'s type lists.
-        assert isinstance(input_lqp.output_type, StructType)
-        assert isinstance(output_type, StructType)
-        value_type = output_type.get_field("value").field_type
-        assert isinstance(value_type, StructType)
-        assert {f.name for f in value_type.fields} <= {f.name for f in input_lqp.output_type.fields}
+        input_struct = struct_element(input_lqp.output_type)
+        output_struct = struct_element(output_type)
+        value_type = output_struct.get_field("value").field_type
+        value_struct = struct_element(value_type)
+        assert {f.name for f in value_struct.fields} <= {f.name for f in input_struct.fields}
         return lqp.GroupByNode(
             output_type=output_type,
             input=input_lqp,

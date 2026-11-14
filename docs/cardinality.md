@@ -138,8 +138,8 @@ extended with the alias name and a fresh alignment).
 
 ### Relative Field Type
 
-`StructType.fields` stores field types **relative to the struct's own
-cardinality**.
+`StructType.fields` stores field types **relative to the cardinality of
+the type whose element the struct is**.
 
 For a flat table:
 

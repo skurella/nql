@@ -3,7 +3,7 @@ queries against. stage-assets stages it next to the nql package."""
 
 from nql.catalog import SchemaCatalog
 from nql.exec.values import Value
-from nql.types import Alignment, FieldDef, FloatType, IntType, StructType, TextType
+from nql.types import Alignment, FieldDef, FloatType, IntType, NqlType, StructType, TextType
 
 # The rows, hand-aligned for reading; ruff leaves them as written.
 # fmt: off
@@ -65,42 +65,50 @@ def make_catalog():
 
     # ── customers (with nested orders → items + shipments) ──────────
     items_align = Alignment()
-    item_type = StructType(
-        fields=(
-            FieldDef("name", TextType()),
-            FieldDef("quantity", IntType()),
-            FieldDef("price", FloatType()),
+    item_type = NqlType(
+        StructType(
+            fields=(
+                FieldDef("name", NqlType(TextType())),
+                FieldDef("quantity", NqlType(IntType())),
+                FieldDef("price", NqlType(FloatType())),
+            )
         ),
         cardinality=(items_align,),
     )
     shipments_align = Alignment()
-    shipment_type = StructType(
-        fields=(
-            FieldDef("carrier", TextType()),
-            FieldDef("cost", FloatType()),
+    shipment_type = NqlType(
+        StructType(
+            fields=(
+                FieldDef("carrier", NqlType(TextType())),
+                FieldDef("cost", NqlType(FloatType())),
+            )
         ),
         cardinality=(shipments_align,),
     )
     orders_align = Alignment()
-    order_type = StructType(
-        fields=(
-            FieldDef("created", TextType()),
-            FieldDef("status", TextType()),
-            FieldDef("items", item_type),
-            FieldDef("shipments", shipment_type),
+    order_type = NqlType(
+        StructType(
+            fields=(
+                FieldDef("created", NqlType(TextType())),
+                FieldDef("status", NqlType(TextType())),
+                FieldDef("items", item_type),
+                FieldDef("shipments", shipment_type),
+            )
         ),
         cardinality=(orders_align,),
     )
     customers_align = Alignment()
     catalog.register(
         "customers",
-        StructType(
-            fields=(
-                FieldDef("id", IntType()),
-                FieldDef("name", TextType()),
-                FieldDef("email", TextType()),
-                FieldDef("country", TextType()),
-                FieldDef("orders", order_type),
+        NqlType(
+            StructType(
+                fields=(
+                    FieldDef("id", NqlType(IntType())),
+                    FieldDef("name", NqlType(TextType())),
+                    FieldDef("email", NqlType(TextType())),
+                    FieldDef("country", NqlType(TextType())),
+                    FieldDef("orders", order_type),
+                )
             ),
             cardinality=(customers_align,),
         ),
