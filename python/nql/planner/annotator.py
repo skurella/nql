@@ -43,6 +43,13 @@ from nql.types import (
 type StarExpansion = tuple[InputResolution, ...]
 
 
+def _is_list(t: NqlType, context: Cardinality) -> bool:
+    """Whether a value of type `t`, evaluated in `context`, is a list: its
+    cardinality is not a prefix of the enclosing context `K`, so it has
+    levels beyond `K`."""
+    return t.cardinality != context[: len(t.cardinality)]
+
+
 class Annotator:
     """Walks an AST, resolving names and inferring types. Resolutions are
     tagged: a sibling reference points at the producing AST node directly,
@@ -141,8 +148,17 @@ class Annotator:
         element_type = operator.resolve(
             replace(left_type, cardinality=()), replace(right_type, cardinality=())
         )
+        if element_type is None:
+            raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
+        context = context_cardinality(scope)
+        if _is_list(left_type, context) and _is_list(right_type, context):
+            raise AnnotationError(
+                f"operator '{node.op}' cannot be applied between two lists;"
+                " write it inside a value projection, e.g. items.(count * price)",
+                node.span,
+            )
         cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
-        if element_type is None or cardinality is None:
+        if cardinality is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         return replace(element_type, cardinality=cardinality)
 

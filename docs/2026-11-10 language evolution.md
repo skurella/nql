@@ -452,7 +452,6 @@ Language changes not yet made:
   inside a projection over itself as "this row":
   `courses.{n: count(courses.lectures)}` gives 3 per course, and
   `students.{share: cohort / sum(students.cohort)}` is an error.
-- Arithmetic between two lists is still allowed.
 - Indexing, `sort`, `??`, list literals and the ordering wrappers do
   not exist yet.
 

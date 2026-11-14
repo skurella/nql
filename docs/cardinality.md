@@ -489,7 +489,13 @@ So there are two distinct checks:
 
 - **Static compatibility:** original operand cardinalities must be
   equal or prefix-related. This determines the target cardinality and the
-  scalar result type.
+  scalar result type. Also, at least one of them must be a prefix of
+  the enclosing context `K`. An operand whose cardinality is not a
+  prefix of `K` has levels beyond `K` (a list), and an operator
+  between two lists is a type error: write `items.(count * price)`,
+  not `items.count * items.price`. So `(A,)` with `(A,)` is valid as
+  `students.(cohort + cohort)` and an error as
+  `students.cohort + students.cohort`.
 - **LQP validity:** after LQP construction inserts lifts, the actual
   `BinaryExprNode` operands must have exactly the target cardinality.
 
