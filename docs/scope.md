@@ -103,8 +103,10 @@ These apply uniformly to annotation and execution.
   `group(courses.lectures, by: {staff_name})` do not see the course. These
   frames bind no `it` and add no rows; one whose rows the input no longer
   has (after a bracket over the elements' values,
-  `courses.lectures.title[…]`) is left out. An element's field shadows an
-  outer name or sibling of the same name.
+  `courses.lectures.title[…]`) is left out. Lookup order is the body's own
+  siblings, the input element, the enclosing elements, then outer frames,
+  so an enclosing element's field shadows an outer name or an outer
+  sibling of the same name.
 - A filter extends scope only for its predicate. It requires an input
   longer than the enclosing context `K` (a list in each row) and a
   predicate that is one bool per element, and pushes an input frame derived from

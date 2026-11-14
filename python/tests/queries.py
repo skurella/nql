@@ -377,7 +377,10 @@ CHAIN_QUERIES = [
     "(degrees.years).modules.{code, y: year}",
     # A chain inside another row.
     'students.{name, x: courses.lectures[staff_name = "Mead"].{week, name}}',
-    # An enclosing field captures an outer name of the same name.
+    # The input element's field and the body's own siblings come before an
+    # enclosing element's; an enclosing field comes before outer names.
+    "courses.lectures.{week, title}",
+    "courses.lectures.{staff_name: week, s: staff_name}",
     "staff.{x: degrees.years.{n: name}}",
     '{staff_name: "me", x: courses.lectures.{week, s: staff_name}}',
 ]

@@ -1555,8 +1555,14 @@
 # name: test_chain_annotations[courses.lectures.(week + count(labs))]
   'int @ (A, B)'
 # ---
+# name: test_chain_annotations[courses.lectures.{staff_name: week, s: staff_name}]
+  '{staff_name: int, s: int} @ (A, B)'
+# ---
 # name: test_chain_annotations[courses.lectures.{week, t: staff_name}]
   '{week: int, t: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.{week, title}]
+  '{week: int, title: text} @ (A, B)'
 # ---
 # name: test_chain_annotations[courses.lectures.{week}.{t: title}]
   '{t: text} @ (A, B)'

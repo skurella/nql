@@ -23,6 +23,15 @@
   
   '''
 # ---
+# name: test_chain_queries[courses.lectures.{staff_name: week, s: staff_name}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = projection from %1 {staff_name: %2, s: %2} : {staff_name: int, s: int} @ (A, B)
+  
+  '''
+# ---
 # name: test_chain_queries[courses.lectures.{week, t: staff_name}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -31,6 +40,16 @@
   %3 = field_access %0 "staff_name" : text @ (A,)
   %4 = lift %3 to %1 zip_depth 1 : text @ (A, B)
   %5 = projection from %1 {week: %2, t: %4} : {week: int, t: text} @ (A, B)
+  
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.{week, title}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %1 "title" : text @ (A, B)
+  %4 = projection from %1 {week: %2, title: %3} : {week: int, title: text} @ (A, B)
   
   '''
 # ---

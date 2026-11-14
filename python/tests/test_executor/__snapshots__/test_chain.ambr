@@ -54,6 +54,54 @@
   ]
   '''
 # ---
+# name: test_chain_queries[courses.lectures.{staff_name: week, s: staff_name}]
+  '''
+  [
+    [
+      {
+        "s": 1,
+        "staff_name": 1
+      },
+      {
+        "s": 2,
+        "staff_name": 2
+      },
+      {
+        "s": 3,
+        "staff_name": 3
+      }
+    ],
+    [
+      {
+        "s": 1,
+        "staff_name": 1
+      },
+      {
+        "s": 2,
+        "staff_name": 2
+      },
+      {
+        "s": 3,
+        "staff_name": 3
+      }
+    ],
+    [
+      {
+        "s": 1,
+        "staff_name": 1
+      },
+      {
+        "s": 2,
+        "staff_name": 2
+      },
+      {
+        "s": 3,
+        "staff_name": 3
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_chain_queries[courses.lectures.{week, t: staff_name}]
   '''
   [
@@ -96,6 +144,54 @@
       },
       {
         "t": "Mead",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.{week, title}]
+  '''
+  [
+    [
+      {
+        "title": "Continuous-Time Signals",
+        "week": 1
+      },
+      {
+        "title": "Fourier Series",
+        "week": 2
+      },
+      {
+        "title": "Laplace Transforms",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "title": "Entropy",
+        "week": 1
+      },
+      {
+        "title": "Mutual Information",
+        "week": 2
+      },
+      {
+        "title": "Channel Capacity",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "title": "CMOS Logic",
+        "week": 1
+      },
+      {
+        "title": "Layout",
+        "week": 2
+      },
+      {
+        "title": "Timing",
         "week": 3
       }
     ]
