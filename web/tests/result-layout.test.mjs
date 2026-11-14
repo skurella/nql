@@ -262,4 +262,7 @@ test("the hidden count counts leaf columns, also those under a hidden column", (
   assert.equal(hiddenLeafCount(CUSTOMERS, view), 4);
   view.hidden.add("name");
   assert.equal(hiddenLeafCount(CUSTOMERS, view), 5);
+  // An empty struct is one column, shown as `{}`.
+  const withEmpty = struct("", [leaf("name", "text"), struct("meta", [])], 1);
+  assert.equal(hiddenLeafCount(withEmpty, { ...emptyView(), hidden: new Set(["meta"]) }), 1);
 });
