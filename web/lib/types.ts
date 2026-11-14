@@ -9,6 +9,14 @@ export interface TypedSpan extends SpanInfo {
   type_tree: SchemaDisplayNode;
 }
 
+/** What the check while typing finds: parse and annotate, nothing runs. */
+export interface QueryCheck {
+  /** The query's parse or annotation error, as a run reports it; null if it has none. */
+  error: (RunError["error"] & { kind: "parse" | "annotation" }) | null;
+  /** The expression types for hover; null when the query has an error or they could not be described. */
+  spans: TypedSpan[] | null;
+}
+
 export interface RunSuccess {
   ok: true;
   run_id: number;

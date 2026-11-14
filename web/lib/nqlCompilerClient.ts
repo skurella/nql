@@ -1,4 +1,4 @@
-import type { RunResponse, SchemaDisplayNode, TypedSpan } from "@/lib/types";
+import type { QueryCheck, RunResponse, SchemaDisplayNode } from "@/lib/types";
 
 interface PyodideApi {
   FS: {
@@ -20,8 +20,8 @@ interface PyodideProxy {
 
 interface CompilerRuntime {
   runQuery(query: string): RunResponse;
-  /** The query's expression types, without running it; null if it does not type-check. */
-  typesOf(query: string): TypedSpan[] | null;
+  /** Parses and annotates the query without running it. */
+  checkQuery(query: string): QueryCheck;
   /** The sample catalog's schema; null if it could not be described. */
   schema: SchemaDisplayNode[] | null;
 }
@@ -59,9 +59,9 @@ export async function runNqlQuery(query: string): Promise<RunResponse> {
   return runtime.runQuery(query);
 }
 
-export async function nqlTypes(query: string): Promise<TypedSpan[] | null> {
+export async function checkNqlQuery(query: string): Promise<QueryCheck> {
   const runtime = await ensureCompilerLoaded();
-  return runtime.typesOf(query);
+  return runtime.checkQuery(query);
 }
 
 async function initializeRuntime(): Promise<CompilerRuntime> {
@@ -79,17 +79,7 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
   return {
     schema: readSchema(pyodide),
     runQuery: (query: string) => runQueryIn(pyodide, query),
-    typesOf(query: string) {
-      pyodide.globals.set("query_source", query);
-      // Python's None (no types) arrives as undefined.
-      const proxy = pyodide.runPython("nql_types(query_source)") as PyodideProxy | undefined;
-      if (proxy === undefined) return null;
-      try {
-        return proxy.toJs({ dict_converter: Object.fromEntries }) as TypedSpan[];
-      } finally {
-        proxy.destroy?.();
-      }
-    },
+    checkQuery: (query: string) => checkQueryIn(pyodide, query),
   };
 }
 
@@ -103,6 +93,19 @@ export function runQueryIn(pyodide: Pick<PyodideApi, "globals" | "runPython">, q
   const proxy = pyodide.runPython("run_nql(query_source)") as PyodideProxy;
   try {
     return proxy.toJs({ dict_converter: Object.fromEntries }) as RunResponse;
+  } finally {
+    proxy.destroy?.();
+  }
+}
+
+/** Checks a query in a Pyodide that has loaded `compilerBridge`. */
+export function checkQueryIn(pyodide: Pick<PyodideApi, "globals" | "runPython">, query: string): QueryCheck {
+  pyodide.globals.set("query_source", query);
+  const proxy = pyodide.runPython("nql_check(query_source)") as PyodideProxy;
+  try {
+    // Python's None (no error, no spans) arrives as undefined.
+    const { error, spans } = proxy.toJs({ dict_converter: Object.fromEntries }) as Partial<QueryCheck>;
+    return { error: error ?? null, spans: spans ?? null };
   } finally {
     proxy.destroy?.();
   }
@@ -175,6 +178,7 @@ function mountPythonFiles(
 export const compilerBridge = String.raw`
 import json
 import sys
+import traceback
 
 sys.path.insert(0, "/home/pyodide/staged-python")
 
@@ -228,17 +232,22 @@ def span_to_json(span):
     return {"start": span.start, "end": span.end}
 
 
-def nql_types(query):
-    # The editor's hover types, while typing: parse and annotate only, so
-    # nothing runs or is logged. Spans count code points, as error spans do.
-    # Optional like the schema and plan graph: None on any failure.
+def error_to_json(kind, error, query):
+    return {
+        "kind": kind,
+        "message": str(error),
+        "span": span_to_json(error.span),
+        "snippet": format_snippet(error.span, query),
+    }
+
+
+def describe_spans(ast_node, annotator):
+    # Hover is optional like the schema and plan graph: None on any failure.
+    # Spans count code points, as error spans do.
     try:
         from nql.tooling.schema_display import describe_type
         from nql.tooling.type_spans import typed_spans
 
-        ast_node = parser.parse(query)
-        annotator = Annotator(catalog)
-        annotator.annotate(ast_node)
         formatter = TypeFormatter()
         return [
             {
@@ -252,35 +261,39 @@ def nql_types(query):
         return None
 
 
+def nql_check(query):
+    # The check while typing: parse and annotate only, so nothing runs or is
+    # logged. The query's error as run_nql reports it, or its hover types.
+    # Any other failure is a bug: it is printed to the console, not shown.
+    try:
+        ast_node = parser.parse(query)
+    except ParseError as error:
+        return {"error": error_to_json("parse", error, query), "spans": None}
+    except Exception:
+        traceback.print_exc()
+        return {"error": None, "spans": None}
+    annotator = Annotator(catalog)
+    try:
+        annotator.annotate(ast_node)
+    except AnnotationError as error:
+        return {"error": error_to_json("annotation", error, query), "spans": None}
+    except Exception:
+        traceback.print_exc()
+        return {"error": None, "spans": None}
+    return {"error": None, "spans": describe_spans(ast_node, annotator)}
+
+
 def run_nql(query):
     try:
         ast_node = parser.parse(query)
     except ParseError as error:
-        return {
-            "ok": False,
-            "run_id": 0,
-            "error": {
-                "kind": "parse",
-                "message": str(error),
-                "span": span_to_json(error.span),
-                "snippet": format_snippet(error.span, query),
-            },
-        }
+        return {"ok": False, "run_id": 0, "error": error_to_json("parse", error, query)}
 
     annotator = Annotator(catalog)
     try:
         result_type = annotator.annotate(ast_node)
     except AnnotationError as error:
-        return {
-            "ok": False,
-            "run_id": 0,
-            "error": {
-                "kind": "annotation",
-                "message": str(error),
-                "span": span_to_json(error.span),
-                "snippet": format_snippet(error.span, query),
-            },
-        }
+        return {"ok": False, "run_id": 0, "error": error_to_json("annotation", error, query)}
 
     builder = Builder(annotator)
     lqp_node = builder.build(ast_node)

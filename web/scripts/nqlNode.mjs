@@ -54,7 +54,7 @@ def run_query(query):
 def describe_query(query):
     # The result and its type as the playground's Result tab gets them, and
     # the editor's hover types: keep in step with run_nql, describe_result_type
-    # and nql_types in lib/nqlCompilerClient.ts.
+    # and nql_check in lib/nqlCompilerClient.ts.
     ast = parser.parse(query)
     ann = Annotator(catalog)
     result_type = ann.annotate(ast)
