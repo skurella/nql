@@ -5,8 +5,6 @@ export interface SpanInfo {
 
 /** An expression's source span and inferred type, for hover in the editor. */
 export interface TypedSpan extends SpanInfo {
-  /** The type in the text plan's notation, wrapped past 60 columns. */
-  type: string;
   /** The type as a schema-style tree, as `describe_type` gives it. */
   type_tree: SchemaDisplayNode;
 }

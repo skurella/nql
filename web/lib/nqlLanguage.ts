@@ -56,13 +56,17 @@ interface State {
   afterDot: boolean;
   // The previous significant token was `::`, so an identifier is a type.
   afterCast: boolean;
+  // The previous significant token ends an operand, so `and`/`or` are
+  // operators; anywhere else they are names (`{and}`, `{x: or + 1}`).
+  afterOperand: boolean;
 }
 
 const KEYWORDS = new Set(["and", "or", "not"]);
 const BOOLEANS = new Set(["true", "false"]);
-// Lark's contextual lexer lets these be field names (`x.and`, `{or: 1}`);
-// `not`, `true` and `false` are rejected as `name:` field definitions.
-const FIELD_DEF_KEYWORDS = new Set(["and", "or"]);
+// Lark's contextual lexer lets these be names wherever an operand may start
+// (`x.and`, `{or: 1}`, `{and}`); `not`, `true` and `false` stay reserved.
+const BINARY_KEYWORDS = new Set(["and", "or"]);
+const OPERAND_ENDS = new Set<NqlToken>(["number", "string", "param", "castType", "name", "field", "bool"]);
 // Lark's common.FLOAT: `1.5`, `1.`, `.5`, each with an optional exponent,
 // or `1e5`. Matched before INT so `79.0` is one token.
 const FLOAT = /^(\d+\.\d*|\.\d+)([eE][+-]?\d+)?|^\d+[eE][+-]?\d+/;
@@ -70,13 +74,19 @@ const IDENT = /^[a-zA-Z_][a-zA-Z0-9_]*/;
 
 function token(stream: StringStream, state: State): NqlToken | null {
   if (stream.eatSpace()) return null;
-  // Comments (spec syntax, not yet in the grammar) leave the dot/cast
+  // Comments (spec syntax, not yet in the grammar) leave the dot/cast/operand
   // context intact, like whitespace.
   if (stream.match("--")) {
     stream.skipToEnd();
     return "comment";
   }
-  const { afterDot, afterCast } = state;
+  const tok = significantToken(stream, state);
+  state.afterOperand = OPERAND_ENDS.has(tok) || (tok === "bracket" && /[)\]}]/.test(stream.current()));
+  return tok;
+}
+
+function significantToken(stream: StringStream, state: State): NqlToken {
+  const { afterDot, afterCast, afterOperand } = state;
   state.afterDot = false;
   state.afterCast = false;
 
@@ -101,17 +111,16 @@ function token(stream: StringStream, state: State): NqlToken | null {
       return "castType";
     }
     const word = stream.current();
-    const reserved = KEYWORDS.has(word) || BOOLEANS.has(word);
+    const isKeyword = BINARY_KEYWORDS.has(word) ? afterOperand : KEYWORDS.has(word);
+    const reserved = isKeyword || BOOLEANS.has(word);
     // `not(a)` / `a and(b)` are operators, not calls; after `.` any word is a
     // field (`x.and`); a call after `.` is still coloured as a call.
     if (stream.match(/^\s*\(/, false) && (afterDot || !reserved)) return "call";
     if (afterDot) return "field";
     // `name: expr` in a struct body, or a named argument (`by: …`).
     const isFieldDef = stream.match(/^\s*:(?!:)/, false);
-    if (isFieldDef && (FIELD_DEF_KEYWORDS.has(word) || !reserved)) {
-      return "fieldDef";
-    }
-    if (KEYWORDS.has(word)) return "keyword";
+    if (isFieldDef && !reserved) return "fieldDef";
+    if (isKeyword) return "keyword";
     if (BOOLEANS.has(word)) return "bool";
     return "name";
   }
@@ -130,7 +139,7 @@ function token(stream: StringStream, state: State): NqlToken | null {
   return "invalid";
 }
 
-const startState = (): State => ({ afterDot: false, afterCast: false });
+const startState = (): State => ({ afterDot: false, afterCast: false, afterOperand: false });
 
 const nqlStreamParser: StreamParser<State> = {
   name: "nql",
