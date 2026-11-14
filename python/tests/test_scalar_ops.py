@@ -1,0 +1,80 @@
+import pytest
+
+from nql.exec.ops import BINARY_OPS, UNARY_OPS
+from nql.types import (
+    BoolType,
+    FloatType,
+    IntType,
+    NqlType,
+    StructType,
+    TextType,
+    TimestampType,
+)
+
+NON_NUMERIC_ELEMENTS: list[NqlType] = [
+    TextType(),
+    BoolType(),
+    TimestampType(),
+    StructType(fields=()),
+]
+
+
+# --- resolve: binary ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%"])
+def test_arithmetic_resolves_numeric_element_types(op_name: str) -> None:
+    op = BINARY_OPS[op_name]
+    assert op.resolve(IntType(), IntType()) == IntType()
+    assert op.resolve(IntType(), FloatType()) == FloatType()
+    assert op.resolve(FloatType(), FloatType()) == FloatType()
+
+
+@pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">="])
+@pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
+def test_arithmetic_and_ordering_reject_non_numeric(op_name: str, element: NqlType) -> None:
+    assert BINARY_OPS[op_name].resolve(element, IntType()) is None
+    assert BINARY_OPS[op_name].resolve(IntType(), element) is None
+
+
+@pytest.mark.parametrize("op_name", ["<", "<=", ">", ">="])
+def test_ordering_resolves_to_bool(op_name: str) -> None:
+    assert BINARY_OPS[op_name].resolve(IntType(), FloatType()) == BoolType()
+
+
+@pytest.mark.parametrize("op_name", ["=", "!="])
+def test_equality_resolves_same_scalar_kind_or_two_numbers(op_name: str) -> None:
+    op = BINARY_OPS[op_name]
+    assert op.resolve(TextType(), TextType()) == BoolType()
+    assert op.resolve(BoolType(), BoolType()) == BoolType()
+    assert op.resolve(IntType(), FloatType()) == BoolType()
+    assert op.resolve(TextType(), IntType()) is None
+    assert op.resolve(TimestampType(), TimestampType()) is None
+    assert op.resolve(StructType(fields=()), StructType(fields=())) is None
+
+
+@pytest.mark.parametrize("op_name", ["and", "or"])
+def test_and_or_resolve_only_bools(op_name: str) -> None:
+    op = BINARY_OPS[op_name]
+    assert op.resolve(BoolType(), BoolType()) == BoolType()
+    assert op.resolve(BoolType(), IntType()) is None
+
+
+# --- resolve: unary -----------------------------------------------------------
+
+
+def test_negation_preserves_numeric_scalar_kind() -> None:
+    op = UNARY_OPS["-"]
+    assert op.resolve(IntType()) == IntType()
+    assert op.resolve(FloatType()) == FloatType()
+
+
+@pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
+def test_negation_rejects_non_numeric(element: NqlType) -> None:
+    assert UNARY_OPS["-"].resolve(element) is None
+
+
+def test_not_resolves_only_bool() -> None:
+    op = UNARY_OPS["not"]
+    assert op.resolve(BoolType()) == BoolType()
+    assert op.resolve(IntType()) is None

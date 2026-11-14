@@ -150,10 +150,10 @@ class Annotator:
         operand_type = self.visit(node.operand, scope)
         operator = UNARY_OPS.get(node.op)
         assert operator is not None
-        result = operator.resolve(operand_type)
-        if result is None:
+        element_type = operator.resolve(replace(operand_type, cardinality=()))
+        if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
-        return result
+        return replace(element_type, cardinality=operand_type.cardinality)
 
     def _visit_struct_literal(
         self, node: ast.StructLiteral, scope: Scope, parent_cardinality: Cardinality

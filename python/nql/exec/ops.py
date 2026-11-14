@@ -19,6 +19,11 @@ class BinaryOp:
 
 @dataclass(frozen=True)
 class UnaryOp:
+    """`resolve` types one element: it takes the operand's element type
+    (cardinality stripped) and returns the result's element type, or None
+    if the operator does not apply. The result has the operand's
+    cardinality, which the annotator applies."""
+
     symbol: str
     resolve: Callable[[NqlType], NqlType | None]
     apply: Callable[[Value], Value]
