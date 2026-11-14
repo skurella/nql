@@ -1397,7 +1397,14 @@ span.pgSchemaTwisty { cursor: default; }
   line-height: 1.65;
   color: var(--ink-2);
 }
-.tourResult { min-width: 0; overflow-x: auto; padding: 0.75rem 1rem; font-size: 0.78rem; }
+.tourResult {
+  /* The result grid's sticky offsets subtract this padding. */
+  --pg-body-pad-top: 0.75rem;
+  min-width: 0;
+  overflow-x: auto;
+  padding: var(--pg-body-pad-top) 1rem;
+  font-size: 0.78rem;
+}
 .tourResult .rtRoot { min-width: 0; }
 .tourResult .rgGrid { display: inline-grid; }
 .tourFoot { padding: 0 1rem 0.5rem; text-align: right; }
