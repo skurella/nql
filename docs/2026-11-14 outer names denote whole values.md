@@ -6,8 +6,8 @@ whole values", which the language-evolution doc agrees on
 (`docs/2026-11-10 language evolution.md`). It builds on PR #58, under
 which every expression is lifted to its enclosing context.
 
-Every expected result below is reasoned from the rule; none has been run
-yet.
+The "main" and "#58" results below were run; the results under this
+proposal are reasoned from the mechanism.
 
 ## The rule
 
@@ -24,7 +24,7 @@ current element of `x`".
 
 How this proposal reads "the current element": it includes the current
 elements of *enclosing* projections, not only the innermost one. That
-is your request behind #58: in `students.{x: results.{n: name}}`, `name`
+is the owner's request behind #58: in `students.{x: results.{n: name}}`, `name`
 is the current student's name (walk-through 2). The clause "an element
 the path passed through" is PR #35's chain rule; this proposal leaves
 it to #35.
@@ -148,9 +148,9 @@ courses.{current: it, nested: courses}
 
 | step | expression | resolving frame | crosses | type |
 |---|---|---|---|---|
-| outer input | `courses` | catalog | nothing (top level) | `(C)`; the projection iterates `C` and mints `C1` |
+| outer input | `courses` | schema frame | nothing (top level) | `(C)`; the projection iterates `C` and mints `C1` |
 | item | `it` | the projection's input | nothing | `(C)` |
-| item | `courses` | catalog | the projection's input frame: `C` → `C1` | `(C1)`, lifted to `K = (C)`: `(C, C1)` |
+| item | `courses` | schema frame | the projection's input frame: `C` → `C1` | `(C1)`, lifted to `K = (C)`: `(C, C1)` |
 
 The result is `{current, nested} @ (C)`. `result.current` is `(C)`, and
 `result.nested` is `(C, C1)`: three courses, each holding all three.
@@ -178,8 +178,8 @@ students.{name, x: results.{n: name}}
 
 | step | expression | resolving frame | crosses | type |
 |---|---|---|---|---|
-| outer input | `students` | catalog | nothing | `(S)`; iterates `S`, mints `S1` |
-| inner input | `results` | catalog | outer frame (`S` → `S1`; `results` has no `S`) | `(R)`, lifted to `K = (S)`: `(S, R)`; iterates `R`, mints `R2` |
+| outer input | `students` | schema frame | nothing | `(S)`; iterates `S`, mints `S1` |
+| inner input | `results` | schema frame | outer frame (`S` → `S1`; `results` has no `S`) | `(R)`, lifted to `K = (S)`: `(S, R)`; iterates `R`, mints `R2` |
 | inner item | `name` | outer input frame | inner frame (`R` → `R2`; `name` has no `R`) | `(S)`, lifted to `K = (S, R)`: pointwise on `S` |
 
 Each student's `x` has four entries (all of `results`), each with `n`
@@ -213,7 +213,7 @@ courses.{x: lectures.{n: count(lectures)}}
 
 | step | expression | resolving frame | crosses | type |
 |---|---|---|---|---|
-| outer input | `courses` | catalog | nothing | `(C)`; iterates `C` |
+| outer input | `courses` | schema frame | nothing | `(C)`; iterates `C` |
 | inner input | `lectures` | outer input frame | nothing | `(C, L)`; `K = (C)`, iterates `L`, mints `L2` |
 | inner item | `lectures` | outer input frame (a lecture has no `lectures` field) | inner frame: `L` → `L2` | `(C, L2)`, lifted to `K = (C, L)`: `(C, L, L2)` |
 | | `count(…)` | | | folds `L2`, the alignment not in `K`: `int @ (C, L)` |
@@ -285,7 +285,7 @@ courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week
 
 | step | expression | resolving frame | crosses | type |
 |---|---|---|---|---|
-| outer input | `courses` | catalog | nothing | `(C)` |
+| outer input | `courses` | schema frame | nothing | `(C)` |
 | item `c` | `it` | outer input frame | nothing | `(C)`; its `lectures` field is `(L)` relative |
 | inner input | `lectures` | outer input frame | nothing | `(C, L)`; iterates `L`, mints `L2` |
 | inner item | `c` | outer output frame | inner frame: `L` → `L2`, inside `c`'s `lectures` field | `(C)` with `lectures` `(L2)` relative, lifted to `(C, L)` |
