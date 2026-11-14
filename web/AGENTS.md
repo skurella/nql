@@ -106,7 +106,10 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
 - **A visible change comes with screenshots.** When a PR changes how
   the site looks or behaves, show the owner before and after
   screenshots of each affected view in the session chat: before from
-  `main`, after from the branch, at the same viewport and state.
+  `main`, after from the branch, at the same viewport and state. A
+  second worktree with a symlinked `node_modules` cannot run
+  `next dev`; for the "before" shot, temporarily restore `main`'s
+  version of the changed files in the one dev server instead.
 - **Changes to the language pipeline are announced first.** If web
   work needs a change under `python/nql/planner/` or
   `python/nql/exec/`, announce it to the language side before the PR
