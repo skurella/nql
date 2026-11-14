@@ -1,0 +1,2 @@
+# Lint web/python with the same rules as python/ (run from there: `uv run ruff check . ../web/python`).
+extend = "../../python/pyproject.toml"

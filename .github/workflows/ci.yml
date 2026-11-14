@@ -129,10 +129,10 @@ jobs:
         run: uv sync --extra dev
 
       - name: Lint
-        run: uv run ruff check .
+        run: uv run ruff check . ../web/python
 
       - name: Format
-        run: uv run ruff format --check .
+        run: uv run ruff format --check . ../web/python
 
       - name: Type check
         run: uv run pyright

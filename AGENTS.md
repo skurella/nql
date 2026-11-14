@@ -103,14 +103,14 @@ All run from `python/`:
 uv sync --extra dev                 # one-time setup (Python 3.12+, uv required)
 uv run pytest -q                    # full test suite
 uv run pytest tests/test_annotator.py::test_chained_projection   # single test
-uv run ruff check . && uv run ruff format --check .
+uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
 ```
 
 The conventional pre-commit verification is:
 
 ```sh
-cd python && uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -q
+cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q
 ```
 
 ## Architecture
