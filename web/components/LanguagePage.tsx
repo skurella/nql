@@ -42,8 +42,8 @@ export default function LanguagePage() {
             <span className="eyebrow">Language tour</span>
             <h2 className="sectionTitle">A small core that composes.</h2>
             <p className="lead">
-              NQL has few fundamental building blocks: scalars, lists, structs, projection, and
-              functions.
+              NQL comprises only a few basic building blocks: scalars, lists, structs, paths,
+              projections, and functions.
             </p>
             <LanguageTour />
           </div>

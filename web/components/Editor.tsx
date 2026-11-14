@@ -110,7 +110,7 @@ const darkTheme = EditorView.theme(
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-function usePrefersDark(): boolean {
+export function usePrefersDark(): boolean {
   return useSyncExternalStore(
     (onChange) => {
       const media = window.matchMedia(DARK_QUERY);

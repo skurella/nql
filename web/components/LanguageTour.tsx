@@ -44,7 +44,7 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       Inside nested structs, names from the outer structs stay visible: each outer
       element&rsquo;s fields and the fields defined before it. An inner name shadows an outer
-      one: items have their own <code>name</code>, so the customer&rsquo;s name is given an
+      one. Here, items have their own <code>name</code>, so the customer&rsquo;s name is given an
       alias.
     </p>
   ),
@@ -61,7 +61,8 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       <code>group(x, by: {"{"}&hellip;{"}"})</code> partitions a table&rsquo;s rows by a provided
       grouping key. The table it returns contains one row per distinct key, holding the
-      key&rsquo;s fields, and <code>value</code>, a nested table with input data for each key.
+      key&rsquo;s fields, and <code>value</code>, a nested table with the input data belonging
+      to each key.
       The grouping key can be an arbitrary projection.
     </p>
   ),
@@ -81,7 +82,7 @@ const PROSE: Record<string, ReactNode> = {
 
 export default function LanguageTour() {
   return (
-    <div className="ovList">
+    <div className="ovList tour">
       <div className="ovFeature">
         <div className="ovFeatureHeader">
           <h3 className="ovFeatureName">The sample data</h3>

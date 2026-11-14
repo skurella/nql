@@ -5,34 +5,7 @@
       "title": "Values",
       "examples": [
         {
-          "query": "{price: 79.0, qty: 2, total: price * qty}",
-          "result": {
-            "price": 79,
-            "qty": 2,
-            "total": 158
-          },
-          "type": {
-            "name": "",
-            "type": "struct",
-            "axes": [],
-            "fields": [
-              {
-                "name": "price",
-                "type": "float",
-                "axes": []
-              },
-              {
-                "name": "qty",
-                "type": "int",
-                "axes": []
-              },
-              {
-                "name": "total",
-                "type": "float",
-                "axes": []
-              }
-            ]
-          }
+          "query": "{price: 79.0, qty: 2, total: price * qty}"
         }
       ]
     },
@@ -41,42 +14,10 @@
       "title": "Paths",
       "examples": [
         {
-          "query": "customers.name",
-          "result": [
-            "Alice",
-            "Bob",
-            "Carol"
-          ],
-          "type": {
-            "name": "",
-            "type": "text",
-            "axes": [
-              "A"
-            ]
-          }
+          "query": "customers.name"
         },
         {
-          "query": "customers.orders.status",
-          "result": [
-            [
-              "shipped",
-              "pending"
-            ],
-            [
-              "shipped"
-            ],
-            [
-              "delivered"
-            ]
-          ],
-          "type": {
-            "name": "",
-            "type": "text",
-            "axes": [
-              "A",
-              "B"
-            ]
-          }
+          "query": "customers.orders.status"
         }
       ]
     },
@@ -85,63 +26,13 @@
       "title": "Filters",
       "examples": [
         {
-          "query": "customers[country = \"NL\"].name",
-          "result": [
-            "Alice",
-            "Carol"
-          ],
-          "type": {
-            "name": "",
-            "type": "text",
-            "axes": [
-              "A"
-            ]
-          }
+          "query": "customers[country = \"NL\"].name"
         },
         {
-          "query": "customers[any(orders.status = \"pending\")].name",
-          "result": [
-            "Alice"
-          ],
-          "type": {
-            "name": "",
-            "type": "text",
-            "axes": [
-              "A"
-            ]
-          }
+          "query": "customers[any(orders.status = \"pending\")].name"
         },
         {
-          "query": "customers.orders.items.price[it > 50]",
-          "result": [
-            [
-              [
-                79
-              ],
-              [
-                129
-              ]
-            ],
-            [
-              [
-                349
-              ]
-            ],
-            [
-              [
-                79
-              ]
-            ]
-          ],
-          "type": {
-            "name": "",
-            "type": "float",
-            "axes": [
-              "A",
-              "B",
-              "C"
-            ]
-          }
+          "query": "customers.orders.items.price[it > 50]"
         }
       ]
     },
@@ -150,58 +41,10 @@
       "title": "Projection to a struct",
       "examples": [
         {
-          "query": "customers.{name, country}",
-          "result": [
-            {
-              "name": "Alice",
-              "country": "NL"
-            },
-            {
-              "name": "Bob",
-              "country": "DE"
-            },
-            {
-              "name": "Carol",
-              "country": "NL"
-            }
-          ],
-          "type": {
-            "name": "",
-            "type": "struct",
-            "axes": [
-              "A"
-            ],
-            "fields": [
-              {
-                "name": "name",
-                "type": "text",
-                "axes": []
-              },
-              {
-                "name": "country",
-                "type": "text",
-                "axes": []
-              }
-            ]
-          }
+          "query": "customers.{name, country}"
         },
         {
-          "query": "{x: 2}.{z: x * 3}",
-          "result": {
-            "z": 6
-          },
-          "type": {
-            "name": "",
-            "type": "struct",
-            "axes": [],
-            "fields": [
-              {
-                "name": "z",
-                "type": "int",
-                "axes": []
-              }
-            ]
-          }
+          "query": "{x: 2}.{z: x * 3}"
         }
       ]
     },
@@ -210,53 +53,10 @@
       "title": "Projection to arbitrary types",
       "examples": [
         {
-          "query": "customers.(count(orders))",
-          "result": [
-            2,
-            1,
-            1
-          ],
-          "type": {
-            "name": "",
-            "type": "int",
-            "axes": [
-              "A"
-            ]
-          }
+          "query": "customers.(count(orders))"
         },
         {
-          "query": "customers.orders.items.(price * quantity)",
-          "result": [
-            [
-              [
-                79,
-                19
-              ],
-              [
-                129
-              ]
-            ],
-            [
-              [
-                349,
-                49
-              ]
-            ],
-            [
-              [
-                158
-              ]
-            ]
-          ],
-          "type": {
-            "name": "",
-            "type": "float",
-            "axes": [
-              "A",
-              "B",
-              "C"
-            ]
-          }
+          "query": "customers.orders.items.(price * quantity)"
         }
       ]
     },
@@ -265,101 +65,7 @@
       "title": "Referencing an outer value",
       "examples": [
         {
-          "query": "customers.{\n  customer: name,\n  lines: orders.items.{customer, name, quantity}\n}",
-          "result": [
-            {
-              "customer": "Alice",
-              "lines": [
-                [
-                  {
-                    "customer": "Alice",
-                    "name": "Headphones",
-                    "quantity": 1
-                  },
-                  {
-                    "customer": "Alice",
-                    "name": "Cable",
-                    "quantity": 2
-                  }
-                ],
-                [
-                  {
-                    "customer": "Alice",
-                    "name": "Keyboard",
-                    "quantity": 1
-                  }
-                ]
-              ]
-            },
-            {
-              "customer": "Bob",
-              "lines": [
-                [
-                  {
-                    "customer": "Bob",
-                    "name": "Monitor",
-                    "quantity": 1
-                  },
-                  {
-                    "customer": "Bob",
-                    "name": "Stand",
-                    "quantity": 1
-                  }
-                ]
-              ]
-            },
-            {
-              "customer": "Carol",
-              "lines": [
-                [
-                  {
-                    "customer": "Carol",
-                    "name": "Headphones",
-                    "quantity": 2
-                  }
-                ]
-              ]
-            }
-          ],
-          "type": {
-            "name": "",
-            "type": "struct",
-            "axes": [
-              "A"
-            ],
-            "fields": [
-              {
-                "name": "customer",
-                "type": "text",
-                "axes": []
-              },
-              {
-                "name": "lines",
-                "type": "struct",
-                "axes": [
-                  "B",
-                  "C"
-                ],
-                "fields": [
-                  {
-                    "name": "customer",
-                    "type": "text",
-                    "axes": []
-                  },
-                  {
-                    "name": "name",
-                    "type": "text",
-                    "axes": []
-                  },
-                  {
-                    "name": "quantity",
-                    "type": "int",
-                    "axes": []
-                  }
-                ]
-              }
-            ]
-          }
+          "query": "customers.{\n  customer: name,\n  lines: orders.items.{customer, name, quantity}\n}"
         }
       ]
     },
@@ -368,96 +74,13 @@
       "title": "Aggregates",
       "examples": [
         {
-          "query": "sum(customers.orders.items.(price * quantity))",
-          "result": 783,
-          "type": {
-            "name": "",
-            "type": "float",
-            "axes": []
-          }
+          "query": "sum(customers.orders.items.(price * quantity))"
         },
         {
-          "query": "customers.{name, spent: sum(orders.items.(price * quantity))}",
-          "result": [
-            {
-              "name": "Alice",
-              "spent": 227
-            },
-            {
-              "name": "Bob",
-              "spent": 398
-            },
-            {
-              "name": "Carol",
-              "spent": 158
-            }
-          ],
-          "type": {
-            "name": "",
-            "type": "struct",
-            "axes": [
-              "A"
-            ],
-            "fields": [
-              {
-                "name": "name",
-                "type": "text",
-                "axes": []
-              },
-              {
-                "name": "spent",
-                "type": "float",
-                "axes": []
-              }
-            ]
-          }
+          "query": "customers.{name, spent: sum(orders.items.(price * quantity))}"
         },
         {
-          "query": "customers.orders.{status, spent: sum(items.(price * quantity))}",
-          "result": [
-            [
-              {
-                "status": "shipped",
-                "spent": 98
-              },
-              {
-                "status": "pending",
-                "spent": 129
-              }
-            ],
-            [
-              {
-                "status": "shipped",
-                "spent": 398
-              }
-            ],
-            [
-              {
-                "status": "delivered",
-                "spent": 158
-              }
-            ]
-          ],
-          "type": {
-            "name": "",
-            "type": "struct",
-            "axes": [
-              "A",
-              "B"
-            ],
-            "fields": [
-              {
-                "name": "status",
-                "type": "text",
-                "axes": []
-              },
-              {
-                "name": "spent",
-                "type": "float",
-                "axes": []
-              }
-            ]
-          }
+          "query": "customers.orders.{status, spent: sum(items.(price * quantity))}"
         }
       ]
     },
@@ -466,36 +89,7 @@
       "title": "Grouping",
       "examples": [
         {
-          "query": "group(customers, by: {country}).{country, n: count(value)}",
-          "result": [
-            {
-              "country": "NL",
-              "n": 2
-            },
-            {
-              "country": "DE",
-              "n": 1
-            }
-          ],
-          "type": {
-            "name": "",
-            "type": "struct",
-            "axes": [
-              "A"
-            ],
-            "fields": [
-              {
-                "name": "country",
-                "type": "text",
-                "axes": []
-              },
-              {
-                "name": "n",
-                "type": "int",
-                "axes": []
-              }
-            ]
-          }
+          "query": "group(customers, by: {country}).{country, n: count(value)}"
         }
       ]
     },
@@ -504,13 +98,7 @@
       "title": "The pipe",
       "examples": [
         {
-          "query": "customers.orders.items[price > 50] | count(it)",
-          "result": 4,
-          "type": {
-            "name": "",
-            "type": "int",
-            "axes": []
-          }
+          "query": "customers.orders.items[price > 50] | count(it)"
         }
       ]
     },
@@ -519,149 +107,7 @@
       "title": "Putting it together",
       "examples": [
         {
-          "query": "customers.{\n  name,\n  order_count:    count(orders),\n  items_total:    sum(orders.items.(price * quantity)),\n  shipping_total: sum(orders.shipments.cost)\n}",
-          "result": [
-            {
-              "name": "Alice",
-              "order_count": 2,
-              "items_total": 227,
-              "shipping_total": 10
-            },
-            {
-              "name": "Bob",
-              "order_count": 1,
-              "items_total": 398,
-              "shipping_total": 12
-            },
-            {
-              "name": "Carol",
-              "order_count": 1,
-              "items_total": 158,
-              "shipping_total": 8
-            }
-          ],
-          "type": {
-            "name": "",
-            "type": "struct",
-            "axes": [
-              "A"
-            ],
-            "fields": [
-              {
-                "name": "name",
-                "type": "text",
-                "axes": []
-              },
-              {
-                "name": "order_count",
-                "type": "int",
-                "axes": []
-              },
-              {
-                "name": "items_total",
-                "type": "float",
-                "axes": []
-              },
-              {
-                "name": "shipping_total",
-                "type": "float",
-                "axes": []
-              }
-            ]
-          }
-        }
-      ]
-    }
-  ],
-  "schema": [
-    {
-      "name": "customers",
-      "type": "struct",
-      "axes": [
-        "A"
-      ],
-      "fields": [
-        {
-          "name": "id",
-          "type": "int",
-          "axes": []
-        },
-        {
-          "name": "name",
-          "type": "text",
-          "axes": []
-        },
-        {
-          "name": "email",
-          "type": "text",
-          "axes": []
-        },
-        {
-          "name": "country",
-          "type": "text",
-          "axes": []
-        },
-        {
-          "name": "orders",
-          "type": "struct",
-          "axes": [
-            "B"
-          ],
-          "fields": [
-            {
-              "name": "created",
-              "type": "text",
-              "axes": []
-            },
-            {
-              "name": "status",
-              "type": "text",
-              "axes": []
-            },
-            {
-              "name": "items",
-              "type": "struct",
-              "axes": [
-                "C"
-              ],
-              "fields": [
-                {
-                  "name": "name",
-                  "type": "text",
-                  "axes": []
-                },
-                {
-                  "name": "quantity",
-                  "type": "int",
-                  "axes": []
-                },
-                {
-                  "name": "price",
-                  "type": "float",
-                  "axes": []
-                }
-              ]
-            },
-            {
-              "name": "shipments",
-              "type": "struct",
-              "axes": [
-                "D"
-              ],
-              "fields": [
-                {
-                  "name": "carrier",
-                  "type": "text",
-                  "axes": []
-                },
-                {
-                  "name": "cost",
-                  "type": "float",
-                  "axes": []
-                }
-              ]
-            }
-          ]
+          "query": "customers.{\n  name,\n  order_count:    count(orders),\n  items_total:    sum(orders.items.(price * quantity)),\n  shipping_total: sum(orders.shipments.cost)\n}"
         }
       ]
     }

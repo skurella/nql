@@ -1,13 +1,17 @@
+import tourResults from "./.generated/tourResults.json";
 import rawTour from "./tourExamples.json";
 
+import type { HoverSpan } from "./typeHover";
 import type { SchemaDisplayNode } from "./types";
 
-// The tour's queries with their recorded results and result types, and the
-// sample schema; tests/examples.test.mjs checks them against the interpreter.
+// The tour's queries are in tourExamples.json. scripts/tour-results.mjs runs
+// them at build time (after stage-assets) and records what the tour shows.
 export interface TourExampleData {
   query: string;
   result: unknown;
   type: SchemaDisplayNode;
+  /** The editor's hover types for the query. */
+  spans: HoverSpan[];
 }
 
 export interface TourStepData {
@@ -17,7 +21,14 @@ export interface TourStepData {
 }
 
 // The JSON import infers `type: string` where SchemaDisplayNode has a union.
-const tour = rawTour as { steps: TourStepData[]; schema: SchemaDisplayNode[] };
+const results = tourResults as {
+  schema: SchemaDisplayNode[];
+  examples: Record<string, Omit<TourExampleData, "query">>;
+};
 
-export const TOUR_STEPS = tour.steps;
-export const TOUR_SCHEMA = tour.schema;
+export const TOUR_STEPS: TourStepData[] = rawTour.steps.map((step) => ({
+  ...step,
+  examples: step.examples.map(({ query }) => ({ query, ...results.examples[query] })),
+}));
+
+export const TOUR_SCHEMA = results.schema;

@@ -1275,6 +1275,8 @@ span.pgSchemaTwisty { cursor: default; }
   background: var(--surface-3);
 }
 .tourStep .prose code { white-space: nowrap; }
+/* The size of the landing page's section text (.lead). */
+.tour .ovFeatureHeader .prose { font-size: 1rem; }
 /* An example is a pane like the playground's (components/TourExample.tsx).
    From 960px: query and result side by side under column headers, the
    playground link under the query. Below: Query / Result tabs. */
