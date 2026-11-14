@@ -1,4 +1,4 @@
-import type { RunResponse, SchemaDisplayNode } from "@/lib/types";
+import type { RunResponse, SchemaDisplayNode, TypedSpan } from "@/lib/types";
 
 interface PyodideApi {
   FS: {
@@ -20,6 +20,8 @@ interface PyodideProxy {
 
 interface CompilerRuntime {
   runQuery(query: string): RunResponse;
+  /** The query's expression types, without running it; null if it does not type-check. */
+  typesOf(query: string): TypedSpan[] | null;
   /** The sample catalog's schema; null if it could not be described. */
   schema: SchemaDisplayNode[] | null;
 }
@@ -57,6 +59,11 @@ export async function runNqlQuery(query: string): Promise<RunResponse> {
   return runtime.runQuery(query);
 }
 
+export async function nqlTypes(query: string): Promise<TypedSpan[] | null> {
+  const runtime = await ensureCompilerLoaded();
+  return runtime.typesOf(query);
+}
+
 async function initializeRuntime(): Promise<CompilerRuntime> {
   const manifest = await fetchPythonManifest();
   await loadPyodideScript();
@@ -76,6 +83,17 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
       const proxy = pyodide.runPython("run_nql(query_source)") as PyodideProxy;
       try {
         return proxy.toJs({ dict_converter: Object.fromEntries }) as RunResponse;
+      } finally {
+        proxy.destroy?.();
+      }
+    },
+    typesOf(query: string) {
+      pyodide.globals.set("query_source", query);
+      // Python's None (no types) arrives as undefined.
+      const proxy = pyodide.runPython("nql_types(query_source)") as PyodideProxy | undefined;
+      if (proxy === undefined) return null;
+      try {
+        return proxy.toJs({ dict_converter: Object.fromEntries }) as TypedSpan[];
       } finally {
         proxy.destroy?.();
       }
@@ -201,6 +219,33 @@ def span_to_json(span):
     if span is None:
         return None
     return {"start": span.start, "end": span.end}
+
+
+def nql_types(query):
+    # The editor's hover types, while typing: parse and annotate only, so
+    # nothing runs or is logged. Spans count code points, as error spans do;
+    # "type" is the text form, the editor shows "type_tree". Optional like
+    # the schema and plan graph: None on any failure.
+    try:
+        from nql.tooling.schema_display import describe_type
+        from nql.tooling.type_spans import typed_spans
+        from nql.tooling.type_text import format_wrapped
+
+        ast_node = parser.parse(query)
+        annotator = Annotator(catalog)
+        annotator.annotate(ast_node)
+        formatter = TypeFormatter()
+        return [
+            {
+                "start": span.start,
+                "end": span.end,
+                "type": format_wrapped(formatter, nql_type, 60),
+                "type_tree": describe_type("", nql_type, (), formatter),
+            }
+            for span, nql_type in typed_spans(ast_node, annotator)
+        ]
+    except Exception:
+        return None
 
 
 def run_nql(query):

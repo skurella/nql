@@ -1,0 +1,104 @@
+# serializer version: 1
+# name: test_typed_spans[-{x: 1}.x]
+  '''
+  [0:9] -{x: 1}.x: int
+  [1:9] {x: 1}.x: int
+  [1:7] {x: 1}: {x: int}
+  [2:6] x: 1: int
+  [5:6] 1: int
+  
+  '''
+# ---
+# name: test_typed_spans[courses.lectures.{week, course_titles: courses.title}]
+  '''
+  [0:53] courses.lectures.{week, course_titles: courses.title}: {week: int, course_titles: text} @ (A, B)
+  [0:16] courses.lectures: {week: int, title: text} @ (A, B)
+  [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  [18:22] week: int @ (A, B)
+  [24:52] course_titles: courses.title: text @ (A,)
+  [39:52] courses.title: text @ (A,)
+  [39:46] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[group(results, by: {student_name}).{\n  student_name,\n  total: count(value)\n}]
+  '''
+  [0:76] group(results, by: {student_name}).{
+    student_name,
+    total: count(value)
+  }: {student_name: text, total: int} @ (A,)
+  [0:34] group(results, by: {student_name}): {student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)
+  [6:13] results: {student_name: text, course_title: text, grade: int} @ (C,)
+  [15:33] by: {student_name}: {student_name: text} @ (C,)
+  [19:33] {student_name}: {student_name: text} @ (C,)
+  [20:32] student_name: text @ (C,)
+  [39:51] student_name: text @ (A,)
+  [55:74] total: count(value): int @ (A,)
+  [62:74] count(value): int @ (A,)
+  [68:73] value: {course_title: text, grade: int} @ (A, B)
+  
+  '''
+# ---
+# name: test_typed_spans[group(results, by: {student_name}).{student_name, value}]
+  '''
+  [0:56] group(results, by: {student_name}).{student_name, value}: {student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)
+  [0:34] group(results, by: {student_name}): {student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)
+  [6:13] results: {student_name: text, course_title: text, grade: int} @ (C,)
+  [15:33] by: {student_name}: {student_name: text} @ (C,)
+  [19:33] {student_name}: {student_name: text} @ (C,)
+  [20:32] student_name: text @ (C,)
+  [36:48] student_name: text @ (A,)
+  [50:55] value: {course_title: text, grade: int} @ (A, B)
+  
+  '''
+# ---
+# name: test_typed_spans[students | count(it)]
+  '''
+  [0:20] students | count(it): int
+  [0:8] students: {name: text, cohort: int} @ (A,)
+  [11:20] count(it): int
+  [17:19] it: {name: text, cohort: int} @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[students.(cohort + 1)]
+  '''
+  [0:21] students.(cohort + 1): int @ (A,)
+  [0:8] students: {name: text, cohort: int} @ (A,)
+  [10:20] cohort + 1: int @ (A,)
+  [10:16] cohort: int @ (A,)
+  [19:20] 1: int
+  
+  '''
+# ---
+# name: test_typed_spans[students.{*}]
+  '''
+  [0:12] students.{*}: {name: text, cohort: int} @ (A,)
+  [0:8] students: {name: text, cohort: int} @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[students[cohort > 2024].{name}]
+  '''
+  [0:30] students[cohort > 2024].{name}: {name: text} @ (A,)
+  [0:23] students[cohort > 2024]: {name: text, cohort: int} @ (A,)
+  [0:8] students: {name: text, cohort: int} @ (B,)
+  [9:22] cohort > 2024: bool @ (B,)
+  [9:15] cohort: int @ (B,)
+  [18:22] 2024: int
+  [25:29] name: text @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[{a: 1, b: a + 1}]
+  '''
+  [0:16] {a: 1, b: a + 1}: {a: int, b: int}
+  [1:5] a: 1: int
+  [4:5] 1: int
+  [7:15] b: a + 1: int
+  [10:15] a + 1: int
+  [10:11] a: int
+  [14:15] 1: int
+  
+  '''
+# ---

@@ -14,14 +14,17 @@ import type { SourceHighlight } from "@/lib/sourceHighlight";
 import {
   PythonRuntimeUnauthorizedError,
   ensureCompilerLoaded,
+  nqlTypes,
   runNqlQuery,
 } from "@/lib/nqlCompilerClient";
 import { playgroundHref, queryFromHash } from "@/lib/playgroundLink";
+import type { EditorTypes } from "@/lib/typeHover";
 import type { RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
 const SAVED_QUERY_KEY = "nql_playground_query";
+const TYPES_DELAY_MS = 300;
 
 interface Props {
   examples?: string[];
@@ -46,6 +49,7 @@ export default function Playground({ examples, linkable = false }: Props) {
     () => (ranQuery !== null && sourceSpan ? { query: ranQuery, span: sourceSpan } : null),
     [ranQuery, sourceSpan],
   );
+  const [editorTypes, setEditorTypes] = useState<EditorTypes | null>(null);
   const [running, setRunning] = useState(false);
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
@@ -95,6 +99,26 @@ export default function Playground({ examples, linkable = false }: Props) {
     window.addEventListener("hashchange", loadLink);
     return () => window.removeEventListener("hashchange", loadLink);
   }, [linkable]);
+
+  // Types for hover follow the text shortly after each change, without a
+  // run: only parse and annotate, nothing executes or is logged. The editor
+  // shows them only while its text is the query they were computed for.
+  useEffect(() => {
+    if (compilerStatus !== "ready" || !query.trim()) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      // Hover is optional: a failure here only means no types.
+      nqlTypes(query)
+        .then((spans) => {
+          if (!cancelled && spans) setEditorTypes({ query, spans });
+        })
+        .catch(() => {});
+    }, TYPES_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, compilerStatus]);
 
   // Only user edits: the editor does not report changes made through `value`.
   function handleEdit(value: string) {
@@ -187,7 +211,14 @@ export default function Playground({ examples, linkable = false }: Props) {
             <span className="pgEditorLabel">editor</span>
             <span className="pgRuntimeBadge">WASM · browser</span>
           </div>
-          <Editor value={query} onChange={handleEdit} onRun={() => void handleRun()} error={editorError} highlight={highlight} />
+          <Editor
+            value={query}
+            onChange={handleEdit}
+            onRun={() => void handleRun()}
+            error={editorError}
+            highlight={highlight}
+            types={editorTypes}
+          />
         </div>
         <SchemaPanel
           status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}

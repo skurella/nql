@@ -8,6 +8,7 @@ import CodeMirror, { EditorView, Prec, keymap } from "@uiw/react-codemirror";
 import { type EditorError, errorDiagnostics, errorMarking } from "@/lib/errorMarking";
 import { type SourceHighlight, sourceHighlightEffect, sourceHighlighting } from "@/lib/sourceHighlight";
 import { nql } from "@/lib/nqlLanguage";
+import { type EditorTypes, typeHover } from "@/lib/typeHover";
 
 interface Props {
   value: string;
@@ -17,14 +18,18 @@ interface Props {
   error: EditorError | null;
   /** Query text to highlight for the plan node in focus, until the next edit. */
   highlight: SourceHighlight | null;
+  /** Expression types for hover, shown only while the text is the query they describe. */
+  types: EditorTypes | null;
 }
 
-export default function Editor({ value, onChange, onRun, error, highlight }: Props) {
+export default function Editor({ value, onChange, onRun, error, highlight, types }: Props) {
   // CodeMirror's default keymap binds Mod-Enter to insertBlankLine and handles
   // the key before it bubbles to React, so the run shortcut must live in the
   // editor's own keymap at highest precedence.
   const onRunRef = useRef(onRun);
   onRunRef.current = onRun;
+  const typesRef = useRef(types);
+  typesRef.current = types;
   const extensions = useMemo(
     () => [
       nql(),
@@ -33,6 +38,7 @@ export default function Editor({ value, onChange, onRun, error, highlight }: Pro
       Prec.highest(
         keymap.of([{ key: "Mod-Enter", run: () => { onRunRef.current(); return true; } }]),
       ),
+      typeHover(() => typesRef.current),
     ],
     [],
   );
