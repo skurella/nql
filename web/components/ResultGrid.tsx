@@ -165,7 +165,7 @@ function CellContent({ content, update }: { content: Content; update: Update }) 
 
 // --- Values ---
 
-/** A folded column's cell: the list's length, or `{&hellip;}` for a struct. */
+/** A folded column's cell: the list's length, or `{...}` for a struct. */
 function Summary({ value, levels }: { value: unknown; levels: number }) {
   if (levels === 0) return <span className="rtMuted">{"{"}&hellip;{"}"}</span>;
   const n = (value as unknown[]).length;

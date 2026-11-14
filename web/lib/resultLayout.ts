@@ -146,7 +146,7 @@ function headerDepth(cols: Col[]): number {
 export type Content =
   | { kind: "value"; value: unknown; float: boolean }
   | { kind: "emptyList" }
-  /** A folded column's cell: a count for a list, `{&hellip;}` for a struct. */
+  /** A folded column's cell: a count for a list, `{...}` for a struct. */
   | { kind: "summary"; value: unknown; levels: number }
   /** The control under a long nested list of column `label`: "+N more", or "Show first N" once expanded. */
   | { kind: "more"; list: string; label: string; more: number; open: boolean }

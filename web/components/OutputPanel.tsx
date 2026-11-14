@@ -28,9 +28,11 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
   const shape = resultType ? viewKey(resultType) : "";
   const [saved, setSaved] = useState<{ shape: string; result: unknown; view: ResultView } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  if (resultType !== null && saved !== null && saved.shape !== shape) {
+  const [shownShape, setShownShape] = useState("");
+  if (resultType !== null && shape !== shownShape) {
     // A result of another shape starts afresh, also for later runs of the old one.
-    setSaved(null);
+    setShownShape(shape);
+    if (saved?.shape !== shape) setSaved(null);
     setMenuOpen(false);
   }
   const view = resultType === null ? null : viewFor(saved, shape, result);
