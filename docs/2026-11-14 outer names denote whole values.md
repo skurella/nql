@@ -42,7 +42,7 @@ From `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`:
   course's `lectures`, `S` of `students`, `R` of `results`, `D` of
   `degrees`, `Y` of a degree's `years`.
 - **Cardinality**: a stack of alignments. `courses.lectures.week` is
-  `int @ (C, L)`.
+  `int @ (C, L)`. Each position in the stack is a **level**.
 - **Enclosing context `K`**: the rows an expression is evaluated for:
   the cardinality of the innermost projection, value projection, filter
   predicate or `by:` body whose input has rows, and `()` at top level
@@ -50,18 +50,22 @@ From `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`:
 - **Lift**: a `LiftNode` brings its producer to a longer cardinality,
   over a donor. Its `zip_depth` says how: the producer is zipped with
   the donor over the first `zip_depth` levels and broadcast over the
-  donor's remaining levels.
+  donor's remaining levels. Below, a value is **paired** with rows when
+  it is zipped with them.
 - A name **resolves in** a frame of the scope: the schema frame (a
-  table), an input frame (a field of a current element), or a body
-  frame (a struct item).
+  table), an input frame (a field of a current element), or the frame
+  of a struct literal or a projection's output (a struct item; both are
+  `BodyFrame` in `nql/planner/scope.py`).
 
 Defined here:
 
 - The **context of a frame**: the enclosing context `K` of an
   expression placed directly in that frame. For the schema frame it is
   `()`. For an input frame it is that frame's input cardinality. For a
-  body frame or a pipe frame it is the context of the nearest input
-  frame beneath it, or `()`.
+  `BodyFrame` or a pipe's frame it is the context of the nearest input
+  frame beneath it, or `()`. (Under principle 1 a single struct inside
+  a row is itself lifted to `K`, so the clause "whose input has rows"
+  in the definition of `K` no longer excludes anything.)
 
 ## Principles
 
@@ -98,12 +102,25 @@ stored there has a cardinality `c` that starts with that context
 |---|---|
 | the schema frame | 0 |
 | an outer input frame | the length of that frame's input cardinality |
-| an outer body frame (an item bound further out) | the length of `K` where the item was bound |
+| an outer `BodyFrame` (an item bound further out) | the length of `K` where the item was bound |
 | the innermost input frame, a sibling item, `it` | `len(K)`: no lift |
 
-### Everything else, by depth
+### Everything else, by length
 
-- **Literal:** lifted to `K` with `zip_depth 0`.
+- **Literal:** lifted to `K` with `zip_depth 0`, over the innermost
+  input frame's LQP as donor, like a name.
+- **Struct literal:** its cardinality is `K`, wherever it appears. On
+  main it is `()` when the literal is an input, a field-access object
+  or an operand; that special case (`parent_cardinality`) goes away.
+- **Unary operator, `*`, pipe:** nothing to decide. A unary operator
+  keeps its operand's cardinality. `*` expands to fields of the
+  innermost input frame, which are at `K`. A pipe's `it` is its
+  left-hand value, already at `K`.
+- **Results:** a projection's result has its input's cardinality, and a
+  value projection's result is its body's. A filter's result is its
+  input's with a fresh alignment for the last level, and `group`'s is
+  `K` followed by a fresh alignment, with a fresh alignment for
+  `value`; both as on main.
 - **Field access:** the struct's cardinality followed by the field's
   own (relative) cardinality. Plain concatenation: no shared leading
   part is absorbed.
@@ -122,15 +139,25 @@ stored there has a cardinality `c` that starts with that context
 - **Filter predicate:** must be at exactly the filter input's
   cardinality: one bool per element.
 
-After this, the annotator never compares two alignments. The
-longest-common-prefix `lift_cardinality` is removed, so no code site
-can keep pairing by alignment by accident.
+After this, the annotator never compares two alignments.
+`lift_cardinality` (longest common prefix) is removed, and
+`common_cardinality`, `aggregate_cardinality` and `lower_cardinality`
+become length-based, so no code site can keep pairing by alignment by
+accident. That includes `InputFrame.lookup` and
+`nql/tooling/schema_display.py`, which use `lift_cardinality` today.
+Alignment identity is then consulted only by the LQP nodes' own
+contract checks and by display. This drops requirement 2 of
+`docs/cardinality.md` ("a type must say whether two many-shaped values
+correspond row by row"): the scope says it, not the type.
 
 ### LQP builder and executor
 
 The annotator records `d` for every reference it lifts. The builder
 reads it as the `LiftNode`'s `zip_depth`, where today it takes the
-longest common prefix of producer and target. The executor is unchanged
+longest common prefix of producer and target. Because every expression
+is already at `K`, the lifts the builder inserts today where a value is
+consumed (a struct item, a projection input, a value projection body)
+go away; only the operand lift remains there. The executor is unchanged
 (#59): it zips `zip_depth` levels and broadcasts the rest.
 
 ## Walk-throughs
@@ -174,7 +201,7 @@ students.{name, x: results.{n: name}}
 | expression | resolves in | `d` | cardinality |
 |---|---|---|---|
 | `results` | the schema frame | 0 | at `K = (S)`: `(S, R)`, `zip_depth 0` |
-| `name` in `n: name` | the outer input frame, context `(S)` | 1 | at `K = (S, R)`: `(S, R)`, `zip_depth 1` |
+| `name` in `n: name` | the outer output frame (the item `name`), context `(S)` | 1 | at `K = (S, R)`: `(S, R)`, `zip_depth 1` |
 
 Each student's `x` has four entries (all of `results`), each with `n`
 the current student's name. main gives `["Ada", "Grace", "Katherine"]`
@@ -188,7 +215,7 @@ students.{name, n: count(results[student_name = name])}
 
 - `results` is `(S, R)`; the filter's input frame has context `(S, R)`.
 - `student_name` is a field of the filter's current element: `(S, R)`.
-- `name` resolves in the outer input frame (`d = 1`): `(S, R)`,
+- `name` resolves in the outer output frame (`d = 1`): `(S, R)`,
   `zip_depth 1`.
 - Both operands are at exactly `K = (S, R)`. The predicate is one bool
   per element.
@@ -204,8 +231,8 @@ courses.{x: lectures.{n: count(lectures)}}
 
 | expression | resolves in | `d` | cardinality |
 |---|---|---|---|
-| `lectures` (the inner input) | the outer input frame | 1 | `(C, L)` at `K = (C)`, no lift |
-| `lectures` in `count(…)` | the outer input frame (a lecture has no `lectures` field) | 1 | at `K = (C, L)`: `(C, L)` followed by `(L)`: `(C, L, L)`, `zip_depth 1` |
+| `lectures` (the inner input) | the `courses` input frame, innermost at that point | 1 | `(C, L)` at `K = (C)`, no lift |
+| `lectures` in `count(…)` | the `courses` input frame, now an outer one (a lecture has no `lectures` field) | 1 | at `K = (C, L)`: `(C, L)` followed by `(L)`: `(C, L, L)`, `zip_depth 1` |
 
 `count` folds everything past `len(K) = 2`: 3 for every lecture. main
 gives an error ("aggregate 'count' operand has no axis to fold beneath
@@ -222,13 +249,13 @@ LQP sketch (projection nodes omitted):
 
 ### 5. The same name at any depth
 
-| query | cardinality of the reference | result | main |
+| query | cardinality of the aggregate's operand | result | main |
 |---|---|---|---|
 | `count(courses)` | `(C)` at `K = ()` | 3 | 3 |
 | `courses.{n: count(courses)}` | `(C, C)` | 3 per course | error |
 | `courses.{x: students.{n: count(courses)}}` | `(C, S, C)` | 3 per course per student | 3 |
 | `courses.{n: count(courses.lectures)}` | `(C, C, L)` | 9 per course | 3 |
-| `students.{share: cohort / sum(students.cohort)}` | `(S, S)`, `sum` at `(S)` | each cohort divided by 6071 | error |
+| `students.{share: cohort / sum(students.cohort)}` | `(S, S)`, `sum` at `(S)` | each cohort divided by 6071 (0: integer division) | error |
 
 The last two rows are the language-evolution doc's own examples.
 
@@ -339,15 +366,32 @@ From outer names (second PR):
 - A filter predicate that names its own table is no longer one bool per
   element: `students.cohort[students.cohort >= 2024]` becomes
   `students.cohort[it >= 2024]`.
+- A correlated filter over the same table compares against the current
+  element: `students.{n: name, m: students[name = n]}` gives the
+  matching student. main gives every student.
+- A projection over a single struct inside a row is evaluated per row:
+  in `courses.{x: term.{n: name, t: title}}`, `t` is the current
+  course's title. main gives all three titles in every course.
+- Filtering or grouping a value that is single per row is an error:
+  `courses.{x: title[title = "VLSI Design"]}`,
+  `courses.{x: lectures.{y: it[week > 1]}}`,
+  `courses.{x: lectures.{g: group(it)}}`. These run on main.
+- More comparisons between a row's value and an outer value type-check:
+  `courses.{x: lectures.{y: staff_name = students.name}}`.
 - Queries that crashed on a repeated alignment now run
   (walk-through 6).
 
 Each PR counts its changes with the before/after comparison over
-`python/tests/queries.py` and the 16,080-query corpus (the annotator
-tests' error lists and generated queries over the test catalog).
+`python/tests/queries.py` and a 16,080-query corpus generated for
+these PRs (not in the repo: the annotator tests' error lists plus
+generated queries over the test catalog).
 
 ## Display
 
-Cardinalities with a repeated alignment appear in the LQP text, the
-plan graph and hover types, e.g. `@ (A, A)`. The owner confirms this
-display in the second PR.
+Two things change in the LQP text, the plan graph and hover types. The
+owner confirms both in the second PR.
+
+- A cardinality can repeat an alignment, e.g. `@ (A, A)`.
+- Every literal and outer name in a row is shown at `K`, with its own
+  lift. In `results.{adjusted: grade + 5}`, `5` is `int @ (A,)`, lifted
+  over the scan; on main it is `int`, lifted over the other operand.
