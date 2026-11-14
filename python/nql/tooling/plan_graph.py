@@ -62,8 +62,8 @@ def _kind_and_detail(n: lqp.LQPNode) -> tuple[str, str | None]:
             return "projection", None
         case lqp.FieldAccessNode(field_name=name):
             return "field_access", name
-        case lqp.LiftNode(zip_depth=zip_depth):
-            return "lift", f"zip_depth {zip_depth}"
+        case lqp.LiftNode():
+            return "lift", None
         case lqp.FilterNode():
             return "filter", None
         case lqp.GroupByNode():
@@ -89,6 +89,7 @@ def lqp_graph(
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `axes` names the
     output type's cardinality, outermost first; empty for a singleton.
+    A lift also carries its `zip_depth`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
@@ -110,6 +111,8 @@ def lqp_graph(
         node: dict[str, Any] = {"id": idx, "kind": kind}
         if detail is not None:
             node["detail"] = detail
+        if isinstance(n, lqp.LiftNode):
+            node["zip_depth"] = n.zip_depth
         node["type"] = type_formatter.format(n.output_type)
         node["axes"] = type_formatter.alignment_names(n.output_type.cardinality)
         # The same formatter names the tree's alignments, so they match the edges.

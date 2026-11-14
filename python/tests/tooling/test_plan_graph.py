@@ -91,7 +91,7 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
     assert ("literal", "2023") in details.values()
     assert ("binary_expr", ">=") in details.values()
     assert ("filter", None) in details.values()
-    assert ("lift", "zip_depth 0") in details.values()
+    assert ("lift", None) in details.values()
     shape = [(details[e["target"]][0], e["role"]) for e in graph["edges"] if e.get("shape")]
     # A binding named `input` is data; only the projection's input slot and
     # lift donors are shape edges.
@@ -99,6 +99,15 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
     assert ("lift", "donor") in shape
     assert all(role in ("input", "donor") for _, role in shape)
     assert sum(1 for kind, role in shape if (kind, role) == ("projection", "input")) == 1
+
+
+def test_lift_carries_its_zip_depth(catalog: SchemaCatalog) -> None:
+    # `courses.title` is zipped with each lecture's course; the literal
+    # pairs with nothing.
+    _, graph = build("courses.lectures.{course: courses.title, tag: 1}", catalog)
+    lifts = sorted(node["zip_depth"] for node in graph["nodes"] if node["kind"] == "lift")
+    assert lifts == [0, 1]
+    assert all("zip_depth" not in node for node in graph["nodes"] if node["kind"] != "lift")
 
 
 @pytest.mark.parametrize(

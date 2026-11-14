@@ -30,6 +30,8 @@ export interface PlanGraphNode {
   type: string;
   /** Alignment names of the output cardinality, outermost first; empty for a singleton. */
   axes: string[];
+  /** A lift's count of leading levels zipped with its donor; absent on other kinds. */
+  zip_depth?: number;
   /** The output type as a schema-style tree, alignments named as in `axes`. */
   type_tree: SchemaDisplayNode;
   /** The query text the node came from (code-point offsets into the query). */

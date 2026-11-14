@@ -64,9 +64,55 @@ interface Layout {
   edges: LaidOutEdge[];
 }
 
+/** The alignments a lift zips with its donor: the first `zip_depth` of its own. */
+function zipped(node: PlanGraphNode): string[] {
+  return node.axes.slice(0, node.zip_depth ?? 0);
+}
+
+/** The words after the kind: the node's detail, or `at` before a lift's zipped alignments. */
+function nodeDetail(node: PlanGraphNode): string | undefined {
+  return zipped(node).length > 0 ? "at" : node.detail;
+}
+
+/** The detail with any zipped alignments spelled out, for text and screen readers. */
+function detailText(node: PlanGraphNode): string {
+  const detail = nodeDetail(node);
+  return detail === undefined ? "" : " " + [detail, ...zipped(node)].join(" ");
+}
+
 function nodeText(node: PlanGraphNode): string {
-  const text = node.detail !== undefined ? `${node.kind} ${node.detail}` : node.kind;
+  const detail = nodeDetail(node);
+  const text = detail !== undefined ? `${node.kind} ${detail}` : node.kind;
   return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS - 1) + "…" : text;
+}
+
+/** Width of a node's zipped-alignment chips, with a space before them; 0 without any. */
+function zippedWidth(node: PlanGraphNode): number {
+  const count = zipped(node).length;
+  return count > 0 ? CHAR + count * CHIP : 0;
+}
+
+/** A detail as shown in the panels below the graph: zipped alignments as chips. */
+function Detail({ node }: { node: PlanGraphNode }) {
+  const detail = nodeDetail(node);
+  if (detail === undefined) return null;
+  return (
+    <>
+      {" " + detail}
+      {zipped(node).length > 0 ? (
+        <>
+          {" "}
+          <span className="pgPlanZipped">
+            {zipped(node).map((name, i) => (
+              <span key={i} className={`pgPlanChip axis${axisColour(name)}`}>
+                {name}
+              </span>
+            ))}
+          </span>
+        </>
+      ) : null}
+    </>
+  );
 }
 
 /** The point `distance` back from the end of a polyline. */
@@ -110,7 +156,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
 
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   for (const node of graph.nodes) {
-    const width = PAD_X + ID_D + ID_GAP + nodeText(node).length * CHAR + PAD_X;
+    const width = PAD_X + ID_D + ID_GAP + nodeText(node).length * CHAR + zippedWidth(node) + PAD_X;
     g.setNode(String(node.id), { width, height: NODE_H });
   }
   g.setNode(RESULT_KEY, { width: RESULT_W, height: RESULT_H });
@@ -228,7 +274,7 @@ function axisFocus(graph: PlanGraphData, name: string): AxisFocus {
 }
 
 function nodeLabel(node: PlanGraphNode): string {
-  return `${node.id} ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`;
+  return `${node.id} ${node.kind}${detailText(node)}`;
 }
 
 /** The trace strip as one sentence, for screen readers. */
@@ -246,7 +292,7 @@ function NodeList({ ids, byId }: { ids: number[]; byId: Map<number, PlanGraphNod
       <span key={id}>
         {i > 0 ? ", " : null}
         <span className="pgPlanSelectedId">{node.id}</span> {node.kind}
-        {node.detail !== undefined ? " " + node.detail : ""}
+        <Detail node={node} />
       </span>
     );
   });
@@ -275,6 +321,8 @@ function splinePath(points: Point[]): string {
 
 interface AxisChipsProps {
   names: string[];
+  /** The tooltip; defaults to the cardinality the chips spell. */
+  title?: string;
   at: Point;
   on: boolean;
   /** The alignment pinned by a tap, click or Enter, if any. */
@@ -285,12 +333,12 @@ interface AxisChipsProps {
   onPin: (name: string) => void;
 }
 
-function AxisChips({ names, at, on, pinned, tabStops, onHover, onPin }: AxisChipsProps) {
+function AxisChips({ names, title, at, on, pinned, tabStops, onHover, onPin }: AxisChipsProps) {
   const left = at.x - (names.length * CHIP) / 2;
   const top = at.y - CHIP / 2;
   return (
     <g className={"pgPlanAxes" + (on ? " on" : "")}>
-      <title>{`@ (${names.join(", ")}${names.length === 1 ? "," : ""})`}</title>
+      <title>{title ?? `@ (${names.join(", ")}${names.length === 1 ? "," : ""})`}</title>
       {names.map((name, i) => (
         <g
           key={i}
@@ -508,7 +556,7 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
                 }
                 tabIndex={0}
                 role="button"
-                aria-label={`${node.id}: ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`}
+                aria-label={`${node.id}: ${node.kind}${detailText(node)}`}
                 aria-pressed={selected === node.id}
                 onClick={() => toggle(node.id)}
                 onPointerEnter={(e) => {
@@ -538,8 +586,9 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
                   {node.id}
                 </text>
                 <text className="pgPlanLabel" x={left + PAD_X + ID_D + ID_GAP} y={y} fontSize={FONT} dominantBaseline="central">
-                  <tspan className="pgPlanKind">{node.kind}</tspan>
-                  {text.length > node.kind.length ? (
+                  {/* A lift's `at` reads with its kind; the zipped alignments follow as chips. */}
+                  <tspan className="pgPlanKind">{zipped(node).length > 0 ? text : node.kind}</tspan>
+                  {zipped(node).length === 0 && text.length > node.kind.length ? (
                     <tspan className="pgPlanDetail">{text.slice(node.kind.length)}</tspan>
                   ) : null}
                 </text>
@@ -561,6 +610,30 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
               />
             ) : null,
           )}
+          {/* A lift's zipped alignments, in the node after its `at`; traced like edge chips. */}
+          {layout.nodes.map(({ node, x, y, width, text }) => {
+            const names = zipped(node);
+            if (names.length === 0) return null;
+            // One space after the label text, then the chips.
+            const chipsLeft = x - width / 2 + PAD_X + ID_D + ID_GAP + (text.length + 1) * CHAR;
+            return (
+              <AxisChips
+                key={`zipped-${node.id}`}
+                names={names}
+                title={`Zipped with the donor: ${names.join(", ")}`}
+                at={{ x: chipsLeft + (names.length * CHIP) / 2, y }}
+                on={focus?.carriers.has(node.id) ?? false}
+                pinned={pinnedAxis}
+                tabStops={new Set()}
+                onHover={(name) => {
+                  // The chips sit on the node: keep it hovered while the pointer is over them.
+                  setHoverAxis(name);
+                  setHoverNode(name === null ? null : node.id);
+                }}
+                onPin={pinAxis}
+              />
+            );
+          })}
           <g className={"pgPlanResult" + (focus?.carriers.has(graph.root) ? " on" : "")}>
             <rect
               x={layout.result.x - RESULT_W / 2}
@@ -597,7 +670,7 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
           <div className="pgPlanDetailsHead">
             <span>
               <span className="pgPlanSelectedId">{selectedNode.id}</span> {selectedNode.kind}
-              {selectedNode.detail !== undefined ? " " + selectedNode.detail : ""}
+              <Detail node={selectedNode} />
             </span>
             <TypeWithAxes node={selectedNode.type_tree} />
           </div>
