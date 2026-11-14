@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 
 import { SchemaTree } from "@/components/SchemaPanel";
-import TourExample, { type TourExampleData } from "@/components/TourExample";
-import tour from "@/lib/tourExamples.json";
-import type { SchemaDisplayNode } from "@/lib/types";
+import TourExample from "@/components/TourExample";
+import { TOUR_SCHEMA, TOUR_STEPS } from "@/lib/tourExamples";
 
 // The prose of each step; the queries and their recorded results live in
-// lib/tourExamples.json, checked by tests/examples.test.mjs.
+// lib/tourExamples.json.
 const PROSE: Record<string, ReactNode> = {
   values: (
     <p className="prose">
@@ -24,7 +23,7 @@ const PROSE: Record<string, ReactNode> = {
   inside: (
     <p className="prose">
       <code>x.{"{"}&hellip;{"}"}</code> evaluates the braces inside each element of <code>x</code>{" "}
-      and builds one struct per element. A bare name <code>{"{"}name{"}"}</code> is short
+      and builds one struct per element (once, for a single struct). A bare name <code>{"{"}name{"}"}</code> is short
       for <code>{"{"}name: name{"}"}</code>. The next step sees only what the braces produced: in{" "}
       <code>{"{"}x: 2{"}"}.{"{"}z: x * 3{"}"}.{"{"}x{"}"}</code>, <code>x</code> is gone.
     </p>
@@ -42,14 +41,16 @@ const PROSE: Record<string, ReactNode> = {
   ),
   it: (
     <p className="prose">
-      <code>it</code> is the element itself, for lists of plain values rather than structs.
+      <code>it</code> is the element itself. It is what you use when the elements are plain values
+      rather than structs.
     </p>
   ),
   "outer-names": (
     <p className="prose">
-      Inside nested braces the fields of enclosing elements stay visible, unless the inner element
-      has a field of the same name. Items have their own <code>name</code>, so the customer&rsquo;s
-      is stored first under another one.
+      Inside nested braces, names from the enclosing braces stay visible: the outer
+      element&rsquo;s fields and the fields defined before. An inner name hides an outer one:
+      items have their own <code>name</code>, so the customer&rsquo;s is stored first under
+      another.
     </p>
   ),
   aggregates: (
@@ -92,11 +93,11 @@ export default function LanguageTour() {
           </p>
         </div>
         <div className="tourSchema">
-          <SchemaTree nodes={tour.schema as SchemaDisplayNode[]} />
+          <SchemaTree nodes={TOUR_SCHEMA} />
         </div>
       </div>
-      {tour.steps.map((step, i) => (
-        <div key={step.id} id={step.id} className="ovFeature">
+      {TOUR_STEPS.map((step, i) => (
+        <div key={step.id} id={step.id} className="ovFeature tourStep">
           <div className="ovFeatureHeader">
             <h3 className="ovFeatureName">
               <span className="tourStepNum">{i + 1}</span>
@@ -106,7 +107,7 @@ export default function LanguageTour() {
           </div>
           <div className="tourExamples">
             {step.examples.map((example) => (
-              <TourExample key={example.query} example={example as TourExampleData} />
+              <TourExample key={example.query} example={example} />
             ))}
           </div>
         </div>

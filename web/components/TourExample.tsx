@@ -7,13 +7,7 @@ import Link from "next/link";
 import NqlCode from "@/components/NqlCode";
 import ResultGrid from "@/components/ResultGrid";
 import { playgroundHref } from "@/lib/playgroundLink";
-import type { SchemaDisplayNode } from "@/lib/types";
-
-export interface TourExampleData {
-  query: string;
-  result: unknown;
-  type: SchemaDisplayNode;
-}
+import type { TourExampleData } from "@/lib/tourExamples";
 
 const TABS = [
   ["query", "Query"],
@@ -30,13 +24,12 @@ export default function TourExample({ example }: { example: TourExampleData }) {
 
   return (
     <div className="tourPane" data-tab={tab}>
-      <div className="tourTabs" role="tablist">
+      <div className="tourTabs">
         {TABS.map(([value, label]) => (
           <button
             key={value}
             type="button"
-            role="tab"
-            aria-selected={tab === value}
+            aria-pressed={tab === value}
             className={"tabBtn" + (tab === value ? " active" : "")}
             onClick={() => setTab(value)}
           >

@@ -368,28 +368,6 @@ code {
 }
 
 /* Type table */
-.typeTable { width: 100%; border-collapse: collapse; }
-.typeTable th {
-  text-align: left;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-4);
-  padding: 0.5rem 0.75rem;
-  border-bottom: 2px solid var(--line);
-}
-.typeTable td {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-3);
-  font-size: 0.875rem;
-  vertical-align: top;
-  word-break: break-word;
-}
-.typeTable tr:last-child td { border-bottom: none; }
-.typeTable td:first-child { font-family: var(--mono); color: var(--blue); font-size: 0.78rem; }
-.typeTable tbody tr:hover td { background: var(--surface-2); }
 
 /* Roadmap */
 .roadmap { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
@@ -1296,7 +1274,7 @@ span.pgSchemaTwisty { cursor: default; }
   border-radius: var(--r);
   background: var(--surface-3);
 }
-.ovFeatureHeader .prose code { white-space: nowrap; }
+.tourStep .prose code { white-space: nowrap; }
 /* An example is a pane like the playground's (components/TourExample.tsx).
    From 960px: query and result side by side under column headers, the
    playground link under the query. Below: Query / Result tabs. */

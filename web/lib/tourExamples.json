@@ -374,8 +374,8 @@
       "title": "Aggregates",
       "examples": [
         {
-          "query": "sum(customers.orders.items.price)",
-          "result": 694.5,
+          "query": "sum(customers.orders.items.(price * quantity))",
+          "result": 783,
           "type": {
             "name": "",
             "type": "float",
@@ -383,11 +383,11 @@
           }
         },
         {
-          "query": "customers.{name, spent: sum(orders.items.price)}",
+          "query": "customers.{name, spent: sum(orders.items.(price * quantity))}",
           "result": [
             {
               "name": "Alice",
-              "spent": 217.5
+              "spent": 227
             },
             {
               "name": "Bob",
@@ -395,7 +395,7 @@
             },
             {
               "name": "Carol",
-              "spent": 79
+              "spent": 158
             }
           ],
           "type": {
@@ -419,12 +419,12 @@
           }
         },
         {
-          "query": "customers.orders.{status, spent: sum(items.price)}",
+          "query": "customers.orders.{status, spent: sum(items.(price * quantity))}",
           "result": [
             [
               {
                 "status": "shipped",
-                "spent": 88.5
+                "spent": 98
               },
               {
                 "status": "pending",
@@ -440,7 +440,7 @@
             [
               {
                 "status": "delivered",
-                "spent": 79
+                "spent": 158
               }
             ]
           ],

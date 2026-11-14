@@ -91,7 +91,8 @@ def run_query(query):
 
 
 def run_query_json(query):
-    # The result and its type, as the playground's Result tab gets them.
+    # The result and its type, as the playground's Result tab gets them: keep
+    # in step with run_nql and describe_result_type in lib/nqlCompilerClient.ts.
     from nql.planner.lqp_format import TypeFormatter
     from nql.tooling.schema_display import describe_type
 
