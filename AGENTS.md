@@ -38,6 +38,9 @@ These apply to every agent that prepares a PR:
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
   description are the only GitHub writes.
+- **Confirm with the owner before opening a PR**, unless it is
+  obvious. When a change continues the work of an open PR, ask
+  whether to update that PR instead of opening a new one.
 - **The repo owner is the author of every commit.** Before
   committing, set git `user.name` and `user.email` to the author of
   the latest commit on `main`, so no commit is authored by "Claude"
