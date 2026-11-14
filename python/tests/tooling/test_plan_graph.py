@@ -101,7 +101,16 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
 
 @pytest.mark.parametrize(
     ("source", "detail"),
-    [('"shipped"', '"shipped"'), ("true", "true"), ("false", "false"), ("2.5", "2.5"), ("7", "7")],
+    [
+        ('"shipped"', '"shipped"'),
+        ('"café"', '"café"'),
+        (r'"say \"hi\""', r'"say \"hi\""'),
+        (r'"a\\b"', r'"a\\b"'),
+        ("true", "true"),
+        ("false", "false"),
+        ("2.5", "2.5"),
+        ("7", "7"),
+    ],
 )
 def test_literal_detail_is_nql_source(source: str, detail: str, catalog: SchemaCatalog) -> None:
     _, graph = build(source, catalog)

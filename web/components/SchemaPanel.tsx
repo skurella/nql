@@ -49,7 +49,7 @@ type RenderType = (node: SchemaDisplayNode) => ReactNode;
 
 const listBrackets: RenderType = (node) => node.type + "[]".repeat(node.axes.length);
 
-/** A tree of fields and their types. The plan graph reuses it, drawing alignments instead of `[]`. */
+/** A tree of fields and their types. The plan graph reuses it, drawing each alignment as a chip inside its `[]`. */
 export function SchemaTree({
   nodes,
   renderType = listBrackets,

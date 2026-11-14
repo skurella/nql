@@ -93,6 +93,12 @@ test("playground logs in and runs queries", async ({ page }) => {
     await expect(page.getByText("carol@example.com").first()).toBeVisible();
   });
 
+  await test.step("the query plan draws as a graph", async () => {
+    await page.getByRole("button", { name: "Query Plan" }).click();
+    await expect(page.getByRole("button", { name: "0: scan customers" })).toBeVisible();
+    await page.getByRole("button", { name: "Result" }).click();
+  });
+
   await test.step("invalid query via the Run button shows an error", async () => {
     await editor.fill("customers.{");
     const response = runResponse(page);

@@ -869,7 +869,7 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanSvg { display: block; margin: 0 auto; font-family: var(--mono); }
 .pgPlanEdge { fill: none; stroke: var(--ink-4); stroke-width: 1.2; }
 .pgPlanEdge.shape { stroke-dasharray: 4 3; }
-.pgPlanArrow { fill: var(--ink-4); }
+.pgPlanArrow { fill: var(--ink-4); fill: context-stroke; }
 .pgPlanRole rect { fill: var(--surface-3); }
 .pgPlanRole text { fill: var(--ink-2); }
 .pgPlanAxis { cursor: pointer; outline: none; }
@@ -943,7 +943,8 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanNode:focus-visible > rect, .pgPlanNode.selected > rect { stroke: var(--blue); stroke-width: 2; }
 .pgPlanId { fill: var(--blue-lt); stroke: var(--blue-md); }
 .pgPlanIdText { fill: var(--blue); font-weight: 600; }
-.pgPlanKind { fill: color-mix(in srgb, var(--plan-hue) 80%, var(--ink)); }
+/* 60% hue: the light-green kinds need the ink to reach 4.5:1 on their tint. */
+.pgPlanKind { fill: color-mix(in srgb, var(--plan-hue) 60%, var(--ink)); }
 .pgPlanDetail { fill: var(--ink); font-weight: 500; }
 .pgPlanResult rect { fill: var(--blue); }
 .pgPlanResult text { fill: var(--on-blue); font-weight: 600; }
@@ -966,6 +967,14 @@ span.pgSchemaTwisty { cursor: default; }
   text-align: center;
   font-weight: 600;
   color: var(--blue);
+}
+.pgSrOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .pgPlanDetails { max-width: 30rem; }
 .pgPlanDetailsHead { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.3rem; }
