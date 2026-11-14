@@ -100,6 +100,14 @@ orchestrator session:
 - **Children talk to the orchestrator, not to each other.** A child
   needs to know only its own task and what reaches it through the
   orchestrator.
+- **Children ask the owner directly.** A child puts its plans,
+  questions and decisions to the owner in its own session chat, not
+  through the orchestrator. It sends the orchestrator only merge
+  reports, its handover, and at most a one-line note of a plan for
+  awareness. The orchestrator raises a child's work with the owner
+  only when the orchestrator itself should act, such as proposing
+  shared groundwork. A spike is the exception: it reports to the
+  orchestrator.
 - **Merges are announced, and relayed selectively.** Each child tells
   the orchestrator as soon as its PR is merged. The orchestrator
   decides which children with open PRs the merge affects (their code
