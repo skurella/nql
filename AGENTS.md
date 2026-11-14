@@ -21,10 +21,11 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 These apply to every agent that prepares a PR:
 
 - **Fable subagents review, and only review.** A fresh Fable subagent
-  reviews the plan before implementation, and the implementation
-  before the PR is opened. The reviewer gets the plan or diff and the
-  relevant spec, not the author's conclusions. Iterate until a round
-  has no substantive findings; record any rejected finding and why.
+  (Opus when Fable is unavailable) reviews the plan before
+  implementation, and the implementation before the PR is opened. The
+  reviewer gets the plan or diff and the relevant spec, not the
+  author's conclusions. Iterate until a round has no substantive
+  findings; record any rejected finding and why.
 - **PR descriptions do not restate CI.** No "Verification" section
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
@@ -60,10 +61,6 @@ These apply to every agent that prepares a PR:
   changes what existing queries mean, run every query in
   `python/tests/queries.py` on `main` and on the branch, and account
   for each difference in the PR description.
-- **A visible change to the website comes with screenshots.** When a
-  PR changes how `web/` looks or behaves, show the owner before and
-  after screenshots of each affected view in the session chat: before
-  from `main`, after from the branch, at the same viewport and state.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
@@ -80,12 +77,28 @@ orchestrator session:
   opens the PR.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used.
-- **Merges are announced.** Each child tells the orchestrator as soon
-  as its PR is merged. The orchestrator then tells every child with
-  an open PR what landed, so each can re-check its approach against
-  the new `main` and rebase its own branch onto it. Only merges are
-  relayed between sessions; changes to a PR that is still open are
-  not, since they are noise until they land.
+- **Children talk to the orchestrator, not to each other.** A child
+  needs to know only its own task and what reaches it through the
+  orchestrator.
+- **Merges are announced, and relayed selectively.** Each child tells
+  the orchestrator as soon as its PR is merged. The orchestrator
+  decides which children with open PRs the merge affects (their code
+  overlaps, or their approach depends on what changed) and tells only
+  those what landed and what it means for them. Changes to a PR that
+  is still open are not relayed; they are noise until they land.
+- **The orchestrator spots shared groundwork.** When several children
+  need the same preparatory change, the orchestrator proposes to the
+  owner and to those children that it lands first, as its own PR, and
+  says which child does it.
+- **Rule changes go through the orchestrator.** If the owner gives a
+  child a rule meant for an `AGENTS.md` file, the child does not edit
+  any `AGENTS.md`. It sends the rule to the orchestrator in the
+  owner's words. The orchestrator adds it to its rules PR, opening one
+  if none is open, and is the only session that pushes to that PR.
+- **A finishing child hands over its follow-ups.** When a child's
+  work is done, it sends the orchestrator, in one message, the list of
+  everything it found but did not do, each item with enough context to
+  brief a new session.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.

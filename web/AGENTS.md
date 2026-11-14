@@ -81,6 +81,32 @@ console.log(body + '.' + b64url(sig));
 
 Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path=/).
 
+## Conventions
+
+- **Follow the OS, don't duplicate it.** The site follows the visitor's
+  OS preferences, such as colour scheme and reduced motion, and adds
+  no toggles of its own for them.
+- **Colours come from the tokens.** New UI uses the colour tokens in
+  `app/globals.css`, which carry the dark theme, rather than literal
+  colours.
+- **Every query on the site is checked.** Example, landing and tour
+  queries live in the `lib/*Examples.json` files and are run by
+  `npm test`. A query that cannot run today (planned syntax, host
+  parameters, tables outside the sample catalog) is marked as such
+  (`runs: false` in `landingExamples.json`, or the `planned` section
+  of `languageExamples.json`), never left unchecked. Tour queries must
+  run.
+- **A visible change comes with screenshots.** When a PR changes how
+  the site looks or behaves, show the owner before and after
+  screenshots of each affected view in the session chat: before from
+  `main`, after from the branch, at the same viewport and state.
+- **Changes to the language pipeline are announced first.** If web
+  work needs a change under `python/nql/planner/` or
+  `python/nql/exec/`, announce it to the language side before the PR
+  merges, since open language branches build on that code. A child
+  session raises it with its orchestrator, which tells the language
+  orchestrator; without an orchestrator, tell the owner.
+
 ## Typography conventions
 
 - Use HTML entities in JSX/TSX source, not literal Unicode characters (`&mdash;` not `—`, `&hellip;` not `…`, etc.). Entities are unambiguous when reading source code.
