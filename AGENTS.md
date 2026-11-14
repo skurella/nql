@@ -14,6 +14,8 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When the user asks to suggest, propose, discuss, think harder, or otherwise requests a decision point before implementation, stop after presenting the recommendation. Do not modify files, regenerate snapshots, or run implementation steps until the user explicitly approves that plan.
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
+- Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
+- When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
 
 ## Pull requests
@@ -21,10 +23,11 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 These apply to every agent that prepares a PR:
 
 - **Fable subagents review, and only review.** A fresh Fable subagent
-  reviews the plan before implementation, and the implementation
-  before the PR is opened. The reviewer gets the plan or diff and the
-  relevant spec, not the author's conclusions. Iterate until a round
-  has no substantive findings; record any rejected finding and why.
+  (Opus when Fable is unavailable) reviews the plan before
+  implementation, and the implementation before the PR is opened. The
+  reviewer gets the plan or diff and the relevant spec, not the
+  author's conclusions. Iterate until a round has no substantive
+  findings; record any rejected finding and why.
 - **PR descriptions do not restate CI.** No "Verification" section
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
@@ -48,14 +51,34 @@ These apply to every agent that prepares a PR:
   and pushing with `--force-with-lease` is fine; if the push is
   refused, merge `main` in and say so. Never rewrite a branch you did
   not create.
+- **Start from the latest `main`.** Before pushing code changes, fetch
+  `origin/main` and rebase onto it, so work is never based on a stale
+  `main`.
 - **The owner merges.** Do not merge a PR unless the owner says so in
-  your session.
+  your session. In orchestrated work the orchestrator merges a child's
+  PR once the owner approves it there; a child cannot act on approval
+  relayed from another session.
+- **A PR's description is its merge commit message.** A squash
+  merge uses the PR title with ` (#N)` appended as the commit title
+  and the PR description verbatim as the body. Do not write a shorter
+  or different message by hand.
 - **Refactors go first, in their own PR.** A behaviour change does
   not carry the restructuring that prepares for it.
 - **A semantic change reports a before/after comparison.** When a PR
   changes what existing queries mean, run every query in
   `python/tests/queries.py` on `main` and on the branch, and account
   for each difference in the PR description.
+- **Changes to the plan are displayed with care.** A change that
+  affects the query plan makes sure the plan still displays correctly
+  and readably: the LQP text, `nql/tooling/plan_graph.py` and the
+  playground. Ask the owner to confirm any change to how the plan is
+  displayed.
+- **One name for one fact.** A fact keeps the same name in every
+  layer it appears in: the node, the text plan, the tooling export.
+- **Keep named intermediates.** Don't inline a well-named
+  intermediate variable to save a line.
+- **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
+  they are; presentation (labels, wording) is derived in `web/`.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
@@ -72,15 +95,49 @@ orchestrator session:
   opens the PR.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used.
-- **Merges are announced.** Each child tells the orchestrator as soon
-  as its PR is merged. The orchestrator then tells every child with
-  an open PR what landed, so each can re-check its approach against
-  the new `main` and rebase its own branch onto it. Only merges are
-  relayed between sessions; changes to a PR that is still open are
-  not, since they are noise until they land.
+- **Children talk to the orchestrator, not to each other.** A child
+  needs to know only its own task and what reaches it through the
+  orchestrator.
+- **Merges are announced, and relayed selectively.** Each child tells
+  the orchestrator as soon as its PR is merged. The orchestrator
+  decides which children with open PRs the merge affects (their code
+  overlaps, or their approach depends on what changed) and tells only
+  those what landed and what it means for them. Changes to a PR that
+  is still open are not relayed; they are noise until they land.
+- **The orchestrator spots shared groundwork.** When several children
+  need the same preparatory change, the orchestrator proposes to the
+  owner and to those children that it lands first, as its own PR, and
+  says which child does it.
+- **Rule changes go through the orchestrator.** If the owner gives a
+  child a rule meant for an `AGENTS.md` file, the child does not edit
+  any `AGENTS.md`. It sends the rule to the orchestrator in the
+  owner's words. The orchestrator adds it to its rules PR, opening one
+  if none is open, and is the only session that pushes to that PR.
+- **A finishing child hands over.** When a child's work is done, it
+  sends the orchestrator, in one message: everything it found but did
+  not do, each item with enough context to brief a new session; and
+  what it learned that should change these rules (what went wrong or
+  cost time, and the rule that would have prevented it); and whether
+  it is still handling other work, such as another PR or an open
+  discussion. The orchestrator then archives the session if it is not.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.
+
+## Spikes
+
+A spike answers a question with a measured result; its code is not
+merged. It runs without waiting for the owner:
+
+- **Decide and record.** Make every decision yourself and keep going.
+  Record each one as it is made: what was undecided, the options, the
+  choice and why, and which results depend on it.
+- **Present decisions for confirmation.** The report lists the
+  decisions, numbered, under their own heading, separate from open
+  questions. The owner confirms reading each one individually; nothing
+  acts on a decision before that.
+- **Display is out of scope.** A spike need not keep the plan's
+  display (LQP text, plan graph, playground) working.
 
 ## NQL is not SQL (load-bearing)
 
@@ -119,7 +176,7 @@ Pipeline: **parse → annotate → build LQP → execute.**
 
 - `nql/planner/parser.py` (+ `grammar.lark`) — Lark grammar to AST in `ast.py`.
 - `nql/planner/annotator.py` — type-checks the AST. `visit(node, scope) -> NqlType`. Records side-tables keyed by `id(node)`: `types` (every node's inferred type), `resolutions` (a tagged resolution per name reference, see `nql/planner/scope.py`), `star_expansions` (the names a `*` expands to).
-- `nql/planner/lqp_builder.py` — converts the annotated AST into the LQP (`lqp.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, name references that cross a projection's input frame lower to a `FieldAccessNode` over the LQP of the frame that resolved the name (possibly an enclosing one). Each AST node is built once (`_built`); references reuse that LQP and `_field_access` is memoized; producing the *literal AST-built form* with no optimization passes (static-shortcut/CSE are deferred).
+- `nql/planner/lqp_builder.py` — converts the annotated AST into the LQP (`lqp.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, name references that cross a projection's input frame lower to a `FieldAccessNode` over the LQP of the frame that resolved the name (possibly an enclosing one). Each AST node is built once (`_built`); references reuse that LQP and `_field_access` is memoized; producing the *literal AST-built form* with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder.
 - `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` and operator dispatch live in `nql/exec/values.py` and `nql/exec/ops.py`.
 - `nql/tooling/` — presentation helpers for the playground and other tools (e.g. the schema panel's type trees). Not part of the pipeline, which never imports it.
 
