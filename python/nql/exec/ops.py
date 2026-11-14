@@ -2,11 +2,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from nql.exec.values import Value
-from nql.types import BoolType, FloatType, IntType, NqlType, TextType, common_cardinality
+from nql.types import BoolType, FloatType, IntType, NqlType, TextType
 
 
 @dataclass(frozen=True)
 class BinaryOp:
+    """`resolve` types one pair of elements: it takes the operands' element
+    types (cardinality stripped) and returns the result's element type, or
+    None if the operator does not apply. The result cardinality is decided
+    separately, by the annotator."""
+
     symbol: str
     resolve: Callable[[NqlType, NqlType], NqlType | None]
     apply: Callable[[Value, Value], Value]
@@ -14,6 +19,11 @@ class BinaryOp:
 
 @dataclass(frozen=True)
 class UnaryOp:
+    """`resolve` types one element: it takes the operand's element type
+    (cardinality stripped) and returns the result's element type, or None
+    if the operator does not apply. The result has the operand's
+    cardinality, which the annotator applies."""
+
     symbol: str
     resolve: Callable[[NqlType], NqlType | None]
     apply: Callable[[Value], Value]
@@ -39,43 +49,31 @@ class AggregateOp:
 
 
 def _numeric(left_type: NqlType, right_type: NqlType) -> NqlType | None:
-    cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
-    if cardinality is None:
-        return None
     if isinstance(left_type, IntType) and isinstance(right_type, IntType):
-        return IntType(cardinality=cardinality)
+        return IntType()
     if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
-        return FloatType(cardinality=cardinality)
+        return FloatType()
     return None
 
 
 def _numeric_comparison(left_type: NqlType, right_type: NqlType) -> NqlType | None:
-    cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
-    if cardinality is None:
-        return None
     if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
-        return BoolType(cardinality=cardinality)
+        return BoolType()
     return None
 
 
 def _equality(left_type: NqlType, right_type: NqlType) -> NqlType | None:
-    cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
-    if cardinality is None:
-        return None
     scalar_types = (IntType, FloatType, TextType, BoolType)
     if isinstance(left_type, scalar_types) and isinstance(right_type, type(left_type)):
-        return BoolType(cardinality=cardinality)
+        return BoolType()
     if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
-        return BoolType(cardinality=cardinality)
+        return BoolType()
     return None
 
 
 def _bool(left_type: NqlType, right_type: NqlType) -> NqlType | None:
-    cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
-    if cardinality is None:
-        return None
     if isinstance(left_type, BoolType) and isinstance(right_type, BoolType):
-        return BoolType(cardinality=cardinality)
+        return BoolType()
     return None
 
 
