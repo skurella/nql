@@ -33,8 +33,9 @@ to a field definition) and execution (resolving a name to a value).
 A node does **not** return a scope to its caller. It returns a single
 **phase-specific result**:
 
-- At annotation, the result is the node's type (e.g. a `StructType` for
-  a struct literal or projection, a scalar type otherwise).
+- At annotation, the result is the node's type: an `NqlType`, whose
+  element is a `StructType` for a struct literal or projection and a
+  scalar type otherwise.
 - At execution, the result is the node's value.
 
 Anything in the caller that needs to know "what does this node make

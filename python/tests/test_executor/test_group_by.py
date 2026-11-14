@@ -5,7 +5,7 @@ from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
-from nql.types import Alignment, FieldDef, FloatType, IntType, StructType, TextType
+from nql.types import Alignment, FieldDef, FloatType, IntType, NqlType, StructType, TextType
 from tests.conftest import ExecutorChecker
 from tests.queries import GROUP_BY_QUERIES
 
@@ -21,8 +21,13 @@ def test_group_by_empty_input_executes(parser: Parser) -> None:
     catalog = SchemaCatalog()
     catalog.register(
         "empty_results",
-        StructType(
-            fields=(FieldDef("student_name", TextType()), FieldDef("grade", IntType())),
+        NqlType(
+            StructType(
+                fields=(
+                    FieldDef("student_name", NqlType(TextType())),
+                    FieldDef("grade", NqlType(IntType())),
+                )
+            ),
             cardinality=(Alignment(),),
         ),
         [],
@@ -41,14 +46,23 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
     tag_alignment = Alignment()
     catalog.register(
         "rows",
-        StructType(
-            fields=(
-                FieldDef("id", IntType()),
-                FieldDef(
-                    "m",
-                    StructType(fields=(FieldDef("a", IntType()), FieldDef("b", FloatType()))),
-                ),
-                FieldDef("tags", IntType(cardinality=(tag_alignment,))),
+        NqlType(
+            StructType(
+                fields=(
+                    FieldDef("id", NqlType(IntType())),
+                    FieldDef(
+                        "m",
+                        NqlType(
+                            StructType(
+                                fields=(
+                                    FieldDef("a", NqlType(IntType())),
+                                    FieldDef("b", NqlType(FloatType())),
+                                )
+                            )
+                        ),
+                    ),
+                    FieldDef("tags", NqlType(IntType(), cardinality=(tag_alignment,))),
+                )
             ),
             cardinality=(Alignment(),),
         ),

@@ -12,7 +12,7 @@ class TypeFormatter:
 
     def format(self, nql_type: types.NqlType) -> str:
         cardinality = self._format_cardinality(nql_type.cardinality)
-        match nql_type:
+        match nql_type.element:
             case types.IntType():
                 base = "int"
             case types.FloatType():

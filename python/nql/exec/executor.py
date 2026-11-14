@@ -6,7 +6,7 @@ from nql.catalog import SchemaCatalog
 from nql.exec.ops import AggregateOp
 from nql.exec.values import Value
 from nql.planner import lqp
-from nql.types import NqlType, StructType
+from nql.types import NqlType, struct_element
 
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
@@ -97,12 +97,12 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], depth: int) -> 
 def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozenset[str]:
     """The element fields a GroupByNode leaves out of `value` rows: those
     its output's `value` type does not list (see lqp.GroupByNode)."""
-    assert isinstance(input_type, StructType)
-    assert isinstance(output_type, StructType)
-    value_type = output_type.get_field("value").field_type
-    assert isinstance(value_type, StructType)
-    kept = {field_def.name for field_def in value_type.fields}
-    return frozenset(f.name for f in input_type.fields if f.name not in kept)
+    input_struct = struct_element(input_type)
+    output_struct = struct_element(output_type)
+    value_type = output_struct.get_field("value").field_type
+    value_struct = struct_element(value_type)
+    kept = {field_def.name for field_def in value_struct.fields}
+    return frozenset(f.name for f in input_struct.fields if f.name not in kept)
 
 
 def _flatten(value: Value, depth: int) -> list[Value]:

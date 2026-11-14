@@ -1,25 +1,26 @@
 from nql.catalog import SchemaCatalog
 from nql.tooling.schema_display import describe_schema
-from nql.types import Alignment, FieldDef, FloatType, IntType, StructType, TextType
+from nql.types import Alignment, FieldDef, FloatType, IntType, NqlType, StructType, TextType
 
 
 def test_describe_marks_each_list_level_in_registration_order() -> None:
     catalog = SchemaCatalog()
-    catalog.register("department", TextType(), "Engineering")
-    lines = StructType(
-        fields=(FieldDef("price", FloatType()),),
-        cardinality=(Alignment(),),
+    catalog.register("department", NqlType(TextType()), "Engineering")
+    lines = NqlType(
+        StructType(fields=(FieldDef("price", NqlType(FloatType())),)), cardinality=(Alignment(),)
     )
-    address = StructType(fields=(FieldDef("city", TextType()),))
+    address = NqlType(StructType(fields=(FieldDef("city", NqlType(TextType())),)))
     catalog.register(
         "orders",
-        StructType(
-            fields=(
-                FieldDef("id", IntType()),
-                FieldDef("address", address),
-                FieldDef("lines", lines),
-                FieldDef("tags", TextType(cardinality=(Alignment(),))),
-                FieldDef("grid", IntType(cardinality=(Alignment(), Alignment()))),
+        NqlType(
+            StructType(
+                fields=(
+                    FieldDef("id", NqlType(IntType())),
+                    FieldDef("address", address),
+                    FieldDef("lines", lines),
+                    FieldDef("tags", NqlType(TextType(), cardinality=(Alignment(),))),
+                    FieldDef("grid", NqlType(IntType(), cardinality=(Alignment(), Alignment()))),
+                )
             ),
             cardinality=(Alignment(),),
         ),
@@ -62,13 +63,18 @@ def test_describe_counts_list_levels_beyond_the_parent() -> None:
     catalog = SchemaCatalog()
     catalog.register(
         "people",
-        StructType(
-            fields=(
-                FieldDef("tags", TextType(cardinality=(people, tags))),
-                FieldDef(
-                    "visits",
-                    StructType(fields=(FieldDef("day", TextType()),), cardinality=(people, visits)),
-                ),
+        NqlType(
+            StructType(
+                fields=(
+                    FieldDef("tags", NqlType(TextType(), cardinality=(people, tags))),
+                    FieldDef(
+                        "visits",
+                        NqlType(
+                            StructType(fields=(FieldDef("day", NqlType(TextType())),)),
+                            cardinality=(people, visits),
+                        ),
+                    ),
+                )
             ),
             cardinality=(people,),
         ),

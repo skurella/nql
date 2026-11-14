@@ -92,32 +92,27 @@ def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality | N
 
 
 @dataclass(frozen=True)
-class AbstractScalarType:
-    cardinality: Cardinality = ()
-
-
-@dataclass(frozen=True)
-class IntType(AbstractScalarType):
+class IntType:
     pass
 
 
 @dataclass(frozen=True)
-class TextType(AbstractScalarType):
+class TextType:
     pass
 
 
 @dataclass(frozen=True)
-class FloatType(AbstractScalarType):
+class FloatType:
     pass
 
 
 @dataclass(frozen=True)
-class BoolType(AbstractScalarType):
+class BoolType:
     pass
 
 
 @dataclass(frozen=True)
-class TimestampType(AbstractScalarType):
+class TimestampType:
     pass
 
 
@@ -136,7 +131,6 @@ class FieldDef:
 @dataclass(frozen=True)
 class StructType:
     fields: tuple[FieldDef, ...]
-    cardinality: Cardinality = ()
 
     def has_field(self, name: str) -> bool:
         return any(f.name == name for f in self.fields)
@@ -148,4 +142,16 @@ class StructType:
         raise KeyError(name)
 
 
-type NqlType = ScalarType | StructType
+type ElementType = ScalarType | StructType
+
+
+@dataclass(frozen=True)
+class NqlType:
+    element: ElementType
+    cardinality: Cardinality = ()
+
+
+def struct_element(t: NqlType) -> StructType:
+    """The element of `t`, which must be a struct."""
+    assert isinstance(t.element, StructType)
+    return t.element

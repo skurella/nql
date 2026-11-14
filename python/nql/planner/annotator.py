@@ -1,4 +1,3 @@
-from dataclasses import replace
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -115,32 +114,31 @@ class Annotator:
     def _visit_literal(self, node: ast.Literal) -> NqlType:
         match node.value:
             case bool():
-                return BoolType()
+                return NqlType(BoolType())
             case int():
-                return IntType()
+                return NqlType(IntType())
             case float():
-                return FloatType()
+                return NqlType(FloatType())
             case str():
-                return TextType()
+                return NqlType(TextType())
             case _ as unreachable:
                 raise AnnotationError(f"unexpected literal type: {type(unreachable)}", node.span)
 
     def _visit_field_access(self, node: ast.FieldAccess, scope: Scope) -> NqlType:
         obj_type = self.visit(node.obj, scope)
-        if not isinstance(obj_type, StructType):
+        if not isinstance(obj_type.element, StructType):
             raise AnnotationError("cannot access field on non-struct type", node.span)
-        if not obj_type.has_field(node.name):
+        obj_struct = obj_type.element
+        if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
-        return lift_cardinality(obj_type.get_field(node.name).field_type, obj_type.cardinality)
+        return lift_cardinality(obj_struct.get_field(node.name).field_type, obj_type.cardinality)
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> NqlType:
         left_type = self.visit(node.left, scope)
         right_type = self.visit(node.right, scope)
         operator = BINARY_OPS.get(node.op)
         assert operator is not None
-        element_type = operator.resolve(
-            replace(left_type, cardinality=()), replace(right_type, cardinality=())
-        )
+        element_type = operator.resolve(left_type.element, right_type.element)
         if element_type is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         context = context_cardinality(scope)
@@ -165,16 +163,16 @@ class Annotator:
         cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
         if cardinality is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
-        return replace(element_type, cardinality=cardinality)
+        return NqlType(element_type, cardinality)
 
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> NqlType:
         operand_type = self.visit(node.operand, scope)
         operator = UNARY_OPS.get(node.op)
         assert operator is not None
-        element_type = operator.resolve(replace(operand_type, cardinality=()))
+        element_type = operator.resolve(operand_type.element)
         if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
-        return replace(element_type, cardinality=operand_type.cardinality)
+        return NqlType(element_type, operand_type.cardinality)
 
     def _visit_struct_literal(
         self, node: ast.StructLiteral, scope: Scope, parent_cardinality: Cardinality
@@ -222,7 +220,7 @@ class Annotator:
                 )
                 item_type = lower_cardinality(item_type, parent_cardinality)
             out_fields.append(FieldDef(name=item.name, field_type=item_type))
-        return StructType(fields=tuple(out_fields), cardinality=parent_cardinality)
+        return NqlType(StructType(fields=tuple(out_fields)), cardinality=parent_cardinality)
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
         resolution = resolve(scope, node.name)
@@ -296,13 +294,13 @@ class Annotator:
             )
 
         # Type one element through the operator.
-        element_type = operator.resolve(replace(operand_type, cardinality=()))
+        element_type = operator.resolve(operand_type.element)
         if element_type is None:
             raise AnnotationError(
                 f"aggregate '{operator.name}' not supported for this type",
                 node.span,
             )
-        return replace(element_type, cardinality=cardinality)
+        return NqlType(element_type, cardinality)
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
@@ -326,10 +324,10 @@ class Annotator:
             raise AnnotationError(
                 "filter predicate has incompatible cardinality", node.predicate.span
             )
-        if not isinstance(lifted_predicate_type, BoolType):
+        if not isinstance(lifted_predicate_type.element, BoolType):
             raise AnnotationError("filter predicate must be bool", node.predicate.span)
         # Output cardinality contract is documented on lqp.FilterNode.
-        return replace(input_type, cardinality=(*input_cardinality[:-1], Alignment()))
+        return NqlType(input_type.element, (*input_cardinality[:-1], Alignment()))
 
     def _visit_group(self, node: ast.Call, scope: Scope) -> NqlType:
         """`group(x, by: {k1, k2})`. The `by:` struct literal is the key: it
@@ -359,8 +357,9 @@ class Annotator:
         subject = node.args[0]
 
         input_type = self.visit(subject, scope)
-        if not isinstance(input_type, StructType):
+        if not isinstance(input_type.element, StructType):
             raise AnnotationError("group requires a struct", node.span)
+        input_struct = input_type.element
         input_cardinality = input_type.cardinality
         if not input_cardinality:
             raise AnnotationError("group requires a non-singleton input", node.span)
@@ -368,14 +367,14 @@ class Annotator:
             raise AnnotationError("'by:' must be a struct literal, e.g. by: {status}", by.span)
 
         # Evaluate the key per element.
-        key_type, key_spans = self._visit_projection_body(by.fields, subject, input_type, scope)
+        key_struct, key_spans = self._visit_projection_body(by.fields, subject, input_type, scope)
         self.group_bodies[id(node)] = by
         # `by` is not visited as a struct literal; it is typed as a body over
         # the element, the type the builder's key projection has.
-        self.types[id(by)] = key_type
+        self.types[id(by)] = NqlType(key_struct, input_cardinality)
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
-        if key_type.has_field("value"):
+        if key_struct.has_field("value"):
             raise AnnotationError(
                 "group key 'value' conflicts with group value field", key_spans["value"]
             )
@@ -387,9 +386,9 @@ class Annotator:
         def renames_element_field(item: ast.BodyItem) -> bool:
             match item:
                 case ast.StructItem(name=name, expr=ast.NameRef(name=read)):
-                    return input_type.has_field(name) and read != name
+                    return input_struct.has_field(name) and read != name
                 case ast.StructItem(name=name):
-                    return input_type.has_field(name)
+                    return input_struct.has_field(name)
                 case ast.Star():
                     return False
 
@@ -402,14 +401,14 @@ class Annotator:
             )
 
         # Splice the key next to `value`, which drops the fields the key carries.
-        key_names = {key_field.name for key_field in key_type.fields}
-        value_type = StructType(
-            fields=tuple(f for f in input_type.fields if f.name not in key_names),
+        key_names = {key_field.name for key_field in key_struct.fields}
+        value_type = NqlType(
+            StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
             cardinality=(Alignment(),),
         )
         output_cardinality = (*input_cardinality[:-1], Alignment())
-        return StructType(
-            fields=(*key_type.fields, FieldDef(name="value", field_type=value_type)),
+        return NqlType(
+            StructType(fields=(*key_struct.fields, FieldDef(name="value", field_type=value_type))),
             cardinality=output_cardinality,
         )
 
@@ -421,8 +420,8 @@ class Annotator:
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        result, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
-        return result
+        result_struct, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
+        return NqlType(result_struct, input_type.cardinality)
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:
         """`input.(expr)`, typed like one projection item (docs/scope.md)."""
@@ -445,8 +444,8 @@ class Annotator:
     ) -> tuple[StructType, dict[str, Span]]:
         """The body of `input.{items}`, evaluated per element of the input:
         an input frame for the element plus a growing output frame. Also
-        the `by:` body of `group`. Returns the body's type and, per output
-        field, the span of the item that produced it."""
+        the `by:` body of `group`. Returns the body's element type and, per
+        output field, the span of the item that produced it."""
         input_frame = InputFrame(input_expr=input_expr, input_type=input_type)
 
         output_frame = BodyFrame()
@@ -458,10 +457,11 @@ class Annotator:
         for item in items:
             match item:
                 case ast.Star():
-                    if not isinstance(input_type, StructType):
+                    if not isinstance(input_type.element, StructType):
                         raise AnnotationError("'*' needs a struct input to expand", item.span)
+                    input_struct = input_type.element
                     expansion: list[InputResolution] = []
-                    for field_def in input_type.fields:
+                    for field_def in input_struct.fields:
                         if field_def.name in seen:
                             continue
                         resolution = input_frame.lookup(field_def.name)
@@ -488,7 +488,7 @@ class Annotator:
                     spans[name] = item.span
                     output_frame.entries.append((name, SiblingResolution(expr)))
 
-        return StructType(fields=tuple(out_fields), cardinality=input_type.cardinality), spans
+        return StructType(fields=tuple(out_fields)), spans
 
     @staticmethod
     def _lift_or_error(

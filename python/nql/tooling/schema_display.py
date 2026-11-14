@@ -48,7 +48,7 @@ def describe_type(
     cardinality = lift_cardinality(nql_type, parent).cardinality
     alignments = type_formatter.alignment_names(cardinality[len(parent) :])
     node: SchemaDisplayNode = {"name": name, "type": "", "alignments": alignments}
-    match nql_type:
+    match nql_type.element:
         case StructType(fields=fields):
             node["type"] = "struct"
             node["fields"] = [
@@ -65,5 +65,5 @@ def describe_type(
         case TimestampType():
             node["type"] = "timestamp"
         case _:
-            assert_never(nql_type)
+            assert_never(nql_type.element)
     return node

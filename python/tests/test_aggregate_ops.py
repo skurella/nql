@@ -3,15 +3,15 @@ import pytest
 from nql.exec.ops import AGGREGATE_OPS
 from nql.types import (
     BoolType,
+    ElementType,
     FloatType,
     IntType,
-    NqlType,
     StructType,
     TextType,
     TimestampType,
 )
 
-NON_NUMERIC_ELEMENTS: list[NqlType] = [
+NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TextType(),
     BoolType(),
     TimestampType(),
@@ -44,7 +44,7 @@ def test_sum_min_max_preserve_numeric_scalar_kind(op_name: str) -> None:
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max"])
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
-def test_sum_min_max_reject_non_numeric(op_name: str, element: NqlType) -> None:
+def test_sum_min_max_reject_non_numeric(op_name: str, element: ElementType) -> None:
     assert AGGREGATE_OPS[op_name].resolve(element) is None
 
 
@@ -60,7 +60,7 @@ def test_avg_returns_float_for_float_input() -> None:
 
 
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
-def test_avg_rejects_non_numeric(element: NqlType) -> None:
+def test_avg_rejects_non_numeric(element: ElementType) -> None:
     assert AGGREGATE_OPS["avg"].resolve(element) is None
 
 
@@ -76,7 +76,7 @@ def test_any_all_resolve_bool(op_name: str) -> None:
 @pytest.mark.parametrize(
     "element", [IntType(), FloatType(), TextType(), TimestampType(), StructType(fields=())]
 )
-def test_any_all_reject_non_bool(op_name: str, element: NqlType) -> None:
+def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
     assert AGGREGATE_OPS[op_name].resolve(element) is None
 
 

@@ -2,77 +2,89 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from nql.exec.values import Value
-from nql.types import BoolType, FloatType, IntType, NqlType, TextType
+from nql.types import BoolType, ElementType, FloatType, IntType, TextType
 
 
 @dataclass(frozen=True)
 class BinaryOp:
     """`resolve` types one pair of elements: it takes the operands' element
-    types (cardinality stripped) and returns the result's element type, or
-    None if the operator does not apply. The result cardinality is decided
-    separately, by the annotator."""
+    types and returns the result's element type, or None if the operator
+    does not apply. The result cardinality is decided separately, by the
+    annotator."""
 
     symbol: str
-    resolve: Callable[[NqlType, NqlType], NqlType | None]
+    resolve: Callable[[ElementType, ElementType], ElementType | None]
     apply: Callable[[Value, Value], Value]
 
 
 @dataclass(frozen=True)
 class UnaryOp:
-    """`resolve` types one element: it takes the operand's element type
-    (cardinality stripped) and returns the result's element type, or None
-    if the operator does not apply. The result has the operand's
-    cardinality, which the annotator applies."""
+    """`resolve` types one element: it takes the operand's element type and
+    returns the result's element type, or None if the operator does not
+    apply. The result has the operand's cardinality, which the annotator
+    applies."""
 
     symbol: str
-    resolve: Callable[[NqlType], NqlType | None]
+    resolve: Callable[[ElementType], ElementType | None]
     apply: Callable[[Value], Value]
 
 
 @dataclass(frozen=True)
 class AggregateOp:
     """A unary-shaped reducer. `resolve` types one element: it takes the
-    operand's element type (cardinality stripped) and returns the result's
-    element type, or None if the aggregate does not apply. The result
-    cardinality is decided separately by `types.aggregate_cardinality`. `apply`
-    folds a flat list of element values to one result value — no
-    broadcasting wrapper, since the executor handles the outer-list
-    recursion and the flattening of the folded axes.
+    operand's element type and returns the result's element type, or None
+    if the aggregate does not apply. The result cardinality is decided
+    separately by `types.aggregate_cardinality`. `apply` folds a flat list
+    of element values to one result value — no broadcasting wrapper, since
+    the executor handles the outer-list recursion and the flattening of the
+    folded axes.
 
     Folding several axes into one flat list is order-independent only
     because all implemented aggregates are commutative; an order-sensitive
     aggregate would see values outermost axis first."""
 
     name: str
-    resolve: Callable[[NqlType], NqlType | None]
+    resolve: Callable[[ElementType], ElementType | None]
     apply: Callable[[list[Value]], Value]
 
 
-def _numeric(left_type: NqlType, right_type: NqlType) -> NqlType | None:
-    if isinstance(left_type, IntType) and isinstance(right_type, IntType):
+def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
+    if isinstance(left_element_type, IntType) and isinstance(right_element_type, IntType):
         return IntType()
-    if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
+    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
+        right_element_type, (IntType, FloatType)
+    ):
         return FloatType()
     return None
 
 
-def _numeric_comparison(left_type: NqlType, right_type: NqlType) -> NqlType | None:
-    if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
+def _numeric_comparison(
+    left_element_type: ElementType, right_element_type: ElementType
+) -> ElementType | None:
+    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
+        right_element_type, (IntType, FloatType)
+    ):
         return BoolType()
     return None
 
 
-def _equality(left_type: NqlType, right_type: NqlType) -> NqlType | None:
+def _equality(
+    left_element_type: ElementType, right_element_type: ElementType
+) -> ElementType | None:
     scalar_types = (IntType, FloatType, TextType, BoolType)
-    if isinstance(left_type, scalar_types) and isinstance(right_type, type(left_type)):
+    if isinstance(left_element_type, scalar_types) and isinstance(
+        right_element_type, type(left_element_type)
+    ):
         return BoolType()
-    if isinstance(left_type, (IntType, FloatType)) and isinstance(right_type, (IntType, FloatType)):
+    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
+        right_element_type, (IntType, FloatType)
+    ):
         return BoolType()
     return None
 
 
-def _bool(left_type: NqlType, right_type: NqlType) -> NqlType | None:
-    if isinstance(left_type, BoolType) and isinstance(right_type, BoolType):
+def _bool(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
+    if isinstance(left_element_type, BoolType) and isinstance(right_element_type, BoolType):
         return BoolType()
     return None
 
@@ -83,12 +95,12 @@ def _apply_div(a: Value, b: Value) -> Value:
     return a / b  # type: ignore[operator]
 
 
-def _neg(nql_type: NqlType) -> NqlType | None:
-    return nql_type if isinstance(nql_type, (IntType, FloatType)) else None
+def _neg(element_type: ElementType) -> ElementType | None:
+    return element_type if isinstance(element_type, (IntType, FloatType)) else None
 
 
-def _not(nql_type: NqlType) -> NqlType | None:
-    return nql_type if isinstance(nql_type, BoolType) else None
+def _not(element_type: ElementType) -> ElementType | None:
+    return element_type if isinstance(element_type, BoolType) else None
 
 
 def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value], Value]:
@@ -138,11 +150,11 @@ UNARY_OPS: dict[str, UnaryOp] = {
 }
 
 
-def _count_resolve(_element_type: NqlType) -> NqlType:
+def _count_resolve(_element_type: ElementType) -> ElementType:
     return IntType()
 
 
-def _sum_min_max_resolve(element_type: NqlType) -> NqlType | None:
+def _sum_min_max_resolve(element_type: ElementType) -> ElementType | None:
     if isinstance(element_type, IntType):
         return IntType()
     if isinstance(element_type, FloatType):
@@ -150,13 +162,13 @@ def _sum_min_max_resolve(element_type: NqlType) -> NqlType | None:
     return None
 
 
-def _avg_resolve(element_type: NqlType) -> NqlType | None:
+def _avg_resolve(element_type: ElementType) -> ElementType | None:
     if isinstance(element_type, (IntType, FloatType)):
         return FloatType()
     return None
 
 
-def _bool_resolve(element_type: NqlType) -> NqlType | None:
+def _bool_resolve(element_type: ElementType) -> ElementType | None:
     return BoolType() if isinstance(element_type, BoolType) else None
 
 
