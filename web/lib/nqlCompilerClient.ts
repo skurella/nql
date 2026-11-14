@@ -223,13 +223,11 @@ def span_to_json(span):
 
 def nql_types(query):
     # The editor's hover types, while typing: parse and annotate only, so
-    # nothing runs or is logged. Spans count code points, as error spans do;
-    # "type" is the text form, the editor shows "type_tree". Optional like
-    # the schema and plan graph: None on any failure.
+    # nothing runs or is logged. Spans count code points, as error spans do.
+    # Optional like the schema and plan graph: None on any failure.
     try:
         from nql.tooling.schema_display import describe_type
         from nql.tooling.type_spans import typed_spans
-        from nql.tooling.type_text import format_wrapped
 
         ast_node = parser.parse(query)
         annotator = Annotator(catalog)
@@ -239,7 +237,6 @@ def nql_types(query):
             {
                 "start": span.start,
                 "end": span.end,
-                "type": format_wrapped(formatter, nql_type, 60),
                 "type_tree": describe_type("", nql_type, (), formatter),
             }
             for span, nql_type in typed_spans(ast_node, annotator)
