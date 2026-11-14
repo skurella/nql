@@ -12,7 +12,7 @@ from nql.planner.scope import (
     SiblingResolution,
 )
 from nql.span import Span
-from nql.types import Cardinality, NqlType, StructType, lift_cardinality
+from nql.types import Cardinality, NqlType, StructType, lift_cardinality, longest_common_prefix
 
 
 class Builder:
@@ -186,16 +186,13 @@ class Builder:
         assert donor.output_type.cardinality == target, (
             f"lift donor cardinality {donor.output_type.cardinality} does not match target {target}"
         )
-        residual = tuple(
-            alignment
-            for alignment in producer.output_type.cardinality
-            if alignment not in donor.output_type.cardinality
+        zip_cardinality = longest_common_prefix(producer.output_type.cardinality, target)
+        lift = lqp.LiftNode(
+            output_type=lifted_type,
+            producer=producer,
+            donor=donor,
+            zip_depth=len(zip_cardinality),
         )
-        assert lifted_type.cardinality == donor.output_type.cardinality + residual, (
-            f"LiftNode output {lifted_type.cardinality} inconsistent with "
-            f"producer {producer.output_type.cardinality} and donor {donor.output_type.cardinality}"
-        )
-        lift = lqp.LiftNode(output_type=lifted_type, producer=producer, donor=donor)
         self._spans[id(lift)] = span
         return lift
 

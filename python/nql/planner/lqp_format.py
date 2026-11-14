@@ -108,8 +108,11 @@ def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None
                 expr = f"projection{input_str} {{{fields_str}}} : {type_formatter.format(t)}"
             case lqp.FieldAccessNode(producer=producer, field_name=name, output_type=t):
                 expr = f'field_access {ref(producer)} "{name}" : {type_formatter.format(t)}'
-            case lqp.LiftNode(producer=producer, donor=donor, output_type=t):
-                expr = f"lift {ref(producer)} to {ref(donor)} : {type_formatter.format(t)}"
+            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, output_type=t):
+                expr = (
+                    f"lift {ref(producer)} to {ref(donor)} zip_depth {zip_depth}"
+                    f" : {type_formatter.format(t)}"
+                )
             case lqp.FilterNode(input=input_node, predicate=predicate, output_type=t):
                 expr = f"filter {ref(input_node)} by {ref(predicate)} : {type_formatter.format(t)}"
             case lqp.GroupByNode(input=input_node, key=key_node, output_type=t):

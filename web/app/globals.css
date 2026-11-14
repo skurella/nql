@@ -956,6 +956,9 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanDetailsHead { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.3rem; }
 .pgPlanDetailsHead > .pgPlanTypeAxes { margin-left: auto; color: var(--ink-3); }
 .pgPlanTypeAxes { display: inline-flex; align-items: center; }
+/* A lift's zipped alignments: touching chips, as in the graph. */
+.pgPlanZipped { display: inline-flex; align-items: center; vertical-align: middle; }
+.pgPlanZipped > .pgPlanChip + .pgPlanChip { border-left: none; }
 .pgPlanTypeAxes > span { display: inline-flex; align-items: center; }
 .pgPlanChip {
   min-width: 1.15em;

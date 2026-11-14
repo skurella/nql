@@ -4,7 +4,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = literal 2023 : int
-  %3 = lift %2 to %1 : int @ (A,)
+  %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = aggregate all %4 : bool
   
@@ -15,7 +15,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = literal 2024 : int
-  %3 = lift %2 to %1 : int @ (A,)
+  %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = aggregate all %4 : bool
   
@@ -25,11 +25,11 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = literal False : bool
-  %2 = lift %1 to %0 : bool @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
   %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
   %4 = field_access %3 "cohort" : int @ (B,)
   %5 = literal 0 : int
-  %6 = lift %5 to %4 : int @ (B,)
+  %6 = lift %5 to %4 zip_depth 0 : int @ (B,)
   %7 = binary_expr > %4 %6 : bool @ (B,)
   %8 = aggregate all %7 : bool
   
@@ -42,7 +42,7 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = literal 20 : int
-  %5 = lift %4 to %3 : int @ (A, B, C)
+  %5 = lift %4 to %3 zip_depth 0 : int @ (A, B, C)
   %6 = binary_expr > %3 %5 : bool @ (A, B, C)
   %7 = aggregate any %6 : bool
   
@@ -53,7 +53,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = literal 2024 : int
-  %3 = lift %2 to %1 : int @ (A,)
+  %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
   %4 = binary_expr > %1 %3 : bool @ (A,)
   %5 = aggregate any %4 : bool
   
@@ -64,7 +64,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = literal 2024 : int
-  %3 = lift %2 to %1 : int @ (A,)
+  %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = aggregate any %4 : bool
   
@@ -74,11 +74,11 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = literal False : bool
-  %2 = lift %1 to %0 : bool @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
   %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
   %4 = field_access %3 "cohort" : int @ (B,)
   %5 = literal 0 : int
-  %6 = lift %5 to %4 : int @ (B,)
+  %6 = lift %5 to %4 zip_depth 0 : int @ (B,)
   %7 = binary_expr > %4 %6 : bool @ (B,)
   %8 = aggregate any %7 : bool
   
@@ -99,7 +99,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = literal 1.0 : float
-  %3 = lift %2 to %1 : float @ (A,)
+  %3 = lift %2 to %1 zip_depth 0 : float @ (A,)
   %4 = binary_expr * %1 %3 : float @ (A,)
   %5 = aggregate avg %4 : float
   
@@ -174,7 +174,7 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = literal False : bool
-  %2 = lift %1 to %0 : bool @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
   %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
   %4 = aggregate count %3 : int
   
@@ -188,7 +188,7 @@
   %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %4 = field_access %3 "labs" : {week: int, room: text} @ (A, C)
   %5 = aggregate count %4 : int @ (A,)
-  %6 = lift %5 to %1 : int @ (A, B)
+  %6 = lift %5 to %1 zip_depth 1 : int @ (A, B)
   %7 = projection from %1 {week: %2, n: %6} : {week: int, n: int} @ (A, B)
   
   '''
@@ -264,7 +264,7 @@
   %1 = field_access %0 "title" : text @ (A,)
   %2 = scan 'students' : {name: text, cohort: int} @ (D,)
   %3 = aggregate count %2 : int
-  %4 = lift %3 to %0 : int @ (A,)
+  %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
   %5 = projection from %0 {title: %1, n: %4} : {title: text, n: int} @ (A,)
   
   '''
@@ -294,7 +294,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = scan 'students' : {name: text, cohort: int} @ (D,)
   %2 = aggregate count %1 : int
-  %3 = lift %2 to %0 : int @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
   %4 = projection from %0 {n: %3} : {n: int} @ (A,)
   %5 = projection from %0 {x: %4} : {x: {n: int}} @ (A,)
   
@@ -306,7 +306,7 @@
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = aggregate count %1 : int @ (A,)
   %3 = literal 2 : int
-  %4 = lift %3 to %2 : int @ (A,)
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A,)
   %5 = binary_expr > %2 %4 : bool @ (A,)
   %6 = filter %0 by %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
   %7 = field_access %6 "title" : text @ (D,)
@@ -320,7 +320,7 @@
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = aggregate count %1 : int @ (A,)
   %3 = literal 2 : int
-  %4 = lift %3 to %2 : int @ (A,)
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A,)
   %5 = binary_expr > %2 %4 : bool @ (A,)
   %6 = filter %0 by %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
   
@@ -333,7 +333,7 @@
   %2 = aggregate count %1 : int
   %3 = literal 2 : int
   %4 = binary_expr > %2 %3 : bool
-  %5 = lift %4 to %0 : bool @ (A,)
+  %5 = lift %4 to %0 zip_depth 0 : bool @ (A,)
   %6 = filter %0 by %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)
   %7 = field_access %6 "title" : text @ (E,)
   %8 = projection from %6 {title: %7} : {title: text} @ (E,)
@@ -344,12 +344,12 @@
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = literal True : bool
-  %2 = lift %1 to %0 : bool @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
   %3 = filter %0 by %2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
   %4 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %5 = field_access %4 "lectures" : {week: int, title: text} @ (A, B)
   %6 = aggregate count %5 : int
-  %7 = lift %6 to %3 : int @ (D,)
+  %7 = lift %6 to %3 zip_depth 0 : int @ (D,)
   %8 = projection from %3 {n: %7} : {n: int} @ (D,)
   
   '''
@@ -374,7 +374,7 @@
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = aggregate sum %3 : int @ (A,)
   %5 = literal 1 : int
-  %6 = lift %5 to %4 : int @ (A,)
+  %6 = lift %5 to %4 zip_depth 0 : int @ (A,)
   %7 = binary_expr + %4 %6 : int @ (A,)
   %8 = projection from %0 {credits_plus_one: %7} : {credits_plus_one: int} @ (A,)
   
@@ -398,13 +398,13 @@
   %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
   %4 = field_access %3 "credits" : int @ (A, B, C)
   %5 = literal 15 : int
-  %6 = lift %5 to %4 : int @ (A, B, C)
+  %6 = lift %5 to %4 zip_depth 0 : int @ (A, B, C)
   %7 = binary_expr > %4 %6 : bool @ (A, B, C)
   %8 = aggregate any %7 : bool @ (A,)
   %9 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
   %10 = field_access %9 "credits" : int @ (A, B, C)
   %11 = literal 15 : int
-  %12 = lift %11 to %10 : int @ (A, B, C)
+  %12 = lift %11 to %10 zip_depth 0 : int @ (A, B, C)
   %13 = binary_expr > %10 %12 : bool @ (A, B, C)
   %14 = aggregate all %13 : bool @ (A,)
   %15 = projection from %0 {name: %1, a: %8, b: %14} : {name: text, a: bool, b: bool} @ (A,)
@@ -430,7 +430,7 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = aggregate count %2 : int @ (A, B)
   %4 = literal 1 : int
-  %5 = lift %4 to %3 : int @ (A, B)
+  %5 = lift %4 to %3 zip_depth 0 : int @ (A, B)
   %6 = binary_expr > %3 %5 : bool @ (A, B)
   %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
   %8 = aggregate count %7 : int @ (A,)
@@ -445,7 +445,7 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = literal 15 : int
-  %5 = lift %4 to %3 : int @ (A, B, C)
+  %5 = lift %4 to %3 zip_depth 0 : int @ (A, B, C)
   %6 = binary_expr > %3 %5 : bool @ (A, B, C)
   %7 = aggregate all %6 : bool @ (A,)
   %8 = filter %0 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
@@ -461,7 +461,7 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = literal 15 : int
-  %5 = lift %4 to %3 : int @ (A, B, C)
+  %5 = lift %4 to %3 zip_depth 0 : int @ (A, B, C)
   %6 = binary_expr >= %3 %5 : bool @ (A, B, C)
   %7 = aggregate all %6 : bool @ (A,)
   %8 = filter %0 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
@@ -477,7 +477,7 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = literal 20 : int
-  %5 = lift %4 to %3 : int @ (A, B, C)
+  %5 = lift %4 to %3 zip_depth 0 : int @ (A, B, C)
   %6 = binary_expr > %3 %5 : bool @ (A, B, C)
   %7 = aggregate any %6 : bool @ (A,)
   %8 = filter %0 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
@@ -493,7 +493,7 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = aggregate count %2 : int @ (A,)
   %4 = literal 0 : int
-  %5 = lift %4 to %3 : int @ (A,)
+  %5 = lift %4 to %3 zip_depth 0 : int @ (A,)
   %6 = binary_expr > %3 %5 : bool @ (A,)
   %7 = filter %0 by %6 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
   %8 = field_access %7 "name" : text @ (D,)
@@ -508,12 +508,12 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = aggregate count %2 : int @ (A, B)
   %4 = literal 0 : int
-  %5 = lift %4 to %3 : int @ (A, B)
+  %5 = lift %4 to %3 zip_depth 0 : int @ (A, B)
   %6 = binary_expr > %3 %5 : bool @ (A, B)
   %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
   %8 = aggregate count %7 : int @ (A,)
   %9 = literal 1 : int
-  %10 = lift %9 to %8 : int @ (A,)
+  %10 = lift %9 to %8 zip_depth 0 : int @ (A,)
   %11 = binary_expr > %8 %10 : bool @ (A,)
   %12 = filter %0 by %11 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E,)
   %13 = field_access %12 "name" : text @ (E,)
@@ -529,7 +529,7 @@
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = aggregate sum %3 : int @ (A,)
   %5 = literal 50 : int
-  %6 = lift %5 to %4 : int @ (A,)
+  %6 = lift %5 to %4 zip_depth 0 : int @ (A,)
   %7 = binary_expr > %4 %6 : bool @ (A,)
   %8 = filter %0 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
   %9 = field_access %8 "name" : text @ (D,)
@@ -548,7 +548,7 @@
   %6 = projection {n: %5} : {n: int @ (A,)}
   %7 = field_access %6 "n" : int @ (A,)
   %8 = literal 2 : int
-  %9 = lift %8 to %7 : int @ (A,)
+  %9 = lift %8 to %7 zip_depth 0 : int @ (A,)
   %10 = binary_expr > %7 %9 : bool @ (A,)
   %11 = filter %0 by %10 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
   %12 = field_access %11 "name" : text @ (D,)
@@ -588,11 +588,11 @@
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = scan 'students' : {name: text, cohort: int} @ (A,)
   %3 = literal True : bool
-  %4 = lift %3 to %2 : bool @ (A,)
+  %4 = lift %3 to %2 zip_depth 0 : bool @ (A,)
   %5 = filter %2 by %4 : {name: text, cohort: int} @ (B,)
   %6 = field_access %5 "cohort" : int @ (B,)
   %7 = aggregate max %6 : int
-  %8 = lift %7 to %1 : int @ (A,)
+  %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
   %9 = binary_expr = %1 %8 : bool @ (A,)
   %10 = filter %0 by %9 : {name: text, cohort: int} @ (C,)
   %11 = field_access %10 "name" : text @ (C,)
@@ -642,7 +642,7 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = literal False : bool
-  %2 = lift %1 to %0 : bool @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
   %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
   %4 = field_access %3 "cohort" : int @ (B,)
   %5 = aggregate sum %4 : int

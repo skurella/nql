@@ -44,14 +44,36 @@ class FieldAccessNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class LiftNode(AbstractLQPNode):
-    """Materializes a producer at the cardinality of `donor`.
+    """Materializes a producer at the cardinality of `donor`, followed by the
+    producer's levels past `zip_depth`.
 
-    The executor reads only the donor value's length; the donor's data is
+    The first `zip_depth` levels of producer and donor are paired (zipped);
+    the producer is repeated (broadcast) over the donor's remaining levels.
+    The executor reads only the donor value's lengths; the donor's data is
     otherwise irrelevant to the lifted result.
     """
 
     producer: LQPNode
     donor: LQPNode
+    zip_depth: int
+
+    def __post_init__(self) -> None:
+        producer_cardinality = self.producer.output_type.cardinality
+        donor_cardinality = self.donor.output_type.cardinality
+        assert 0 <= self.zip_depth < len(donor_cardinality), (
+            f"zip_depth {self.zip_depth} leaves no donor level to add to {donor_cardinality}"
+        )
+        assert producer_cardinality[: self.zip_depth] == donor_cardinality[: self.zip_depth], (
+            f"producer {producer_cardinality} and donor {donor_cardinality} "
+            f"differ in their first {self.zip_depth} levels"
+        )
+        assert (
+            self.output_type.cardinality
+            == donor_cardinality + producer_cardinality[self.zip_depth :]
+        ), (
+            f"LiftNode output {self.output_type.cardinality} inconsistent with producer "
+            f"{producer_cardinality}, donor {donor_cardinality} and zip_depth {self.zip_depth}"
+        )
 
 
 @dataclass(eq=False)

@@ -32,40 +32,21 @@ def _project(input_value: Value, columns: dict[str, Value], depth: int) -> Value
     return columns
 
 
-def _lift(
-    value: Value,
-    value_cardinality: tuple[object, ...],
-    donor_value: Value,
-    donor_cardinality: tuple[object, ...],
-) -> Value:
-    """Lift `value` to match `donor_value`'s shape by adding any
-    dimensions present in donor_cardinality but missing from value_cardinality.
-
-    At each donor level, zip with value when the outer alignments match,
-    otherwise broadcast (consume only donor). When the donor is
-    exhausted, return whatever's left of value as the inner shape."""
-    if not donor_cardinality:
-        return value
-    if value_cardinality and value_cardinality[0] is donor_cardinality[0]:
-        # Outer alignments match — zip and consume both.
+def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int) -> Value:
+    """Pair `value` with `donor_value` over their first `zip_depth` levels,
+    then repeat it over the donor's next `broadcast_depth` levels (see
+    lqp.LiftNode). The rest of `value` is kept as the inner value."""
+    if zip_depth > 0:
         assert isinstance(value, list)
         assert isinstance(donor_value, list)
         return [
-            _lift(value_item, value_cardinality[1:], donor_item, donor_cardinality[1:])
+            _lift(value_item, donor_item, zip_depth - 1, broadcast_depth)
             for value_item, donor_item in zip(value, donor_value, strict=True)
         ]
-    # Donor has an outer dimension value lacks — broadcast over donor only.
-    # If `donor_cardinality[0]` already appears later in `value_cardinality`, the LQP is
-    # asking for axis reordering that the type system disallows; fail loudly.
-    assert donor_cardinality[0] not in value_cardinality, (
-        f"alignment {donor_cardinality[0]} appears in both value and donor "
-        "outside the shared prefix"
-    )
-    assert isinstance(donor_value, list)
-    return [
-        _lift(value, value_cardinality, donor_item, donor_cardinality[1:])
-        for donor_item in donor_value
-    ]
+    if broadcast_depth > 0:
+        assert isinstance(donor_value, list)
+        return [_lift(value, donor_item, 0, broadcast_depth - 1) for donor_item in donor_value]
+    return value
 
 
 def _filter(value: Value, predicate: Value, depth: int) -> Value:
@@ -180,14 +161,14 @@ class Executor:
                     field_name,
                     len(producer.output_type.cardinality),
                 )
-            case lqp.LiftNode(producer=producer, donor=donor):
+            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):
                 producer_value = self.execute(producer)
                 donor_value = self.execute(donor)
                 return _lift(
                     producer_value,
-                    producer.output_type.cardinality,
                     donor_value,
-                    donor.output_type.cardinality,
+                    zip_depth,
+                    len(donor.output_type.cardinality) - zip_depth,
                 )
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 input_value = self.execute(input_node)

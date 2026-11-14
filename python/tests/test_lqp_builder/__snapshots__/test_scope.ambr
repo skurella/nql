@@ -4,13 +4,13 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
   %2 = field_access %1 "grade" : int @ (D,)
-  %3 = lift %2 to %0 : int @ (A, D)
+  %3 = lift %2 to %0 zip_depth 0 : int @ (A, D)
   %4 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
   %5 = field_access %4 "grade" : int @ (D,)
   %6 = literal 5 : int
-  %7 = lift %6 to %5 : int @ (D,)
+  %7 = lift %6 to %5 zip_depth 0 : int @ (D,)
   %8 = binary_expr + %5 %7 : int @ (D,)
-  %9 = lift %8 to %0 : int @ (A, D)
+  %9 = lift %8 to %0 zip_depth 0 : int @ (A, D)
   %10 = projection from %0 {grades: %3, curved: %9} : {grades: int @ (D,), curved: int @ (D,)} @ (A,)
   %11 = projection from %0 {all_results: %10} : {all_results: {grades: int @ (D,), curved: int @ (D,)}} @ (A,)
   
@@ -21,7 +21,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
   %2 = field_access %1 "grade" : int @ (D,)
-  %3 = lift %2 to %0 : int @ (A, D)
+  %3 = lift %2 to %0 zip_depth 0 : int @ (A, D)
   %4 = projection from %0 {grades: %3} : {grades: int @ (D,)} @ (A,)
   %5 = projection from %0 {all_results: %4} : {all_results: {grades: int @ (D,)}} @ (A,)
   
@@ -34,7 +34,7 @@
   %2 = field_access %1 "student_name" : text @ (D,)
   %3 = field_access %1 "grade" : int @ (D,)
   %4 = projection from %1 {student_name: %2, grade: %3} : {student_name: text, grade: int} @ (D,)
-  %5 = lift %4 to %0 : {student_name: text, grade: int} @ (A, D)
+  %5 = lift %4 to %0 zip_depth 0 : {student_name: text, grade: int} @ (A, D)
   %6 = projection from %0 {rows: %5} : {rows: {student_name: text, grade: int} @ (D,)} @ (A,)
   %7 = projection from %0 {all_results: %6} : {all_results: {rows: {student_name: text, grade: int} @ (D,)}} @ (A,)
   
@@ -44,7 +44,7 @@
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = scan 'department' : text
-  %2 = lift %1 to %0 : text @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : text @ (A,)
   %3 = field_access %0 "title" : text @ (A,)
   %4 = projection from %0 {department: %2, course: %3} : {department: text, course: text} @ (A,)
   
@@ -56,7 +56,7 @@
   %1 = field_access %0 "title" : text @ (A,)
   %2 = scan 'term' : {name: text, weeks: int}
   %3 = field_access %2 "name" : text
-  %4 = lift %3 to %0 : text @ (A,)
+  %4 = lift %3 to %0 zip_depth 0 : text @ (A,)
   %5 = projection from %0 {course: %1, term: %4} : {course: text, term: text} @ (A,)
   %6 = projection from %0 {report: %5} : {report: {course: text, term: text}} @ (A,)
   
@@ -67,9 +67,9 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
   %2 = scan 'students' : {name: text, cohort: int} @ (D,)
-  %3 = lift %1 to %2 : text @ (D, A)
+  %3 = lift %1 to %2 zip_depth 0 : text @ (D, A)
   %4 = projection from %2 {n: %3} : {n: text @ (A,)} @ (D,)
-  %5 = lift %4 to %0 : {n: text @ (A,)} @ (A, D)
+  %5 = lift %4 to %0 zip_depth 0 : {n: text @ (A,)} @ (A, D)
   %6 = projection from %0 {t: %1, x: %5} : {t: text, x: {n: text @ (A,)} @ (D,)} @ (A,)
   
   '''
@@ -79,7 +79,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
   %2 = scan 'students' : {name: text, cohort: int} @ (D,)
-  %3 = lift %2 to %0 : {name: text, cohort: int} @ (A, D)
+  %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, D)
   %4 = projection from %0 {title: %1, students: %3} : {title: text, students: {name: text, cohort: int} @ (D,)} @ (A,)
   
   '''
@@ -88,7 +88,7 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = scan 'department' : text
-  %2 = lift %1 to %0 : text @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : text @ (A,)
   %3 = projection from %0 {department: %2} : {department: text} @ (A,)
   
   '''
@@ -98,7 +98,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
   %2 = scan 'department' : text
-  %3 = lift %2 to %0 : text @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
   %4 = projection from %0 {name: %1, department: %3} : {name: text, department: text} @ (A,)
   
   '''
@@ -108,7 +108,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
   %2 = scan 'term' : {name: text, weeks: int}
-  %3 = lift %2 to %0 : {name: text, weeks: int} @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 : {name: text, weeks: int} @ (A,)
   %4 = projection from %0 {name: %1, term: %3} : {name: text, term: {name: text, weeks: int}} @ (A,)
   
   '''
@@ -118,7 +118,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
   %2 = scan 'department' : text
-  %3 = lift %2 to %0 : text @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
   %4 = projection from %0 {name: %1, department: %3} : {name: text, department: text} @ (A,)
   %5 = projection from %0 {report: %4} : {report: {name: text, department: text}} @ (A,)
   
@@ -129,7 +129,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = scan 'term' : {name: text, weeks: int}
   %2 = field_access %1 "name" : text
-  %3 = lift %2 to %0 : text @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
   %4 = projection from %0 {term_name: %3} : {term_name: text} @ (A,)
   
   '''
