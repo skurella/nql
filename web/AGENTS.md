@@ -17,8 +17,10 @@ The smoke test (`smoke/`, `playwright.config.ts`) serves the built worker with a
 local D1 and test-only secrets passed as `--var` flags; it needs no `.dev.vars`. First
 time locally: `npx playwright install chromium`.
 In a Claude Code cloud session, where that browser download is not
-available, point Playwright at the preinstalled Chromium instead: a
-throwaway config that spreads `playwright.config.ts` and sets
+available, run `uv sync --extra dev` in `python/` (staging the assets
+needs it), then `npm ci`, `npm run cf-typegen` and `npm run cf-build`
+in `web/`, and run `npx playwright test --trace off` with a throwaway
+config that spreads `playwright.config.ts` and sets
 `use.launchOptions.executablePath` to `/opt/pw-browsers/chromium`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
@@ -50,7 +52,7 @@ This file is gitignored (it's generated from `wrangler.jsonc`). It must exist be
 building or typechecking, or TypeScript will not see Cloudflare bindings like `DB`.
 
 ```sh
-npm run cf-typegen   # regenerate cloudflare-env.d.ts; requires CLOUDFLARE_API_TOKEN
+npm run cf-typegen   # regenerate cloudflare-env.d.ts; needs no API token
 ```
 
 CI runs this before `next build`. If you see `Property 'DB' does not exist on type
