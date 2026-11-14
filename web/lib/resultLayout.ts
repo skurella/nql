@@ -10,8 +10,9 @@ import type { SchemaDisplayNode } from "@/lib/types";
  * narrow column per outer level, numbering its elements.
  *
  * What is shown follows a `ResultView`: hidden columns, folded columns (one
- * summary cell per row), pinned columns (moved to the front), and the nested
- * lists shown in full rather than collapsed to their first few elements.
+ * summary cell per row), pinned columns (kept in view when scrolling
+ * sideways), and the nested lists shown in full rather than collapsed to their
+ * first few elements.
  *
  * A column is identified by its path, the dotted field names from the result
  * root (`orders.items.price`). One nested list is identified by its column
@@ -42,7 +43,7 @@ export function fitsType(value: unknown, type: SchemaDisplayNode, levels = type.
 export interface ResultView {
   /** Paths of columns not shown, with everything under them. */
   hidden: Set<string>;
-  /** Paths of top-level columns moved to the front and kept in place when scrolling sideways. */
+  /** Paths of columns kept in view when scrolling sideways, with everything under them. */
   pinned: Set<string>;
   /** Paths of list or struct columns shown as one summary cell per row. */
   folded: Set<string>;
@@ -59,11 +60,6 @@ export const COLLAPSE_LIMIT = 3;
 
 export function joinPath(prefix: string, name: string): string {
   return prefix ? `${prefix}.${name}` : name;
-}
-
-/** Whether the grid for a result of `type` offers pinning: a list of structs, one level. */
-export function pinnable(type: SchemaDisplayNode): boolean {
-  return type.type === "struct" && type.alignments.length === 1;
 }
 
 /**
@@ -166,13 +162,15 @@ export interface Cell {
   content: Content;
   /** Header row this header cell sticks at; absent on body cells. */
   stickyRow?: number;
+  /** Set on all but the last piece of a cell split at the edge of pinned columns. */
+  joined?: boolean;
 }
 
 export interface GridLayout {
   columns: number;
   headerRows: number;
-  /** The leading columns kept in place when scrolling sideways. */
-  pinnedColumns: number;
+  /** Per column, whether it is pinned. A cell is pinned when its columns are: none crosses a pinned edge. */
+  pinned: boolean[];
   cells: Cell[];
 }
 
@@ -288,16 +286,53 @@ function headerCells(cols: Col[], c0: number, row: number, rows: number, out: Ce
   }
 }
 
+/** Marks the columns of `cols`, from column `c`, that are pinned themselves or under a pinned column. */
+function markPinned(cols: Col[], c: number, above: boolean, view: ResultView, out: boolean[]) {
+  for (const col of cols) {
+    const pinned = above || view.pinned.has(col.path);
+    const children = col.kind === "record" || col.kind === "list" ? col.children : null;
+    if (children) {
+      const inner = c + (col.kind === "list" ? col.levels - 1 : 0);
+      if (pinned) out.fill(true, c, inner);
+      markPinned(children, inner, pinned, view, out);
+    } else if (pinned) {
+      out.fill(true, c, c + width(col));
+    }
+    c += width(col);
+  }
+}
+
+/**
+ * Splits each cell that spans pinned and unpinned columns where the two meet,
+ * so that every piece either sticks or scrolls. The first piece keeps the
+ * cell's key and content; the others are blank.
+ */
+function splitAtPinEdges(cells: Cell[], pinned: boolean[]): Cell[] {
+  const out: Cell[] = [];
+  for (const cell of cells) {
+    const end = cell.col + cell.colSpan;
+    let start = cell.col;
+    for (let c = start + 1; c <= end; c++) {
+      if (c < end && pinned[c] === pinned[start]) continue;
+      const first = start === cell.col;
+      const piece: Cell = {
+        ...cell,
+        key: first ? cell.key : `${cell.key}:${start}`,
+        col: start,
+        colSpan: c - start,
+        content: first ? cell.content : { kind: "blank" },
+      };
+      if (c < end) piece.joined = true;
+      out.push(piece);
+      start = c;
+    }
+  }
+  return out;
+}
+
 /** The grid for `list`, whose column is `col` (a list column, as `columnOf` gives it). */
 export function layoutGrid(list: unknown[], col: Extract<Col, { kind: "list" }>, view: ResultView): GridLayout {
-  let children = col.children;
-  let pinnedColumns = 0;
-  if (children && col.levels === 1) {
-    const pinned = children.filter((child) => view.pinned.has(child.path));
-    children = [...pinned, ...children.filter((child) => !view.pinned.has(child.path))];
-    pinnedColumns = widthOf(pinned);
-  }
-  const grid = { ...col, children };
+  const children = col.children;
   const headerRows = children ? headerDepth(children) : 0;
   const cells: Cell[] = [];
   if (children) {
@@ -307,7 +342,10 @@ export function layoutGrid(list: unknown[], col: Extract<Col, { kind: "list" }>,
     headerCells(children, col.levels - 1, 0, headerRows, cells);
   }
   const layout = new Layout(headerRows, view);
-  layout.list(list, grid, 0, 0, "", false);
+  layout.list(list, col, 0, 0, "", false);
   cells.push(...layout.cells);
-  return { columns: width(grid), headerRows, pinnedColumns, cells };
+  const columns = width(col);
+  const pinned: boolean[] = new Array(columns).fill(false);
+  if (children) markPinned(children, col.levels - 1, false, view, pinned);
+  return { columns, headerRows, pinned, cells: splitAtPinEdges(cells, pinned) };
 }

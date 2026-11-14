@@ -8,7 +8,6 @@ import {
   emptyView,
   joinPath,
   layoutGrid,
-  pinnable,
   visibleFields,
   type Col,
   type Content,
@@ -35,27 +34,62 @@ function toggle(set: Set<string>, item: string) {
 
 // --- Grid ---
 
+/** The nearest ancestor that scrolls sideways, or the document. */
+function sidewaysScroller(element: HTMLElement): HTMLElement | Window {
+  for (let el = element.parentElement; el; el = el.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(el).overflowX)) return el;
+  }
+  return window;
+}
+
 /** One table. Its header rows, spanning values and pinned columns stick while the output panel scrolls. */
 function Grid({ list, col, view, update }: { list: unknown[]; col: Extract<Col, { kind: "list" }>; view: ResultView; update: Update }) {
-  const { columns, headerRows, pinnedColumns, cells } = layoutGrid(list, col, view);
+  const { columns, headerRows, pinned, cells } = layoutGrid(list, col, view);
+  // Adjacent pinned columns form a run, which sticks as one.
+  const run: number[] = [];
+  pinned.forEach((p, c) => (run[c] = !p ? -1 : c > 0 && pinned[c - 1] ? run[c - 1] : c));
 
-  // Pinned columns stick at the summed widths of the pinned columns before them.
+  // A pinned column sticks at the summed widths of the pinned columns before
+  // it. A run that is stuck, rather than in its own place, casts a shadow.
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const grid = ref.current;
-    if (!grid || pinnedColumns === 0) return;
+    if (!grid || !pinned.includes(true)) return;
+    let starts: number[] = [];
+    const shadows = () => {
+      const style = getComputedStyle(grid);
+      const origin = grid.getBoundingClientRect().left + grid.clientLeft + parseFloat(style.paddingLeft);
+      for (const [c, start] of starts.entries()) {
+        if (run[c] !== c) continue;
+        const cell = grid.querySelector<HTMLElement>(`[data-pin-col="${c}"]`);
+        const stuck = cell !== null && cell.getBoundingClientRect().left > origin + start + 0.5;
+        grid.style.setProperty(`--rg-edge-${c}`, stuck ? "2px 0 0 var(--line-2)" : "none");
+      }
+    };
     const measure = () => {
       const tracks = getComputedStyle(grid).gridTemplateColumns.split(" ").map(parseFloat);
       let left = 0;
-      for (let k = 0; k < pinnedColumns; k++) {
-        grid.style.setProperty(`--rg-pin-${k}`, `${left}px`);
-        left += tracks[k];
-      }
+      let start = 0;
+      starts = [];
+      tracks.forEach((w, c) => {
+        if (pinned[c]) {
+          grid.style.setProperty(`--rg-pin-${c}`, `${left}px`);
+          left += w;
+        }
+        starts[c] = start;
+        start += w;
+      });
+      shadows();
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
-    return () => observer.disconnect();
+    const scroller = sidewaysScroller(grid);
+    scroller.addEventListener("scroll", shadows, { passive: true });
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("scroll", shadows);
+    };
   });
 
   // Sticky offsets count from inside the output panel body's padding.
@@ -75,25 +109,28 @@ function Grid({ list, col, view, update }: { list: unknown[]; col: Extract<Col, 
     >
       {cells.map((cell) => {
         const isHead = cell.stickyRow !== undefined;
-        // No cell crosses the pinned edge (pinning is for one level only),
-        // except an empty root list's single cell, which pins harmlessly.
-        const pinned = cell.col < pinnedColumns;
+        const last = cell.col + cell.colSpan - 1;
+        // No cell crosses a pinned edge (see `layoutGrid`).
+        const isPinned = pinned[cell.col];
+        const runEnd = isPinned && (last + 1 === columns || !pinned[last + 1]);
         const className =
           (isHead ? "rgHead rgSticky" : "rgCell") +
           (cell.content.kind === "number" ? " rgLevel" : "") +
           (cell.content.kind === "more" ? " rgMoreCell" : "") +
-          (pinned ? " rgPinned" : "") +
-          (pinned && cell.col + cell.colSpan === pinnedColumns ? " rgPinnedEdge" : "");
+          (cell.joined ? " rgJoined" : "") +
+          (isPinned ? " rgPinned" : "");
         const content = <CellContent content={cell.content} update={update} />;
         return (
           <div
             key={cell.key}
             className={className}
+            data-pin-col={isPinned ? cell.col : undefined}
             style={{
               gridColumn: `${cell.col + 1} / span ${cell.colSpan}`,
               gridRow: `${cell.row + 1} / span ${cell.rowSpan}`,
               ...(isHead ? { top: stickTop(cell.stickyRow!) } : {}),
-              ...(pinned ? { left: `calc(var(--rg-pin-${cell.col}) - var(--pg-body-pad-x, 0px))` } : {}),
+              ...(isPinned ? { left: `calc(var(--rg-pin-${cell.col}) - var(--pg-body-pad-x, 0px))` } : {}),
+              ...(runEnd ? { boxShadow: `var(--rg-edge-${run[cell.col]}, none)` } : {}),
             }}
           >
             {!isHead && cell.rowSpan > 1 && cell.content.kind !== "blank" ? (
@@ -134,9 +171,9 @@ function CellContent({ content, update }: { content: Content; update: Update }) 
           title={fold === "open" ? "Fold" : "Unfold"}
           onClick={() => update((view) => toggle(view.folded, path))}
         >
-          <span className="rgFoldIcon" aria-hidden="true">
-            {fold === "open" ? <>&#9662;</> : <>&#9656;</>}
-          </span>
+          <svg className={"rgFoldIcon" + (fold === "open" ? "" : " rgFoldIconShut")} viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2.5 4.25 6 7.75l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
           {label}
         </button>
       );
@@ -249,7 +286,7 @@ export function hasColumns(type: SchemaDisplayNode): boolean {
   return type.type === "struct" && (type.fields?.length ?? 0) > 0;
 }
 
-/** Shows and hides columns at any depth, and pins top-level columns. */
+/** Shows, hides and pins columns at any depth. */
 export function ColumnMenu({
   id,
   type,
@@ -270,7 +307,16 @@ export function ColumnMenu({
     <div className="rgMenu" id={id}>
       <ul className="rgMenuTree" aria-label="Columns">
         {(type.fields ?? []).map((field) => (
-          <MenuItem key={field.name} field={field} path={field.name} view={view} update={update} canPin={pinnable(type)} hiddenAbove={false} />
+          <MenuItem
+            key={field.name}
+            field={field}
+            path={field.name}
+            view={view}
+            update={update}
+            canPin={type.alignments.length > 0}
+            hiddenAbove={false}
+            pinnedAbove={false}
+          />
         ))}
       </ul>
       {view.hidden.size > 0 ? (
@@ -289,14 +335,18 @@ function MenuItem({
   update,
   canPin,
   hiddenAbove,
+  pinnedAbove,
 }: {
   field: SchemaDisplayNode;
   path: string;
   view: ResultView;
   update: Update;
+  /** Whether the column is in a grid (under a list), where pinning applies. */
   canPin: boolean;
   /** Whether an enclosing column is hidden, which hides this one too. */
   hiddenAbove: boolean;
+  /** Whether an enclosing column is pinned, which pins this one too. */
+  pinnedAbove: boolean;
 }) {
   const hidden = view.hidden.has(path);
   const pinned = view.pinned.has(path);
@@ -316,11 +366,12 @@ function MenuItem({
         </label>
         {canPin ? (
           <button
-            className={"rgPin" + (pinned ? " active" : "")}
-            aria-pressed={pinned}
-            disabled={hidden}
+            className={"rgPin" + (pinned || pinnedAbove ? " active" : "")}
+            aria-pressed={pinned || pinnedAbove}
+            // Under a pinned column this one is pinned too, whatever its own button says.
+            disabled={hidden || hiddenAbove || pinnedAbove}
             aria-label={`Pin ${field.name}`}
-            title={pinned ? "Unpin" : "Keep at the left"}
+            title={pinned ? "Unpin" : "Keep in view when scrolling sideways"}
             onClick={() => update((v) => toggle(v.pinned, path))}
           >
             <PinIcon />
@@ -336,8 +387,9 @@ function MenuItem({
               path={joinPath(path, child.name)}
               view={view}
               update={update}
-              canPin={false}
+              canPin={canPin || field.alignments.length > 0}
               hiddenAbove={hiddenAbove || hidden}
+              pinnedAbove={pinnedAbove || pinned}
             />
           ))}
         </ul>

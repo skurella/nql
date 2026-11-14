@@ -83,6 +83,7 @@ const VIEWS = {
   "folded struct": view({ folded: ["address"] }),
   "folded list of scalars": view({ folded: ["orders.tags"] }),
   pinned: view({ pinned: ["orders", "name"] }),
+  "pinned nested column": view({ pinned: ["orders.items.price", "address.city"] }),
 };
 
 for (const [name, v] of Object.entries(VIEWS)) {
@@ -144,14 +145,33 @@ test("a folded column has one summary cell per row and adds no header rows", () 
   assert.equal(grid.headerRows, 2); // address over city and zip
 });
 
-test("pinned columns move to the front in their original order", () => {
+test("pinned columns stay in place", () => {
   const grid = layout(CUSTOMERS, CUSTOMER_ROWS, VIEWS.pinned);
   const top = grid.cells.filter((cell) => cell.content.kind === "head" && cell.row === 0);
   assert.deepEqual(
     top.map((cell) => cell.content.path),
-    ["name", "orders", "address"],
+    ["name", "address", "orders"],
   );
-  assert.equal(grid.pinnedColumns, 1 + 4); // name, then status, items.name, items.price, tags
+  // name | city zip | status, items.name, items.price, tags
+  assert.deepEqual(grid.pinned, [true, false, false, true, true, true, true]);
+});
+
+test("a cell across a pinned edge is split there, keeping its content in the first piece", () => {
+  const grid = layout(CUSTOMERS, CUSTOMER_ROWS, VIEWS["pinned nested column"]);
+  assert.deepEqual(grid.pinned, [false, true, false, false, false, true, false]);
+  for (const cell of grid.cells) {
+    const span = grid.pinned.slice(cell.col, cell.col + cell.colSpan);
+    assert.ok(span.every((p) => p === span[0]), `${cell.key} crosses a pinned edge`);
+  }
+  const pieces = grid.cells.filter((cell) => cell.key.startsWith("orders:head"));
+  assert.deepEqual(
+    pieces.map((cell) => [cell.key, cell.col, cell.colSpan, cell.content.kind, cell.joined ?? false]),
+    [
+      ["orders:head", 3, 2, "head", true],
+      ["orders:head:5", 5, 1, "blank", true],
+      ["orders:head:6", 6, 1, "blank", false],
+    ],
+  );
 });
 
 test("a list of lists numbers each outer level, collapses inner levels, and tiles", () => {
@@ -179,7 +199,7 @@ test("a list of lists numbers each outer level, collapses inner levels, and tile
       [0, 3],
     ],
   );
-  assert.equal(grid.pinnedColumns, 0); // pinning is for one level only
+  assert.deepEqual(grid.pinned, [false, false, true, false]);
   assert.deepEqual(
     more(grid).map(({ list, more }) => [list, more]),
     [["@/0/1", 3]],

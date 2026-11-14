@@ -978,7 +978,7 @@ span.pgSchemaTwisty { cursor: default; }
 .rtRoot { color: var(--ink); }
 .rtRoot:has(> .rgGrid, > .rtTable) { width: max-content; min-width: 100%; }
 .rgGrid {
-  --rg-head: 1.9rem;
+  --rg-head: 1.875rem; /* Whole pixels, like the rows: sticky cells snap to them. */
   display: grid;
   width: max-content;
   border-top: 1px solid var(--line);
@@ -990,7 +990,7 @@ span.pgSchemaTwisty { cursor: default; }
 .rgCell, .rgHead {
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  padding: 0.2rem 0.5rem;
+  padding: 0.25rem 0.5rem;
   min-width: 0;
 }
 .rgHead {
@@ -1007,7 +1007,7 @@ span.pgSchemaTwisty { cursor: default; }
 .rgPinned { position: sticky; z-index: 2; background: var(--surface); }
 .rgSticky { position: sticky; z-index: 3; }
 .rgSticky.rgPinned { z-index: 4; background: var(--surface-2); }
-.rgPinnedEdge { box-shadow: 2px 0 0 var(--line-2); }
+.rgJoined { border-right-color: transparent; }
 .rgMoreCell { padding: 0; }
 .rgMore { scroll-margin-top: calc(var(--rg-head) * var(--rg-head-rows, 0)); }
 .rgMore {
@@ -1029,10 +1029,11 @@ span.pgSchemaTwisty { cursor: default; }
   color: inherit;
   cursor: pointer;
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.25rem;
+  align-items: center;
+  gap: 0.2rem;
 }
-.rgFoldIcon { color: var(--ink-4); font-size: 0.7em; }
+.rgFoldIcon { width: 0.85rem; height: 0.85rem; flex-shrink: 0; color: var(--ink-3); transition: transform 0.12s; }
+.rgFoldIconShut { transform: rotate(-90deg); }
 .rgFold:is(:hover, :focus-visible) .rgFoldIcon { color: var(--blue); }
 .pgColumnsBtn {
   margin-left: auto;
