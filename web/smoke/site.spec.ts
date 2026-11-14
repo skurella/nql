@@ -122,7 +122,7 @@ test("playground logs in and runs queries", async ({ page }) => {
     expect(await response).toMatchObject({ ok: true });
     await expect(page.getByText("2024-02-20")).toBeVisible();
     // Folding a list column leaves one count per row.
-    await page.getByRole("button", { name: "Fold orders" }).click();
+    await page.getByRole("button", { name: "orders", exact: true }).click();
     await expect(page.getByText("2024-02-20")).toHaveCount(0);
     await expect(page.getByText("2 rows")).toBeVisible();
     await page.getByRole("button", { name: "Columns" }).click();

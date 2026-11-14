@@ -5,7 +5,7 @@ import { useState } from "react";
 import PlanGraph from "@/components/PlanGraph";
 import ResultGrid, { ColumnMenu, hasColumns } from "@/components/ResultGrid";
 import { resultJson } from "@/lib/resultJson";
-import { emptyView, fitsType, viewKey, type ResultView } from "@/lib/resultLayout";
+import { fitsType, viewFor, viewKey, type ResultView } from "@/lib/resultLayout";
 import type { RunResponse, SpanInfo } from "@/lib/types";
 
 interface Props {
@@ -22,17 +22,19 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
   const [planView, setPlanView] = useState<"graph" | "text">("graph");
   const result = response?.ok ? response : null;
   const resultType = result?.result_type && fitsType(result.result, result.result_type) ? result.result_type : null;
-  // Hidden, pinned and folded columns survive a run whose result has the
-  // same shape; expanded lists belong to the result they were opened in.
+  // Hidden, pinned and folded columns survive runs whose results have the
+  // same shape, errors between them included; expanded lists belong to the
+  // result they were opened in.
   const shape = resultType ? viewKey(resultType) : "";
   const [saved, setSaved] = useState<{ shape: string; result: unknown; view: ResultView } | null>(null);
-  const view =
-    resultType === null ? null
-    : saved?.shape !== shape ? emptyView()
-    : saved.result !== result ? { ...saved.view, expanded: new Set<string>() }
-    : saved.view;
-  const setView = (next: ResultView) => setSaved({ shape, result, view: next });
   const [menuOpen, setMenuOpen] = useState(false);
+  if (resultType !== null && saved !== null && saved.shape !== shape) {
+    // A result of another shape starts afresh, also for later runs of the old one.
+    setSaved(null);
+    setMenuOpen(false);
+  }
+  const view = resultType === null ? null : viewFor(saved, shape, result);
+  const setView = (next: ResultView) => setSaved({ shape, result, view: next });
   const showColumns = tab === "result" && !loading && resultType !== null && hasColumns(resultType);
 
   return (
@@ -47,14 +49,14 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
           <button
             className={"pgColumnsBtn" + (menuOpen ? " active" : "")}
             aria-expanded={menuOpen}
-            aria-controls="pgColumnMenu"
+            aria-controls={menuOpen ? "pgColumnMenu" : undefined}
             onClick={() => setMenuOpen(!menuOpen)}
           >
             Columns
             {view && view.hidden.size > 0 ? (
               <span className="pgColumnsCount">
                 {view.hidden.size}
-                <span className="srOnly"> hidden</span>
+                <span className="pgSrOnly"> hidden</span>
               </span>
             ) : null}
             <span aria-hidden="true"> {menuOpen ? <>&#9652;</> : <>&#9662;</>}</span>

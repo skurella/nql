@@ -107,6 +107,21 @@ export function columnOf(type: SchemaDisplayNode, label: string, path: string, v
   return { kind: "scalar", label, path, float };
 }
 
+/** The fields of a struct-typed `type` at `path` that have a visible column. */
+export function visibleFields(type: SchemaDisplayNode, path: string, view: ResultView): SchemaDisplayNode[] {
+  return (type.fields ?? []).filter((field) => columnOf(field, field.name, joinPath(path, field.name), view) !== null);
+}
+
+/**
+ * The view for a new result: `saved` while the result has its shape, without
+ * the expanded lists if the result itself is new; otherwise an empty view.
+ */
+export function viewFor(saved: { shape: string; result: unknown; view: ResultView } | null, shape: string, result: unknown): ResultView {
+  if (saved?.shape !== shape) return emptyView();
+  if (saved.result !== result) return { ...saved.view, expanded: new Set() };
+  return saved.view;
+}
+
 export function width(col: Col): number {
   if (col.kind === "record") return widthOf(col.children);
   if (col.kind === "list") return col.levels - 1 + (col.children ? widthOf(col.children) : 1);
@@ -131,10 +146,10 @@ function headerDepth(cols: Col[]): number {
 export type Content =
   | { kind: "value"; value: unknown; float: boolean }
   | { kind: "emptyList" }
-  /** A folded column's cell: a count for a list, `{…}` for a struct. */
+  /** A folded column's cell: a count for a list, `{&hellip;}` for a struct. */
   | { kind: "summary"; value: unknown; levels: number }
-  /** The control under a long nested list: "+N more", or "Show first N" once expanded. */
-  | { kind: "more"; list: string; more: number; open: boolean }
+  /** The control under a long nested list of column `label`: "+N more", or "Show first N" once expanded. */
+  | { kind: "more"; list: string; label: string; more: number; open: boolean }
   /** An element number in a level column. */
   | { kind: "number"; n: number }
   /** A header; `fold` is set on list and struct columns. */
@@ -243,7 +258,7 @@ class Layout {
       }
     });
     if (long) {
-      this.add(`${key}:more`, l, c, 1, w, { kind: "more", list: key, more: list.length - items.length, open });
+      this.add(`${key}:more`, l, c, 1, w, { kind: "more", list: key, label: col.label, more: list.length - items.length, open });
       l += 1;
     }
     return l - line;

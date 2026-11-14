@@ -1009,6 +1009,7 @@ span.pgSchemaTwisty { cursor: default; }
 .rgSticky.rgPinned { z-index: 4; background: var(--surface-2); }
 .rgPinnedEdge { box-shadow: 2px 0 0 var(--line-2); }
 .rgMoreCell { padding: 0; }
+.rgMore { scroll-margin-top: calc(var(--rg-head) * var(--rg-head-rows, 0)); }
 .rgMore {
   width: 100%;
   text-align: left;
@@ -1096,14 +1097,6 @@ span.pgSchemaTwisty { cursor: default; }
 .rtNum { white-space: nowrap; color: var(--green); }
 .rtBool { white-space: nowrap; color: var(--green); }
 .rtNull, .rtMuted { color: var(--ink-4); font-style: italic; white-space: nowrap; }
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .pgResultNote { margin: 0 0 0.6rem; color: var(--ink-3); font-size: 0.78rem; }
 
 /* Feedback */

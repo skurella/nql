@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 
 import {
   COLLAPSE_LIMIT,
@@ -9,6 +9,7 @@ import {
   joinPath,
   layoutGrid,
   pinnable,
+  visibleFields,
   type Col,
   type Content,
   type ResultView,
@@ -63,13 +64,19 @@ function Grid({ list, col, view, update }: { list: unknown[]; col: Extract<Col, 
     <div
       ref={ref}
       className="rgGrid"
-      style={{
-        gridTemplateColumns: `repeat(${columns}, max-content)`,
-        ...(headerRows > 0 ? { gridTemplateRows: `repeat(${headerRows}, var(--rg-head))` } : {}),
-      }}
+      style={
+        {
+          gridTemplateColumns: `repeat(${columns}, max-content)`,
+          // Keeps a "Show first 3" scrolled into view clear of the sticky header.
+          "--rg-head-rows": headerRows,
+          ...(headerRows > 0 ? { gridTemplateRows: `repeat(${headerRows}, var(--rg-head))` } : {}),
+        } as CSSProperties
+      }
     >
       {cells.map((cell) => {
         const isHead = cell.stickyRow !== undefined;
+        // No cell crosses the pinned edge (pinning is for one level only),
+        // except an empty root list's single cell, which pins harmlessly.
         const pinned = cell.col < pinnedColumns;
         const className =
           (isHead ? "rgHead rgSticky" : "rgCell") +
@@ -124,7 +131,7 @@ function CellContent({ content, update }: { content: Content; update: Update }) 
         <button
           className="rgFold"
           aria-expanded={fold === "open"}
-          aria-label={`${fold === "open" ? "Fold" : "Unfold"} ${label}`}
+          title={fold === "open" ? "Fold" : "Unfold"}
           onClick={() => update((view) => toggle(view.folded, path))}
         >
           <span className="rgFoldIcon" aria-hidden="true">
@@ -135,7 +142,7 @@ function CellContent({ content, update }: { content: Content; update: Update }) 
       );
     }
     case "more": {
-      const { list, more, open } = content;
+      const { list, label, more, open } = content;
       const onClick = (event: MouseEvent<HTMLButtonElement>) => {
         const button = event.currentTarget;
         update((view) => toggle(view.expanded, list));
@@ -143,7 +150,12 @@ function CellContent({ content, update }: { content: Content; update: Update }) 
         if (open) requestAnimationFrame(() => button.scrollIntoView({ block: "nearest" }));
       };
       return (
-        <button className="rgMore" aria-expanded={open} onClick={onClick}>
+        <button
+          className="rgMore"
+          aria-expanded={open}
+          aria-label={open ? `Show first ${COLLAPSE_LIMIT} of ${label}` : `${more} more of ${label}`}
+          onClick={onClick}
+        >
           {open ? <>Show first {COLLAPSE_LIMIT}</> : <>+{more} more</>}
         </button>
       );
@@ -153,7 +165,7 @@ function CellContent({ content, update }: { content: Content; update: Update }) 
 
 // --- Values ---
 
-/** A folded column's cell: the list's length, or `{…}` for a struct. */
+/** A folded column's cell: the list's length, or `{&hellip;}` for a struct. */
 function Summary({ value, levels }: { value: unknown; levels: number }) {
   if (levels === 0) return <span className="rtMuted">{"{"}&hellip;{"}"}</span>;
   const n = (value as unknown[]).length;
@@ -186,16 +198,14 @@ function ValueView({ value, type, path, view, update }: { value: unknown; type: 
     return (
       <table className="rtTable">
         <tbody>
-          {(type.fields ?? [])
-            .filter((field) => !view.hidden.has(joinPath(path, field.name)))
-            .map((field) => (
-              <tr key={field.name}>
-                <th>{field.name}</th>
-                <td>
-                  <ValueView value={record[field.name]} type={field} path={joinPath(path, field.name)} view={view} update={update} />
-                </td>
-              </tr>
-            ))}
+          {visibleFields(type, path, view).map((field) => (
+            <tr key={field.name}>
+              <th>{field.name}</th>
+              <td>
+                <ValueView value={record[field.name]} type={field} path={joinPath(path, field.name)} view={view} update={update} />
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     );
@@ -295,13 +305,20 @@ function MenuItem({
     <li>
       <div className={"rgMenuRow" + (hiddenAbove ? " rgMenuDim" : "")}>
         <label>
-          <input type="checkbox" checked={!hidden} onChange={() => update((v) => toggle(v.hidden, path))} />
+          <input
+            type="checkbox"
+            checked={!hidden}
+            // Under a hidden column this one is hidden too, whatever its own box says.
+            disabled={hiddenAbove}
+            onChange={() => update((v) => toggle(v.hidden, path))}
+          />
           {field.name}
         </label>
         {canPin ? (
           <button
             className={"rgPin" + (pinned ? " active" : "")}
             aria-pressed={pinned}
+            disabled={hidden}
             aria-label={`Pin ${field.name}`}
             title={pinned ? "Unpin" : "Keep at the left"}
             onClick={() => update((v) => toggle(v.pinned, path))}

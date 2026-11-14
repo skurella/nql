@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { columnOf, emptyView, layoutGrid, viewKey } from "../lib/resultLayout.ts";
+import { columnOf, emptyView, layoutGrid, viewFor, viewKey, visibleFields } from "../lib/resultLayout.ts";
 
 const leaf = (name, type, levels = 0) => ({ name, type, alignments: Array.from({ length: levels }, (_, i) => `A${i}`) });
 const struct = (name, fields, levels = 0) => ({ ...leaf(name, "struct", levels), fields });
@@ -167,6 +167,18 @@ test("a list of lists numbers each outer level, collapses inner levels, and tile
   const grid = layout(type, value, view({ pinned: ["a"] }));
   assertTiles(grid);
   assert.equal(grid.columns, 4);
+  const numbers = grid.cells.filter((cell) => cell.content.kind === "number");
+  assert.deepEqual(
+    numbers.map((cell) => [cell.col, cell.content.n]),
+    [
+      [1, 1],
+      [1, 2],
+      [0, 1],
+      [0, 2],
+      [1, 1],
+      [0, 3],
+    ],
+  );
   assert.equal(grid.pinnedColumns, 0); // pinning is for one level only
   assert.deepEqual(
     more(grid).map(({ list, more }) => [list, more]),
@@ -189,4 +201,32 @@ test("the view key ignores alignment names", () => {
   const renamed = { ...CUSTOMERS, alignments: ["Z"] };
   assert.equal(viewKey(renamed), viewKey(CUSTOMERS));
   assert.notEqual(viewKey(struct("", [leaf("name", "text")], 2)), viewKey(struct("", [leaf("name", "text")], 1)));
+});
+
+test("cell keys stay the same when lists expand and columns pin", () => {
+  const keys = (v) => new Map(layout(CUSTOMERS, CUSTOMER_ROWS, v).cells.map((cell) => [cell.key, cell.content.kind]));
+  const collapsed = keys(VIEWS.default);
+  for (const other of [keys(VIEWS.expanded), keys(VIEWS.pinned)]) {
+    for (const [key, kind] of collapsed) assert.equal(other.get(key), kind, key);
+  }
+});
+
+test("a top-level struct shows only fields with a visible column", () => {
+  const type = struct("", [struct("a", [leaf("x", "int"), leaf("y", "int")]), leaf("b", "int")]);
+  const names = (v) => visibleFields(type, "", v).map((field) => field.name);
+  assert.deepEqual(names(view()), ["a", "b"]);
+  assert.deepEqual(names(view({ hidden: ["a.x"] })), ["a", "b"]);
+  assert.deepEqual(names(view({ hidden: ["a.x", "a.y"] })), ["b"]);
+});
+
+test("a view carries over to results of the same shape, without expanded lists", () => {
+  const first = { result: 1 };
+  const v = view({ hidden: ["name"], expanded: ["orders.items@/0/0"] });
+  const saved = { shape: "S", result: first, view: v };
+  assert.equal(viewFor(saved, "S", first), v);
+  const rerun = viewFor(saved, "S", { result: 1 });
+  assert.deepEqual([...rerun.hidden], ["name"]);
+  assert.equal(rerun.expanded.size, 0);
+  assert.equal(viewFor(saved, "T", first).hidden.size, 0);
+  assert.equal(viewFor(null, "S", first).hidden.size, 0);
 });
