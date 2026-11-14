@@ -18,9 +18,9 @@ to a field definition) and execution (resolving a name to a value).
   an entry is a field definition (name + type); at execution time an entry
   is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
-  (a struct literal body, a projection's output / input, or the input
-  of a value projection or a filter). A pipe's frame is the exception:
-  it holds only `it`.
+  (a struct literal body, a projection's output / input, the input
+  of a value projection or a filter, or an element a chain's name step
+  passed through). A pipe's frame is the exception: it holds only `it`.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -113,8 +113,9 @@ These apply uniformly to annotation and execution.
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
 - A value projection `x.(e)` evaluates `e` per element of `x`. `e` sees
-  what an item of `x.{…}` sees — an input frame derived from `x`, then the outer
-  frames — but there is no output frame, since there are no siblings.
+  what an item of `x.{…}` sees — an input frame derived from `x`, then the
+  enclosing elements of `x`'s chain, then the outer frames — but there is
+  no output frame, since there are no siblings.
   The result is `e`'s value per element of `x`, like a projection item
   (the value itself when `x` is not a list): a row-independent value is
   repeated per row and a nested list stays nested, so `courses.(lectures)`
@@ -138,8 +139,9 @@ These apply uniformly to annotation and execution.
   `courses.{n: count(lectures)}`. The pipe's result is `e`'s; at
   execution `x` is evaluated only when `e` reads `it`.
 - `group(x, by: {…})` derives a new struct-typed table from `x`. Its `by:`
-  body is scoped exactly like the body of `x.{…}`: an input frame for the
-  grouped element plus a growing output frame. The result's fields are the key
+  body is scoped like the body of `x.{…}`, without the enclosing elements
+  of `x`'s chain: an input frame for the grouped element plus a growing
+  output frame. The result's fields are the key
   fields plus `value`, so later projections see only those names; non-key
   input fields are available only under `value`.
 - An aggregate (`count(x)`, `sum(x)`, `min(x)`, `max(x)`, `avg(x)`,
@@ -157,8 +159,8 @@ These apply uniformly to annotation and execution.
   reference expressions pass scope to their children unchanged.
 - Names visible *across* a projection or value projection boundary are
   bounded by the input expression's result and the elements of its chain
-  — there is no automatic walk-through to grandparent frames. If you want such a name to remain visible, plumb
-  it through.
+  — there is no automatic walk-through to grandparent frames. If you want
+  such a name to remain visible, plumb it through.
 
 ## The two phases
 

@@ -383,6 +383,24 @@ CHAIN_QUERIES = [
     "courses.lectures.{staff_name: week, s: staff_name}",
     "staff.{x: degrees.years.{n: name}}",
     '{staff_name: "me", x: courses.lectures.{week, s: staff_name}}',
+    # A pipe-bound or bound name starts a chain; a name step on it passes
+    # through its element.
+    "courses | it.lectures.{t: staff_name}",
+    "{c: courses, x: c.lectures.{t: staff_name}}",
+    # After `( )` the course stays visible, but the lecture is not an element
+    # a name step passed through: `title` is the course's.
+    "courses.lectures.(labs).{room, t: title}",
+    # A bracket over the elements' values leaves the lecture out, not the
+    # course; `*` reads only the input element.
+    'courses.lectures.title[it != "Layout"][staff_name = "Mead"]',
+    "courses.lectures.week.{t: title}",
+    "courses.lectures.week[it > 1].{t: title}",
+    "courses.lectures.{*, s: staff_name}",
+    # A chain inside a chain's step sees its own elements; a table named there
+    # is the whole table.
+    "courses.lectures.{x: courses.lectures.{t: staff_name}}",
+    # An aggregate over an enclosing element's list.
+    "courses.lectures[count(lectures) > 2 and week > 2]",
 ]
 
 NESTED_CARDINALITY_QUERIES = [

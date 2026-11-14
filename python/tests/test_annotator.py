@@ -169,6 +169,7 @@ ANNOTATION_ERROR_QUERIES = [
     # Parentheses, a pipe, a bound name or a function argument end a chain:
     # the elements before it are not visible.
     "(courses.lectures).{t: staff_name}",
+    "(courses.lectures)[week > 1].{t: staff_name}",
     "(degrees.years).modules.{code, n: name}",
     "courses.lectures | it.{t: staff_name}",
     "courses.(lectures).{t: staff_name}",
@@ -178,6 +179,7 @@ ANNOTATION_ERROR_QUERIES = [
     # one value per row.
     'courses.lectures.title[it != "Layout"].{t: it, w: week}',
     'courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}',
+    "students.cohort[cohort >= 2024].{c: cohort}",
     # Function names are ordinary names outside call position...
     "count",
     "count.x",

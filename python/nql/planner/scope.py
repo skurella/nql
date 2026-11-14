@@ -19,9 +19,10 @@ class SiblingResolution:
 
 @dataclass(frozen=True)
 class InputResolution:
-    """A name resolved through an input frame. Names a field of the input
-    expression of a projection, value projection or filter; the LQP
-    builder lowers it to a FieldAccessNode wrapping the input. `field_type` is the field's
+    """A name resolved through an input frame or a chain's enclosing frame.
+    Names a field of the input expression of a projection, value projection
+    or filter, or of an element its chain's name steps passed through; the LQP
+    builder lowers it to a FieldAccessNode wrapping that expression. `field_type` is the field's
     *effective* type (the input's cardinality followed by the field's) — precomputed
     here so the builder doesn't need cardinality logic. It's excluded
     from equality/hashing because it's a derived function of
@@ -92,11 +93,11 @@ class EnclosingFrame:
     stays the context `K`. Its own context is the element's cardinality, so
     a field is paired with its own element."""
 
-    input_expr: ast.Expression
-    input_type: NqlType
+    element_expr: ast.Expression
+    element_type: NqlType
 
     def lookup(self, name: str) -> Resolution | None:
-        return _field_resolution(self.input_expr, self.input_type, name)
+        return _field_resolution(self.element_expr, self.element_type, name)
 
 
 def _field_resolution(
@@ -178,6 +179,8 @@ def context_cardinality(scope: Scope) -> Cardinality:
     frame is the context of its element's own fields; the step's input frame
     always follows it, so only a subscope that ends at it has that context."""
     for frame in reversed(scope):
-        if isinstance(frame, InputFrame | EnclosingFrame):
+        if isinstance(frame, InputFrame):
             return frame.input_type.cardinality
+        if isinstance(frame, EnclosingFrame):
+            return frame.element_type.cardinality
     return ()

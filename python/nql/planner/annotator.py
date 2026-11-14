@@ -40,6 +40,9 @@ from nql.types import (
 # cardinality work.
 type StarExpansion = tuple[InputResolution, ...]
 
+# The postfix steps that continue a chain (docs/scope.md).
+type ChainStep = ast.FieldAccess | ast.Filter | ast.Projection | ast.ValueProjection
+
 
 class Annotator:
     """Walks an AST, resolving names and inferring types. Resolutions are
@@ -447,38 +450,40 @@ class Annotator:
         through, outermost first (docs/scope.md): in `courses.lectures[…].{…}`,
         the course's. Each element was visited in the step's scope, so its
         type already starts with the context `K`."""
+        return [
+            EnclosingFrame(element_expr=element, element_type=self.type_of(element))
+            for element in self._input_chain_elements(step)
+        ]
+
+    def _input_chain_elements(self, step: ChainStep) -> list[ast.Expression]:
+        """The chain elements of `step`'s input, outermost first; none when
+        the input was written in parentheses, which start a new chain."""
         if step.parenthesized_obj:
             return []
-        return [
-            EnclosingFrame(input_expr=element, input_type=self.type_of(element))
-            for element in self._chain_elements(step.obj)
-        ]
+        return self._chain_elements(step.obj)
 
     def _chain_elements(self, node: ast.Expression) -> list[ast.Expression]:
         """The values whose elements the name steps up to `node` passed
         through, outermost first. A bracket, `{ }` or `( )` step keeps those
-        before it; parentheses start a new chain, but a name step on a
-        parenthesized value still passes through that value's element.
+        before it; a name step on a parenthesized value still passes through
+        that value's element.
 
-        A bracket mints fresh rows for its input's last level, so an element
-        that has that level is left out: its rows are not the bracket's
+        A bracket mints a fresh alignment for its input's last axis, so an
+        element that has that axis is left out: its rows are not the bracket's
         (`courses.lectures` in `courses.lectures.title[…]`). This is decided
         by length, never by comparing alignments."""
         match node:
             case ast.FieldAccess(obj=obj):
-                before = [] if node.parenthesized_obj else self._chain_elements(obj)
-                return [*before, obj]
+                return [*self._input_chain_elements(node), obj]
             case ast.Filter():
-                if node.parenthesized_obj:
-                    return []
                 depth = len(self.type_of(node).cardinality)
                 return [
                     element
-                    for element in self._chain_elements(node.obj)
+                    for element in self._input_chain_elements(node)
                     if len(self.type_of(element).cardinality) < depth
                 ]
             case ast.Projection() | ast.ValueProjection():
-                return [] if node.parenthesized_obj else self._chain_elements(node.obj)
+                return self._input_chain_elements(node)
             case _:
                 return []
 
