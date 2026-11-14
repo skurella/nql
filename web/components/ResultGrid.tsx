@@ -253,6 +253,8 @@ function Value({ value, float = false, quote = false }: { value: unknown; float?
   if (typeof value === "number") {
     return <span className="rtNum">{float && Number.isInteger(value) ? value.toFixed(1) : String(value)}</span>;
   }
+  // An int with |n| >= 2^53 - 1, as Pyodide hands it over.
+  if (typeof value === "bigint") return <span className="rtNum">{String(value)}</span>;
   if (typeof value === "boolean") return <span className="rtBool">{String(value)}</span>;
   return <span className="rtText">{String(value)}</span>;
 }

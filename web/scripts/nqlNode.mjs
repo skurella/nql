@@ -1,7 +1,8 @@
 /**
  * The NQL interpreter in Node, through Pyodide, over the sample catalog: the
  * same staged Python runtime the playground runs (from stage-assets).
- * Used by tests/examples.test.mjs and scripts/tour-results.mjs.
+ * Used by tests/examples.test.mjs, tests/result-json.test.mjs and
+ * scripts/tour-results.mjs.
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -70,11 +71,17 @@ def describe_sample_schema():
     return json.dumps(describe_schema(catalog))
 `;
 
-/** Boots the interpreter. Each method throws the Python error on failure. */
-export async function loadNql() {
+/** A Pyodide with the staged runtime mounted and `bridge` (Python source) run. */
+export async function loadWithBridge(bridge) {
   const pyodide = await loadPyodide();
   mountDir(pyodide, "/home/pyodide/staged-python", stagedPythonDir);
-  await pyodide.runPythonAsync(BOOTSTRAP);
+  await pyodide.runPythonAsync(bridge);
+  return pyodide;
+}
+
+/** Boots the interpreter. Each method throws the Python error on failure. */
+export async function loadNql() {
+  const pyodide = await loadWithBridge(BOOTSTRAP);
   const call = (fn, query) => {
     pyodide.globals.set("_q", query);
     return pyodide.runPython(`${fn}(_q)`);

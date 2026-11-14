@@ -78,15 +78,7 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
 
   return {
     schema: readSchema(pyodide),
-    runQuery(query: string) {
-      pyodide.globals.set("query_source", query);
-      const proxy = pyodide.runPython("run_nql(query_source)") as PyodideProxy;
-      try {
-        return proxy.toJs({ dict_converter: Object.fromEntries }) as RunResponse;
-      } finally {
-        proxy.destroy?.();
-      }
-    },
+    runQuery: (query: string) => runQueryIn(pyodide, query),
     typesOf(query: string) {
       pyodide.globals.set("query_source", query);
       // Python's None (no types) arrives as undefined.
@@ -99,6 +91,21 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
       }
     },
   };
+}
+
+/**
+ * Runs a query in a Pyodide that has loaded `compilerBridge`. An int beyond
+ * An int with |n| >= 2^53 - 1
+ * arrives as a `bigint`.
+ */
+export function runQueryIn(pyodide: Pick<PyodideApi, "globals" | "runPython">, query: string): RunResponse {
+  pyodide.globals.set("query_source", query);
+  const proxy = pyodide.runPython("run_nql(query_source)") as PyodideProxy;
+  try {
+    return proxy.toJs({ dict_converter: Object.fromEntries }) as RunResponse;
+  } finally {
+    proxy.destroy?.();
+  }
 }
 
 function readSchema(pyodide: PyodideApi): SchemaDisplayNode[] | null {
@@ -165,7 +172,7 @@ function mountPythonFiles(
   }
 }
 
-const compilerBridge = String.raw`
+export const compilerBridge = String.raw`
 import json
 import sys
 

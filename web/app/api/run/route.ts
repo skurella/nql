@@ -4,7 +4,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 import { isRequestAuthenticated, type CloudflareBindings } from "@/lib/auth";
 import { insertQueryRun } from "@/lib/queryStore";
-import type { RunResponse, SpanInfo } from "@/lib/types";
+import type { RunLogResponse, SpanInfo } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,8 +16,8 @@ interface RunLogPayload {
 
 interface ClientOutcomeSuccess {
   ok: true;
-  result: unknown;
-  plan: unknown;
+  /** The result as JSON text, stored as sent: re-encoding a parsed copy would round ints beyond 2^53. */
+  result_json: string;
 }
 
 interface ClientOutcomeError {
@@ -55,18 +55,13 @@ export async function POST(request: NextRequest) {
   if (outcome.ok) {
     const runId = await insertQueryRun({
       query,
-      result_json: JSON.stringify(outcome.result),
+      result_json: outcome.result_json,
       git_sha: gitSha,
       ip,
       user_agent: userAgent,
       client_id: clientId,
     });
-    const response: RunResponse = {
-      ok: true,
-      run_id: runId,
-      result: outcome.result,
-      plan: typeof outcome.plan === "string" ? outcome.plan : "",
-    };
+    const response: RunLogResponse = { ok: true, run_id: runId };
     return NextResponse.json(response);
   }
 
@@ -81,7 +76,7 @@ export async function POST(request: NextRequest) {
     user_agent: userAgent,
     client_id: clientId,
   });
-  const response: RunResponse = {
+  const response: RunLogResponse = {
     ok: false,
     run_id: runId,
     error: outcome.error,
@@ -91,9 +86,9 @@ export async function POST(request: NextRequest) {
 
 function parseClientOutcome(value: unknown): ClientOutcome | null {
   if (!value || typeof value !== "object") return null;
-  const candidate = value as { ok?: unknown; result?: unknown; plan?: unknown; error?: unknown };
+  const candidate = value as { ok?: unknown; result_json?: unknown; error?: unknown };
   if (candidate.ok === true) {
-    return { ok: true, result: candidate.result, plan: candidate.plan };
+    return isJson(candidate.result_json) ? { ok: true, result_json: candidate.result_json } : null;
   }
   if (candidate.ok === false && candidate.error && typeof candidate.error === "object") {
     const errorCandidate = candidate.error as {
@@ -114,6 +109,16 @@ function parseClientOutcome(value: unknown): ClientOutcome | null {
     };
   }
   return null;
+}
+
+function isJson(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function parseSpan(value: unknown): SpanInfo | null {

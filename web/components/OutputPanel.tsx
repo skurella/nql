@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import PlanGraph from "@/components/PlanGraph";
 import ResultGrid, { fitsType } from "@/components/ResultGrid";
+import { resultJson } from "@/lib/resultJson";
 import type { RunResponse, SpanInfo } from "@/lib/types";
 
 interface Props {
@@ -53,7 +54,7 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
                   )}
                 </p>
               ) : null}
-              <pre className="pgResultPre">{JSON.stringify(response.result, null, 2)}</pre>
+              <pre className="pgResultPre">{resultJson(response.result, 2)}</pre>
             </>
           )}
         </div>

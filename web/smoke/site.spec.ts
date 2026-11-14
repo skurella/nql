@@ -99,6 +99,22 @@ test("playground logs in and runs queries", async ({ page }) => {
     await page.getByRole("button", { name: "Result" }).click();
   });
 
+  await test.step("an int beyond 2^53 runs and shows its exact digits", async () => {
+    await editor.fill("{big: 9007199254740993}");
+    const logged = page.waitForRequest((r) => r.url().endsWith("/api/run") && r.method() === "POST");
+    const response = runResponse(page);
+    await page.getByTestId("run-button").click();
+    expect(await response).toMatchObject({ ok: true });
+    // The run log carries the exact digits, which /api/run stores as sent.
+    expect((await logged).postDataJSON().outcome.result_json).toBe('{"big":9007199254740993}');
+    // The query text has the digits too: look only in the output panel.
+    const output = page.locator(".pgOutputBody");
+    await expect(output.getByText("9007199254740993", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "JSON" }).click();
+    await expect(output.getByText('"big": 9007199254740993')).toBeVisible();
+    await page.getByRole("button", { name: "Result" }).click();
+  });
+
   await test.step("invalid query via the Run button shows an error", async () => {
     await editor.fill("customers.{");
     const response = runResponse(page);
