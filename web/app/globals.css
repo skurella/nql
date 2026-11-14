@@ -848,39 +848,39 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanArrow { fill: var(--ink-4); fill: context-stroke; }
 .pgPlanRole rect { fill: var(--surface-3); }
 .pgPlanRole text { fill: var(--ink-2); }
-.pgPlanAxis { cursor: pointer; outline: none; }
-.pgPlanAxis rect { fill: color-mix(in srgb, var(--axis) 22%, var(--surface)); stroke: var(--ink-4); stroke-width: 1; }
-.pgPlanAxis:focus-visible rect { stroke: var(--axis); stroke-width: 2; }
-.pgPlanAxis text { fill: var(--axis); font-weight: 600; }
-.pgPlanAxesOutline { fill: none; stroke: var(--ink-4); stroke-width: 1; pointer-events: none; }
-.pgPlanAxisName {
+.pgPlanAlignment { cursor: pointer; outline: none; }
+.pgPlanAlignment rect { fill: color-mix(in srgb, var(--alignment) 22%, var(--surface)); stroke: var(--ink-4); stroke-width: 1; }
+.pgPlanAlignment:focus-visible rect { stroke: var(--alignment); stroke-width: 2; }
+.pgPlanAlignment text { fill: var(--alignment); font-weight: 600; }
+.pgPlanAlignmentChipsOutline { fill: none; stroke: var(--ink-4); stroke-width: 1; pointer-events: none; }
+.pgPlanAlignmentName {
   display: inline-block;
   min-width: 1.4em;
   text-align: center;
   font-weight: 600;
-  color: var(--axis);
-  background: color-mix(in srgb, var(--axis) 22%, var(--surface));
+  color: var(--alignment);
+  background: color-mix(in srgb, var(--alignment) 22%, var(--surface));
   border: 1px solid var(--ink-4);
 }
 /* Tracing one alignment: dim what does not carry it, colour what does, and
    mark where it comes from (solid) and where it ends (dashed). */
-.pgPlanNode, .pgPlanEdge, .pgPlanAxes, .pgPlanRole, .pgPlanResult { transition: opacity 0.12s; }
+.pgPlanNode, .pgPlanEdge, .pgPlanAlignmentChips, .pgPlanRole, .pgPlanResult { transition: opacity 0.12s; }
 .pgPlanSvg.focus .pgPlanNode:not(.on):not(.fold),
 .pgPlanSvg.focus .pgPlanEdge:not(.on),
-.pgPlanSvg.focus .pgPlanAxes:not(.on),
+.pgPlanSvg.focus .pgPlanAlignmentChips:not(.on),
 .pgPlanSvg.focus .pgPlanRole:not(.on),
 .pgPlanSvg.focus .pgPlanResult:not(.on) { opacity: 0.2; }
-.pgPlanSvg.focus .pgPlanEdge.on { stroke: var(--axis); stroke-width: 2; }
-.pgPlanSvg.focus .pgPlanNode.origin > rect { stroke: var(--axis); stroke-width: 2.5; }
-.pgPlanSvg.focus .pgPlanNode.fold > rect { stroke: var(--axis); stroke-width: 2; stroke-dasharray: 4 3; }
-.pgPlanAxis.axis0, .pgPlanSvg.axis0, .pgPlanAxisName.axis0, .pgPlanChip.axis0 { --axis: #2563eb; }
-.pgPlanAxis.axis1, .pgPlanSvg.axis1, .pgPlanAxisName.axis1, .pgPlanChip.axis1 { --axis: #16a34a; }
-.pgPlanAxis.axis2, .pgPlanSvg.axis2, .pgPlanAxisName.axis2, .pgPlanChip.axis2 { --axis: #ea580c; }
-.pgPlanAxis.axis3, .pgPlanSvg.axis3, .pgPlanAxisName.axis3, .pgPlanChip.axis3 { --axis: #9333ea; }
-.pgPlanAxis.axis4, .pgPlanSvg.axis4, .pgPlanAxisName.axis4, .pgPlanChip.axis4 { --axis: #a16207; }
-.pgPlanAxis.axis5, .pgPlanSvg.axis5, .pgPlanAxisName.axis5, .pgPlanChip.axis5 { --axis: #0d9488; }
-.pgPlanAxis.axis6, .pgPlanSvg.axis6, .pgPlanAxisName.axis6, .pgPlanChip.axis6 { --axis: #db2777; }
-.pgPlanAxis.axis7, .pgPlanSvg.axis7, .pgPlanAxisName.axis7, .pgPlanChip.axis7 { --axis: #78350f; }
+.pgPlanSvg.focus .pgPlanEdge.on { stroke: var(--alignment); stroke-width: 2; }
+.pgPlanSvg.focus .pgPlanNode.origin > rect { stroke: var(--alignment); stroke-width: 2.5; }
+.pgPlanSvg.focus .pgPlanNode.fold > rect { stroke: var(--alignment); stroke-width: 2; stroke-dasharray: 4 3; }
+.pgPlanAlignment.alignment0, .pgPlanSvg.alignment0, .pgPlanAlignmentName.alignment0, .pgPlanChip.alignment0 { --alignment: #2563eb; }
+.pgPlanAlignment.alignment1, .pgPlanSvg.alignment1, .pgPlanAlignmentName.alignment1, .pgPlanChip.alignment1 { --alignment: #16a34a; }
+.pgPlanAlignment.alignment2, .pgPlanSvg.alignment2, .pgPlanAlignmentName.alignment2, .pgPlanChip.alignment2 { --alignment: #ea580c; }
+.pgPlanAlignment.alignment3, .pgPlanSvg.alignment3, .pgPlanAlignmentName.alignment3, .pgPlanChip.alignment3 { --alignment: #9333ea; }
+.pgPlanAlignment.alignment4, .pgPlanSvg.alignment4, .pgPlanAlignmentName.alignment4, .pgPlanChip.alignment4 { --alignment: #a16207; }
+.pgPlanAlignment.alignment5, .pgPlanSvg.alignment5, .pgPlanAlignmentName.alignment5, .pgPlanChip.alignment5 { --alignment: #0d9488; }
+.pgPlanAlignment.alignment6, .pgPlanSvg.alignment6, .pgPlanAlignmentName.alignment6, .pgPlanChip.alignment6 { --alignment: #db2777; }
+.pgPlanAlignment.alignment7, .pgPlanSvg.alignment7, .pgPlanAlignmentName.alignment7, .pgPlanChip.alignment7 { --alignment: #78350f; }
 /* Node colour by kind: light green for plumbing, blue for sources, green for
    computation, orange and purple for the nodes that do the heaviest work. */
 .pgPlanNode                   { --plan-hue: #7cb342; }
@@ -893,14 +893,14 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanNode.kind-literal      { --plan-hue: #2563eb; }
 /* On a dark surface the hues above are too dim: same hues, lighter shades. */
 @media (prefers-color-scheme: dark) {
-  .pgPlanAxis.axis0, .pgPlanSvg.axis0, .pgPlanAxisName.axis0, .pgPlanChip.axis0 { --axis: #60a5fa; }
-  .pgPlanAxis.axis1, .pgPlanSvg.axis1, .pgPlanAxisName.axis1, .pgPlanChip.axis1 { --axis: #4ade80; }
-  .pgPlanAxis.axis2, .pgPlanSvg.axis2, .pgPlanAxisName.axis2, .pgPlanChip.axis2 { --axis: #fb923c; }
-  .pgPlanAxis.axis3, .pgPlanSvg.axis3, .pgPlanAxisName.axis3, .pgPlanChip.axis3 { --axis: #c084fc; }
-  .pgPlanAxis.axis4, .pgPlanSvg.axis4, .pgPlanAxisName.axis4, .pgPlanChip.axis4 { --axis: #fbbf24; }
-  .pgPlanAxis.axis5, .pgPlanSvg.axis5, .pgPlanAxisName.axis5, .pgPlanChip.axis5 { --axis: #2dd4bf; }
-  .pgPlanAxis.axis6, .pgPlanSvg.axis6, .pgPlanAxisName.axis6, .pgPlanChip.axis6 { --axis: #f472b6; }
-  .pgPlanAxis.axis7, .pgPlanSvg.axis7, .pgPlanAxisName.axis7, .pgPlanChip.axis7 { --axis: #d6a77a; }
+  .pgPlanAlignment.alignment0, .pgPlanSvg.alignment0, .pgPlanAlignmentName.alignment0, .pgPlanChip.alignment0 { --alignment: #60a5fa; }
+  .pgPlanAlignment.alignment1, .pgPlanSvg.alignment1, .pgPlanAlignmentName.alignment1, .pgPlanChip.alignment1 { --alignment: #4ade80; }
+  .pgPlanAlignment.alignment2, .pgPlanSvg.alignment2, .pgPlanAlignmentName.alignment2, .pgPlanChip.alignment2 { --alignment: #fb923c; }
+  .pgPlanAlignment.alignment3, .pgPlanSvg.alignment3, .pgPlanAlignmentName.alignment3, .pgPlanChip.alignment3 { --alignment: #c084fc; }
+  .pgPlanAlignment.alignment4, .pgPlanSvg.alignment4, .pgPlanAlignmentName.alignment4, .pgPlanChip.alignment4 { --alignment: #fbbf24; }
+  .pgPlanAlignment.alignment5, .pgPlanSvg.alignment5, .pgPlanAlignmentName.alignment5, .pgPlanChip.alignment5 { --alignment: #2dd4bf; }
+  .pgPlanAlignment.alignment6, .pgPlanSvg.alignment6, .pgPlanAlignmentName.alignment6, .pgPlanChip.alignment6 { --alignment: #f472b6; }
+  .pgPlanAlignment.alignment7, .pgPlanSvg.alignment7, .pgPlanAlignmentName.alignment7, .pgPlanChip.alignment7 { --alignment: #d6a77a; }
   .pgPlanNode                   { --plan-hue: #a3d977; }
   .pgPlanNode.kind-group        { --plan-hue: #a78bfa; }
   .pgPlanNode.kind-aggregate    { --plan-hue: #fb923c; }
@@ -954,12 +954,12 @@ span.pgSchemaTwisty { cursor: default; }
 }
 .pgPlanDetails { max-width: 30rem; }
 .pgPlanDetailsHead { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.3rem; }
-.pgPlanDetailsHead > .pgPlanTypeAxes { margin-left: auto; color: var(--ink-3); }
-.pgPlanTypeAxes { display: inline-flex; align-items: center; }
+.pgPlanDetailsHead > .pgPlanTypeAlignments { margin-left: auto; color: var(--ink-3); }
+.pgPlanTypeAlignments { display: inline-flex; align-items: center; }
 /* A lift's zipped alignments: touching chips, as in the graph. */
 .pgPlanZipped { display: inline-flex; align-items: center; vertical-align: middle; }
 .pgPlanZipped > .pgPlanChip + .pgPlanChip { border-left: none; }
-.pgPlanTypeAxes > span { display: inline-flex; align-items: center; }
+.pgPlanTypeAlignments > span { display: inline-flex; align-items: center; }
 .pgPlanChip {
   min-width: 1.15em;
   padding: 0 0.15em;
@@ -967,8 +967,8 @@ span.pgSchemaTwisty { cursor: default; }
   line-height: 1.3;
   text-align: center;
   font-weight: 600;
-  color: var(--axis);
-  background: color-mix(in srgb, var(--axis) 22%, var(--surface));
+  color: var(--alignment);
+  background: color-mix(in srgb, var(--alignment) 22%, var(--surface));
   border: 1px solid var(--ink-4);
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { SchemaTree } from "@/components/SchemaPanel";
-import { TypeWithAxes, axisColour, renderTypeWithAxes } from "@/components/TypeWithAxes";
+import { TypeWithAlignments, alignmentColour, renderTypeWithAlignments } from "@/components/TypeWithAlignments";
 import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode, SchemaDisplayNode, SpanInfo } from "@/lib/types";
 
 // Sizes in SVG units; text is DM Mono at FONT px, so width follows the character count.
@@ -52,7 +52,7 @@ interface LaidOutEdge {
   from: number;
   to: number | null;
   /** Where the chips for the producer's cardinality go: dagre's label position. */
-  axes: { names: string[]; at: Point } | null;
+  alignments: { names: string[]; at: Point } | null;
   role: { text: string; at: Point; anchor: "start" | "end" } | null;
 }
 
@@ -66,7 +66,7 @@ interface Layout {
 
 /** The alignments a lift zips with its donor: the first `zip_depth` of its own. */
 function zipped(node: PlanGraphNode): string[] {
-  return node.axes.slice(0, node.zip_depth ?? 0);
+  return node.alignments.slice(0, node.zip_depth ?? 0);
 }
 
 /** The words after the kind: the node's detail, or `at` before a lift's zipped alignments. */
@@ -104,7 +104,7 @@ function Detail({ node }: { node: PlanGraphNode }) {
           {" "}
           <span className="pgPlanZipped">
             {zipped(node).map((name, i) => (
-              <span key={i} className={`pgPlanChip axis${axisColour(name)}`}>
+              <span key={i} className={`pgPlanChip alignment${alignmentColour(name)}`}>
                 {name}
               </span>
             ))}
@@ -167,7 +167,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     name: string;
     shape: boolean;
     producer: PlanGraphNode;
-    axes: string[];
+    alignments: string[];
     role: string | null;
   };
   const pending: Pending[] = graph.edges.map((edge: PlanGraphEdge, i) => {
@@ -179,7 +179,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
       name: String(i),
       shape: edge.shape === true,
       producer,
-      axes: producer.axes,
+      alignments: producer.alignments,
       // Shape edges (a projection's input, a lift's donor) both only lend their shape.
       role: !ROLE_KINDS.has(consumer.kind) ? null : edge.shape ? "donor" : edge.role,
     };
@@ -190,12 +190,12 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     name: RESULT_KEY,
     shape: false,
     producer: byId.get(graph.root)!,
-    axes: byId.get(graph.root)!.axes,
+    alignments: byId.get(graph.root)!.alignments,
     role: null,
   });
   for (const e of pending) {
     // Reserve room mid-edge for the chips; role labels sit by the arrowhead.
-    const label = e.axes.length > 0 ? { width: e.axes.length * CHIP + 4, height: CHIP + 2, labelpos: "c" as const } : {};
+    const label = e.alignments.length > 0 ? { width: e.alignments.length * CHIP + 4, height: CHIP + 2, labelpos: "c" as const } : {};
     g.setEdge(e.v, e.w, label, e.name);
   }
 
@@ -214,8 +214,8 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
       points,
       from: p.producer.id,
       to: p.w === RESULT_KEY ? null : Number(p.w),
-      axes:
-        p.axes.length > 0 && e.x !== undefined && e.y !== undefined ? { names: p.axes, at: { x: e.x, y: e.y } } : null,
+      alignments:
+        p.alignments.length > 0 && e.x !== undefined && e.y !== undefined ? { names: p.alignments, at: { x: e.x, y: e.y } } : null,
       role: p.role && points.length > 1 ? placeRole(p.role, points) : null,
     };
   });
@@ -229,7 +229,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
   };
 }
 
-interface AxisFocus {
+interface AlignmentFocus {
   name: string;
   /** Nodes whose output carries the alignment. */
   carriers: Set<number>;
@@ -243,27 +243,27 @@ interface AxisFocus {
 
 /** Whether a traced alignment flows along the edge `from` -> `to` (null: into the result):
  * from a carrier into a carrier or into the node where it ends. */
-function edgeOn(focus: AxisFocus | null, from: number, to: number | null, root: number): boolean {
+function edgeOn(focus: AlignmentFocus | null, from: number, to: number | null, root: number): boolean {
   if (!focus || !focus.carriers.has(from)) return false;
   return to === null ? focus.carriers.has(root) : focus.carriers.has(to) || focus.folds.has(to);
 }
 
 /** Every alignment in a type, nested ones included: a struct whose field is a table carries the table's alignment. */
-function typeAxes(node: SchemaDisplayNode, into: Set<string> = new Set()): Set<string> {
-  for (const name of node.axes) into.add(name);
-  for (const field of node.fields ?? []) typeAxes(field, into);
+function typeAlignments(node: SchemaDisplayNode, into: Set<string> = new Set()): Set<string> {
+  for (const name of node.alignments) into.add(name);
+  for (const field of node.fields ?? []) typeAlignments(field, into);
   return into;
 }
 
-function axisFocus(graph: PlanGraphData, name: string): AxisFocus {
-  const carriers = new Set(graph.nodes.filter((n) => typeAxes(n.type_tree).has(name)).map((n) => n.id));
+function alignmentFocus(graph: PlanGraphData, name: string): AlignmentFocus {
+  const carriers = new Set(graph.nodes.filter((n) => typeAlignments(n.type_tree).has(name)).map((n) => n.id));
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const fedBy = new Set<number>();
   const folds = new Set<number>();
   for (const edge of graph.edges) {
     if (!carriers.has(edge.source)) continue;
     fedBy.add(edge.target);
-    if (!carriers.has(edge.target) && byId.get(edge.source)!.axes.includes(name)) folds.add(edge.target);
+    if (!carriers.has(edge.target) && byId.get(edge.source)!.alignments.includes(name)) folds.add(edge.target);
   }
   return {
     name,
@@ -278,7 +278,7 @@ function nodeLabel(node: PlanGraphNode): string {
 }
 
 /** The trace strip as one sentence, for screen readers. */
-function traceSummary(focus: AxisFocus, byId: Map<number, PlanGraphNode>): string {
+function traceSummary(focus: AlignmentFocus, byId: Map<number, PlanGraphNode>): string {
   const names = (ids: Set<number>) => [...ids].map((id) => nodeLabel(byId.get(id)!)).join(", ");
   const ends = focus.folds.size > 0 ? `; ends at ${names(focus.folds)}` : "";
   return `Alignment ${focus.name} from ${names(focus.origins)}${ends}`;
@@ -319,7 +319,7 @@ function splinePath(points: Point[]): string {
   return d;
 }
 
-interface AxisChipsProps {
+interface AlignmentChipsProps {
   names: string[];
   /** The tooltip; defaults to the cardinality the chips spell. */
   title?: string;
@@ -333,16 +333,16 @@ interface AxisChipsProps {
   onPin: (name: string) => void;
 }
 
-function AxisChips({ names, title, at, on, pinned, tabStops, onHover, onPin }: AxisChipsProps) {
+function AlignmentChips({ names, title, at, on, pinned, tabStops, onHover, onPin }: AlignmentChipsProps) {
   const left = at.x - (names.length * CHIP) / 2;
   const top = at.y - CHIP / 2;
   return (
-    <g className={"pgPlanAxes" + (on ? " on" : "")}>
+    <g className={"pgPlanAlignmentChips" + (on ? " on" : "")}>
       <title>{title ?? `@ (${names.join(", ")}${names.length === 1 ? "," : ""})`}</title>
       {names.map((name, i) => (
         <g
           key={i}
-          className={`pgPlanAxis axis${axisColour(name)}`}
+          className={`pgPlanAlignment alignment${alignmentColour(name)}`}
           tabIndex={tabStops.has(i) ? 0 : -1}
           role="button"
           aria-label={`Alignment ${name}`}
@@ -373,7 +373,7 @@ function AxisChips({ names, title, at, on, pinned, tabStops, onHover, onPin }: A
           </text>
         </g>
       ))}
-      <rect className="pgPlanAxesOutline" x={left} y={top} width={names.length * CHIP} height={CHIP} />
+      <rect className="pgPlanAlignmentChipsOutline" x={left} y={top} width={names.length * CHIP} height={CHIP} />
     </g>
   );
 }
@@ -391,8 +391,8 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
   const [selected, setSelected] = useState<number | null>(null);
   const [hoverNode, setHoverNode] = useState<number | null>(null);
   // An alignment to trace: hovered with a mouse, or pinned by a tap or click.
-  const [hoverAxis, setHoverAxis] = useState<string | null>(null);
-  const [pinnedAxis, setPinnedAxis] = useState<string | null>(null);
+  const [hoverAlignment, setHoverAlignment] = useState<string | null>(null);
+  const [pinnedAlignment, setPinnedAlignment] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -446,17 +446,17 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
   if (!layout) return <div className="pgPlanGraphLoading">Laying out plan&hellip;</div>;
 
   const selectedNode = graph.nodes.find((n) => n.id === selected);
-  const activeAxis = hoverAxis ?? pinnedAxis;
-  const focus = activeAxis ? axisFocus(graph, activeAxis) : null;
+  const activeAlignment = hoverAlignment ?? pinnedAlignment;
+  const focus = activeAlignment ? alignmentFocus(graph, activeAlignment) : null;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-  const pinAxis = (name: string) => setPinnedAxis((p) => (p === name ? null : name));
+  const pinAlignment = (name: string) => setPinnedAlignment((p) => (p === name ? null : name));
   // One tab stop per alignment, on its first chip, so a large plan is not dozens of identical stops.
-  const seenAxes = new Set<string>();
-  const chipTabStops = layout.edges.map(({ axes }) => {
+  const seenAlignments = new Set<string>();
+  const chipTabStops = layout.edges.map(({ alignments }) => {
     const stops = new Set<number>();
-    axes?.names.forEach((name, i) => {
-      if (!seenAxes.has(name)) {
-        seenAxes.add(name);
+    alignments?.names.forEach((name, i) => {
+      if (!seenAlignments.has(name)) {
+        seenAlignments.add(name);
         stops.add(i);
       }
     });
@@ -483,19 +483,19 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             setSelected(null);
-            setPinnedAxis(null);
+            setPinnedAlignment(null);
           }
         }}
       >
         <svg
-          className={"pgPlanSvg" + (focus ? ` focus axis${axisColour(focus.name)}` : "")}
+          className={"pgPlanSvg" + (focus ? ` focus alignment${alignmentColour(focus.name)}` : "")}
           width={layout.width * zoom}
           height={layout.height * zoom}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setSelected(null);
-              setPinnedAxis(null);
+              setPinnedAlignment(null);
             }
           }}
         >
@@ -596,17 +596,17 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
             );
           })}
           {/* Chips after the nodes, so tabbing reaches the nodes first. */}
-          {layout.edges.map(({ axes, from, to }, i) =>
-            axes ? (
-              <AxisChips
+          {layout.edges.map(({ alignments, from, to }, i) =>
+            alignments ? (
+              <AlignmentChips
                 key={i}
-                names={axes.names}
-                at={axes.at}
+                names={alignments.names}
+                at={alignments.at}
                 on={edgeOn(focus, from, to, graph.root)}
-                pinned={pinnedAxis}
+                pinned={pinnedAlignment}
                 tabStops={chipTabStops[i]}
-                onHover={setHoverAxis}
-                onPin={pinAxis}
+                onHover={setHoverAlignment}
+                onPin={pinAlignment}
               />
             ) : null,
           )}
@@ -617,20 +617,20 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
             // One space after the label text, then the chips.
             const chipsLeft = x - width / 2 + PAD_X + ID_D + ID_GAP + (text.length + 1) * CHAR;
             return (
-              <AxisChips
+              <AlignmentChips
                 key={`zipped-${node.id}`}
                 names={names}
                 title={`Zipped with the donor: ${names.join(", ")}`}
                 at={{ x: chipsLeft + (names.length * CHIP) / 2, y }}
                 on={focus?.carriers.has(node.id) ?? false}
-                pinned={pinnedAxis}
+                pinned={pinnedAlignment}
                 tabStops={new Set()}
                 onHover={(name) => {
                   // The chips sit on the node: keep it hovered while the pointer is over them.
-                  setHoverAxis(name);
+                  setHoverAlignment(name);
                   setHoverNode(name === null ? null : node.id);
                 }}
-                onPin={pinAxis}
+                onPin={pinAlignment}
               />
             );
           })}
@@ -650,11 +650,11 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
       </div>
       {/* Always mounted, so screen readers announce changes; pins only, not hovers. */}
       <div className="pgSrOnly" aria-live="polite">
-        {pinnedAxis ? traceSummary(axisFocus(graph, pinnedAxis), byId) : ""}
+        {pinnedAlignment ? traceSummary(alignmentFocus(graph, pinnedAlignment), byId) : ""}
       </div>
       {focus ? (
         <div className="pgPlanSelected">
-          <span className={`pgPlanAxisName axis${axisColour(focus.name)}`}>{focus.name}</span>
+          <span className={`pgPlanAlignmentName alignment${alignmentColour(focus.name)}`}>{focus.name}</span>
           {" from "}
           <NodeList ids={[...focus.origins]} byId={byId} />
           {focus.folds.size > 0 ? (
@@ -672,10 +672,10 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
               <span className="pgPlanSelectedId">{selectedNode.id}</span> {selectedNode.kind}
               <Detail node={selectedNode} />
             </span>
-            <TypeWithAxes node={selectedNode.type_tree} />
+            <TypeWithAlignments node={selectedNode.type_tree} />
           </div>
           {selectedNode.type_tree.fields ? (
-            <SchemaTree nodes={selectedNode.type_tree.fields} renderType={renderTypeWithAxes} />
+            <SchemaTree nodes={selectedNode.type_tree.fields} renderType={renderTypeWithAlignments} />
           ) : null}
         </div>
       ) : null}

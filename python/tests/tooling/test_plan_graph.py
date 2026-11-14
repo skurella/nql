@@ -61,8 +61,8 @@ def test_graph_matches_text_plan(source: str, catalog: SchemaCatalog) -> None:
         _, expression = head.split(" = ", 1)
         kind = expression.split(" ", 1)[0]
         assert (node["kind"], node["type"]) == (kind, type_text)
-        axes = type_text.rsplit(" @ ", 1)[1] if type_text.endswith(")") else "()"
-        assert node["axes"] == re.findall(r"[A-Z]+", axes)
+        alignments = type_text.rsplit(" @ ", 1)[1] if type_text.endswith(")") else "()"
+        assert node["alignments"] == re.findall(r"[A-Z]+", alignments)
         sources = [edge["source"] for edge in graph["edges"] if edge["target"] == node["id"]]
         if kind in ("literal", "scan"):
             assert sources == []
@@ -131,7 +131,7 @@ def test_literal_detail_is_nql_source(source: str, detail: str, catalog: SchemaC
             "kind": "literal",
             "detail": detail,
             "type": graph["nodes"][0]["type"],
-            "axes": [],
+            "alignments": [],
             "type_tree": graph["nodes"][0]["type_tree"],
             "span": {"start": 0, "end": len(source)},
         }
@@ -141,15 +141,15 @@ def test_literal_detail_is_nql_source(source: str, detail: str, catalog: SchemaC
 def test_type_tree_names_alignments_like_the_edges(catalog: SchemaCatalog) -> None:
     _, graph = build("students[cohort >= 2023].{name, n: cohort + 1}", catalog)
     for node in graph["nodes"]:
-        assert node["type_tree"]["axes"] == node["axes"]
+        assert node["type_tree"]["alignments"] == node["alignments"]
     filtered = next(node for node in graph["nodes"] if node["kind"] == "filter")
     assert filtered["type_tree"] == {
         "name": "",
         "type": "struct",
-        "axes": filtered["axes"],
+        "alignments": filtered["alignments"],
         "fields": [
-            {"name": "name", "type": "text", "axes": []},
-            {"name": "cohort", "type": "int", "axes": []},
+            {"name": "name", "type": "text", "alignments": []},
+            {"name": "cohort", "type": "int", "alignments": []},
         ],
     }
 
