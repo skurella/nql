@@ -121,7 +121,14 @@ function Grid({ list, col, view, update }: { list: unknown[]; col: Extract<Col, 
           (cell.joined ? " rgJoined" : "") +
           (isPinned ? " rgPinned" : "");
         let content = <CellContent content={cell.content} update={update} />;
-        if (cell.whenStuck) content = <span style={{ visibility: `var(--rg-stuck-${run[cell.col]}, hidden)` as "hidden" }}>{content}</span>;
+        if (cell.whenStuck) {
+          // Shown only while stuck, and never widens its column.
+          content = (
+            <div className="rgSpill" style={{ visibility: `var(--rg-stuck-${run[cell.col]}, hidden)` as "hidden" }}>
+              {content}
+            </div>
+          );
+        }
         return (
           <div
             key={cell.key}

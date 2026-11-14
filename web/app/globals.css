@@ -1008,6 +1008,8 @@ span.pgSchemaTwisty { cursor: default; }
 .rgSticky { position: sticky; z-index: 3; }
 .rgSticky.rgPinned { z-index: 4; background: var(--surface-2); }
 .rgJoined { border-right-color: transparent; }
+/* Content drawn past its cell without widening its column. */
+.rgSpill { width: 0; min-width: 0; flex: none; overflow: visible; white-space: nowrap; }
 .rgMoreCell { padding: 0; }
 .rgMore { scroll-margin-top: calc(var(--rg-head) * var(--rg-head-rows, 0)); }
 .rgMore {
