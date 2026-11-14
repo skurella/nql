@@ -43,13 +43,6 @@ from nql.types import (
 type StarExpansion = tuple[InputResolution, ...]
 
 
-def _is_list(t: NqlType, context: Cardinality) -> bool:
-    """Whether a value of type `t`, evaluated in `context`, is a list: its
-    cardinality is not a prefix of the enclosing context `K`, so it has
-    levels beyond `K`."""
-    return t.cardinality != context[: len(t.cardinality)]
-
-
 class Annotator:
     """Walks an AST, resolving names and inferring types. Resolutions are
     tagged: a sibling reference points at the producing AST node directly,
@@ -151,7 +144,19 @@ class Annotator:
         if element_type is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         context = context_cardinality(scope)
-        if _is_list(left_type, context) and _is_list(right_type, context):
+
+        def is_list(t: NqlType) -> bool:
+            """Whether an operand has more than one value per row of the
+            enclosing context `K`. Relative to `K`, its cardinality is one of:
+            - a leading part of `K`: one value per row, e.g. `cohort` (S) or
+              `1` () in `students.{x: cohort + 1}`, where `K` is (S);
+            - `K` followed by more levels: a list, e.g. `lectures.week`
+              (C, L) in `courses.{x: lectures.week + 1}`, where `K` is (C);
+            - a cardinality that does not start with `K`: a list, e.g.
+              `results.grade` (R) in `students.{x: cohort + results.grade}`."""
+            return t.cardinality != context[: len(t.cardinality)]
+
+        if is_list(left_type) and is_list(right_type):
             raise AnnotationError(
                 f"operator '{node.op}' cannot be applied between two lists;"
                 " write it inside a value projection, e.g. items.(count * price)",

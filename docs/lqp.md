@@ -678,11 +678,11 @@ users.{name, doubled_age: age * 2}
   }
   ```
 
-  The multiplication *looks* like it touches two tables (orders
-  and order_items), but both operands are fields of the same
-  order_item: columns at the same (customer, order, order_item)
-  alignment. The BinaryExpr sees one column-typed input on each
-  side — column+column dispatch, unambiguous iteration. `sum(...)` is
+  The value projection evaluates `price * quantity` once per
+  order_item, so both operands are fields of the same order_item:
+  columns at the same (customer, order, order_item) alignment. The
+  BinaryExpr sees one column-typed input on each side —
+  column+column dispatch, unambiguous iteration. `sum(...)` is
   itself a reducing operator that folds the order and order_item
   levels into a scalar per outer customer row; the surrounding
   `customer.{...}` projection sees `lifetime_spend` as a scalar.
