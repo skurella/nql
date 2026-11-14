@@ -6,6 +6,7 @@ import { setDiagnosticsEffect } from "@codemirror/lint";
 import CodeMirror, { EditorView, Prec, keymap } from "@uiw/react-codemirror";
 
 import { type EditorError, errorDiagnostics, errorMarking } from "@/lib/errorMarking";
+import { type SourceHighlight, sourceHighlightEffect, sourceHighlighting } from "@/lib/sourceHighlight";
 import { nql } from "@/lib/nqlLanguage";
 
 interface Props {
@@ -14,9 +15,11 @@ interface Props {
   onRun: () => void;
   /** The last run's error, marked in the text until the next edit. */
   error: EditorError | null;
+  /** Query text to highlight for the plan node in focus, until the next edit. */
+  highlight: SourceHighlight | null;
 }
 
-export default function Editor({ value, onChange, onRun, error }: Props) {
+export default function Editor({ value, onChange, onRun, error, highlight }: Props) {
   // CodeMirror's default keymap binds Mod-Enter to insertBlankLine and handles
   // the key before it bubbles to React, so the run shortcut must live in the
   // editor's own keymap at highest precedence.
@@ -26,6 +29,7 @@ export default function Editor({ value, onChange, onRun, error }: Props) {
     () => [
       nql(),
       errorMarking,
+      sourceHighlighting,
       Prec.highest(
         keymap.of([{ key: "Mod-Enter", run: () => { onRunRef.current(); return true; } }]),
       ),
@@ -39,6 +43,10 @@ export default function Editor({ value, onChange, onRun, error }: Props) {
     const diagnostics = errorDiagnostics(error, view.state.doc.toString());
     view.dispatch({ effects: setDiagnosticsEffect.of(diagnostics) });
   }, [view, error]);
+  useEffect(() => {
+    if (!view) return;
+    view.dispatch({ effects: sourceHighlightEffect(view, highlight) });
+  }, [view, highlight]);
 
   const dark = usePrefersDark();
 

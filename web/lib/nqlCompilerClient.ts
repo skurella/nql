@@ -177,12 +177,12 @@ def describe_schema():
         return None
 
 
-def describe_plan(lqp_node, formatter):
+def describe_plan(lqp_node, builder, formatter):
     # The graph view is optional; without it the plan tab shows the text plan.
     try:
         from nql.tooling.plan_graph import lqp_graph
 
-        return lqp_graph(lqp_node, type_formatter=formatter)
+        return lqp_graph(lqp_node, source_span=builder.source_span, type_formatter=formatter)
     except Exception:
         return None
 
@@ -260,7 +260,7 @@ def run_nql(query):
         "run_id": 0,
         "result": json.loads(json.dumps(result)),
         "plan": plan,
-        "plan_graph": describe_plan(lqp_node, formatter),
+        "plan_graph": describe_plan(lqp_node, builder, formatter),
         "result_type": describe_result_type(result_type, formatter),
     }
 `;

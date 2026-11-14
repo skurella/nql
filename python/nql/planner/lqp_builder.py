@@ -11,6 +11,7 @@ from nql.planner.scope import (
     SchemaResolution,
     SiblingResolution,
 )
+from nql.span import Span
 from nql.types import Cardinality, NqlType, StructType, lift_cardinality
 
 
@@ -45,14 +46,31 @@ class Builder:
         self._annotator = annotator
         # LQP for every AST node built so far, keyed by `id(node)`.
         self._built: dict[int, lqp.LQPNode] = {}
+        # Source span for each LQP node, keyed by `id(lqp_node)`: the first
+        # AST node that produced it, or for nodes the builder adds itself
+        # (lifts, group keys, `*` reads) the source they stand for.
+        self._spans: dict[int, Span] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self._build(node, None)
+
+    def source_span(self, node: lqp.LQPNode) -> Span | None:
+        """The query text an LQP node came from, if this builder built it."""
+        return self._spans.get(id(node))
 
     def _build(self, node: ast.Expression, parent_lqp: lqp.LQPNode | None) -> lqp.LQPNode:
         assert id(node) not in self._built, "AST node lowered twice"
         result = self._build_node(node, parent_lqp)
         self._built[id(node)] = result
+        # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
+        # keeps the inner span, and a sibling ref keeps its definition's.
+        # A filter or projection is its own `[...]` / `.{...}`, not its input.
+        match node:
+            case ast.Filter(suffix_span=span) | ast.Projection(suffix_span=span):
+                pass
+            case _:
+                span = node.span
+        self._spans.setdefault(id(result), span)
         return result
 
     def _built_lqp(self, node: ast.Expression) -> lqp.LQPNode:
@@ -74,7 +92,9 @@ class Builder:
                     if output_type.cardinality:
                         assert parent_lqp is not None
                         assert parent_lqp.output_type.cardinality == output_type.cardinality
-                        field_lqp = self._lift_to(field_lqp, output_type.cardinality, parent_lqp)
+                        field_lqp = self._lift_to(
+                            field_lqp, output_type.cardinality, parent_lqp, field.expr.span
+                        )
                     self._assert_fitted(field_lqp, output_type.cardinality)
                     fields.append((field.name, field_lqp))
                 return lqp.ProjectionNode(
@@ -92,8 +112,8 @@ class Builder:
                 left = self._build(node.left, parent_lqp)
                 right = self._build(node.right, parent_lqp)
                 output_type = self._type_of(node)
-                left = self._lift_to(left, output_type.cardinality, right)
-                right = self._lift_to(right, output_type.cardinality, left)
+                left = self._lift_to(left, output_type.cardinality, right, node.left.span)
+                right = self._lift_to(right, output_type.cardinality, left, node.right.span)
                 self._assert_fitted(left, output_type.cardinality)
                 self._assert_fitted(right, output_type.cardinality)
                 return lqp.BinaryExprNode(
@@ -156,8 +176,10 @@ class Builder:
         return self._annotator.type_of(node)
 
     def _lift_to(
-        self, producer: lqp.LQPNode, target: Cardinality, donor: lqp.LQPNode
+        self, producer: lqp.LQPNode, target: Cardinality, donor: lqp.LQPNode, span: Span
     ) -> lqp.LQPNode:
+        """`producer` fitted to `target`, lifted over `donor` if needed; a new
+        lift's source is `span`, the expression being fitted."""
         lifted_type = lift_cardinality(producer.output_type, target)
         if lifted_type.cardinality == producer.output_type.cardinality:
             return producer
@@ -173,7 +195,9 @@ class Builder:
             f"LiftNode output {lifted_type.cardinality} inconsistent with "
             f"producer {producer.output_type.cardinality} and donor {donor.output_type.cardinality}"
         )
-        return lqp.LiftNode(output_type=lifted_type, producer=producer, donor=donor)
+        lift = lqp.LiftNode(output_type=lifted_type, producer=producer, donor=donor)
+        self._spans[id(lift)] = span
+        return lift
 
     @staticmethod
     def _assert_fitted(child: lqp.LQPNode, target: Cardinality) -> None:
@@ -207,10 +231,14 @@ class Builder:
             match item:
                 case ast.Star():
                     for resolution in self._annotator.star_expansion_of(item):
-                        items.append((resolution.field_name, self._field_access(resolution)))
+                        access = self._field_access(resolution)
+                        self._spans.setdefault(id(access), item.span)
+                        items.append((resolution.field_name, access))
                 case ast.StructItem(name=name, expr=expr):
                     item_lqp = self._build(expr, input_lqp)
-                    item_lqp = self._lift_to(item_lqp, output_type.cardinality, input_lqp)
+                    item_lqp = self._lift_to(
+                        item_lqp, output_type.cardinality, input_lqp, expr.span
+                    )
                     self._assert_fitted(item_lqp, output_type.cardinality)
                     items.append((name, item_lqp))
         return lqp.ProjectionNode(
@@ -226,14 +254,19 @@ class Builder:
         # assemble a struct: the fitted value is its LQP.
         input_lqp = self._build(node.obj, parent_lqp)
         value_lqp = self._build(node.expr, input_lqp)
-        value_lqp = self._lift_to(value_lqp, input_lqp.output_type.cardinality, input_lqp)
+        # A lift here is the whole `x.(e)`: e's value fitted to x's elements.
+        value_lqp = self._lift_to(
+            value_lqp, input_lqp.output_type.cardinality, input_lqp, node.span
+        )
         self._assert_fitted(value_lqp, input_lqp.output_type.cardinality)
         return value_lqp
 
     def _build_filter(self, node: ast.Filter, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
         input_lqp = self._build(node.obj, parent_lqp)
         predicate_lqp = self._build(node.predicate, input_lqp)
-        predicate_lqp = self._lift_to(predicate_lqp, input_lqp.output_type.cardinality, input_lqp)
+        predicate_lqp = self._lift_to(
+            predicate_lqp, input_lqp.output_type.cardinality, input_lqp, node.predicate.span
+        )
         self._assert_fitted(predicate_lqp, input_lqp.output_type.cardinality)
         return lqp.FilterNode(
             output_type=self._type_of(node),
@@ -247,6 +280,7 @@ class Builder:
         input_lqp = self._build(node.args[0], parent_lqp)
         by = self._annotator.group_body_of(node)
         key_lqp = self._build_projection_body(by.fields, input_lqp, self._type_of(by))
+        self._spans.setdefault(id(key_lqp), by.span)
         output_type = self._type_of(node)
         # The executor keeps in `value` rows the fields `value`'s type lists.
         assert isinstance(input_lqp.output_type, StructType)

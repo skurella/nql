@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { SchemaTree } from "@/components/SchemaPanel";
 import { TypeWithAxes, axisColour, renderTypeWithAxes } from "@/components/TypeWithAxes";
-import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode, SchemaDisplayNode } from "@/lib/types";
+import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode, SchemaDisplayNode, SpanInfo } from "@/lib/types";
 
 // Sizes in SVG units; text is DM Mono at FONT px, so width follows the character count.
 const FONT = 12;
@@ -330,11 +330,18 @@ function AxisChips({ names, at, on, pinned, tabStops, onHover, onPin }: AxisChip
   );
 }
 
-export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
+interface PlanGraphProps {
+  graph: PlanGraphData;
+  /** Called with the query span of the node in focus (hovered, else selected), or null. */
+  onHighlight?: (span: SpanInfo | null) => void;
+}
+
+export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [selected, setSelected] = useState<number | null>(null);
+  const [hoverNode, setHoverNode] = useState<number | null>(null);
   // An alignment to trace: hovered with a mouse, or pinned by a tap or click.
   const [hoverAxis, setHoverAxis] = useState<string | null>(null);
   const [pinnedAxis, setPinnedAxis] = useState<string | null>(null);
@@ -375,6 +382,13 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
     });
     return () => cancelAnimationFrame(frame);
   }, [layout]);
+
+  // The node in focus marks its source in the editor; leaving the graph clears it.
+  const focusNode = hoverNode ?? selected;
+  useEffect(() => {
+    onHighlight?.(graph.nodes.find((n) => n.id === focusNode)?.span ?? null);
+  }, [focusNode, graph, onHighlight]);
+  useEffect(() => () => onHighlight?.(null), [onHighlight]);
 
   function toggle(id: number) {
     setSelected((s) => (s === id ? null : id));
@@ -497,6 +511,12 @@ export default function PlanGraph({ graph }: { graph: PlanGraphData }) {
                 aria-label={`${node.id}: ${node.kind}${node.detail !== undefined ? " " + node.detail : ""}`}
                 aria-pressed={selected === node.id}
                 onClick={() => toggle(node.id)}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse") setHoverNode(node.id);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === "mouse") setHoverNode(null);
+                }}
                 onKeyDown={(e) => {
                   // Leave Ctrl/Cmd+Enter to the playground's run shortcut.
                   if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === " ") {

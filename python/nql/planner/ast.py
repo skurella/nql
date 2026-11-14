@@ -88,6 +88,8 @@ class Filter(Node):
 
     obj: Expression
     predicate: Expression
+    # The filter's own text, `[...]`, without its input.
+    suffix_span: Span
 
 
 @dataclass(eq=False)
@@ -129,6 +131,8 @@ class Projection(Node):
 
     obj: Expression
     items: list[BodyItem]
+    # The projection's own text, `.{...}`, without its input.
+    suffix_span: Span
 
 
 @dataclass(eq=False)

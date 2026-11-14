@@ -31,9 +31,9 @@
        | postfix
 
 ?postfix: postfix "." IDENT -> field_access
-        | postfix "." "{" body_items "}" -> projection
+        | postfix DOT "{" body_items "}" -> projection
         | postfix "." "(" expression ")" -> value_projection
-        | postfix "[" expression "]" -> filter_expr
+        | postfix LSQB expression "]" -> filter_expr
         | atom
 
 ?atom: FLOAT          -> float_literal
@@ -69,6 +69,10 @@ OR: "or"
 NOT: "not"
 COMPARE: "=" | "!=" | "<=" | ">=" | "<" | ">"
 IDENT: /[a-zA-Z_][a-zA-Z0-9_]*/
+// Named so the parser keeps them: a projection's and a filter's own text
+// starts at its operator.
+DOT: "."
+LSQB: "["
 
 %import common.INT
 %import common.FLOAT

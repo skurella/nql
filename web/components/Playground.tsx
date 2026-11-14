@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -10,13 +10,14 @@ import NqlCode from "@/components/NqlCode";
 import OutputPanel from "@/components/OutputPanel";
 import SchemaPanel from "@/components/SchemaPanel";
 import type { EditorError } from "@/lib/errorMarking";
+import type { SourceHighlight } from "@/lib/sourceHighlight";
 import {
   PythonRuntimeUnauthorizedError,
   ensureCompilerLoaded,
   runNqlQuery,
 } from "@/lib/nqlCompilerClient";
 import { playgroundHref, queryFromHash } from "@/lib/playgroundLink";
-import type { RunResponse, SchemaDisplayNode } from "@/lib/types";
+import type { RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
@@ -37,6 +38,14 @@ export default function Playground({ examples, linkable = false }: Props) {
   const [response, setResponse] = useState<RunResponse | null>(null);
   const [runId, setRunId] = useState<number | null>(null);
   const [editorError, setEditorError] = useState<EditorError | null>(null);
+  // The plan node in focus marks the query text it came from. Spans refer to
+  // the query as run, which the editor checks before showing them.
+  const [ranQuery, setRanQuery] = useState<string | null>(null);
+  const [sourceSpan, setSourceSpan] = useState<SpanInfo | null>(null);
+  const highlight = useMemo<SourceHighlight | null>(
+    () => (ranQuery !== null && sourceSpan ? { query: ranQuery, span: sourceSpan } : null),
+    [ranQuery, sourceSpan],
+  );
   const [running, setRunning] = useState(false);
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
@@ -110,6 +119,8 @@ export default function Playground({ examples, linkable = false }: Props) {
     setResponse(null);
     setRunId(null);
     setEditorError(null);
+    setRanQuery(query);
+    setSourceSpan(null);
     try {
       const localOutcome = await runNqlQuery(query);
       const logResponse = await fetch("/api/run", {
@@ -176,7 +187,7 @@ export default function Playground({ examples, linkable = false }: Props) {
             <span className="pgEditorLabel">editor</span>
             <span className="pgRuntimeBadge">WASM · browser</span>
           </div>
-          <Editor value={query} onChange={handleEdit} onRun={() => void handleRun()} error={editorError} />
+          <Editor value={query} onChange={handleEdit} onRun={() => void handleRun()} error={editorError} highlight={highlight} />
         </div>
         <SchemaPanel
           status={compilerStatus === "loading" ? "loading" : compilerStatus === "ready" ? "ready" : "unavailable"}
@@ -209,7 +220,7 @@ export default function Playground({ examples, linkable = false }: Props) {
         <div className="pgErrorPanel">Failed to load the compiler runtime{compilerError ? `: ${compilerError}` : "."}</div>
       ) : null}
 
-      <OutputPanel response={response} loading={running} />
+      <OutputPanel response={response} loading={running} onHighlightSource={setSourceSpan} />
       <Feedback key={runId ?? "no-run"} onSubmit={handleFeedback} disabled={!response} />
     </div>
   );

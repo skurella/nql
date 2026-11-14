@@ -24,6 +24,8 @@ export interface PlanGraphNode {
   axes: string[];
   /** The output type as a schema-style tree, alignments named as in `axes`. */
   type_tree: SchemaDisplayNode;
+  /** The query text the node came from (code-point offsets into the query). */
+  span?: SpanInfo;
 }
 
 /** A producer-to-consumer edge; `role` is the consumer's input slot. */

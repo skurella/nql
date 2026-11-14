@@ -43,8 +43,9 @@ def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
     node = Parser().parse(source)
     annotator = Annotator(catalog)
     annotator.annotate(node)
-    root = Builder(annotator).build(node)
-    return format_lqp(root), lqp_graph(root)
+    builder = Builder(annotator)
+    root = builder.build(node)
+    return format_lqp(root), lqp_graph(root, source_span=builder.source_span)
 
 
 @pytest.mark.parametrize("source", ALL_QUERIES)
@@ -122,6 +123,7 @@ def test_literal_detail_is_nql_source(source: str, detail: str, catalog: SchemaC
             "type": graph["nodes"][0]["type"],
             "axes": [],
             "type_tree": graph["nodes"][0]["type_tree"],
+            "span": {"start": 0, "end": len(source)},
         }
     ]
 
@@ -160,3 +162,57 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     for graph_node, line in zip(graph["nodes"], lines, strict=True):
         assert graph_node["type"] == line.rsplit(" : ", 1)[1]
     assert formatter.alignment_names((seed,)) == ["A"]
+
+
+@pytest.mark.parametrize("source", ALL_QUERIES)
+def test_every_node_has_a_span_in_the_query(source: str, catalog: SchemaCatalog) -> None:
+    _, graph = build(source, catalog)
+    for node in graph["nodes"]:
+        span = node["span"]
+        assert 0 <= span["start"] < span["end"] <= len(source), (node, source)
+
+
+def spans_by_kind(source: str, catalog: SchemaCatalog) -> list[tuple[str, str]]:
+    _, graph = build(source, catalog)
+    return [
+        (node["kind"], source[node["span"]["start"] : node["span"]["end"]])
+        for node in graph["nodes"]
+    ]
+
+
+def test_sibling_ref_shares_its_definition_span(catalog: SchemaCatalog) -> None:
+    assert spans_by_kind("{price: 79.0, qty: 2, total: price * qty}", catalog) == [
+        ("literal", "79.0"),
+        ("literal", "2"),
+        ("binary_expr", "price * qty"),
+        ("projection", "{price: 79.0, qty: 2, total: price * qty}"),
+    ]
+
+
+def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatalog) -> None:
+    # A lift spans the expression it fits; a group key spans its `by:` body.
+    spans = spans_by_kind("students[cohort >= 2023]", catalog)
+    assert ("lift", "2023") in spans
+    spans = spans_by_kind("group(students, by: {cohort})", catalog)
+    assert ("projection", "{cohort}") in spans
+    spans = spans_by_kind("students.{*}", catalog)
+    assert ("field_access", "*") in spans
+
+
+@pytest.mark.parametrize(
+    ("source", "kind", "text"),
+    [
+        ("students[cohort > 2023].{name}", "filter", "[cohort > 2023]"),
+        ("students[cohort > 2023].{name}", "projection", ".{name}"),
+        ("(students | it).{name}", "projection", ".{name}"),
+        ("((students)) [cohort > 2023]", "filter", "[cohort > 2023]"),
+        ("students\n  .{name}", "projection", ".{name}"),
+        ("( students ) . { name }", "projection", ". { name }"),
+        ('students[cohort > 2023][name = "Ann"]', "filter", "[cohort > 2023]"),
+        ('students[cohort > 2023][name = "Ann"]', "filter", '[name = "Ann"]'),
+    ],
+)
+def test_filter_and_projection_span_their_own_text(
+    source: str, kind: str, text: str, catalog: SchemaCatalog
+) -> None:
+    assert (kind, text) in spans_by_kind(source, catalog)
