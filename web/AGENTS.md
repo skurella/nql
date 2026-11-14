@@ -67,6 +67,13 @@ point to another worker. Answer Y to cut over.
 
 The local password is `nql` (from `.dev.vars`).
 
+Before running the playground locally, do the one-time setup in
+`web/README.md`, including applying `schema.sql` to the local D1:
+without it every Run fails with "Failed to log run (HTTP 500)". Open
+the dev server as `localhost`, not `127.0.0.1`: Next's dev server
+blocks `127.0.0.1` as a cross-origin dev origin, so the page never
+hydrates.
+
 To generate a valid session token programmatically (e.g. for Playwright scripts):
 
 ```js

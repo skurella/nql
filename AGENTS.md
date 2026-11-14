@@ -33,7 +33,9 @@ These apply to every agent that prepares a PR:
   non-trivial or not automated in CI: a complex test plan, a manual
   check, an experiment whose result the reader needs.
 - **No generated-by footer in PR descriptions.** Leave out the
-  "Generated with Claude Code" line.
+  "Generated with Claude Code" line. The GitHub tool that opens a PR
+  may append one itself, so read the description back after opening
+  the PR and remove any footer it added.
 - **Never post on GitHub as the owner.** No PR comments, review
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
