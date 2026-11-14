@@ -175,7 +175,10 @@ uv run pyright
 
 The conventional pre-commit verification is below; push only if the
 whole chain passes, and run `uv sync --extra dev` first in any new
-worktree or before rebase steps that run tests:
+worktree or before rebase steps that run tests. Don't pipe the chain
+into `tail` or `grep` on the same line as a push: the pipe's exit
+code is the last command's, so a failure would not stop the push.
+Run the checks, read the result, then push:
 
 ```sh
 cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q
