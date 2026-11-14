@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
 - Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, and so on. Don't make up synonyms ("label" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
-- Before sending the owner a long explanation or plan, have a Sonnet subagent check its terminology: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
+- When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
 
 ## Pull requests
@@ -69,7 +69,8 @@ These apply to every agent that prepares a PR:
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
   and readably: the LQP text, `nql/tooling/plan_graph.py` and the
-  playground.
+  playground. Ask the owner to confirm any change to how the plan is
+  displayed.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
@@ -108,8 +109,9 @@ orchestrator session:
   sends the orchestrator, in one message: everything it found but did
   not do, each item with enough context to brief a new session; and
   what it learned that should change these rules (what went wrong or
-  cost time, and the rule that would have prevented it). The
-  orchestrator then archives the session.
+  cost time, and the rule that would have prevented it); and whether
+  it is still handling other work, such as another PR or an open
+  discussion. The orchestrator then archives the session if it is not.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.
