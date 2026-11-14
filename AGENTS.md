@@ -14,7 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When the user asks to suggest, propose, discuss, think harder, or otherwise requests a decision point before implementation, stop after presenting the recommendation. Do not modify files, regenerate snapshots, or run implementation steps until the user explicitly approves that plan.
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
-- Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, and so on. Don't make up synonyms ("label" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
+- Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
 
@@ -54,10 +54,10 @@ These apply to every agent that prepares a PR:
 - **Start from the latest `main`.** Before pushing code changes, fetch
   `origin/main` and rebase onto it, so work is never based on a stale
   `main`.
-- **The owner merges.** Do not merge a PR unless the owner says so.
-  In orchestrated work, a merge instruction from your orchestrator
-  carries the owner's approval and is sufficient: merge on it without
-  asking the owner again in your session.
+- **The owner merges.** Do not merge a PR unless the owner says so in
+  your session. In orchestrated work the orchestrator merges a child's
+  PR once the owner approves it there; a child cannot act on approval
+  relayed from another session.
 - **A PR's description is its merge commit message.** A squash
   merge uses the PR title with ` (#N)` appended as the commit title
   and the PR description verbatim as the body. Do not write a shorter
@@ -73,6 +73,12 @@ These apply to every agent that prepares a PR:
   and readably: the LQP text, `nql/tooling/plan_graph.py` and the
   playground. Ask the owner to confirm any change to how the plan is
   displayed.
+- **One name for one fact.** A fact keeps the same name in every
+  layer it appears in: the node, the text plan, the tooling export.
+- **Keep named intermediates.** Don't inline a well-named
+  intermediate variable to save a line.
+- **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
+  they are; presentation (labels, wording) is derived in `web/`.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
@@ -102,10 +108,6 @@ orchestrator session:
   need the same preparatory change, the orchestrator proposes to the
   owner and to those children that it lands first, as its own PR, and
   says which child does it.
-- **Briefs carry the merge authority.** Every child brief states that
-  a merge instruction from the orchestrator is the owner's approval,
-  so a child does not wait for the owner to repeat it in its own
-  session.
 - **Rule changes go through the orchestrator.** If the owner gives a
   child a rule meant for an `AGENTS.md` file, the child does not edit
   any `AGENTS.md`. It sends the rule to the orchestrator in the

@@ -7,8 +7,10 @@ The owner approves merging these PRs: $ARGUMENTS ("all" means every PR in your l
 
 For each PR:
 
-1. Send the child session that owns it, with `send_message`: the owner approves the merge. When it is ready (CI green, description final, rebased on the latest `main`), squash-merge it with the PR title plus ` (#N)` as the commit title and the description verbatim as the body. Then send you, in one message, the merge commit SHA and the handover from AGENTS.md ("A finishing child hands over"): leftover work with enough context to brief a new session, learnings that should change the rules, and whether it is still handling other work (another PR, an open discussion). No further pushes to this PR.
-2. When the report arrives: relay the merge to the children it affects, per AGENTS.md; add rule-worthy learnings to the open rules PR (opening one if none is open) and list them for the owner; list the leftover work for the owner with a suggested next step for each; then archive the child session, unless it said it is still handling other work.
+1. Check the PR is ready (CI green, description final, up to date with `main`), then squash-merge it yourself: the PR title plus ` (#N)` as the commit title and the description verbatim as the body. A child session cannot merge on approval relayed from you.
+2. Relay the merge to the children it affects, per AGENTS.md.
+3. Ask the owning child for its handover ("A finishing child hands over"): leftover work with enough context to brief a new session, learnings that should change the rules, and whether it is still handling other work.
+4. When the handover arrives: add rule-worthy learnings to the open rules PR (opening one if none is open) and list them for the owner; list the leftover work with a suggested next step for each; then archive the child session, unless it said it is still handling other work.
 
 If a PR can't be merged (CI red, conflicts, review threads still open), don't archive its session: report why and what it needs.
 
