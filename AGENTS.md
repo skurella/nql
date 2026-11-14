@@ -54,8 +54,10 @@ These apply to every agent that prepares a PR:
 - **Start from the latest `main`.** Before pushing code changes, fetch
   `origin/main` and rebase onto it, so work is never based on a stale
   `main`.
-- **The owner merges.** Do not merge a PR unless the owner says so,
-  in your session or relayed by your orchestrator.
+- **The owner merges.** Do not merge a PR unless the owner says so.
+  In orchestrated work, a merge instruction from your orchestrator
+  carries the owner's approval and is sufficient: merge on it without
+  asking the owner again in your session.
 - **A PR's description is its merge commit message.** A squash
   merge uses the PR title with ` (#N)` appended as the commit title
   and the PR description verbatim as the body. Do not write a shorter
@@ -100,6 +102,10 @@ orchestrator session:
   need the same preparatory change, the orchestrator proposes to the
   owner and to those children that it lands first, as its own PR, and
   says which child does it.
+- **Briefs carry the merge authority.** Every child brief states that
+  a merge instruction from the orchestrator is the owner's approval,
+  so a child does not wait for the owner to repeat it in its own
+  session.
 - **Rule changes go through the orchestrator.** If the owner gives a
   child a rule meant for an `AGENTS.md` file, the child does not edit
   any `AGENTS.md`. It sends the rule to the orchestrator in the
