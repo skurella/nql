@@ -1962,10 +1962,10 @@
 # ---
 # name: test_projection_reports_overlapping_cardinality_suffix_as_annotation_error
   '''
-  binding 'x' has incompatible cardinality: alignment combination is not supported
+  field 'sessions' has incompatible cardinality: alignment combination is not supported
   
   1 | courses.modules.sessions.{x: courses.labs.sessions.records.id}
-    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |                              ^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_scalar_expression_annotations["hello" != "world"]
@@ -2201,10 +2201,10 @@
 # ---
 # name: test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error
   '''
-  field 'x' has incompatible cardinality: alignment combination is not supported
+  field 'sessions' has incompatible cardinality: alignment combination is not supported
   
   1 | courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}
-    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |                                        ^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_value_construction_annotations["hello"]
@@ -2461,9 +2461,9 @@
 # ---
 # name: test_value_projection_reports_overlapping_cardinality_suffix_as_annotation_error
   '''
-  value projection has incompatible cardinality: alignment combination is not supported
+  field 'sessions' has incompatible cardinality: alignment combination is not supported
   
   1 | courses.modules.sessions.(courses.labs.sessions.records.id)
-    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |                           ^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---

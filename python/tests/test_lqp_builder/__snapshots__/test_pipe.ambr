@@ -119,7 +119,7 @@
   %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
   %2 = aggregate count %1 : int @ (A,)
   %3 = literal 0 : int
-  %4 = lift %3 to %2 : int @ (A,)
+  %4 = lift %3 to %0 : int @ (A,)
   %5 = binary_expr > %2 %4 : bool @ (A,)
   %6 = filter %0 by %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
   
@@ -210,7 +210,7 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = literal 2023 : int
-  %3 = lift %2 to %1 : int @ (A,)
+  %3 = lift %2 to %0 : int @ (A,)
   %4 = binary_expr > %1 %3 : bool @ (A,)
   %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
   

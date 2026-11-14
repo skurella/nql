@@ -51,8 +51,11 @@ class Annotator:
     def __init__(self, catalog: SchemaCatalog) -> None:
         self._catalog = catalog
 
-        # Inferred output type per AST node.
+        # Inferred output type per AST node, lifted to its context.
         self.types: dict[int, NqlType] = {}
+        # The same before the lift to the context: what the node computes on
+        # its own, the type the LQP builder gives the node before lifting it.
+        self.own_types: dict[int, NqlType] = {}
         # For each NameRef, the tagged Resolution. ast.FieldAccess (`.foo`)
         # has no entry — the LQP builder lowers it to a FieldAccessNode
         # unconditionally.
@@ -61,15 +64,15 @@ class Annotator:
         # order. The LQP builder wraps each in a FieldAccessNode against
         # the projection's input.
         self.star_expansions: dict[int, StarExpansion] = {}
-        # For the input of each projection, value projection, filter and
-        # `group`, its type lifted to the enclosing row (`_visit_input`).
-        self.input_types: dict[int, NqlType] = {}
         # For each `group` call, its `by:` struct literal (a synthesized
         # `{*}` when omitted), so the builder builds what was annotated.
         self.group_bodies: dict[int, ast.StructLiteral] = {}
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
+
+    def own_type_of(self, node: ast.Node) -> NqlType:
+        return self.own_types[id(node)]
 
     def resolution_of(self, node: ast.Node) -> Resolution:
         return self.resolutions[id(node)]
@@ -83,14 +86,15 @@ class Annotator:
     def annotate(self, node: ast.Expression) -> NqlType:
         return self.visit(node, [SchemaFrame(self._catalog)])
 
-    def visit(
-        self, node: ast.Expression, scope: Scope, parent_cardinality: Cardinality = ()
-    ) -> NqlType:
+    def visit(self, node: ast.Expression, scope: Scope) -> NqlType:
+        """The type of `node` lifted to its context, the row cardinality of the
+        innermost enclosing input frame (docs/scope.md): inside a row, every
+        expression is a value per row."""
         match node:
             case ast.Literal():
                 result = self._visit_literal(node)
             case ast.StructLiteral():
-                result = self._visit_struct_literal(node, scope, parent_cardinality)
+                result = self._visit_struct_literal(node, scope)
             case ast.FieldAccess():
                 result = self._visit_field_access(node, scope)
             case ast.BinaryExpr():
@@ -100,17 +104,21 @@ class Annotator:
             case ast.Filter():
                 result = self._visit_filter(node, scope)
             case ast.Call():
-                result = self._visit_call(node, scope, parent_cardinality)
+                result = self._visit_call(node, scope)
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
             case ast.Projection():
                 result = self._visit_projection(node, scope)
             case ast.Pipe():
-                result = self._visit_pipe(node, scope, parent_cardinality)
+                result = self._visit_pipe(node, scope)
             case ast.ValueProjection():
                 result = self._visit_value_projection(node, scope)
             case _:
                 assert_never(node)
+        self.own_types[id(node)] = result
+        result = self._lift_or_error(
+            result, context_cardinality(scope), "incompatible cardinality", node.span
+        )
         self.types[id(node)] = result
         return result
 
@@ -133,7 +141,12 @@ class Annotator:
             raise AnnotationError("cannot access field on non-struct type", node.span)
         if not obj_type.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
-        return lift_cardinality(obj_type.get_field(node.name).field_type, obj_type.cardinality)
+        return self._lift_or_error(
+            obj_type.get_field(node.name).field_type,
+            obj_type.cardinality,
+            f"field {node.name!r} has incompatible cardinality",
+            node.span,
+        )
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> NqlType:
         left_type = self.visit(node.left, scope)
@@ -154,26 +167,23 @@ class Annotator:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return result
 
-    def _visit_struct_literal(
-        self, node: ast.StructLiteral, scope: Scope, parent_cardinality: Cardinality
-    ) -> NqlType:
+    def _visit_struct_literal(self, node: ast.StructLiteral, scope: Scope) -> NqlType:
         """
-        A struct literal inherits its parent cardinality: projection bodies pass the projection
-        input K, while top-level and non-projection contexts pass ().
-
-        Field types are visited in effective form, then fitted into K before being stored
-        relative to K:
+        A struct literal is one struct per row of its context K: the enclosing
+        row, or `()` outside any. Its fields are visited in the same context,
+        so they come back lifted to K, and are stored relative to K:
 
         - field `name: text @ K` stores as `text @ ()`
-        - field `tag: int @ ()` lifts to `int @ K`, then stores as `int @ ()`
+        - field `tag: int @ ()` is lifted to `int @ K`, then stores as `int @ ()`
         - nested field `orders: {...} @ (K, B)` stores as `{...} @ (B,)`
         - divergent field `returns: int @ (A, C)` in a struct at `(A, B)`
-          lifts to `int @ (A, B, C)`, then stores as `int @ (C,)`
+          is lifted to `int @ (A, B, C)`, then stores as `int @ (C,)`
         """
+        row_cardinality = context_cardinality(scope)
 
         frame = BodyFrame()
         inner_scope: Scope = [*scope, frame]
-        struct_items: list[tuple[ast.StructItem, NqlType]] = []
+        out_fields: list[FieldDef] = []
         seen: set[str] = set()
         for item in node.fields:
             if isinstance(item, ast.Star):
@@ -185,22 +195,11 @@ class Annotator:
             if item.name in seen:
                 raise AnnotationError(f"duplicate field {item.name!r}", item.span)
             seen.add(item.name)
-            item_type = self.visit(item.expr, inner_scope, parent_cardinality)
+            item_type = self.visit(item.expr, inner_scope)
             frame.entries.append((item.name, SiblingResolution(item.expr)))
-            struct_items.append((item, item_type))
-
-        out_fields: list[FieldDef] = []
-        for item, item_type in struct_items:
-            if parent_cardinality:
-                item_type = self._lift_or_error(
-                    item_type,
-                    parent_cardinality,
-                    f"field {item.name!r} has incompatible cardinality",
-                    item.span,
-                )
-                item_type = lower_cardinality(item_type, parent_cardinality)
-            out_fields.append(FieldDef(name=item.name, field_type=item_type))
-        return StructType(fields=tuple(out_fields), cardinality=parent_cardinality)
+            relative_type = lower_cardinality(item_type, row_cardinality)
+            out_fields.append(FieldDef(name=item.name, field_type=relative_type))
+        return StructType(fields=tuple(out_fields), cardinality=row_cardinality)
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> NqlType:
         resolution = resolve(scope, node.name)
@@ -214,10 +213,10 @@ class Annotator:
                 return field_type
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
-            case ItResolution(input_type=input_type):
-                return input_type
+            case ItResolution(input_expr=input_expr):
+                return self.types[id(input_expr)]
 
-    def _visit_call(self, node: ast.Call, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
+    def _visit_call(self, node: ast.Call, scope: Scope) -> NqlType:
         """
         A call resolves its name before its arguments, so the first unknown
         function in source order is reported. The functions today are the
@@ -264,7 +263,7 @@ class Annotator:
             )
 
         # Fold the operand's axes beneath the enclosing context.
-        operand_type = self.visit(node.args[0], scope, parent_cardinality)
+        operand_type = self.visit(node.args[0], scope)
         cardinality = aggregate_cardinality(operand_type.cardinality, context_cardinality(scope))
         if cardinality is None:
             raise AnnotationError(
@@ -283,7 +282,7 @@ class Annotator:
         return replace(element_type, cardinality=cardinality)
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
-        input_type = self._visit_input(node.obj, scope)
+        input_type = self.visit(node.obj, scope)
         input_cardinality = input_type.cardinality
         if len(input_cardinality) == len(context_cardinality(scope)):
             raise AnnotationError(self._singleton_message("filter", scope), node.obj.span)
@@ -336,7 +335,7 @@ class Annotator:
         )
         subject = node.args[0]
 
-        input_type = self._visit_input(subject, scope)
+        input_type = self.visit(subject, scope)
         if not isinstance(input_type, StructType):
             raise AnnotationError("group requires a struct", node.span)
         input_cardinality = input_type.cardinality
@@ -351,6 +350,7 @@ class Annotator:
         # `by` is not visited as a struct literal; it is typed as a body over
         # the element, the type the builder's key projection has.
         self.types[id(by)] = key_type
+        self.own_types[id(by)] = key_type
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
         if key_type.has_field("value"):
@@ -391,28 +391,11 @@ class Annotator:
             cardinality=output_cardinality,
         )
 
-    def _visit_pipe(self, node: ast.Pipe, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
-        """`x | e` (docs/scope.md). Both sides stand in the pipe's own
-        position and take its parent cardinality, so `x | it` types as `x`."""
-        input_type = self.visit(node.input, scope, parent_cardinality)
-        pipe_scope: Scope = [*scope, PipeFrame(node.input, input_type)]
-        return self.visit(node.body, pipe_scope, parent_cardinality)
-
-    def _visit_input(self, node: ast.Expression, scope: Scope) -> NqlType:
-        """The input of a projection, value projection, filter or `group`,
-        lifted to the enclosing row K (docs/scope.md) before the items are
-        visited: a nested projection is evaluated once per row of K and
-        element of the input, so a name of an enclosing element is the
-        current row's value. `results` inside `students.{...}` is `(S, R)`."""
-        context = context_cardinality(scope)
-        input_type = self._lift_or_error(
-            self.visit(node, scope, context),
-            context,
-            "input has incompatible cardinality",
-            node.span,
-        )
-        self.input_types[id(node)] = input_type
-        return input_type
+    def _visit_pipe(self, node: ast.Pipe, scope: Scope) -> NqlType:
+        """`x | e` (docs/scope.md). Both sides are visited in the pipe's own
+        context, so `x | it` types as `x`."""
+        self.visit(node.input, scope)
+        return self.visit(node.body, [*scope, PipeFrame(node.input)])
 
     @staticmethod
     def _singleton_message(construct: str, scope: Scope) -> str:
@@ -424,21 +407,17 @@ class Annotator:
         return message
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
-        input_type = self._visit_input(node.obj, scope)
+        input_type = self.visit(node.obj, scope)
         result, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
         return result
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:
-        """`input.(expr)`, typed like one projection item (docs/scope.md)."""
-        input_type = self._visit_input(node.obj, scope)
+        """`input.(expr)`, typed like one projection item (docs/scope.md):
+        `expr`, visited per element of the input, comes back lifted to the
+        input's rows."""
+        input_type = self.visit(node.obj, scope)
         input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
-        expr_type = self.visit(node.expr, [*scope, input_frame], input_type.cardinality)
-        return self._lift_or_error(
-            expr_type,
-            input_type.cardinality,
-            "value projection has incompatible cardinality",
-            node.expr.span,
-        )
+        return self.visit(node.expr, [*scope, input_frame])
 
     def _visit_projection_body(
         self,
@@ -479,14 +458,8 @@ class Annotator:
                 case ast.StructItem(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
-                    expr_type = self.visit(expr, item_scope, input_type.cardinality)
-                    lifted_type = self._lift_or_error(
-                        expr_type,
-                        input_type.cardinality,
-                        f"binding {name!r} has incompatible cardinality",
-                        item.span,
-                    )
-                    relative_type = lower_cardinality(lifted_type, input_type.cardinality)
+                    expr_type = self.visit(expr, item_scope)
+                    relative_type = lower_cardinality(expr_type, input_type.cardinality)
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)
                     spans[name] = item.span
