@@ -110,7 +110,7 @@ def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None
                 expr = f'field_access {ref(producer)} "{name}" : {type_formatter.format(t)}'
             case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, output_type=t):
                 expr = (
-                    f"lift {ref(producer)} to {ref(donor)} zip {zip_depth}"
+                    f"lift {ref(producer)} to {ref(donor)} zip_depth {zip_depth}"
                     f" : {type_formatter.format(t)}"
                 )
             case lqp.FilterNode(input=input_node, predicate=predicate, output_type=t):

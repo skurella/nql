@@ -186,11 +186,12 @@ class Builder:
         assert donor.output_type.cardinality == target, (
             f"lift donor cardinality {donor.output_type.cardinality} does not match target {target}"
         )
+        zip_cardinality = longest_common_prefix(producer.output_type.cardinality, target)
         lift = lqp.LiftNode(
             output_type=lifted_type,
             producer=producer,
             donor=donor,
-            zip_depth=len(longest_common_prefix(producer.output_type.cardinality, target)),
+            zip_depth=len(zip_cardinality),
         )
         self._spans[id(lift)] = span
         return lift

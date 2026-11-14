@@ -162,9 +162,11 @@ class Executor:
                     len(producer.output_type.cardinality),
                 )
             case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):
+                producer_value = self.execute(producer)
+                donor_value = self.execute(donor)
                 return _lift(
-                    self.execute(producer),
-                    self.execute(donor),
+                    producer_value,
+                    donor_value,
                     zip_depth,
                     len(donor.output_type.cardinality) - zip_depth,
                 )
