@@ -1015,7 +1015,7 @@ span.pgSchemaTwisty { cursor: default; }
   text-align: left;
   background: none;
   border: none;
-  padding: 0.2rem 0.5rem;
+  padding: 0.25rem 0.5rem;
   font: inherit;
   color: var(--blue);
   cursor: pointer;
@@ -1087,7 +1087,7 @@ span.pgSchemaTwisty { cursor: default; }
 .rtTable th, .rtTable td {
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  padding: 0.2rem 0.5rem;
+  padding: 0.25rem 0.5rem;
   text-align: right;
   vertical-align: top;
 }

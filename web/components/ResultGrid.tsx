@@ -110,7 +110,7 @@ function Grid({ list, col, view, update }: { list: unknown[]; col: Extract<Col, 
       {cells.map((cell) => {
         const isHead = cell.stickyRow !== undefined;
         const last = cell.col + cell.colSpan - 1;
-        // No cell crosses a pinned edge (see `layoutGrid`).
+        // No cell crosses a pinned edge (see `GridLayout.pinned`).
         const isPinned = pinned[cell.col];
         const runEnd = isPinned && (last + 1 === columns || !pinned[last + 1]);
         const className =
@@ -316,6 +316,7 @@ export function ColumnMenu({
             canPin={type.alignments.length > 0}
             hiddenAbove={false}
             pinnedAbove={false}
+            foldedAbove={false}
           />
         ))}
       </ul>
@@ -336,6 +337,7 @@ function MenuItem({
   canPin,
   hiddenAbove,
   pinnedAbove,
+  foldedAbove,
 }: {
   field: SchemaDisplayNode;
   path: string;
@@ -347,6 +349,8 @@ function MenuItem({
   hiddenAbove: boolean;
   /** Whether an enclosing column is pinned, which pins this one too. */
   pinnedAbove: boolean;
+  /** Whether an enclosing column is folded, so this one has no column of its own. */
+  foldedAbove: boolean;
 }) {
   const hidden = view.hidden.has(path);
   const pinned = view.pinned.has(path);
@@ -369,7 +373,7 @@ function MenuItem({
             className={"rgPin" + (pinned || pinnedAbove ? " active" : "")}
             aria-pressed={pinned || pinnedAbove}
             // Under a pinned column this one is pinned too, whatever its own button says.
-            disabled={hidden || hiddenAbove || pinnedAbove}
+            disabled={hidden || hiddenAbove || pinnedAbove || foldedAbove}
             aria-label={`Pin ${field.name}`}
             title={pinned ? "Unpin" : "Keep in view when scrolling sideways"}
             onClick={() => update((v) => toggle(v.pinned, path))}
@@ -390,6 +394,7 @@ function MenuItem({
               canPin={canPin || field.alignments.length > 0}
               hiddenAbove={hiddenAbove || hidden}
               pinnedAbove={pinnedAbove || pinned}
+              foldedAbove={foldedAbove || view.folded.has(path)}
             />
           ))}
         </ul>
