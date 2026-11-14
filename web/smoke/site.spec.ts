@@ -115,6 +115,21 @@ test("playground logs in and runs queries", async ({ page }) => {
     await page.getByRole("button", { name: "Result" }).click();
   });
 
+  await test.step("result columns fold and hide", async () => {
+    await editor.fill("customers.{name, orders.{created}}");
+    const response = runResponse(page);
+    await page.getByTestId("run-button").click();
+    expect(await response).toMatchObject({ ok: true });
+    await expect(page.getByText("2024-02-20")).toBeVisible();
+    // Folding a list column leaves one count per row.
+    await page.getByRole("button", { name: "orders", exact: true }).click();
+    await expect(page.getByText("2024-02-20")).toHaveCount(0);
+    await expect(page.getByText("2 rows")).toBeVisible();
+    await page.getByRole("button", { name: "Columns" }).click();
+    await page.getByRole("checkbox", { name: "name" }).uncheck();
+    await expect(page.getByText("Alice")).toHaveCount(0);
+  });
+
   await test.step("invalid query via the Run button shows an error", async () => {
     await editor.fill("customers.{");
     const response = runResponse(page);
