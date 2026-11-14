@@ -8,8 +8,8 @@ operations between two lists". It lands as two PRs:
 1. **Operators between two lists are a type error.**
 2. **Outer names denote whole values.**
 
-Results marked "main" were run on `main`. Results under this design are
-reasoned from the mechanism until the PRs land.
+Results marked "main" were run on `main`. Results under this design
+were run on the implementation; all walk-throughs match.
 
 ## The rules
 
@@ -119,8 +119,8 @@ stored there has a cardinality `c` that starts with that context
 - **Results:** a projection's result has its input's cardinality, and a
   value projection's result is its body's. A filter's result is its
   input's with a fresh alignment for the last level, and `group`'s is
-  `K` followed by a fresh alignment, with a fresh alignment for
-  `value`; both as on main.
+  its input's with a fresh alignment for the last level, plus a fresh
+  alignment for `value`; both as on main.
 - **Field access:** the struct's cardinality followed by the field's
   own (relative) cardinality. Plain concatenation: no shared leading
   part is absorbed.
@@ -140,11 +140,12 @@ stored there has a cardinality `c` that starts with that context
   cardinality: one bool per element.
 
 After this, the annotator never compares two alignments.
-`lift_cardinality` (longest common prefix) is removed, and
-`common_cardinality`, `aggregate_cardinality` and `lower_cardinality`
-become length-based, so no code site can keep pairing by alignment by
-accident. That includes `InputFrame.lookup` and
-`nql/tooling/schema_display.py`, which use `lift_cardinality` today.
+`lift_cardinality` (longest common prefix) and `aggregate_cardinality`
+are removed, `effective_type` (plain concatenation) is new, and
+`common_cardinality` and `lower_cardinality` become length-based, so no
+code site can keep pairing by alignment by accident. That includes
+`InputFrame.lookup` and `nql/tooling/schema_display.py`, which used
+`lift_cardinality` on main.
 Alignment identity is then consulted only by the LQP nodes' own
 contract checks and by display. This drops requirement 2 of
 `docs/cardinality.md` ("a type must say whether two many-shaped values
@@ -235,8 +236,8 @@ courses.{x: lectures.{n: count(lectures)}}
 | `lectures` in `count(…)` | the `courses` input frame, now an outer one (a lecture has no `lectures` field) | 1 | at `K = (C, L)`: `(C, L)` followed by `(L)`: `(C, L, L)`, `zip_depth 1` |
 
 `count` folds everything past `len(K) = 2`: 3 for every lecture. main
-gives an error ("aggregate 'count' operand has no axis to fold beneath
-the enclosing context").
+gives an error: the operand has nothing to fold beneath the enclosing
+context.
 
 LQP sketch (projection nodes omitted):
 

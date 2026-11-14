@@ -65,8 +65,10 @@ These apply uniformly to annotation and execution.
   changing it does not touch scope construction.
 - A name denotes the whole value it resolves to. **A name is paired with
   the rows of the context of the frame it resolves in**, and with nothing
-  deeper: over the rest of the enclosing context `K` it is broadcast, the
-  same value in every row. The context of a frame is the `K` of an
+  deeper: over the rest of the enclosing context `K` (the rows the
+  expression is evaluated for: the input cardinality of the innermost
+  input frame, `()` when there is none) it is broadcast, the same value
+  in every row. The context of a frame is the `K` of an
   expression placed directly in it: `()` for the catalog, the input's
   cardinality for an input frame, and for any other frame that of the
   nearest input frame beneath it. So a field of an outer current element
@@ -259,7 +261,6 @@ def visit(node, scope: Scope) -> Result:
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the
-input's value shape but mints a fresh alignment for the filtered axis, so
-later expressions cannot assume the filtered rows are aligned with the
-unfiltered input. `group_result` similarly mints a fresh grouped axis
-and a fresh nested `value` axis. The recursion shape itself is identical.
+input's value shape but mints a fresh alignment for its last level
+because the row set changes. `group_result` similarly mints a fresh
+grouped alignment and a fresh nested `value` alignment. The recursion shape itself is identical.

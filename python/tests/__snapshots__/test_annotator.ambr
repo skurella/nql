@@ -429,7 +429,7 @@
 # ---
 # name: test_annotation_error[all(1 = 1)]
   '''
-  aggregate 'all' operand has no axis to fold beneath the enclosing context
+  aggregate 'all' operand has nothing to fold beneath the enclosing context
   
   1 | all(1 = 1)
     | ^^^^^^^^^^
@@ -445,7 +445,7 @@
 # ---
 # name: test_annotation_error[any(any(students.cohort > 0))]
   '''
-  aggregate 'any' operand has no axis to fold beneath the enclosing context
+  aggregate 'any' operand has nothing to fold beneath the enclosing context
   
   1 | any(any(students.cohort > 0))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -469,7 +469,7 @@
 # ---
 # name: test_annotation_error[any(true)]
   '''
-  aggregate 'any' operand has no axis to fold beneath the enclosing context
+  aggregate 'any' operand has nothing to fold beneath the enclosing context
   
   1 | any(true)
     | ^^^^^^^^^
@@ -485,7 +485,7 @@
 # ---
 # name: test_annotation_error[avg(42)]
   '''
-  aggregate 'avg' operand has no axis to fold beneath the enclosing context
+  aggregate 'avg' operand has nothing to fold beneath the enclosing context
   
   1 | avg(42)
     | ^^^^^^^
@@ -517,7 +517,7 @@
 # ---
 # name: test_annotation_error[avg({a: 1})]
   '''
-  aggregate 'avg' operand has no axis to fold beneath the enclosing context
+  aggregate 'avg' operand has nothing to fold beneath the enclosing context
   
   1 | avg({a: 1})
     | ^^^^^^^^^^^
@@ -541,7 +541,7 @@
 # ---
 # name: test_annotation_error[count(42)]
   '''
-  aggregate 'count' operand has no axis to fold beneath the enclosing context
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
   
   1 | count(42)
     | ^^^^^^^^^
@@ -597,7 +597,7 @@
 # ---
 # name: test_annotation_error[count({a: 1})]
   '''
-  aggregate 'count' operand has no axis to fold beneath the enclosing context
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
   
   1 | count({a: 1})
     | ^^^^^^^^^^^^^
@@ -661,21 +661,13 @@
 # ---
 # name: test_annotation_error[courses.{n: sum(sum(lectures.week))}]
   '''
-  aggregate 'sum' operand has no axis to fold beneath the enclosing context
+  aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
   1 | courses.{n: sum(sum(lectures.week))}
     |             ^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_annotation_error[courses.{q: lectures.week + lectures.week}0]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | courses.{q: lectures.week + lectures.week}
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[courses.{q: lectures.week + lectures.week}1]
+# name: test_annotation_error[courses.{q: lectures.week + lectures.week}]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
@@ -733,7 +725,7 @@
 # ---
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
   '''
-  aggregate 'count' operand has no axis to fold beneath the enclosing context
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
   
   1 | degrees.{n: count(years)}.{m: count(n)}
     |                               ^^^^^^^^
@@ -1021,7 +1013,7 @@
 # ---
 # name: test_annotation_error[max(42)]
   '''
-  aggregate 'max' operand has no axis to fold beneath the enclosing context
+  aggregate 'max' operand has nothing to fold beneath the enclosing context
   
   1 | max(42)
     | ^^^^^^^
@@ -1053,7 +1045,7 @@
 # ---
 # name: test_annotation_error[max({a: 1})]
   '''
-  aggregate 'max' operand has no axis to fold beneath the enclosing context
+  aggregate 'max' operand has nothing to fold beneath the enclosing context
   
   1 | max({a: 1})
     | ^^^^^^^^^^^
@@ -1061,7 +1053,7 @@
 # ---
 # name: test_annotation_error[min(42)]
   '''
-  aggregate 'min' operand has no axis to fold beneath the enclosing context
+  aggregate 'min' operand has nothing to fold beneath the enclosing context
   
   1 | min(42)
     | ^^^^^^^
@@ -1093,7 +1085,7 @@
 # ---
 # name: test_annotation_error[min({a: 1})]
   '''
-  aggregate 'min' operand has no axis to fold beneath the enclosing context
+  aggregate 'min' operand has nothing to fold beneath the enclosing context
   
   1 | min({a: 1})
     | ^^^^^^^^^^^
@@ -1115,15 +1107,7 @@
     | ^^^^^
   '''
 # ---
-# name: test_annotation_error[students.cohort + students.cohort0]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | students.cohort + students.cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[students.cohort + students.cohort1]
+# name: test_annotation_error[students.cohort + students.cohort]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
@@ -1221,7 +1205,7 @@
 # ---
 # name: test_annotation_error[sum(42)]
   '''
-  aggregate 'sum' operand has no axis to fold beneath the enclosing context
+  aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
   1 | sum(42)
     | ^^^^^^^
@@ -1261,7 +1245,7 @@
 # ---
 # name: test_annotation_error[sum(sum(courses.lectures.week))]
   '''
-  aggregate 'sum' operand has no axis to fold beneath the enclosing context
+  aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
   1 | sum(sum(courses.lectures.week))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1269,7 +1253,7 @@
 # ---
 # name: test_annotation_error[sum({a: 1})]
   '''
-  aggregate 'sum' operand has no axis to fold beneath the enclosing context
+  aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
   1 | sum({a: 1})
     | ^^^^^^^^^^^
@@ -1349,7 +1333,7 @@
 # ---
 # name: test_annotation_error[{count: 1}.{n: count(count)}]
   '''
-  aggregate 'count' operand has no axis to fold beneath the enclosing context
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
   
   1 | {count: 1}.{n: count(count)}
     |                ^^^^^^^^^^^^
@@ -2057,7 +2041,7 @@
 # name: test_pipe_annotations[{a: 1, b: 2 | a}]
   '{a: int, b: int}'
 # ---
-# name: test_projection_nests_an_overlapping_cardinality_suffix
+# name: test_projection_repeats_an_alignment
   '{x: int @ (A, D, C, E)} @ (A, B, C)'
 # ---
 # name: test_scalar_expression_annotations["hello" != "world"]
@@ -2339,7 +2323,7 @@
 # name: test_scope_annotations[{x: 1}.{y: {w: 2}.{w, x}}]
   '{y: {w: int, x: int}}'
 # ---
-# name: test_struct_literal_nests_an_overlapping_cardinality_suffix
+# name: test_struct_literal_repeats_an_alignment
   '{wrapped: {x: int @ (A, D, C, E)}} @ (A, B, C)'
 # ---
 # name: test_value_construction_annotations["hello"]
@@ -2428,7 +2412,7 @@
 # ---
 # name: test_value_projection_annotation_error[students.(count(it))]
   '''
-  aggregate 'count' operand has no axis to fold beneath the enclosing context
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
   
   1 | students.(count(it))
     |           ^^^^^^^^^
@@ -2617,6 +2601,6 @@
 # name: test_value_projection_annotations[{x: 1}.(x)]
   'int'
 # ---
-# name: test_value_projection_nests_an_overlapping_cardinality_suffix
+# name: test_value_projection_repeats_an_alignment
   'int @ (A, B, C, A, D, C, E)'
 # ---

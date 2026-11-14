@@ -172,8 +172,7 @@ struct constructors, projections, scans, filters and lifts
   input fields in each group. Which input fields `value` keeps is read from
   the node's `output_type`, so that type is load-bearing. Grouping replaces
   the innermost input alignment with a fresh grouped alignment and gives
-  `value` its own fresh nested alignment, so later pointwise expressions
-  cannot accidentally align grouped rows with ungrouped rows.
+  `value` its own fresh nested alignment, because the row set changes.
 - **`AggregateNode` is the only depth-reducing operator.** It carries a
   single `operand` edge — the value being folded — and an `op`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
@@ -643,10 +642,9 @@ users.{name, doubled_age: age * 2}
   | column | column | pointwise: per-row add over aligned columns |
 
   *Implementation note:* today the actual `BinaryExpr` only
-  supports the scalar+scalar and column+column-at-same-alignment
-  rows. The two broadcast rows are handled by inserting an
-  explicit `LiftNode` above the shorter-cardinality operand at
-  build time — so what the executor sees at the `BinaryExpr` is
+  supports operands at the same cardinality. The two broadcast
+  rows are handled by inserting an explicit `LiftNode` above the
+  operand that is one value per row at build time — so what the executor sees at the `BinaryExpr` is
   always a matching pair. The end-to-end behaviour matches the
   table above; the conceptual dispatch and the runtime dispatch
   agree.

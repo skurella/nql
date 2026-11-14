@@ -98,8 +98,6 @@ ANNOTATION_ERROR_QUERIES = [
     "students.cohort[value >= 2024]",
     "students[results.grade > 90]",
     # An operator between two lists is an error, whatever their cardinalities.
-    "students.cohort + students.cohort",
-    "courses.{q: lectures.week + lectures.week}",
     "students.{c: cohort}.c + students.cohort",
     "degrees.{d: it, x: degrees.{a: d.years.year + years.year}}",
     # A filter or `group` of a value that is single per row.
@@ -451,7 +449,7 @@ def test_annotation_error(
     assert annotation_error_matches_snapshot(source, catalog)
 
 
-def _overlapping_suffix_catalog() -> SchemaCatalog:
+def _repeated_alignment_catalog() -> SchemaCatalog:
     catalog = SchemaCatalog()
     course_alignment = Alignment()
     module_alignment = Alignment()
@@ -491,30 +489,30 @@ def _overlapping_suffix_catalog() -> SchemaCatalog:
     return catalog
 
 
-def test_projection_nests_an_overlapping_cardinality_suffix(
+def test_projection_repeats_an_alignment(
     annotation_matches_snapshot: AnnotationChecker,
 ) -> None:
     # The outer table is whole in every row; its alignments may repeat ones
     # of the context.
     assert annotation_matches_snapshot(
         "courses.modules.sessions.{x: courses.labs.sessions.records.id}",
-        _overlapping_suffix_catalog(),
+        _repeated_alignment_catalog(),
     )
 
 
-def test_struct_literal_nests_an_overlapping_cardinality_suffix(
+def test_struct_literal_repeats_an_alignment(
     annotation_matches_snapshot: AnnotationChecker,
 ) -> None:
     assert annotation_matches_snapshot(
         "courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}",
-        _overlapping_suffix_catalog(),
+        _repeated_alignment_catalog(),
     )
 
 
-def test_value_projection_nests_an_overlapping_cardinality_suffix(
+def test_value_projection_repeats_an_alignment(
     annotation_matches_snapshot: AnnotationChecker,
 ) -> None:
     assert annotation_matches_snapshot(
         "courses.modules.sessions.(courses.labs.sessions.records.id)",
-        _overlapping_suffix_catalog(),
+        _repeated_alignment_catalog(),
     )

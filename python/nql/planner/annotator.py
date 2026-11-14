@@ -57,7 +57,7 @@ class Annotator:
         # with (that of the frame the name resolved in; 0 for a literal).
         # The LQP builder lifts the node's own LQP over the innermost input
         # with this zip depth.
-        self.lift_depths: dict[int, int] = {}
+        self.zip_depths: dict[int, int] = {}
         # For each NameRef, the tagged Resolution. ast.FieldAccess (`.foo`)
         # has no entry — the LQP builder lowers it to a FieldAccessNode
         # unconditionally.
@@ -73,8 +73,8 @@ class Annotator:
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
 
-    def lift_depth_of(self, node: ast.Node) -> int | None:
-        return self.lift_depths.get(id(node))
+    def zip_depth_of(self, node: ast.Node) -> int | None:
+        return self.zip_depths.get(id(node))
 
     def resolution_of(self, node: ast.Node) -> Resolution:
         return self.resolutions[id(node)]
@@ -136,7 +136,7 @@ class Annotator:
         context = context_cardinality(scope)
         if not context:
             return NqlType(element_type)
-        self.lift_depths[id(node)] = 0
+        self.zip_depths[id(node)] = 0
         return NqlType(element_type, context)
 
     def _visit_field_access(self, node: ast.FieldAccess, scope: Scope) -> NqlType:
@@ -235,7 +235,7 @@ class Annotator:
         assert zip_depth <= len(context) and zip_depth <= len(stored_type.cardinality)
         if zip_depth == len(context):
             return stored_type
-        self.lift_depths[id(node)] = zip_depth
+        self.zip_depths[id(node)] = zip_depth
         return NqlType(stored_type.element, context + stored_type.cardinality[zip_depth:])
 
     def _visit_call(self, node: ast.Call, scope: Scope) -> NqlType:
@@ -288,7 +288,7 @@ class Annotator:
         cardinality = context_cardinality(scope)
         if len(operand_type.cardinality) <= len(cardinality):
             raise AnnotationError(
-                f"aggregate '{operator.name}' operand has no axis to fold"
+                f"aggregate '{operator.name}' operand has nothing to fold"
                 " beneath the enclosing context",
                 node.span,
             )

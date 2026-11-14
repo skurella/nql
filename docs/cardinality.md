@@ -86,11 +86,11 @@ Notation:
 | `struct{name: text, age: int} @ (A,)` | a flat table of customer-shaped rows |
 | `struct{id: int, total: float} @ (A, B)` | for each A row, many B rows |
 
-The rightmost alignment is the innermost axis. Single-row slice
-operators pop the rightmost axis. Aggregates keep the enclosing context
+The rightmost alignment is the innermost level. Single-row slice
+operators pop the last level. Aggregates keep the enclosing context
 `K` (the rows the aggregate is evaluated for; see the Aggregate row of the
 operator table), popping every level past it at once.
-Filter-like operators replace the rightmost axis with a fresh one.
+Filter-like operators replace the last level's alignment with a fresh one.
 
 For short examples, `int` means `int @ ()`.
 
@@ -348,37 +348,27 @@ and `r.output_type` have the same cardinality. Its result has that same
 cardinality.
 
 Users still get the expected behavior for expressions like `age * 2`,
-but not because `BinaryExprNode` performs hidden cardinality widening. The
-static typing accepts operands whose cardinalities are in a prefix
-relationship, computes the longer cardinality as the target, and LQP
-construction inserts `LiftNode`s for any operand whose cardinality is
-shorter than the target.
+but not because `BinaryExprNode` performs hidden cardinality widening.
+Inside an enclosing context `K`, both operands' cardinalities start with
+`K`. At least one operand must be at exactly `K`, one value per row; the
+result has the other operand's cardinality, and LQP construction lifts
+the operand at `K` to it with `zip_depth = len(K)`. Two operands that are
+both lists in each row (both longer than `K`) are a type error: write
+`items.(count * price)`, not `items.count * items.price`. So `(A,)` with
+`(A,)` is valid as `students.(cohort + cohort)` and an error as
+`students.cohort + students.cohort`.
 
-So there are two distinct checks:
-
-- **Static compatibility:** original operand cardinalities must be
-  equal or prefix-related. This determines the target cardinality and the
-  scalar result type. Also, at least one of them must be a prefix of
-  the enclosing context `K`. An operand whose cardinality is not a
-  prefix of `K` has levels beyond `K` (a list), and an operator
-  between two lists is a type error: write `items.(count * price)`,
-  not `items.count * items.price`. So `(A,)` with `(A,)` is valid as
-  `students.(cohort + cohort)` and an error as
-  `students.cohort + students.cohort`.
-- **LQP validity:** after LQP construction inserts lifts, the actual
-  `BinaryExprNode` operands must have exactly the target cardinality.
-
-| original left | original right | LQP inputs to binary op | result | Meaning |
-| --- | --- | --- | --- | --- |
-| `()` | `()` | `(), ()` | `()` | scalar operation |
-| `(A,)` | `()` | `(A,), (A,)` | `(A,)` | scalar lifted over A |
-| `()` | `(A,)` | `(A,), (A,)` | `(A,)` | scalar lifted over A |
-| `(A,)` | `(A,)` | `(A,), (A,)` | `(A,)` | pointwise over A |
-| `(A, B)` | `(A,)` | `(A, B), (A, B)` | `(A, B)` | outer value lifted over inner B |
-| `(A,)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | same, reversed |
-| `(A, B)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | pointwise nested operation |
-| `(A,)` | `(B,)` | error | error | unrelated row axes |
-| `(A, B)` | `(A, D)` | error | error | shared outer axis, divergent inner axes |
+| `K` | original left | original right | LQP inputs to binary op | result | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `()` | `()` | `()` | `(), ()` | `()` | scalar operation |
+| `()` | `(A,)` | `()` | `(A,), (A,)` | `(A,)` | scalar lifted over A |
+| `()` | `()` | `(A,)` | `(A,), (A,)` | `(A,)` | scalar lifted over A |
+| `(A,)` | `(A,)` | `(A,)` | `(A,), (A,)` | `(A,)` | pointwise over A |
+| `(A,)` | `(A, B)` | `(A,)` | `(A, B), (A, B)` | `(A, B)` | value per A row lifted over B |
+| `(A,)` | `(A,)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | same, reversed |
+| `(A, B)` | `(A, B)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | pointwise nested operation |
+| `()` | `(A,)` | `(B,)` | error | error | both operands are lists |
+| `(A,)` | `(A, B)` | `(A, D)` | error | error | both operands are lists |
 
 The error cases are deliberate. NQL's table model is nesting-shaped, not
 Cartesian-shaped. Combining unrelated tables requires an explicit
@@ -581,7 +571,7 @@ operators. Not all operators exist yet.
 | Field access | `struct{f: T @ R} @ K -> T @ (K ++ R)` | Composes producer and relative field cardinality. |
 | Projection | preserves input `K` | Bindings are relativized into output fields. Carries an explicit `input` edge when `K` is non-empty. |
 | Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` levels with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for names and literals read in a row, and for operands that are one value per row. |
-| Binary scalar op | exact input cardinality | Prefix-compatible original operands are made exact by `LiftNode`s before the binary node. |
+| Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
@@ -782,11 +772,10 @@ Walk-through:
   explicit.)
 - Filter `[l_id = r_id]`:
   - Input is the lifted right_table at `(A, B)`.
-  - Predicate: `l_id @ (A,)` from outer scope, `r_id @ (A, B)` via
-    field access on the lifted right_table. Predicate lowering
-    lifts `l_id` to `(A, B)` before constructing the equality node, so
-    the equality receives exact-cardinality operands and returns
-    `bool @ (A, B)`.
+  - Predicate: `l_id` from the outer input frame, `r_id @ (A, B)` via
+    field access on the lifted right_table. `l_id` is lifted at its
+    reference to `(A, B)` (`zip_depth` 1), so the equality receives
+    exact-cardinality operands and returns `bool @ (A, B)`.
   - Filter rule replaces the innermost: `(A, B) → (A, B')`.
 - Binding: `joined : struct{...} @ (A, B')`. Outer output:
   `struct{joined: struct{...} @ (B',)} @ (A,)`.

@@ -434,6 +434,10 @@ Implemented:
   `courses.lectures[week > 1].{week}` filters each course's lectures.
 - Reducers folding every list level: `sum(courses.lectures.week)` and
   `courses.(sum(lectures.week))`.
+- Outer names denote whole values: `courses.{n: count(courses.lectures)}`
+  gives 9 per course, and `students.{name, x: results.{n: name}}` gives
+  each `n` the current student's name.
+- Arithmetic between two lists is a type error.
 
 Bugs on `main` (the language already intends this behaviour):
 

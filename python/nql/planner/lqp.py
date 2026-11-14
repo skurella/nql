@@ -112,9 +112,8 @@ class LiftNode(AbstractLQPNode):
 class FilterNode(AbstractLQPNode):
     """Selects elements from `input` using a bool predicate at the same
     cardinality. The output type preserves the input type's outer
-    cardinality prefix and mints a fresh alignment in place of the last
-    axis, so a filtered result cannot be used pointwise with the
-    unfiltered input."""
+    cardinality prefix and mints a fresh alignment for the last level
+    because the row set changes."""
 
     input: LQPNode
     predicate: LQPNode

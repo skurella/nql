@@ -74,7 +74,7 @@ class Builder:
             case _:
                 span = node.span
         self._spans.setdefault(id(result), span)
-        zip_depth = self._annotator.lift_depth_of(node)
+        zip_depth = self._annotator.zip_depth_of(node)
         if zip_depth is not None:
             # A name or literal paired with the first `zip_depth` levels of
             # its context and broadcast over the rest; `parent_lqp` is the
