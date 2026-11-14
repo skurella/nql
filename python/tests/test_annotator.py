@@ -76,8 +76,20 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1} = {x: 1}",
     "{x: 1}[x = 1]",
     "students[cohort]",
-    "students.cohort + students[cohort >= 2024].cohort",
-    "courses.lectures.week + courses.lectures[week > 1].week",
+    "students.(cohort + students[cohort >= 2024].cohort)",
+    "courses.lectures.(week + courses.lectures[week > 1].week)",
+    # An operator cannot combine two lists, whatever their alignments.
+    "students.cohort + students.cohort",
+    "courses.{q: lectures.week + lectures.week}",
+    "sum(courses.lectures.week * courses.lectures.week)",
+    "degrees.{x: years.modules.credits + years.year}",
+    "group(results, by: {student_name}).{d: value.grade - value.grade}",
+    "group(courses, by: {k: lectures.week + lectures.week})",
+    "courses[any(lectures.week > 1 and lectures.week < 3)]",
+    "courses.{a: lectures.week, b: a + a}",
+    "courses.lectures.week + courses.title",
+    "students.cohort = students.cohort",
+    "students.cohort > 2023 and students.cohort < 2025",
     "students.cohort[cohort >= 2024]",
     "students.cohort[value >= 2024]",
     "students[results.grade > 90]",
@@ -214,9 +226,13 @@ PIPE_ANNOTATION_ERROR_QUERIES = [
     "term | weeks",
     "students | count(name)",
     "{a: 1} | a + 1",
+    # `it` is the whole list, so this is an operator between two lists.
+    "students.cohort | it + it",
 ]
 
 VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
+    # A struct's list fields are still two lists inside a value projection.
+    "{a: students.cohort, b: students.cohort}.(a + b)",
     "students.(nope)",
     "students.(it.nope)",
     # Names and `it` do not leak out of a value projection.

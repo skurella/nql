@@ -307,7 +307,7 @@ Where the aggregate stands decides what it is grouped by, so `sum(orders.items.p
 
 The argument must have something left to aggregate beneath the current row. `count(5)` is an error, and so is `sum(sum(courses.lectures.week))`: the inner `sum` already produces a single value.
 
-To aggregate an expression over the rows of `T`, write it as a path expression (`sum(T.price * T.quantity)`) or name it in a projection first (`sum(T.{v: price * quantity}.v)`).
+To aggregate an expression over the rows of `T`, write it inside a value projection (`sum(T.(price * quantity))`) or name it in a projection first (`sum(T.{v: price * quantity}.v)`).
 
 The order in which values reach an aggregate does not matter for `count`, `sum`, `avg`, `min`, `max`, `any` or `all`. An order-sensitive aggregate (such as a future `first` or `string_agg`) would take values from the outermost level first: all of the first order's items, then all of the second order's.
 
@@ -723,7 +723,7 @@ count(product)
 order[number = 123].{
     number,
     item_count: count(.product),
-    total_value: sum(.product.price * .product.quantity)
+    total_value: sum(.product.(price * quantity))
 }
 ```
 
@@ -742,11 +742,11 @@ order[number = 123].{
 ```
 customer.{
     name,
-    items_total: sum(.order.order_item.price * .order.order_item.quantity)   -- per customer
+    items_total: sum(.order.order_item.(price * quantity))   -- per customer
 }
 customer.order.{
     number,
-    items_total: sum(.order_item.price * .order_item.quantity)               -- per order
+    items_total: sum(.order_item.(price * quantity))         -- per order
 }
 ```
 
@@ -771,7 +771,7 @@ order.{
     products: group(.product.{name, price, quantity, cheap: price < 10}, by: {cheap}).{
         cheap,
         count: count(value),
-        total: sum(value.price * value.quantity)
+        total: sum(value.(price * quantity))
     }
 }
 -- result: { products: [ { cheap: true, count: 3, total: 8.50 },
@@ -916,7 +916,7 @@ For each customer, sum the value of all order items and the total shipping cost 
 customer.{
     name,
     order_count:    count(.order),
-    items_total:    sum(.order.order_item.price * .order.order_item.quantity),
+    items_total:    sum(.order.order_item.(price * quantity)),
     shipping_total: sum(.order.shipment.cost)
 }
 ```

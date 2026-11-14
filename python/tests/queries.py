@@ -533,6 +533,12 @@ VALUE_PROJECTION_QUERIES = [
     "students.(it).{name}",
     "students.(cohort)[it > 2023]",
     "students.(cohort).(it + 1)",
+    # An operator between two lists is applied inside one of them.
+    "students.(cohort + cohort)",
+    "courses.{q: lectures.(week + week)}",
+    "sum(courses.lectures.(week * week))",
+    "degrees.{x: years.(modules.credits + year)}",
+    "group(results, by: {student_name}).{d: value.(grade - grade)}",
     # With a pipe, the innermost binding of `it` wins either way.
     "students | it.(name)",
     "students.(it | it.name)",

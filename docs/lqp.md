@@ -674,12 +674,12 @@ users.{name, doubled_age: age * 2}
   ```nql
   customer.{
     name,
-    lifetime_spend: sum(.order.order_item.price * .order.order_item.quantity)
+    lifetime_spend: sum(.order.order_item.(price * quantity))
   }
   ```
 
-  The multiplication *looks* like it touches two tables (orders
-  and order_items), but both operands are the same nested path:
+  The value projection evaluates `price * quantity` once per
+  order_item, so both operands are fields of the same order_item:
   columns at the same (customer, order, order_item) alignment. The
   BinaryExpr sees one column-typed input on each side —
   column+column dispatch, unambiguous iteration. `sum(...)` is

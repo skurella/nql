@@ -141,8 +141,29 @@ class Annotator:
         element_type = operator.resolve(
             replace(left_type, cardinality=()), replace(right_type, cardinality=())
         )
+        if element_type is None:
+            raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
+        context = context_cardinality(scope)
+
+        def is_list(t: NqlType) -> bool:
+            """Whether an operand has more than one value per row of the
+            enclosing context `K`. Relative to `K`, its cardinality is one of:
+            - a leading part of `K`: one value per row, e.g. `cohort` (S) or
+              `1` () in `students.{x: cohort + 1}`, where `K` is (S);
+            - `K` followed by more levels: a list, e.g. `lectures.week`
+              (C, L) in `courses.{x: lectures.week + 1}`, where `K` is (C);
+            - a cardinality that does not start with `K`: a list, e.g.
+              `results.grade` (R) in `students.{x: cohort + results.grade}`."""
+            return t.cardinality != context[: len(t.cardinality)]
+
+        if is_list(left_type) and is_list(right_type):
+            raise AnnotationError(
+                f"operator '{node.op}' cannot be applied between two lists;"
+                " write it inside a value projection, e.g. items.(count * price)",
+                node.span,
+            )
         cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
-        if element_type is None or cardinality is None:
+        if cardinality is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         return replace(element_type, cardinality=cardinality)
 

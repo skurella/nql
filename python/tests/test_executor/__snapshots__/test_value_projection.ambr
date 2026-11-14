@@ -221,6 +221,33 @@
   ]
   '''
 # ---
+# name: test_value_projection_queries[courses.{q: lectures.(week + week)}]
+  '''
+  [
+    {
+      "q": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "q": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "q": [
+        2,
+        4,
+        6
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_value_projection_queries[courses.{t: title, x: lectures.(t)}]
   '''
   [
@@ -444,6 +471,56 @@
   ]
   '''
 # ---
+# name: test_value_projection_queries[degrees.{x: years.(modules.credits + year)}]
+  '''
+  [
+    {
+      "x": [
+        [
+          16,
+          31
+        ],
+        [
+          22
+        ]
+      ]
+    },
+    {
+      "x": [
+        [
+          16
+        ],
+        []
+      ]
+    },
+    {
+      "x": []
+    }
+  ]
+  '''
+# ---
+# name: test_value_projection_queries[group(results, by: {student_name}).{d: value.(grade - grade)}]
+  '''
+  [
+    {
+      "d": [
+        0,
+        0
+      ]
+    },
+    {
+      "d": [
+        0
+      ]
+    },
+    {
+      "d": [
+        0
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_value_projection_queries[group(students, by: {cohort}).(count(value))]
   '''
   [
@@ -476,6 +553,15 @@
     2025,
     2024,
     2025
+  ]
+  '''
+# ---
+# name: test_value_projection_queries[students.(cohort + cohort)]
+  '''
+  [
+    4048,
+    4046,
+    4048
   ]
   '''
 # ---
@@ -579,6 +665,9 @@
 # ---
 # name: test_value_projection_queries[sum(courses.(count(lectures)))]
   '9'
+# ---
+# name: test_value_projection_queries[sum(courses.lectures.(week * week))]
+  '42'
 # ---
 # name: test_value_projection_queries[term.(1)]
   '1'
