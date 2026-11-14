@@ -140,9 +140,10 @@ stored there has a cardinality `c` that starts with that context
   cardinality: one bool per element.
 
 After this, the annotator never compares two alignments.
-`lift_cardinality` (longest common prefix) and `aggregate_cardinality`
-are removed, `effective_type` (plain concatenation) is new, and
-`common_cardinality` and `lower_cardinality` become length-based, so no
+`lift_cardinality` (longest common prefix), `aggregate_cardinality`
+and `common_cardinality` are removed, `effective_type` (plain
+concatenation) is new, `lower_cardinality` becomes length-based, and a
+binary operator's result is the longer operand's cardinality, so no
 code site can keep pairing by alignment by accident. That includes
 `InputFrame.lookup` and `nql/tooling/schema_display.py`, which used
 `lift_cardinality` on main.

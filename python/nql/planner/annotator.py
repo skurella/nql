@@ -28,7 +28,6 @@ from nql.types import (
     NqlType,
     StructType,
     TextType,
-    common_cardinality,
     effective_type,
     lower_cardinality,
 )
@@ -160,14 +159,18 @@ class Annotator:
         element_type = operator.resolve(left_type.element, right_type.element)
         if element_type is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
-        row_depth = len(context_cardinality(scope))
-        if min(len(left_type.cardinality), len(right_type.cardinality)) > row_depth:
+        context = context_cardinality(scope)
+        assert left_type.cardinality[: len(context)] == context
+        assert right_type.cardinality[: len(context)] == context
+        left_is_list = len(left_type.cardinality) > len(context)
+        right_is_list = len(right_type.cardinality) > len(context)
+        if left_is_list and right_is_list:
             raise AnnotationError(
                 f"operator '{node.op}' cannot be applied between two lists;"
                 " write it inside a value projection, e.g. items.(count * price)",
                 node.span,
             )
-        cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
+        cardinality = left_type.cardinality if left_is_list else right_type.cardinality
         return NqlType(element_type, cardinality)
 
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> NqlType:

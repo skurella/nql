@@ -33,15 +33,6 @@ def lower_cardinality(t: NqlType, depth: int) -> NqlType:
     return replace(t, cardinality=t.cardinality[depth:])
 
 
-def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality:
-    """The cardinality of a binary operator's result: the longer operand's.
-    The annotator has checked that the shorter operand is at exactly the
-    enclosing context, one value per row, so it is lifted to the longer one;
-    which levels pair is decided by position, never by comparing
-    alignments."""
-    return right if len(right) > len(left) else left
-
-
 # --- Scalar types -----------------------------------------------------------
 
 

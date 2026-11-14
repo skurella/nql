@@ -2,7 +2,6 @@ from nql.types import (
     Alignment,
     IntType,
     NqlType,
-    common_cardinality,
     effective_type,
     lower_cardinality,
 )
@@ -35,14 +34,3 @@ def test_lower_cardinality_drops_the_leading_levels() -> None:
     nql_type = NqlType(IntType(), cardinality=(outer_alignment, inner_alignment))
     assert lower_cardinality(nql_type, 1) == NqlType(IntType(), cardinality=(inner_alignment,))
     assert lower_cardinality(nql_type, 0) is nql_type
-
-
-def test_common_cardinality_is_the_longer_operand() -> None:
-    outer_alignment = Alignment()
-    inner_alignment = Alignment()
-    assert common_cardinality((), ()) == ()
-    assert common_cardinality((outer_alignment,), ()) == (outer_alignment,)
-    assert common_cardinality((outer_alignment,), (outer_alignment, inner_alignment)) == (
-        outer_alignment,
-        inner_alignment,
-    )
