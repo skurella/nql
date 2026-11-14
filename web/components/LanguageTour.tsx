@@ -93,7 +93,7 @@ export default function LanguageTour() {
           </p>
         </div>
         <div className="tourSchema">
-          <SchemaTree nodes={TOUR_SCHEMA} />
+          <SchemaTree nodes={TOUR_SCHEMA} folded />
         </div>
       </div>
       {TOUR_STEPS.map((step, i) => (
