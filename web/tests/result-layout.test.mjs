@@ -1,0 +1,186 @@
+/**
+ * Checks the result grid's layout: for each shape and view, the cells tile
+ * the grid exactly (no gaps, no overlaps), long nested lists collapse, and
+ * hidden, folded and pinned columns are laid out as the view says.
+ *
+ * Run with `npm test` (Node 22.18+, for .ts imports).
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { columnOf, emptyView, layoutGrid, viewKey } from "../lib/resultLayout.ts";
+
+const leaf = (name, type, levels = 0) => ({ name, type, alignments: Array.from({ length: levels }, (_, i) => `A${i}`) });
+const struct = (name, fields, levels = 0) => ({ ...leaf(name, "struct", levels), fields });
+
+const ITEM = struct("items", [leaf("name", "text"), leaf("price", "float")], 1);
+const CUSTOMERS = struct(
+  "",
+  [
+    leaf("name", "text"),
+    struct("address", [leaf("city", "text"), leaf("zip", "text")]),
+    struct("orders", [leaf("status", "text"), ITEM, leaf("tags", "text", 1)], 1),
+  ],
+  1,
+);
+
+const items = (n) => Array.from({ length: n }, (_, i) => ({ name: `i${i}`, price: i }));
+const CUSTOMER_ROWS = [
+  {
+    name: "Alice",
+    address: { city: "A", zip: "1" },
+    orders: [
+      { status: "s", items: items(12), tags: ["a", "b", "c", "d", "e"] },
+      { status: "p", items: items(1), tags: [] },
+    ],
+  },
+  { name: "Bob", address: { city: "B", zip: "2" }, orders: [] },
+  { name: "Carol", address: { city: "C", zip: "3" }, orders: [{ status: "d", items: [], tags: ["x"] }] },
+];
+
+function view(changes = {}) {
+  const v = emptyView();
+  for (const [key, items] of Object.entries(changes)) v[key] = new Set(items);
+  return v;
+}
+
+function layout(type, value, v = emptyView()) {
+  const col = columnOf(type, type.name, "", v, true);
+  assert.equal(col?.kind, "list");
+  return layoutGrid(value, col, v);
+}
+
+/** Every grid position is covered by exactly one cell; keys are unique. */
+function assertTiles({ columns, cells }) {
+  const rows = Math.max(...cells.map((cell) => cell.row + cell.rowSpan));
+  const seen = new Map();
+  for (const cell of cells) {
+    assert.ok(cell.rowSpan >= 1 && cell.colSpan >= 1, `empty span: ${cell.key}`);
+    for (let r = cell.row; r < cell.row + cell.rowSpan; r++) {
+      for (let c = cell.col; c < cell.col + cell.colSpan; c++) {
+        assert.ok(c < columns, `${cell.key} past the last column`);
+        const at = `${r},${c}`;
+        assert.ok(!seen.has(at), `${cell.key} overlaps ${seen.get(at)} at ${at}`);
+        seen.set(at, cell.key);
+      }
+    }
+  }
+  assert.equal(seen.size, rows * columns, "gaps in the grid");
+  assert.equal(new Set(cells.map((cell) => cell.key)).size, cells.length, "duplicate keys");
+}
+
+const values = (grid) => grid.cells.filter((cell) => cell.content.kind === "value").map((cell) => cell.content.value);
+const more = (grid) => grid.cells.filter((cell) => cell.content.kind === "more").map((cell) => cell.content);
+
+const VIEWS = {
+  default: view(),
+  expanded: view({ expanded: ["orders.items@/0/0", "orders.tags@/0/0"] }),
+  "hidden leaf": view({ hidden: ["orders.status", "address.zip"] }),
+  "hidden group": view({ hidden: ["orders"] }),
+  "all fields of a group hidden": view({ hidden: ["orders.items.name", "orders.items.price"] }),
+  "folded list": view({ folded: ["orders.items"] }),
+  "folded struct": view({ folded: ["address"] }),
+  "folded list of scalars": view({ folded: ["orders.tags"] }),
+  pinned: view({ pinned: ["orders", "name"] }),
+};
+
+for (const [name, v] of Object.entries(VIEWS)) {
+  test(`tiles the grid: ${name}`, () => assertTiles(layout(CUSTOMERS, CUSTOMER_ROWS, v)));
+}
+
+test("a long nested list shows its first 3 elements and a control", () => {
+  const grid = layout(CUSTOMERS, CUSTOMER_ROWS);
+  assert.deepEqual(
+    more(grid).map(({ list, more, open }) => [list, more, open]),
+    [
+      ["orders.items@/0/0", 9, false],
+      ["orders.tags@/0/0", 2, false],
+    ],
+  );
+  assert.ok(!values(grid).includes("i3"));
+  assert.ok(!values(grid).includes("e"));
+});
+
+test("an expanded list shows every element, then the control to collapse it", () => {
+  const grid = layout(CUSTOMERS, CUSTOMER_ROWS, VIEWS.expanded);
+  assert.ok(values(grid).includes("i11"));
+  assert.deepEqual(
+    more(grid).map(({ open }) => open),
+    [true, true],
+  );
+});
+
+test("a list one longer than the limit is shown whole", () => {
+  const rows = [{ ...CUSTOMER_ROWS[0], orders: [{ status: "s", items: items(4), tags: [] }] }];
+  const grid = layout(CUSTOMERS, rows);
+  assert.deepEqual(more(grid), []);
+  assert.ok(values(grid).includes("i3"));
+});
+
+test("the outermost list never collapses", () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({ ...CUSTOMER_ROWS[1], name: `c${i}` }));
+  const grid = layout(CUSTOMERS, rows);
+  assert.deepEqual(more(grid), []);
+  assert.ok(values(grid).includes("c7"));
+});
+
+test("a group whose fields are all hidden is hidden", () => {
+  const grid = layout(CUSTOMERS, CUSTOMER_ROWS, VIEWS["all fields of a group hidden"]);
+  const heads = grid.cells.filter((cell) => cell.content.kind === "head").map((cell) => cell.content.path);
+  assert.ok(!heads.includes("orders.items"));
+  assert.ok(heads.includes("orders.tags"));
+});
+
+test("all columns hidden leaves no grid", () => {
+  const v = view({ hidden: ["name", "address", "orders"] });
+  assert.equal(columnOf(CUSTOMERS, "", "", v, true), null);
+});
+
+test("a folded column has one summary cell per row and adds no header rows", () => {
+  const grid = layout(CUSTOMERS, CUSTOMER_ROWS, view({ folded: ["orders"] }));
+  const summaries = grid.cells.filter((cell) => cell.content.kind === "summary");
+  assert.equal(summaries.length, 3);
+  assert.equal(grid.headerRows, 2); // address over city and zip
+});
+
+test("pinned columns move to the front in their original order", () => {
+  const grid = layout(CUSTOMERS, CUSTOMER_ROWS, VIEWS.pinned);
+  const top = grid.cells.filter((cell) => cell.content.kind === "head" && cell.row === 0);
+  assert.deepEqual(
+    top.map((cell) => cell.content.path),
+    ["name", "orders", "address"],
+  );
+  assert.equal(grid.pinnedColumns, 1 + 4); // name, then status, items.name, items.price, tags
+});
+
+test("a list of lists numbers each outer level, collapses inner levels, and tiles", () => {
+  const type = struct("", [leaf("a", "int"), leaf("b", "int")], 3);
+  const value = [
+    [
+      [{ a: 1, b: 2 }],
+      Array.from({ length: 6 }, (_, i) => ({ a: i, b: i })),
+    ],
+    [],
+    [[]],
+  ];
+  const grid = layout(type, value, view({ pinned: ["a"] }));
+  assertTiles(grid);
+  assert.equal(grid.columns, 4);
+  assert.equal(grid.pinnedColumns, 0); // pinning is for one level only
+  assert.deepEqual(
+    more(grid).map(({ list, more }) => [list, more]),
+    [["@/0/1", 3]],
+  );
+});
+
+test("lists of scalars and of empty structs tile", () => {
+  assertTiles(layout(leaf("", "int", 2), [[1, 2, 3, 4, 5, 6], [], [7]]));
+  assertTiles(layout(struct("", [], 1), [{}, {}]));
+});
+
+test("the view key ignores alignment names", () => {
+  const renamed = { ...CUSTOMERS, alignments: ["Z"] };
+  assert.equal(viewKey(renamed), viewKey(CUSTOMERS));
+  assert.notEqual(viewKey(struct("", [leaf("name", "text")], 2)), viewKey(struct("", [leaf("name", "text")], 1)));
+});

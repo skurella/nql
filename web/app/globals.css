@@ -1001,11 +1001,12 @@ span.pgSchemaTwisty { cursor: default; }
   font-weight: 600;
   white-space: nowrap;
 }
-.rgSticky { position: sticky; z-index: 1; }
-.rgHold { position: sticky; }
+/* Stacking while scrolling, bottom to top: body cells, held spanning values,
+   pinned body cells, headers, pinned headers. */
+.rgHold { position: sticky; z-index: 1; }
 .rgPinned { position: sticky; z-index: 2; background: var(--surface); }
-.rgHead.rgPinned { z-index: 3; background: var(--surface-2); }
-.rgAxis.rgPinned { background: var(--surface-2); }
+.rgSticky { position: sticky; z-index: 3; }
+.rgSticky.rgPinned { z-index: 4; background: var(--surface-2); }
 .rgPinnedEdge { box-shadow: 2px 0 0 var(--line-2); }
 .rgMoreCell { padding: 0; }
 .rgMore {
@@ -1071,7 +1072,7 @@ span.pgSchemaTwisty { cursor: default; }
 .rgPin:is(:hover, :focus-visible) { color: var(--ink-2); border-color: var(--line-2); }
 .rgPin.active { color: var(--blue); background: var(--blue-lt); }
 .rgMenuReset { margin-top: 0.3rem; background: none; border: none; padding: 0; font: inherit; color: var(--blue); cursor: pointer; }
-.rgAxis { min-width: 1.6rem; background: var(--surface-2); color: var(--ink-4); text-align: center; }
+.rgLevel { min-width: 1.6rem; background: var(--surface-2); color: var(--ink-4); text-align: center; }
 .rtTable {
   border-collapse: separate;
   border-spacing: 0;
@@ -1095,6 +1096,14 @@ span.pgSchemaTwisty { cursor: default; }
 .rtNum { white-space: nowrap; color: var(--green); }
 .rtBool { white-space: nowrap; color: var(--green); }
 .rtNull, .rtMuted { color: var(--ink-4); font-style: italic; white-space: nowrap; }
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .pgResultNote { margin: 0 0 0.6rem; color: var(--ink-3); font-size: 0.78rem; }
 
 /* Feedback */

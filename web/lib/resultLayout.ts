@@ -1,0 +1,298 @@
+import type { SchemaDisplayNode } from "@/lib/types";
+
+/*
+ * Lays out a query result as one grid per table, under a single header shared
+ * by every nesting level. Columns come from the result's type: a struct field
+ * is a column group over its fields, and so is a list field, so
+ * `orders.items.quantity` sits in the same column for every customer and
+ * every order. Each nested list stacks its own rows inside its outer row; a
+ * sibling list with fewer rows leaves a blank block. A list of lists gets a
+ * narrow column per outer level, numbering its elements.
+ *
+ * What is shown follows a `ResultView`: hidden columns, folded columns (one
+ * summary cell per row), pinned columns (moved to the front), and the nested
+ * lists shown in full rather than collapsed to their first few elements.
+ *
+ * A column is identified by its path, the dotted field names from the result
+ * root (`orders.items.price`). One nested list is identified by its column
+ * path and the indices of its enclosing elements in the full lists:
+ * `orders.items@0/1` is the items of the first customer's second order.
+ */
+
+type Struct = { [key: string]: unknown };
+
+function isStruct(value: unknown): value is Struct {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Whether `value` has the shape `type` describes, so the grid can draw it. */
+export function fitsType(value: unknown, type: SchemaDisplayNode, levels = type.alignments.length): boolean {
+  if (levels > 0) return Array.isArray(value) && value.every((item) => fitsType(item, type, levels - 1));
+  if (type.type === "struct") {
+    return (
+      isStruct(value) &&
+      (type.fields ?? []).every((field) => Object.hasOwn(value, field.name) && fitsType(value[field.name], field))
+    );
+  }
+  return !Array.isArray(value) && !isStruct(value);
+}
+
+// --- View ---
+
+export interface ResultView {
+  /** Paths of columns not shown, with everything under them. */
+  hidden: Set<string>;
+  /** Paths of top-level columns moved to the front and kept in place when scrolling sideways. */
+  pinned: Set<string>;
+  /** Paths of list or struct columns shown as one summary cell per row. */
+  folded: Set<string>;
+  /** Nested lists shown in full (see the file comment for how one is named). */
+  expanded: Set<string>;
+}
+
+export function emptyView(): ResultView {
+  return { hidden: new Set(), pinned: new Set(), folded: new Set(), expanded: new Set() };
+}
+
+/** A nested list longer than `COLLAPSE_LIMIT + 1` shows its first `COLLAPSE_LIMIT` elements. */
+export const COLLAPSE_LIMIT = 3;
+
+export function joinPath(prefix: string, name: string): string {
+  return prefix ? `${prefix}.${name}` : name;
+}
+
+/** Whether the grid for a result of `type` offers pinning: a list of structs, one level. */
+export function pinnable(type: SchemaDisplayNode): boolean {
+  return type.type === "struct" && type.alignments.length === 1;
+}
+
+/**
+ * Identifies the shape of a result type for keeping a view across runs: field
+ * names, base types and the number of levels, but not alignment names, which
+ * the formatter hands out by first use and can change with unrelated edits.
+ */
+export function viewKey(type: SchemaDisplayNode): string {
+  return JSON.stringify(type, (key, value) => (key === "alignments" ? (value as string[]).length : value));
+}
+
+// --- Columns ---
+
+export type Col =
+  | { kind: "scalar"; label: string; path: string; float: boolean }
+  /** A struct with no fields, shown as `{}`. */
+  | { kind: "empty"; label: string; path: string }
+  /** A folded list or struct column: one summary cell per row. */
+  | { kind: "folded"; label: string; path: string; levels: number }
+  | { kind: "record"; label: string; path: string; children: Col[] }
+  /** `children` null: a list of scalars (or of `{}`), one value per row. */
+  | { kind: "list"; label: string; path: string; levels: number; children: Col[] | null; float: boolean };
+
+/** The column for `type` under `view`; null when it is hidden, or all its fields are. */
+export function columnOf(type: SchemaDisplayNode, label: string, path: string, view: ResultView, root = false): Col | null {
+  if (!root && view.hidden.has(path)) return null;
+  const levels = type.alignments.length;
+  const float = type.type === "float";
+  const isGroup = levels > 0 || type.type === "struct";
+  if (!root && isGroup && view.folded.has(path)) return { kind: "folded", label, path, levels };
+  if (type.type === "struct") {
+    const fields = type.fields ?? [];
+    const children = fields
+      .map((field) => columnOf(field, field.name, joinPath(path, field.name), view))
+      .filter((col): col is Col => col !== null);
+    if (fields.length > 0 && children.length === 0) return null;
+    if (levels > 0) return { kind: "list", label, path, levels, children: children.length > 0 ? children : null, float };
+    return children.length > 0 ? { kind: "record", label, path, children } : { kind: "empty", label, path };
+  }
+  if (levels > 0) return { kind: "list", label, path, levels, children: null, float };
+  return { kind: "scalar", label, path, float };
+}
+
+export function width(col: Col): number {
+  if (col.kind === "record") return widthOf(col.children);
+  if (col.kind === "list") return col.levels - 1 + (col.children ? widthOf(col.children) : 1);
+  return 1;
+}
+
+function widthOf(cols: Col[]): number {
+  return cols.reduce((n, col) => n + width(col), 0);
+}
+
+function headerDepth(cols: Col[]): number {
+  let depth = 0;
+  for (const col of cols) {
+    const children = col.kind === "record" || col.kind === "list" ? col.children : null;
+    depth = Math.max(depth, children ? 1 + headerDepth(children) : 1);
+  }
+  return depth;
+}
+
+// --- Cells ---
+
+export type Content =
+  | { kind: "value"; value: unknown; float: boolean }
+  | { kind: "emptyList" }
+  /** A folded column's cell: a count for a list, `{…}` for a struct. */
+  | { kind: "summary"; value: unknown; levels: number }
+  /** The control under a long nested list: "+N more", or "Show first N" once expanded. */
+  | { kind: "more"; list: string; more: number; open: boolean }
+  /** An element number in a level column. */
+  | { kind: "number"; n: number }
+  /** A header; `fold` is set on list and struct columns. */
+  | { kind: "head"; label: string; path: string; fold: "open" | "folded" | null }
+  | { kind: "blank" };
+
+export interface Cell {
+  /** Unique within a grid and stable across views, so React keeps focus on a clicked control. */
+  key: string;
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+  content: Content;
+  /** Header row this header cell sticks at; absent on body cells. */
+  stickyRow?: number;
+}
+
+export interface GridLayout {
+  columns: number;
+  headerRows: number;
+  /** The leading columns kept in place when scrolling sideways. */
+  pinnedColumns: number;
+  cells: Cell[];
+}
+
+/** Places body cells; `line` counts body rows from 0. Each method returns the height it used. */
+class Layout {
+  cells: Cell[] = [];
+  private headerRows: number;
+  private view: ResultView;
+
+  constructor(headerRows: number, view: ResultView) {
+    this.headerRows = headerRows;
+    this.view = view;
+  }
+
+  private add(key: string, line: number, col: number, rowSpan: number, colSpan: number, content: Content) {
+    this.cells.push({ key, row: this.headerRows + line, col, rowSpan, colSpan, content });
+  }
+
+  /** One element of a list of structs; `at` is its indices in the enclosing lists, `/0/1`. */
+  record(record: Struct, cols: Col[], c0: number, line: number, at: string): number {
+    // Fields of nested structs share the element's rows, so flatten them.
+    const slots: { col: Col; value: unknown; c: number }[] = [];
+    const flatten = (rec: Struct, cs: Col[], c: number) => {
+      for (const col of cs) {
+        if (col.kind === "record") flatten(rec[col.label] as Struct, col.children, c);
+        else slots.push({ col, value: rec[col.label], c });
+        c += width(col);
+      }
+    };
+    flatten(record, cols, c0);
+
+    const spanning: Cell[] = [];
+    const lists: { col: Col; c: number; height: number }[] = [];
+    let height = 1;
+    for (const { col, value, c } of slots) {
+      if (col.kind === "list") {
+        const h = this.list(value as unknown[], col, c, line, at, true);
+        lists.push({ col, c, height: h });
+        height = Math.max(height, h);
+      } else {
+        const content: Content =
+          col.kind === "folded"
+            ? { kind: "summary", value, levels: col.levels }
+            : { kind: "value", value, float: col.kind === "scalar" && col.float };
+        this.add(`${col.path}@${at}`, line, c, 1, 1, content);
+        spanning.push(this.cells[this.cells.length - 1]);
+      }
+    }
+    for (const cell of spanning) cell.rowSpan = height;
+    // A sibling list with more rows leaves this one shorter than the element.
+    for (const { col, c, height: h } of lists) {
+      if (h < height) this.add(`${col.path}@${at}:fill`, line + h, c, height - h, width(col), { kind: "blank" });
+    }
+    return height;
+  }
+
+  /**
+   * One list of `col`, `levels` deep, within the enclosing elements `at`.
+   * `nested` is false for a grid's outermost list, which never collapses.
+   */
+  list(list: unknown[], col: Extract<Col, { kind: "list" }>, c: number, line: number, at: string, nested: boolean, levels = col.levels): number {
+    const key = `${col.path}@${at}`;
+    const w = levels - 1 + (col.children ? widthOf(col.children) : 1);
+    if (list.length === 0) {
+      this.add(`${key}:empty`, line, c, 1, w, { kind: "emptyList" });
+      return 1;
+    }
+    const long = nested && list.length > COLLAPSE_LIMIT + 1;
+    const open = this.view.expanded.has(key);
+    const items = long && !open ? list.slice(0, COLLAPSE_LIMIT) : list;
+    let l = line;
+    items.forEach((item, i) => {
+      const itemAt = `${at}/${i}`;
+      if (levels > 1) {
+        const h = this.list(item as unknown[], col, c + 1, l, itemAt, true, levels - 1);
+        this.add(`${col.path}@${itemAt}:n`, l, c, h, 1, { kind: "number", n: i + 1 });
+        l += h;
+      } else if (col.children) {
+        l += this.record(item as Struct, col.children, c, l, itemAt);
+      } else {
+        this.add(`${col.path}@${itemAt}`, l, c, 1, w, { kind: "value", value: item, float: col.float });
+        l += 1;
+      }
+    });
+    if (long) {
+      this.add(`${key}:more`, l, c, 1, w, { kind: "more", list: key, more: list.length - items.length, open });
+      l += 1;
+    }
+    return l - line;
+  }
+}
+
+function headerCells(cols: Col[], c0: number, row: number, rows: number, out: Cell[]) {
+  let c = c0;
+  for (const col of cols) {
+    const children = col.kind === "record" || col.kind === "list" ? col.children : null;
+    const fold = col.kind === "folded" ? "folded" : col.kind === "record" || col.kind === "list" ? "open" : null;
+    const content: Content = { kind: "head", label: col.label, path: col.path, fold };
+    if (children) {
+      out.push({ key: `${col.path}:head`, row, col: c, rowSpan: 1, colSpan: width(col), content, stickyRow: row });
+      let inner = c;
+      if (col.kind === "list") {
+        for (let k = 0; k < col.levels - 1; k++) {
+          const content: Content = { kind: "blank" };
+          out.push({ key: `${col.path}:head${k}`, row: row + 1, col: inner++, rowSpan: rows - row - 1, colSpan: 1, content, stickyRow: row + 1 });
+        }
+      }
+      headerCells(children, inner, row + 1, rows, out);
+    } else {
+      out.push({ key: `${col.path}:head`, row, col: c, rowSpan: rows - row, colSpan: width(col), content, stickyRow: row });
+    }
+    c += width(col);
+  }
+}
+
+/** The grid for `list`, whose column is `col` (a list column, as `columnOf` gives it). */
+export function layoutGrid(list: unknown[], col: Extract<Col, { kind: "list" }>, view: ResultView): GridLayout {
+  let children = col.children;
+  let pinnedColumns = 0;
+  if (children && col.levels === 1) {
+    const pinned = children.filter((child) => view.pinned.has(child.path));
+    children = [...pinned, ...children.filter((child) => !view.pinned.has(child.path))];
+    pinnedColumns = widthOf(pinned);
+  }
+  const grid = { ...col, children };
+  const headerRows = children ? headerDepth(children) : 0;
+  const cells: Cell[] = [];
+  if (children) {
+    for (let k = 0; k < col.levels - 1; k++) {
+      cells.push({ key: `:head${k}`, row: 0, col: k, rowSpan: headerRows, colSpan: 1, content: { kind: "blank" }, stickyRow: 0 });
+    }
+    headerCells(children, col.levels - 1, 0, headerRows, cells);
+  }
+  const layout = new Layout(headerRows, view);
+  layout.list(list, grid, 0, 0, "", false);
+  cells.push(...layout.cells);
+  return { columns: width(grid), headerRows, pinnedColumns, cells };
+}
