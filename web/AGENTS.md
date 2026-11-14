@@ -16,6 +16,10 @@ npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI doe
 The smoke test (`smoke/`, `playwright.config.ts`) serves the built worker with a fresh
 local D1 and test-only secrets passed as `--var` flags; it needs no `.dev.vars`. First
 time locally: `npx playwright install chromium`.
+In a Claude Code cloud session, where that browser download is not
+available, point Playwright at the preinstalled Chromium instead: a
+throwaway config that spreads `playwright.config.ts` and sets
+`use.launchOptions.executablePath` to `/opt/pw-browsers/chromium`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
