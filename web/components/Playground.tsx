@@ -19,7 +19,8 @@ import {
 } from "@/lib/nqlCompilerClient";
 import { playgroundHref, queryFromHash } from "@/lib/playgroundLink";
 import type { EditorTypes } from "@/lib/typeHover";
-import type { RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
+import { resultJson } from "@/lib/resultJson";
+import type { RunLogResponse, RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
@@ -158,7 +159,7 @@ export default function Playground({ examples, linkable = false }: Props) {
         return;
       }
       if (!logResponse.ok) throw new Error(`Failed to log run (HTTP ${logResponse.status})`);
-      const persisted = (await logResponse.json()) as RunResponse;
+      const persisted = (await logResponse.json()) as RunLogResponse;
       setResponse({ ...localOutcome, run_id: persisted.run_id });
       if (!persisted.ok) setEditorError({ query, error: persisted.error });
       setRunId(persisted.run_id);
@@ -280,11 +281,11 @@ export default function Playground({ examples, linkable = false }: Props) {
 }
 
 type ClientOutcomePayload =
-  | { ok: true; result: unknown; plan: string }
+  | { ok: true; result_json: string }
   | { ok: false; error: { kind: "parse" | "annotation" | "execution"; message: string; span: { start: number; end: number } | null; snippet: string | null } };
 
 function stripRunId(outcome: RunResponse): ClientOutcomePayload {
-  if (outcome.ok) return { ok: true, result: outcome.result, plan: outcome.plan };
+  if (outcome.ok) return { ok: true, result_json: resultJson(outcome.result) };
   return { ok: false, error: outcome.error };
 }
 

@@ -65,6 +65,9 @@ export interface RunError {
 
 export type RunResponse = RunSuccess | RunError;
 
+/** What `/api/run` answers once it has logged a run. */
+export type RunLogResponse = { ok: true; run_id: number } | RunError;
+
 /** A catalog entry or field, as described by `nql.tooling.schema_display`. */
 export interface SchemaDisplayNode {
   name: string;
