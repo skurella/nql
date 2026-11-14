@@ -1,15 +1,11 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { SchemaDisplayNode } from "@/lib/types";
 
 /*
- * Renders a query result as one grid per table, under a single header shared
- * by every nesting level. Columns come from the result's type: a struct field
- * is a column group over its fields, and so is a list field, so
- * `orders.items.quantity` sits in the same column for every customer and
- * every order. Each nested list stacks its own rows inside its outer row; a
- * sibling list with fewer rows leaves a blank block. A list of lists gets a
- * narrow column per outer level, numbering its groups.
+ * PROTOTYPE: collapsing, folding, hiding and pinning.
  */
 
 type Struct = { [key: string]: unknown };
@@ -18,7 +14,6 @@ function isStruct(value: unknown): value is Struct {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Whether `value` has the shape `type` describes, so the grid can draw it. */
 export function fitsType(value: unknown, type: SchemaDisplayNode, axes = type.alignments.length): boolean {
   if (axes > 0) return Array.isArray(value) && value.every((item) => fitsType(item, type, axes - 1));
   if (type.type === "struct") {
@@ -30,27 +25,56 @@ export function fitsType(value: unknown, type: SchemaDisplayNode, axes = type.al
   return !Array.isArray(value) && !isStruct(value);
 }
 
+// --- View state ---
+
+export interface ResultView {
+  /** Column paths not shown. */
+  hidden: Set<string>;
+  /** Top-level column paths kept in place when scrolling sideways. */
+  pinned: Set<string>;
+  /** List or struct column paths shown as one summary cell. */
+  folded: Set<string>;
+  /** List instances shown in full. */
+  expanded: Set<string>;
+}
+
+export const NESTED_LIMIT = 3;
+
+export function emptyView(): ResultView {
+  return { hidden: new Set(), pinned: new Set(), folded: new Set(), expanded: new Set() };
+}
+
+interface Ctx {
+  view: ResultView;
+  update: (change: (view: ResultView) => void) => void;
+}
+
 // --- Columns ---
 
 type Col =
-  | { kind: "scalar"; label: string; float: boolean }
-  /** A struct with no fields, shown as `{}`. */
-  | { kind: "empty"; label: string }
-  | { kind: "record"; label: string; children: Col[] }
-  /** `children` null: a list of scalars (or of `{}`), one value per row. */
-  | { kind: "list"; label: string; axes: number; children: Col[] | null; float: boolean };
+  | { kind: "scalar"; label: string; path: string; float: boolean }
+  | { kind: "empty"; label: string; path: string }
+  /** A folded list or struct column: one summary cell. */
+  | { kind: "folded"; label: string; path: string; axes: number }
+  | { kind: "record"; label: string; path: string; children: Col[] }
+  | { kind: "list"; label: string; path: string; axes: number; children: Col[] | null; float: boolean };
 
-function columnOf(type: SchemaDisplayNode, label: string): Col {
+function join(prefix: string, name: string) {
+  return prefix ? `${prefix}.${name}` : name;
+}
+
+function columnOf(type: SchemaDisplayNode, label: string, path: string, view: ResultView, top = false): Col {
   const axes = type.alignments.length;
   const float = type.type === "float";
+  if (!top && view.folded.has(path) && (axes > 0 || type.type === "struct")) return { kind: "folded", label, path, axes };
   if (type.type === "struct") {
-    const fields = type.fields ?? [];
-    const children = fields.length > 0 ? fields.map((field) => columnOf(field, field.name)) : null;
-    if (axes > 0) return { kind: "list", label, axes, children, float };
-    return children ? { kind: "record", label, children } : { kind: "empty", label };
+    const fields = (type.fields ?? []).filter((field) => !view.hidden.has(join(path, field.name)));
+    const children = fields.length > 0 ? fields.map((field) => columnOf(field, field.name, join(path, field.name), view)) : null;
+    if (axes > 0) return { kind: "list", label, path, axes, children, float };
+    return children ? { kind: "record", label, path, children } : { kind: "empty", label, path };
   }
-  if (axes > 0) return { kind: "list", label, axes, children: null, float };
-  return { kind: "scalar", label, float };
+  if (axes > 0) return { kind: "list", label, path, axes, children: null, float };
+  return { kind: "scalar", label, path, float };
 }
 
 function width(col: Col): number {
@@ -72,7 +96,16 @@ function headerDepth(cols: Col[]): number {
   return depth;
 }
 
-// --- Layout: every cell placed on one grid ---
+// --- Collapsing ---
+
+/** The items of one list instance that are shown, and whether a control row follows. */
+function shown(list: unknown[], key: string, nested: boolean, view: ResultView) {
+  const long = nested && list.length > NESTED_LIMIT + 1;
+  const open = view.expanded.has(key);
+  return { items: long && !open ? list.slice(0, NESTED_LIMIT) : list, control: long };
+}
+
+// --- Layout ---
 
 interface Cell {
   row: number;
@@ -81,46 +114,51 @@ interface Cell {
   colSpan: number;
   className: string;
   content: ReactNode;
-  /** Header row this header cell sticks at. */
   stickyRow?: number;
 }
 
-function measureRecord(record: Struct, cols: Col[]): number {
-  let height = 1;
-  for (const col of cols) {
-    const value = record[col.label];
-    if (col.kind === "record") height = Math.max(height, measureRecord(value as Struct, col.children));
-    if (col.kind === "list") height = Math.max(height, measureList(value as unknown[], col.axes, col.children));
-  }
-  return height;
-}
-
-function measureList(list: unknown[], axes: number, children: Col[] | null): number {
-  if (list.length === 0) return 1;
-  let height = 0;
-  for (const item of list) {
-    if (axes > 1) height += measureList(item as unknown[], axes - 1, children);
-    else height += children ? measureRecord(item as Struct, children) : 1;
-  }
-  return height;
-}
-
-/** Places body cells; `line` counts body rows from 0. */
 class Layout {
   cells: Cell[] = [];
 
-  constructor(private headerRows: number) {}
+  constructor(
+    private headerRows: number,
+    private ctx: Ctx,
+  ) {}
+
+  measureRecord(record: Struct, cols: Col[], key: string): number {
+    let height = 1;
+    for (const col of cols) {
+      const value = record[col.label];
+      if (col.kind === "record") height = Math.max(height, this.measureRecord(value as Struct, col.children, key));
+      if (col.kind === "list")
+        height = Math.max(height, this.measureList(value as unknown[], col.axes, col.children, `${col.path}@${key}`, true));
+    }
+    return height;
+  }
+
+  measureList(list: unknown[], axes: number, children: Col[] | null, key: string, nested: boolean): number {
+    if (list.length === 0) return 1;
+    const { items, control } = shown(list, key, nested, this.ctx.view);
+    let height = control ? 1 : 0;
+    items.forEach((item, i) => {
+      if (axes > 1) height += this.measureList(item as unknown[], axes - 1, children, `${key}/${i}`, true);
+      else height += children ? this.measureRecord(item as Struct, children, `${key}/${i}`) : 1;
+    });
+    return height;
+  }
 
   private add(line: number, col: number, rowSpan: number, colSpan: number, className: string, content: ReactNode) {
     this.cells.push({ row: this.headerRows + line, col, rowSpan, colSpan, className, content });
   }
 
-  record(record: Struct, cols: Col[], col0: number, line: number, height: number) {
+  record(record: Struct, cols: Col[], col0: number, line: number, height: number, key: string) {
     let c = col0;
     for (const col of cols) {
       const value = record[col.label];
-      if (col.kind === "record") this.record(value as Struct, col.children, c, line, height);
-      else if (col.kind === "list") this.list(value as unknown[], col.axes, col.children, col.float, c, line, height);
+      if (col.kind === "record") this.record(value as Struct, col.children, c, line, height, key);
+      else if (col.kind === "list")
+        this.list(value as unknown[], col.axes, col.children, col.float, c, line, height, `${col.path}@${key}`, true);
+      else if (col.kind === "folded") this.add(line, c, height, 1, "rgCell", <Summary value={value} axes={col.axes} />);
       else this.add(line, c, height, 1, "rgCell", <Value value={value} float={col.kind === "scalar" && col.float} />);
       c += width(col);
     }
@@ -134,100 +172,166 @@ class Layout {
     c: number,
     line: number,
     height: number,
-    top = false,
+    key: string,
+    nested: boolean,
   ) {
     const w = axes - 1 + (children ? widthOf(children) : 1);
     if (list.length === 0) {
       this.add(line, c, height, w, "rgCell", <span className="rtMuted">empty</span>);
       return;
     }
+    const { items, control } = shown(list, key, nested, this.ctx.view);
     let l = line;
-    list.forEach((item, i) => {
-      const first = this.cells.length;
-      const start = l;
+    items.forEach((item, i) => {
+      const itemKey = `${key}/${i}`;
       if (axes > 1) {
-        const h = measureList(item as unknown[], axes - 1, children);
+        const h = this.measureList(item as unknown[], axes - 1, children, itemKey, true);
         this.add(l, c, h, 1, "rgCell rgAxis", i + 1);
-        this.list(item as unknown[], axes - 1, children, float, c + 1, l, h);
+        this.list(item as unknown[], axes - 1, children, float, c + 1, l, h, itemKey, true);
         l += h;
       } else if (children) {
-        const h = measureRecord(item as Struct, children);
-        this.record(item as Struct, children, c, l, h);
+        const h = this.measureRecord(item as Struct, children, itemKey);
+        this.record(item as Struct, children, c, l, h, itemKey);
         l += h;
       } else {
         this.add(l, c, 1, w, "rgCell", <Value value={item} float={float} />);
         l += 1;
       }
-      // A stronger rule separates the grid's top-level rows.
-      if (top && i > 0) {
-        for (const cell of this.cells.slice(first)) {
-          if (cell.row === this.headerRows + start) cell.className += " rgRowStart";
-        }
-      }
     });
-    // A sibling list with more rows makes this one shorter than its outer row.
+    if (control) {
+      const open = items.length === list.length;
+      const { update } = this.ctx;
+      this.add(
+        l,
+        c,
+        1,
+        w,
+        "rgCell rgMoreCell",
+        <button
+          className="rgMore"
+          aria-expanded={open}
+          onClick={() => update((view) => (open ? view.expanded.delete(key) : view.expanded.add(key)))}
+        >
+          {open ? <>Show first {NESTED_LIMIT}</> : <>+{list.length - items.length} more</>}
+        </button>,
+      );
+      l += 1;
+    }
     if (l < line + height) this.add(l, c, line + height - l, w, "rgCell", null);
   }
 }
 
-function headerCells(cols: Col[], col0: number, row: number, rows: number, out: Cell[]) {
+function FoldToggle({ col, folded, ctx }: { col: { path: string; label: string }; folded: boolean; ctx: Ctx }) {
+  return (
+    <button
+      className="rgFold"
+      aria-expanded={!folded}
+      aria-label={`${folded ? "Unfold" : "Fold"} ${col.label}`}
+      onClick={() => ctx.update((view) => (folded ? view.folded.delete(col.path) : view.folded.add(col.path)))}
+    >
+      <span className="rgFoldIcon" aria-hidden="true">{folded ? <>&#9656;</> : <>&#9662;</>}</span>
+      {col.label}
+    </button>
+  );
+}
+
+function headerCells(cols: Col[], col0: number, row: number, rows: number, out: Cell[], ctx: Ctx) {
   let c = col0;
   for (const col of cols) {
     const children = col.kind === "record" || col.kind === "list" ? col.children : null;
     if (children) {
-      out.push({ row, col: c, rowSpan: 1, colSpan: width(col), className: "rgHead", content: col.label, stickyRow: row });
+      out.push({
+        row,
+        col: c,
+        rowSpan: 1,
+        colSpan: width(col),
+        className: "rgHead",
+        content: <FoldToggle col={col} folded={false} ctx={ctx} />,
+        stickyRow: row,
+      });
       let inner = c;
       if (col.kind === "list") {
         for (let k = 0; k < col.axes - 1; k++) {
           out.push({ row: row + 1, col: inner++, rowSpan: rows - row - 1, colSpan: 1, className: "rgHead", content: null, stickyRow: row + 1 });
         }
       }
-      headerCells(children, inner, row + 1, rows, out);
+      headerCells(children, inner, row + 1, rows, out, ctx);
     } else {
-      out.push({ row, col: c, rowSpan: rows - row, colSpan: width(col), className: "rgHead", content: col.label, stickyRow: row });
+      const content = col.kind === "folded" ? <FoldToggle col={col} folded ctx={ctx} /> : col.label;
+      out.push({ row, col: c, rowSpan: rows - row, colSpan: width(col), className: "rgHead", content, stickyRow: row });
     }
     c += width(col);
   }
 }
 
-/** One table. Its header rows and spanning values stick while the output panel scrolls. */
-function Grid({ list, col }: { list: unknown[]; col: Extract<Col, { kind: "list" }> }) {
-  const headerRows = col.children ? headerDepth(col.children) : 0;
+function Grid({ list, col, ctx }: { list: unknown[]; col: Extract<Col, { kind: "list" }>; ctx: Ctx }) {
+  // Pinned top-level columns move to the front.
+  let children = col.children;
+  let pinnedWidth = 0;
+  if (children) {
+    const pinned = children.filter((child) => ctx.view.pinned.has(child.path));
+    children = [...pinned, ...children.filter((child) => !ctx.view.pinned.has(child.path))];
+    if (pinned.length > 0) pinnedWidth = col.axes - 1 + widthOf(pinned);
+  }
+  const grid = { ...col, children };
+  const headerRows = children ? headerDepth(children) : 0;
   const cells: Cell[] = [];
-  if (col.children) {
+  if (children) {
     for (let k = 0; k < col.axes - 1; k++) {
       cells.push({ row: 0, col: k, rowSpan: headerRows, colSpan: 1, className: "rgHead", content: null, stickyRow: 0 });
     }
-    headerCells(col.children, col.axes - 1, 0, headerRows, cells);
+    headerCells(children, col.axes - 1, 0, headerRows, cells, ctx);
   }
-  const layout = new Layout(headerRows);
-  layout.list(list, col.axes, col.children, col.float, 0, 0, measureList(list, col.axes, col.children), true);
+  const layout = new Layout(headerRows, ctx);
+  layout.list(list, col.axes, children, col.float, 0, 0, layout.measureList(list, col.axes, children, col.path, false), col.path, false);
   cells.push(...layout.cells);
+
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || pinnedWidth === 0) return;
+    const measure = () => {
+      const tracks = getComputedStyle(el).gridTemplateColumns.split(" ").map(parseFloat);
+      let left = 0;
+      for (let k = 0; k < pinnedWidth; k++) {
+        el.style.setProperty(`--rg-pin-${k}`, `${left}px`);
+        left += tracks[k];
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
   return (
     <div
+      ref={ref}
       className="rgGrid"
       style={{
-        gridTemplateColumns: `repeat(${width(col)}, max-content)`,
+        gridTemplateColumns: `repeat(${width(grid)}, max-content)`,
         ...(headerRows > 0 ? { gridTemplateRows: `repeat(${headerRows}, var(--rg-head))` } : {}),
       }}
     >
       {cells.map((cell, i) => {
         const isHead = cell.stickyRow !== undefined;
-        // Sticky offsets count from inside the output panel body's top padding.
+        const pinned = cell.col < pinnedWidth;
+        const lastPinned = pinned && cell.col + cell.colSpan === pinnedWidth;
         const stickTop = (rows: number) => `calc(var(--rg-head) * ${rows} - var(--pg-body-pad-top))`;
         return (
           <div
             key={i}
-            className={cell.className + (isHead ? " rgSticky" : "")}
+            className={
+              cell.className + (isHead ? " rgSticky" : "") + (pinned ? " rgPinned" : "") + (lastPinned ? " rgPinnedEdge" : "")
+            }
             style={{
               gridColumn: `${cell.col + 1} / span ${cell.colSpan}`,
               gridRow: `${cell.row + 1} / span ${cell.rowSpan}`,
               ...(isHead ? { top: stickTop(cell.stickyRow!) } : {}),
+              ...(pinned ? { left: `calc(var(--rg-pin-${cell.col}, 0px) - var(--pg-body-pad-x))` } : {}),
             }}
           >
             {!isHead && cell.rowSpan > 1 && cell.content !== null ? (
-              // Keeps a spanning value (a customer's name) in view below the
-              // header while any of its rows are.
               <div className="rgHold" style={{ top: stickTop(headerRows) }}>
                 {cell.content}
               </div>
@@ -242,6 +346,12 @@ function Grid({ list, col }: { list: unknown[]; col: Extract<Col, { kind: "list"
 }
 
 // --- Values ---
+
+function Summary({ value, axes }: { value: unknown; axes: number }) {
+  if (axes === 0) return <span className="rtMuted">{"{"}&hellip;{"}"}</span>;
+  const n = (value as unknown[]).length;
+  return <span className="rtMuted">{n === 0 ? "empty" : `${n} ${n === 1 ? "row" : "rows"}`}</span>;
+}
 
 function Value({ value, float = false, quote = false }: { value: unknown; float?: boolean; quote?: boolean }) {
   if (value === null || value === undefined) return <span className="rtNull">null</span>;
@@ -259,23 +369,24 @@ function Value({ value, float = false, quote = false }: { value: unknown; float?
   return <span className="rtText">{String(value)}</span>;
 }
 
-/** A value outside any grid: the whole result, or a field of a top-level struct. */
-function ValueView({ value, type, top }: { value: unknown; type: SchemaDisplayNode; top: boolean }) {
-  const col = columnOf(type, type.name);
-  if (col.kind === "list") return <Grid list={value as unknown[]} col={col} />;
-  if (col.kind === "record") {
+function ValueView({ value, type, path, top, ctx }: { value: unknown; type: SchemaDisplayNode; path: string; top: boolean; ctx: Ctx }) {
+  const col = columnOf(type, type.name, path, ctx.view, true);
+  if (col.kind === "list") return <Grid list={value as unknown[]} col={col} ctx={ctx} />;
+  if (col.kind === "record" || col.kind === "empty") {
     const record = value as Struct;
     return (
       <table className="rtTable">
         <tbody>
-          {(type.fields ?? []).map((field) => (
-            <tr key={field.name}>
-              <th>{field.name}</th>
-              <td>
-                <ValueView value={record[field.name]} type={field} top={false} />
-              </td>
-            </tr>
-          ))}
+          {(type.fields ?? [])
+            .filter((field) => !ctx.view.hidden.has(join(path, field.name)))
+            .map((field) => (
+              <tr key={field.name}>
+                <th>{field.name}</th>
+                <td>
+                  <ValueView value={record[field.name]} type={field} path={join(path, field.name)} top={false} ctx={ctx} />
+                </td>
+              </tr>
+            ))}
         </tbody>
       </table>
     );
@@ -283,11 +394,143 @@ function ValueView({ value, type, top }: { value: unknown; type: SchemaDisplayNo
   return <Value value={value} float={col.kind === "scalar" && col.float} quote={top} />;
 }
 
-/** `value` must fit `type` (see `fitsType`). */
-export default function ResultGrid({ value, type }: { value: unknown; type: SchemaDisplayNode }) {
+export default function ResultGrid({
+  value,
+  type,
+  ...props
+}: {
+  value: unknown;
+  type: SchemaDisplayNode;
+  view?: ResultView;
+  onViewChange?: (view: ResultView) => void;
+}) {
+  // Without an owner (the language tour), the view is local.
+  const [localView, setLocalView] = useState(emptyView);
+  const view = props.view ?? localView;
+  const onViewChange = props.onViewChange ?? setLocalView;
+  const ctx: Ctx = {
+    view,
+    update: (change) => {
+      const next = {
+        hidden: new Set(view.hidden),
+        pinned: new Set(view.pinned),
+        folded: new Set(view.folded),
+        expanded: new Set(view.expanded),
+      };
+      change(next);
+      onViewChange(next);
+    },
+  };
   return (
     <div className="rtRoot">
-      <ValueView value={value} type={type} top />
+      <ValueView value={value} type={type} path="" top ctx={ctx} />
     </div>
+  );
+}
+
+// --- Column menu ---
+
+/** Whether the result has columns to choose from. */
+export function hasColumns(type: SchemaDisplayNode): boolean {
+  return type.type === "struct" && (type.fields?.length ?? 0) > 0;
+}
+
+export function ColumnMenu({
+  type,
+  view,
+  onViewChange,
+}: {
+  type: SchemaDisplayNode;
+  view: ResultView;
+  onViewChange: (view: ResultView) => void;
+}) {
+  const update = (change: (view: ResultView) => void) => {
+    const next = { ...view, hidden: new Set(view.hidden), pinned: new Set(view.pinned) };
+    change(next);
+    onViewChange(next);
+  };
+  // Pinning applies to the columns of a grid: fields of a top-level list of structs.
+  const pinnable = type.alignments.length > 0;
+  return (
+    <div className="rgMenu">
+      <ul className="rgMenuTree">
+        {(type.fields ?? []).map((field) => (
+          <MenuItem key={field.name} field={field} path={field.name} view={view} update={update} pinnable={pinnable} hiddenAbove={false} />
+        ))}
+      </ul>
+      {view.hidden.size > 0 ? (
+        <button className="rgMenuReset" onClick={() => update((v) => v.hidden.clear())}>
+          Show all columns
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function MenuItem({
+  field,
+  path,
+  view,
+  update,
+  pinnable,
+  hiddenAbove,
+}: {
+  field: SchemaDisplayNode;
+  path: string;
+  view: ResultView;
+  update: (change: (view: ResultView) => void) => void;
+  pinnable: boolean;
+  hiddenAbove: boolean;
+}) {
+  const hidden = view.hidden.has(path);
+  const pinned = view.pinned.has(path);
+  const fields = field.type === "struct" ? (field.fields ?? []) : [];
+  return (
+    <li>
+      <div className={"rgMenuRow" + (hiddenAbove ? " rgMenuDim" : "")}>
+        <label>
+          <input
+            type="checkbox"
+            checked={!hidden}
+            onChange={() => update((v) => (hidden ? v.hidden.delete(path) : v.hidden.add(path)))}
+          />
+          <span>{field.name}</span>
+        </label>
+        {pinnable ? (
+          <button
+            className={"rgPin" + (pinned ? " active" : "")}
+            aria-pressed={pinned}
+            aria-label={`Pin ${field.name}`}
+            title={pinned ? "Unpin" : "Pin to the left"}
+            onClick={() => update((v) => (pinned ? v.pinned.delete(path) : v.pinned.add(path)))}
+          >
+            <PinIcon />
+          </button>
+        ) : null}
+      </div>
+      {fields.length > 0 ? (
+        <ul>
+          {fields.map((child) => (
+            <MenuItem
+              key={child.name}
+              field={child}
+              path={join(path, child.name)}
+              view={view}
+              update={update}
+              pinnable={false}
+              hiddenAbove={hiddenAbove || hidden}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M9.8 1.2a.75.75 0 0 1 1.06 0l3.94 3.94a.75.75 0 0 1 0 1.06l-1.6 1.6a.75.75 0 0 1-.6.22l-1.47-.13-2.3 2.3.3 2.6a.75.75 0 0 1-.21.62l-.8.8a.75.75 0 0 1-1.06 0L4.8 11.8l-2.97 2.97a.75.75 0 1 1-1.06-1.06L3.74 10.7.97 7.94a.75.75 0 0 1 0-1.06l.8-.8a.75.75 0 0 1 .62-.21l2.6.3 2.3-2.3-.13-1.47a.75.75 0 0 1 .22-.6l1.6-1.6Z" />
+    </svg>
   );
 }

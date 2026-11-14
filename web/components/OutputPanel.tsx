@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import PlanGraph from "@/components/PlanGraph";
-import ResultGrid, { fitsType } from "@/components/ResultGrid";
+import ResultGrid, { ColumnMenu, fitsType, hasColumns, emptyView, type ResultView } from "@/components/ResultGrid";
 import { resultJson } from "@/lib/resultJson";
 import type { RunResponse, SpanInfo } from "@/lib/types";
 
@@ -19,6 +19,14 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
   const planGraph = response?.ok ? response.plan_graph : undefined;
   const [tab, setTab] = useState<"result" | "json" | "plan">("result");
   const [planView, setPlanView] = useState<"graph" | "text">("graph");
+  const resultType = response?.ok && response.result_type && fitsType(response.result, response.result_type) ? response.result_type : null;
+  // The view survives a re-run whose result has the same type.
+  const typeKey = resultType ? JSON.stringify(resultType) : "";
+  const [viewState, setViewState] = useState<{ key: string; view: ResultView } | null>(null);
+  const view = resultType ? (viewState?.key === typeKey ? viewState.view : emptyView()) : null;
+  const setView = (next: ResultView) => setViewState({ key: typeKey, view: next });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const showColumns = tab === "result" && !loading && resultType !== null && hasColumns(resultType);
 
   return (
     <div className="pgOutput">
@@ -28,7 +36,14 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
             {label}
           </button>
         ))}
+        {showColumns ? (
+          <button className={"pgColumnsBtn" + (menuOpen ? " active" : "")} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+            Columns{view && view.hidden.size > 0 ? <span className="pgColumnsCount" title={`${view.hidden.size} hidden`}>{view.hidden.size}</span> : null}
+            <span aria-hidden="true"> {menuOpen ? <>&#9652;</> : <>&#9662;</>}</span>
+          </button>
+        ) : null}
       </div>
+      {showColumns && menuOpen && resultType && view ? <ColumnMenu type={resultType} view={view} onViewChange={setView} /> : null}
       {tab !== "plan" ? (
         <div className="pgOutputBody">
           {loading ? (
@@ -41,8 +56,8 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
               <pre className="pgErrorPre">{response.error.message}</pre>
               {response.error.snippet ? <pre className="pgErrorSnippet">{response.error.snippet}</pre> : null}
             </>
-          ) : tab === "result" && response.result_type && fitsType(response.result, response.result_type) ? (
-            <ResultGrid value={response.result} type={response.result_type} />
+          ) : tab === "result" && resultType && view ? (
+            <ResultGrid value={response.result} type={resultType} view={view} onViewChange={setView} />
           ) : (
             <>
               {tab === "result" ? (
