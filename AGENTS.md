@@ -90,6 +90,19 @@ orchestrator session:
   session handles the whole stack rather than several sessions
   coordinating branches.
 
+## Spikes
+
+A spike answers a question with a measured result; its code is not
+merged. It runs without waiting for the owner:
+
+- **Decide and record.** Make every decision yourself and keep going.
+  Record each one as it is made: what was undecided, the options, the
+  choice and why, and which results depend on it.
+- **Present decisions for confirmation.** The report lists the
+  decisions, numbered, under their own heading, separate from open
+  questions. The owner confirms reading each one individually; nothing
+  acts on a decision before that.
+
 ## NQL is not SQL (load-bearing)
 
 NQL's data model **nests**: a struct field can be a table, a query
