@@ -28,7 +28,11 @@ const results = tourResults as {
 
 export const TOUR_STEPS: TourStepData[] = rawTour.steps.map((step) => ({
   ...step,
-  examples: step.examples.map(({ query }) => ({ query, ...results.examples[query] })),
+  examples: step.examples.map(({ query }) => {
+    const recorded = results.examples[query];
+    if (!recorded) throw new Error(`No recorded result for tour query ${JSON.stringify(query)}; run npm run stage-assets`);
+    return { query, ...recorded };
+  }),
 }));
 
 export const TOUR_SCHEMA = results.schema;

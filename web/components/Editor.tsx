@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { setDiagnosticsEffect } from "@codemirror/lint";
 import CodeMirror, { EditorView, Prec, keymap } from "@uiw/react-codemirror";
@@ -9,6 +9,7 @@ import { type EditorError, errorDiagnostics, errorMarking } from "@/lib/errorMar
 import { type SourceHighlight, sourceHighlightEffect, sourceHighlighting } from "@/lib/sourceHighlight";
 import { nql } from "@/lib/nqlLanguage";
 import { type EditorTypes, typeHover } from "@/lib/typeHover";
+import { usePrefersDark } from "@/lib/usePrefersDark";
 
 interface Props {
   value: string;
@@ -107,17 +108,3 @@ const darkTheme = EditorView.theme(
   },
   { dark: true },
 );
-
-const DARK_QUERY = "(prefers-color-scheme: dark)";
-
-export function usePrefersDark(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const media = window.matchMedia(DARK_QUERY);
-      media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(DARK_QUERY).matches,
-    () => false,
-  );
-}

@@ -5,13 +5,13 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 
-import { usePrefersDark } from "@/components/Editor";
 import NqlCode from "@/components/NqlCode";
 import ResultGrid from "@/components/ResultGrid";
 import { playgroundHref } from "@/lib/playgroundLink";
 import { nql } from "@/lib/nqlLanguage";
 import type { TourExampleData } from "@/lib/tourExamples";
 import { typeHover } from "@/lib/typeHover";
+import { usePrefersDark } from "@/lib/usePrefersDark";
 
 const TABS = [
   ["query", "Query"],
@@ -79,18 +79,12 @@ function QueryView({ example }: { example: TourExampleData }) {
       <CodeMirror
         value={example.query}
         editable={false}
+        readOnly
         extensions={extensions}
         theme={theme}
-        basicSetup={{
-          lineNumbers: false,
-          foldGutter: false,
-          highlightActiveLine: false,
-          highlightActiveLineGutter: false,
-          highlightSelectionMatches: false,
-          dropCursor: false,
-          searchKeymap: false,
-          lintKeymap: false,
-        }}
+        // Highlighting and hover only: nothing else applies to a view that
+        // cannot be edited.
+        basicSetup={false}
       />
     </div>
   );

@@ -367,8 +367,6 @@ code {
   margin-top: 0.15rem;
 }
 
-/* Type table */
-
 /* Roadmap */
 .roadmap { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 .rmItem {
