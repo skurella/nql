@@ -31,6 +31,7 @@ from nql.types import (
     StructType,
     TextType,
     aggregate_cardinality,
+    common_cardinality,
     lift_cardinality,
     lower_cardinality,
 )
@@ -137,10 +138,13 @@ class Annotator:
         right_type = self.visit(node.right, scope)
         operator = BINARY_OPS.get(node.op)
         assert operator is not None
-        result = operator.resolve(left_type, right_type)
-        if result is None:
+        element_type = operator.resolve(
+            replace(left_type, cardinality=()), replace(right_type, cardinality=())
+        )
+        cardinality = common_cardinality(left_type.cardinality, right_type.cardinality)
+        if element_type is None or cardinality is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
-        return result
+        return replace(element_type, cardinality=cardinality)
 
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> NqlType:
         operand_type = self.visit(node.operand, scope)
