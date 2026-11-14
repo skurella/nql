@@ -1,0 +1,115 @@
+{
+  "steps": [
+    {
+      "id": "values",
+      "title": "Values",
+      "examples": [
+        {
+          "query": "{price: 79.0, qty: 2, total: price * qty}"
+        }
+      ]
+    },
+    {
+      "id": "paths",
+      "title": "Paths",
+      "examples": [
+        {
+          "query": "customers.name"
+        },
+        {
+          "query": "customers.orders.status"
+        }
+      ]
+    },
+    {
+      "id": "filters",
+      "title": "Filters",
+      "examples": [
+        {
+          "query": "customers[country = \"NL\"].name"
+        },
+        {
+          "query": "customers[any(orders.status = \"pending\")].name"
+        },
+        {
+          "query": "customers.orders.items.price[it > 50]"
+        }
+      ]
+    },
+    {
+      "id": "inside",
+      "title": "Projection to a struct",
+      "examples": [
+        {
+          "query": "customers.{name, country}"
+        },
+        {
+          "query": "{x: 2}.{z: x * 3}"
+        }
+      ]
+    },
+    {
+      "id": "value-projection",
+      "title": "Projection to arbitrary types",
+      "examples": [
+        {
+          "query": "customers.(count(orders))"
+        },
+        {
+          "query": "customers.orders.items.(price * quantity)"
+        }
+      ]
+    },
+    {
+      "id": "outer-names",
+      "title": "Referencing an outer value",
+      "examples": [
+        {
+          "query": "customers.{\n  customer: name,\n  lines: orders.items.{customer, name, quantity}\n}"
+        }
+      ]
+    },
+    {
+      "id": "aggregates",
+      "title": "Aggregates",
+      "examples": [
+        {
+          "query": "sum(customers.orders.items.(price * quantity))"
+        },
+        {
+          "query": "customers.{name, spent: sum(orders.items.(price * quantity))}"
+        },
+        {
+          "query": "customers.orders.{status, spent: sum(items.(price * quantity))}"
+        }
+      ]
+    },
+    {
+      "id": "group",
+      "title": "Grouping",
+      "examples": [
+        {
+          "query": "group(customers, by: {country}).{country, n: count(value)}"
+        }
+      ]
+    },
+    {
+      "id": "pipe",
+      "title": "The pipe",
+      "examples": [
+        {
+          "query": "customers.orders.items[price > 50] | count(it)"
+        }
+      ]
+    },
+    {
+      "id": "together",
+      "title": "Putting it together",
+      "examples": [
+        {
+          "query": "customers.{\n  name,\n  order_count:    count(orders),\n  items_total:    sum(orders.items.(price * quantity)),\n  shipping_total: sum(orders.shipments.cost)\n}"
+        }
+      ]
+    }
+  ]
+}

@@ -18,7 +18,9 @@ local D1 and test-only secrets passed as `--var` flags; it needs no `.dev.vars`.
 time locally: `npx playwright install chromium`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
-`public/pyodide/` and `lib/.generated/pythonRuntime.ts`. It runs automatically as a
+`public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
+queries and records their results in `lib/.generated/tourResults.json` (a failing tour
+query fails it; rerun it after editing `lib/tourExamples.json`). It runs automatically as a
 `prebuild` hook when `next build` is called, so `npm run dev`, `npm run preview`, and
 `npm run deploy` all trigger it. You rarely need to call it manually.
 

@@ -367,30 +367,6 @@ code {
   margin-top: 0.15rem;
 }
 
-/* Type table */
-.typeTable { width: 100%; border-collapse: collapse; }
-.typeTable th {
-  text-align: left;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-4);
-  padding: 0.5rem 0.75rem;
-  border-bottom: 2px solid var(--line);
-}
-.typeTable td {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-3);
-  font-size: 0.875rem;
-  vertical-align: top;
-  word-break: break-word;
-}
-.typeTable tr:last-child td { border-bottom: none; }
-.typeTable td:first-child { font-family: var(--mono); color: var(--blue); font-size: 0.78rem; }
-.typeTable tbody tr:hover td { background: var(--surface-2); }
-
 /* Roadmap */
 .roadmap { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 .rmItem {
@@ -1280,24 +1256,79 @@ span.pgSchemaTwisty { cursor: default; }
   white-space: nowrap;
 }
 
-.ovTryBtn {
-  flex-shrink: 0;
+/* Language tour (components/LanguageTour.tsx). */
+.tourExamples { display: flex; flex-direction: column; gap: 1rem; }
+.tourStepNum {
+  display: inline-block;
+  min-width: 1.4rem;
+  margin-right: 0.5rem;
+  color: var(--blue);
+  font-family: var(--mono);
+}
+.tourSchema {
+  max-width: 26rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-3);
+}
+.tourStep .prose code { white-space: nowrap; }
+/* The size of the landing page's section text (.lead). */
+.tour .ovFeatureHeader .prose { font-size: 1rem; }
+/* An example is a pane like the playground's (components/TourExample.tsx).
+   From 960px: query and result side by side under column headers, the
+   playground link under the query. Below: Query / Result tabs. */
+.tourPane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--surface);
+}
+.tourTabs {
+  background: var(--surface-2);
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+}
+.tourHead {
+  display: none;
+  padding: 0.45rem 1rem;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--blue);
-  letter-spacing: 0.02em;
-  padding: 0.15rem 0.5rem;
-  border: 1px solid var(--blue-md);
-  border-radius: 4px;
-  background: var(--blue-lt);
-  transition: background 0.12s, border-color 0.12s;
-  white-space: nowrap;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-4);
 }
-.ovTryBtn:hover {
-  background: var(--blue-md);
-  border-color: var(--blue);
+.tourPane[data-tab="query"] .tourResult,
+.tourPane[data-tab="result"] .tourQuery,
+.tourPane[data-tab="result"] .tourFoot { display: none; }
+.tourQuery {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  white-space: pre;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.65;
+  color: var(--ink-2);
 }
-@media (prefers-color-scheme: dark) {
-  /* --blue text on the dark --blue-md fill is too low-contrast. */
-  .ovTryBtn:hover { color: var(--ink); }
+.tourResult { min-width: 0; overflow-x: auto; padding: 0.75rem 1rem; font-size: 0.78rem; }
+.tourResult .rtRoot { min-width: 0; }
+.tourResult .rgGrid { display: inline-grid; }
+.tourFoot { padding: 0 1rem 0.5rem; text-align: right; }
+.tourTry { font-size: 0.75rem; color: var(--ink-4); }
+.tourTry:hover { color: var(--blue); }
+@media (min-width: 960px) {
+  .tourPane { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: auto 1fr auto; }
+  .tourTabs { display: none; }
+  .tourHead { display: block; }
+  .tourPane[data-tab] .tourQuery, .tourPane[data-tab] .tourFoot, .tourPane[data-tab] .tourResult { display: block; }
+  .tourHeadQuery, .tourQuery, .tourFoot { grid-column: 1; border-right: 1px solid var(--line); }
+  .tourHeadResult { grid-column: 2; grid-row: 1; }
+  /* The result runs the full height beside the query and its link. */
+  .tourResult { grid-column: 2; grid-row: 2 / span 2; }
 }

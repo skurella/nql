@@ -53,21 +53,32 @@ export const listBrackets: RenderType = (node) => node.type + "[]".repeat(node.a
 export function SchemaTree({
   nodes,
   renderType = listBrackets,
+  folded = false,
 }: {
   nodes: SchemaDisplayNode[];
   renderType?: RenderType;
+  /** Start these nodes folded; their descendants still start expanded. */
+  folded?: boolean;
 }) {
   return (
     <ul className="pgSchemaTree">
       {nodes.map((node) => (
-        <SchemaItem key={node.name} node={node} renderType={renderType} />
+        <SchemaItem key={node.name} node={node} renderType={renderType} folded={folded} />
       ))}
     </ul>
   );
 }
 
-function SchemaItem({ node, renderType }: { node: SchemaDisplayNode; renderType: RenderType }) {
-  const [expanded, setExpanded] = useState(true);
+function SchemaItem({
+  node,
+  renderType,
+  folded,
+}: {
+  node: SchemaDisplayNode;
+  renderType: RenderType;
+  folded: boolean;
+}) {
+  const [expanded, setExpanded] = useState(!folded);
   const fields = node.fields;
 
   return (

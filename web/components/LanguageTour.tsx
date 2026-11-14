@@ -1,0 +1,117 @@
+import type { ReactNode } from "react";
+
+import { SchemaTree } from "@/components/SchemaPanel";
+import TourExample from "@/components/TourExample";
+import { TOUR_SCHEMA, TOUR_STEPS } from "@/lib/tourExamples";
+
+// The prose of each step; the queries and their recorded results live in
+// lib/tourExamples.json.
+const PROSE: Record<string, ReactNode> = {
+  values: (
+    <p className="prose">
+      Values are integers, floats, text, booleans, structs and lists, and every expression has a
+      type known before it runs. A struct literal names its fields; a field can use the fields
+      before it.
+    </p>
+  ),
+  paths: (
+    <p className="prose">
+      A table is a list of structs. <code>.name</code> reaches into every element. A path through
+      nested lists keeps the nesting: one list of statuses per customer, not one long list.
+    </p>
+  ),
+  inside: (
+    <p className="prose">
+      <code>x.{"{"}&hellip;{"}"}</code> replaces each element of <code>x</code> with a struct
+      defined in the braces. The struct can access the element it replaces as well as fields of
+      all structs it&rsquo;s nested in. Some field names can be inferred: a bare
+      name <code>{"{"}status{"}"}</code> is short for <code>{"{"}status: status{"}"}</code>.
+    </p>
+  ),
+  "value-projection": (
+    <p className="prose">
+      <code>x.(&hellip;)</code> does the same with any expression instead of a struct.
+    </p>
+  ),
+  filters: (
+    <p className="prose">
+      <code>x[condition]</code> keeps the elements for which the condition holds. <code>any</code>{" "}
+      and <code>all</code> reduce a list of booleans, here one per order. <code>it</code> is the
+      element itself. Useful when the elements are plain values rather than structs.
+    </p>
+  ),
+  "outer-names": (
+    <p className="prose">
+      Inside nested structs, names from the outer structs stay visible: each outer
+      element&rsquo;s fields and the fields defined before it. An inner name shadows an outer
+      one. Here, items have their own <code>name</code>, so the customer&rsquo;s name is given an
+      alias.
+    </p>
+  ),
+  aggregates: (
+    <p className="prose">
+      Aggregating functions reduce their entire input to a single value, regardless of its level
+      of nesting. The resulting granularity depends on where the function is invoked: a single
+      value for the entire catalog when called at the top level, a value per customer
+      inside <code>customers.{"{"}&hellip;{"}"}</code>, and per order
+      inside <code>orders.{"{"}&hellip;{"}"}</code>.
+    </p>
+  ),
+  group: (
+    <p className="prose">
+      <code>group(x, by: {"{"}&hellip;{"}"})</code> partitions a table&rsquo;s rows by a provided
+      grouping key. The table it returns contains one row per distinct key, holding the
+      key&rsquo;s fields, and <code>value</code>, a nested table with the input data belonging
+      to each key.
+      The grouping key can be an arbitrary projection.
+    </p>
+  ),
+  pipe: (
+    <p className="prose">
+      In <code>x | e</code>, <code>e</code> can reference the result of <code>x</code>. It&rsquo;s
+      purely syntactic sugar. <code>count(x)</code> and <code>x | count(it)</code> are the same.
+    </p>
+  ),
+  together: (
+    <p className="prose">
+      Each aggregate reduces its own path, so nothing is multiplied by a join: no cross-product,
+      no subqueries.
+    </p>
+  ),
+};
+
+export default function LanguageTour() {
+  return (
+    <div className="ovList tour">
+      <div className="ovFeature">
+        <div className="ovFeatureHeader">
+          <h3 className="ovFeatureName">The sample data</h3>
+          <p className="prose">
+            Every example runs against this catalog: customers, their orders, and each
+            order&rsquo;s items and shipments. <code>[]</code> marks a list. NQL was built for working
+            with nested data.
+          </p>
+        </div>
+        <div className="tourSchema">
+          <SchemaTree nodes={TOUR_SCHEMA} folded />
+        </div>
+      </div>
+      {TOUR_STEPS.map((step, i) => (
+        <div key={step.id} id={step.id} className="ovFeature tourStep">
+          <div className="ovFeatureHeader">
+            <h3 className="ovFeatureName">
+              <span className="tourStepNum">{i + 1}</span>
+              {step.title}
+            </h3>
+            {PROSE[step.id]}
+          </div>
+          <div className="tourExamples">
+            {step.examples.map((example) => (
+              <TourExample key={example.query} example={example} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

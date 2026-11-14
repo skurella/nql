@@ -17,8 +17,10 @@ import { playgroundHref, queryFromHash } from "../lib/playgroundLink.ts";
 const webDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const examples = JSON.parse(readFileSync(join(webDir, "lib/languageExamples.json"), "utf8"));
 const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json"), "utf8"));
+const tour = JSON.parse(readFileSync(join(webDir, "lib/tourExamples.json"), "utf8"));
 const queries = [
-  ...[...examples.supported, ...examples.planned].flatMap((s) => s.examples.map((ex) => ex.query)),
+  ...examples.planned.flatMap((s) => s.examples.map((ex) => ex.query)),
+  ...tour.steps.flatMap((step) => step.examples.map((ex) => ex.query)),
   ...landing.playground,
   ...Object.values(landing.snippets).map((s) => s.query),
   "{name: \"Zoë\", greeting: \"こんにちは 👋\"}\n  .{*}",
