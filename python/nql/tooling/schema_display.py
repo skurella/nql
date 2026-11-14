@@ -19,13 +19,13 @@ from nql.types import (
 
 class SchemaDisplayNode(TypedDict):
     """A catalog entry, field or value type as shown to a user. `type` is the
-    base type (`int`, `struct`, ...); `axes` names one alignment per level of
+    base type (`int`, `struct`, ...); `alignments` names one alignment per level of
     list this node adds over its parent, outermost first (a nested table has
     one, a list of lists two); `fields` lists a struct's fields."""
 
     name: str
     type: str
-    axes: list[str]
+    alignments: list[str]
     fields: NotRequired[list["SchemaDisplayNode"]]
 
 
@@ -44,10 +44,10 @@ def describe_type(
     `type_formatter` so names agree with other output from the same formatter."""
     # Fit the type into its parent's cardinality the way field access does
     # (a field may store its cardinality relative to the parent or including
-    # the parent's axes); every axis it adds is one level of list.
+    # the parent's alignments); every alignment it adds is one level of list.
     cardinality = lift_cardinality(nql_type, parent).cardinality
-    axes = type_formatter.alignment_names(cardinality[len(parent) :])
-    node: SchemaDisplayNode = {"name": name, "type": "", "axes": axes}
+    alignments = type_formatter.alignment_names(cardinality[len(parent) :])
+    node: SchemaDisplayNode = {"name": name, "type": "", "alignments": alignments}
     match nql_type:
         case StructType(fields=fields):
             node["type"] = "struct"

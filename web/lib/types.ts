@@ -29,10 +29,10 @@ export interface PlanGraphNode {
   detail?: string;
   type: string;
   /** Alignment names of the output cardinality, outermost first; empty for a singleton. */
-  axes: string[];
+  alignments: string[];
   /** A lift's count of leading levels zipped with its donor; absent on other kinds. */
   zip_depth?: number;
-  /** The output type as a schema-style tree, alignments named as in `axes`. */
+  /** The output type as a schema-style tree, alignments named as in `alignments`. */
   type_tree: SchemaDisplayNode;
   /** The query text the node came from (code-point offsets into the query). */
   span?: SpanInfo;
@@ -72,7 +72,7 @@ export interface SchemaDisplayNode {
   name: string;
   type: "struct" | "int" | "float" | "text" | "bool" | "timestamp";
   /** One alignment name per level of list this node adds, outermost first. */
-  axes: string[];
+  alignments: string[];
   fields?: SchemaDisplayNode[];
 }
 

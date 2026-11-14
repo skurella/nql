@@ -19,7 +19,7 @@ function isStruct(value: unknown): value is Struct {
 }
 
 /** Whether `value` has the shape `type` describes, so the grid can draw it. */
-export function fitsType(value: unknown, type: SchemaDisplayNode, axes = type.axes.length): boolean {
+export function fitsType(value: unknown, type: SchemaDisplayNode, axes = type.alignments.length): boolean {
   if (axes > 0) return Array.isArray(value) && value.every((item) => fitsType(item, type, axes - 1));
   if (type.type === "struct") {
     return (
@@ -41,7 +41,7 @@ type Col =
   | { kind: "list"; label: string; axes: number; children: Col[] | null; float: boolean };
 
 function columnOf(type: SchemaDisplayNode, label: string): Col {
-  const axes = type.axes.length;
+  const axes = type.alignments.length;
   const float = type.type === "float";
   if (type.type === "struct") {
     const fields = type.fields ?? [];

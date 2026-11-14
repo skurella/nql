@@ -87,7 +87,7 @@ def lqp_graph(
     """Describe an LQP as JSON-ready nodes and producer-to-consumer edges.
 
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
-    same post-order walk, each shared node emitted once. `axes` names the
+    same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
     A lift also carries its `zip_depth`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
@@ -114,7 +114,7 @@ def lqp_graph(
         if isinstance(n, lqp.LiftNode):
             node["zip_depth"] = n.zip_depth
         node["type"] = type_formatter.format(n.output_type)
-        node["axes"] = type_formatter.alignment_names(n.output_type.cardinality)
+        node["alignments"] = type_formatter.alignment_names(n.output_type.cardinality)
         # The same formatter names the tree's alignments, so they match the edges.
         node["type_tree"] = describe_type("", n.output_type, (), type_formatter)
         span = source_span(n) if source_span is not None else None

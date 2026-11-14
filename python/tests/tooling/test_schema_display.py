@@ -27,27 +27,27 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
     )
 
     assert describe_schema(catalog) == [
-        {"name": "department", "type": "text", "axes": []},
+        {"name": "department", "type": "text", "alignments": []},
         {
             "name": "orders",
             "type": "struct",
-            "axes": ["A"],
+            "alignments": ["A"],
             "fields": [
-                {"name": "id", "type": "int", "axes": []},
+                {"name": "id", "type": "int", "alignments": []},
                 {
                     "name": "address",
                     "type": "struct",
-                    "axes": [],
-                    "fields": [{"name": "city", "type": "text", "axes": []}],
+                    "alignments": [],
+                    "fields": [{"name": "city", "type": "text", "alignments": []}],
                 },
                 {
                     "name": "lines",
                     "type": "struct",
-                    "axes": ["B"],
-                    "fields": [{"name": "price", "type": "float", "axes": []}],
+                    "alignments": ["B"],
+                    "fields": [{"name": "price", "type": "float", "alignments": []}],
                 },
-                {"name": "tags", "type": "text", "axes": ["C"]},
-                {"name": "grid", "type": "int", "axes": ["D", "E"]},
+                {"name": "tags", "type": "text", "alignments": ["C"]},
+                {"name": "grid", "type": "int", "alignments": ["D", "E"]},
             ],
         },
     ]
@@ -55,7 +55,7 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
 
 def test_describe_counts_list_levels_beyond_the_parent() -> None:
     # Field access lifts a field's type into its parent's cardinality, so a
-    # field may store the parent's axes as a prefix of its own.
+    # field may store the parent's alignments as a prefix of its own.
     people = Alignment()
     tags = Alignment()
     visits = Alignment()
@@ -79,14 +79,14 @@ def test_describe_counts_list_levels_beyond_the_parent() -> None:
         {
             "name": "people",
             "type": "struct",
-            "axes": ["A"],
+            "alignments": ["A"],
             "fields": [
-                {"name": "tags", "type": "text", "axes": ["B"]},
+                {"name": "tags", "type": "text", "alignments": ["B"]},
                 {
                     "name": "visits",
                     "type": "struct",
-                    "axes": ["C"],
-                    "fields": [{"name": "day", "type": "text", "axes": []}],
+                    "alignments": ["C"],
+                    "fields": [{"name": "day", "type": "text", "alignments": []}],
                 },
             ],
         },
