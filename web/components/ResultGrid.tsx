@@ -172,8 +172,6 @@ function Value({ value, float = false, quote = false }: { value: unknown; float?
   }
   // An int with |n| >= 2^53 - 1, as Pyodide hands it over.
   if (typeof value === "bigint") return <span className="rtNum">{String(value)}</span>;
-  // An int with |n| >= 2^53 - 1, as Pyodide hands it over.
-  if (typeof value === "bigint") return <span className="rtNum">{String(value)}</span>;
   if (typeof value === "boolean") return <span className="rtBool">{String(value)}</span>;
   return <span className="rtText">{String(value)}</span>;
 }

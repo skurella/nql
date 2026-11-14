@@ -174,6 +174,12 @@ test("a list of lists numbers each outer level, collapses inner levels, and tile
   );
 });
 
+test("large ints pass through as values", () => {
+  const grid = layout(struct("", [leaf("n", "int", 1)], 1), [{ n: [9007199254740993n, 1n, 2n, 3n, 4n] }]);
+  assertTiles(grid);
+  assert.ok(values(grid).includes(9007199254740993n));
+});
+
 test("lists of scalars and of empty structs tile", () => {
   assertTiles(layout(leaf("", "int", 2), [[1, 2, 3, 4, 5, 6], [], [7]]));
   assertTiles(layout(struct("", [], 1), [{}, {}]));
