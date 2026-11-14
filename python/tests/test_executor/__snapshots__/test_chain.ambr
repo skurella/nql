@@ -1,0 +1,484 @@
+# serializer version: 1
+# name: test_chain_queries[(degrees.years).modules.{code, y: year}]
+  '''
+  [
+    [
+      [
+        {
+          "code": "EE101",
+          "y": 1
+        },
+        {
+          "code": "EE102",
+          "y": 1
+        }
+      ],
+      [
+        {
+          "code": "EE201",
+          "y": 2
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "code": "EE103",
+          "y": 1
+        }
+      ],
+      []
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.(week + count(labs))]
+  '''
+  [
+    [
+      3,
+      4,
+      5
+    ],
+    [
+      3,
+      4,
+      5
+    ],
+    [
+      3,
+      4,
+      5
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.{week, t: staff_name}]
+  '''
+  [
+    [
+      {
+        "t": "Nyquist",
+        "week": 1
+      },
+      {
+        "t": "Nyquist",
+        "week": 2
+      },
+      {
+        "t": "Nyquist",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "t": "Shannon",
+        "week": 1
+      },
+      {
+        "t": "Shannon",
+        "week": 2
+      },
+      {
+        "t": "Shannon",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "t": "Mead",
+        "week": 1
+      },
+      {
+        "t": "Mead",
+        "week": 2
+      },
+      {
+        "t": "Mead",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.{week}.{t: title}]
+  '''
+  [
+    [
+      {
+        "t": "Signals and Systems"
+      },
+      {
+        "t": "Signals and Systems"
+      },
+      {
+        "t": "Signals and Systems"
+      }
+    ],
+    [
+      {
+        "t": "Information Theory"
+      },
+      {
+        "t": "Information Theory"
+      },
+      {
+        "t": "Information Theory"
+      }
+    ],
+    [
+      {
+        "t": "VLSI Design"
+      },
+      {
+        "t": "VLSI Design"
+      },
+      {
+        "t": "VLSI Design"
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures[staff_name = "Mead"].{week}]
+  '''
+  [
+    [],
+    [],
+    [
+      {
+        "week": 1
+      },
+      {
+        "week": 2
+      },
+      {
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures[week > 1].{week}.{week, t: staff_name}]
+  '''
+  [
+    [
+      {
+        "t": "Nyquist",
+        "week": 2
+      },
+      {
+        "t": "Nyquist",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "t": "Shannon",
+        "week": 2
+      },
+      {
+        "t": "Shannon",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "t": "Mead",
+        "week": 2
+      },
+      {
+        "t": "Mead",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[degrees.years.modules.{code, year, name}]
+  '''
+  [
+    [
+      [
+        {
+          "code": "EE101",
+          "name": "MEng Electronic Engineering",
+          "year": 1
+        },
+        {
+          "code": "EE102",
+          "name": "MEng Electronic Engineering",
+          "year": 1
+        }
+      ],
+      [
+        {
+          "code": "EE201",
+          "name": "MEng Electronic Engineering",
+          "year": 2
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "code": "EE103",
+          "name": "BEng Electrical Engineering",
+          "year": 1
+        }
+      ],
+      []
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_chain_queries[group(results, by: {student_name}).value.{grade, student_name}]
+  '''
+  [
+    [
+      {
+        "grade": 91,
+        "student_name": "Ada"
+      },
+      {
+        "grade": 89,
+        "student_name": "Ada"
+      }
+    ],
+    [
+      {
+        "grade": 88,
+        "student_name": "Grace"
+      }
+    ],
+    [
+      {
+        "grade": 94,
+        "student_name": "Katherine"
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[staff.{x: degrees.years.{n: name}}]
+  '''
+  [
+    {
+      "x": [
+        [
+          {
+            "n": "MEng Electronic Engineering"
+          },
+          {
+            "n": "MEng Electronic Engineering"
+          }
+        ],
+        [
+          {
+            "n": "BEng Electrical Engineering"
+          },
+          {
+            "n": "BEng Electrical Engineering"
+          }
+        ],
+        []
+      ]
+    },
+    {
+      "x": [
+        [
+          {
+            "n": "MEng Electronic Engineering"
+          },
+          {
+            "n": "MEng Electronic Engineering"
+          }
+        ],
+        [
+          {
+            "n": "BEng Electrical Engineering"
+          },
+          {
+            "n": "BEng Electrical Engineering"
+          }
+        ],
+        []
+      ]
+    },
+    {
+      "x": [
+        [
+          {
+            "n": "MEng Electronic Engineering"
+          },
+          {
+            "n": "MEng Electronic Engineering"
+          }
+        ],
+        [
+          {
+            "n": "BEng Electrical Engineering"
+          },
+          {
+            "n": "BEng Electrical Engineering"
+          }
+        ],
+        []
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_chain_queries[students.cohort.{c: cohort}]
+  '''
+  [
+    {
+      "c": 2024
+    },
+    {
+      "c": 2023
+    },
+    {
+      "c": 2024
+    }
+  ]
+  '''
+# ---
+# name: test_chain_queries[students.cohort[cohort >= 2024]]
+  '''
+  [
+    2024,
+    2024
+  ]
+  '''
+# ---
+# name: test_chain_queries[students.{name, x: courses.lectures[staff_name = "Mead"].{week, name}}]
+  '''
+  [
+    {
+      "name": "Ada",
+      "x": [
+        [],
+        [],
+        [
+          {
+            "name": "Ada",
+            "week": 1
+          },
+          {
+            "name": "Ada",
+            "week": 2
+          },
+          {
+            "name": "Ada",
+            "week": 3
+          }
+        ]
+      ]
+    },
+    {
+      "name": "Grace",
+      "x": [
+        [],
+        [],
+        [
+          {
+            "name": "Grace",
+            "week": 1
+          },
+          {
+            "name": "Grace",
+            "week": 2
+          },
+          {
+            "name": "Grace",
+            "week": 3
+          }
+        ]
+      ]
+    },
+    {
+      "name": "Katherine",
+      "x": [
+        [],
+        [],
+        [
+          {
+            "name": "Katherine",
+            "week": 1
+          },
+          {
+            "name": "Katherine",
+            "week": 2
+          },
+          {
+            "name": "Katherine",
+            "week": 3
+          }
+        ]
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_chain_queries[term.name.{n: it, weeks}]
+  '''
+  {
+    "n": "Spring 2026",
+    "weeks": 12
+  }
+  '''
+# ---
+# name: test_chain_queries[{staff_name: "me", x: courses.lectures.{week, s: staff_name}}]
+  '''
+  {
+    "staff_name": "me",
+    "x": [
+      [
+        {
+          "s": "Nyquist",
+          "week": 1
+        },
+        {
+          "s": "Nyquist",
+          "week": 2
+        },
+        {
+          "s": "Nyquist",
+          "week": 3
+        }
+      ],
+      [
+        {
+          "s": "Shannon",
+          "week": 1
+        },
+        {
+          "s": "Shannon",
+          "week": 2
+        },
+        {
+          "s": "Shannon",
+          "week": 3
+        }
+      ],
+      [
+        {
+          "s": "Mead",
+          "week": 1
+        },
+        {
+          "s": "Mead",
+          "week": 2
+        },
+        {
+          "s": "Mead",
+          "week": 3
+        }
+      ]
+    ]
+  }
+  '''
+# ---

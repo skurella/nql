@@ -81,17 +81,38 @@ class InputFrame:
     input_type: NqlType
 
     def lookup(self, name: str) -> Resolution | None:
-        match self.input_type:
-            case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
-                return InputResolution(
-                    input_expr=self.input_expr,
-                    field_name=name,
-                    field_type=effective_field_type(
-                        input_struct.get_field(name).field_type, self.input_type.cardinality
-                    ),
-                )
-            case _:
-                return None
+        return _field_resolution(self.input_expr, self.input_type, name)
+
+
+@dataclass
+class EnclosingFrame:
+    """A frame for an element a chain's name step passed through: `courses`'s
+    in `courses.lectures.{…}` (docs/scope.md). Its fields resolve like an
+    input frame's, but it binds no `it` and adds no rows: the step's input
+    stays the context `K`. Its own context is the element's cardinality, so
+    a field is paired with its own element."""
+
+    input_expr: ast.Expression
+    input_type: NqlType
+
+    def lookup(self, name: str) -> Resolution | None:
+        return _field_resolution(self.input_expr, self.input_type, name)
+
+
+def _field_resolution(
+    input_expr: ast.Expression, input_type: NqlType, name: str
+) -> InputResolution | None:
+    match input_type:
+        case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
+            return InputResolution(
+                input_expr=input_expr,
+                field_name=name,
+                field_type=effective_field_type(
+                    input_struct.get_field(name).field_type, input_type.cardinality
+                ),
+            )
+        case _:
+            return None
 
 
 @dataclass
@@ -117,7 +138,7 @@ class SchemaFrame:
         return None
 
 
-type Frame = BodyFrame | InputFrame | PipeFrame | SchemaFrame
+type Frame = BodyFrame | InputFrame | EnclosingFrame | PipeFrame | SchemaFrame
 type Scope = list[Frame]
 
 
@@ -153,8 +174,10 @@ def context_cardinality(scope: Scope) -> Cardinality:
     value projection, filter or `group` input frame, or `()` when no such
     frame encloses the current position. Only input frames introduce rows:
     a struct literal's body and a pipe's body take their enclosing context,
-    and a projection's output has its input's rows."""
+    and a projection's output has its input's rows. A chain's enclosing
+    frame is the context of its element's own fields; the step's input frame
+    always follows it, so only a subscope that ends at it has that context."""
     for frame in reversed(scope):
-        if isinstance(frame, InputFrame):
+        if isinstance(frame, InputFrame | EnclosingFrame):
             return frame.input_type.cardinality
     return ()

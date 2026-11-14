@@ -357,6 +357,31 @@ SCOPE_QUERIES = [
     "courses.{q: lectures.(week + week)}",
 ]
 
+CHAIN_QUERIES = [
+    # A step of a chain sees the fields of every element the chain's name
+    # steps passed through, innermost first.
+    "courses.lectures.{week, t: staff_name}",
+    'courses.lectures[staff_name = "Mead"].{week}',
+    "courses.lectures.(week + count(labs))",
+    "degrees.years.modules.{code, year, name}",
+    "term.name.{n: it, weeks}",
+    "group(results, by: {student_name}).value.{grade, student_name}",
+    # A bracket does not end the chain, and enclosing elements stay visible
+    # after braces: the lecture's `title` is gone, so `title` is the course's.
+    "courses.lectures[week > 1].{week}.{week, t: staff_name}",
+    "courses.lectures.{week}.{t: title}",
+    # A bracket over the elements' scalars still filters the list.
+    "students.cohort[cohort >= 2024]",
+    "students.cohort.{c: cohort}",
+    # A name step on a parenthesized value still passes through its element.
+    "(degrees.years).modules.{code, y: year}",
+    # A chain inside another row.
+    'students.{name, x: courses.lectures[staff_name = "Mead"].{week, name}}',
+    # An enclosing field captures an outer name of the same name.
+    "staff.{x: degrees.years.{n: name}}",
+    '{staff_name: "me", x: courses.lectures.{week, s: staff_name}}',
+]
+
 NESTED_CARDINALITY_QUERIES = [
     "courses.lectures.title",
     "courses.{lectures}",

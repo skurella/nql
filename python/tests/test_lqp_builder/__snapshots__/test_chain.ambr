@@ -1,0 +1,185 @@
+# serializer version: 1
+# name: test_chain_queries[(degrees.years).modules.{code, y: year}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = field_access %2 "code" : text @ (A, B, C)
+  %4 = field_access %1 "year" : int @ (A, B)
+  %5 = lift %4 to %2 zip_depth 2 : int @ (A, B, C)
+  %6 = projection from %2 {code: %3, y: %5} : {code: text, y: int} @ (A, B, C)
+  
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.(week + count(labs))]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+  %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+  %5 = aggregate count %4 : int @ (A, B)
+  %6 = binary_expr + %2 %5 : int @ (A, B)
+  
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.{week, t: staff_name}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %0 "staff_name" : text @ (A,)
+  %4 = lift %3 to %1 zip_depth 1 : text @ (A, B)
+  %5 = projection from %1 {week: %2, t: %4} : {week: int, t: text} @ (A, B)
+  
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.{week}.{t: title}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = projection from %1 {week: %2} : {week: int} @ (A, B)
+  %4 = field_access %0 "title" : text @ (A,)
+  %5 = lift %4 to %3 zip_depth 1 : text @ (A, B)
+  %6 = projection from %3 {t: %5} : {t: text} @ (A, B)
+  
+  '''
+# ---
+# name: test_chain_queries[courses.lectures[staff_name = "Mead"].{week}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %0 "staff_name" : text @ (A,)
+  %3 = lift %2 to %1 zip_depth 1 : text @ (A, B)
+  %4 = literal 'Mead' : text
+  %5 = lift %4 to %1 zip_depth 0 : text @ (A, B)
+  %6 = binary_expr = %3 %5 : bool @ (A, B)
+  %7 = filter %1 by %6 : {week: int, title: text} @ (A, D)
+  %8 = field_access %7 "week" : int @ (A, D)
+  %9 = projection from %7 {week: %8} : {week: int} @ (A, D)
+  
+  '''
+# ---
+# name: test_chain_queries[courses.lectures[week > 1].{week}.{week, t: staff_name}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %7 = field_access %6 "week" : int @ (A, D)
+  %8 = projection from %6 {week: %7} : {week: int} @ (A, D)
+  %9 = field_access %8 "week" : int @ (A, D)
+  %10 = field_access %0 "staff_name" : text @ (A,)
+  %11 = lift %10 to %8 zip_depth 1 : text @ (A, D)
+  %12 = projection from %8 {week: %9, t: %11} : {week: int, t: text} @ (A, D)
+  
+  '''
+# ---
+# name: test_chain_queries[degrees.years.modules.{code, year, name}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = field_access %2 "code" : text @ (A, B, C)
+  %4 = field_access %1 "year" : int @ (A, B)
+  %5 = lift %4 to %2 zip_depth 2 : int @ (A, B, C)
+  %6 = field_access %0 "name" : text @ (A,)
+  %7 = lift %6 to %2 zip_depth 1 : text @ (A, B, C)
+  %8 = projection from %2 {code: %3, year: %5, name: %7} : {code: text, year: int, name: text} @ (A, B, C)
+  
+  '''
+# ---
+# name: test_chain_queries[group(results, by: {student_name}).value.{grade, student_name}]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %5 = field_access %4 "grade" : int @ (B, C)
+  %6 = field_access %3 "student_name" : text @ (B,)
+  %7 = lift %6 to %4 zip_depth 1 : text @ (B, C)
+  %8 = projection from %4 {grade: %5, student_name: %7} : {grade: int, student_name: text} @ (B, C)
+  
+  '''
+# ---
+# name: test_chain_queries[staff.{x: degrees.years.{n: name}}]
+  '''
+  %0 = scan 'staff' : {name: text, title: text} @ (A,)
+  %1 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (D,)} @ (C,)} @ (B,)
+  %2 = lift %1 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (D,)} @ (C,)} @ (A, B)
+  %3 = field_access %2 "years" : {year: int, modules: {code: text, credits: int} @ (D,)} @ (A, B, C)
+  %4 = field_access %2 "name" : text @ (A, B)
+  %5 = lift %4 to %3 zip_depth 2 : text @ (A, B, C)
+  %6 = projection from %3 {n: %5} : {n: text} @ (A, B, C)
+  %7 = projection from %0 {x: %6} : {x: {n: text} @ (B, C)} @ (A,)
+  
+  '''
+# ---
+# name: test_chain_queries[students.cohort.{c: cohort}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = field_access %0 "cohort" : int @ (A,)
+  %3 = projection from %1 {c: %2} : {c: int} @ (A,)
+  
+  '''
+# ---
+# name: test_chain_queries[students.cohort[cohort >= 2024]]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = field_access %0 "cohort" : int @ (A,)
+  %3 = literal 2024 : int
+  %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+  %5 = binary_expr >= %2 %4 : bool @ (A,)
+  %6 = filter %1 by %5 : int @ (B,)
+  
+  '''
+# ---
+# name: test_chain_queries[students.{name, x: courses.lectures[staff_name = "Mead"].{week, name}}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)
+  %3 = lift %2 to %0 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (A, B)
+  %4 = field_access %3 "lectures" : {week: int, title: text} @ (A, B, C)
+  %5 = field_access %3 "staff_name" : text @ (A, B)
+  %6 = lift %5 to %4 zip_depth 2 : text @ (A, B, C)
+  %7 = literal 'Mead' : text
+  %8 = lift %7 to %4 zip_depth 0 : text @ (A, B, C)
+  %9 = binary_expr = %6 %8 : bool @ (A, B, C)
+  %10 = filter %4 by %9 : {week: int, title: text} @ (A, B, E)
+  %11 = field_access %10 "week" : int @ (A, B, E)
+  %12 = lift %1 to %10 zip_depth 1 : text @ (A, B, E)
+  %13 = projection from %10 {week: %11, name: %12} : {week: int, name: text} @ (A, B, E)
+  %14 = projection from %0 {name: %1, x: %13} : {name: text, x: {week: int, name: text} @ (B, E)} @ (A,)
+  
+  '''
+# ---
+# name: test_chain_queries[term.name.{n: it, weeks}]
+  '''
+  %0 = scan 'term' : {name: text, weeks: int}
+  %1 = field_access %0 "name" : text
+  %2 = field_access %0 "weeks" : int
+  %3 = projection {n: %1, weeks: %2} : {n: text, weeks: int}
+  
+  '''
+# ---
+# name: test_chain_queries[{staff_name: "me", x: courses.lectures.{week, s: staff_name}}]
+  '''
+  %0 = literal 'me' : text
+  %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %2 = field_access %1 "lectures" : {week: int, title: text} @ (A, B)
+  %3 = field_access %2 "week" : int @ (A, B)
+  %4 = field_access %1 "staff_name" : text @ (A,)
+  %5 = lift %4 to %2 zip_depth 1 : text @ (A, B)
+  %6 = projection from %2 {week: %3, s: %5} : {week: int, s: text} @ (A, B)
+  %7 = projection {staff_name: %0, x: %6} : {staff_name: text, x: {week: int, s: text} @ (A, B)}
+  
+  '''
+# ---

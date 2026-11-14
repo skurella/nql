@@ -10,6 +10,7 @@ from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     AGGREGATE_QUERIES,
+    CHAIN_QUERIES,
     FILTER_QUERIES,
     GROUP_BY_QUERIES,
     IT_QUERIES,
@@ -90,7 +91,6 @@ ANNOTATION_ERROR_QUERIES = [
     "courses.lectures.week + courses.title",
     "students.cohort = students.cohort",
     "students.cohort > 2023 and students.cohort < 2025",
-    "students.cohort[cohort >= 2024]",
     # A table named inside its own filter is the whole table, a list per
     # element: write `students.cohort[it >= 2024]`.
     "students.cohort[students.cohort >= 2024]",
@@ -110,10 +110,8 @@ ANNOTATION_ERROR_QUERIES = [
     "group(staff, by: {title, title})",
     "group(staff, by: {*, title})",
     "group(results, by: {student_name}).{grade}",
-    # The key's fields are not in `value` rows, and do not resolve across the
-    # projection boundary.
+    # The key's fields are not in `value` rows.
     "group(results, by: {student_name}).{student_name, names: value.student_name}",
-    "group(results, by: {student_name}).value.{student_name}",
     "group(staff, by: {value})",
     # A key named like an element field must be a pure reference to it.
     "group(staff, by: {name: title})",
@@ -168,6 +166,18 @@ ANNOTATION_ERROR_QUERIES = [
     "sum(sum(courses.lectures.week))",
     "courses.{n: sum(sum(lectures.week))}",
     "degrees.{n: count(years)}.{m: count(n)}",
+    # Parentheses, a pipe, a bound name or a function argument end a chain:
+    # the elements before it are not visible.
+    "(courses.lectures).{t: staff_name}",
+    "(degrees.years).modules.{code, n: name}",
+    "courses.lectures | it.{t: staff_name}",
+    "courses.(lectures).{t: staff_name}",
+    "courses.{l: lectures}.l.{t: staff_name}",
+    "group(courses.lectures, by: {staff_name})",
+    # After a bracket over the elements' values, the elements' fields are not
+    # one value per row.
+    'courses.lectures.title[it != "Layout"].{t: it, w: week}',
+    'courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}',
     # Function names are ordinary names outside call position...
     "count",
     "count.x",
@@ -217,7 +227,6 @@ IT_ANNOTATION_ERROR_QUERIES = [
     # would-be field names are not in scope.
     "students.cohort.{*}",
     "(42).{*}",
-    "students.cohort.{c: cohort}",
     # A filter still needs a non-singleton input.
     "(42)[it > 1]",
 ]
@@ -324,6 +333,13 @@ def test_pipe_annotations(
 
 @pytest.mark.parametrize("source", VALUE_PROJECTION_QUERIES)
 def test_value_projection_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", CHAIN_QUERIES)
+def test_chain_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)

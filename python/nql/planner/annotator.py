@@ -6,6 +6,7 @@ from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
+    EnclosingFrame,
     InputFrame,
     InputResolution,
     ItResolution,
@@ -321,7 +322,7 @@ class Annotator:
             raise AnnotationError(self._singleton_message("filter", scope), node.obj.span)
 
         input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
-        predicate_scope: Scope = [*scope, input_frame]
+        predicate_scope: Scope = [*scope, *self._enclosing_frames(node), input_frame]
         predicate_type = self.visit(node.predicate, predicate_scope)
         # The predicate starts with the input's cardinality; it must be one
         # bool per element, not a list per element.
@@ -435,8 +436,51 @@ class Annotator:
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        result_struct, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
+        body_scope: Scope = [*scope, *self._enclosing_frames(node)]
+        result_struct, _ = self._visit_projection_body(node.items, node.obj, input_type, body_scope)
         return NqlType(result_struct, input_type.cardinality)
+
+    def _enclosing_frames(
+        self, step: ast.Projection | ast.ValueProjection | ast.Filter
+    ) -> list[EnclosingFrame]:
+        """Frames for the elements the name steps of `step`'s chain passed
+        through, outermost first (docs/scope.md): in `courses.lectures[…].{…}`,
+        the course's. Each element was visited in the step's scope, so its
+        type already starts with the context `K`."""
+        if step.parenthesized_obj:
+            return []
+        return [
+            EnclosingFrame(input_expr=element, input_type=self.type_of(element))
+            for element in self._chain_elements(step.obj)
+        ]
+
+    def _chain_elements(self, node: ast.Expression) -> list[ast.Expression]:
+        """The values whose elements the name steps up to `node` passed
+        through, outermost first. A bracket, `{ }` or `( )` step keeps those
+        before it; parentheses start a new chain, but a name step on a
+        parenthesized value still passes through that value's element.
+
+        A bracket mints fresh rows for its input's last level, so an element
+        that has that level is left out: its rows are not the bracket's
+        (`courses.lectures` in `courses.lectures.title[…]`). This is decided
+        by length, never by comparing alignments."""
+        match node:
+            case ast.FieldAccess(obj=obj):
+                before = [] if node.parenthesized_obj else self._chain_elements(obj)
+                return [*before, obj]
+            case ast.Filter():
+                if node.parenthesized_obj:
+                    return []
+                depth = len(self.type_of(node).cardinality)
+                return [
+                    element
+                    for element in self._chain_elements(node.obj)
+                    if len(self.type_of(element).cardinality) < depth
+                ]
+            case ast.Projection() | ast.ValueProjection():
+                return [] if node.parenthesized_obj else self._chain_elements(node.obj)
+            case _:
+                return []
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:
         """`input.(expr)`, typed like one projection item (docs/scope.md):
@@ -444,7 +488,8 @@ class Annotator:
         the input's cardinality."""
         input_type = self.visit(node.obj, scope)
         input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
-        return self.visit(node.expr, [*scope, input_frame])
+        enclosing = self._enclosing_frames(node)
+        return self.visit(node.expr, [*scope, *enclosing, input_frame])
 
     def _visit_projection_body(
         self,

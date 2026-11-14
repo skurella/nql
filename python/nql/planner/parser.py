@@ -40,6 +40,10 @@ from nql.span import Span
 
 
 class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
+    def __init__(self) -> None:
+        super().__init__()
+        self.parenthesized_ids: set[int] = set()
+
     @staticmethod
     def _to_span(tok: Token) -> Span:
         assert tok.start_pos is not None
@@ -165,7 +169,20 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def field_access(self, meta: Meta, children: list[object]) -> FieldAccess:
         obj = cast(Expression, children[0])
         name_tok = cast(Token, children[1])
-        return FieldAccess(span=self._meta_span(meta), obj=obj, name=str(name_tok))
+        return FieldAccess(
+            span=self._meta_span(meta),
+            obj=obj,
+            name=str(name_tok),
+            parenthesized_obj=self._parenthesized(obj),
+        )
+
+    def parenthesized(self, children: list[object]) -> Expression:
+        expr = cast(Expression, children[0])
+        self.parenthesized_ids.add(id(expr))
+        return expr
+
+    def _parenthesized(self, obj: Expression) -> bool:
+        return id(obj) in self.parenthesized_ids
 
     def name_ref(self, children: list[Token]) -> NameRef:
         tok = children[0]
@@ -185,13 +202,19 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
             obj=obj,
             items=items,
             suffix_span=self._operator_span(dot, meta),
+            parenthesized_obj=self._parenthesized(obj),
         )
 
     @v_args(meta=True)
     def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
         obj = cast(Expression, children[0])
         expr = cast(Expression, children[1])
-        return ValueProjection(span=self._meta_span(meta), obj=obj, expr=expr)
+        return ValueProjection(
+            span=self._meta_span(meta),
+            obj=obj,
+            expr=expr,
+            parenthesized_obj=self._parenthesized(obj),
+        )
 
     @v_args(meta=True)
     def filter_expr(self, meta: Meta, children: list[object]) -> Filter:
@@ -203,6 +226,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
             obj=obj,
             predicate=predicate,
             suffix_span=self._operator_span(bracket, meta),
+            parenthesized_obj=self._parenthesized(obj),
         )
 
     @v_args(meta=True)
@@ -240,6 +264,8 @@ class Parser:
         if not source.strip():
             raise ParseError("empty input", Span(0, 0))
         try:
+            # The ids of nodes written in parentheses, for this parse only.
+            self._transformer.parenthesized_ids = set()
             tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
             return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:

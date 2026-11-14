@@ -43,7 +43,7 @@
      | FALSE          -> bool_literal
      | IDENT "(" call_args ")" -> call
      | "{" body_items "}" -> struct_literal
-     | "(" expression ")"
+     | "(" expression ")" -> parenthesized
      | IDENT          -> name_ref
 
 // Positional arguments come before named ones. Which functions exist and

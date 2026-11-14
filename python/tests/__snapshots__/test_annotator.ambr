@@ -363,6 +363,22 @@
     |       ^
   '''
 # ---
+# name: test_annotation_error[(courses.lectures).{t: staff_name}]
+  '''
+  name 'staff_name' not in scope
+  
+  1 | (courses.lectures).{t: staff_name}
+    |                        ^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[(degrees.years).modules.{code, n: name}]
+  '''
+  name 'name' not in scope
+  
+  1 | (degrees.years).modules.{code, n: name}
+    |                                   ^^^^
+  '''
+# ---
 # name: test_annotation_error[-"x"]
   '''
   unary '-' not supported for this type
@@ -627,6 +643,30 @@
     | ^^^^^
   '''
 # ---
+# name: test_annotation_error[courses.(lectures).{t: staff_name}]
+  '''
+  name 'staff_name' not in scope
+  
+  1 | courses.(lectures).{t: staff_name}
+    |                        ^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.lectures | it.{t: staff_name}]
+  '''
+  name 'staff_name' not in scope
+  
+  1 | courses.lectures | it.{t: staff_name}
+    |                           ^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.lectures.title[it != "Layout"].{t: it, w: week}]
+  '''
+  name 'week' not in scope
+  
+  1 | courses.lectures.title[it != "Layout"].{t: it, w: week}
+    |                                                   ^^^^
+  '''
+# ---
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
@@ -659,6 +699,14 @@
     |                               ^^^^^
   '''
 # ---
+# name: test_annotation_error[courses.{l: lectures}.l.{t: staff_name}]
+  '''
+  name 'staff_name' not in scope
+  
+  1 | courses.{l: lectures}.l.{t: staff_name}
+    |                             ^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[courses.{n: sum(sum(lectures.week))}]
   '''
   aggregate 'sum' operand has nothing to fold beneath the enclosing context
@@ -673,6 +721,14 @@
   
   1 | courses.{q: lectures.week + lectures.week}
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}]
+  '''
+  name 'title' not in scope
+  
+  1 | courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}
+    |                                                                   ^^^^^
   '''
 # ---
 # name: test_annotation_error[courses.{x: lectures.{g: group(it)}}]
@@ -811,6 +867,14 @@
     |                     ^^^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[group(courses.lectures, by: {staff_name})]
+  '''
+  name 'staff_name' not in scope
+  
+  1 | group(courses.lectures, by: {staff_name})
+    |                              ^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {*})]
   '''
   group key 'value' conflicts with group value field
@@ -857,14 +921,6 @@
   
   1 | group(results, by: {h: g + 1, g: grade})
     |                        ^
-  '''
-# ---
-# name: test_annotation_error[group(results, by: {student_name}).value.{student_name}]
-  '''
-  name 'student_name' not in scope
-  
-  1 | group(results, by: {student_name}).value.{student_name}
-    |                                           ^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[group(results, by: {student_name}).{d: value.grade - value.grade}]
@@ -1137,14 +1193,6 @@
   
   1 | students.cohort > 2023 and students.cohort < 2025
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[students.cohort[cohort >= 2024]]
-  '''
-  name 'cohort' not in scope
-  
-  1 | students.cohort[cohort >= 2024]
-    |                 ^^^^^^
   '''
 # ---
 # name: test_annotation_error[students.cohort[students.cohort >= 2024]]
@@ -1501,6 +1549,48 @@
     |     ^^^^^^^
   '''
 # ---
+# name: test_chain_annotations[(degrees.years).modules.{code, y: year}]
+  '{code: text, y: int} @ (A, B, C)'
+# ---
+# name: test_chain_annotations[courses.lectures.(week + count(labs))]
+  'int @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.{week, t: staff_name}]
+  '{week: int, t: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.{week}.{t: title}]
+  '{t: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures[staff_name = "Mead"].{week}]
+  '{week: int} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures[week > 1].{week}.{week, t: staff_name}]
+  '{week: int, t: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[degrees.years.modules.{code, year, name}]
+  '{code: text, year: int, name: text} @ (A, B, C)'
+# ---
+# name: test_chain_annotations[group(results, by: {student_name}).value.{grade, student_name}]
+  '{grade: int, student_name: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[staff.{x: degrees.years.{n: name}}]
+  '{x: {n: text} @ (B, C)} @ (A,)'
+# ---
+# name: test_chain_annotations[students.cohort.{c: cohort}]
+  '{c: int} @ (A,)'
+# ---
+# name: test_chain_annotations[students.cohort[cohort >= 2024]]
+  'int @ (A,)'
+# ---
+# name: test_chain_annotations[students.{name, x: courses.lectures[staff_name = "Mead"].{week, name}}]
+  '{name: text, x: {week: int, name: text} @ (B, C)} @ (A,)'
+# ---
+# name: test_chain_annotations[term.name.{n: it, weeks}]
+  '{n: text, weeks: int}'
+# ---
+# name: test_chain_annotations[{staff_name: "me", x: courses.lectures.{week, s: staff_name}}]
+  '{staff_name: text, x: {week: int, s: text} @ (A, B)}'
+# ---
 # name: test_filter_annotations[courses.lectures[week > 1].{title}]
   '{title: text} @ (A, B)'
 # ---
@@ -1737,14 +1827,6 @@
   
   1 | students.cohort.{*}
     |                  ^
-  '''
-# ---
-# name: test_it_annotation_error[students.cohort.{c: cohort}]
-  '''
-  name 'cohort' not in scope
-  
-  1 | students.cohort.{c: cohort}
-    |                     ^^^^^^
   '''
 # ---
 # name: test_it_annotation_error[students.it]

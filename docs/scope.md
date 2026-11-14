@@ -70,7 +70,8 @@ These apply uniformly to annotation and execution.
   input frame, `()` when there is none) it is broadcast, the same value
   in every row. The context of a frame is the `K` of an
   expression placed directly in it: `()` for the catalog, the input's
-  cardinality for an input frame, and for any other frame that of the
+  cardinality for an input frame, the element's cardinality for a
+  chain's enclosing element (below), and for any other frame that of the
   nearest input frame beneath it. So a field of an outer current element
   is that element's field (in `students.{name, x: results.{n: name}}`,
   `n` is the current student's name), while a table named inside a
@@ -89,6 +90,21 @@ These apply uniformly to annotation and execution.
   structural — it reads the input frame's fields directly. The input
   need not be a struct: a non-struct input frame contributes no names,
   and `*` over it is an annotation error.
+- A projection, value projection or filter over a chain also sees the
+  fields of every element the chain's name steps passed through, innermost
+  first, in frames between the outer scope and its input frame: in
+  `courses.lectures[staff_name = "Mead"].{week, t: staff_name}`,
+  `staff_name` is the lecture's course's. A chain is a start followed by
+  name steps, `.{…}`, `.(…)` and `[…]`; a bracket does not end it, and
+  after braces or parentheses the earlier elements stay visible
+  (`courses.lectures.{week}.{t: staff_name}`). Parentheses start a new
+  chain, and a pipe, a bound name or a function argument holds a plain
+  value, so `(courses.lectures).{t: staff_name}` and
+  `group(courses.lectures, by: {staff_name})` do not see the course. These
+  frames bind no `it` and add no rows; one whose rows the input no longer
+  has (after a bracket over the elements' values,
+  `courses.lectures.title[…]`) is left out. An element's field shadows an
+  outer name or sibling of the same name.
 - A filter extends scope only for its predicate. It requires an input
   longer than the enclosing context `K` (a list in each row) and a
   predicate that is one bool per element, and pushes an input frame derived from
@@ -138,8 +154,8 @@ These apply uniformly to annotation and execution.
 - Literals, arithmetic, unary, aggregate, field access, and field
   reference expressions pass scope to their children unchanged.
 - Names visible *across* a projection or value projection boundary are
-  bounded by the input expression's result — there is no automatic walk-through to
-  grandparent frames. If you want such a name to remain visible, plumb
+  bounded by the input expression's result and the elements of its chain
+  — there is no automatic walk-through to grandparent frames. If you want such a name to remain visible, plumb
   it through.
 
 ## The two phases
@@ -225,7 +241,7 @@ def visit(node, scope: Scope) -> Result:
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # pure function; also binds `it`
             output_frame = Frame()
-            inner = [*scope, input_frame, output_frame]
+            inner = [*scope, *chain_frames(node), input_frame, output_frame]
             for item in items:
                 child_result = visit(item.expr, inner)
                 output_frame.append(Entry(item.name, child_result))
@@ -234,12 +250,12 @@ def visit(node, scope: Scope) -> Result:
         case ValueProjection(input, expr):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # as in Projection
-            return visit(expr, [*scope, input_frame])       # value per element
+            return visit(expr, [*scope, *chain_frames(node), input_frame])  # value per element
 
         case Filter(input, predicate):
             input_result = visit(input, scope)
             predicate_frame = frame_of(input_result)        # also binds `it`
-            predicate_scope = [*scope, predicate_frame]
+            predicate_scope = [*scope, *chain_frames(node), predicate_frame]
             visit(predicate, predicate_scope)
             return filter_result(input_result)
 
@@ -258,6 +274,7 @@ def visit(node, scope: Scope) -> Result:
             return group_result(input_result, frame_to_result(output_frame))
 ```
 
+`chain_frames` holds the elements of the input's chain (see Invariants).
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the

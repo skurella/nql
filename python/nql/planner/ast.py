@@ -60,6 +60,9 @@ class FieldAccess(Node):
 
     obj: Expression
     name: str
+    # `obj` was written in parentheses, which start a new chain
+    # (docs/scope.md); the same field on the other postfix steps.
+    parenthesized_obj: bool = False
 
 
 @dataclass(eq=False)
@@ -90,6 +93,7 @@ class Filter(Node):
     predicate: Expression
     # The filter's own text, `[...]`, without its input.
     suffix_span: Span
+    parenthesized_obj: bool = False
 
 
 @dataclass(eq=False)
@@ -133,6 +137,7 @@ class Projection(Node):
     items: list[BodyItem]
     # The projection's own text, `.{...}`, without its input.
     suffix_span: Span
+    parenthesized_obj: bool = False
 
 
 @dataclass(eq=False)
@@ -149,6 +154,7 @@ class ValueProjection(Node):
 
     obj: Expression
     expr: Expression
+    parenthesized_obj: bool = False
 
 
 Expression = (
