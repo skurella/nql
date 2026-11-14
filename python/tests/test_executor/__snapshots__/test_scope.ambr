@@ -210,25 +210,13 @@
       "t": "Signals and Systems",
       "x": [
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "Signals and Systems"
         },
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "Signals and Systems"
         },
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "Signals and Systems"
         }
       ]
     },
@@ -236,25 +224,13 @@
       "t": "Information Theory",
       "x": [
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "Information Theory"
         },
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "Information Theory"
         },
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "Information Theory"
         }
       ]
     },
@@ -262,25 +238,13 @@
       "t": "VLSI Design",
       "x": [
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "VLSI Design"
         },
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "VLSI Design"
         },
         {
-          "n": [
-            "Signals and Systems",
-            "Information Theory",
-            "VLSI Design"
-          ]
+          "n": "VLSI Design"
         }
       ]
     }
@@ -344,6 +308,102 @@
   ]
   '''
 # ---
+# name: test_scope_queries[courses.{title, x: students.{n: count(lectures)}}]
+  '''
+  [
+    {
+      "title": "Signals and Systems",
+      "x": [
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        }
+      ]
+    },
+    {
+      "title": "Information Theory",
+      "x": [
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        }
+      ]
+    },
+    {
+      "title": "VLSI Design",
+      "x": [
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        },
+        {
+          "n": 3
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.(results.({n: name}))]
+  '''
+  [
+    [
+      {
+        "n": "Ada"
+      },
+      {
+        "n": "Ada"
+      },
+      {
+        "n": "Ada"
+      },
+      {
+        "n": "Ada"
+      }
+    ],
+    [
+      {
+        "n": "Grace"
+      },
+      {
+        "n": "Grace"
+      },
+      {
+        "n": "Grace"
+      },
+      {
+        "n": "Grace"
+      }
+    ],
+    [
+      {
+        "n": "Katherine"
+      },
+      {
+        "n": "Katherine"
+      },
+      {
+        "n": "Katherine"
+      },
+      {
+        "n": "Katherine"
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_scope_queries[students.{department: department}]
   '''
   [
@@ -377,6 +437,24 @@
   ]
   '''
 # ---
+# name: test_scope_queries[students.{name, n: count(results[student_name = name])}]
+  '''
+  [
+    {
+      "n": 2,
+      "name": "Ada"
+    },
+    {
+      "n": 1,
+      "name": "Grace"
+    },
+    {
+      "n": 1,
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
 # name: test_scope_queries[students.{name, term}]
   '''
   [
@@ -400,6 +478,63 @@
         "name": "Spring 2026",
         "weeks": 12
       }
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{name, x: results.{n: name}}]
+  '''
+  [
+    {
+      "name": "Ada",
+      "x": [
+        {
+          "n": "Ada"
+        },
+        {
+          "n": "Ada"
+        },
+        {
+          "n": "Ada"
+        },
+        {
+          "n": "Ada"
+        }
+      ]
+    },
+    {
+      "name": "Grace",
+      "x": [
+        {
+          "n": "Grace"
+        },
+        {
+          "n": "Grace"
+        },
+        {
+          "n": "Grace"
+        },
+        {
+          "n": "Grace"
+        }
+      ]
+    },
+    {
+      "name": "Katherine",
+      "x": [
+        {
+          "n": "Katherine"
+        },
+        {
+          "n": "Katherine"
+        },
+        {
+          "n": "Katherine"
+        },
+        {
+          "n": "Katherine"
+        }
+      ]
     }
   ]
   '''
@@ -439,6 +574,60 @@
     },
     {
       "term_name": "Spring 2026"
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[students.{x: results | it.{n: name}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "n": "Ada"
+        },
+        {
+          "n": "Ada"
+        },
+        {
+          "n": "Ada"
+        },
+        {
+          "n": "Ada"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "n": "Grace"
+        },
+        {
+          "n": "Grace"
+        },
+        {
+          "n": "Grace"
+        },
+        {
+          "n": "Grace"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "n": "Katherine"
+        },
+        {
+          "n": "Katherine"
+        },
+        {
+          "n": "Katherine"
+        },
+        {
+          "n": "Katherine"
+        }
+      ]
     }
   ]
   '''

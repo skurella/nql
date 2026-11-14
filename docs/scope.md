@@ -39,7 +39,8 @@ A node does **not** return a scope to its caller. It returns a single
 
 Anything in the caller that needs to know "what does this node make
 available" reads that result. In particular, a projection derives its
-input frame purely from the result of visiting its input — at annotation
+input frame from the result of visiting its input, lifted to the
+enclosing row (below) — at annotation
 that means walking the struct type's fields, at execution it means
 walking the produced dict's entries. The shape of the recursion is
 identical in both phases.
@@ -74,8 +75,16 @@ These apply uniformly to annotation and execution.
   structural — it reads the input frame's fields directly. The input
   need not be a struct: a non-struct input frame contributes no names,
   and `*` over it is an annotation error.
-- A filter extends scope only for its predicate. It requires a
-  non-singleton input and pushes an input frame derived from
+- A projection, value projection, filter or `group` nested in a row is
+  evaluated once per enclosing row: its input is lifted to that row (the
+  innermost enclosing input frame's cardinality) before its items,
+  expression, predicate or keys are visited. So a value of an enclosing
+  row is that row's value: in `students.{x: results.{n: name}}`, `n` is
+  the current student's name.
+- A filter extends scope only for its predicate. It requires an input
+  with an axis beyond the enclosing row (`courses.{x: term[true]}` and
+  `students.{x: it[true]}` are annotation errors) and pushes an input
+  frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
 - A value projection `x.(e)` evaluates `e` per element of `x`. `e` sees
@@ -207,7 +216,7 @@ def visit(node, scope: Scope) -> Result:
             return frame_to_result(frame)                   # struct type / value
 
         case Projection(input, items):
-            input_result = visit(input, scope)
+            input_result = lift_to_row(visit(input, scope), scope)
             input_frame = frame_of(input_result)            # pure function; also binds `it`
             output_frame = Frame()
             inner = [*scope, input_frame, output_frame]
@@ -217,12 +226,12 @@ def visit(node, scope: Scope) -> Result:
             return frame_to_result(output_frame)            # struct type / value
 
         case ValueProjection(input, expr):
-            input_result = visit(input, scope)
+            input_result = lift_to_row(visit(input, scope), scope)
             input_frame = frame_of(input_result)            # as in Projection
             return visit(expr, [*scope, input_frame])       # value per element
 
         case Filter(input, predicate):
-            input_result = visit(input, scope)
+            input_result = lift_to_row(visit(input, scope), scope)
             predicate_frame = frame_of(input_result)        # also binds `it`
             predicate_scope = [*scope, predicate_frame]
             visit(predicate, predicate_scope)
@@ -233,7 +242,7 @@ def visit(node, scope: Scope) -> Result:
             return visit(body, [*scope, PipeFrame(it=input_result)])  # binds only `it`
 
         case Call("group", [input], by=keys):
-            input_result = visit(input, scope)
+            input_result = lift_to_row(visit(input, scope), scope)
             input_frame = frame_of(input_result)            # as in Projection
             output_frame = Frame()
             inner = [*scope, input_frame, output_frame]
@@ -243,6 +252,7 @@ def visit(node, scope: Scope) -> Result:
             return group_result(input_result, frame_to_result(output_frame))
 ```
 
+`lift_to_row` lifts the input to the enclosing row (see Invariants).
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the

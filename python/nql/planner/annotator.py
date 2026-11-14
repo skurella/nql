@@ -61,6 +61,9 @@ class Annotator:
         # order. The LQP builder wraps each in a FieldAccessNode against
         # the projection's input.
         self.star_expansions: dict[int, StarExpansion] = {}
+        # For the input of each projection, value projection, filter and
+        # `group`, its type lifted to the enclosing row (`_visit_input`).
+        self.input_types: dict[int, NqlType] = {}
         # For each `group` call, its `by:` struct literal (a synthesized
         # `{*}` when omitted), so the builder builds what was annotated.
         self.group_bodies: dict[int, ast.StructLiteral] = {}
@@ -211,8 +214,8 @@ class Annotator:
                 return field_type
             case SchemaResolution(nql_type=nql_type):
                 return nql_type
-            case ItResolution(input_expr=input_expr):
-                return self.types[id(input_expr)]
+            case ItResolution(input_type=input_type):
+                return input_type
 
     def _visit_call(self, node: ast.Call, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
         """
@@ -280,10 +283,10 @@ class Annotator:
         return replace(element_type, cardinality=cardinality)
 
     def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
-        input_type = self.visit(node.obj, scope)
+        input_type = self._visit_input(node.obj, scope)
         input_cardinality = input_type.cardinality
-        if not input_cardinality:
-            raise AnnotationError("filter requires a non-singleton input", node.obj.span)
+        if len(input_cardinality) == len(context_cardinality(scope)):
+            raise AnnotationError(self._singleton_message("filter", scope), node.obj.span)
 
         input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
         predicate_scope: Scope = [*scope, input_frame]
@@ -333,12 +336,12 @@ class Annotator:
         )
         subject = node.args[0]
 
-        input_type = self.visit(subject, scope)
+        input_type = self._visit_input(subject, scope)
         if not isinstance(input_type, StructType):
             raise AnnotationError("group requires a struct", node.span)
         input_cardinality = input_type.cardinality
-        if not input_cardinality:
-            raise AnnotationError("group requires a non-singleton input", node.span)
+        if len(input_cardinality) == len(context_cardinality(scope)):
+            raise AnnotationError(self._singleton_message("group", scope), node.span)
         if not isinstance(by, ast.StructLiteral):
             raise AnnotationError("'by:' must be a struct literal, e.g. by: {status}", by.span)
 
@@ -391,17 +394,43 @@ class Annotator:
     def _visit_pipe(self, node: ast.Pipe, scope: Scope, parent_cardinality: Cardinality) -> NqlType:
         """`x | e` (docs/scope.md). Both sides stand in the pipe's own
         position and take its parent cardinality, so `x | it` types as `x`."""
-        self.visit(node.input, scope, parent_cardinality)
-        return self.visit(node.body, [*scope, PipeFrame(node.input)], parent_cardinality)
+        input_type = self.visit(node.input, scope, parent_cardinality)
+        pipe_scope: Scope = [*scope, PipeFrame(node.input, input_type)]
+        return self.visit(node.body, pipe_scope, parent_cardinality)
+
+    def _visit_input(self, node: ast.Expression, scope: Scope) -> NqlType:
+        """The input of a projection, value projection, filter or `group`,
+        lifted to the enclosing row K (docs/scope.md) before the items are
+        visited: a nested projection is evaluated once per row of K and
+        element of the input, so a name of an enclosing element is the
+        current row's value. `results` inside `students.{...}` is `(S, R)`."""
+        context = context_cardinality(scope)
+        input_type = self._lift_or_error(
+            self.visit(node, scope, context),
+            context,
+            "input has incompatible cardinality",
+            node.span,
+        )
+        self.input_types[id(node)] = input_type
+        return input_type
+
+    @staticmethod
+    def _singleton_message(construct: str, scope: Scope) -> str:
+        """A filter or `group` needs an input with an axis beyond the enclosing
+        row; inside a row, a lifted single value is one value per row."""
+        message = f"{construct} requires a non-singleton input"
+        if context_cardinality(scope):
+            message += "; this is a single value per enclosing row"
+        return message
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
-        input_type = self.visit(node.obj, scope)
+        input_type = self._visit_input(node.obj, scope)
         result, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
         return result
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:
         """`input.(expr)`, typed like one projection item (docs/scope.md)."""
-        input_type = self.visit(node.obj, scope)
+        input_type = self._visit_input(node.obj, scope)
         input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
         expr_type = self.visit(node.expr, [*scope, input_frame], input_type.cardinality)
         return self._lift_or_error(

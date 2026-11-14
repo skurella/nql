@@ -50,6 +50,9 @@ class Builder:
         # AST node that produced it, or for nodes the builder adds itself
         # (lifts, group keys, `*` reads) the source they stand for.
         self._spans: dict[int, Span] = {}
+        # For each input of a projection, value projection, filter or
+        # `group`, its LQP lifted to the enclosing row (`_build_input`).
+        self._inputs: dict[int, lqp.LQPNode] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self._build(node, None)
@@ -72,6 +75,29 @@ class Builder:
                 span = node.span
         self._spans.setdefault(id(result), span)
         return result
+
+    def _input_lqp(self, node: ast.Expression) -> lqp.LQPNode:
+        # A frame's input: lifted to the enclosing row for an input frame,
+        # the value as built for a pipe's.
+        if id(node) in self._inputs:
+            return self._inputs[id(node)]
+        return self._built_lqp(node)
+
+    def _build_input(self, node: ast.Expression, parent_lqp: lqp.LQPNode | None) -> lqp.LQPNode:
+        """Builds the input of a projection, value projection, filter or
+        `group`, lifted to the enclosing row as the annotator lifted it.
+        `parent_lqp` is the innermost enclosing input, whose cardinality is
+        that row's."""
+        input_lqp = self._build(node, parent_lqp)
+        if parent_lqp is not None:
+            # The lift stands for the input expression, lifted to the row.
+            input_lqp = self._lift_to(
+                input_lqp, parent_lqp.output_type.cardinality, parent_lqp, node.span
+            )
+        fitted_type = self._annotator.input_types[id(node)]
+        assert input_lqp.output_type.cardinality == fitted_type.cardinality
+        self._inputs[id(node)] = input_lqp
+        return input_lqp
 
     def _built_lqp(self, node: ast.Expression) -> lqp.LQPNode:
         # Scope only exposes entries whose producer is lexically earlier
@@ -154,8 +180,10 @@ class Builder:
 
     def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
         match resolution:
-            case SiblingResolution(producer=producer) | ItResolution(input_expr=producer):
+            case SiblingResolution(producer=producer):
                 return self._built_lqp(producer)
+            case ItResolution(input_expr=input_expr):
+                return self._input_lqp(input_expr)
             case InputResolution():
                 return self._field_access(resolution)
             case SchemaResolution(key=key, nql_type=nql_type):
@@ -168,7 +196,7 @@ class Builder:
         # pair lowers to one FieldAccessNode over the input's built LQP.
         return lqp.FieldAccessNode(
             output_type=resolution.field_type,
-            producer=self._built_lqp(resolution.input_expr),
+            producer=self._input_lqp(resolution.input_expr),
             field_name=resolution.field_name,
         )
 
@@ -218,7 +246,7 @@ class Builder:
         # Build the input first so subsequent _field_access calls can
         # reuse the cached input LQP, and so the projection can carry
         # an input edge as a uniform shape source for table cases.
-        input_lqp = self._build(node.obj, parent_lqp)
+        input_lqp = self._build_input(node.obj, parent_lqp)
         return self._build_projection_body(node.items, input_lqp, self._type_of(node))
 
     def _build_projection_body(
@@ -252,7 +280,7 @@ class Builder:
     ) -> lqp.LQPNode:
         # Built like one projection item over the input, without a node to
         # assemble a struct: the fitted value is its LQP.
-        input_lqp = self._build(node.obj, parent_lqp)
+        input_lqp = self._build_input(node.obj, parent_lqp)
         value_lqp = self._build(node.expr, input_lqp)
         # A lift here is the whole `x.(e)`: e's value fitted to x's elements.
         value_lqp = self._lift_to(
@@ -262,7 +290,7 @@ class Builder:
         return value_lqp
 
     def _build_filter(self, node: ast.Filter, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
-        input_lqp = self._build(node.obj, parent_lqp)
+        input_lqp = self._build_input(node.obj, parent_lqp)
         predicate_lqp = self._build(node.predicate, input_lqp)
         predicate_lqp = self._lift_to(
             predicate_lqp, input_lqp.output_type.cardinality, input_lqp, node.predicate.span
@@ -277,7 +305,7 @@ class Builder:
     def _build_group(self, node: ast.Call, parent_lqp: lqp.LQPNode | None) -> lqp.GroupByNode:
         # The `by:` body is built like a projection body over the input,
         # giving one key struct per element.
-        input_lqp = self._build(node.args[0], parent_lqp)
+        input_lqp = self._build_input(node.args[0], parent_lqp)
         by = self._annotator.group_body_of(node)
         key_lqp = self._build_projection_body(by.fields, input_lqp, self._type_of(by))
         self._spans.setdefault(id(key_lqp), by.span)

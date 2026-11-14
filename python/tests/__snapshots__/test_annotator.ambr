@@ -287,9 +287,6 @@
 # name: test_aggregate_annotations[min(students.cohort)]
   'int'
 # ---
-# name: test_aggregate_annotations[students[cohort = max(students[true].cohort)].{name}]
-  '{name: text} @ (A,)'
-# ---
 # name: test_aggregate_annotations[sum(courses.lectures.week)]
   'int'
 # ---
@@ -307,6 +304,9 @@
 # ---
 # name: test_aggregate_annotations[{c: courses}.{n: count(c.lectures)}]
   '{n: int}'
+# ---
+# name: test_aggregate_annotations[{m: max(students.cohort)}.(students[cohort = m].{name})]
+  '{name: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[{sum: 1}.{total: sum(students.cohort) + sum}]
   '{total: int}'
@@ -642,12 +642,36 @@
     |             ^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[courses.{x: group({t: title}, by: {t})}]
+  '''
+  group requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | courses.{x: group({t: title}, by: {t})}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.{x: term[true]}]
+  '''
+  filter requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | courses.{x: term[true]}
+    |             ^^^^
+  '''
+# ---
 # name: test_annotation_error[courses.{x: {*}}]
   '''
   '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
   
   1 | courses.{x: {*}}
     |              ^
+  '''
+# ---
+# name: test_annotation_error[courses.{x: {a: title}[a = "VLSI Design"]}]
+  '''
+  filter requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | courses.{x: {a: title}[a = "VLSI Design"]}
+    |             ^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[degrees.{n: count(years)}.{m: count(n)}]
@@ -1050,6 +1074,22 @@
     |                      ^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[students.{x: it[true]}]
+  '''
+  filter requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | students.{x: it[true]}
+    |              ^^
+  '''
+# ---
+# name: test_annotation_error[students.{x: results.{n: count(name)}}]
+  '''
+  aggregate 'count' operand has no axis to fold beneath the enclosing context
+  
+  1 | students.{x: results.{n: count(name)}}
+    |                          ^^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[students[any(students.cohort > 2000)]]
   '''
   aggregate 'any' operand has no axis to fold beneath the enclosing context
@@ -1064,6 +1104,14 @@
   
   1 | students[cohort = max(students.cohort)].{name}
     |                   ^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[students[cohort = max(students[true].cohort)].{name}]
+  '''
+  filter requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | students[cohort = max(students[true].cohort)].{name}
+    |                       ^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[students[cohort]]
@@ -1573,7 +1621,7 @@
   '{cohort: int, value: {} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[students.{x: group(results, by: {name})}]
-  '{x: {name: text @ (A,), value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)} @ (A,)'
+  '{x: {name: text, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[{k: 1, g: group(staff, by: {k})}]
   '{k: int, g: {k: int, value: {name: text, title: text} @ (B,)} @ (A,)}'
@@ -2095,10 +2143,16 @@
   '{report: {course: text, term: text}} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{t: title, x: students.{n: t}}]
-  '{t: text, x: {n: text @ (A,)} @ (B,)} @ (A,)'
+  '{t: text, x: {n: text} @ (B,)} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{title, students}]
   '{title: text, students: {name: text, cohort: int} @ (B,)} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{title, x: students.{n: count(lectures)}}]
+  '{title: text, x: {n: int} @ (B,)} @ (A,)'
+# ---
+# name: test_scope_annotations[students.(results.({n: name}))]
+  '{n: text} @ (A, B)'
 # ---
 # name: test_scope_annotations[students.{department: department}]
   '{department: text} @ (A,)'
@@ -2106,14 +2160,23 @@
 # name: test_scope_annotations[students.{name, department}]
   '{name: text, department: text} @ (A,)'
 # ---
+# name: test_scope_annotations[students.{name, n: count(results[student_name = name])}]
+  '{name: text, n: int} @ (A,)'
+# ---
 # name: test_scope_annotations[students.{name, term}]
   '{name: text, term: {name: text, weeks: int}} @ (A,)'
+# ---
+# name: test_scope_annotations[students.{name, x: results.{n: name}}]
+  '{name: text, x: {n: text} @ (B,)} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{report: {name: name, department: department}}]
   '{report: {name: text, department: text}} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{term_name: term.name}]
   '{term_name: text} @ (A,)'
+# ---
+# name: test_scope_annotations[students.{x: results | it.{n: name}}]
+  '{x: {n: text} @ (B,)} @ (A,)'
 # ---
 # name: test_scope_annotations[{a: 1, b: {c: a}}]
   '{a: int, b: {c: int}}'

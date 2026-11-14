@@ -635,18 +635,6 @@
 # name: test_aggregate_queries[min(students.cohort)]
   '2023'
 # ---
-# name: test_aggregate_queries[students[cohort = max(students[true].cohort)].{name}]
-  '''
-  [
-    {
-      "name": "Ada"
-    },
-    {
-      "name": "Katherine"
-    }
-  ]
-  '''
-# ---
 # name: test_aggregate_queries[sum(courses.lectures.week)]
   '18'
 # ---
@@ -667,6 +655,18 @@
   {
     "n": 9
   }
+  '''
+# ---
+# name: test_aggregate_queries[{m: max(students.cohort)}.(students[cohort = m].{name})]
+  '''
+  [
+    {
+      "name": "Ada"
+    },
+    {
+      "name": "Katherine"
+    }
+  ]
   '''
 # ---
 # name: test_aggregate_queries[{sum: 1}.{total: sum(students.cohort) + sum}]

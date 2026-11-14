@@ -44,9 +44,11 @@ class SchemaResolution:
 @dataclass(frozen=True)
 class ItResolution:
     """The reserved name `it`, resolved to its innermost binding
-    (docs/scope.md). Its type is the bound input expression's type."""
+    (docs/scope.md). `input_type` is the bound input's type as its frame
+    holds it: lifted to the enclosing row for an input frame."""
 
     input_expr: ast.Expression
+    input_type: NqlType = field(compare=False)
 
 
 type Resolution = SiblingResolution | InputResolution | SchemaResolution | ItResolution
@@ -98,6 +100,7 @@ class PipeFrame:
     """The frame a pipe `x | e` pushes for `e`; it binds only `it` (docs/scope.md)."""
 
     input_expr: ast.Expression
+    input_type: NqlType
 
     def lookup(self, name: str) -> Resolution | None:
         return None
@@ -126,7 +129,7 @@ def resolve(scope: Scope, name: str) -> Resolution | None:
     for frame in reversed(scope):
         if name == ast.IT:
             if isinstance(frame, InputFrame | PipeFrame):
-                return ItResolution(input_expr=frame.input_expr)
+                return ItResolution(input_expr=frame.input_expr, input_type=frame.input_type)
             continue
         result = frame.lookup(name)
         if result is not None:

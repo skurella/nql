@@ -152,6 +152,15 @@ ANNOTATION_ERROR_QUERIES = [
     # row's alignment, so there is nothing left to fold.
     "students[cohort = max(students.cohort)].{name}",
     "courses.{n: count(courses)}",
+    # ...also from a nested row, which runs once per enclosing row.
+    "students.{x: results.{n: count(name)}}",
+    # Inside a row, a filter or group needs an input with an axis beyond the
+    # row: a single value is one value per row.
+    "courses.{x: term[true]}",
+    'courses.{x: {a: title}[a = "VLSI Design"]}',
+    "courses.{x: group({t: title}, by: {t})}",
+    "students.{x: it[true]}",
+    "students[cohort = max(students[true].cohort)].{name}",
     # Function names are ordinary names outside call position...
     "count",
     "count.x",

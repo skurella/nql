@@ -2281,11 +2281,7 @@
     {
       "x": [
         {
-          "name": [
-            "Ada",
-            "Grace",
-            "Katherine"
-          ],
+          "name": "Ada",
           "value": [
             {
               "course_title": "Signals and Systems",
@@ -2314,11 +2310,7 @@
     {
       "x": [
         {
-          "name": [
-            "Ada",
-            "Grace",
-            "Katherine"
-          ],
+          "name": "Grace",
           "value": [
             {
               "course_title": "Signals and Systems",
@@ -2347,11 +2339,7 @@
     {
       "x": [
         {
-          "name": [
-            "Ada",
-            "Grace",
-            "Katherine"
-          ],
+          "name": "Katherine",
           "value": [
             {
               "course_title": "Signals and Systems",

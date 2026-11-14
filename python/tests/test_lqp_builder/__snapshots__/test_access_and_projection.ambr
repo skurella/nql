@@ -126,9 +126,9 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = scan 'term' : {name: text, weeks: int}
-  %2 = field_access %1 "name" : text
-  %3 = projection {name: %2} : {name: text}
-  %4 = lift %3 to %0 : {name: text} @ (A,)
+  %2 = lift %1 to %0 : {name: text, weeks: int} @ (A,)
+  %3 = field_access %2 "name" : text @ (A,)
+  %4 = projection from %2 {name: %3} : {name: text} @ (A,)
   %5 = projection from %0 {term: %4} : {term: {name: text}} @ (A,)
   
   '''

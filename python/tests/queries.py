@@ -220,8 +220,8 @@ AGGREGATE_QUERIES = [
     "courses.{g: group(lectures, by: {week}).{week, n: count(value)}}",
     "degrees.{x: count(years[count(modules) > 1])}",
     "degrees[count(years[count(modules) > 0]) > 1].{name}",
-    # A filter mints a fresh alignment, so the filtered table is read whole.
-    "students[cohort = max(students[true].cohort)].{name}",
+    # A whole-table value is bound outside the table's rows.
+    "{m: max(students.cohort)}.(students[cohort = m].{name})",
     "courses[true].{n: count(courses.lectures)}",
     # A name followed by `(` is a call, whitespace or not, even when a field
     # of that name is in scope; elsewhere the name is an ordinary field.
@@ -322,8 +322,14 @@ SCOPE_QUERIES = [
     "{a: 1, b: {x: 2}.{x, a}}",
     # ...or to an enclosing projection's input.
     "{x: 1}.{y: {w: 2}.{w, x}}",
-    # Sibling reference from inside a nested projection over an unrelated source.
+    # A nested projection is evaluated once per enclosing row, so a value of
+    # the enclosing row is the current row's, over an unrelated list as well.
     "courses.{t: title, x: students.{n: t}}",
+    "students.{name, x: results.{n: name}}",
+    "students.{name, n: count(results[student_name = name])}",
+    "courses.{title, x: students.{n: count(lectures)}}",
+    "students.(results.({n: name}))",
+    "students.{x: results | it.{n: name}}",
 ]
 
 NESTED_CARDINALITY_QUERIES = [
