@@ -129,3 +129,21 @@ def summarize(name: str, results: list[QueryResult]) -> str:
 def failures(results: list[QueryResult], limit: int = 10) -> str:
     bad = [r for r in results if r.outcome not in ("same", "error-removed")]
     return "\n".join(f"--- {r.outcome}: {r.source}\n{r.detail}" for r in bad[:limit])
+
+
+def canonical_text(root: Any) -> str:
+    """The plan as text, nodes in post-order and alignments named in order of
+    appearance, so two plans equal up to alignment renaming print the same.
+    Unlike format_lqp, it knows OuterFilterNode."""
+    from nql.optimizer.core import children, kind, params, walk
+    from nql.planner.lqp_format import TypeFormatter
+
+    tf = TypeFormatter()
+    ids: dict[int, int] = {}
+    lines = []
+    for node in walk(root):
+        ids[id(node)] = len(ids)
+        kids = " ".join(f"%{ids[id(c)]}" for c in children(node))
+        ps = params(node) if kind(node) != "Scan" else (node.key,)
+        lines.append(f"%{ids[id(node)]} = {kind(node)} {ps} {kids} : {tf.format(node.output_type)}")
+    return "\n".join(lines)
