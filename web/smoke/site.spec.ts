@@ -4,7 +4,7 @@ import { playgroundHref } from "../lib/playgroundLink";
 import { SMOKE_PASSWORD } from "./env";
 
 // Asserts on behaviour and stable hooks (test ids, CodeMirror's `.cm-content`,
-// API responses, data values), not on layout or copy.
+// API requests, data values), not on layout or copy.
 
 // Every test fails on uncaught page errors or failed requests for the site's
 // own pages, assets and API.
@@ -87,9 +87,9 @@ test("playground logs in and runs queries", async ({ page }) => {
     const run = page.getByTestId("run-button");
     // With a non-empty query, Run is enabled once the Pyodide runtime is ready.
     await expect(run).toBeEnabled({ timeout: 90_000 });
-    const response = runResponse(page);
+    const outcome = loggedOutcome(page);
     await editor.press("ControlOrMeta+Enter");
-    expect(await response).toMatchObject({ ok: true });
+    expect(await outcome).toMatchObject({ ok: true });
     await expect(page.getByText("carol@example.com").first()).toBeVisible();
   });
 
@@ -101,12 +101,10 @@ test("playground logs in and runs queries", async ({ page }) => {
 
   await test.step("an int beyond 2^53 runs and shows its exact digits", async () => {
     await editor.fill("{big: 9007199254740993}");
-    const logged = page.waitForRequest((r) => r.url().endsWith("/api/run") && r.method() === "POST");
-    const response = runResponse(page);
+    const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
-    expect(await response).toMatchObject({ ok: true });
     // The run log carries the exact digits, which /api/run stores as sent.
-    expect((await logged).postDataJSON().outcome.result_json).toBe('{"big":9007199254740993}');
+    expect(await outcome).toMatchObject({ ok: true, result_json: '{"big":9007199254740993}' });
     // The query text has the digits too: look only in the output panel.
     const output = page.locator(".pgOutputBody");
     await expect(output.getByText("9007199254740993", { exact: true })).toBeVisible();
@@ -117,9 +115,9 @@ test("playground logs in and runs queries", async ({ page }) => {
 
   await test.step("result columns fold and hide", async () => {
     await editor.fill("customers.{name, orders.{created}}");
-    const response = runResponse(page);
+    const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
-    expect(await response).toMatchObject({ ok: true });
+    expect(await outcome).toMatchObject({ ok: true });
     await expect(page.getByText("2024-02-20")).toBeVisible();
     // Folding a list column leaves one count per row.
     await page.getByRole("button", { name: "orders", exact: true }).click();
@@ -132,12 +130,21 @@ test("playground logs in and runs queries", async ({ page }) => {
 
   await test.step("invalid query via the Run button shows an error", async () => {
     await editor.fill("customers.{");
-    const response = runResponse(page);
+    const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
-    const body = await response;
-    expect(body).toMatchObject({ ok: false, error: { kind: "parse" } });
-    const firstLine = (body.error.message as string).split("\n")[0];
+    const logged = await outcome;
+    expect(logged).toMatchObject({ ok: false, error: { kind: "parse" } });
+    const firstLine = (logged.error.message as string).split("\n")[0];
     await expect(page.getByText(firstLine).first()).toBeVisible();
+  });
+
+  await test.step("a run whose log fails still shows its outcome", async () => {
+    // Aborted, as the site-health check counts any other failure against the test.
+    await page.route("**/api/run", (route) => route.abort("aborted"));
+    await editor.fill("{answer: 6 * 7}");
+    await page.getByTestId("run-button").click();
+    await expect(page.locator(".pgOutputBody").getByText("42", { exact: true })).toBeVisible();
+    await page.unroute("**/api/run");
   });
 
   await test.step("edits survive a reload", async () => {
@@ -158,9 +165,8 @@ test("playground logs in and runs queries", async ({ page }) => {
   });
 });
 
-async function runResponse(page: Page) {
-  const response = await page.waitForResponse(
-    (r) => r.url().endsWith("/api/run") && r.request().method() === "POST",
-  );
-  return response.json();
+/** The outcome the playground logs to /api/run for the next run. */
+async function loggedOutcome(page: Page) {
+  const request = await page.waitForRequest((r) => r.url().endsWith("/api/run") && r.method() === "POST");
+  return request.postDataJSON().outcome;
 }

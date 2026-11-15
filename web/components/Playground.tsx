@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -20,7 +20,7 @@ import {
 import { playgroundHref, queryFromHash } from "@/lib/playgroundLink";
 import type { EditorTypes } from "@/lib/typeHover";
 import { resultJson } from "@/lib/resultJson";
-import type { QueryCheck, RunLogResponse, RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
+import type { QueryCheck, RunLogOutcome, RunLogResponse, RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
@@ -43,7 +43,10 @@ export default function Playground({ examples, linkable = false }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState(examples?.[0] ?? "");
   const [response, setResponse] = useState<RunResponse | null>(null);
+  // The run log's id for the last run, for feedback; null until it is logged.
   const [runId, setRunId] = useState<number | null>(null);
+  // Counts runs, so a log that answers after a later run started is ignored.
+  const runCount = useRef(0);
   const [editorError, setEditorError] = useState<EditorError | null>(null);
   // The plan node in focus marks the query text it came from. Spans refer to
   // the query as run, which the editor checks before showing them.
@@ -164,28 +167,39 @@ export default function Playground({ examples, linkable = false }: Props) {
     setEditorError(null);
     setRanQuery(query);
     setSourceSpan(null);
+    const run = ++runCount.current;
     try {
-      const localOutcome = await runNqlQuery(query);
+      const outcome = await runNqlQuery(query);
+      setResponse(outcome);
+      if (!outcome.ok) setEditorError({ query, error: outcome.error });
+      void logRun(run, query, outcome);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setResponse({ ok: false, error: { kind: "execution", message, span: null, snippet: null } });
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  // Logs a run once its outcome shows. A run that fails to log keeps its
+  // outcome; only feedback, which needs the run's id, is unavailable.
+  async function logRun(run: number, query: string, outcome: RunResponse) {
+    try {
       const logResponse = await fetch("/api/run", {
         method: "POST",
         headers: apiHeaders(),
-        body: JSON.stringify({ query, outcome: runLogOutcome(localOutcome) }),
+        body: JSON.stringify({ query, outcome: runLogOutcome(outcome) }),
       });
       if (logResponse.status === 401) {
         setCompilerStatus("unauthorized");
         router.refresh();
         return;
       }
-      if (!logResponse.ok) throw new Error(`Failed to log run (HTTP ${logResponse.status})`);
-      const persisted = (await logResponse.json()) as RunLogResponse;
-      setResponse({ ...localOutcome, run_id: persisted.run_id });
-      if (!persisted.ok) setEditorError({ query, error: persisted.error });
-      setRunId(persisted.run_id);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setResponse({ ok: false, run_id: 0, error: { kind: "execution", message, span: null, snippet: null } });
-    } finally {
-      setRunning(false);
+      if (!logResponse.ok || run !== runCount.current) return;
+      const logged = (await logResponse.json()) as RunLogResponse;
+      if (run === runCount.current) setRunId(logged.run_id);
+    } catch {
+      // As above: the outcome stays, feedback is unavailable.
     }
   }
 
@@ -272,7 +286,7 @@ export default function Playground({ examples, linkable = false }: Props) {
       ) : null}
 
       <OutputPanel response={response} loading={running} onHighlightSource={setSourceSpan} />
-      <Feedback key={runId ?? "no-run"} onSubmit={handleFeedback} disabled={!response} />
+      <Feedback key={runId ?? "no-run"} onSubmit={handleFeedback} disabled={runId === null} />
     </div>
   );
 
@@ -299,11 +313,7 @@ export default function Playground({ examples, linkable = false }: Props) {
   return pane;
 }
 
-type ClientOutcomePayload =
-  | { ok: true; result_json: string }
-  | { ok: false; error: { kind: "parse" | "annotation" | "execution"; message: string; span: { start: number; end: number } | null; snippet: string | null } };
-
-function runLogOutcome(outcome: RunResponse): ClientOutcomePayload {
+function runLogOutcome(outcome: RunResponse): RunLogOutcome {
   if (outcome.ok) return { ok: true, result_json: resultJson(outcome.result) };
   return { ok: false, error: outcome.error };
 }
