@@ -142,7 +142,7 @@ class ScanNode(AbstractLQPNode):
     """Leaf node representing a named catalog lookup. The value is resolved at
     execution time, keeping the LQP data-independent. For singleton entries
     (scalars, structs) output_type has empty cardinality; for table entries
-    (future) the annotator will mint a fresh alignment into output_type."""
+    output_type carries the alignments the entry was registered with."""
 
     key: str
 

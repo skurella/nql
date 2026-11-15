@@ -45,29 +45,22 @@ Three earlier design choices shape the model:
 
 ### Alignment
 
-An **alignment** is a nominal identity for one list's rows: a
-compiler-created token with no runtime payload. Which rows two values
-pair by is decided by the scope, not by comparing alignments (see
-"Pairing by Position" below), so an alignment may repeat in a
-cardinality: in `courses.{nested: courses}`, `nested` is at `(A, A)`.
+An **alignment** is a compiler-created token, with no runtime payload,
+that marks where one list level of a value comes from. It says nothing
+about which rows a list holds. Alignments come from two places:
 
-Operators that create or change row sets mint alignments:
+- The catalog has one per table and one per nested list field,
+  created with the catalog entry. They last for the catalog's lifetime:
+  every `ScanNode` of the table surfaces them, and a nested field's
+  alignment is shared by that field's list in every parent row.
+- An operator that changes a row set mints a fresh one for its output:
+  a filter over `customer @ (A,)` gives `customer @ (A',)`, and `group`
+  mints one for its groups and one for `value`.
 
-- Catalog registration creates the alignment for a table's rows, and
-  `ScanNode(customer)` surfaces that catalog-stored alignment.
-- A future filter over `customer @ (A,)` will produce `customer @ (A',)`
-  because the row set changed.
-- A future relationship traversal from `customer @ (A,)` to orders will
-  produce an inner alignment, giving orders type `struct{...} @ (A, B)`.
-
-Alignments are compile-time identities — meaning "not runtime data,"
-not "per-query." An alignment is created once when a table is
-registered with the catalog and persists for the catalog's lifetime;
-every scan of that table surfaces it. Operators that change row sets
-(filter, group, etc.) mint fresh alignments when they do.
-
-Alignments are not row counts. A one-row table still has cardinality
-`(A,)`, not `()`.
+A reference mints nothing, so an alignment may repeat in a cardinality:
+in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
+never compared to decide which rows two values pair by; the scope
+decides that (see "Pairing by Position").
 
 ### Cardinality
 
@@ -82,19 +75,31 @@ Notation:
 | Notation | Meaning |
 | --- | --- |
 | `int @ ()` | one integer |
-| `int @ (A,)` | one integer per row of axis A |
+| `int @ (A,)` | one integer per row of a list with alignment A |
 | `struct{name: text, age: int} @ (A,)` | a flat table of customer-shaped rows |
 | `struct{id: int, total: float} @ (A, B)` | for each A row, many B rows |
 
-An *axis* is one position in a cardinality; the alignment at that
-position names the rows along it. `(C, L)` has two axes: courses, then
-each course's lectures.
+An *axis* is one position in a cardinality: one level of list nesting,
+with one list per row of the axes before it. An axis is read together
+with the axes before it; its alignment alone does not identify its
+lists. `(C, L)` has two axes: courses, then each course's lectures.
 
-The rightmost alignment is the innermost axis. Single-row slice
-operators pop the last axis. Aggregates keep the enclosing context
-`K` (the rows the aggregate is evaluated for; see the Aggregate row of the
-operator table), popping every axis past it at once.
-Filter-like operators replace the last axis's alignment with a fresh one.
+The last axis is the innermost. The *enclosing context* `K` of an
+expression is the cardinality of the innermost input frame around it,
+`()` when there is none ([scope.md](scope.md)): the rows the expression
+is evaluated for. A single-row slice pops the last axis, an aggregate
+folds every axis past `K`, and a filter replaces the last axis's
+alignment with a fresh one.
+
+Two useful operations show up throughout the design:
+
+- **Lift** brings a value to a longer cardinality over a donor
+  (`LiftNode`): a name whose frame's context ([scope.md](scope.md)) is
+  shorter than `K`, a literal in a row, or a binary operand at `K` whose
+  other operand is longer (see "Pairing by Position").
+- **Relativize** strips the enclosing context's axes from an effective
+  type before storing it as a relative field type (see "Type
+  Viewpoints").
 
 For short examples, `int` means `int @ ()`.
 
@@ -113,8 +118,7 @@ struct{name: text, age: int}
 ```
 
 The catalog stores the row schema together with the alignment of the
-table's rows — the alignment is created once, at catalog registration
-time, and shared across every reference to that catalog entry:
+table's rows:
 
 ```text
 catalog["customer"] : struct{name: text, age: int} @ (A,)
@@ -123,11 +127,10 @@ ScanNode(customer)  : struct{name: text, age: int} @ (A,)
 
 A bare identifier like `customer` resolves through the ordinary
 scope mechanism: a root `SchemaFrame` sits at the bottom of every
-scope and lookups against it produce a `SchemaResolution(table_def)`
+scope and lookups against it produce a `SchemaResolution(key, nql_type)`
 that the LQP builder lowers to a `ScanNode`. This makes "what is
 `customer`?" a scope question, not a parser question — and gives
-`as` a natural place to attach an alias (a `SchemaResolution`
-extended with the alias name and a fresh alignment).
+`as` a natural place to attach an alias.
 
 ### Relative Field Type
 
@@ -198,13 +201,13 @@ customer.{x: age}.{y: x}
 ```
 
 The inner output is `struct{x: int} @ (A,)`. The outer read of `x`
-composes `(A,) + ()`, giving `int @ (A,)`, not `int @ (A, A)`.
+composes `(A,) ++ ()`, giving `int @ (A,)`, not `int @ (A, A)`.
 
 ## Core Invariants
 
 ### Struct Fields Are Relative
 
-For every `StructType S @ K`, each field's stored type is relative to
+For every struct `S @ C`, each field's stored type is relative to
 one value of `S`. A field may itself be many-shaped, but only for axes
 inside that field.
 
@@ -228,35 +231,26 @@ the whole outer value produces `struct{id: int} @ (A, B)`.
 For:
 
 ```text
-producer : struct{f: T @ R} @ K
+producer : struct{f: T @ R} @ C
 ```
 
 field access has type:
 
 ```text
-producer.f : T @ (K ++ R)
+producer.f : T @ (C ++ R)
 ```
 
-This rule is used by dot access, projection input-frame references
+This rule is used by dot access, input-frame references
 (including a bare item `{f}`, which is `{f: f}`), and `*`.
-
-Two useful operations show up throughout the design:
-
-- **Lift** brings a value to a longer cardinality over a donor
-  (`LiftNode`): a name read in a deeper context than the one it is
-  stored in, a literal, or an operand that is one value per row (see
-  "Pairing by Position").
-- **Lower** strips the enclosing context's axes from an effective type
-  before storing that type as a relative field type.
 
 ### Singleton vs Many-with-One-Alignment Are Distinct Types
 
-`int @ ()` and `int @ (A,)` are different types, even when A happens
-to denote a one-row source. Row count is runtime data and never
+`int @ ()` and `int @ (A,)` are different types, even when the list
+happens to hold one row. Row count is runtime data and never
 enters type equality.
 
 The user-facing route from a one-axis many-shaped value to a
-singleton is the explicit slice `[0]`:
+singleton will be the explicit slice `[0]`:
 
 ```text
 (struct{...} @ (A,))[0] : struct{...} @ ()
@@ -282,31 +276,28 @@ back to `()` when stored. No new mechanism.
 
 ### Pairing by Position
 
-Inside an enclosing context `K` ([scope.md](scope.md)), every
-expression's cardinality starts with `K`: it is evaluated once per row
-of `K`, and whatever follows `K` is a list in each row. Which rows two
-values pair by is decided by position, never by comparing alignments:
+Inside `K`, every expression's cardinality starts with `K`: it is
+evaluated once per row of `K`, and whatever follows `K` is a list in
+each row. A value is paired with the first `zip_depth` axes of `K`
+(`zip_depth` is the number of leading axes paired) and broadcast over
+the remaining axes of `K`; the scope decides `zip_depth`, and
+alignments are never compared:
 
 - **A name** is paired with the rows of the context of the frame it
   resolves in, and broadcast over the rest of `K`. If that context has
   length `d` and the stored value is at `c`, the reference is at
-  `K ++ c[d:]`, through a `LiftNode` with `zip_depth = d` when `d` is
-  shorter than `K`. A table read inside a row (`d = 0`) is the whole
+  `K ++ c[d:]`, through a `LiftNode` with `zip_depth = d` when
+  `d < len(K)`. A table read inside a row (`d = 0`) is the whole
   table; a field of an outer current element is that element's field.
 - **A literal** is lifted to `K` with `zip_depth` 0.
 - **A binary operator** needs at least one operand at exactly `K`, one
   value per row; it is lifted to the other with `zip_depth = len(K)`.
-- **An aggregate** folds every axis past `K`.
-
-No alignment is minted for a reference, so an alignment may repeat:
-`courses.{nested: courses}` gives `nested` at `(A, A)`, all three
-courses in every row.
 
 ### Projection Relativizes Bindings
 
-A projection over input `e : T @ K` preserves `K`. Each binding is
-visited in context `K`, so its effective type is `K ++ R`, and it is
-stored as `R`. For example, in `customers.{name, totals: sales.total}`,
+A projection over input `e : T @ C` preserves `C`. Each binding is
+visited in context `K = C`, so its effective type is `K ++ R`, and it
+is stored as `R`. For example, in `customers.{name, totals: sales.total}`,
 `sales` is lifted to `(A, B)` with `zip_depth` 0, and each customer row
 stores `totals : int @ (B,)` — the full sales array. A struct literal
 in a row stores its fields the same way, so
@@ -353,13 +344,11 @@ cardinality.
 
 Users still get the expected behavior for expressions like `age * 2`,
 but not because `BinaryExprNode` performs hidden cardinality widening.
-Inside an enclosing context `K`, both operands' cardinalities start with
-`K`. At least one operand must be at exactly `K`, one value per row; the
-result has the other operand's cardinality, and LQP construction lifts
-the operand at `K` to it with `zip_depth = len(K)`. Two operands that are
-both lists in each row (both longer than `K`) are a type error: write
-`items.(count * price)`, not `items.count * items.price`. So `(A,)` with
-`(A,)` is valid as `students.(cohort + cohort)` and an error as
+Inside `K`, the operand at exactly `K` is lifted to the other (see
+"Pairing by Position"). Two operands that are both lists in each row
+(both longer than `K`) are a type error: write `items.(count * price)`,
+not `items.count * items.price`. So `(A,)` with `(A,)` is valid as
+`students.(cohort + cohort)` and an error as
 `students.cohort + students.cohort`.
 
 | `K` | original left | original right | LQP inputs to binary op | result | Meaning |
@@ -387,9 +376,6 @@ The important LQP invariant is:
 > hidden inside operator evaluation.
 
 ## Lifts
-
-A **lift** is an LQP node that materializes a value at a larger
-cardinality.
 
 The most basic lift repeats a singleton inside a table projection:
 
@@ -437,80 +423,36 @@ FieldAccess(LiftNode(producer=Scan(sales),
 
 Runtime evaluation does not interpret this as an optimized join or
 physical query plan. Each lift carries `zip_depth`, the number of
-leading axes over which the producer is paired with the donor; the
-annotator decides it from the scope (see "Pairing by Position").
+leading axes over which the producer is paired with the donor; it is
+decided from the scope (see "Pairing by Position").
 Evaluation walks producer and donor values together:
 
-- zip the first `zip_depth` levels of producer and donor;
-- broadcast the producer across the donor's remaining levels;
-- keep whatever producer suffix remains as the field's inner value.
+- zip the first `zip_depth` axes of producer and donor;
+- broadcast the producer across the donor's remaining axes;
+- keep whatever producer suffix remains as the inner value.
 
 For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,
 `returns` resolves in the customers input frame, whose context is
 `(A,)`: the producer has cardinality `(A, C)` and the donor has
-`(A, B)`, so `zip_depth` is 1. Evaluation zips on `A`. For each
-customer, it keeps that customer's full `(C,)` return ID list and
-attaches the list to every `(B,)` order row for that customer, yielding
+`(A, B)`, so `zip_depth` is 1. Evaluation zips the first axis. For each
+customer, it keeps that customer's full `(C,)` list of returns and
+attaches it to every `(B,)` order row for that customer, yielding
 cardinality `(A, B, C)`.
 
-Lift insertion sites:
-
-- **Name reference or literal.** Lifted to the enclosing context where
-  it is read, over the innermost input, as "Pairing by Position"
-  describes. A literal `1` inside `customers.{...}` (with
-  `customers @ (A,)`) lifts to `(A,)`; `sales.total` inside the same
-  projection reads `sales` lifted to `(A, B)`.
-- **Binary expression.** If one operand is at exactly `K` and the other
-  is longer, lift the shorter operand to the longer. The
-  `BinaryExprNode` then receives two exact-cardinality inputs.
-
-For:
-
-```nql
-customer.{doubled: age * 2}
-```
-
-the binary expression is not:
-
-```text
-BinaryExpr(FieldAccess(age) @ (A,), Lit(2) @ ())
-```
-
-It is:
-
-```text
-BinaryExpr(
-  FieldAccess(age) @ (A,),
-  LiftNode(Lit(2), donor=Scan(customer)) @ (A,)
-) : int @ (A,)
-```
-
 The exact-input invariant gives runtime evaluation a simpler contract:
-binary operators zip or map over already-aligned values. They do not
-decide how to lift shorter inputs.
+binary operators zip or map over operands at the same cardinality.
+They do not decide how to lift shorter inputs.
 
 ## Reference-Site Lift
 
 A name read inside a more deeply many-shaped context is lifted where it
-is read (see "Pairing by Position"). Example:
-
-```nql
-customer.{orders: orders.{owner: name}}
-```
-
-`orders` is `struct{id: int} @ (A, B)` and outer `name` is `text @ (A,)`.
-Inside the orders projection, the context is `(A, B)`. `name` resolves
-in the customer input frame, whose context is `(A,)`, so it is lifted
-with `zip_depth` 1 to `text @ (A, B)`: the customer name is repeated
-for each order of that customer.
+is read (see "Pairing by Position"); "Outer Reference Inside Nested
+Projection" below works an example.
 
 A table named inside a projection over itself is the whole table:
 `customer.{all: customer}` gives `all` at `(A, A)`. A self-join needs
 no fresh alignment: `customer.{a: age, same_age: customer[age = a]}`
 gives, for each customer, the customers with the same age.
-
-Future surface syntax may still add an explicit opt-in (`nest`) for
-nesting an unrelated source, and `as` for aliases.
 
 ## Execution Representation
 
@@ -550,10 +492,9 @@ Under row-major execution:
   non-empty — without it, an empty-bindings
   projection has no path to its input and can't size the output.
   The same edge is the canonical donor for the lifts of names and
-  literals in its items. LQP
-  construction passes this input LQP down while lowering projection
-  items, so input-frame references and embedded struct literals use the
-  exact same shape source.
+  literals in its items. LQP construction passes this input LQP down
+  while lowering projection items, so an embedded struct literal uses
+  the same shape source.
 - Nested tables are ordinary fields whose values are lists of rows.
 
 The type system and LQP still control behavior. A binary op whose output
@@ -572,19 +513,19 @@ operators. Not all operators exist yet.
 | Operator | Cardinality rule | Notes |
 | --- | --- | --- |
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
-| Field access | `struct{f: T @ R} @ K -> T @ (K ++ R)` | Composes producer and relative field cardinality. |
-| Projection | preserves input `K` | Bindings are relativized into output fields. Carries an explicit `input` edge when `K` is non-empty. |
-| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for names and literals read in a row, and for operands that are one value per row. |
+| Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | Composes producer and relative field cardinality. |
+| Projection | preserves the input's cardinality | Bindings are relativized into output fields. Carries an explicit `input` edge when its cardinality is non-empty. |
+| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `K ++ C -> K`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection, value projection, filter predicate or `group` `by:` frame, `()` at top level. Every axis in `C` is folded into one reduction. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
+| Aggregate | `K ++ C -> K`, `C` non-empty | Every axis in `C` is folded into one reduction. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |
-| Relationship traversal | `K -> K ++ (B,)` | Fresh inner B under each outer row. |
-| Flatten | `(..., A, B) -> (..., C)` | Merges two innermost levels into fresh C. |
+| Relationship traversal | `C -> C ++ (B,)` | Fresh inner B under each outer row. |
+| Flatten | `(..., A, B) -> (..., C)` | Merges the two innermost axes into fresh C. |
 | Union `T @ (..., A), T @ (..., B)` | both inputs' innermost replaced by a fresh shared alignment C; outer prefixes must match | Mints a fresh innermost alignment from two inputs whose innermost alignments are typically unrelated. The outer prefixes must be alignment-equal; the innermost are not (combining them is union's job). |
 
 `group` doesn't fit a single-row entry in this table — its output is
@@ -593,22 +534,19 @@ from aggregate even when the top-level cardinality transition looks
 similar.
 
 For aggregates, `count(students)` reduces `students @ (A,)` to
-`int @ ()`. Nested operands collapse every axis beneath the context, not
-just the innermost one: at top level, `count(courses.lectures)` takes
+`int @ ()`. Nested operands collapse every axis past `K`, not just the
+innermost one: at top level, `count(courses.lectures)` takes
 `{...} @ (A, B)` to `int @ ()` (the total number of lectures), while
 inside `courses.{n: count(lectures)}` the context is `(A,)` and the same
 operand reduces to `int @ (A,)`. Likewise
 `degrees.{c: sum(years.modules.credits)}` folds `int @ (A, B, C)` to one
-total per degree, `int @ (A,)`. A table read in the row, such as
-`students` inside `courses.{n: count(students)}`, is lifted whole to
-`(A, D)` and folds to `int @ (A,)`, the same total for every course.
-Because the rule is relative to `K`, an aggregate over a path that
-starts at the row (`count(lectures)` inside `courses.{...}`) means the
-same thing whatever outer prefix the query adds. A table named in a row
-is the whole table, also inside a projection over itself:
-inside `courses.{...}`, `count(courses.lectures)` counts all lectures
-in every row, and `students[cohort = max(students.cohort)]` keeps the
-students of the latest cohort.
+total per degree, `int @ (A,)`. Because the rule is relative to `K`, an
+aggregate over a path that starts at the row (`count(lectures)` inside
+`courses.{...}`) means the same thing whatever outer prefix the query
+adds. In the same way, inside `courses.{...}`, `count(courses.lectures)`
+counts all lectures in every row, and
+`students[cohort = max(students.cohort)]` keeps the students of the
+latest cohort.
 Compare this with `LiftNode`, which extends cardinality, and with
 `FilterNode` and `ProjectionNode`, which preserve depth. See
 `docs/lqp.md` for the `AggregateNode` shape and `docs/scope.md` for
@@ -632,7 +570,7 @@ FieldAccess(name)     : text @ (A,)
 FieldAccess(age)      : int @ (A,)
 Lit(2)                : int @ ()
 Lift(Lit(2))          : int @ (A,)
-BinaryExpr(age * 2)   : int @ (A,)  # both inputs are @ (A,)
+BinaryExpr(age, Lift(Lit(2)), *) : int @ (A,)  # both inputs are @ (A,)
 Projection            : struct{name: text, doubled: int} @ (A,)
 ```
 
@@ -743,6 +681,8 @@ struct{
 
 ### Top-Level Downcast to Singleton
 
+Future query:
+
 ```nql
 customer.order_by(age desc)[0]
 ```
@@ -750,7 +690,7 @@ customer.order_by(age desc)[0]
 - `customer : struct{name, age} @ (A,)`.
 - `.order_by(age desc)` preserves the stack (ordered flag on the
   innermost alignment): `struct{name, age} @ (A,)`.
-- `[0]` pops the innermost alignment: `struct{name, age} @ ()`.
+- `[0]` pops the last axis: `struct{name, age} @ ()`.
 
 `[0]` is the user-facing route from a one-axis many-shaped value to
 a singleton. There is no implicit downcast.
@@ -769,11 +709,10 @@ Walk-through:
 - `left_table : struct{l_id, ...} @ (A,)`.
 - `right_table : struct{r_id, ...} @ (B,)` — different catalog
   entry, different alignment.
-- Inside the outer projection, the active stack is `(A,)`. Reading
+- Inside the outer projection, the enclosing context is `(A,)`. Reading
   `right_table` produces `... @ (B,)`; the reference-site lift
   (`zip_depth` 0) prepends A → `... @ (A, B)`. The right_table is now nested under
-  each outer row. (Surface form will require `nest` to make this
-  explicit.)
+  each outer row.
 - Filter `[l_id = r_id]`:
   - Input is the lifted right_table at `(A, B)`.
   - Predicate: `l_id` from the outer input frame, `r_id @ (A, B)` via
@@ -835,6 +774,5 @@ cardinality stacks, relative field-type helpers, scans, row-major table
 execution, `LiftNode` insertion, nested table field access, and
 reference-site lifts.
 
-The remaining near-term gaps are language features rather than a
-different type model: explicit syntax for nesting unrelated sources,
-and aliases via `as`.
+The remaining near-term gap is a language feature rather than a
+different type model: aliases via `as`.
