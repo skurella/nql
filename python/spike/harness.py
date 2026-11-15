@@ -181,3 +181,21 @@ def canonical_text(root: Any) -> str:
         ps = params(node) if kind(node) != "Scan" else (node.key,)
         lines.append(f"%{ids[id(node)]} = {kind(node)} {ps} {kids} : {tf.format(node.output_type)}")
     return "\n".join(lines)
+
+
+def use_catalogs(catalogs: list[SchemaCatalog]) -> None:
+    """Plan against catalogs[0] and execute on all of them from now on."""
+    global CATALOG, CATALOGS, _FIXED
+    CATALOG = catalogs[0]
+    CATALOGS = list(catalogs)
+    _FIXED = _catalog_alignments()
+
+
+def use_tpch() -> None:
+    import sys
+
+    from spike.workload.tpch import build_catalog, build_variant
+
+    sys.setrecursionlimit(100_000)
+    base = build_catalog()
+    use_catalogs([base, *(build_variant(base, seed) for seed in (1, 2, 3, 4))])
