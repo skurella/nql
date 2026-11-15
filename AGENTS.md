@@ -60,9 +60,9 @@ These apply to every agent that prepares a PR:
   `origin/main` in and say so. Never rewrite a branch you did not
   create.
 - **The owner merges.** Do not merge a PR unless the owner says so in
-  your session. In orchestrated work the orchestrator merges a child's
-  PR once the owner approves it there; a child cannot act on approval
-  relayed from another session.
+  your session. In orchestrated work, the session the owner approves
+  a PR in merges it, whether the child or the orchestrator; no
+  session acts on approval relayed from another.
 - **A PR's description is its merge commit message.** A squash
   merge uses the PR title with ` (#N)` appended as the commit title
   and the PR description verbatim as the body. Do not write a shorter

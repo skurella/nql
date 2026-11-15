@@ -23,8 +23,8 @@ In a Claude Code cloud session, where that browser download is not available, ru
 `uv sync --extra dev` in `python/`, then `npm ci` and `npm run cf-typegen` in
 `web/`, then `npm run test:smoke -- --config <throwaway config>`. The throwaway config lives
 in `web/`, uncommitted, since `playwright.config.ts` resolves its paths from there; it
-spreads `playwright.config.ts` and sets `use.launchOptions.executablePath` to
-`/opt/pw-browsers/chromium`.
+spreads `playwright.config.ts`, and its `use`, and sets `use.launchOptions.executablePath`
+to `/opt/pw-browsers/chromium`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
@@ -117,11 +117,12 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
   `origin/main`, after from the branch, at the same viewport and
   state. A second worktree with a symlinked `node_modules` can run
   neither `next dev` nor `cf-build`; take the "before" shot in the
-  main checkout instead: stash or commit your changes, check out
-  `origin/main`, restart `npm run dev`, take the shot, then switch
-  back and restore your changes.
+  main checkout instead: stash any uncommitted changes there, check
+  out `origin/main` detached, (re)start `npm run dev`, take the
+  shot, then check out the previous branch and pop the stash.
 - **UI options put to the owner come with screenshots.** Show a
-  screenshot of each option. When an option depends on the text the
+  screenshot of each option; uncommitted prototypes built only for
+  these screenshots are fine before the owner approves a plan. When an option depends on the text the
   user types, first check it against the playground editor's input
   behaviour, such as auto-closed brackets.
 - **Sticky cells need whole-pixel sizes.** Give rows and headers
