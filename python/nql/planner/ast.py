@@ -171,6 +171,9 @@ Expression = (
     | ValueProjection
 )
 
+# The postfix steps that continue a chain (docs/scope.md).
+ChainStep = FieldAccess | Filter | Projection | ValueProjection
+
 
 def implied_name(expr: Expression) -> str | None:
     """The field name an item without `name:` takes from `expr`, or None if

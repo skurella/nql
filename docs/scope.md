@@ -18,9 +18,9 @@ to a field definition) and execution (resolving a name to a value).
   an entry is a field definition (name + type); at execution time an entry
   is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
-  (a struct literal body, a projection's output / input, the input
-  of a value projection or a filter, or an element a chain's step
-  passed through). A pipe's frame is the exception: it holds only `it`.
+  (a struct literal body, a projection's output / input, or the input
+  of a value projection or a filter). A pipe's frame is the exception:
+  it holds only `it`.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -70,8 +70,7 @@ These apply uniformly to annotation and execution.
   input frame, `()` when there is none) it is broadcast, the same value
   in every row. The context of a frame is the `K` of an
   expression placed directly in it: `()` for the catalog, the input's
-  cardinality for an input frame, the element's cardinality for a
-  chain's enclosing element (below), and for any other frame that of the
+  cardinality for an input frame, and for any other frame that of the
   nearest input frame beneath it. So a field of an outer current element
   is that element's field (in `students.{name, x: results.{n: name}}`,
   `n` is the current student's name), while a table named inside a
@@ -92,7 +91,8 @@ These apply uniformly to annotation and execution.
   and `*` over it is an annotation error.
 - A projection, value projection or filter over a chain also sees the
   fields of every element the chain's steps passed through, innermost
-  first, in frames between the outer scope and its input frame: in
+  first, each in an input frame of its own between the outer scope and
+  its input frame: in
   `courses.lectures[staff_name = "Mead"].{week, t: staff_name}`,
   `staff_name` is the lecture's course's. A chain is a start followed by
   steps: name steps, `.{…}`, `.(…)` and `[…]`. Each step passes its input
@@ -105,8 +105,9 @@ These apply uniformly to annotation and execution.
   bound name or a function argument holds a plain value, so
   `(courses.lectures).{t: staff_name}` and
   `group(courses.lectures, by: {staff_name})` do not see the course. These
-  frames bind no `it` and add no rows. A bracket filters every enclosing
-  element of the same length as its result by the same predicate, so in
+  frames bind no `it` and add no rows: the step's own input frame sits
+  above them. A bracket filters every enclosing element of the same
+  length as its result by the same predicate, so in
   `courses.lectures.week[it > 1].{w: it, t: title}` `title` is the kept
   week's lecture's; shorter elements are unchanged. Lookup order is the
   body's own siblings, the input element, the enclosing elements, then
@@ -252,7 +253,7 @@ def visit(node, scope: Scope) -> Result:
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # pure function; also binds `it`
             output_frame = Frame()
-            inner = [*scope, *chain_frames(node), input_frame, output_frame]
+            inner = [*scope, *enclosing_frames(node), input_frame, output_frame]
             for item in items:
                 child_result = visit(item.expr, inner)
                 output_frame.append(Entry(item.name, child_result))
@@ -261,12 +262,12 @@ def visit(node, scope: Scope) -> Result:
         case ValueProjection(input, expr):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # as in Projection
-            return visit(expr, [*scope, *chain_frames(node), input_frame])  # value per element
+            return visit(expr, [*scope, *enclosing_frames(node), input_frame])  # value per element
 
         case Filter(input, predicate):
             input_result = visit(input, scope)
             predicate_frame = frame_of(input_result)        # also binds `it`
-            predicate_scope = [*scope, *chain_frames(node), predicate_frame]
+            predicate_scope = [*scope, *enclosing_frames(node), predicate_frame]
             visit(predicate, predicate_scope)
             return filter_result(input_result)
 
@@ -285,7 +286,7 @@ def visit(node, scope: Scope) -> Result:
             return group_result(input_result, frame_to_result(output_frame))
 ```
 
-`chain_frames` holds the elements of the input's chain (see Invariants).
+`enclosing_frames` holds the elements of the input's chain (see Invariants).
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the

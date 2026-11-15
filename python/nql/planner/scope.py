@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast
@@ -19,10 +19,10 @@ class SiblingResolution:
 
 @dataclass(frozen=True)
 class InputResolution:
-    """A name resolved through an input frame or a chain's enclosing frame.
-    Names a field of the input expression of a projection, value projection
-    or filter, or of an element its chain's steps passed through; the LQP
-    builder lowers it to a FieldAccessNode wrapping that expression. `field_type` is the field's
+    """A name resolved through an input frame. Names a field of the input
+    expression of a projection, value projection or filter, or of an
+    element its chain's steps passed through; the LQP builder lowers it
+    to a FieldAccessNode wrapping that expression. `field_type` is the field's
     *effective* type (the input's cardinality followed by the field's) — precomputed
     here so the builder doesn't need cardinality logic. It's excluded
     from equality/hashing because it's a derived function of
@@ -83,42 +83,21 @@ class InputFrame:
 
     input_expr: ast.Expression
     input_type: NqlType
-
-    def lookup(self, name: str) -> Resolution | None:
-        return _field_resolution(self.input_expr, self.input_type, name)
-
-
-@dataclass
-class EnclosingFrame:
-    """A frame for an element a chain's step passed through: `courses`'s
-    in `courses.lectures.{…}` (docs/scope.md). Its fields resolve like an
-    input frame's, but it binds no `it` and adds no rows: the step's input
-    stays the context `K`. Its own context is the element's cardinality, so
-    a field is paired with its own element."""
-
-    element_expr: ast.Expression
-    element_type: NqlType
     filters: tuple[ast.Filter, ...] = ()
 
     def lookup(self, name: str) -> Resolution | None:
-        resolution = _field_resolution(self.element_expr, self.element_type, name)
-        return resolution and replace(resolution, filters=self.filters)
-
-
-def _field_resolution(
-    input_expr: ast.Expression, input_type: NqlType, name: str
-) -> InputResolution | None:
-    match input_type:
-        case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
-            return InputResolution(
-                input_expr=input_expr,
-                field_name=name,
-                field_type=effective_field_type(
-                    input_struct.get_field(name).field_type, input_type.cardinality
-                ),
-            )
-        case _:
-            return None
+        match self.input_type:
+            case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
+                return InputResolution(
+                    input_expr=self.input_expr,
+                    field_name=name,
+                    field_type=effective_field_type(
+                        input_struct.get_field(name).field_type, self.input_type.cardinality
+                    ),
+                    filters=self.filters,
+                )
+            case _:
+                return None
 
 
 @dataclass
@@ -144,7 +123,7 @@ class SchemaFrame:
         return None
 
 
-type Frame = BodyFrame | InputFrame | EnclosingFrame | PipeFrame | SchemaFrame
+type Frame = BodyFrame | InputFrame | PipeFrame | SchemaFrame
 type Scope = list[Frame]
 
 
@@ -180,12 +159,8 @@ def context_cardinality(scope: Scope) -> Cardinality:
     value projection, filter or `group` input frame, or `()` when no such
     frame encloses the current position. Only input frames introduce rows:
     a struct literal's body and a pipe's body take their enclosing context,
-    and a projection's output has its input's rows. A chain's enclosing
-    frame is the context of its element's own fields; the step's input frame
-    always follows it, so only a subscope that ends at it has that context."""
+    and a projection's output has its input's rows."""
     for frame in reversed(scope):
         if isinstance(frame, InputFrame):
             return frame.input_type.cardinality
-        if isinstance(frame, EnclosingFrame):
-            return frame.element_type.cardinality
     return ()

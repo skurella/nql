@@ -13,9 +13,7 @@ def format_ast(root: ast.Expression) -> str:
     def span(node: ast.Node) -> str:
         return f"@{node.span.start}:{node.span.end}"
 
-    def parenthesized(
-        step: ast.FieldAccess | ast.Filter | ast.Projection | ast.ValueProjection,
-    ) -> str:
+    def parenthesized(step: ast.ChainStep) -> str:
         return " parenthesized_obj" if step.parenthesized_obj else ""
 
     def walk(

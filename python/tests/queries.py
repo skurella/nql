@@ -392,8 +392,8 @@ CHAIN_QUERIES = [
     # through its element.
     "courses | it.lectures.{t: staff_name}",
     "{c: courses, x: c.lectures.{t: staff_name}}",
-    # `.(labs)` adds an axis; the lecture pairs with its labs: `title` is the
-    # lecture's.
+    # `.(labs)` adds an axis (the course's labs, per lecture); `title` is still
+    # the lecture's.
     "courses.lectures.(labs).{room, t: title}",
     # A bracket filters every enclosing element of the same length as its
     # result, by the same predicate: `title` is the kept week's lecture's, as

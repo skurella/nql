@@ -7,7 +7,6 @@ from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
-    EnclosingFrame,
     InputFrame,
     InputResolution,
     ItResolution,
@@ -40,9 +39,6 @@ from nql.types import (
 # field's effective type so the LQP builder can lower without re-doing
 # cardinality work.
 type StarExpansion = tuple[InputResolution, ...]
-
-# The postfix steps that continue a chain (docs/scope.md).
-type ChainStep = ast.FieldAccess | ast.Filter | ast.Projection | ast.ValueProjection
 
 
 class Annotator:
@@ -444,7 +440,7 @@ class Annotator:
         result_struct, _ = self._visit_projection_body(node.items, node.obj, input_type, body_scope)
         return NqlType(result_struct, input_type.cardinality)
 
-    def _enclosing_frames(self, step: ChainStep) -> list[EnclosingFrame]:
+    def _enclosing_frames(self, step: ast.ChainStep) -> list[InputFrame]:
         """Frames for the elements the steps of `step`'s input chain passed
         through, outermost first (docs/scope.md); none when the input was
         written in parentheses, which start a new chain.
@@ -456,24 +452,21 @@ class Annotator:
         unchanged."""
         if step.parenthesized_obj:
             return []
-        match step.obj:
-            case (
-                ast.FieldAccess() | ast.Filter() | ast.Projection() | ast.ValueProjection() as inner
-            ):
-                element = EnclosingFrame(inner.obj, self.type_of(inner.obj))
-                frames = [*self._enclosing_frames(inner), element]
-            case _:
-                return []
+        inner = step.obj
+        if not isinstance(inner, ast.ChainStep):
+            return []
+        element = InputFrame(inner.obj, self.type_of(inner.obj))
+        frames = [*self._enclosing_frames(inner), element]
         if not isinstance(inner, ast.Filter):
             return frames
         cardinality = self.type_of(inner).cardinality
         return [
             replace(
                 frame,
-                element_type=NqlType(frame.element_type.element, cardinality),
+                input_type=NqlType(frame.input_type.element, cardinality),
                 filters=(*frame.filters, inner),
             )
-            if len(frame.element_type.cardinality) == len(cardinality)
+            if len(frame.input_type.cardinality) == len(cardinality)
             else frame
             for frame in frames
         ]

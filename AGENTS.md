@@ -184,9 +184,9 @@ Pipeline: **parse → annotate → build LQP → execute.**
 
 - **Scope is a stack of frames; it flows down only.** `visit` returns a phase-specific result (type at annotation, value at execution); it never returns scope.
 - A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input expression's result (`StructType.fields` at annotation; the produced dict at execution), plus a growing `output_frame`.
-- Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced at annotation, not at runtime. The exception is a chain: a step sees the fields of the elements its name steps passed through (`courses.lectures.{week, staff_name}`).
+- Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced at annotation, not at runtime.
 - Forward references inside a body fail by construction: a frame contains only entries whose phase has completed, and siblings see each other via in-place mutation of a shared frame reference.
-- `Star` resolves only against the projection's `input_frame` (structural lookup); the `by:` body of `group(x, by: {…})` is scoped like a projection body over the grouped element, without the enclosing elements of a chain. A bare projection item `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `StructItem` body / `NameRef`.
+- `Star` resolves only against the projection's `input_frame` (structural lookup); the `by:` body of `group(x, by: {…})` is scoped like a projection body over the grouped element. A bare projection item `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `StructItem` body / `NameRef`.
 
 The annotator and executor are intentionally structurally identical — when changing one, mirror it in the other or you'll re-introduce the runtime/annotation skew that `docs/scope.md` exists to prevent.
 
