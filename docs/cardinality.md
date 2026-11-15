@@ -86,11 +86,15 @@ Notation:
 | `struct{name: text, age: int} @ (A,)` | a flat table of customer-shaped rows |
 | `struct{id: int, total: float} @ (A, B)` | for each A row, many B rows |
 
-The rightmost alignment is the innermost level. Single-row slice
-operators pop the last level. Aggregates keep the enclosing context
+An *axis* is one position in a cardinality; the alignment at that
+position names the rows along it. `(C, L)` has two axes: courses, then
+each course's lectures.
+
+The rightmost alignment is the innermost axis. Single-row slice
+operators pop the last axis. Aggregates keep the enclosing context
 `K` (the rows the aggregate is evaluated for; see the Aggregate row of the
-operator table), popping every level past it at once.
-Filter-like operators replace the last level's alignment with a fresh one.
+operator table), popping every axis past it at once.
+Filter-like operators replace the last axis's alignment with a fresh one.
 
 For short examples, `int` means `int @ ()`.
 
@@ -242,7 +246,7 @@ Two useful operations show up throughout the design:
   (`LiftNode`): a name read in a deeper context than the one it is
   stored in, a literal, or an operand that is one value per row (see
   "Pairing by Position").
-- **Lower** strips the enclosing context's levels from an effective type
+- **Lower** strips the enclosing context's axes from an effective type
   before storing that type as a relative field type.
 
 ### Singleton vs Many-with-One-Alignment Are Distinct Types
@@ -292,7 +296,7 @@ values pair by is decided by position, never by comparing alignments:
 - **A literal** is lifted to `K` with `zip_depth` 0.
 - **A binary operator** needs at least one operand at exactly `K`, one
   value per row; it is lifted to the other with `zip_depth = len(K)`.
-- **An aggregate** folds every level past `K`.
+- **An aggregate** folds every axis past `K`.
 
 No alignment is minted for a reference, so an alignment may repeat:
 `courses.{nested: courses}` gives `nested` at `(A, A)`, all three
@@ -433,7 +437,7 @@ FieldAccess(LiftNode(producer=Scan(sales),
 
 Runtime evaluation does not interpret this as an optimized join or
 physical query plan. Each lift carries `zip_depth`, the number of
-leading levels over which the producer is paired with the donor; the
+leading axes over which the producer is paired with the donor; the
 annotator decides it from the scope (see "Pairing by Position").
 Evaluation walks producer and donor values together:
 
@@ -570,12 +574,12 @@ operators. Not all operators exist yet.
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
 | Field access | `struct{f: T @ R} @ K -> T @ (K ++ R)` | Composes producer and relative field cardinality. |
 | Projection | preserves input `K` | Bindings are relativized into output fields. Carries an explicit `input` edge when `K` is non-empty. |
-| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` levels with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for names and literals read in a row, and for operands that are one value per row. |
+| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for names and literals read in a row, and for operands that are one value per row. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `(..., A) -> (..., G)` plus `value @ (V,)` | Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `K ++ C -> K`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection, value projection, filter predicate or `group` `by:` frame, `()` at top level. Every level in `C` is folded into one reduction. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no level past `K` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
+| Aggregate | `K ++ C -> K`, `C` non-empty | `K` is the enclosing context: the row cardinality of the innermost projection, value projection, filter predicate or `group` `by:` frame, `()` at top level. Every axis in `C` is folded into one reduction. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |

@@ -112,7 +112,7 @@ class LiftNode(AbstractLQPNode):
 class FilterNode(AbstractLQPNode):
     """Selects elements from `input` using a bool predicate at the same
     cardinality. The output type preserves the input type's outer
-    cardinality prefix and mints a fresh alignment for the last level
+    cardinality prefix and mints a fresh alignment for the last axis
     because the row set changes."""
 
     input: LQPNode
@@ -178,9 +178,9 @@ class UnaryExprNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class AggregateNode(AbstractLQPNode):
-    """Reduces `operand` along every level past the aggregate's enclosing
+    """Reduces `operand` along every axis past the aggregate's enclosing
     context `K`. `output_type.cardinality` is `K`, and the operand's
-    cardinality starts with `K` and is longer; all levels past it fold into
+    cardinality starts with `K` and is longer; all axes past it fold into
     one reduction (no separate merge node). This is the only LQP operator
     that lowers cardinality depth — `LiftNode` raises it, `FilterNode` and
     `ProjectionNode` preserve it."""

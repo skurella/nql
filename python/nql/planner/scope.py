@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast
-from nql.types import Cardinality, NqlType, StructType, effective_type
+from nql.types import Cardinality, NqlType, StructType, effective_field_type
 
 
 @dataclass
@@ -86,7 +86,7 @@ class InputFrame:
                 return InputResolution(
                     input_expr=self.input_expr,
                     field_name=name,
-                    field_type=effective_type(
+                    field_type=effective_field_type(
                         input_struct.get_field(name).field_type, self.input_type.cardinality
                     ),
                 )

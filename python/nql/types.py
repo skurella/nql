@@ -13,24 +13,26 @@ class Alignment:
 type Cardinality = tuple[Alignment, ...]
 
 
-def effective_type(t: NqlType, parent: Cardinality) -> NqlType:
-    """The effective type of a field whose relative type is `t`, read from a
-    struct at `parent`: `parent` followed by `t`'s own cardinality. Plain
-    concatenation: no shared leading part is absorbed, so an alignment may
-    repeat (`(C, C)`)."""
-    if not parent:
-        return t
-    return replace(t, cardinality=parent + t.cardinality)
+def effective_field_type(field_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
+    """The effective type of a field whose relative type is `field_type`,
+    read from a struct at `struct_cardinality`: `struct_cardinality` followed
+    by `field_type`'s own cardinality. Plain concatenation: no shared leading
+    part is absorbed, so an alignment may repeat (`(C, C)`). Paired with
+    `relative_field_type`, its inverse."""
+    if not struct_cardinality:
+        return field_type
+    return replace(field_type, cardinality=struct_cardinality + field_type.cardinality)
 
 
-def lower_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
-    """Strip `prefix` from the start of `t.cardinality`: the inverse of
-    `effective_type`. Converts an item's effective type, computed per row of
-    a context `prefix`, to its relative type."""
-    if not prefix:
-        return t
-    assert t.cardinality[: len(prefix)] == prefix
-    return replace(t, cardinality=t.cardinality[len(prefix) :])
+def relative_field_type(item_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
+    """The relative type of a field whose item, computed per row of a struct
+    at `struct_cardinality`, has effective type `item_type`: `item_type` with
+    `struct_cardinality` stripped from the start of its cardinality. Paired
+    with `effective_field_type`, its inverse."""
+    if not struct_cardinality:
+        return item_type
+    assert item_type.cardinality[: len(struct_cardinality)] == struct_cardinality
+    return replace(item_type, cardinality=item_type.cardinality[len(struct_cardinality) :])
 
 
 # --- Scalar types -----------------------------------------------------------

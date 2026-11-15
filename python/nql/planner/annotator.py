@@ -22,14 +22,15 @@ from nql.span import Span
 from nql.types import (
     Alignment,
     BoolType,
+    Cardinality,
     FieldDef,
     FloatType,
     IntType,
     NqlType,
     StructType,
     TextType,
-    effective_type,
-    lower_cardinality,
+    effective_field_type,
+    relative_field_type,
 )
 
 # InputResolutions for the names a `*` expands to, in input field order
@@ -132,11 +133,7 @@ class Annotator:
                 element_type = TextType()
             case _ as unreachable:
                 raise AnnotationError(f"unexpected literal type: {type(unreachable)}", node.span)
-        context = context_cardinality(scope)
-        if not context:
-            return NqlType(element_type)
-        self.zip_depths[id(node)] = 0
-        return NqlType(element_type, context)
+        return self._lift_to_context(node, NqlType(element_type), 0, context_cardinality(scope))
 
     def _visit_field_access(self, node: ast.FieldAccess, scope: Scope) -> NqlType:
         obj_type = self.visit(node.obj, scope)
@@ -145,7 +142,9 @@ class Annotator:
         obj_struct = obj_type.element
         if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
-        return effective_type(obj_struct.get_field(node.name).field_type, obj_type.cardinality)
+        return effective_field_type(
+            obj_struct.get_field(node.name).field_type, obj_type.cardinality
+        )
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> NqlType:
         """Both operands start with the context `K`. At least one must be at
@@ -186,7 +185,7 @@ class Annotator:
         """
         A struct literal is one struct per row of its context K (`()` outside
         any). Its fields are visited in the same context, so their types start
-        with K, and are stored relative to K by dropping its levels:
+        with K, and are stored relative to K by dropping its axes:
 
         - field `name: text @ K` stores as `text @ ()`
         - nested field `orders: {...} @ (K, B)` stores as `{...} @ (B,)`
@@ -209,7 +208,7 @@ class Annotator:
             seen.add(item.name)
             item_type = self.visit(item.expr, inner_scope)
             frame.entries.append((item.name, SiblingResolution(item.expr)))
-            relative_type = lower_cardinality(item_type, context)
+            relative_type = relative_field_type(item_type, context)
             out_fields.append(FieldDef(name=item.name, field_type=relative_type))
         return NqlType(StructType(fields=tuple(out_fields)), cardinality=context)
 
@@ -236,6 +235,16 @@ class Annotator:
         context = context_cardinality(scope)
         zip_depth = len(resolution_context)
         assert zip_depth <= len(context) and zip_depth <= len(stored_type.cardinality)
+        return self._lift_to_context(node, stored_type, zip_depth, context)
+
+    def _lift_to_context(
+        self, node: ast.Expression, stored_type: NqlType, zip_depth: int, context: Cardinality
+    ) -> NqlType:
+        """The type of a name or literal whose value has `stored_type`, read
+        in `context`: zipped with the first `zip_depth` axes of `context` and
+        broadcast over the rest. When `zip_depth` is shorter than `context`,
+        records it so the LQP builder lifts the node (`_lift_to_context`
+        there); otherwise the value is already at `context`."""
         if zip_depth == len(context):
             return stored_type
         self.zip_depths[id(node)] = zip_depth
@@ -251,7 +260,7 @@ class Annotator:
         An aggregate's result is at its context K: the cardinality of the
         innermost enclosing projection, value projection, filter predicate or
         `group` `by:` body (`()` at top level). Its operand starts with K, and
-        it folds every level of the operand past K; there must be at least one.
+        it folds every axis of the operand past K; there must be at least one.
 
         - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
@@ -286,7 +295,7 @@ class Annotator:
                 f"function {node.name!r} takes 1 argument, got {len(node.args)}", node.span
             )
 
-        # Fold the operand's levels past the enclosing context.
+        # Fold the operand's axes past the enclosing context.
         operand_type = self.visit(node.args[0], scope)
         cardinality = context_cardinality(scope)
         if len(operand_type.cardinality) <= len(cardinality):
@@ -478,7 +487,7 @@ class Annotator:
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     expr_type = self.visit(expr, item_scope)
-                    relative_type = lower_cardinality(expr_type, input_type.cardinality)
+                    relative_type = relative_field_type(expr_type, input_type.cardinality)
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)
                     spans[name] = item.span

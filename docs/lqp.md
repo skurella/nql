@@ -133,7 +133,8 @@ struct constructors, projections, scans, filters and lifts
   lowers a projection, it first builds the projection input, then passes
   that input LQP as the parent for every projection item. A value
   projection `x.(e)` is lowered the same way as a single item and has no node of
-  its own: its LQP is `e`'s, built per element of `x`. Each AST node
+  its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
+  computes one value per element of `x`. Each AST node
   is built exactly once and recorded by identity; an input-frame name
   resolution lowers to `FieldAccessNode(input, field)` over the built
   LQP of the input expression *that resolved the name* — the innermost
@@ -142,7 +143,7 @@ struct constructors, projections, scans, filters and lifts
   (`title` in `courses.{x: labs.{t: title}}`).
   When the name resolves in a frame whose context is shorter than the
   current one, the reference wraps it in a `LiftNode` over the innermost
-  input, zipped with the levels of that frame's context and broadcast over
+  input, zipped with the axes of that frame's context and broadcast over
   the rest (`zip_depth`, docs/scope.md); a literal is lifted the same way
   with `zip_depth` 0. Struct literals use the same parent LQP as a lift donor only when the
   struct literal itself has non-empty cardinality. So
@@ -180,7 +181,7 @@ struct constructors, projections, scans, filters and lifts
   (the row cardinality of the innermost projection, value projection,
   filter predicate or `group` `by:` body,
   `()` at top level). The operand starts with `K` and must be longer;
-  every level past `K` is folded into
+  every axis past `K` is folded into
   one reduction. `output_type` alone records the target —
   there is no separate axis-merge node. At top level
   `count(customers)` reduces `(A,)` to `()` and

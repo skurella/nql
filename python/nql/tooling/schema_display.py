@@ -36,7 +36,7 @@ def describe_schema(catalog: SchemaCatalog) -> list[SchemaDisplayNode]:
 def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -> SchemaDisplayNode:
     """`nql_type` as a tree, naming alignments with `type_formatter` so names
     agree with other output from the same formatter. A field's type is
-    relative to its struct, so every level of its cardinality is one level of
+    relative to its struct, so every axis of its cardinality is one level of
     list over its parent."""
     alignments = type_formatter.alignment_names(nql_type.cardinality)
     node: SchemaDisplayNode = {"name": name, "type": "", "alignments": alignments}

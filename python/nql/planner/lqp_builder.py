@@ -74,13 +74,7 @@ class Builder:
             case _:
                 span = node.span
         self._spans.setdefault(id(result), span)
-        zip_depth = self._annotator.zip_depth_of(node)
-        if zip_depth is not None:
-            # A name or literal paired with the first `zip_depth` levels of
-            # its context and broadcast over the rest; `parent_lqp` is the
-            # innermost input, whose cardinality is the context.
-            assert parent_lqp is not None
-            result = self._lift(result, parent_lqp, zip_depth, span)
+        result = self._lift_to_context(result, node, parent_lqp, span)
         # Nodes built outside `_build` (a group's key projection, `*` field
         # accesses, an operand's lift) are not covered by this check.
         annotated_type = self._type_of(node)
@@ -89,6 +83,24 @@ class Builder:
         )
         self._built[id(node)] = result
         return result
+
+    def _lift_to_context(
+        self,
+        result: lqp.LQPNode,
+        node: ast.Expression,
+        parent_lqp: lqp.LQPNode | None,
+        span: Span,
+    ) -> lqp.LQPNode:
+        """`result`, built for a name or literal, zipped with the first
+        `zip_depth` axes of its context and broadcast over the rest, when the
+        annotator recorded a zip depth for `node` (`_lift_to_context` there);
+        otherwise `result` unchanged. `parent_lqp` is the innermost input,
+        whose cardinality is the context."""
+        zip_depth = self._annotator.zip_depth_of(node)
+        if zip_depth is None:
+            return result
+        assert parent_lqp is not None
+        return self._lift(result, parent_lqp, zip_depth, span)
 
     def _built_lqp(self, node: ast.Expression) -> lqp.LQPNode:
         # Scope only exposes entries whose producer is lexically earlier
@@ -192,7 +204,7 @@ class Builder:
 
     def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
         """`operand` lifted to `other` when it is shorter: it is one value per
-        row of the context, so it is zipped with all its levels."""
+        row of the context, so it is zipped with all its axes."""
         operand_depth = len(operand.output_type.cardinality)
         if operand_depth >= len(other.output_type.cardinality):
             return operand
@@ -201,7 +213,7 @@ class Builder:
     def _lift(
         self, producer: lqp.LQPNode, donor: lqp.LQPNode, zip_depth: int, span: Span
     ) -> lqp.LiftNode:
-        """`producer` zipped with the first `zip_depth` levels of `donor` and
+        """`producer` zipped with the first `zip_depth` axes of `donor` and
         broadcast over the rest; its source is `span`."""
         producer_type = producer.output_type
         output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]

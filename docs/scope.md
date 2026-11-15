@@ -133,7 +133,7 @@ These apply uniformly to annotation and execution.
   `count(lectures)` is still out of scope. The aggregate's result is at
   the enclosing context `K`, the cardinality of the innermost input frame
   (projection, value projection, filter predicate or `by:` body; `()`
-  when there is none): the aggregate folds every level of its operand
+  when there is none): the aggregate folds every axis of its operand
   past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, field access, and field
   reference expressions pass scope to their children unchanged.
@@ -261,6 +261,6 @@ def visit(node, scope: Scope) -> Result:
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the
-input's value shape but mints a fresh alignment for its last level
+input's value shape but mints a fresh alignment for its last axis
 because the row set changes. `group_result` similarly mints a fresh
 grouped alignment and a fresh nested `value` alignment. The recursion shape itself is identical.
