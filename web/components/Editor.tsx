@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { setDiagnosticsEffect } from "@codemirror/lint";
 import CodeMirror, { EditorView, Prec, keymap } from "@uiw/react-codemirror";
 
+import ResizeHandle from "@/components/ResizeHandle";
 import { type EditorError, errorDiagnostics, errorMarking, markedError } from "@/lib/errorMarking";
 import { type SourceHighlight, sourceHighlightEffect, sourceHighlighting } from "@/lib/sourceHighlight";
 import { nql } from "@/lib/nqlLanguage";
@@ -79,31 +80,52 @@ export default function Editor({ value, onChange, onRun, error, checkError, high
   }, [view, highlight]);
 
   const dark = usePrefersDark();
+  // The height lives here, not in the playground, so a drag re-renders only the editor.
+  const [height, setHeight] = useState(DEFAULT_HEIGHT);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const frameId = useId();
 
   return (
-    <CodeMirror
-      value={value}
-      onChange={onChange}
-      extensions={extensions}
-      onCreateEditor={setView}
-      // Syntax colours come from the --hl-* tokens in globals.css. The editor
-      // chrome needs CodeMirror's dark flag in dark mode, so it switches here.
-      theme={dark ? darkTheme : "light"}
-      basicSetup={{
-        lineNumbers: true,
-        foldGutter: false,
-        dropCursor: false,
-        allowMultipleSelections: false,
-        indentOnInput: false,
-        // Mod-Shift-m would open the (unstyled) lint panel.
-        lintKeymap: false,
-      }}
-      placeholder="customers"
-      height="188px"
-      style={{ fontSize: "0.82rem" }}
-    />
+    <>
+      <div className="pgEditorFrame" id={frameId} ref={frameRef} style={{ height }}>
+        <CodeMirror
+          value={value}
+          onChange={onChange}
+          extensions={extensions}
+          onCreateEditor={setView}
+          // Syntax colours come from the --hl-* tokens in globals.css. The editor
+          // chrome needs CodeMirror's dark flag in dark mode, so it switches here.
+          theme={dark ? darkTheme : "light"}
+          basicSetup={{
+            lineNumbers: true,
+            foldGutter: false,
+            dropCursor: false,
+            allowMultipleSelections: false,
+            indentOnInput: false,
+            // Mod-Shift-m would open the (unstyled) lint panel.
+            lintKeymap: false,
+          }}
+          placeholder="customers"
+          height="100%"
+          style={{ fontSize: "0.82rem" }}
+        />
+      </div>
+      <ResizeHandle
+        target={frameRef}
+        targetId={frameId}
+        label="Resize editor"
+        height={height}
+        min={MIN_HEIGHT}
+        onResize={setHeight}
+        onReset={() => setHeight(DEFAULT_HEIGHT)}
+      />
+    </>
   );
 }
+
+const DEFAULT_HEIGHT = 188;
+/** About five lines. */
+const MIN_HEIGHT = 100;
 
 /** Dark editor chrome in the site's colour tokens (dark values in globals.css). */
 const darkTheme = EditorView.theme(
