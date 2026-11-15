@@ -99,6 +99,10 @@ def prune_fields(root: Node, mk: Interner | None = None) -> tuple[Node, int]:
     def fn(node: Node, kids: tuple[Node, ...]) -> Node:
         nonlocal dropped
         d = demand.get(id(node))
+        if d is None:
+            # Read only through a dropped field: not in the new plan, and
+            # rebuilding it against pruned inputs could read a dropped field.
+            return node
         if isinstance(node, lqp.ProjectionNode) and isinstance(d, dict):
             names = [name for name, _ in node.fields]
             field_kids = kids[: len(names)]

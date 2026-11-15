@@ -62,6 +62,7 @@ class EGraph:
         # Every alignment whose id is a key in alignment_parent, kept alive
         # so ids are never reused.
         self._alive: list[Alignment] = []
+        self._minted_ids: set[int] = set()
         self.dirty = False
 
     # --- union-finds ---
@@ -71,6 +72,16 @@ class EGraph:
             self.parent[c] = self.parent[self.parent[c]]
             c = self.parent[c]
         return c
+
+    def _link(self, x: Alignment, y: Alignment) -> None:
+        """Identify two canonical alignments. An alignment from outside the
+        e-graph (the catalog's, or one the builder minted) stays the
+        representative, so a merge never renames a catalog alignment in the
+        extracted plan's types."""
+        if id(y) in self._minted_ids and id(x) not in self._minted_ids:
+            x, y = y, x
+        self.alignment_parent[id(x)] = y
+        self._alive += [x, y]
 
     def canon_alignment(self, a: Alignment) -> Alignment:
         while id(a) in self.alignment_parent:
@@ -91,8 +102,7 @@ class EGraph:
         for x, y in zip(s.cardinality, t.cardinality, strict=True):
             x, y = self.canon_alignment(x), self.canon_alignment(y)
             if x is not y:
-                self.alignment_parent[id(x)] = y
-                self._alive += [x, y]
+                self._link(x, y)
         if isinstance(s.element, StructType):
             assert isinstance(t.element, StructType)
             assert [f.name for f in s.element.fields] == [f.name for f in t.element.fields]
@@ -179,8 +189,7 @@ class EGraph:
                     for x, y in zip(table[ck], minted, strict=True):
                         x, y = self.canon_alignment(x), self.canon_alignment(y)
                         if x is not y:
-                            self.alignment_parent[id(y)] = x
-                            self._alive += [x, y]
+                            self._link(y, x)
                             unified = True
                 else:
                     table[ck] = minted
@@ -194,6 +203,7 @@ class EGraph:
             self._recanon_minted()
         if key not in self._minted:
             self._minted[key] = tuple(Alignment() for _ in range(n))
+            self._minted_ids.update(id(a) for a in self._minted[key])
         return self._minted[key]
 
     def _infer(self, n: ENode) -> NqlType:
