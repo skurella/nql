@@ -1,4 +1,43 @@
 # serializer version: 1
+# name: test_chain_queries[(courses.lectures).{t: staff_name}]
+  '''
+  [
+    [
+      {
+        "t": "Nyquist"
+      },
+      {
+        "t": "Nyquist"
+      },
+      {
+        "t": "Nyquist"
+      }
+    ],
+    [
+      {
+        "t": "Shannon"
+      },
+      {
+        "t": "Shannon"
+      },
+      {
+        "t": "Shannon"
+      }
+    ],
+    [
+      {
+        "t": "Mead"
+      },
+      {
+        "t": "Mead"
+      },
+      {
+        "t": "Mead"
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_chain_queries[(degrees.years).modules.{code, y: year}]
   '''
   [

@@ -101,9 +101,8 @@ These apply uniformly to annotation and execution.
   axes; a bracket keeps some rows, below). So in
   `courses.lectures.{week}.{t: title}` and
   `courses.lectures.(labs).{room, t: title}` `title` is the lecture's.
-  Parentheses around a whole expression start a new chain, and a pipe, a
-  bound name or a function argument holds a plain value, so
-  `(courses.lectures).{t: staff_name}` and
+  Parentheses only group. A pipe, a bound name or a function argument
+  holds a plain value, so `courses.lectures | it.{t: staff_name}` and
   `group(courses.lectures, by: {staff_name})` do not see the course. These
   frames bind no `it` and add no rows: the step's own input frame sits
   above them. A bracket filters every enclosing element of the same
@@ -184,7 +183,7 @@ Annotation and execution apply the same primitives; they differ only in
 
 ## Example: scope flow
 
-Worked example: `({x: 1, y: 2}.{a: x + y}).{b: a * 2}`. Scope at the top
+Worked example: `{x: 1, y: 2}.{a: x + y} | it.{b: a * 2}`. Scope at the top
 level is `P = []`. Solid arrows are scopes flowing down.
 Nothing flows back up — each node simply attaches its type (annotation)
 or yields its value (execution). The shape is identical at both phases;
@@ -192,31 +191,33 @@ only the contents of each frame differ (`FieldDef`s vs. values).
 
 ```mermaid
 flowchart TD
-    OP["OUTER_PROJ<br/>({x:1,y:2}.{a:x+y}).{b: a*2}"]
+    PI["PIPE<br/>{x:1,y:2}.{a:x+y} | it.{b: a*2}"]
+    OP["OUTER_PROJ<br/>it.{b: a*2}"]
     MP["MIDDLE_PROJ<br/>{x:1,y:2}.{a: x+y}"]
     SL["STRUCT_LIT<br/>{x:1, y:2}"]
     BX1["BinaryExpr<br/>x + y"]
     BX2["BinaryExpr<br/>a * 2"]
 
-    OP -- "scope = P" --> MP
+    PI -- "scope = P" --> MP
+    PI -- "scope = [*P, F_it]" --> OP
     MP -- "scope = P" --> SL
     SL -- "scope = [*P, F_xy_growing]" --> SLfields["x:1, then y:2"]
     MP -- "scope = [*P, F_xy_input, F_a_growing]" --> BX1
-    OP -- "scope = [*P, F_a_input, F_b_growing]" --> BX2
+    OP -- "scope = [*P, F_it, F_a_input, F_b_growing]" --> BX2
 
     classDef node fill:#eef,stroke:#558,stroke-width:1px
     classDef expr fill:#efe,stroke:#585,stroke-width:1px
-    class OP,MP,SL node
+    class PI,OP,MP,SL node
     class BX1,BX2,SLfields expr
 ```
 
-Note that the outer projection's scope contains only its input
-frame (`F_a_input` from the middle projection's type) and its own
-growing output frame. `F_xy_input` is not present — the parentheses start
-a new chain, so it does not leak across the middle projection. So
-`({x:1}.{a: x+1}).{b: x}` would error at annotation: `x` is not in scope
-inside the outer projection. Without the parentheses the struct is an
-element of the chain, and `b` is `1`.
+Note that the outer projection's scope contains only the pipe's frame
+(`F_it`, which holds only `it`), its input frame (`F_a_input` from the
+middle projection's type) and its own growing output frame. `F_xy_input`
+is not present — the pipe holds a plain value, so it does not leak
+across the middle projection. So `{x:1}.{a: x+1} | it.{b: x}` would error
+at annotation: `x` is not in scope inside the outer projection. Without
+the pipe, `{x:1}.{a: x+1}.{b: x}` is one chain, and `b` is `1`.
 
 ## Core primitives (pseudocode)
 

@@ -13,9 +13,6 @@ def format_ast(root: ast.Expression) -> str:
     def span(node: ast.Node) -> str:
         return f"@{node.span.start}:{node.span.end}"
 
-    def parenthesized(step: ast.ChainStep) -> str:
-        return " parenthesized_obj" if step.parenthesized_obj else ""
-
     def walk(
         node: ast.Expression | ast.BodyItem | ast.NamedArgument,
         indent: int,
@@ -32,7 +29,7 @@ def format_ast(root: ast.Expression) -> str:
                 for field in fields:
                     walk(field, indent + 2)
             case ast.FieldAccess(obj=obj, name=name):
-                lines.append(f'{prefix}field_access "{name}"{parenthesized(node)} {span(node)}')
+                lines.append(f'{prefix}field_access "{name}" {span(node)}')
                 walk(obj, indent + 2)
             case ast.BinaryExpr(op=operator, left=left, right=right):
                 lines.append(f"{prefix}binary_expr {operator} {span(node)}")
@@ -42,7 +39,7 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f"{prefix}unary_expr {operator} {span(node)}")
                 walk(operand, indent + 2)
             case ast.Filter(obj=obj, predicate=predicate):
-                lines.append(f"{prefix}filter{parenthesized(node)} {span(node)}")
+                lines.append(f"{prefix}filter {span(node)}")
                 lines.append(f"{prefix}  obj:")
                 walk(obj, indent + 4)
                 lines.append(f"{prefix}  predicate:")
@@ -59,7 +56,7 @@ def format_ast(root: ast.Expression) -> str:
             case ast.Star():
                 lines.append(f"{prefix}star {span(node)}")
             case ast.Projection(obj=obj, items=items):
-                lines.append(f"{prefix}projection{parenthesized(node)} {span(node)}")
+                lines.append(f"{prefix}projection {span(node)}")
                 walk(obj, indent + 2)
                 for item in items:
                     walk(item, indent + 2)
@@ -70,7 +67,7 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f"{prefix}  body:")
                 walk(body, indent + 4)
             case ast.ValueProjection(obj=obj, expr=expr):
-                lines.append(f"{prefix}value_projection{parenthesized(node)} {span(node)}")
+                lines.append(f"{prefix}value_projection {span(node)}")
                 lines.append(f"{prefix}  obj:")
                 walk(obj, indent + 4)
                 lines.append(f"{prefix}  expr:")

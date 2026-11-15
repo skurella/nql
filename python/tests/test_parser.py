@@ -273,27 +273,6 @@ def test_parse_value_projection(ast_matches_snapshot: Callable[[str], bool], sou
     assert ast_matches_snapshot(source)
 
 
-# --- Parenthesized step input ------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        # A step records that its input was written in parentheses, which
-        # start a new chain; the steps after it do not.
-        "(a).b",
-        "((a)).{x}",
-        "(a)[x]",
-        "(a).b.c",
-        "a.(b).c",
-    ],
-)
-def test_parse_parenthesized_step_input(
-    ast_matches_snapshot: Callable[[str], bool], source: str
-) -> None:
-    assert ast_matches_snapshot(source)
-
-
 # --- Group by ----------------------------------------------------------------
 
 

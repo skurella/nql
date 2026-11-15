@@ -378,7 +378,8 @@ CHAIN_QUERIES = [
     # A bracket over the elements' scalars still filters the list.
     "students.cohort[cohort >= 2024]",
     "students.cohort.{c: cohort}",
-    # A name step on a parenthesized value still passes through its element.
+    # Parentheses only group.
+    "(courses.lectures).{t: staff_name}",
     "(degrees.years).modules.{code, y: year}",
     # A chain inside another row.
     'students.{name, x: courses.lectures[staff_name = "Mead"].{week, name}}',
