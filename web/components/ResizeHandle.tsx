@@ -1,17 +1,17 @@
 "use client";
 
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 interface Props {
-  /** The element whose height the handle sets; measured when a drag starts. */
+  /** The element whose height the handle sets. */
   target: RefObject<HTMLElement | null>;
   targetId: string;
   label: string;
-  /** The current height; null while the element sizes itself. */
+  /** The height the reader set; null while the element sizes itself. */
   height: number | null;
   min: number;
   onResize: (height: number) => void;
-  /** On double-click: back to the element's own height. */
+  /** On double-click or Enter: back to the element's own height. */
   onReset: () => void;
 }
 
@@ -22,10 +22,27 @@ const KEY_STEP = 16;
 /** A bar under a pane that drags, or steps with the arrow keys, its height. */
 export default function ResizeHandle({ target, targetId, label, height, min, onResize, onReset }: Props) {
   const drag = useRef<{ startY: number; startHeight: number } | null>(null);
-  const max = () => Math.max(min, Math.round(window.innerHeight * MAX_SHARE));
+  // The element's rendered height and the largest allowed, for the drag's start and for assistive tech.
+  const [measured, setMeasured] = useState(height ?? min);
+  const [max, setMax] = useState(min);
+  useEffect(() => {
+    const element = target.current;
+    if (!element) return;
+    const measure = () => {
+      setMeasured(Math.round(element.getBoundingClientRect().height));
+      setMax(Math.max(min, Math.round(window.innerHeight * MAX_SHARE)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [target, min]);
   // Whole pixels, so the pane's content stays on the pixel grid.
-  const clamp = (h: number) => Math.round(Math.min(Math.max(h, min), max()));
-  const current = () => height ?? target.current?.getBoundingClientRect().height ?? min;
+  const clamp = (h: number) => Math.round(Math.min(Math.max(h, min), max));
   const end = () => {
     drag.current = null;
   };
@@ -38,7 +55,8 @@ export default function ResizeHandle({ target, targetId, label, height, min, onR
       aria-label={label}
       aria-controls={targetId}
       aria-valuemin={min}
-      aria-valuenow={Math.round(current())}
+      aria-valuemax={max}
+      aria-valuenow={clamp(measured)}
       tabIndex={0}
       title="Drag to resize; double-click to reset"
       onPointerDown={(e) => {
@@ -46,7 +64,7 @@ export default function ResizeHandle({ target, targetId, label, height, min, onR
         // Keeps the drag from selecting text.
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { startY: e.clientY, startHeight: current() };
+        drag.current = { startY: e.clientY, startHeight: clamp(measured) };
       }}
       onPointerMove={(e) => {
         if (drag.current) onResize(clamp(drag.current.startHeight + e.clientY - drag.current.startY));
@@ -55,10 +73,15 @@ export default function ResizeHandle({ target, targetId, label, height, min, onR
       onLostPointerCapture={end}
       onDoubleClick={onReset}
       onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onReset();
+          return;
+        }
         const step = e.key === "ArrowDown" ? KEY_STEP : e.key === "ArrowUp" ? -KEY_STEP : 0;
         if (step === 0) return;
         e.preventDefault();
-        onResize(clamp(current() + step));
+        onResize(clamp(measured + step));
       }}
     />
   );

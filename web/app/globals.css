@@ -652,8 +652,6 @@ span.pgSchemaTwisty { cursor: default; }
   border-radius: var(--r);
   overflow: hidden;
 }
-/* The editor fills the frame whose height its resize handle sets. */
-.pgEditorFrame > * { height: 100%; }
 /* A bar under a resizable pane; its grip shows on hover and focus. */
 .pgResizeHandle {
   position: relative;
@@ -662,6 +660,10 @@ span.pgSchemaTwisty { cursor: default; }
   touch-action: none;
   border-top: 1px solid var(--line);
   background: var(--surface-2);
+}
+/* For touch, a taller bar: the panes clip anything that overhangs it. */
+@media (pointer: coarse) {
+  .pgResizeHandle { height: 1.5rem; }
 }
 .pgResizeHandle::after {
   content: "";

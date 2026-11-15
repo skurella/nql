@@ -106,8 +106,9 @@ export default function Editor({ value, onChange, onRun, error, checkError, high
             lintKeymap: false,
           }}
           placeholder="customers"
+          // Fills the frame whose height the resize handle sets.
           height="100%"
-          style={{ fontSize: "0.82rem" }}
+          style={{ fontSize: "0.82rem", height: "100%" }}
         />
       </div>
       <ResizeHandle
