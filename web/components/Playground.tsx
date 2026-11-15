@@ -13,19 +13,19 @@ import type { EditorError } from "@/lib/errorMarking";
 import type { SourceHighlight } from "@/lib/sourceHighlight";
 import {
   PythonRuntimeUnauthorizedError,
+  checkNqlQuery,
   ensureCompilerLoaded,
-  nqlTypes,
   runNqlQuery,
 } from "@/lib/nqlCompilerClient";
 import { playgroundHref, queryFromHash } from "@/lib/playgroundLink";
 import type { EditorTypes } from "@/lib/typeHover";
 import { resultJson } from "@/lib/resultJson";
-import type { RunLogResponse, RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
+import type { QueryCheck, RunLogResponse, RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
 const SAVED_QUERY_KEY = "nql_playground_query";
-const TYPES_DELAY_MS = 300;
+const CHECK_DELAY_MS = 300;
 
 interface Props {
   examples?: string[];
@@ -50,7 +50,12 @@ export default function Playground({ examples, linkable = false }: Props) {
     () => (ranQuery !== null && sourceSpan ? { query: ranQuery, span: sourceSpan } : null),
     [ranQuery, sourceSpan],
   );
-  const [editorTypes, setEditorTypes] = useState<EditorTypes | null>(null);
+  // The last check while typing, with the query text it checked.
+  const [check, setCheck] = useState<{ query: string; result: QueryCheck } | null>(null);
+  const editorTypes = useMemo<EditorTypes | null>(
+    () => (check?.result.spans ? { query: check.query, spans: check.result.spans } : null),
+    [check],
+  );
   const [running, setRunning] = useState(false);
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
@@ -101,20 +106,20 @@ export default function Playground({ examples, linkable = false }: Props) {
     return () => window.removeEventListener("hashchange", loadLink);
   }, [linkable]);
 
-  // Types for hover follow the text shortly after each change, without a
-  // run: only parse and annotate, nothing executes or is logged. The editor
-  // shows them only while its text is the query they were computed for.
+  // The query is checked shortly after each change, without a run: only
+  // parse and annotate, nothing executes or is logged. The editor uses a
+  // check only while its text is the query that was checked.
   useEffect(() => {
     if (compilerStatus !== "ready" || !query.trim()) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      // Hover is optional: a failure here only means no types.
-      nqlTypes(query)
-        .then((spans) => {
-          if (!cancelled && spans) setEditorTypes({ query, spans });
+      // The check is optional: a failure here only means no types.
+      checkNqlQuery(query)
+        .then((result) => {
+          if (!cancelled) setCheck({ query, result });
         })
         .catch(() => {});
-    }, TYPES_DELAY_MS);
+    }, CHECK_DELAY_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
