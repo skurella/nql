@@ -287,7 +287,8 @@ def visit(node, scope: Scope) -> Result:
             return group_result(input_result, frame_to_result(output_frame))
 ```
 
-`enclosing_frames` holds the elements of the input's chain (see Invariants).
+`enclosing_frames` holds the elements of the input's chain, each bracket
+above the elements it filters (see Invariants).
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the

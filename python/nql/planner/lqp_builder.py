@@ -167,7 +167,9 @@ class Builder:
                 )
             case ast.NameRef():
                 # The value where it is stored; `_build` lifts it to its context.
-                return self._lower_resolution(self._annotator.resolution_of(node))
+                return self._lower_resolution(
+                    self._annotator.resolution_of(node), self._annotator.filters_of(node)
+                )
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
             case ast.Pipe():
@@ -180,23 +182,28 @@ class Builder:
             case _:
                 assert_never(node)
 
-    def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
+    def _lower_resolution(
+        self, resolution: Resolution, filters: tuple[ast.Filter, ...]
+    ) -> lqp.LQPNode:
         match resolution:
             case SiblingResolution(producer=producer) | ItResolution(input_expr=producer):
                 return self._built_lqp(producer)
             case InputResolution():
-                return self._field_access(resolution)
+                return self._field_access(resolution, filters)
             case SchemaResolution(key=key, nql_type=nql_type):
                 return lqp.ScanNode(output_type=nql_type, key=key)
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
-    def _field_access(self, resolution: InputResolution) -> lqp.FieldAccessNode:
+    def _field_access(
+        self, resolution: InputResolution, filters: tuple[ast.Filter, ...]
+    ) -> lqp.FieldAccessNode:
         # Keyed by (input_expr, field_name, filters); field_type is compare=False.
-        producer = functools.reduce(
-            self._filtered, resolution.filters, self._built_lqp(resolution.input_expr)
-        )
+        producer = functools.reduce(self._filtered, filters, self._built_lqp(resolution.input_expr))
+        # The filters replace the rows the field's type starts with.
+        rows = producer.output_type.cardinality
+        field_type = resolution.field_type
         return lqp.FieldAccessNode(
-            output_type=resolution.field_type,
+            output_type=NqlType(field_type.element, rows + field_type.cardinality[len(rows) :]),
             producer=producer,
             field_name=resolution.field_name,
         )
@@ -260,7 +267,7 @@ class Builder:
             match item:
                 case ast.Star():
                     for resolution in self._annotator.star_expansion_of(item):
-                        access = self._field_access(resolution)
+                        access = self._field_access(resolution, ())
                         self._spans.setdefault(id(access), item.span)
                         items.append((resolution.field_name, access))
                 case ast.StructItem(name=name, expr=expr):

@@ -1,4 +1,3 @@
-from dataclasses import replace
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -7,6 +6,8 @@ from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
+    BracketFrame,
+    Frame,
     InputFrame,
     InputResolution,
     ItResolution,
@@ -59,6 +60,10 @@ class Annotator:
         # The LQP builder lifts the node's own LQP over the innermost input
         # with this zip depth.
         self.zip_depths: dict[int, int] = {}
+        # For each name reference whose rows are filtered by brackets it
+        # crosses, those brackets' filters, outermost first. The LQP builder
+        # filters the element the name reads by their predicates.
+        self.filters: dict[int, tuple[ast.Filter, ...]] = {}
         # For each NameRef, the tagged Resolution. ast.FieldAccess (`.foo`)
         # has no entry — the LQP builder lowers it to a FieldAccessNode
         # unconditionally.
@@ -76,6 +81,9 @@ class Annotator:
 
     def zip_depth_of(self, node: ast.Node) -> int | None:
         return self.zip_depths.get(id(node))
+
+    def filters_of(self, node: ast.NameRef) -> tuple[ast.Filter, ...]:
+        return self.filters.get(id(node), ())
 
     def resolution_of(self, node: ast.Node) -> Resolution:
         return self.resolutions[id(node)]
@@ -222,8 +230,10 @@ class Annotator:
         resolved = resolve(scope, node.name)
         if resolved is None:
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
-        resolution, resolution_context = resolved
+        resolution, resolution_context, filters = resolved
         self.resolutions[id(node)] = resolution
+        if filters:
+            self.filters[id(node)] = filters
         match resolution:
             case SiblingResolution(producer=producer):
                 stored_type = self.types[id(producer)]
@@ -242,13 +252,13 @@ class Annotator:
         self, node: ast.Expression, stored_type: NqlType, zip_depth: int, context: Cardinality
     ) -> NqlType:
         """The type of a name or literal whose value has `stored_type`, read
-        in `context`: zipped with the first `zip_depth` axes of `context` and
-        broadcast over the rest. When `zip_depth` is shorter than `context`,
-        records it so the LQP builder lifts the node (`_lift_to_context`
-        there); otherwise the value is already at `context`."""
-        if zip_depth == len(context):
-            return stored_type
-        self.zip_depths[id(node)] = zip_depth
+        in `context`: zipped with the first `zip_depth` axes of `context` (the
+        value's own first axes, or those filtered by the brackets the name
+        crossed) and broadcast over the rest. When `zip_depth` is shorter
+        than `context`, records it so the LQP builder lifts the node
+        (`_lift_to_context` there)."""
+        if zip_depth < len(context):
+            self.zip_depths[id(node)] = zip_depth
         return NqlType(stored_type.element, context + stored_type.cardinality[zip_depth:])
 
     def _visit_call(self, node: ast.Call, scope: Scope) -> NqlType:
@@ -440,33 +450,18 @@ class Annotator:
         result_struct, _ = self._visit_projection_body(node.items, node.obj, input_type, body_scope)
         return NqlType(result_struct, input_type.cardinality)
 
-    def _enclosing_frames(self, step: ast.ChainStep) -> list[InputFrame]:
+    def _enclosing_frames(self, step: ast.ChainStep) -> list[Frame]:
         """Frames for the elements the steps of `step`'s input chain passed
-        through, outermost first (docs/scope.md).
-
-        A step's result starts with its input's cardinality, so every frame's
-        cardinality is a prefix of the step input's. A filter filters each
-        frame of the same length as its result by its predicate, so
-        that frame takes the filter's fresh alignment; shorter frames are
-        unchanged."""
+        through, outermost first, with each filter's bracket above the frame
+        of the element it filters (docs/scope.md)."""
         inner = step.obj
         if not isinstance(inner, ast.ChainStep):
             return []
         element = InputFrame(inner.obj, self.type_of(inner.obj))
-        frames = [*self._enclosing_frames(inner), element]
-        if not isinstance(inner, ast.Filter):
-            return frames
-        cardinality = self.type_of(inner).cardinality
-        return [
-            replace(
-                frame,
-                input_type=NqlType(frame.input_type.element, cardinality),
-                filters=(*frame.filters, inner),
-            )
-            if len(frame.input_type.cardinality) == len(cardinality)
-            else frame
-            for frame in frames
-        ]
+        frames: list[Frame] = [*self._enclosing_frames(inner), element]
+        if isinstance(inner, ast.Filter):
+            frames.append(BracketFrame(inner, self.type_of(inner).cardinality))
+        return frames
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:
         """`input.(expr)`, typed like one projection item (docs/scope.md):

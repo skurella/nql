@@ -24,17 +24,15 @@ class InputResolution:
     element its chain's steps passed through; the LQP builder lowers it
     to a FieldAccessNode wrapping that expression. `field_type` is the field's
     *effective* type (the input's cardinality followed by the field's) — precomputed
-    here so the builder doesn't need cardinality logic. It's excluded
+    here so the builder needs no cardinality logic beyond replacing the rows
+    of an input that brackets filter. It's excluded
     from equality/hashing because it's a derived function of
-    `(input_expr, field_name, filters)`; two InputResolutions for the same
-    logical access dedupe to one cached FieldAccessNode. `filters`: the
-    chain's later filters that filter `input_expr`'s element, in order
-    (docs/scope.md)."""
+    `(input_expr, field_name)`; two InputResolutions for the same
+    logical access dedupe to one cached FieldAccessNode."""
 
     input_expr: ast.Expression
     field_name: str
     field_type: NqlType = field(compare=False)
-    filters: tuple[ast.Filter, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -83,7 +81,6 @@ class InputFrame:
 
     input_expr: ast.Expression
     input_type: NqlType
-    filters: tuple[ast.Filter, ...] = ()
 
     def lookup(self, name: str) -> Resolution | None:
         match self.input_type:
@@ -94,7 +91,6 @@ class InputFrame:
                     field_type=effective_field_type(
                         input_struct.get_field(name).field_type, self.input_type.cardinality
                     ),
-                    filters=self.filters,
                 )
             case _:
                 return None
@@ -105,6 +101,20 @@ class PipeFrame:
     """The frame a pipe `x | e` pushes for `e`; it binds only `it` (docs/scope.md)."""
 
     input_expr: ast.Expression
+
+    def lookup(self, name: str) -> Resolution | None:
+        return None
+
+
+@dataclass
+class BracketFrame:
+    """A filter's `[…]` in a chain, above the frame of the element it filters
+    (docs/scope.md). It binds no names: a name that resolves beneath it is
+    filtered by it when the name's frame's context has the length of the
+    filter's result, `cardinality`."""
+
+    filter: ast.Filter
+    cardinality: Cardinality
 
     def lookup(self, name: str) -> Resolution | None:
         return None
@@ -123,26 +133,42 @@ class SchemaFrame:
         return None
 
 
-type Frame = BodyFrame | InputFrame | PipeFrame | SchemaFrame
+type Frame = BodyFrame | InputFrame | PipeFrame | BracketFrame | SchemaFrame
 type Scope = list[Frame]
 
 
-def resolve(scope: Scope, name: str) -> tuple[Resolution, Cardinality] | None:
+def resolve(
+    scope: Scope, name: str
+) -> tuple[Resolution, Cardinality, tuple[ast.Filter, ...]] | None:
     """Walk frames innermost → outermost. `it` binds only to the innermost
     input or pipe frame; no other frame can bind it, since it is a reserved word.
 
-    Returns the resolution and the context of the frame it resolved in: the
-    rows the name is paired with (docs/scope.md)."""
+    Returns the resolution, the context of the frame it resolved in and the
+    filters that filter that context's rows: the rows the name is paired with
+    (docs/scope.md)."""
     for subscope in subscopes(scope):
         frame = subscope[-1]
         if name == ast.IT:
             if isinstance(frame, InputFrame | PipeFrame):
-                return ItResolution(input_expr=frame.input_expr), context_cardinality(subscope)
+                return ItResolution(input_expr=frame.input_expr), *_rows(scope, subscope)
             continue
         result = frame.lookup(name)
         if result is not None:
-            return result, context_cardinality(subscope)
+            return result, *_rows(scope, subscope)
     return None
+
+
+def _rows(scope: Scope, subscope: Scope) -> tuple[Cardinality, tuple[ast.Filter, ...]]:
+    """The context of `subscope`'s last frame, and the filters of the brackets
+    between it and the top of `scope` whose result has that context's
+    length; a longer bracket filters lists in those rows, not the rows."""
+    context = context_cardinality(subscope)
+    filters = tuple(
+        frame.filter
+        for frame in scope[len(subscope) :]
+        if isinstance(frame, BracketFrame) and len(frame.cardinality) == len(context)
+    )
+    return context, filters
 
 
 def subscopes(scope: Scope) -> Iterator[Scope]:
