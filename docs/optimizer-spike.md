@@ -17,11 +17,20 @@ listed at the end, numbered, for the owner to confirm;
 Terms used beyond `docs/cardinality.md`'s:
 
 - The *depth* of a cardinality is its length; a node's depth is its type's.
+  (`zip_depth` keeps its own meaning: the number of zipped axes.)
 - A value's *shape* is its list lengths at every axis: what a lift reads from
   its donor.
 - To *restrict* a value at an axis is to keep, at that axis, only the
   elements a bool predicate selects: what a filter does at the last axis,
   and `OuterFilterNode` (below) at an outer one.
+- Of a lift's output axes, the first `zip_depth` are its *zipped axes* and
+  the rest of the donor's are its *broadcast axes*; the producer's own axes
+  past `zip_depth` follow them.
+- A *table projection* is a `ProjectionNode` with non-empty cardinality (it
+  has an input).
+- An engine *fails an invariant* when a node it builds fails its
+  `__post_init__` check; nothing is executed. That is what "unsafe" means
+  below: no unsafe engine returned a wrong value.
 
 ## Summary
 
@@ -42,15 +51,19 @@ Terms used beyond `docs/cardinality.md`'s:
   that normalize a node before any parent is built are free of invariant
   failures here: normalizing constructors and Stratego's `innermost`. So are
   the e-graph and the Cascades memo, which reconcile alignments by unification.
-  Sweeps, a worklist driver and path-based strategies fail a node invariant
+  Sweeps, a worklist driver and path-based strategies fail an invariant
   on 1–30% of generated queries. That even normalizing constructors needed a
   rule fix (a rule removing an alignment has to match every node that mints
   it) shows how sharp this is.
-- **No engine ever returned a wrong value.** Every inconsistent intermediate
-  plan failed an invariant during construction. The few wrong *types* found
-  (lost alignment equalities) were caught by the harness. Generated queries
-  run on reshaped catalogs found almost every bug; the corpus alone found one
-  class.
+- **Inconsistent plans fail invariants; wrong values need differential
+  testing.** Every inconsistent intermediate plan failed an invariant during
+  construction. Three bugs got past the invariants and were found otherwise:
+  `-0.0` merged with `0.0` by hash-consing (found by reading the code), an
+  unsound case in filter-through-group (found by hand-written queries), and
+  lost or renamed alignments in output types (found by the harness). After the
+  fixes, no engine returns a wrong value on the 2423 test queries and 19
+  regression queries; that is the claim, not more. Generated queries run on
+  reshaped catalogs found most bugs; the corpus alone found one class.
 - **Measured effect** (normalizing constructors): corpus −15% nodes, −26% work
   (values the executor computes); generated −16% / −22%. Hash-consing alone
   gives −2% / −1% on the corpus. Field shortcuts and lift rewrites carry most
@@ -61,8 +74,8 @@ Terms used beyond `docs/cardinality.md`'s:
   structurally minted alignments, and rules applied in the constructors,
   written as Python `match` functions, plus a separate top-down pass for
   demand. Keep the e-graph in reserve until a rewrite has to be chosen by cost.
-  Here it cost about 4× as much per query and gained nothing over oriented
-  rules.
+  Here it cost about 4× as much per query; it found slightly smaller plans
+  but saved less work than oriented rules.
 
 ## Setup
 
@@ -122,8 +135,10 @@ Filter(Projection{f1: x1, f2: x2} from in, pred)
 Each `OuterFilter` then moves down on its own: through a binary operator
 (restrict both operands), a field access (restrict the producer), a lift (the
 producer at a zipped axis, the donor at a broadcast one), an aggregate (the
-operand, at an axis outside the fold). It stops at a node at the predicate's
-cardinality, where it becomes a plain `FilterNode`. A global operation,
+operand, at an axis outside the fold). At a node at the predicate's
+cardinality it is a plain `FilterNode`, which the same rules keep pushing; it
+stops where no case applies: at a scan, at an axis of a lift's producer past
+the donor's, or at a filter or group of the same axis. A global operation,
 *restrict this subgraph to these rows*, has become a node that local rules
 push through. Because the restriction is a node, it also works in the
 e-graph, where a recursive rewrite of a subgraph would have to pick one of
@@ -160,14 +175,17 @@ would filter both.
   - 15 fail on the test catalog;
   - 533 return an empty list.
 
-  A grammar-only first version accepted 0.1% of attempts and found nothing. A
-  second version found most bugs, but 70% of its filters had constant
-  predicates (`[true]`), which inflated both the filter-pushdown gain and the
-  crash rates of the unsafe drivers; all numbers below use the third version.
+  Earlier versions are not in the repo. In development runs, a grammar-only
+  version accepted about 0.1% of attempts and found nothing. A second version
+  found most bugs, but about 70% of its filters had constant predicates
+  (`[true]`), which inflated both the filter-pushdown gain and the crash rates
+  of the unsafe drivers. All numbers below use the third version.
 - Metrics: LQP node count (each shared node once), and *work*: every list
   element and scalar of every node's result, each node evaluated once, on the
   test catalog, not counting `ScanNode`s (catalog lookups). Work is a
   measurement on one dataset, not a cost model.
+- `regressions.txt` holds every query that exposed a bug in this spike;
+  `run_regressions.py` runs every engine on it.
 - `verify_rules.py` checks each rule firing on its own, for both rule sets and
   on all five catalogs: the matched node and its replacement evaluate the
   same, or the replacement fails only where the original does.
@@ -389,19 +407,21 @@ filter of the projection's input, but not the `OuterFilterNode` of the nested
 invariant.
 
 None of these failures produced a wrong value: each was an invariant failing
-during optimization. "Unsafe" below means that. The cause is structural minting
+during optimization. The cause is structural minting
 ([Decision 3](#decisions)) together with rules that change a minted alignment,
 not single-tier as such; with builder-assigned alignments, a predicate rewrite
 would keep the filter's alignment, and only `filter_true` and CSE would change
 alignments.
 
-### 4. The invariants and the harness are the oracle; generated queries are the test
+### 4. Invariants catch inconsistency; differential testing catches the rest
 
-Across all engines, no optimized plan returned a wrong value or an added
-error. Every inconsistent intermediate plan failed a node's `__post_init__`
-check (or `relative_field_type`'s prefix check) while it was being built: a
-cardinality that should have started with another did not. Two other kinds of
-bug were not caught by invariants:
+After the fixes below, no optimized plan returns a wrong value or an added
+error on the 2423 test queries and the 19 regression queries
+(`spike/regressions.txt`, every query that exposed a bug here). Every
+inconsistent intermediate plan failed a node's `__post_init__` check (or
+`relative_field_type`'s prefix check) while it was being built: a cardinality
+that should have started with another did not. Three kinds of bug got past
+the invariants:
 
 - *Lost or renamed alignments in output types*: the e-graph making a minted
   alignment the representative of a catalog one; filter-through-group losing an
@@ -410,7 +430,12 @@ bug were not caught by invariants:
   accepted any substitution and missed them.
 - *`-0.0` merged with `0.0`* by hash-consing, in every engine. Neither the
   invariants nor the first harness (which compared floats with `==`) could see
-  it; the reviewer found it by reading the code.
+  it; a review found it by reading the code.
+- *An unsound rule case*: filter-through-group translated an aggregate that
+  folds the group axis, re-aggregating over elements instead of groups
+  (finding 13). The generator never binds a group and aggregates over it, so
+  no generated query exercised it; a review found it with two hand-written
+  queries.
 
 The corpus found only the `outermost` problem; generated queries found the
 rest. Executing on reshaped catalogs mattered. Per-firing verification
@@ -445,15 +470,17 @@ Every guard that asks "same shape?" is answered from types, on the assumption
 that **two nodes with equal cardinalities have equal shapes**. Donor
 simplification (`Lift(p, Projection(…) from in) → Lift(p, in)`) relies on it,
 as do `binary_out_of_lift` (two donors of equal cardinality are
-interchangeable), `lift_of_lift`, `identity_projection`, structural minting,
-and all restrict rules.
+interchangeable), `lift_of_lift`, `identity_projection`, `field_of_projection`
+(a column has its projection input's lengths), structural minting, and all
+restrict rules.
 
-For today's nodes the assumption held everywhere tested: the reviewer's own
-runs on six reshaped catalogs, and ours on five, found no counterexample. But it
-is **not what `docs/cardinality.md` says**. Alignments "are never compared to
-decide which rows two values pair by", alignments may repeat, and the planned
-slice `[0]` would break the assumption: `courses[0].lectures` and
-`courses[2].lectures` would both be at `(L,)` with different lengths. A
+For today's nodes no counterexample turned up on the five catalogs. That is
+weak evidence: every list in the test catalog has its own alignment, and the
+reshaped catalogs keep the types. And the assumption is **not something
+`docs/cardinality.md` promises**: alignments "are never compared to decide
+which rows two values pair by". The planned slice `[0]` would break it:
+`courses[0].lectures` and `courses[2].lectures` would both be at `(L,)` with
+different lengths. A
 wrong-length shape source would not always fail loudly either: `_project`
 indexes columns without a strict zip, so `identity_projection` could truncate
 silently. Either the assumption becomes a stated LQP invariant (and slices mint
@@ -472,10 +499,10 @@ That cost assumes every axis has a constant fan-out; filter pushdown would need
 a second assumption (a filtered axis is smaller) to be chosen at all. With tree
 size, the e-graph actually undoes a pushdown (finding 11).
 
-For the rewrites tried here, oriented rules lost nothing to the e-graph.
-Tree-size extraction found fewer nodes (−17.2% vs −16.1% on generated queries)
-but much less work saved; depth-weighted extraction did slightly worse than A2
-on both nodes and work. Tree costs count a shared class once per use, and exact
+For the rewrites tried here, oriented rules lost nothing to the e-graph on
+work. The e-graph found slightly smaller plans: tree size −17.2% nodes and
+depth-weighted −16.5%, against A2's −16.1% on generated queries. Both saved
+less work (−16.5% and −19.9% against −21.8%). Tree costs count a shared class once per use, and exact
 DAG-aware extraction is NP-hard; neither was a problem at these sizes.
 
 ### 8. E-graphs: what NQL adds
@@ -484,7 +511,8 @@ Four things beyond egg's standard design:
 
 - alignment unification as part of the class analysis;
 - congruence closure over minted alignments (the mint table is re-canonicalized
-  after merges; without it, one generated query in 300 crashed);
+  after merges; without it, a generated query of an earlier, unsaved set
+  crashed);
 - a rule for which alignment represents a unified set (the catalog's, or
   output types rename catalog alignments);
 - extraction that knows the invariants (a filter whose minted alignment has
@@ -503,7 +531,8 @@ the e-graph to within 13 nodes over 2000 queries. Counted the same way (one
 attempt per rule whose root kind matches an expression), it made 265k rule
 attempts against saturation's 411k. Without congruence closure it ended with
 twice as many e-nodes (89k vs 46k: congruent duplicates are never merged), and
-it was slower (10 s vs 5.7 s for the generated set). The saturation here is
+it was slower: 5.9 against 3.3 ms per generated query in the table, 1.6–1.8×
+across runs. The saturation here is
 naive, re-matching every class every iteration rather than incrementally as
 egg does, so both numbers overstate its cost. Cascades' per-expression
 bookkeeping makes termination trivial. Its on-demand exploration misses a rule
@@ -566,6 +595,9 @@ if either enables the other.
 
 ### 13. Some rewrites need a sub-derivation
 
+A *sub-derivation* here is a rewrite whose replacement needs a second, recursive
+rewrite of part of the plan, done inside the rule.
+
 Filter through group: `Filter(GroupBy(x, key), pred)`, where `pred` reads the
 group rows only through key fields, equals `GroupBy(Filter(x, pred_x),
 Filter(key, pred_x))`. `pred_x` is `pred` translated to one value per element
@@ -573,11 +605,18 @@ of x: `FieldAccess(group, k)` becomes `FieldAccess(key, k)`, and a lift onto the
 groups becomes a lift onto the elements. A group is kept or dropped whole, so
 the remaining groups keep their order of first occurrence. The translation is a
 recursive function inside the rule, which fails on any other read of the group
-(`value`, the whole row).
+(`value`, the whole row) and on an aggregate that folds the group axis.
 
-It fired 226 times on generated queries (work −24.2% with it vs −21.8%) and
-once in the corpus (`group(courses, by: {lectures})[count(lectures) > 2]`). All
-values were the same, and one type lost an alignment equality (finding 2).
+The first version missed that last case: it translated
+`{g: group(results, by: {grade})}.{r: g[grade * 4 > sum(g.grade)]}`, where
+`sum` folds over the groups, into a sum over the elements, which differs
+whenever a group has more than one element. A review found it by hand; the
+generated queries never exercise it, because the generator never binds a group
+and aggregates over it. Fixed, it fired 226 times on generated queries (work
+−24.2% with it vs −21.8%) and once in the corpus (`group(courses, by:
+{lectures})[count(lectures) > 2]`). All values were the same, and one type lost
+an alignment equality (finding 2). It is the rule with the least evidence
+behind it.
 Unlike the restrict rules, it cannot be split into local rules without a second
 node, "this value, per element of the group's input", with push rules of its
 own. The pattern language has no place for such a rule except a Python
@@ -646,51 +685,96 @@ depend on it.
    and all results.
 3. **Minted alignments are a function of the minting node's structure.** A
    filter or outer filter mints by (predicate node, the input's cardinality up
-   to and including the filtered axis); a group by (input node, key node).
-   *Options:* keep the builder's fresh alignment per node and rename on CSE;
-   structural minting. *Chosen:* structural, because CSE is then hash-consing
-   and the restrict rules keep alignments without renaming. *Depends:* CSE
-   results; the invariant failures of finding 3; the lost alignment equality of
-   finding 13; the e-graph's mint-table congruence.
+   to and including the filtered axis). That cardinality always equals the
+   predicate's (a node invariant), so in effect a filter's alignment is a
+   function of its predicate alone, shared by every input it restricts. A group
+   mints by (input node, key node). *Undecided:* how a rewrite's new filters and
+   groups get alignments. *Options:* keep the builder's fresh alignment per node
+   and rename on CSE; mint by (input, predicate); mint by predicate. *Chosen:*
+   by predicate, because CSE is then hash-consing and the restrict rules keep
+   alignments without renaming: every field restricted by one predicate shares
+   the alignment of the restricted input. Minting by (input, predicate) would
+   give each restricted field its own alignment. *Depends:* CSE results; the
+   invariant failures of finding 3; the lost alignment equality of finding 13;
+   the e-graph's mint-table congruence.
 4. **Correct output types may identify minted alignments, never rename catalog
-   ones.** *Options:* types equal up to renaming (a bijection); any
-   substitution; any substitution that maps catalog alignments to themselves.
-   *Chosen:* the last. Removing `[true]` merges the filter's minted alignment
-   with its input's: for `(students[true].{s: students} | it)[true]` the original
-   type is `{s: S @ (A,)} @ (C,)`, with C minted by the filter, and the optimized
+   ones.** *Undecided:* what "same type" means for an optimized plan.
+   *Options:* types equal up to renaming (a bijection); any substitution; any
+   substitution that maps catalog alignments to themselves. *Chosen:* the last.
+   Removing `[true]` merges the filter's minted alignment with its input's: for
+   `(students[true].{s: students} | it)[true]` the original type is
+   `{s: S @ (A,)} @ (C,)`, with C minted by the outer filter, and the optimized
    one is `{s: S @ (A,)} @ (A,)`. No LQP invariant requires two alignments to
-   differ, except that a filter or group mints a fresh one, which the merged plan
-   no longer contains. *Depends:* every "same" count; 18 generated queries of the
-   earlier set passed only because identification is allowed.
-5. **The optimizer may remove errors but not add them.** *Options:* the same
-   errors exactly; remove only; free. *Chosen:* remove only. Field shortcuts and
-   pushdown skip evaluation the result does not need, and the corpus already
-   treats evaluation as needed-only (`1 / 0 | 2` succeeds). *Depends:* the
-   totality guards on the lift rules (finding 5); the "same" column counts
-   removed errors as same.
+   differ, except that a filter or group mints a fresh one, which the merged
+   plan no longer contains. Only the root type is compared; inner nodes' types
+   are checked by the invariants. *Depends:* every "same" count.
+5. **The optimizer may remove errors but not add them.** *Undecided:* whether an
+   optimized plan may fail less often. *Options:* the same errors exactly;
+   remove only; free. *Chosen:* remove only. Field shortcuts and pushdown skip
+   evaluation the result does not need. This *changes observable behaviour*:
+   `courses.{title, x: 1 / 0}.title` fails as built and succeeds optimized.
+   Today's semantics are needed-only in one place (`1 / 0 | 2` succeeds, because
+   the pipe's body never reads `it`) and not elsewhere. *Depends:* the totality
+   guards on the lift rules (finding 5); the "same" column counts removed errors
+   as same.
 6. **An optimizer-only `OuterFilterNode`** (restrict an outer axis by a
-   predicate at a prefix of the cardinality). *Options:* no pushdown below a
-   projection; pushdown by a recursive rewrite of the subgraph; a node that
-   local rules push. *Chosen:* the node, because it makes pushdown local and
-   lets the e-graph run it. *Depends:* all restrict results.
-7. **Rule directions.** *Options:* each of these rewrites could be oriented
-   either way. *Chosen:* restrictions move towards the leaves (below field
-   access, lifts, operators); field reads move into lifts; operators and total
-   aggregates move out of lifts. Pulling a field access *above* a filter (one
-   filter per column) was dropped: it is the inverse of pushing the filter below
-   the access, and the two together would not terminate. *Depends:* all
-   rewriting-engine results.
-8. **Metrics.** *Chosen:* node count (shared nodes once), and work measured by
-   executing on the test catalog, without scans; optimizer time reported but not
-   compared across machines. No speed claim is made for executing optimized
-   plans. *Depends:* every table.
-9. **The generated query set and the catalogs.** *Chosen:* scope-directed
-   generation, seed 0, 2000 queries, at least 8 LQP nodes, 20% of failing
-   queries kept, predicates that usually read a field; four reshaped catalogs
-   (seeds 1–4) besides the test catalog. *Depends:* every "generated" number
-   and every correctness count.
-10. **E-graph costs.** *Chosen:* tree size and depth-weighted (4ⁿ); no
-    DAG-exact extraction. *Depends:* C and D results.
+   predicate at a prefix of the cardinality). *Undecided:* how to push a filter
+   below a node with deeper fields. *Options:* no pushdown below a projection;
+   pushdown by a recursive rewrite of the subgraph; a node that local rules
+   push. *Chosen:* the node, because it makes pushdown local and lets the
+   e-graph run it. *Depends:* all restrict results.
+7. **Rule directions.** *Undecided:* which way each two-way rewrite runs.
+   *Options:* for each pair, either direction, or both in an engine that
+   tolerates both (the e-graph). *Chosen:* restrictions move towards the leaves
+   (so fewer elements are computed above them); field reads move into lifts (so
+   one field rather than the whole row is repeated); operators and total
+   aggregates move out of lifts (so they run once per zipped row rather than
+   once per broadcast element). These are the stats-free heuristics of finding
+   7. Pulling a field access *above* a filter (one filter per column) was
+   dropped: it is the inverse of pushing the filter below the access, and the
+   two together would not terminate. *Depends:* all rewriting-engine results.
+8. **Metrics.** *Undecided:* what "better plan" means without statistics.
+   *Options:* node count; work measured on data; a cost formula; execution time.
+   *Chosen:* node count (shared nodes once), and work measured by executing on
+   the test catalog without scans. Node count is the plan's own size; work shows
+   what a rewrite saves on real values. Work is measured on the test catalog
+   only, so the number is comparable across engines, although 533 generated
+   queries return `[]` there and save little. Execution time was not measured:
+   the executor is a reference interpreter. *Depends:* every table.
+9. **The generated query set and the catalogs.** *Undecided:* how to test
+   beyond the corpus. *Options:* a grammar-only generator; a scope-directed one;
+   hand-written queries; more catalog data. *Chosen:* scope-directed generation
+   (seed 0; 2000 queries, enough for every engine to run in minutes; at least 8
+   LQP nodes, so a query has something to rewrite; 20% of failing queries kept,
+   so error behaviour is tested without dominating), predicates that usually
+   read a field, four reshaped catalogs (seeds 1–4) besides the test catalog, and
+   a regression file of hand-written queries. *Depends:* every "generated"
+   number and every correctness count.
+10. **E-graph costs.** *Undecided:* how extraction chooses without statistics.
+    *Options:* tree size; a depth-weighted cost; exact DAG-aware extraction.
+    *Chosen:* tree size (egg's default) and depth-weighted with fan-out 4 (a
+    node at depth n costs 4ⁿ: each list assumed to hold 4 elements, a round
+    figure near the test catalog's 2–3; other values were not tried). Exact DAG extraction is NP-hard and was not
+    needed at these sizes. *Depends:* C and D results.
+11. **Equal cardinality is taken to mean equal shape** (finding 6). *Undecided:*
+    how a rule tests that two nodes have the same list lengths. *Options:*
+    compare cardinalities; prove it from node structure; do not rewrite where
+    it matters. *Chosen:* compare cardinalities, because it holds for today's
+    nodes and is local. *Depends:* donor simplification, `binary_out_of_lift`,
+    `lift_of_lift`, `identity_projection`, `field_of_projection`, all restrict
+    rules, structural minting.
+12. **Which operators are total.** *Chosen:* `+ - * = != < <= > >= and or`,
+    unary `-` and `not`, and `count sum any all`. `/` and `%` (zero divisor) and
+    `min max avg` (empty input) are partial. Overflow is not considered (Python
+    ints do not overflow; a float that overflows becomes `inf`), except that
+    folding skips any `ArithmeticError`. *Depends:* the lift rules' guards.
+13. **Literal identity.** *Chosen:* two literals are the same node when their
+    Python type and `repr` agree, so `1`, `1.0`, `true`, `0.0` and `-0.0` are
+    all distinct. *Depends:* CSE; the `-0.0` fix.
+14. **What counts as a query error.** *Chosen:* the executor's
+    `AssertionError` (aggregates of an empty list) and `ArithmeticError`
+    (division by zero). Any other exception is a harness crash. *Depends:* the
+    error comparisons.
 
 ## Open questions
 
@@ -738,6 +822,7 @@ On branch `optimizer-prototypes`, from `python/`:
 uv run python -m spike.compare            # the results tables
 uv run python -m spike.ablate             # the rule-family table
 uv run python -m spike.verify_rules       # per-firing verification
+uv run python -m spike.run_regressions    # every engine on the regression queries
 uv run python -m spike.confluence         # rule orders
 uv run python -m spike.agree              # engines vs A2
 uv run python -m spike.run_prune          # demand pass
