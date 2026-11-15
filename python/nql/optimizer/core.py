@@ -92,6 +92,19 @@ class OptExecutor(Executor):
     def __init__(self, catalog: Any) -> None:
         super().__init__(catalog)
         self.work = 0
+        self._memo: dict[int, tuple[Any, Value]] = {}
+
+    def execute(self, node: Any) -> Value:  # type: ignore[override]
+        # Executor.execute is memoized by functools.cache on the method, which
+        # keeps every executor and value alive for the process: fine for one
+        # query, out of memory for a harness that runs thousands. A memo per
+        # executor instead; the node is kept with its value so ids stay unique.
+        hit = self._memo.get(id(node))
+        if hit is not None:
+            return hit[1]
+        value = self._eval(node)
+        self._memo[id(node)] = (node, value)
+        return value
 
     def _eval(self, node: Any) -> Value:
         if isinstance(node, OuterFilterNode):
