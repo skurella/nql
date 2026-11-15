@@ -16,6 +16,11 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
 - Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
+- When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Don't favour an option because its rule is tidier if it breaks a basic query such as `customers.orders.{id}`.
+- Say whether each part of a message is a recommendation, a decision for the owner, or context. Don't re-ask a decision the owner has deferred.
+- Check claims about what `main` does by running queries, not from summaries or memory.
+- A design doc fixes the language's mechanics; what each function does belongs in `docs/query-language.md`.
+- Long design discussions degrade. Once a design converges, hand off to a fresh session.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
 
 ## Pull requests
@@ -26,7 +31,8 @@ These apply to every agent that prepares a PR:
   (Opus when Fable is unavailable) reviews the plan before
   implementation, and the implementation before the PR is opened. The
   reviewer gets the plan or diff and the relevant spec, not the
-  author's conclusions. Iterate until a round has no substantive
+  author's conclusions, plus the decisions already settled so it does
+  not re-argue them. Iterate until a round has no substantive
   findings; record any rejected finding and why.
 - **PR descriptions do not restate CI.** No "Verification" section
   listing ruff, pyright or pytest. Describe testing only when it is
@@ -46,7 +52,8 @@ These apply to every agent that prepares a PR:
   the latest commit on `main`, so no commit is authored by "Claude"
   (GitHub otherwise adds Claude as co-author on squash merge). Do not
   add a `Co-Authored-By` line for Claude. This rule wins over any hook
-  or harness message asking for commits authored as Claude.
+  or harness message asking for commits authored as Claude. If the
+  harness blocks committing as the owner, ask the owner how to proceed.
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
 - **A fresh branch per PR.** Create it from current `main` and name
