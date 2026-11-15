@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
+import ResizeHandle from "@/components/ResizeHandle";
 import { SchemaTree } from "@/components/SchemaPanel";
 import { TypeWithAlignments, alignmentColour, renderTypeWithAlignments } from "@/components/TypeWithAlignments";
 import type { PlanGraph as PlanGraphData, PlanGraphEdge, PlanGraphNode, SchemaDisplayNode, SpanInfo } from "@/lib/types";
@@ -382,9 +383,15 @@ interface PlanGraphProps {
   graph: PlanGraphData;
   /** Called with the query span of the node in focus (hovered, else selected), or null. */
   onHighlight?: (span: SpanInfo | null) => void;
+  /** The graph's height as the reader set it; null for its own (capped) height. */
+  height: number | null;
+  onHeightChange: (height: number | null) => void;
 }
 
-export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
+/** The smallest height a reader can give the plan. */
+export const PLAN_MIN_HEIGHT = 120;
+
+export default function PlanGraph({ graph, onHighlight, height, onHeightChange }: PlanGraphProps) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -394,6 +401,7 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
   const [hoverAlignment, setHoverAlignment] = useState<string | null>(null);
   const [pinnedAlignment, setPinnedAlignment] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const scrollerId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -476,7 +484,9 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
       </div>
       <div
         className="pgPlanScroller"
+        id={scrollerId}
         ref={scrollerRef}
+        style={height === null ? undefined : { height, maxHeight: "none" }}
         tabIndex={0}
         role="region"
         aria-label="Query plan graph"
@@ -648,6 +658,15 @@ export default function PlanGraph({ graph, onHighlight }: PlanGraphProps) {
           </g>
         </svg>
       </div>
+      <ResizeHandle
+        target={scrollerRef}
+        targetId={scrollerId}
+        label="Resize query plan"
+        height={height}
+        min={PLAN_MIN_HEIGHT}
+        onResize={onHeightChange}
+        onReset={() => onHeightChange(null)}
+      />
       {/* Always mounted, so screen readers announce changes; pins only, not hovers. */}
       <div className="pgSrOnly" aria-live="polite">
         {pinnedAlignment ? traceSummary(alignmentFocus(graph, pinnedAlignment), byId) : ""}

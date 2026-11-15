@@ -9,23 +9,31 @@ export interface TypedSpan extends SpanInfo {
   type_tree: SchemaDisplayNode;
 }
 
+/** A query's error, as the playground shows it and the run log records it. */
+export interface QueryError {
+  kind: "parse" | "annotation" | "execution";
+  message: string;
+  span: SpanInfo | null;
+  /** The query with the span underlined; null when there is no span. */
+  snippet: string | null;
+}
+
 /** What the check while typing finds: parse and annotate, nothing runs. */
 export interface QueryCheck {
   /** The query's parse or annotation error, as a run reports it; null if it has none. */
-  error: (RunError["error"] & { kind: "parse" | "annotation" }) | null;
+  error: (QueryError & { kind: "parse" | "annotation" }) | null;
   /** The expression types for hover; null when the query has an error or they could not be described. */
   spans: TypedSpan[] | null;
 }
 
 export interface RunSuccess {
   ok: true;
-  run_id: number;
   result: unknown;
   plan: string;
-  /** The plan as a DAG; only on outcomes computed in the browser. */
+  /** The plan as a DAG; undefined when it could not be drawn. */
   plan_graph?: PlanGraph;
-  /** The result's type, for the Result tab; only on outcomes computed in the browser. */
-  result_type?: SchemaDisplayNode | null;
+  /** The result's type, for the Result tab; undefined when it could not be described. */
+  result_type?: SchemaDisplayNode;
 }
 
 /** An LQP node; `id` is its `%N` number in the text plan. */
@@ -61,20 +69,25 @@ export interface PlanGraph {
 
 export interface RunError {
   ok: false;
-  run_id: number;
-  error: {
-    kind: "parse" | "annotation" | "execution";
-    message: string;
-    span: SpanInfo | null;
-    /** The query with the span underlined; null when there is no span. */
-    snippet: string | null;
-  };
+  error: QueryError;
 }
 
 export type RunResponse = RunSuccess | RunError;
 
+/** What the playground sends `/api/run` to log a run. */
+export type RunLogOutcome =
+  | {
+      ok: true;
+      /** The result as JSON text, stored as sent: re-encoding a parsed copy would round ints beyond 2^53. */
+      result_json: string;
+    }
+  | { ok: false; error: QueryError };
+
 /** What `/api/run` answers once it has logged a run. */
-export type RunLogResponse = { ok: true; run_id: number } | RunError;
+export interface RunLogResponse {
+  ok: true;
+  run_id: number;
+}
 
 /** A catalog entry or field, as described by `nql.tooling.schema_display`. */
 export interface SchemaDisplayNode {

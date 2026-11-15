@@ -7,12 +7,12 @@ import {
   closeHoverTooltips,
 } from "@uiw/react-codemirror";
 
-import type { RunError } from "@/lib/types";
+import type { QueryError } from "@/lib/types";
 
 /** A run's or check's error together with the query text it was reported for. */
 export interface EditorError {
   query: string;
-  error: RunError["error"];
+  error: QueryError;
 }
 
 /** Lint state without a lint source: diagnostics come from Run and from the

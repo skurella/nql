@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { columnOf, emptyView, layoutGrid, viewFor, viewKey, visibleFields } from "../lib/resultLayout.ts";
+import { columnOf, emptyView, hiddenLeafCount, layoutGrid, viewFor, viewKey, visibleFields } from "../lib/resultLayout.ts";
 
 const leaf = (name, type, levels = 0) => ({ name, type, alignments: Array.from({ length: levels }, (_, i) => `A${i}`) });
 const struct = (name, fields, levels = 0) => ({ ...leaf(name, "struct", levels), fields });
@@ -250,4 +250,19 @@ test("a view carries over to results of the same shape, without expanded lists",
   assert.equal(rerun.expanded.size, 0);
   assert.equal(viewFor(saved, "T", first).hidden.size, 0);
   assert.equal(viewFor(null, "S", first).hidden.size, 0);
+});
+
+test("the hidden count counts leaf columns, also those under a hidden column", () => {
+  const view = emptyView();
+  assert.equal(hiddenLeafCount(CUSTOMERS, view), 0);
+  view.hidden.add("orders.status");
+  assert.equal(hiddenLeafCount(CUSTOMERS, view), 1);
+  // orders has status, items.name, items.price and tags; status is not counted twice.
+  view.hidden.add("orders");
+  assert.equal(hiddenLeafCount(CUSTOMERS, view), 4);
+  view.hidden.add("name");
+  assert.equal(hiddenLeafCount(CUSTOMERS, view), 5);
+  // An empty struct is one column, shown as `{}`.
+  const withEmpty = struct("", [leaf("name", "text"), struct("meta", [])], 1);
+  assert.equal(hiddenLeafCount(withEmpty, { ...emptyView(), hidden: new Set(["meta"]) }), 1);
 });

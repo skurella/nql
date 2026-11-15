@@ -14,13 +14,10 @@ import { codePointToUtf16 } from "@/lib/errorMarking";
 import { typeAt, utf16ToCodePoint } from "@/lib/typeSpans";
 import type { TypedSpan } from "@/lib/types";
 
-/** What hover needs of a typed span: its range and its type as a tree. */
-export type HoverSpan = Pick<TypedSpan, "start" | "end" | "type_tree">;
-
 /** Expression types together with the query text they were computed for. */
 export interface EditorTypes {
   query: string;
-  spans: HoverSpan[];
+  spans: TypedSpan[];
 }
 
 interface TypeTooltip extends Tooltip {
@@ -29,7 +26,7 @@ interface TypeTooltip extends Tooltip {
 }
 
 /** The type as the schema panel shows it: the root's type, then its fields. */
-function TypeTip({ span }: { span: HoverSpan }) {
+function TypeTip({ span }: { span: TypedSpan }) {
   const tree = span.type_tree;
   return (
     <>

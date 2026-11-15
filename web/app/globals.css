@@ -652,6 +652,33 @@ span.pgSchemaTwisty { cursor: default; }
   border-radius: var(--r);
   overflow: hidden;
 }
+/* A bar under a resizable pane; its grip shows on hover and focus. */
+.pgResizeHandle {
+  position: relative;
+  height: 0.6rem;
+  cursor: ns-resize;
+  touch-action: none;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+/* For touch, a taller bar: the panes clip anything that overhangs it. */
+@media (pointer: coarse) {
+  .pgResizeHandle { height: 1.5rem; }
+}
+.pgResizeHandle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2rem;
+  height: 2px;
+  transform: translate(-50%, -50%);
+  border-radius: 1px;
+  background: var(--line-2);
+}
+.pgResizeHandle:hover::after,
+.pgResizeHandle:focus-visible::after { background: var(--blue); }
+.pgResizeHandle:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .pgEditorBar {
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
@@ -1397,7 +1424,14 @@ span.pgSchemaTwisty { cursor: default; }
   line-height: 1.65;
   color: var(--ink-2);
 }
-.tourResult { min-width: 0; overflow-x: auto; padding: 0.75rem 1rem; font-size: 0.78rem; }
+.tourResult {
+  /* The result grid's sticky offsets subtract this padding. */
+  --pg-body-pad-top: 0.75rem;
+  min-width: 0;
+  overflow-x: auto;
+  padding: var(--pg-body-pad-top) 1rem;
+  font-size: 0.78rem;
+}
 .tourResult .rtRoot { min-width: 0; }
 .tourResult .rgGrid { display: inline-grid; }
 .tourFoot { padding: 0 1rem 0.5rem; text-align: right; }

@@ -4,7 +4,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 import { isRequestAuthenticated, type CloudflareBindings } from "@/lib/auth";
 import { insertQueryRun } from "@/lib/queryStore";
-import type { RunLogResponse, SpanInfo } from "@/lib/types";
+import type { RunLogOutcome, RunLogResponse, SpanInfo } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,24 +13,6 @@ interface RunLogPayload {
   query?: unknown;
   outcome?: unknown;
 }
-
-interface ClientOutcomeSuccess {
-  ok: true;
-  /** The result as JSON text, stored as sent: re-encoding a parsed copy would round ints beyond 2^53. */
-  result_json: string;
-}
-
-interface ClientOutcomeError {
-  ok: false;
-  error: {
-    kind: "parse" | "annotation" | "execution";
-    message: string;
-    span: SpanInfo | null;
-    snippet: string | null;
-  };
-}
-
-type ClientOutcome = ClientOutcomeSuccess | ClientOutcomeError;
 
 export async function POST(request: NextRequest) {
   const env = (getCloudflareContext().env ?? {}) as CloudflareBindings;
@@ -52,39 +34,26 @@ export async function POST(request: NextRequest) {
     request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim();
   const gitSha = process.env.GIT_SHA ?? "dev";
 
-  if (outcome.ok) {
-    const runId = await insertQueryRun({
-      query,
-      result_json: outcome.result_json,
-      git_sha: gitSha,
-      ip,
-      user_agent: userAgent,
-      client_id: clientId,
-    });
-    const response: RunLogResponse = { ok: true, run_id: runId };
-    return NextResponse.json(response);
-  }
-
   const runId = await insertQueryRun({
     query,
-    error_kind: outcome.error.kind,
-    error_message: outcome.error.message,
-    error_span_start: outcome.error.span?.start,
-    error_span_end: outcome.error.span?.end,
+    ...(outcome.ok
+      ? { result_json: outcome.result_json }
+      : {
+          error_kind: outcome.error.kind,
+          error_message: outcome.error.message,
+          error_span_start: outcome.error.span?.start,
+          error_span_end: outcome.error.span?.end,
+        }),
     git_sha: gitSha,
     ip,
     user_agent: userAgent,
     client_id: clientId,
   });
-  const response: RunLogResponse = {
-    ok: false,
-    run_id: runId,
-    error: outcome.error,
-  };
+  const response: RunLogResponse = { ok: true, run_id: runId };
   return NextResponse.json(response);
 }
 
-function parseClientOutcome(value: unknown): ClientOutcome | null {
+function parseClientOutcome(value: unknown): RunLogOutcome | null {
   if (!value || typeof value !== "object") return null;
   const candidate = value as { ok?: unknown; result_json?: unknown; error?: unknown };
   if (candidate.ok === true) {

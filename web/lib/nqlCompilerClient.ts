@@ -287,13 +287,13 @@ def run_nql(query):
     try:
         ast_node = parser.parse(query)
     except ParseError as error:
-        return {"ok": False, "run_id": 0, "error": error_to_json("parse", error, query)}
+        return {"ok": False, "error": error_to_json("parse", error, query)}
 
     annotator = Annotator(catalog)
     try:
         result_type = annotator.annotate(ast_node)
     except AnnotationError as error:
-        return {"ok": False, "run_id": 0, "error": error_to_json("annotation", error, query)}
+        return {"ok": False, "error": error_to_json("annotation", error, query)}
 
     builder = Builder(annotator)
     lqp_node = builder.build(ast_node)
@@ -308,7 +308,6 @@ def run_nql(query):
     except Exception as error:
         return {
             "ok": False,
-            "run_id": 0,
             "error": {
                 "kind": "execution",
                 "message": str(error),
@@ -319,7 +318,6 @@ def run_nql(query):
 
     return {
         "ok": True,
-        "run_id": 0,
         "result": json.loads(json.dumps(result)),
         "plan": plan,
         "plan_graph": describe_plan(lqp_node, builder, formatter),

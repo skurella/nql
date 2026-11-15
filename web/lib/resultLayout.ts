@@ -108,6 +108,18 @@ export function visibleFields(type: SchemaDisplayNode, path: string, view: Resul
   return (type.fields ?? []).filter((field) => columnOf(field, field.name, joinPath(path, field.name), view) !== null);
 }
 
+/** The number of leaves of the column menu in `type`: fields without fields of their own, or 1 when `type` is one. */
+function leafCount(type: SchemaDisplayNode): number {
+  const fields = type.fields ?? [];
+  return fields.length > 0 ? fields.reduce((sum, field) => sum + leafCount(field), 0) : 1;
+}
+
+/** The number of leaves of the column menu that `view` hides, themselves or under a hidden column. */
+export function hiddenLeafCount(type: SchemaDisplayNode, view: ResultView, path = ""): number {
+  if (path && view.hidden.has(path)) return leafCount(type);
+  return (type.fields ?? []).reduce((sum, field) => sum + hiddenLeafCount(field, view, joinPath(path, field.name)), 0);
+}
+
 /**
  * The view for a new result: `saved` while the result has its shape, without
  * the expanded lists if the result itself is new; otherwise an empty view.

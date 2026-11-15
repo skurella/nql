@@ -11,8 +11,7 @@ export default function PlaygroundPage() {
             <span className="eyebrow">Interactive</span>
             <h2 className="sectionTitle">Try NQL in your browser.</h2>
             <p className="lead">
-              Type any NQL expression and run it against the live interpreter. The compiler runs
-              entirely in your browser via WebAssembly — no server round-trip.
+              Type any NQL expression and run it against the live interpreter.
             </p>
             <Playground linkable />
           </div>

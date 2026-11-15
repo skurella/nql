@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import PlanGraph from "@/components/PlanGraph";
+import PlanGraph, { PLAN_MIN_HEIGHT } from "@/components/PlanGraph";
+import ResizeHandle from "@/components/ResizeHandle";
 import ResultGrid, { ColumnMenu, hasColumns } from "@/components/ResultGrid";
 import { resultJson } from "@/lib/resultJson";
-import { fitsType, viewFor, viewKey, type ResultView } from "@/lib/resultLayout";
+import { fitsType, hiddenLeafCount, viewFor, viewKey, type ResultView } from "@/lib/resultLayout";
 import type { RunResponse, SpanInfo } from "@/lib/types";
 
 interface Props {
@@ -20,6 +21,10 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
   const planGraph = response?.ok ? response.plan_graph : undefined;
   const [tab, setTab] = useState<"result" | "json" | "plan">("result");
   const [planView, setPlanView] = useState<"graph" | "text">("graph");
+  // Kept across runs and tabs, like the plan view; null while the plan sizes itself.
+  const [planHeight, setPlanHeight] = useState<number | null>(null);
+  const planTextRef = useRef<HTMLPreElement>(null);
+  const planTextId = useId();
   const result = response?.ok ? response : null;
   const resultType = result?.result_type && fitsType(result.result, result.result_type) ? result.result_type : null;
   // Hidden, pinned and folded columns survive runs whose results have the
@@ -38,6 +43,7 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
   const view = resultType === null ? null : viewFor(saved, shape, result);
   const setView = (next: ResultView) => setSaved({ shape, result, view: next });
   const showColumns = tab === "result" && !loading && resultType !== null && hasColumns(resultType);
+  const hiddenCount = resultType && view ? hiddenLeafCount(resultType, view) : 0;
 
   return (
     <div className="pgOutput">
@@ -55,9 +61,9 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
             onClick={() => setMenuOpen(!menuOpen)}
           >
             Columns
-            {view && view.hidden.size > 0 ? (
+            {hiddenCount > 0 ? (
               <span className="pgColumnsCount">
-                {view.hidden.size}
+                {hiddenCount}
                 <span className="pgSrOnly"> hidden</span>
               </span>
             ) : null}
@@ -106,7 +112,24 @@ export default function OutputPanel({ response, loading, onHighlightSource }: Pr
           {planGraph ? (
             <ViewToggle label="Plan view" options={PLAN_VIEWS} value={planView} onChange={setPlanView} />
           ) : null}
-          {planGraph && planView === "graph" ? <PlanGraph graph={planGraph} onHighlight={onHighlightSource} /> : <pre className="pgPlanBody">{plan}</pre>}
+          {planGraph && planView === "graph" ? (
+            <PlanGraph graph={planGraph} onHighlight={onHighlightSource} height={planHeight} onHeightChange={setPlanHeight} />
+          ) : (
+            <>
+              <pre className="pgPlanBody" id={planTextId} ref={planTextRef} style={planHeight === null ? undefined : { height: planHeight }}>
+                {plan}
+              </pre>
+              <ResizeHandle
+                target={planTextRef}
+                targetId={planTextId}
+                label="Resize query plan"
+                height={planHeight}
+                min={PLAN_MIN_HEIGHT}
+                onResize={setPlanHeight}
+                onReset={() => setPlanHeight(null)}
+              />
+            </>
+          )}
         </div>
       )}
     </div>
