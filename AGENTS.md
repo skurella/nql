@@ -18,6 +18,7 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
 - When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Don't favour an option because its rule is tidier if it breaks a basic query such as `customers.orders.{id}`.
 - Say whether each part of a message is a recommendation, a decision for the owner, or context. Don't re-ask a decision the owner has deferred.
+- When showing the owner a review of docs, go file by file, precise rather than long.
 - Check claims about what `main` does by running queries, not from summaries or memory.
 - A design doc fixes the language's mechanics; what each function does belongs in `docs/query-language.md`.
 - Long design discussions degrade. Once a design converges, hand off to a fresh session.
@@ -182,7 +183,9 @@ uv run pyright
 
 The conventional pre-commit verification is below; push only if the
 whole chain passes, and run `uv sync --extra dev` first in any new
-worktree or before rebase steps that run tests. Don't pipe the chain
+worktree or before rebase steps that run tests. Each worktree gets
+its own environment: never share or symlink `.venv` across worktrees,
+since its editable install runs one checkout's code. Don't pipe the chain
 into `tail` or `grep` on the same line as a push: the pipe's exit
 code is the last command's, so a failure would not stop the push.
 Run the checks, read the result, then push:
