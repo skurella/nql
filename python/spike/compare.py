@@ -30,7 +30,7 @@ ENGINES = {
     "CSE only (hash-consing)": cse,
     "A1 bottom-up sweeps": lambda r: optimize_passes(r),
     "A2 normalizing constructors": lambda r: optimize_normalizing(r),
-    "A3 worklist + rebuild cone": lambda r: optimize_worklist(r),
+    "A3 worklist + rebuild above": lambda r: optimize_worklist(r),
     "B innermost": strat(S.innermost(ALL)),
     "B fixpoint(bottom_up)": strat(S.fixpoint(S.bottom_up(S.try_(ALL)))),
     "B outermost": strat(S.outermost(ALL)),

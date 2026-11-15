@@ -1,0 +1,19 @@
+{a: 0.0, b: -0.0}
+students.{f1: courses.{lectures}[true]}
+students.{f1: courses.{lectures}[true], f3: courses}
+courses.{title, x: 1 / 0}.title
+students[cohort = max(students.cohort)].{name}
+courses[title = "Ada"].{f3892: group(labs, by: {room}), labs}[any(group(labs[true], by: {f3893: 1.5}).(1 * 3 = 0))]
+count(group(staff.{title, a: 2}, by: {k: 1}).{v: value.{b: a}})
+group(staff.{g: group(staff, by: {k: 1.5})}, by: {f: g[false].{v: value.{name}}})
+{g: group(results, by: {grade})}.{r: g[grade * 4 > sum(g.grade)]}
+{g: group(results, by: {grade})}.{r: g[grade > 0 and count(g.grade) = 4]}
+{g: group(results, by: {student_name})}.{r: g[count(g) > 1]}
+group(courses, by: {lectures})[count(lectures) > 2]
+group(results, by: {student_name})[count(value) > 1]
+group(results, by: {g: grade > 89})[g]
+courses.{x: group(lectures, by: {week})[week > 1]}
+courses.{t: title, x: labs.{n: t}}[t != "Mead"]
+courses.{title, nested: courses}[title != "Mead"]
+(students[true].{s: students} | it)[true]
+courses[false].(1 / 0)

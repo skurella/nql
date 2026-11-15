@@ -60,7 +60,12 @@ def filter_through_group(node: Node, mk: Interner) -> Node | None:
                 out = mk.binary(op.symbol, tr(left), tr(right))
             case lqp.UnaryExprNode(op=op, operand=operand):
                 out = mk.unary(op.symbol, tr(operand))
-            case lqp.AggregateNode(op=op, operand=operand):
+            case lqp.AggregateNode(op=op, operand=operand) if len(n.output_type.cardinality) >= len(
+                group.output_type.cardinality
+            ):
+                # Folds only axes inside one group row. An aggregate that folds
+                # the group axis itself would, translated, fold the elements
+                # instead of the groups.
                 out = mk.aggregate(op.name, tr(operand), len(n.output_type.cardinality))
             case lqp.FieldAccessNode(producer=p, field_name=f):
                 out = mk.field_access(tr(p), f)
