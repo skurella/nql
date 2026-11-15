@@ -106,8 +106,24 @@ RULES: list[Rule] = [
     Rule(
         "aggregate_out_of_lift",
         P.Aggregate(P.Lift(p, d, zip=z), op=o, depth=V("k")),
-        T.Lift(T.Aggregate(p, op=o, depth=z), d, zip=z),
-        guard=lambda m: m.k == m.depth("d") and m.o in TOTAL_AGGREGATES,
+        lambda m: m.mk.lift(m.mk.aggregate(m.o, m.p, m.z + m.k - m.depth("d")), m.d, m.z),
+        guard=lambda m: m.k >= m.depth("d") and m.o in TOTAL_AGGREGATES,
+    ),
+    Rule(
+        "lift_reassociate",
+        P.Lift(x, P.Lift(V("q"), d, zip=0), zip=0),
+        T.Lift(T.Lift(x, V("q"), zip=0), d, zip=0),
+        guard=lambda m: m.depth("q") > 0,
+    ),
+    Rule(
+        "lift_common_broadcast",
+        P.Lift(P.Lift(a, d, zip=0), P.Lift(V("q"), d2, zip=0), zip=z),
+        lambda m: m.mk.lift(m.mk.lift(m.a, m.q, m.z - m.depth("d")), m.d, 0),
+        guard=lambda m: (
+            m.card("d") == m.card("d2")
+            and m.z >= m.depth("d")
+            and m.z - m.depth("d") < m.depth("q")
+        ),
     ),
     Rule(
         "lift_of_lift",

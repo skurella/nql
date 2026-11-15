@@ -108,8 +108,9 @@ nation[any(region.(r_regionkey = n_regionkey and r_name = "ASIA"))].{
       and any(customer.(c_custkey = o_custkey and c_nationkey = n_nationkey))
     ))
   ].(l_extendedprice * (1 - l_discount)))
-}""",
-        "Six-way join as nested correlated filters from nation outwards.",
+}[revenue > 0.0]""",
+        "Six-way join as nested correlated filters from nation outwards; the "
+        "inner join drops nations without revenue, hence the final filter.",
     ),
     (
         "Q6 forecasting revenue change",
@@ -139,8 +140,9 @@ sum(lineitem[
   ].{l_year: l_shipdate / 10000, volume: l_extendedprice * (1 - l_discount)}, by: {l_year}).{l_year, revenue: sum(value.volume)}
 }""",
         "The supplier's and customer's nation names cannot be fetched per row (no "
-        "single-row slice), so the two directions are two groups instead of one "
-        "group keyed by (supp_nation, cust_nation).",
+        "single-row slice). Grouping by the nation keys fetched with sum (as Q9 "
+        "does) would also work; this version writes the two directions as two "
+        "groups instead.",
     ),
     (
         "Q8 national market share",
@@ -269,16 +271,18 @@ group(part[p_brand != "Brand#45" and p_size >= 5].{
   p_brand,
   p_type,
   p_size,
-  supp: partsupp[ps_partkey = p_partkey and not any(supplier.(s_suppkey = ps_suppkey and s_acctbal < 0.0))].ps_suppkey
+  p_partkey
 }, by: {p_brand, p_type, p_size}).{
   p_brand,
   p_type,
   p_size,
-  supplier_cnt: count(supplier[any(value.(any(supp.(it = s_suppkey))))])
+  supplier_cnt: count(group(partsupp[
+    any(value.(p_partkey = ps_partkey)) and not any(supplier.(s_suppkey = ps_suppkey and s_acctbal < 0.0))
+  ], by: {ps_suppkey}))
 }""",
-        "COUNT(DISTINCT ps_suppkey) is a count of the suppliers that occur in the "
-        "group's nested lists (there is no flatten); the complaints LIKE is "
-        "s_acctbal < 0.",
+        "COUNT(DISTINCT ps_suppkey) is the count of a group by ps_suppkey over the "
+        "group's partsupp rows; the complaints LIKE is s_acctbal < 0, the type "
+        "predicate (NOT LIKE) is dropped.",
     ),
     (
         "Q17 small-quantity-order revenue",
@@ -329,10 +333,13 @@ supplier[
   and count(partsupp.{pk: ps_partkey, sk: ps_suppkey, avail: ps_availqty}[
     sk = s_suppkey
     and any(part.(p_partkey = pk and p_color = "forest"))
+    and count(lineitem[l_partkey = pk and l_suppkey = sk and l_shipdate >= 19940101 and l_shipdate < 19960101]) > 0
     and avail > 0.5 * sum(lineitem[l_partkey = pk and l_suppkey = sk and l_shipdate >= 19940101 and l_shipdate < 19960101].l_quantity)
   ]) > 0
 ].{s_name}""",
-        "Nested IN subqueries become a count of a correlated filter.",
+        "Nested IN subqueries become a count of a correlated filter. SQL's "
+        "comparison with the SUM of no rows is NULL, which excludes the part; in "
+        "NQL the sum is 0, so the query requires a shipment explicitly.",
     ),
     (
         "Q21 suppliers who kept orders waiting",
@@ -345,14 +352,14 @@ supplier[any(nation.(n_nationkey = s_nationkey and n_name = "SAUDI ARABIA"))].{
     and any(lineitem.(l_orderkey = ok and l_suppkey != sk))
     and not any(lineitem.(l_orderkey = ok and l_suppkey != sk and l_receiptdate > l_commitdate))
   ])
-}[numwait >= 0]""",
+}[numwait > 0]""",
         "EXISTS / NOT EXISTS over a self-join of lineitem; the outer columns are renamed first.",
     ),
     (
         "Q22 global sales opportunity",
         """
 {
-  avg_bal: avg(customer[c_acctbal > 0.0].c_acctbal),
+  avg_bal: avg(customer[c_acctbal > 0.0 and c_phone_prefix < 30].c_acctbal),
   result: group(customer[
     c_phone_prefix < 30 and c_acctbal > avg_bal and not any(orders.(o_custkey = c_custkey))
   ].{cntrycode: c_phone_prefix, c_acctbal}, by: {cntrycode}).{
@@ -402,7 +409,9 @@ group(customer_orders, by: {c_mktsegment}).{
   modes: group(value.orders.lineitems, by: {l_shipmode}).{l_shipmode, n: count(value)},
   big_orders: count(value.orders[o_totalprice > 50000.0])
 }""",
-        "",
+        "Without flatten, `modes` groups the line items of each order separately "
+        "(one list per customer, per order), not the segment's line items as one "
+        "list; `big_orders` counts over every customer's orders, as intended.",
     ),
     (
         "N4 per-order line statistics against the customer's average",

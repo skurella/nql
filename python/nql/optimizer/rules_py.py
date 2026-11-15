@@ -130,15 +130,45 @@ def unary_out_of_lift(node: Node, mk: Interner) -> Node | None:
 
 
 def aggregate_out_of_lift(node: Node, mk: Interner) -> Node | None:
-    """Agg(Lift(p, d, z)) at d's cardinality -> Lift(Agg(p) at z, d, z):
-    an aggregate of a repeated value is the repeated aggregate, so compute it
-    once per zipped row. Folds p also where the donor has no rows, so only
-    for aggregates that never raise."""
+    """Agg(Lift(p, d, z)) keeping k >= len(d) axes -> Lift(Agg(p) keeping
+    z + k - len(d) axes, d, z): the aggregate folds only axes of the repeated
+    value p, so fold p once per zipped row and repeat the result. Folds p
+    also where the donor has no rows, so only for aggregates that never
+    raise."""
     match node:
         case lqp.AggregateNode(op=op, operand=lqp.LiftNode(producer=p, donor=d, zip_depth=z)) if (
-            card(node) == card(d) and op.name in TOTAL_AGGREGATES
+            len(card(node)) >= len(card(d)) and op.name in TOTAL_AGGREGATES
         ):
-            return mk.lift(mk.aggregate(op.name, p, z), d, z)
+            return mk.lift(mk.aggregate(op.name, p, z + len(card(node)) - len(card(d))), d, z)
+    return None
+
+
+def lift_reassociate(node: Node, mk: Interner) -> Node | None:
+    """Lift(x, Lift(q, d, 0), 0) -> Lift(Lift(x, q, 0), d, 0): repeating x
+    over (d's rows, q's rows) is repeating x over q's rows, then the result
+    over d's. Moves the broadcast over the outermost rows to the top, where
+    `binary_out_of_lift` and `aggregate_out_of_lift` can see that a whole
+    computation is the same for every outer row."""
+    match node:
+        case lqp.LiftNode(
+            producer=x, donor=lqp.LiftNode(producer=q, donor=d, zip_depth=0), zip_depth=0
+        ) if card(q):
+            return mk.lift(mk.lift(x, q, 0), d, 0)
+    return None
+
+
+def lift_common_broadcast(node: Node, mk: Interner) -> Node | None:
+    """Lift(Lift(a, D, 0), Lift(Q, D', 0), z), z >= len(D), D and D' at one
+    cardinality -> Lift(Lift(a, Q, z - len(D)), D, 0): producer and donor
+    both repeat over D's rows and the lift zips all of them, so lift a onto Q
+    first and repeat the result over D."""
+    match node:
+        case lqp.LiftNode(
+            producer=lqp.LiftNode(producer=a, donor=d, zip_depth=0),
+            donor=lqp.LiftNode(producer=q, donor=d2, zip_depth=0),
+            zip_depth=z,
+        ) if card(d) == card(d2) and z >= len(card(d)) and z - len(card(d)) < len(card(q)):
+            return mk.lift(mk.lift(a, q, z - len(card(d))), d, 0)
     return None
 
 
@@ -299,6 +329,8 @@ LIFT = [
     unary_out_of_lift,
     aggregate_out_of_lift,
     lift_of_lift,
+    lift_reassociate,
+    lift_common_broadcast,
     simplify_donor,
     simplify_projection_input,
     identity_projection,

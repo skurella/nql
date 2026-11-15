@@ -89,7 +89,11 @@ def main(path: str) -> None:
         for family, name, q in workload():
             root = H.plan(q)
             # Big generated queries: check results on two catalogs to bound time.
-            catalogs = H.CATALOGS if family != "generated" or "n=10" in name else H.CATALOGS[:2]
+            catalogs = (
+                H.CATALOGS
+                if family != "generated" or name.startswith("cte n=10 ")
+                else H.CATALOGS[:2]
+            )
             befores = [H.execute(root, c) for c in catalogs]
             for engine, opt in ENGINES.items():
                 if engine in slow and family == "generated":
@@ -116,6 +120,11 @@ def main(path: str) -> None:
                 rec["nodes_after"] = node_count(optimized)
                 rec["outcome"] = outcome(root, optimized, befores, catalogs)
                 rec["work_after"] = H.execute(optimized, catalogs[0])[2]
+                # Summed over every catalog the query ran on: a query can be
+                # vacuous on one catalog (Q21 has no qualifying supplier on
+                # the first).
+                rec["work_before_all"] = sum(b[2] for b in befores)
+                rec["work_after_all"] = sum(H.execute(optimized, c)[2] for c in catalogs)
                 fired = stats.get("fired", {})
                 rec["fired"] = dict(fired)
                 for k in (
