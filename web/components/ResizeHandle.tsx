@@ -73,7 +73,8 @@ export default function ResizeHandle({ target, targetId, label, height, min, onR
       onLostPointerCapture={end}
       onDoubleClick={onReset}
       onKeyDown={(e) => {
-        if (e.key === "Enter") {
+        // Mod-Enter is left to run the query.
+        if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
           e.preventDefault();
           onReset();
           return;
