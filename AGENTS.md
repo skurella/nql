@@ -100,7 +100,8 @@ orchestrator session:
 - **One child session per PR, running Opus.** The orchestrator briefs
   it with the step, the relevant spec or design text, and anything
   already established; the child implements, verifies, pushes and
-  opens the PR.
+  opens the PR. Before briefing leftover work, the orchestrator checks
+  on `main` that it still needs doing and what it would change.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used.
 - **Children talk to the orchestrator, not to each other.** A child

@@ -22,6 +22,8 @@ needs it), then `npm ci`, `npm run cf-typegen` and `npm run cf-build`
 in `web/`, and run `npx playwright test --trace off` with a throwaway
 config that spreads `playwright.config.ts` and sets
 `use.launchOptions.executablePath` to `/opt/pw-browsers/chromium`.
+The smoke tests fail on any failed or 4xx/5xx request to the site
+itself; to simulate a failing API, use `route.abort("aborted")`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
@@ -115,9 +117,11 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
   the site looks or behaves, show the owner before and after
   screenshots of each affected view in the session chat: before from
   `main`, after from the branch, at the same viewport and state. A
-  second worktree with a symlinked `node_modules` cannot run
-  `next dev`; for the "before" shot, temporarily restore `main`'s
-  version of the changed files in the one dev server instead.
+  second worktree with a symlinked `node_modules` can run neither
+  `next dev` nor `cf-build`; take the "before" shot in the one
+  checkout instead, with `main`'s version of the changed files
+  temporarily restored, or with the checkout detached at
+  `origin/main` and built.
   A UI choice put to the owner comes with a screenshot of each
   option.
 - **Check text-based UI rules against the editor.** When a UI rule
