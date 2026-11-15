@@ -183,3 +183,35 @@ def optimize_worklist(root: Node, rules: Sequence[Rule] = ALL_RULES) -> tuple[No
                 worklist.extend(new_nodes)
                 break
     return root, stats.as_dict()
+
+
+class VerifyingInterner(NormalizingInterner):
+    """Checks every rule firing on the spot: the matched node and its
+    replacement evaluate to the same value (or the replacement fails where
+    the original fails). Attributes a wrong rewrite to the rule and node,
+    not to the query."""
+
+    def __init__(self, catalog: Any, rules: Sequence[Rule] = ALL_RULES) -> None:
+        super().__init__(rules)
+        self.catalog = catalog
+        self.failures: list[tuple[str, str]] = []
+        self.checked = 0
+
+    def _intern(self, node: Node) -> Node:
+        before_fired = dict(self.stats.fired)
+        result = super()._intern(node)
+        if result is not node and self.stats.fired != before_fired:
+            from nql.optimizer.core import OptExecutor, strict_equal
+
+            rule = next(k for k, v in self.stats.fired.items() if v != before_fired.get(k, 0))
+            self.checked += 1
+            outcomes = []
+            for n in (node, result):
+                try:
+                    outcomes.append(("ok", OptExecutor(self.catalog).execute(n)))
+                except (AssertionError, ZeroDivisionError) as e:
+                    outcomes.append(("error", type(e).__name__))
+            (k1, v1), (k2, v2) = outcomes
+            if k1 == "ok" and (k2 != "ok" or not strict_equal(v1, v2)):
+                self.failures.append((rule, f"{v1!r} vs {v2!r}"))
+        return result

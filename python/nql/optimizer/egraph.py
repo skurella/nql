@@ -385,6 +385,7 @@ class SaturationReport:
     enodes: int = 0
     classes: int = 0
     matches: int = 0
+    attempts: int = 0
     fired: dict[str, int] = field(default_factory=dict)
 
 
@@ -403,6 +404,7 @@ def saturate(
         found: list[tuple[Rule, ClassId, dict[str, Any]]] = []
         for c in list(g.classes):
             for rule in rules:
+                report.attempts += 1
                 for env in match(rule.lhs, c, access, {"self": c}):
                     found.append((rule, c, env))
         before = (g.node_count(), len(g.classes), g.unions)
@@ -548,6 +550,7 @@ def optimize_egraph(
     out = extract(g, c, cost_fn)
     return out, {
         "iterations": report.iterations,
+        "attempts": report.attempts,
         "stop": report.stop_reason,
         "enodes": report.enodes,
         "classes": report.classes,
