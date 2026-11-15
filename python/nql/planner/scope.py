@@ -103,8 +103,8 @@ class PipeFrame:
 
 
 @dataclass
-class BracketFrame:
-    """A filter's `[…]` in a chain, above the frame of the element it filters
+class FilterFrame:
+    """A filter in a chain, above the frame of the element it filters
     (docs/scope.md). It binds no names: a name that resolves beneath it is
     filtered by it when the name's frame's context has the length of the
     filter's result, `cardinality`."""
@@ -129,7 +129,7 @@ class SchemaFrame:
         return None
 
 
-type Frame = BodyFrame | InputFrame | PipeFrame | BracketFrame | SchemaFrame
+type Frame = BodyFrame | InputFrame | PipeFrame | FilterFrame | SchemaFrame
 type Scope = list[Frame]
 
 
@@ -155,16 +155,16 @@ def resolve(
 
 
 def _rows(scope: Scope, subscope: Scope) -> tuple[Cardinality, tuple[ast.Filter, ...]]:
-    """The context of `subscope`'s last frame, and the filters of the brackets
-    between it and the top of `scope` whose result has that context's
-    length; a longer bracket filters lists in those rows, not the rows.
-    A bracket is longer than the context its chain is in, so it matches
-    only its own chain's elements."""
+    """The context of `subscope`'s last frame, and the filters between it and
+    the top of `scope` whose result has that context's length; a longer
+    filter filters lists in those rows, not the rows. A filter is longer
+    than the context its chain is in, so it matches only its own chain's
+    elements."""
     context = context_cardinality(subscope)
     filters = tuple(
         frame.filter
         for frame in scope[len(subscope) :]
-        if isinstance(frame, BracketFrame) and len(frame.cardinality) == len(context)
+        if isinstance(frame, FilterFrame) and len(frame.cardinality) == len(context)
     )
     return context, filters
 

@@ -184,7 +184,7 @@ class Builder:
             case SiblingResolution(producer=producer) | ItResolution(input_expr=producer):
                 return self._built_lqp(producer)
             case InputResolution(input_expr=input_expr, field_name=field_name):
-                # The element the name reads, filtered by the brackets it crossed.
+                # The element the name reads, filtered by the filters it crossed.
                 filters = self._annotator.filters_of(node)
                 element = functools.reduce(self._filtered, filters, self._built_lqp(input_expr))
                 return self._field_access(element, field_name)

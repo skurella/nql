@@ -6,7 +6,7 @@ from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
-    BracketFrame,
+    FilterFrame,
     Frame,
     InputFrame,
     InputResolution,
@@ -58,8 +58,8 @@ class Annotator:
         # The LQP builder lifts the node's own LQP over the innermost input
         # with this zip depth.
         self.zip_depths: dict[int, int] = {}
-        # For each name reference whose rows are filtered by brackets it
-        # crosses, those brackets' filters, outermost first. The LQP builder
+        # For each name reference whose rows are filtered by filters it
+        # crosses, those filters, outermost first. The LQP builder
         # filters the element the name reads by their predicates.
         self.filters: dict[int, tuple[ast.Filter, ...]] = {}
         # For each NameRef, the tagged Resolution. ast.FieldAccess (`.foo`)
@@ -252,7 +252,7 @@ class Annotator:
     ) -> NqlType:
         """The type of a name or literal whose value has `stored_type`, read
         in `context`: zipped with the first `zip_depth` axes of `context` (the
-        value's own first axes, or those filtered by the brackets the name
+        value's own first axes, or those of the filters the name
         crossed) and broadcast over the rest. When `zip_depth` is shorter
         than `context`, records it so the LQP builder lifts the node
         (`_lift_to_context` there)."""
@@ -451,15 +451,15 @@ class Annotator:
 
     def _enclosing_frames(self, step: ast.ChainStep) -> list[Frame]:
         """Frames for the elements the steps of `step`'s input chain passed
-        through, outermost first, with each filter's bracket above the frame
-        of the element it filters (docs/scope.md)."""
+        through, outermost first, with each filter above the frame of the
+        element it filters (docs/scope.md)."""
         inner = step.obj
         if not isinstance(inner, ast.ChainStep):
             return []
         element = InputFrame(inner.obj, self.type_of(inner.obj))
         frames: list[Frame] = [*self._enclosing_frames(inner), element]
         if isinstance(inner, ast.Filter):
-            frames.append(BracketFrame(inner, self.type_of(inner).cardinality))
+            frames.append(FilterFrame(inner, self.type_of(inner).cardinality))
         return frames
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:

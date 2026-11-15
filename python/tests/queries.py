@@ -366,7 +366,7 @@ CHAIN_QUERIES = [
     "degrees.years.modules.{code, year, name}",
     "term.name.{n: it, weeks}",
     "group(results, by: {student_name}).value.{grade, student_name}",
-    # A bracket does not end the chain, and braces and parentheses pass their
+    # A filter does not end the chain, and braces and parentheses pass their
     # input element on like a name step: `title` is the lecture's in each.
     "courses.lectures[week > 1].{week}.{week, t: staff_name}",
     "courses.lectures.(week).{t: title}",
@@ -375,7 +375,7 @@ CHAIN_QUERIES = [
     "courses.(lectures).{t: staff_name}",
     "courses.{l: lectures}.l.{t: staff_name}",
     "{x: 1}.{a: x + 1}.{b: x}",
-    # A bracket over the elements' scalars still filters the list.
+    # A filter over the elements' scalars still filters the list.
     "students.cohort[cohort >= 2024]",
     "students.cohort.{c: cohort}",
     # Parentheses only group.
@@ -396,7 +396,7 @@ CHAIN_QUERIES = [
     # `.(labs)` adds an axis (the course's labs, per lecture); `title` is still
     # the lecture's.
     "courses.lectures.(labs).{room, t: title}",
-    # A bracket filters every enclosing element of the same length as its
+    # A filter filters every enclosing element of the same length as its
     # result, by the same predicate: `title` is the kept week's lecture's, as
     # in the second form. Shorter elements, the course here, are unchanged.
     "courses.lectures.week[it > 1].{w: it, t: title}",
@@ -406,14 +406,14 @@ CHAIN_QUERIES = [
     "students.cohort[cohort >= 2024].{c: cohort}",
     "courses.lectures.week[it > 1].(title)",
     "courses.lectures.week[it > 1].{w: it}[w < 3].{t: title, w}",
-    # Each of two brackets filters the lecture, and the second's predicate
+    # Each of two filters filters the lecture, and the second's predicate
     # sees the lecture the first kept.
     "courses.lectures.week[it > 1][it < 4].{w: it, t: title}",
     'courses.lectures.week[it > 1][title != "Layout"].{w: it, t: title}',
-    # A bracket at each level filters the elements of the same length as its
+    # A filter at each level filters the elements of the same length as its
     # result.
     'courses[staff_name = "Mead"].lectures[week > 1].week[it < 4].{w: it, t: title, s: staff_name}',
-    # A struct field step adds no rows, so one bracket filters two elements.
+    # A struct field step adds no rows, so one filter filters two elements.
     'courses.{title, x: {staff_name}}.x.staff_name[it = "Mead"].{t: title, s: staff_name, i: x}',
     'courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}',
     # A nested projection reads the filtered lecture's field, lifted to its rows.

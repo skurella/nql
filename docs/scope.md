@@ -98,15 +98,15 @@ These apply uniformly to annotation and execution.
   steps: name steps, `.{…}`, `.(…)` and `[…]`. Each step passes its input
   element on: the step's result starts with its input's cardinality, so
   the element pairs with the result's rows on its axes (`.(…)` may add
-  axes; a bracket keeps some rows, below). So in
+  axes; a filter keeps some rows, below). So in
   `courses.lectures.{week}.{t: title}` and
   `courses.lectures.(labs).{room, t: title}` `title` is the lecture's.
   Parentheses only group. A pipe, a bound name or a function argument
   holds a plain value, so `courses.lectures | it.{t: staff_name}` and
   `group(courses.lectures, by: {staff_name})` do not see the course. These
   frames bind no `it` and add no rows: the step's own input frame sits
-  above them. A chain's brackets are in scope too, each above the element
-  it filters. A bracket filters every enclosing element of the same
+  above them. A chain's filters are in scope too, each above the element
+  it filters. A filter filters every enclosing element of the same
   length as its result by the same predicate, so in
   `courses.lectures.week[it > 1].{w: it, t: title}` `title` is the kept
   week's lecture's; shorter elements are unchanged. Lookup order is the
@@ -288,8 +288,8 @@ def visit(node, scope: Scope) -> Result:
             return group_result(input_result, frame_to_result(output_frame))
 ```
 
-`enclosing_frames` holds the chain's elements and its brackets in chain
-order; a bracket binds no names (see Invariants).
+`enclosing_frames` holds the chain's elements and its filters in chain
+order; a filter binds no names (see Invariants).
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the

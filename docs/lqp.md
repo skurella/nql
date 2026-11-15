@@ -142,8 +142,8 @@ struct constructors, projections, scans, filters and lifts
   input when the name comes from an outer frame
   (`title` in `courses.{x: labs.{t: title}}`), or the value whose element a
   chain's step passed through (`courses` for `staff_name` in
-  `courses.lectures.{t: staff_name}`), filtered by each later bracket whose
-  result has the same length (a `FilterNode` sharing that bracket's predicate).
+  `courses.lectures.{t: staff_name}`), filtered by each later filter whose
+  result has the same length (a `FilterNode` sharing that filter's predicate).
   When the name resolves in a frame whose context is shorter than the
   current one, the reference wraps it in a `LiftNode` over the innermost
   input, zipped with the axes of that frame's context and broadcast over
