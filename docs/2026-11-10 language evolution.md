@@ -434,24 +434,19 @@ Implemented:
   `courses.lectures[week > 1].{week}` filters each course's lectures.
 - Reducers folding every list level: `sum(courses.lectures.week)` and
   `courses.(sum(lectures.week))`.
+- Outer names denote whole values: `courses.{n: count(courses.lectures)}`
+  gives 9 per course, and `students.{name, x: results.{n: name}}` gives
+  each `n` the current student's name.
+- Arithmetic between two lists is a type error.
 
 Bugs on `main` (the language already intends this behaviour):
 
-- A value of an enclosing element loses its tie to that element inside
-  a nested expression over a different list.
-  `students.{name, x: results.{n: name}}` gives every `n` as the list
-  of all names, and `courses.{x: students.{n: count(lectures)}}` gives
-  9 instead of 3.
 - The enclosing element is not visible from a step after a path:
   `courses.lectures.{week, t: staff_name}` reports `staff_name` as not
   in scope.
 
 Language changes not yet made:
 
-- Outer names denote whole values. `main` still reads a table mentioned
-  inside a projection over itself as "this row":
-  `courses.{n: count(courses.lectures)}` gives 3 per course, and
-  `students.{share: cohort / sum(students.cohort)}` is an error.
 - Indexing, `sort`, `??`, list literals and the ordering wrappers do
   not exist yet.
 

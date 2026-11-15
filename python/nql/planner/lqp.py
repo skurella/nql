@@ -25,7 +25,8 @@ class ProjectionNode(AbstractLQPNode):
     direct edges for sibling refs). For table output, `input` carries
     the producing LQP node and serves as a uniform shape source — used
     by the executor when bindings don't naturally cover the input
-    (`customers.{}`) and as the donor for any future lifts."""
+    (`customers.{}`) and as the donor for the lifts of names and literals
+    in its fields."""
 
     fields: tuple[tuple[str, LQPNode], ...]
     input: LQPNode | None
@@ -111,9 +112,8 @@ class LiftNode(AbstractLQPNode):
 class FilterNode(AbstractLQPNode):
     """Selects elements from `input` using a bool predicate at the same
     cardinality. The output type preserves the input type's outer
-    cardinality prefix and mints a fresh alignment in place of the last
-    axis, so a filtered result cannot be used pointwise with the
-    unfiltered input."""
+    cardinality prefix and mints a fresh alignment for the last axis
+    because the row set changes."""
 
     input: LQPNode
     predicate: LQPNode
@@ -142,7 +142,7 @@ class ScanNode(AbstractLQPNode):
     """Leaf node representing a named catalog lookup. The value is resolved at
     execution time, keeping the LQP data-independent. For singleton entries
     (scalars, structs) output_type has empty cardinality; for table entries
-    (future) the annotator will mint a fresh alignment into output_type."""
+    output_type carries the alignments the entry was registered with."""
 
     key: str
 
@@ -178,11 +178,10 @@ class UnaryExprNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class AggregateNode(AbstractLQPNode):
-    """Reduces `operand` along every cardinality axis it does not share with
-    the aggregate's enclosing context `K`. `output_type.cardinality` is the
-    shared prefix of `K` and `operand.output_type.cardinality`, a strict
-    prefix of the latter; all axes past it fold into one reduction (no
-    separate axis-merge node). This is the only LQP operator
+    """Reduces `operand` along every axis past the aggregate's enclosing
+    context `K`. `output_type.cardinality` is `K`, and the operand's
+    cardinality starts with `K` and is longer; all axes past it fold into
+    one reduction (no separate merge node). This is the only LQP operator
     that lowers cardinality depth — `LiftNode` raises it, `FilterNode` and
     `ProjectionNode` preserve it."""
 

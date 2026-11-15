@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from itertools import takewhile
 
 # --- Cardinality ------------------------------------------------------------
 
@@ -14,78 +13,26 @@ class Alignment:
 type Cardinality = tuple[Alignment, ...]
 
 
-def longest_common_prefix(left: Cardinality, right: Cardinality) -> Cardinality:
-    """Return the longest common prefix of two cardinality stacks."""
-    return tuple(
-        left_alignment
-        for left_alignment, _ in takewhile(
-            lambda pair: pair[0] is pair[1],
-            zip(left, right, strict=False),
-        )
-    )
+def effective_field_type(field_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
+    """The effective type of a field whose relative type is `field_type`,
+    read from a struct at `struct_cardinality`: `struct_cardinality` followed
+    by `field_type`'s own cardinality. Plain concatenation: no shared leading
+    part is absorbed, so an alignment may repeat (`(C, C)`). Paired with
+    `relative_field_type`, its inverse."""
+    if not struct_cardinality:
+        return field_type
+    return replace(field_type, cardinality=struct_cardinality + field_type.cardinality)
 
 
-def lift_cardinality(t: NqlType, parent: Cardinality) -> NqlType:
-    """Fit `t` into `parent` using longest-common-prefix absorption.
-
-    If `parent = P ++ K` and `t.cardinality = P ++ C`, the lifted
-    effective cardinality is `P ++ K ++ C = parent ++ C`. This covers
-    ordinary prefix lifts, natural nesting, and divergent nested
-    embedding.
-    """
-    shared = longest_common_prefix(parent, t.cardinality)
-    parent_suffix = parent[len(shared) :]
-    t_cardinality_suffix = t.cardinality[len(shared) :]
-    # After the shared prefix, the parent and value suffixes must be
-    # disjoint. For example, fitting value `(a, c, d)` into parent
-    # `(a, b, c)` would otherwise produce `(a, b, c, c, d)`, duplicating
-    # the `c` alignment after the stacks have already diverged.
-    assert set(parent_suffix).isdisjoint(t_cardinality_suffix), (
-        "alignment combination is not supported"
-    )
-    cardinality = parent + t_cardinality_suffix
-    if cardinality == t.cardinality:
-        return t
-    return replace(t, cardinality=cardinality)
-
-
-def lower_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
-    """Strip `prefix` from the start of `t.cardinality`. Used to convert
-    a binding's effective type to its relative type before storing in a
-    FieldDef under a struct of that prefix cardinality."""
-    if not prefix:
-        return t
-    assert t.cardinality[: len(prefix)] == prefix
-    return replace(t, cardinality=t.cardinality[len(prefix) :])
-
-
-def aggregate_cardinality(
-    operand_cardinality: Cardinality, context: Cardinality
-) -> Cardinality | None:
-    """The result cardinality of an aggregate whose operand is at
-    `operand_cardinality`, evaluated in `context`: the axes the operand
-    shares with the context. Every remaining operand axis is folded. None
-    when there is no remaining axis, i.e. nothing to fold."""
-    shared = longest_common_prefix(operand_cardinality, context)
-    if len(operand_cardinality) == len(shared):
-        return None
-    return shared
-
-
-def common_cardinality(left: Cardinality, right: Cardinality) -> Cardinality | None:
-    """Return the longer cardinality when one stack is a prefix of the other.
-
-    This is intentionally less general than `lift_cardinality`: binary
-    operators need exact pointwise operands after lifting, so divergent
-    stacks such as `(A, B)` and `(A, C)` are rejected rather than fitted
-    into `(A, B, C)`.
-    """
-    shared = longest_common_prefix(left, right)
-    if shared == left:
-        return right
-    if shared == right:
-        return left
-    return None
+def relative_field_type(item_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
+    """The relative type of a field whose item, computed per row of a struct
+    at `struct_cardinality`, has effective type `item_type`: `item_type` with
+    `struct_cardinality` stripped from the start of its cardinality. Paired
+    with `effective_field_type`, its inverse."""
+    if not struct_cardinality:
+        return item_type
+    assert item_type.cardinality[: len(struct_cardinality)] == struct_cardinality
+    return replace(item_type, cardinality=item_type.cardinality[len(struct_cardinality) :])
 
 
 # --- Scalar types -----------------------------------------------------------

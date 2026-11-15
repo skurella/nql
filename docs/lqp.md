@@ -117,14 +117,14 @@ struct constructors, projections, scans, filters and lifts
   references it through a `FieldAccessNode`. The duplicate edge is
   execution-free (memoization de-dupes) but gives the executor a
   uniform shape source for cases where bindings don't naturally
-  cover the input (`customers.{}`) and serves as a donor for any
-  binding-site fit lifts. A struct literal embedded inside a table projection
+  cover the input (`customers.{}`) and serves as the donor for the lifts
+  of names and literals in its items. A struct literal embedded inside a table projection
   also lowers to a `ProjectionNode` with this input edge: for
   `customers.{report: {name: name, totals: sales.total}}`, the inner
   `report` projection uses `customers` as its input edge so it can
-  assemble one report per customer. Any child that does not naturally
-  have the right outer shape is fixed before it reaches the
-  `ProjectionNode`, typically by an explicit `LiftNode`. This isn't a
+  assemble one report per customer. Every child already starts with the
+  projection's cardinality: a name or literal is lifted where it is read
+  (below). This isn't a
   retreat from "no row-context marker"; the executor still dispatches on
   `output_type.cardinality`, not on the edge's presence.
 
@@ -133,23 +133,28 @@ struct constructors, projections, scans, filters and lifts
   lowers a projection, it first builds the projection input, then passes
   that input LQP as the parent for every projection item. A value
   projection `x.(e)` is lowered the same way as a single item and has no node of
-  its own: its LQP is `e`'s, lifted to `x`'s rows. Each AST node
+  its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
+  computes one value per element of `x`. Each AST node
   is built exactly once and recorded by identity; an input-frame name
   resolution lowers to `FieldAccessNode(input, field)` over the built
   LQP of the input expression *that resolved the name* — the innermost
   input, or an enclosing projection's, value projection's or filter's
   input when the name comes from an outer frame
   (`title` in `courses.{x: labs.{t: title}}`).
-  The consuming site then lifts the value to the inner cardinality.
-  Struct literals use the same parent LQP as a lift donor only when the
+  When the name resolves in a frame whose context is shorter than the
+  current one, the reference wraps it in a `LiftNode` over the innermost
+  input, zipped with the axes of that frame's context and broadcast over
+  the rest (`zip_depth`, docs/scope.md); a literal is lifted the same way
+  with `zip_depth` 0. Struct literals use the same parent LQP as a lift donor only when the
   struct literal itself has non-empty cardinality. So
   `customers.{report: {name: name}}` gives the inner `report`
   projection an input edge to `customers`, while `{report: {x: 1}}`
   outside any table remains a singleton projection with no input edge.
-  Direct divergent bindings use the same mechanism: in
-  `customers.{name, totals: sales.total}`, the `totals` item is lowered
-  through `LiftNode(FieldAccess(sales, "total"), donor=customers)` so
-  each customer row receives the full sales-shaped inner value.
+  A table read inside a row uses the same mechanism: in
+  `customers.{name, totals: sales.total}`, `sales` is lowered to
+  `LiftNode(Scan(sales), donor=customers, zip_depth=0)` and `.total`
+  reads the lifted value, so each customer row receives the full
+  sales-shaped inner value.
 - **`FilterNode` carries an explicit `input` edge and a predicate edge.**
   The predicate is another top-level LQP node, not an expression owned by
   the filter. For `customers[age >= 30].{name}`, the predicate's `age`
@@ -168,24 +173,22 @@ struct constructors, projections, scans, filters and lifts
   input fields in each group. Which input fields `value` keeps is read from
   the node's `output_type`, so that type is load-bearing. Grouping replaces
   the innermost input alignment with a fresh grouped alignment and gives
-  `value` its own fresh nested alignment, so later pointwise expressions
-  cannot accidentally align grouped rows with ungrouped rows.
+  `value` its own fresh nested alignment, because the row set changes.
 - **`AggregateNode` is the only depth-reducing operator.** It carries a
   single `operand` edge — the value being folded — and an `op`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
-  prefix the operand shares with the aggregate's enclosing context `K`
+  aggregate's enclosing context `K`
   (the row cardinality of the innermost projection, value projection,
   filter predicate or `group` `by:` body,
-  `()` at top level). It must be a strict prefix of
-  `operand.output_type.cardinality`; every axis past it is folded into
+  `()` at top level). The operand starts with `K` and must be longer;
+  every axis past `K` is folded into
   one reduction. `output_type` alone records the target —
   there is no separate axis-merge node. At top level
   `count(customers)` reduces `(A,)` to `()` and
   `sum(customers.orders.total)` reduces `(A, B)` to `()`; inside
   `customers.{t: sum(orders.total)}` the same path reduces to `(A,)`.
-  Inside `courses.{n: count(students)}` the operand shares nothing with
-  the context, so it reduces to `()` and the projection lifts the
-  result to each course. Compare with `LiftNode` (depth-additive), `FilterNode`
+  Inside `courses.{n: count(students)}`, `students` is lifted to each
+  course, `(A, D)`, and reduces to `(A,)`. Compare with `LiftNode` (depth-additive), `FilterNode`
   (depth-preserving, alignment-replacing), `ProjectionNode`
   and `UnaryExprNode` (depth-preserving, alignment-preserving).
   `count` accepts any element type; `sum`, `min`, `max` preserve the
@@ -195,12 +198,13 @@ struct constructors, projections, scans, filters and lifts
   `AggregateNode`.
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
-  the *types* of its inputs. Today's dispatch is strict: scalar
-  +scalar → scalar add, column+column at the same alignment →
-  pointwise, anything else → annotation error. Column+scalar
-  broadcast is represented by an explicit `LiftNode` inserted by the
-  LQP builder, so the BinaryExpr itself still only sees matching
-  cardinalities — keeping the dispatch table small.
+  the *types* of its inputs. Today's dispatch is strict: at least one
+  operand must be one value per row of the enclosing context `K`; two
+  operands that are both lists in each row are an annotation error.
+  Broadcasting the per-row operand over the other is represented by an
+  explicit `LiftNode` (`zip_depth = len(K)`) inserted by the LQP builder,
+  so the BinaryExpr itself still only sees matching cardinalities —
+  keeping the dispatch table small.
   The annotator's existing type inference is the dispatch table.
 
 ### Why
@@ -639,10 +643,9 @@ users.{name, doubled_age: age * 2}
   | column | column | pointwise: per-row add over aligned columns |
 
   *Implementation note:* today the actual `BinaryExpr` only
-  supports the scalar+scalar and column+column-at-same-alignment
-  rows. The two broadcast rows are handled by inserting an
-  explicit `LiftNode` above the shorter-cardinality operand at
-  build time — so what the executor sees at the `BinaryExpr` is
+  supports operands at the same cardinality. The two broadcast
+  rows are handled by inserting an explicit `LiftNode` above the
+  operand that is one value per row at build time — so what the executor sees at the `BinaryExpr` is
   always a matching pair. The end-to-end behaviour matches the
   table above; the conceptual dispatch and the runtime dispatch
   agree.

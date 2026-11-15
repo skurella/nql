@@ -97,7 +97,6 @@ FILTER_QUERIES = [
     "students[cohort >= 2024].{name, next_cohort: cohort + 1}",
     'students[cohort >= 2024][name = "Ada"]',
     "students.{n: name, c: cohort}[c >= 2024]",
-    'courses.lectures[courses.staff_name = "Mead"]',
     "{filtered: students[cohort >= 2024]}",
     # A field named like a function, followed by a filter.
     "courses.{count: lectures}.count[week > 1]",
@@ -107,8 +106,8 @@ FILTER_QUERIES = [
     "courses.{title, lectures[week > 1]}",
     "courses.{title, lectures[week > 1].{title}}",
     "{students[cohort >= 2024]}",
-    # The predicate reads the input's own column, so it is aligned.
-    "students.cohort[students.cohort >= 2024]",
+    # The predicate is one bool per element: the element is `it`.
+    "students.cohort[it >= 2024]",
 ]
 
 GROUP_BY_QUERIES = [
@@ -169,6 +168,8 @@ GROUP_BY_QUERIES = [
     "courses.{x: group(lectures, by: {title})}",
     "courses.{x: group(lectures[week > 1], by: {w: week})}",
     "courses.{x: group(lectures, by: {})}",
+    # A table named in `by:` is the whole table, the same for every element.
+    "group(results, by: {n: count(results)})",
     "group(results, by: {student_name}).{v: group(value, by: {passed: grade >= 90})}",
 ]
 
@@ -203,12 +204,11 @@ AGGREGATE_QUERIES = [
     "degrees.years.{year, credits: sum(modules.credits)}",
     "degrees[sum(years.modules.credits) > 50].{name}",
     "degrees[count(years.modules) > 0].{name}",
-    # An operand that shares no axis with the context folds independently
-    # of the row, so every course sees the same total.
+    # A table named inside a row is the whole table, so every course sees
+    # the same total.
     "courses.{title, n: count(students)}",
     "courses[count(students) > 2].{title}",
-    # Only the axes shared with the row are kept: each lecture sees its
-    # course's lab count.
+    # ...even inside a chain through it: each lecture sees every course's labs.
     "courses.lectures.{week, n: count(courses.labs)}",
     # Struct literals and projections over a single struct add no rows, so
     # the enclosing row stays the context.
@@ -220,8 +220,11 @@ AGGREGATE_QUERIES = [
     "courses.{g: group(lectures, by: {week}).{week, n: count(value)}}",
     "degrees.{x: count(years[count(modules) > 1])}",
     "degrees[count(years[count(modules) > 0]) > 1].{name}",
-    # A filter mints a fresh alignment, so the filtered table is read whole.
+    # ...and inside a projection or filter over itself.
+    "students[cohort = max(students.cohort)].{name}",
     "students[cohort = max(students[true].cohort)].{name}",
+    "students[any(students.cohort > 2000)]",
+    "courses.{n: count(courses)}",
     "courses[true].{n: count(courses.lectures)}",
     # A name followed by `(` is a call, whitespace or not, even when a field
     # of that name is in scope; elsewhere the name is an ordinary field.
@@ -324,6 +327,34 @@ SCOPE_QUERIES = [
     "{x: 1}.{y: {w: 2}.{w, x}}",
     # Sibling reference from inside a nested projection over an unrelated source.
     "courses.{t: title, x: students.{n: t}}",
+    # Outer names denote whole values: a name is paired with the rows of the
+    # context of the frame it resolves in, and is the whole value over the
+    # rest. A table named inside a projection over itself is the whole table.
+    "courses.{current: it, nested: courses}",
+    "students.{current: it, nested: students}.{d: nested.cohort - current.cohort}",
+    "count(courses)",
+    "courses.{x: students.{n: count(courses)}}",
+    "courses.{n: count(courses.lectures)}",
+    "students.{share: cohort / sum(students.cohort)}",
+    'courses.{x: courses[title = "VLSI Design"]}',
+    "courses.lectures.{week, c: courses.title}",
+    # A field of an outer current element is that element's field at any depth.
+    "students.{name, x: results.{n: name}}",
+    "courses.{x: students.{n: count(lectures)}}",
+    "students.{name, n: count(results[student_name = name])}",
+    "students.{n: name, m: students[name = n]}",
+    "courses.{x: term.{n: name, t: title}}",
+    "courses.{x: term.(name)}",
+    "courses.{t: title, x: lectures.{week, c: t}}",
+    "courses.{x: lectures.{y: staff_name = students.name}}",
+    # A nested list of an enclosing element, read inside a projection over
+    # it, is the whole list; so is an item bound further out.
+    "courses.{x: lectures.{n: count(lectures)}}",
+    "courses.{p: lectures.week, q: lectures.(week + p)}",
+    "courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week",
+    # An operator between two lists applies inside one of them.
+    "students.(cohort + cohort)",
+    "courses.{q: lectures.(week + week)}",
 ]
 
 NESTED_CARDINALITY_QUERIES = [

@@ -91,43 +91,79 @@
   [
     [
       {
-        "course_titles": "Signals and Systems",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 1
       },
       {
-        "course_titles": "Signals and Systems",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 2
       },
       {
-        "course_titles": "Signals and Systems",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 3
       }
     ],
     [
       {
-        "course_titles": "Information Theory",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 1
       },
       {
-        "course_titles": "Information Theory",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 2
       },
       {
-        "course_titles": "Information Theory",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 3
       }
     ],
     [
       {
-        "course_titles": "VLSI Design",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 1
       },
       {
-        "course_titles": "VLSI Design",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 2
       },
       {
-        "course_titles": "VLSI Design",
+        "course_titles": [
+          "Signals and Systems",
+          "Information Theory",
+          "VLSI Design"
+        ],
         "week": 3
       }
     ]
@@ -140,22 +176,52 @@
     [
       {
         "lab_rooms": [
-          "Analog Lab",
-          "Signals Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 1
       },
       {
         "lab_rooms": [
-          "Analog Lab",
-          "Signals Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 2
       },
       {
         "lab_rooms": [
-          "Analog Lab",
-          "Signals Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 3
       }
@@ -163,22 +229,52 @@
     [
       {
         "lab_rooms": [
-          "Comms Lab",
-          "Networks Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 1
       },
       {
         "lab_rooms": [
-          "Comms Lab",
-          "Networks Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 2
       },
       {
         "lab_rooms": [
-          "Comms Lab",
-          "Networks Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 3
       }
@@ -186,22 +282,52 @@
     [
       {
         "lab_rooms": [
-          "Clean Room",
-          "CAD Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 1
       },
       {
         "lab_rooms": [
-          "Clean Room",
-          "CAD Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 2
       },
       {
         "lab_rooms": [
-          "Clean Room",
-          "CAD Lab"
+          [
+            "Analog Lab",
+            "Signals Lab"
+          ],
+          [
+            "Comms Lab",
+            "Networks Lab"
+          ],
+          [
+            "Clean Room",
+            "CAD Lab"
+          ]
         ],
         "week": 3
       }

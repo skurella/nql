@@ -12,7 +12,7 @@ from nql.planner.scope import (
     SiblingResolution,
 )
 from nql.span import Span
-from nql.types import Cardinality, NqlType, lift_cardinality, longest_common_prefix, struct_element
+from nql.types import NqlType, struct_element
 
 
 class Builder:
@@ -25,6 +25,10 @@ class Builder:
     - Name references that cross the input frame of a projection, value
       projection or filter lower to a FieldAccessNode wrapping that input's LQP.
     - The dot-access syntax (`.foo`) always lowers to a FieldAccessNode.
+    - A name reference or literal the annotator lifted to its context is
+      wrapped in a LiftNode over the innermost input, with the zip depth the
+      annotator recorded; a binary operator lifts an operand that is one
+      value per row to the other operand. No other node lifts.
 
     Each AST node is built once; a reference, possibly through an
     enclosing frame, reuses the built LQP of what its resolution names
@@ -61,13 +65,6 @@ class Builder:
     def _build(self, node: ast.Expression, parent_lqp: lqp.LQPNode | None) -> lqp.LQPNode:
         assert id(node) not in self._built, "AST node lowered twice"
         result = self._build_node(node, parent_lqp)
-        # Nodes built outside `_build` (a group's key projection, `*` field
-        # accesses, lifts) are not covered by this check.
-        annotated_type = self._type_of(node)
-        assert result.output_type == annotated_type, (
-            f"LQP output type {result.output_type} differs from annotated {annotated_type}"
-        )
-        self._built[id(node)] = result
         # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
         # keeps the inner span, and a sibling ref keeps its definition's.
         # A filter or projection is its own `[...]` / `.{...}`, not its input.
@@ -77,7 +74,33 @@ class Builder:
             case _:
                 span = node.span
         self._spans.setdefault(id(result), span)
+        result = self._lift_to_context(result, node, parent_lqp, span)
+        # Nodes built outside `_build` (a group's key projection, `*` field
+        # accesses, an operand's lift) are not covered by this check.
+        annotated_type = self._type_of(node)
+        assert result.output_type == annotated_type, (
+            f"LQP output type {result.output_type} differs from annotated {annotated_type}"
+        )
+        self._built[id(node)] = result
         return result
+
+    def _lift_to_context(
+        self,
+        result: lqp.LQPNode,
+        node: ast.Expression,
+        parent_lqp: lqp.LQPNode | None,
+        span: Span,
+    ) -> lqp.LQPNode:
+        """`result`, built for a name or literal, zipped with the first
+        `zip_depth` axes of its context and broadcast over the rest, when the
+        annotator recorded a zip depth for `node` (`_lift_to_context` there);
+        otherwise `result` unchanged. `parent_lqp` is the innermost input,
+        whose cardinality is the context."""
+        zip_depth = self._annotator.zip_depth_of(node)
+        if zip_depth is None:
+            return result
+        assert parent_lqp is not None
+        return self._lift(result, parent_lqp, zip_depth, span)
 
     def _built_lqp(self, node: ast.Expression) -> lqp.LQPNode:
         # Scope only exposes entries whose producer is lexically earlier
@@ -87,20 +110,19 @@ class Builder:
     def _build_node(self, node: ast.Expression, parent_lqp: lqp.LQPNode | None) -> lqp.LQPNode:
         match node:
             case ast.Literal():
-                return lqp.LiteralNode(output_type=self._type_of(node), value=node.value)
+                # The literal itself; `_build` lifts it to its context.
+                return lqp.LiteralNode(
+                    output_type=NqlType(self._type_of(node).element), value=node.value
+                )
             case ast.StructLiteral():
+                # One struct per row of the context; every field already
+                # starts with it.
                 output_type = self._type_of(node)
                 fields: list[tuple[str, lqp.LQPNode]] = []
                 for field in node.fields:
                     # The annotator rejects `*` in a struct literal.
                     assert isinstance(field, ast.StructItem)
-                    field_lqp = self._build(field.expr, parent_lqp)
-                    if output_type.cardinality:
-                        assert parent_lqp is not None
-                        field_lqp = self._lift_to(
-                            field_lqp, output_type.cardinality, parent_lqp, field.expr.span
-                        )
-                    fields.append((field.name, field_lqp))
+                    fields.append((field.name, self._build(field.expr, parent_lqp)))
                 return lqp.ProjectionNode(
                     output_type=output_type,
                     fields=tuple(fields),
@@ -116,8 +138,10 @@ class Builder:
                 left = self._build(node.left, parent_lqp)
                 right = self._build(node.right, parent_lqp)
                 output_type = self._type_of(node)
-                left = self._lift_to(left, output_type.cardinality, right, node.left.span)
-                right = self._lift_to(right, output_type.cardinality, left, node.right.span)
+                # The shorter operand is one value per row of the context
+                # (the annotator checked it): pair it with those rows.
+                left = self._lift_operand(left, right, node.left.span)
+                right = self._lift_operand(right, left, node.right.span)
                 return lqp.BinaryExprNode(
                     output_type=output_type,
                     op=BINARY_OPS[node.op],
@@ -141,6 +165,7 @@ class Builder:
                     operand=self._build(node.args[0], parent_lqp),
                 )
             case ast.NameRef():
+                # The value where it is stored; `_build` lifts it to its context.
                 return self._lower_resolution(self._annotator.resolution_of(node))
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
@@ -177,23 +202,26 @@ class Builder:
     def _type_of(self, node: ast.Node) -> NqlType:
         return self._annotator.type_of(node)
 
-    def _lift_to(
-        self, producer: lqp.LQPNode, target: Cardinality, donor: lqp.LQPNode, span: Span
-    ) -> lqp.LQPNode:
-        """`producer` fitted to `target`, lifted over `donor` if needed; a new
-        lift's source is `span`, the expression being fitted."""
-        lifted_type = lift_cardinality(producer.output_type, target)
-        if lifted_type.cardinality == producer.output_type.cardinality:
-            return producer
-        assert donor.output_type.cardinality == target, (
-            f"lift donor cardinality {donor.output_type.cardinality} does not match target {target}"
-        )
-        zip_cardinality = longest_common_prefix(producer.output_type.cardinality, target)
+    def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
+        """`operand` lifted to `other` when it is shorter: it is one value per
+        row of the context, so it is zipped with all its axes."""
+        operand_depth = len(operand.output_type.cardinality)
+        if operand_depth >= len(other.output_type.cardinality):
+            return operand
+        return self._lift(operand, other, operand_depth, span)
+
+    def _lift(
+        self, producer: lqp.LQPNode, donor: lqp.LQPNode, zip_depth: int, span: Span
+    ) -> lqp.LiftNode:
+        """`producer` zipped with the first `zip_depth` axes of `donor` and
+        broadcast over the rest; its source is `span`."""
+        producer_type = producer.output_type
+        output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]
         lift = lqp.LiftNode(
-            output_type=lifted_type,
+            output_type=NqlType(producer_type.element, output_cardinality),
             producer=producer,
             donor=donor,
-            zip_depth=len(zip_cardinality),
+            zip_depth=zip_depth,
         )
         self._spans[id(lift)] = span
         return lift
@@ -221,11 +249,7 @@ class Builder:
                         self._spans.setdefault(id(access), item.span)
                         items.append((resolution.field_name, access))
                 case ast.StructItem(name=name, expr=expr):
-                    item_lqp = self._build(expr, input_lqp)
-                    item_lqp = self._lift_to(
-                        item_lqp, output_type.cardinality, input_lqp, expr.span
-                    )
-                    items.append((name, item_lqp))
+                    items.append((name, self._build(expr, input_lqp)))
         return lqp.ProjectionNode(
             output_type=output_type,
             fields=tuple(items),
@@ -236,21 +260,13 @@ class Builder:
         self, node: ast.ValueProjection, parent_lqp: lqp.LQPNode | None
     ) -> lqp.LQPNode:
         # Built like one projection item over the input, without a node to
-        # assemble a struct: the fitted value is its LQP.
+        # assemble a struct: the value per element is its LQP.
         input_lqp = self._build(node.obj, parent_lqp)
-        value_lqp = self._build(node.expr, input_lqp)
-        # A lift here is the whole `x.(e)`: e's value fitted to x's elements.
-        value_lqp = self._lift_to(
-            value_lqp, input_lqp.output_type.cardinality, input_lqp, node.span
-        )
-        return value_lqp
+        return self._build(node.expr, input_lqp)
 
     def _build_filter(self, node: ast.Filter, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
         input_lqp = self._build(node.obj, parent_lqp)
         predicate_lqp = self._build(node.predicate, input_lqp)
-        predicate_lqp = self._lift_to(
-            predicate_lqp, input_lqp.output_type.cardinality, input_lqp, node.predicate.span
-        )
         return lqp.FilterNode(
             output_type=self._type_of(node),
             input=input_lqp,

@@ -34,9 +34,9 @@ class AggregateOp:
     """A unary-shaped reducer. `resolve` types one element: it takes the
     operand's element type and returns the result's element type, or None
     if the aggregate does not apply. The result cardinality is decided
-    separately by `types.aggregate_cardinality`. `apply` folds a flat list
-    of element values to one result value — no broadcasting wrapper, since
-    the executor handles the outer-list recursion and the flattening of the
+    separately, by the annotator. `apply` folds a flat list of element
+    values to one result value — no broadcasting wrapper, since the
+    executor handles the outer-list recursion and the flattening of the
     folded axes.
 
     Folding several axes into one flat list is order-independent only
@@ -104,9 +104,10 @@ def _not(element_type: ElementType) -> ElementType | None:
 
 
 def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value], Value]:
-    """Lifts a scalar binary op to support same-length list operands.
-    Stage-1 typing rejects mixed-K operands, so the only mixed shape that
-    can reach apply is list×list (both columns at the same alignment)."""
+    """Applies a scalar binary op pointwise over same-length list operands.
+    The LQP lifts an operand that is one value per row to the other operand,
+    so the only mixed shape that can reach apply is list×list at the same
+    cardinality."""
 
     def wrapped(a: Value, b: Value) -> Value:
         if isinstance(a, list) and isinstance(b, list):

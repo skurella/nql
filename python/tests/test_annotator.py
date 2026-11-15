@@ -76,8 +76,8 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1} = {x: 1}",
     "{x: 1}[x = 1]",
     "students[cohort]",
-    "students.(cohort + students[cohort >= 2024].cohort)",
-    "courses.lectures.(week + courses.lectures[week > 1].week)",
+    "students.cohort + students[cohort >= 2024].cohort",
+    "courses.lectures.week + courses.lectures[week > 1].week",
     # An operator cannot combine two lists, whatever their alignments.
     "students.cohort + students.cohort",
     "courses.{q: lectures.week + lectures.week}",
@@ -91,8 +91,19 @@ ANNOTATION_ERROR_QUERIES = [
     "students.cohort = students.cohort",
     "students.cohort > 2023 and students.cohort < 2025",
     "students.cohort[cohort >= 2024]",
+    # A table named inside its own filter is the whole table, a list per
+    # element: write `students.cohort[it >= 2024]`.
+    "students.cohort[students.cohort >= 2024]",
+    'courses.lectures[courses.staff_name = "Mead"]',
     "students.cohort[value >= 2024]",
     "students[results.grade > 90]",
+    # An operator between two lists is an error, whatever their cardinalities.
+    "students.{c: cohort}.c + students.cohort",
+    "degrees.{d: it, x: degrees.{a: d.years.year + years.year}}",
+    # A filter or `group` of a value that is single per row.
+    'courses.{x: title[title = "VLSI Design"]}',
+    "courses.{x: lectures.{y: it[week > 1]}}",
+    "courses.{x: lectures.{g: group(it)}}",
     "group({x: 1}, by: {x})",
     "group(students.cohort, by: {cohort})",
     "group(staff, by: {missing})",
@@ -116,10 +127,8 @@ ANNOTATION_ERROR_QUERIES = [
     "group(courses, by: {lectures[week > 1]})",
     "group(group(results, by: {student_name}), by: {*})",
     "group(results, by: {*, grade: grade})",
-    # `by:` is a projection body: forward references fail, and an aggregate
-    # in it folds against the grouped element.
+    # `by:` is a projection body: forward references fail.
     "group(results, by: {h: g + 1, g: grade})",
-    "group(results, by: {n: count(results)})",
     "group(staff, by: title)",
     # Arguments are checked by the annotator, not the parser.
     "group(staff, by: {title}, by: {name})",
@@ -154,16 +163,11 @@ ANNOTATION_ERROR_QUERIES = [
     "any(true)",
     "all(1 = 1)",
     "any(any(students.cohort > 0))",
-    "students[any(students.cohort > 2000)]",
     "count(lectures)",
     "count(cohort)",
     "sum(sum(courses.lectures.week))",
     "courses.{n: sum(sum(lectures.week))}",
     "degrees.{n: count(years)}.{m: count(n)}",
-    # Known limitation: a path rooted at the context's own table shares the
-    # row's alignment, so there is nothing left to fold.
-    "students[cohort = max(students.cohort)].{name}",
-    "courses.{n: count(courses)}",
     # Function names are ordinary names outside call position...
     "count",
     "count.x",
@@ -445,7 +449,7 @@ def test_annotation_error(
     assert annotation_error_matches_snapshot(source, catalog)
 
 
-def _overlapping_suffix_catalog() -> SchemaCatalog:
+def _repeated_alignment_catalog() -> SchemaCatalog:
     catalog = SchemaCatalog()
     course_alignment = Alignment()
     module_alignment = Alignment()
@@ -485,28 +489,30 @@ def _overlapping_suffix_catalog() -> SchemaCatalog:
     return catalog
 
 
-def test_projection_reports_overlapping_cardinality_suffix_as_annotation_error(
-    annotation_error_matches_snapshot: AnnotationErrorChecker,
+def test_projection_repeats_an_alignment(
+    annotation_matches_snapshot: AnnotationChecker,
 ) -> None:
-    assert annotation_error_matches_snapshot(
+    # The outer table is whole in every row; its alignments may repeat ones
+    # of the context.
+    assert annotation_matches_snapshot(
         "courses.modules.sessions.{x: courses.labs.sessions.records.id}",
-        _overlapping_suffix_catalog(),
+        _repeated_alignment_catalog(),
     )
 
 
-def test_struct_literal_reports_overlapping_cardinality_suffix_as_annotation_error(
-    annotation_error_matches_snapshot: AnnotationErrorChecker,
+def test_struct_literal_repeats_an_alignment(
+    annotation_matches_snapshot: AnnotationChecker,
 ) -> None:
-    assert annotation_error_matches_snapshot(
+    assert annotation_matches_snapshot(
         "courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}",
-        _overlapping_suffix_catalog(),
+        _repeated_alignment_catalog(),
     )
 
 
-def test_value_projection_reports_overlapping_cardinality_suffix_as_annotation_error(
-    annotation_error_matches_snapshot: AnnotationErrorChecker,
+def test_value_projection_repeats_an_alignment(
+    annotation_matches_snapshot: AnnotationChecker,
 ) -> None:
-    assert annotation_error_matches_snapshot(
+    assert annotation_matches_snapshot(
         "courses.modules.sessions.(courses.labs.sessions.records.id)",
-        _overlapping_suffix_catalog(),
+        _repeated_alignment_catalog(),
     )

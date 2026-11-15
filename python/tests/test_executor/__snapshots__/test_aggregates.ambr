@@ -58,43 +58,43 @@
   [
     [
       {
-        "n": 2,
+        "n": 6,
         "week": 1
       },
       {
-        "n": 2,
+        "n": 6,
         "week": 2
       },
       {
-        "n": 2,
+        "n": 6,
         "week": 3
       }
     ],
     [
       {
-        "n": 2,
+        "n": 6,
         "week": 1
       },
       {
-        "n": 2,
+        "n": 6,
         "week": 2
       },
       {
-        "n": 2,
+        "n": 6,
         "week": 3
       }
     ],
     [
       {
-        "n": 2,
+        "n": 6,
         "week": 1
       },
       {
-        "n": 2,
+        "n": 6,
         "week": 2
       },
       {
-        "n": 2,
+        "n": 6,
         "week": 3
       }
     ]
@@ -229,6 +229,21 @@
     },
     {
       "lecture_count": 3
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.{n: count(courses)}]
+  '''
+  [
+    {
+      "n": 3
+    },
+    {
+      "n": 3
+    },
+    {
+      "n": 3
     }
   ]
   '''
@@ -634,6 +649,36 @@
 # ---
 # name: test_aggregate_queries[min(students.cohort)]
   '2023'
+# ---
+# name: test_aggregate_queries[students[any(students.cohort > 2000)]]
+  '''
+  [
+    {
+      "cohort": 2024,
+      "name": "Ada"
+    },
+    {
+      "cohort": 2023,
+      "name": "Grace"
+    },
+    {
+      "cohort": 2024,
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[students[cohort = max(students.cohort)].{name}]
+  '''
+  [
+    {
+      "name": "Ada"
+    },
+    {
+      "name": "Katherine"
+    }
+  ]
+  '''
 # ---
 # name: test_aggregate_queries[students[cohort = max(students[true].cohort)].{name}]
   '''

@@ -63,6 +63,20 @@ These apply uniformly to annotation and execution.
   frame yet.
 - Resolution walks innermost to outermost. The policy is isolated;
   changing it does not touch scope construction.
+- A name denotes the whole value it resolves to. **A name is paired with
+  the rows of the context of the frame it resolves in**, and with nothing
+  deeper: over the rest of the enclosing context `K` (the rows the
+  expression is evaluated for: the input cardinality of the innermost
+  input frame, `()` when there is none) it is broadcast, the same value
+  in every row. The context of a frame is the `K` of an
+  expression placed directly in it: `()` for the catalog, the input's
+  cardinality for an input frame, and for any other frame that of the
+  nearest input frame beneath it. So a field of an outer current element
+  is that element's field (in `students.{name, x: results.{n: name}}`,
+  `n` is the current student's name), while a table named inside a
+  projection over itself is the whole table (`courses.{n: count(courses)}`
+  is 3 per course). Inside `K`, every expression's cardinality starts
+  with `K`.
 - Within a sequential body, the active frame is mutated in place as
   siblings complete. Later siblings see the mutations because the scope
   list passed to each child holds a reference to the same frame.
@@ -75,14 +89,15 @@ These apply uniformly to annotation and execution.
   structural — it reads the input frame's fields directly. The input
   need not be a struct: a non-struct input frame contributes no names,
   and `*` over it is an annotation error.
-- A filter extends scope only for its predicate. It requires a
-  non-singleton input and pushes an input frame derived from
+- A filter extends scope only for its predicate. It requires an input
+  longer than the enclosing context `K` (a list in each row) and a
+  predicate that is one bool per element, and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
 - A value projection `x.(e)` evaluates `e` per element of `x`. `e` sees
   what an item of `x.{…}` sees — an input frame derived from `x`, then the outer
   frames — but there is no output frame, since there are no siblings.
-  The result is `e`'s value fitted to `x`'s rows like a projection item
+  The result is `e`'s value per element of `x`, like a projection item
   (the value itself when `x` is not a list): a row-independent value is
   repeated per row and a nested list stays nested, so `courses.(lectures)`
   is a list of lists.
@@ -115,12 +130,11 @@ These apply uniformly to annotation and execution.
   scope. For example, `count(lectures)` can resolve `lectures` inside
   `courses.{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
-  `count(lectures)` is still out of scope. The cardinality of the
-  innermost input frame with rows (projection, value projection, filter
-  predicate or `by:` body, skipping projections and value projections
-  over a single struct; `()` when there is none) determines the
-  aggregate's result cardinality: the aggregate folds every operand axis
-  it does not share with that frame.
+  `count(lectures)` is still out of scope. The aggregate's result is at
+  the enclosing context `K`, the cardinality of the innermost input frame
+  (projection, value projection, filter predicate or `by:` body; `()`
+  when there is none): the aggregate folds every axis of its operand
+  past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, field access, and field
   reference expressions pass scope to their children unchanged.
 - Names visible *across* a projection or value projection boundary are
@@ -247,7 +261,6 @@ def visit(node, scope: Scope) -> Result:
 `frame_of` and `frame_to_result` are phase-specific projections of the
 shared `Result` type — at annotation they go through `StructType.fields`,
 at execution they go through dict entries. `filter_result` keeps the
-input's value shape but mints a fresh alignment for the filtered axis, so
-later expressions cannot assume the filtered rows are aligned with the
-unfiltered input. `group_result` similarly mints a fresh grouped axis
-and a fresh nested `value` axis. The recursion shape itself is identical.
+input's value shape but mints a fresh alignment for its last axis
+because the row set changes. `group_result` similarly mints a fresh
+grouped alignment and a fresh nested `value` alignment. The recursion shape itself is identical.

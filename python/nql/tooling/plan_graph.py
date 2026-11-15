@@ -116,7 +116,7 @@ def lqp_graph(
         node["type"] = type_formatter.format(n.output_type)
         node["alignments"] = type_formatter.alignment_names(n.output_type.cardinality)
         # The same formatter names the tree's alignments, so they match the edges.
-        node["type_tree"] = describe_type("", n.output_type, (), type_formatter)
+        node["type_tree"] = describe_type("", n.output_type, type_formatter)
         span = source_span(n) if source_span is not None else None
         if span is not None:
             node["span"] = {"start": span.start, "end": span.end}
