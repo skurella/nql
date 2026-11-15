@@ -1,0 +1,9 @@
+courses.{t: title, q: courses.{lectures, title}[title != "a"]}[t != "Mead"]
+{a: courses.{t: title, q: lectures[week > 1]}}.{b: a[t != "Mead"].q, c: a.q}
+{a: courses.{t: title, g: group(lectures, by: {week})}}.{b: a[t != "Mead"].g, c: a.g}
+students[false].(100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 * 1.5)
+students.(cohort + 1).{x: it}
+{a: results.{*}, b: results[true]}
+staff[name = title].{f: (true and false), name}.{*}[not (f)]
+(group(students.{name}[name != department], by: {f1186: name, f1187: {f1188: name}}).{value, f1189: {f1190: 2024 - 90 + 3 - 0, f1191: 1.5}, f1192: 0} | it)[f1192 >= 3 + -3]
+{a: 1.5e308 * 10.0 - 1.5e308 * 10.0}

@@ -80,7 +80,7 @@ def execute(root: Any, catalog: SchemaCatalog | None = None) -> tuple[str, Any, 
     executor = OptExecutor(catalog or CATALOG)
     try:
         return "ok", executor.execute(root), executor.work
-    except (AssertionError, ArithmeticError) as e:
+    except Exception as e:  # noqa: BLE001 -- any failure is the query's outcome
         return "error", f"{type(e).__name__}: {e}", executor.work
 
 
@@ -97,6 +97,39 @@ class QueryResult:
     detail: str = ""
 
 
+TIMEOUT = 60  # seconds per optimization
+
+
+class _Timeout(Exception):
+    pass
+
+
+class _time_limit:  # noqa: N801
+    """SIGALRM-based; a no-op outside the main thread."""
+
+    def __init__(self, seconds: int) -> None:
+        self.seconds = seconds
+        self.armed = False
+
+    def __enter__(self) -> None:
+        import signal
+        import threading
+
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGALRM, self._fire)
+            signal.alarm(self.seconds)
+            self.armed = True
+
+    def _fire(self, *_: object) -> None:
+        raise _Timeout
+
+    def __exit__(self, *_: object) -> None:
+        import signal
+
+        if self.armed:
+            signal.alarm(0)
+
+
 type Optimize = Callable[[Any], tuple[Any, dict[str, Any]]]
 
 
@@ -106,7 +139,11 @@ def run_one(optimize: Optimize, source: str) -> QueryResult:
     result = QueryResult(source, "same", nodes_before=node_count(root), work_before=befores[0][2])
     start = time.perf_counter()
     try:
-        optimized, stats = optimize(root)
+        with _time_limit(TIMEOUT):
+            optimized, stats = optimize(root)
+    except _Timeout:
+        result.outcome = "timeout"
+        return result
     except Exception:  # noqa: BLE001 -- a spike harness reports every crash
         result.outcome = "crash"
         result.detail = traceback.format_exc(limit=6)
@@ -161,7 +198,7 @@ def summarize(name: str, results: list[QueryResult]) -> str:
 
 
 def failures(results: list[QueryResult], limit: int = 10) -> str:
-    bad = [r for r in results if r.outcome not in ("same", "error-removed", "error-changed")]
+    bad = [r for r in results if r.outcome not in ("same", "error-removed")]
     return "\n".join(f"--- {r.outcome}: {r.source}\n{r.detail}" for r in bad[:limit])
 
 

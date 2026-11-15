@@ -25,7 +25,15 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
-from nql.optimizer.core import Node, OuterFilterNode, children, literal_element, params, walk
+from nql.optimizer.core import (
+    Node,
+    OuterFilterNode,
+    canonical_literal,
+    children,
+    literal_element,
+    params,
+    walk,
+)
 from nql.optimizer.core import kind as node_kind
 from nql.optimizer.pattern import Match, Rule, _kind_matches, instantiate, match
 from nql.planner import lqp
@@ -270,6 +278,7 @@ class EGraph:
     # --- constructors (the API rules build with) ---
 
     def literal(self, value: Any) -> ClassId:
+        value = canonical_literal(value)
         return self.add(("Literal", (type(value).__name__, value, repr(value)), ()))
 
     def scan(self, key: str, t: NqlType) -> ClassId:
@@ -340,7 +349,7 @@ class EGraph:
                     ps = params(node)
                 case _:
                     ps = params(node)
-            c = self.add((k, ps, kids))
+            c = self.literal(node.value) if k == "Literal" else self.add((k, ps, kids))
             assert _alpha(self.type_of(c), node.output_type), (k, self.type_of(c), node.output_type)
             memo[id(node)] = c
         return memo[id(root)]

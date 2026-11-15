@@ -10,7 +10,7 @@ from typing import Any
 
 from nql.exec.ops import BINARY_OPS, UNARY_OPS
 from nql.optimizer.pattern import ANY, Match, P, Rule, T, V
-from nql.optimizer.rules_py import TOTAL_AGGREGATES, TOTAL_BINARY
+from nql.optimizer.rules_py import TOTAL_AGGREGATES, total_binary
 
 a, b, d, d2, p, x, y, pred, key, fs, f, z, z2, o, va, vb = (
     V(n) for n in "a b d d2 p x y pred key fs f z z2 o va vb".split()
@@ -93,7 +93,9 @@ RULES: list[Rule] = [
         P.BinaryExpr(P.Lift(a, d, zip=z), P.Lift(b, d2, zip=z), op=o),
         T.Lift(T.BinaryExpr(a, b, op=o), d, zip=z),
         guard=lambda m: (
-            m.card("a") == m.card("b") and m.card("d") == m.card("d2") and m.o in TOTAL_BINARY
+            m.card("a") == m.card("b")
+            and m.card("d") == m.card("d2")
+            and total_binary(m.o, m.mk.type_of(m.a).element, m.mk.type_of(m.b).element)
         ),
     ),
     Rule(
@@ -160,6 +162,16 @@ RULES: list[Rule] = [
         guard=lambda m: m.depth("a") == m.z,
     ),
     Rule(
+        "input_binary",
+        P.Projection(fields=fs, input=P.BinaryExpr(d, ANY, op=ANY)),
+        lambda m: m.mk.projection(m.fs, m.d),
+    ),
+    Rule(
+        "input_unary",
+        P.Projection(fields=fs, input=P.UnaryExpr(d, op=ANY)),
+        lambda m: m.mk.projection(m.fs, m.d),
+    ),
+    Rule(
         "identity_projection",
         P.Projection(fields=fs, input=ANY),
         _identity_projection,
@@ -206,18 +218,6 @@ RULES: list[Rule] = [
         guard=lambda m: m.k >= m.depth("pred"),
     ),
     Rule(
-        "restrict_filter",
-        P.Filtering(P.Filter(y, p), pred),
-        T.Filter(T.Filtering(y, pred), T.Filtering(p, pred)),
-        guard=lambda m: m.depth("y") > m.depth("pred"),
-    ),
-    Rule(
-        "restrict_group",
-        P.Filtering(P.GroupBy(y, key), pred),
-        T.GroupBy(T.Filtering(y, pred), T.Filtering(key, pred)),
-        guard=lambda m: m.depth("y") > m.depth("pred"),
-    ),
-    Rule(
         "filter_true",
         P.Filtering(x, P.Literal(value=True)),
         x,
@@ -228,5 +228,22 @@ RULES: list[Rule] = [
         P.Filtering(x, P.Lift(P.Literal(value=True), ANY, zip=ANY)),
         x,
         tags=frozenset({"removes-alignment"}),
+    ),
+]
+
+# Restriction through a filter or group of a deeper axis: not in RULES, see
+# rules_py.restrict_inner.
+RESTRICT_INNER: list[Rule] = [
+    Rule(
+        "restrict_filter",
+        P.Filtering(P.Filter(y, p), pred),
+        T.Filter(T.Filtering(y, pred), T.Filtering(p, pred)),
+        guard=lambda m: m.depth("y") > m.depth("pred"),
+    ),
+    Rule(
+        "restrict_group",
+        P.Filtering(P.GroupBy(y, key), pred),
+        T.GroupBy(T.Filtering(y, pred), T.Filtering(key, pred)),
+        guard=lambda m: m.depth("y") > m.depth("pred"),
     ),
 ]

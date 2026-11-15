@@ -216,6 +216,15 @@ def kind_counts(root: Node) -> dict[str, int]:
 # --- Construction with type inference and hash-consing ------------------------
 
 
+# One NaN object for every NaN literal: nan != nan, but tuple keys compare
+# elements by identity first, so a shared NaN makes NaN literals hash-cons.
+NAN = float("nan")
+
+
+def canonical_literal(value: Any) -> Any:
+    return NAN if isinstance(value, float) and value != value else value
+
+
 def literal_element(value: object) -> Any:
     if isinstance(value, bool):
         return BoolType()
@@ -273,6 +282,7 @@ class Interner:
     # Smart constructors. Each infers `output_type` from its arguments.
 
     def literal(self, value: int | float | str | bool) -> Node:
+        value = canonical_literal(value)
         return self._intern(lqp.LiteralNode(NqlType(literal_element(value)), value))
 
     def scan(self, key: str, nql_type: NqlType) -> Node:

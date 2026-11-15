@@ -19,9 +19,13 @@ def _mutate(v, r):
     if isinstance(v, dict):
         return {k: _mutate(x, r) for k, x in v.items()}
     if isinstance(v, bool):
-        return v
+        return v if r.random() < 0.8 else not v
     if isinstance(v, int) and r.random() < 0.3:
-        return r.choice([0, 1, 2, 3, 90, 2024])
+        return r.choice([0, 1, 2, 3, 90, 2024, -7, 10**30])
+    if isinstance(v, float) and r.random() < 0.3:
+        return r.choice([0.0, -1.5, 1e300, v * 3])
+    if isinstance(v, str) and r.random() < 0.2:
+        return r.choice(["Ada", "Mead", "", "VLSI Design", v + "x"])
     return v
 
 

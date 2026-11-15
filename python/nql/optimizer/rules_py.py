@@ -29,7 +29,18 @@ type Rule = Callable[[Node, Interner], Node | None]
 
 # Operators that never raise; a rule that may evaluate an operator on
 # values the original plan did not evaluate it on is limited to these.
-TOTAL_BINARY = {"+", "-", "*", "=", "!=", "<", "<=", ">", ">=", "and", "or"}
+TOTAL_BINARY = {"=", "!=", "<", "<=", ">", ">=", "and", "or"}
+# Arithmetic that never raises when both operands have the same element type
+# (Python ints do not overflow; float overflow gives inf). An int too large
+# for a float raises OverflowError when mixed with a float.
+TOTAL_SAME_TYPE = {"+", "-", "*"}
+
+
+def total_binary(symbol: str, left: object, right: object) -> bool:
+    """`left`/`right` are the operands' element types."""
+    return symbol in TOTAL_BINARY or (symbol in TOTAL_SAME_TYPE and left == right)
+
+
 TOTAL_AGGREGATES = {"count", "sum", "any", "all"}
 
 
@@ -101,7 +112,12 @@ def binary_out_of_lift(node: Node, mk: Interner) -> Node | None:
             op=op,
             left=lqp.LiftNode(producer=a, donor=d, zip_depth=z),
             right=lqp.LiftNode(producer=b, donor=d2, zip_depth=z2),
-        ) if z == z2 and card(a) == card(b) and card(d) == card(d2) and op.symbol in TOTAL_BINARY:
+        ) if (
+            z == z2
+            and card(a) == card(b)
+            and card(d) == card(d2)
+            and total_binary(op.symbol, a.output_type.element, b.output_type.element)
+        ):
             return mk.lift(mk.binary(op.symbol, a, b), d, z)
     return None
 
@@ -234,10 +250,26 @@ def restrict_down(node: Node, mk: Interner) -> Node | None:
             return mk.projection(tuple((n, r(c)) for n, c in fields), r(input_node))
         case lqp.AggregateNode(op=op, operand=operand) if len(card(x)) >= k:
             return mk.aggregate(op.name, r(operand), len(card(x)))
+    return None
+
+
+def restrict_inner(node: Node, mk: Interner) -> Node | None:
+    """Restriction through a filter or group of a deeper axis. Not in the
+    default rules: the inner filter's or group's alignment is minted from its
+    predicate or input, which the restriction changes, so the result loses
+    the alignment the original shared with every other reader of the inner
+    node (a type change; values are equal)."""
+    match node:
+        case lqp.FilterNode(input=x, predicate=pred) | OuterFilterNode(input=x, predicate=pred):
+            pass
+        case _:
+            return None
+    k = len(card(pred))
+    match x:
         case lqp.FilterNode(input=y, predicate=p) if len(card(y)) > k:
-            return mk.filter(r(y), r(p))
+            return mk.filter(mk.outer_filter(y, pred), mk.outer_filter(p, pred))
         case lqp.GroupByNode(input=y, key=key) if len(card(y)) > k:
-            return mk.group(r(y), r(key))
+            return mk.group(mk.outer_filter(y, pred), mk.outer_filter(key, pred))
     return None
 
 

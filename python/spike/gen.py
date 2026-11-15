@@ -52,7 +52,7 @@ def _catalog() -> dict[str, Kind]:
 
 CATALOG_KINDS = _catalog()
 LITS = {
-    "int": ["0", "1", "2", "3", "90", "2024"],
+    "int": ["0", "1", "2", "3", "90", "2024", "-5", "1" + "0" * 320],
     "text": ['"Ada"', '"Mead"', '"Layout"', '"VLSI Design"'],
     "bool": ["true", "false"],
     "float": ["1.5", "0.5"],
@@ -168,9 +168,27 @@ class Gen:
             name = self.r.choice(nested)
             inner = row[name]
             assert isinstance(inner, T)
-            text, fields = self.items(scope.push(dict(inner.fields)), d - 1)
+            row_scope = scope.push(dict(inner.fields))
+            if self.r.random() < 0.4:
+                # A filtered nested list: restricting the enclosing rows later
+                # must keep this filter's alignment.
+                return f"{name}[{self.pred(row_scope, d - 1)}]", inner
+            text, fields = self.items(row_scope, d - 1)
             return f"{name}.{{{text}}}", T(fields)
         r = self.r.random()
+        if d > 0 and r < 0.06:
+            # A projection over a value projection.
+            table, t = self.table(scope, d - 1)
+            ints = [n for n, k in t.fields.items() if k == "int"]
+            if ints:
+                col = self.fresh()
+                return f"{table}.({self.r.choice(ints)} + 1).{{{col}: it}}", T({col: "int"})
+        if d > 0 and r < 0.12:
+            # A struct literal read back by field.
+            text, fields = self.items(scope, d - 1, allow_star=False, max_items=2)
+            name = self.r.choice(list(fields))
+            kind = fields[name]
+            return f"{{{text}}}.{name}", kind
         if r < 0.55 or d <= 0:
             kind = self.r.choice(["int", "int", "text", "bool", "float"])
             return self.scalar(kind, scope, d), kind

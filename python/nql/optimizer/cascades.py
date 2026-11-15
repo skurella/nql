@@ -41,8 +41,16 @@ class CascadesStats:
     fired: dict[str, int] = field(default_factory=dict)
 
 
+class BudgetExceeded(Exception):
+    pass
+
+
 class Cascades:
-    def __init__(self, g: EGraph, rules: Sequence[Rule]) -> None:
+    def __init__(self, g: EGraph, rules: Sequence[Rule], max_enodes: int = 20_000) -> None:
+        self.max_enodes = max_enodes
+        self.max_applications = 2 * max_enodes
+        self.max_bindings = 10 * max_enodes
+        self.bindings = 0
         self.g = g
         self.rules = list(rules)
         self.access = EGraphAccess(g)
@@ -86,6 +94,13 @@ class Cascades:
                 continue
             self.applied.add((n, rule.name))
             self.stats.rule_applications += 1
+            # Exploration need not terminate: without congruence closure a
+            # rule can keep re-firing on congruent duplicates it created
+            # (`restrict_projection` on `{a: results.{*}, b: results[true]}`).
+            if self.stats.rule_applications > self.max_applications or (
+                self.stats.rule_applications % 200 == 0 and self.g.node_count() > self.max_enodes
+            ):
+                raise BudgetExceeded
             # Explore the children the pattern looks into first.
             if rule.lhs.kind == "Projection":
                 if self._needs_child(rule.lhs, -1) and ps[1]:
@@ -98,6 +113,9 @@ class Cascades:
 
             params = _param_dict(kind_name, ps)
             envs = list(_match_node(rule.lhs, kind_name, params, kids, self.access, {"self": c}))
+            self.bindings += len(envs)
+            if self.bindings > self.max_bindings:
+                raise BudgetExceeded
             for env in envs:
                 m = Match(env, self.g)
                 if rule.guard is not None and not rule.guard(m):
@@ -136,7 +154,11 @@ def optimize_cascades(
     g = EGraph()
     c = g.add_plan(root)
     engine = Cascades(g, RULES if rules is None else rules)
-    engine.optimize_group(c)
+    stop = "explored"
+    try:
+        engine.optimize_group(c)
+    except (BudgetExceeded, RecursionError):
+        stop = "budget"
     # Merges were not followed by congruence closure; extraction only needs
     # each class's e-nodes canonical.
     for cls in g.classes.values():
@@ -148,6 +170,7 @@ def optimize_cascades(
         "matches": st.matches,
         "merges": st.merges,
         "explored": st.explored_groups,
+        "stop": stop,
         "enodes": g.node_count(),
         "fired": st.fired,
     }
