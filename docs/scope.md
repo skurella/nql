@@ -19,7 +19,7 @@ to a field definition) and execution (resolving a name to a value).
   is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
   (a struct literal body, a projection's output / input, the input
-  of a value projection or a filter, or an element a chain's name step
+  of a value projection or a filter, or an element a chain's step
   passed through). A pipe's frame is the exception: it holds only `it`.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
@@ -91,15 +91,19 @@ These apply uniformly to annotation and execution.
   need not be a struct: a non-struct input frame contributes no names,
   and `*` over it is an annotation error.
 - A projection, value projection or filter over a chain also sees the
-  fields of every element the chain's name steps passed through, innermost
+  fields of every element the chain's steps passed through, innermost
   first, in frames between the outer scope and its input frame: in
   `courses.lectures[staff_name = "Mead"].{week, t: staff_name}`,
   `staff_name` is the lecture's course's. A chain is a start followed by
-  name steps, `.{…}`, `.(…)` and `[…]`; a bracket does not end it, and
-  after braces or parentheses the earlier elements stay visible
-  (`courses.lectures.{week}.{t: staff_name}`). Parentheses start a new
-  chain, and a pipe, a bound name or a function argument holds a plain
-  value, so `(courses.lectures).{t: staff_name}` and
+  steps: name steps, `.{…}`, `.(…)` and `[…]`. Each step passes its input
+  element on: the step's result starts with its input's cardinality, so
+  the element pairs with the result's rows on its axes (`.(…)` may add
+  axes; a bracket keeps some rows, below). So in
+  `courses.lectures.{week}.{t: title}` and
+  `courses.lectures.(labs).{room, t: title}` `title` is the lecture's.
+  Parentheses around a whole expression start a new chain, and a pipe, a
+  bound name or a function argument holds a plain value, so
+  `(courses.lectures).{t: staff_name}` and
   `group(courses.lectures, by: {staff_name})` do not see the course. These
   frames bind no `it` and add no rows. A bracket filters every enclosing
   element as long as its result by the same predicate, so in
@@ -179,7 +183,7 @@ Annotation and execution apply the same primitives; they differ only in
 
 ## Example: scope flow
 
-Worked example: `{x: 1, y: 2}.{a: x + y}.{b: a * 2}`. Scope at the top
+Worked example: `({x: 1, y: 2}.{a: x + y}).{b: a * 2}`. Scope at the top
 level is `P = []`. Solid arrows are scopes flowing down.
 Nothing flows back up — each node simply attaches its type (annotation)
 or yields its value (execution). The shape is identical at both phases;
@@ -207,9 +211,11 @@ flowchart TD
 
 Note that the outer projection's scope contains only its input
 frame (`F_a_input` from the middle projection's type) and its own
-growing output frame. `F_xy_input` is not present — it does not leak
-across the middle projection. So `{x:1}.{a: x+1}.{b: x}` would error at
-annotation: `x` is not in scope inside the outer projection.
+growing output frame. `F_xy_input` is not present — the parentheses start
+a new chain, so it does not leak across the middle projection. So
+`({x:1}.{a: x+1}).{b: x}` would error at annotation: `x` is not in scope
+inside the outer projection. Without the parentheses the struct is an
+element of the chain, and `b` is `1`.
 
 ## Core primitives (pseudocode)
 

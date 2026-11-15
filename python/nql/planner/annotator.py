@@ -445,36 +445,38 @@ class Annotator:
         return NqlType(result_struct, input_type.cardinality)
 
     def _enclosing_frames(self, step: ChainStep) -> list[EnclosingFrame]:
-        """Frames for the elements the name steps of `step`'s input chain
-        passed through, outermost first (docs/scope.md); none when the input
-        was written in parentheses, which start a new chain.
+        """Frames for the elements the steps of `step`'s input chain passed
+        through, outermost first (docs/scope.md); none when the input was
+        written in parentheses, which start a new chain.
 
-        Every frame's cardinality is a prefix of the step input's. A filter
-        filters each frame as long as its result (decided by length) by its
-        predicate, so that frame takes the filter's fresh alignment; shorter
-        frames are unchanged."""
+        A step's result starts with its input's cardinality, so every frame's
+        cardinality is a prefix of the step input's. A filter filters each
+        frame as long as its result (decided by length) by its predicate, so
+        that frame takes the filter's fresh alignment; shorter frames are
+        unchanged."""
         if step.parenthesized_obj:
             return []
         match step.obj:
-            case ast.FieldAccess() as access:
-                element = EnclosingFrame(access.obj, self.type_of(access.obj))
-                return [*self._enclosing_frames(access), element]
-            case ast.Filter() as filter_:
-                cardinality = self.type_of(filter_).cardinality
-                return [
-                    replace(
-                        frame,
-                        element_type=NqlType(frame.element_type.element, cardinality),
-                        filters=(*frame.filters, filter_),
-                    )
-                    if len(frame.element_type.cardinality) == len(cardinality)
-                    else frame
-                    for frame in self._enclosing_frames(filter_)
-                ]
-            case ast.Projection() | ast.ValueProjection() as inner:
-                return self._enclosing_frames(inner)
+            case (
+                ast.FieldAccess() | ast.Filter() | ast.Projection() | ast.ValueProjection() as inner
+            ):
+                element = EnclosingFrame(inner.obj, self.type_of(inner.obj))
+                frames = [*self._enclosing_frames(inner), element]
             case _:
                 return []
+        if not isinstance(inner, ast.Filter):
+            return frames
+        cardinality = self.type_of(inner).cardinality
+        return [
+            replace(
+                frame,
+                element_type=NqlType(frame.element_type.element, cardinality),
+                filters=(*frame.filters, inner),
+            )
+            if len(frame.element_type.cardinality) == len(cardinality)
+            else frame
+            for frame in frames
+        ]
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:
         """`input.(expr)`, typed like one projection item (docs/scope.md):

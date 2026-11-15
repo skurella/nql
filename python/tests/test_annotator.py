@@ -57,9 +57,9 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1, y: {z: 2}}.{z}",
     "{x: 1, y: 2}.{*, x: 99}",
     "{x: 1}.{x, x}",
-    "{a: 1}.{}.{b: a}",
-    "{x: 1}.{a: x + 1}.{b: x}",
-    "{x: 1}.{a: x}.{x}",
+    "({a: 1}.{}).{b: a}",
+    "({x: 1}.{a: x + 1}).{b: x}",
+    "({x: 1}.{a: x}).{x}",
     "{x: 1}.{y: 2, y}",
     # Items without `name:` that imply the same name collide.
     "{x: students, x[cohort > 0]}",
@@ -172,8 +172,6 @@ ANNOTATION_ERROR_QUERIES = [
     "(courses.lectures)[week > 1].{t: staff_name}",
     "(degrees.years).modules.{code, n: name}",
     "courses.lectures | it.{t: staff_name}",
-    "courses.(lectures).{t: staff_name}",
-    "courses.{l: lectures}.l.{t: staff_name}",
     "group(courses.lectures, by: {staff_name})",
     # Function names are ordinary names outside call position...
     "count",
@@ -246,7 +244,7 @@ VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
     "students.(nope)",
     "students.(it.nope)",
     # Names and `it` do not leak out of a value projection.
-    "{x: 1}.(x + 1).(x)",
+    "({x: 1}.(x + 1)).(x)",
     "{a: students.(it), b: it}",
     "term.(nope)",
     # Nothing to fold: `it` is at the value projection's own rows.

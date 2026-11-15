@@ -21,7 +21,7 @@ class SiblingResolution:
 class InputResolution:
     """A name resolved through an input frame or a chain's enclosing frame.
     Names a field of the input expression of a projection, value projection
-    or filter, or of an element its chain's name steps passed through; the LQP
+    or filter, or of an element its chain's steps passed through; the LQP
     builder lowers it to a FieldAccessNode wrapping that expression. `field_type` is the field's
     *effective* type (the input's cardinality followed by the field's) — precomputed
     here so the builder doesn't need cardinality logic. It's excluded
@@ -89,7 +89,7 @@ class InputFrame:
 
 @dataclass
 class EnclosingFrame:
-    """A frame for an element a chain's name step passed through: `courses`'s
+    """A frame for an element a chain's step passed through: `courses`'s
     in `courses.lectures.{…}` (docs/scope.md). Its fields resolve like an
     input frame's, but it binds no `it` and adds no rows: the step's input
     stays the context `K`. Its own context is the element's cardinality, so

@@ -358,18 +358,23 @@ SCOPE_QUERIES = [
 ]
 
 CHAIN_QUERIES = [
-    # A step of a chain sees the fields of every element the chain's name
-    # steps passed through, innermost first.
+    # A step of a chain sees the fields of every element the chain's steps
+    # passed through, innermost first.
     "courses.lectures.{week, t: staff_name}",
     'courses.lectures[staff_name = "Mead"].{week}',
     "courses.lectures.(week + count(labs))",
     "degrees.years.modules.{code, year, name}",
     "term.name.{n: it, weeks}",
     "group(results, by: {student_name}).value.{grade, student_name}",
-    # A bracket does not end the chain, and enclosing elements stay visible
-    # after braces: the lecture's `title` is gone, so `title` is the course's.
+    # A bracket does not end the chain, and braces and parentheses pass their
+    # input element on like a name step: `title` is the lecture's in each.
     "courses.lectures[week > 1].{week}.{week, t: staff_name}",
+    "courses.lectures.(week).{t: title}",
     "courses.lectures.{week}.{t: title}",
+    # ...also when the chain starts with a name or a struct literal.
+    "courses.(lectures).{t: staff_name}",
+    "courses.{l: lectures}.l.{t: staff_name}",
+    "{x: 1}.{a: x + 1}.{b: x}",
     # A bracket over the elements' scalars still filters the list.
     "students.cohort[cohort >= 2024]",
     "students.cohort.{c: cohort}",
@@ -387,8 +392,8 @@ CHAIN_QUERIES = [
     # through its element.
     "courses | it.lectures.{t: staff_name}",
     "{c: courses, x: c.lectures.{t: staff_name}}",
-    # After `( )` the course stays visible, but the lecture is not an element
-    # a name step passed through: `title` is the course's.
+    # `.(labs)` adds an axis; the lecture pairs with its labs: `title` is the
+    # lecture's.
     "courses.lectures.(labs).{room, t: title}",
     # A bracket filters every enclosing element as long as its result, by the
     # same predicate: `title` is the kept week's lecture's, as in the second

@@ -387,6 +387,30 @@
     |                                   ^^^^
   '''
 # ---
+# name: test_annotation_error[({a: 1}.{}).{b: a}]
+  '''
+  name 'a' not in scope
+  
+  1 | ({a: 1}.{}).{b: a}
+    |                 ^
+  '''
+# ---
+# name: test_annotation_error[({x: 1}.{a: x + 1}).{b: x}]
+  '''
+  name 'x' not in scope
+  
+  1 | ({x: 1}.{a: x + 1}).{b: x}
+    |                         ^
+  '''
+# ---
+# name: test_annotation_error[({x: 1}.{a: x}).{x}]
+  '''
+  name 'x' not in scope
+  
+  1 | ({x: 1}.{a: x}).{x}
+    |                  ^
+  '''
+# ---
 # name: test_annotation_error[-"x"]
   '''
   unary '-' not supported for this type
@@ -651,14 +675,6 @@
     | ^^^^^
   '''
 # ---
-# name: test_annotation_error[courses.(lectures).{t: staff_name}]
-  '''
-  name 'staff_name' not in scope
-  
-  1 | courses.(lectures).{t: staff_name}
-    |                        ^^^^^^^^^^
-  '''
-# ---
 # name: test_annotation_error[courses.lectures | it.{t: staff_name}]
   '''
   name 'staff_name' not in scope
@@ -697,14 +713,6 @@
   
   1 | courses.{a: lectures.week, b: a + a}
     |                               ^^^^^
-  '''
-# ---
-# name: test_annotation_error[courses.{l: lectures}.l.{t: staff_name}]
-  '''
-  name 'staff_name' not in scope
-  
-  1 | courses.{l: lectures}.l.{t: staff_name}
-    |                             ^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[courses.{n: sum(sum(lectures.week))}]
@@ -1347,14 +1355,6 @@
     |        ^
   '''
 # ---
-# name: test_annotation_error[{a: 1}.{}.{b: a}]
-  '''
-  name 'a' not in scope
-  
-  1 | {a: 1}.{}.{b: a}
-    |               ^
-  '''
-# ---
 # name: test_annotation_error[{a: foo(1), b: bar(2)}]
   '''
   unknown function 'foo'
@@ -1453,22 +1453,6 @@
     |            ^
   '''
 # ---
-# name: test_annotation_error[{x: 1}.{a: x + 1}.{b: x}]
-  '''
-  name 'x' not in scope
-  
-  1 | {x: 1}.{a: x + 1}.{b: x}
-    |                       ^
-  '''
-# ---
-# name: test_annotation_error[{x: 1}.{a: x}.{x}]
-  '''
-  name 'x' not in scope
-  
-  1 | {x: 1}.{a: x}.{x}
-    |                ^
-  '''
-# ---
 # name: test_annotation_error[{x: 1}.{b: c, c: 1}]
   '''
   name 'c' not in scope
@@ -1547,11 +1531,17 @@
 # name: test_chain_annotations[courses | it.lectures.{t: staff_name}]
   '{t: text} @ (A, B)'
 # ---
+# name: test_chain_annotations[courses.(lectures).{t: staff_name}]
+  '{t: text} @ (A, B)'
+# ---
 # name: test_chain_annotations[courses.lectures.(labs).{room, t: title}]
   '{room: text, t: text} @ (A, B, C)'
 # ---
 # name: test_chain_annotations[courses.lectures.(week + count(labs))]
   'int @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.(week).{t: title}]
+  '{t: text} @ (A, B)'
 # ---
 # name: test_chain_annotations[courses.lectures.title[it != "Layout"].{t: it, w: week}]
   '{t: text, w: int} @ (A, B)'
@@ -1607,6 +1597,9 @@
 # name: test_chain_annotations[courses.lectures[week > 1].{week}.{week, t: staff_name}]
   '{week: int, t: text} @ (A, B)'
 # ---
+# name: test_chain_annotations[courses.{l: lectures}.l.{t: staff_name}]
+  '{t: text} @ (A, B)'
+# ---
 # name: test_chain_annotations[courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}]
   '{t: text} @ (A,)'
 # ---
@@ -1645,6 +1638,9 @@
 # ---
 # name: test_chain_annotations[{staff_name: "me", x: courses.lectures.{week, s: staff_name}}]
   '{staff_name: text, x: {week: int, s: text} @ (A, B)}'
+# ---
+# name: test_chain_annotations[{x: 1}.{a: x + 1}.{b: x}]
+  '{b: int}'
 # ---
 # name: test_filter_annotations[courses.lectures[week > 1].{title}]
   '{title: text} @ (A, B)'
@@ -2547,6 +2543,14 @@
 # name: test_value_construction_annotations[{}]
   '{}'
 # ---
+# name: test_value_projection_annotation_error[({x: 1}.(x + 1)).(x)]
+  '''
+  name 'x' not in scope
+  
+  1 | ({x: 1}.(x + 1)).(x)
+    |                   ^
+  '''
+# ---
 # name: test_value_projection_annotation_error[students.(count(it))]
   '''
   aggregate 'count' operand has nothing to fold beneath the enclosing context
@@ -2593,14 +2597,6 @@
   
   1 | {a: students.cohort, b: students.cohort}.(a + b)
     |                                           ^^^^^
-  '''
-# ---
-# name: test_value_projection_annotation_error[{x: 1}.(x + 1).(x)]
-  '''
-  name 'x' not in scope
-  
-  1 | {x: 1}.(x + 1).(x)
-    |                 ^
   '''
 # ---
 # name: test_value_projection_annotations[(42).(it + 1)]

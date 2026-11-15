@@ -141,7 +141,7 @@ struct constructors, projections, scans, filters and lifts
   input, or an enclosing projection's, value projection's or filter's
   input when the name comes from an outer frame
   (`title` in `courses.{x: labs.{t: title}}`), or the value whose element a
-  chain's name step passed through (`courses` for `staff_name` in
+  chain's step passed through (`courses` for `staff_name` in
   `courses.lectures.{t: staff_name}`), filtered by the brackets after it
   (a `FilterNode` sharing the bracket's predicate).
   When the name resolves in a frame whose context is shorter than the

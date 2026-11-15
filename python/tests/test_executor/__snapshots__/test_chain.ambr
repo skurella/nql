@@ -72,6 +72,45 @@
   ]
   '''
 # ---
+# name: test_chain_queries[courses.(lectures).{t: staff_name}]
+  '''
+  [
+    [
+      {
+        "t": "Nyquist"
+      },
+      {
+        "t": "Nyquist"
+      },
+      {
+        "t": "Nyquist"
+      }
+    ],
+    [
+      {
+        "t": "Shannon"
+      },
+      {
+        "t": "Shannon"
+      },
+      {
+        "t": "Shannon"
+      }
+    ],
+    [
+      {
+        "t": "Mead"
+      },
+      {
+        "t": "Mead"
+      },
+      {
+        "t": "Mead"
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_chain_queries[courses.lectures.(labs).{room, t: title}]
   '''
   [
@@ -79,31 +118,31 @@
       [
         {
           "room": "Analog Lab",
-          "t": "Signals and Systems"
+          "t": "Continuous-Time Signals"
         },
         {
           "room": "Signals Lab",
-          "t": "Signals and Systems"
+          "t": "Continuous-Time Signals"
         }
       ],
       [
         {
           "room": "Analog Lab",
-          "t": "Signals and Systems"
+          "t": "Fourier Series"
         },
         {
           "room": "Signals Lab",
-          "t": "Signals and Systems"
+          "t": "Fourier Series"
         }
       ],
       [
         {
           "room": "Analog Lab",
-          "t": "Signals and Systems"
+          "t": "Laplace Transforms"
         },
         {
           "room": "Signals Lab",
-          "t": "Signals and Systems"
+          "t": "Laplace Transforms"
         }
       ]
     ],
@@ -111,31 +150,31 @@
       [
         {
           "room": "Comms Lab",
-          "t": "Information Theory"
+          "t": "Entropy"
         },
         {
           "room": "Networks Lab",
-          "t": "Information Theory"
+          "t": "Entropy"
         }
       ],
       [
         {
           "room": "Comms Lab",
-          "t": "Information Theory"
+          "t": "Mutual Information"
         },
         {
           "room": "Networks Lab",
-          "t": "Information Theory"
+          "t": "Mutual Information"
         }
       ],
       [
         {
           "room": "Comms Lab",
-          "t": "Information Theory"
+          "t": "Channel Capacity"
         },
         {
           "room": "Networks Lab",
-          "t": "Information Theory"
+          "t": "Channel Capacity"
         }
       ]
     ],
@@ -143,31 +182,31 @@
       [
         {
           "room": "Clean Room",
-          "t": "VLSI Design"
+          "t": "CMOS Logic"
         },
         {
           "room": "CAD Lab",
-          "t": "VLSI Design"
+          "t": "CMOS Logic"
         }
       ],
       [
         {
           "room": "Clean Room",
-          "t": "VLSI Design"
+          "t": "Layout"
         },
         {
           "room": "CAD Lab",
-          "t": "VLSI Design"
+          "t": "Layout"
         }
       ],
       [
         {
           "room": "Clean Room",
-          "t": "VLSI Design"
+          "t": "Timing"
         },
         {
           "room": "CAD Lab",
-          "t": "VLSI Design"
+          "t": "Timing"
         }
       ]
     ]
@@ -191,6 +230,45 @@
       3,
       4,
       5
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.(week).{t: title}]
+  '''
+  [
+    [
+      {
+        "t": "Continuous-Time Signals"
+      },
+      {
+        "t": "Fourier Series"
+      },
+      {
+        "t": "Laplace Transforms"
+      }
+    ],
+    [
+      {
+        "t": "Entropy"
+      },
+      {
+        "t": "Mutual Information"
+      },
+      {
+        "t": "Channel Capacity"
+      }
+    ],
+    [
+      {
+        "t": "CMOS Logic"
+      },
+      {
+        "t": "Layout"
+      },
+      {
+        "t": "Timing"
+      }
     ]
   ]
   '''
@@ -726,35 +804,35 @@
   [
     [
       {
-        "t": "Signals and Systems"
+        "t": "Continuous-Time Signals"
       },
       {
-        "t": "Signals and Systems"
+        "t": "Fourier Series"
       },
       {
-        "t": "Signals and Systems"
+        "t": "Laplace Transforms"
       }
     ],
     [
       {
-        "t": "Information Theory"
+        "t": "Entropy"
       },
       {
-        "t": "Information Theory"
+        "t": "Mutual Information"
       },
       {
-        "t": "Information Theory"
+        "t": "Channel Capacity"
       }
     ],
     [
       {
-        "t": "VLSI Design"
+        "t": "CMOS Logic"
       },
       {
-        "t": "VLSI Design"
+        "t": "Layout"
       },
       {
-        "t": "VLSI Design"
+        "t": "Timing"
       }
     ]
   ]
@@ -1179,6 +1257,45 @@
       {
         "t": "Mead",
         "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.{l: lectures}.l.{t: staff_name}]
+  '''
+  [
+    [
+      {
+        "t": "Nyquist"
+      },
+      {
+        "t": "Nyquist"
+      },
+      {
+        "t": "Nyquist"
+      }
+    ],
+    [
+      {
+        "t": "Shannon"
+      },
+      {
+        "t": "Shannon"
+      },
+      {
+        "t": "Shannon"
+      }
+    ],
+    [
+      {
+        "t": "Mead"
+      },
+      {
+        "t": "Mead"
+      },
+      {
+        "t": "Mead"
       }
     ]
   ]
@@ -1646,6 +1763,13 @@
         }
       ]
     ]
+  }
+  '''
+# ---
+# name: test_chain_queries[{x: 1}.{a: x + 1}.{b: x}]
+  '''
+  {
+    "b": 1
   }
   '''
 # ---
