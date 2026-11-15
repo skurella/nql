@@ -273,50 +273,6 @@
   ]
   '''
 # ---
-# name: test_chain_queries[courses.lectures.title[it != "Layout"].{t: it, w: week}]
-  '''
-  [
-    [
-      {
-        "t": "Continuous-Time Signals",
-        "w": 1
-      },
-      {
-        "t": "Fourier Series",
-        "w": 2
-      },
-      {
-        "t": "Laplace Transforms",
-        "w": 3
-      }
-    ],
-    [
-      {
-        "t": "Entropy",
-        "w": 1
-      },
-      {
-        "t": "Mutual Information",
-        "w": 2
-      },
-      {
-        "t": "Channel Capacity",
-        "w": 3
-      }
-    ],
-    [
-      {
-        "t": "CMOS Logic",
-        "w": 1
-      },
-      {
-        "t": "Timing",
-        "w": 3
-      }
-    ]
-  ]
-  '''
-# ---
 # name: test_chain_queries[courses.lectures.title[it != "Layout"][staff_name = "Mead"]]
   '''
   [
@@ -368,32 +324,20 @@
   ]
   '''
 # ---
-# name: test_chain_queries[courses.lectures.week[it > 1].{t: title}]
+# name: test_chain_queries[courses.lectures.week[it > 1].(title)]
   '''
   [
     [
-      {
-        "t": "Fourier Series"
-      },
-      {
-        "t": "Laplace Transforms"
-      }
+      "Fourier Series",
+      "Laplace Transforms"
     ],
     [
-      {
-        "t": "Mutual Information"
-      },
-      {
-        "t": "Channel Capacity"
-      }
+      "Mutual Information",
+      "Channel Capacity"
     ],
     [
-      {
-        "t": "Layout"
-      },
-      {
-        "t": "Timing"
-      }
+      "Layout",
+      "Timing"
     ]
   ]
   '''
@@ -429,6 +373,30 @@
       {
         "t": "Timing",
         "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.week[it > 1].{w: it}[w < 3].{t: title, w}]
+  '''
+  [
+    [
+      {
+        "t": "Fourier Series",
+        "w": 2
+      }
+    ],
+    [
+      {
+        "t": "Mutual Information",
+        "w": 2
+      }
+    ],
+    [
+      {
+        "t": "Layout",
+        "w": 2
       }
     ]
   ]

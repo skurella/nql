@@ -66,21 +66,6 @@
   
   '''
 # ---
-# name: test_chain_queries[courses.lectures.title[it != "Layout"].{t: it, w: week}]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = field_access %1 "title" : text @ (A, B)
-  %3 = literal 'Layout' : text
-  %4 = lift %3 to %2 zip_depth 0 : text @ (A, B)
-  %5 = binary_expr != %2 %4 : bool @ (A, B)
-  %6 = filter %2 by %5 : text @ (A, D)
-  %7 = filter %1 by %5 : {week: int, title: text} @ (A, D)
-  %8 = field_access %7 "week" : int @ (A, D)
-  %9 = projection from %6 {t: %6, w: %8} : {t: text, w: int} @ (A, D)
-  
-  '''
-# ---
 # name: test_chain_queries[courses.lectures.title[it != "Layout"][staff_name = "Mead"]]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -109,7 +94,7 @@
   
   '''
 # ---
-# name: test_chain_queries[courses.lectures.week[it > 1].{t: title}]
+# name: test_chain_queries[courses.lectures.week[it > 1].(title)]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -117,10 +102,8 @@
   %3 = literal 1 : int
   %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
   %5 = binary_expr > %2 %4 : bool @ (A, B)
-  %6 = filter %2 by %5 : int @ (A, D)
-  %7 = filter %1 by %5 : {week: int, title: text} @ (A, D)
-  %8 = field_access %7 "title" : text @ (A, D)
-  %9 = projection from %6 {t: %8} : {t: text} @ (A, D)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %7 = field_access %6 "title" : text @ (A, D)
   
   '''
 # ---
@@ -136,6 +119,29 @@
   %7 = filter %1 by %5 : {week: int, title: text} @ (A, D)
   %8 = field_access %7 "title" : text @ (A, D)
   %9 = projection from %6 {w: %6, t: %8} : {w: int, t: text} @ (A, D)
+  
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.week[it > 1].{w: it}[w < 3].{t: title, w}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %2 by %5 : int @ (A, D)
+  %7 = projection from %6 {w: %6} : {w: int} @ (A, D)
+  %8 = field_access %7 "w" : int @ (A, D)
+  %9 = literal 3 : int
+  %10 = lift %9 to %7 zip_depth 0 : int @ (A, D)
+  %11 = binary_expr < %8 %10 : bool @ (A, D)
+  %12 = filter %7 by %11 : {w: int} @ (A, E)
+  %13 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %14 = filter %13 by %11 : {week: int, title: text} @ (A, E)
+  %15 = field_access %14 "title" : text @ (A, E)
+  %16 = field_access %12 "w" : int @ (A, E)
+  %17 = projection from %12 {t: %15, w: %16} : {t: text, w: int} @ (A, E)
   
   '''
 # ---

@@ -395,21 +395,22 @@ CHAIN_QUERIES = [
     # `.(labs)` adds an axis; the lecture pairs with its labs: `title` is the
     # lecture's.
     "courses.lectures.(labs).{room, t: title}",
-    # A bracket filters every enclosing element as long as its result, by the
-    # same predicate: `title` is the kept week's lecture's, as in the second
-    # form. Shorter elements, the course here, are unchanged.
+    # A bracket filters every enclosing element of the same length as its
+    # result, by the same predicate: `title` is the kept week's lecture's, as
+    # in the second form. Shorter elements, the course here, are unchanged.
     "courses.lectures.week[it > 1].{w: it, t: title}",
     "courses.lectures.{w: week, t: title}[w > 1]",
-    "courses.lectures.week[it > 1].{t: title}",
     "courses.lectures.week.{t: title}",
     'courses.lectures.title[it != "Layout"][staff_name = "Mead"]',
-    'courses.lectures.title[it != "Layout"].{t: it, w: week}',
     "students.cohort[cohort >= 2024].{c: cohort}",
+    "courses.lectures.week[it > 1].(title)",
+    "courses.lectures.week[it > 1].{w: it}[w < 3].{t: title, w}",
     # Each of two brackets filters the lecture, and the second's predicate
     # sees the lecture the first kept.
     "courses.lectures.week[it > 1][it < 4].{w: it, t: title}",
     'courses.lectures.week[it > 1][title != "Layout"].{w: it, t: title}',
-    # A bracket at each level filters the elements as long as its result.
+    # A bracket at each level filters the elements of the same length as its
+    # result.
     'courses[staff_name = "Mead"].lectures[week > 1].week[it < 4].{w: it, t: title, s: staff_name}',
     # A struct field step adds no rows, so one bracket filters two elements.
     'courses.{title, x: {staff_name}}.x.staff_name[it = "Mead"].{t: title, s: staff_name, i: x}',

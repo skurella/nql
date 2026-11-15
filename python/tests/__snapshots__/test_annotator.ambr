@@ -1543,20 +1543,20 @@
 # name: test_chain_annotations[courses.lectures.(week).{t: title}]
   '{t: text} @ (A, B)'
 # ---
-# name: test_chain_annotations[courses.lectures.title[it != "Layout"].{t: it, w: week}]
-  '{t: text, w: int} @ (A, B)'
-# ---
 # name: test_chain_annotations[courses.lectures.title[it != "Layout"][staff_name = "Mead"]]
   'text @ (A, B)'
 # ---
 # name: test_chain_annotations[courses.lectures.week.{t: title}]
   '{t: text} @ (A, B)'
 # ---
-# name: test_chain_annotations[courses.lectures.week[it > 1].{t: title}]
-  '{t: text} @ (A, B)'
+# name: test_chain_annotations[courses.lectures.week[it > 1].(title)]
+  'text @ (A, B)'
 # ---
 # name: test_chain_annotations[courses.lectures.week[it > 1].{w: it, t: title}]
   '{w: int, t: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.week[it > 1].{w: it}[w < 3].{t: title, w}]
+  '{t: text, w: int} @ (A, B)'
 # ---
 # name: test_chain_annotations[courses.lectures.week[it > 1][it < 4].{w: it, t: title}]
   '{w: int, t: text} @ (A, B)'

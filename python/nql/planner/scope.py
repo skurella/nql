@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast
@@ -27,8 +27,9 @@ class InputResolution:
     here so the builder doesn't need cardinality logic. It's excluded
     from equality/hashing because it's a derived function of
     `(input_expr, field_name, filters)`; two InputResolutions for the same
-    logical access dedupe to one cached FieldAccessNode. `filters` are the
-    filters a chain applied to `input_expr`'s element since, in order."""
+    logical access dedupe to one cached FieldAccessNode. `filters`: the
+    chain's later filters that filter `input_expr`'s element, in order
+    (docs/scope.md)."""
 
     input_expr: ast.Expression
     field_name: str
@@ -100,14 +101,12 @@ class EnclosingFrame:
     filters: tuple[ast.Filter, ...] = ()
 
     def lookup(self, name: str) -> Resolution | None:
-        return _field_resolution(self.element_expr, self.element_type, name, self.filters)
+        resolution = _field_resolution(self.element_expr, self.element_type, name)
+        return resolution and replace(resolution, filters=self.filters)
 
 
 def _field_resolution(
-    input_expr: ast.Expression,
-    input_type: NqlType,
-    name: str,
-    filters: tuple[ast.Filter, ...] = (),
+    input_expr: ast.Expression, input_type: NqlType, name: str
 ) -> InputResolution | None:
     match input_type:
         case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
@@ -117,7 +116,6 @@ def _field_resolution(
                 field_type=effective_field_type(
                     input_struct.get_field(name).field_type, input_type.cardinality
                 ),
-                filters=filters,
             )
         case _:
             return None

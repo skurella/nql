@@ -106,12 +106,12 @@ These apply uniformly to annotation and execution.
   `(courses.lectures).{t: staff_name}` and
   `group(courses.lectures, by: {staff_name})` do not see the course. These
   frames bind no `it` and add no rows. A bracket filters every enclosing
-  element as long as its result by the same predicate, so in
+  element of the same length as its result by the same predicate, so in
   `courses.lectures.week[it > 1].{w: it, t: title}` `title` is the kept
-  week's lecture's; shorter elements are unchanged. Lookup order is the body's own
-  siblings, the input element, the enclosing elements, then outer frames,
-  so an enclosing element's field shadows an outer name or an outer
-  sibling of the same name.
+  week's lecture's; shorter elements are unchanged. Lookup order is the
+  body's own siblings, the input element, the enclosing elements, then
+  outer frames, so an enclosing element's field shadows an outer name or
+  an outer sibling of the same name.
 - A filter extends scope only for its predicate. It requires an input
   longer than the enclosing context `K` (a list in each row) and a
   predicate that is one bool per element, and pushes an input frame derived from

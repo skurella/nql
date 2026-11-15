@@ -451,7 +451,7 @@ class Annotator:
 
         A step's result starts with its input's cardinality, so every frame's
         cardinality is a prefix of the step input's. A filter filters each
-        frame as long as its result (decided by length) by its predicate, so
+        frame of the same length as its result by its predicate, so
         that frame takes the filter's fresh alignment; shorter frames are
         unchanged."""
         if step.parenthesized_obj:

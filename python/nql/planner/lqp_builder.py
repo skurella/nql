@@ -191,10 +191,7 @@ class Builder:
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
     def _field_access(self, resolution: InputResolution) -> lqp.FieldAccessNode:
-        # Two InputResolutions for the same logical access compare equal
-        # (field_type is compare=False), so each (input_expr, field_name,
-        # filters) lowers to one FieldAccessNode over the input's built LQP,
-        # filtered by `filters` in order.
+        # Keyed by (input_expr, field_name, filters); field_type is compare=False.
         producer = functools.reduce(
             self._filtered, resolution.filters, self._built_lqp(resolution.input_expr)
         )
@@ -206,8 +203,9 @@ class Builder:
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
     def _filtered(self, element: lqp.LQPNode, filter_: ast.Filter) -> lqp.FilterNode:
-        """`element`, a chain element as long as `filter_`'s result, filtered
-        by `filter_`'s predicate: its rows are the filter's (docs/scope.md)."""
+        """`element`, a chain element of the same length as `filter_`'s result,
+        filtered by `filter_`'s predicate: its rows are the filter's
+        (docs/scope.md)."""
         node = lqp.FilterNode(
             output_type=NqlType(element.output_type.element, self._type_of(filter_).cardinality),
             input=element,
