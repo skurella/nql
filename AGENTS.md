@@ -33,7 +33,7 @@ These apply to every agent that prepares a PR:
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
   check, an experiment whose result the reader needs.
-- **No generated-by lines in commits or PR descriptions.** Leave out
+- **No attribution lines in commits or PR descriptions.** Leave out
   the "Generated with Claude Code" footer, Claude `Co-Authored-By`
   trailers and session links. Tools and session reminders add these
   on their own: the GitHub tool that opens a PR may append a footer,
@@ -51,16 +51,15 @@ These apply to every agent that prepares a PR:
   (GitHub otherwise adds Claude as co-author on squash merge).
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
-- **A fresh branch per PR.** Create it from the latest `origin/main`
-  and name it after the change. Never reuse a branch whose PR has
-  merged.
-- **Keeping a branch current.** Rebasing your own branch onto `main`
-  and pushing with `--force-with-lease` is fine; if the push is
-  refused, merge `main` in and say so. Never rewrite a branch you did
+- **A fresh branch per PR.** Fetch `origin/main`, create the branch
+  from it and name it after the change: a fresh container's local
+  `main` can be far behind. Never reuse a branch whose PR has merged.
+- **Keeping a branch current.** Rebasing your own branch onto
+  `origin/main` and pushing with `--force-with-lease` is fine; if the
+  push is refused, merge `origin/main` in and say so. Never rewrite a branch you did
   not create.
-- **Start from the latest `main`.** Fetch `origin/main` before
-  creating a branch, and again before pushing code changes, then
-  rebase onto it: a fresh container's local `main` can be far behind.
+- **Start from the latest `main`.** Before pushing code changes, fetch
+  `origin/main` and rebase onto it.
 - **The owner merges.** Do not merge a PR unless the owner says so in
   your session. In orchestrated work the orchestrator merges a child's
   PR once the owner approves it there; a child cannot act on approval
@@ -99,9 +98,7 @@ orchestrator session:
 - **One child session per PR, running Opus.** The orchestrator briefs
   it with the step, the relevant spec or design text, and anything
   already established; the child implements, verifies, pushes and
-  opens the PR. Before briefing an item from a handover, the
-  orchestrator checks on the latest `origin/main` that it is still
-  needed and what it would change for the user.
+  opens the PR.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used.
 - **Children talk to the orchestrator, not to each other.** A child
@@ -109,12 +106,12 @@ orchestrator session:
   orchestrator.
 - **Children ask the owner directly.** A child puts its plans,
   questions and decisions to the owner in its own session chat, not
-  through the orchestrator. It sends the orchestrator only what these
-  rules route through it (merge reports, the owner's rules for an
-  `AGENTS.md`, needed language-pipeline changes, its handover) and at
-  most a one-line note of a plan for awareness. The orchestrator raises a child's work with the owner
-  only when the orchestrator itself should act, such as proposing
-  shared groundwork. A spike is the exception: it reports to the
+  through the orchestrator. It sends the orchestrator only what this
+  file or a directory's `AGENTS.md` routes through it, such as merge
+  reports, the owner's rules and its handover, and at most a one-line
+  note of a plan for awareness. The orchestrator raises a child's
+  work with the owner only when the orchestrator itself should act,
+  such as proposing shared groundwork. A spike is the exception: it reports to the
   orchestrator.
 - **Merges are announced, and relayed selectively.** Each child tells
   the orchestrator as soon as its PR is merged. The orchestrator
@@ -138,6 +135,9 @@ orchestrator session:
   cost time, and the rule that would have prevented it); and whether
   it is still handling other work, such as another PR or an open
   discussion. The orchestrator then archives the session if it is not.
+  Before briefing a new session with an item from a handover, the
+  orchestrator checks on the latest `origin/main` that the item is
+  still needed and what it would visibly change.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.

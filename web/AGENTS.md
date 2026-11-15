@@ -15,27 +15,28 @@ npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI doe
 
 The smoke test (`smoke/`, `playwright.config.ts`) serves the built worker with a fresh
 local D1 and test-only secrets passed as `--var` flags; it needs no `.dev.vars`. First
-time locally: `npx playwright install chromium`. The smoke tests fail on any other failed
-request or 4xx/5xx response from the site itself; to simulate a failing API, use
-`route.abort("aborted")`.
+time locally: `npx playwright install chromium`. Every smoke test fails on a failed request
+or a 4xx/5xx response from the site's own origin, except aborted ones; to simulate a failing
+API, use `route.abort("aborted")`, not a 4xx/5xx `route.fulfill`.
 
 In a Claude Code cloud session, where that browser download is not available, run `uv sync`
-in `python/` (staging the assets needs `lark`), then `npm ci`, `npm run cf-typegen` and
-`npm run cf-build` in `web/`, then `npx playwright test --config <throwaway config> --trace off`,
-where the throwaway config spreads `playwright.config.ts` and sets
-`use.launchOptions.executablePath` to `/opt/pw-browsers/chromium`.
+in `python/` (staging the assets needs `lark`), then `npm ci` and `npm run cf-typegen` in
+`web/`, then `npm run test:smoke -- --config <throwaway config>`. The throwaway config lives
+in `web/`, uncommitted, since `playwright.config.ts` resolves its paths from there; it
+spreads `playwright.config.ts` and sets `use.launchOptions.executablePath` to
+`/opt/pw-browsers/chromium`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
 queries and records their results in `lib/.generated/tourResults.json` (a failing tour
-query fails it; rerun it after editing `lib/tourExamples.json`). After editing a Python
-file the playground runs, rerun `npm run stage-assets` or restart `npm run dev`; the browser
-does not see the change until then. `stage-assets` runs automatically as a `prebuild` hook when `next build` is called, so `npm run dev`, `npm run preview`, and
-`npm run deploy` all trigger it. You rarely need to call it manually.
+query fails it). It runs automatically before `npm run dev` and `npm test` (`predev`,
+`pretest`) and before `next build` (`prebuild`, so `preview` and `deploy` too). After
+editing `lib/tourExamples.json` or a file under `python/nql/` or `web/python/`, rerun it or
+restart `npm run dev`; the browser does not see the change until then.
 
 Before running the playground locally, do the one-time setup in `web/README.md`, including
-applying `schema.sql` to the local D1: without it every Run fails with "Failed to log run
-(HTTP 500)". Open `next dev` as `localhost`, not `127.0.0.1`: it blocks `127.0.0.1` as a
+applying `schema.sql` to the local D1: without it runs are not logged and feedback stays
+disabled. Open `next dev` as `localhost`, not `127.0.0.1`: it blocks `127.0.0.1` as a
 cross-origin dev origin, so the page never hydrates.
 
 ## Environment / secrets
@@ -113,16 +114,15 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
 - **A visible change comes with screenshots.** When a PR changes how
   the site looks or behaves, show the owner before and after
   screenshots of each affected view in the session chat: before from
-  `origin/main`, after from the branch, at the same viewport and state. A
-  second worktree with a symlinked `node_modules` can run neither
-  `next dev` nor `cf-build`; take the "before" shot in the one
-  checkout instead, with `origin/main`'s version of the changed files
-  temporarily restored, or with the checkout detached at
-  `origin/main` and built.
+  `origin/main`, after from the branch, at the same viewport and
+  state. A second worktree with a symlinked `node_modules` can run
+  neither `next dev` nor `cf-build`; take the "before" shot in the
+  main checkout instead: stash or commit your changes, check out
+  `origin/main`, take the shot, then switch back.
 - **UI options put to the owner come with screenshots.** Show a
   screenshot of each option. When an option depends on the text the
-  user types, first check it against the editor's input behaviour,
-  such as auto-closed brackets and auto-indent.
+  user types, first check it against the playground editor's input
+  behaviour, such as auto-closed brackets and auto-indent.
 - **Sticky cells need whole-pixel sizes.** Give rows and headers
   that stay stuck on scroll whole-pixel heights and offsets;
   fractional ones leave a 1px misalignment between sticky and
