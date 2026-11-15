@@ -76,8 +76,11 @@ export type RunResponse = RunSuccess | RunError;
 
 /** What the playground sends `/api/run` to log a run. */
 export type RunLogOutcome =
-  /** The result as JSON text, stored as sent: re-encoding a parsed copy would round ints beyond 2^53. */
-  | { ok: true; result_json: string }
+  | {
+      ok: true;
+      /** The result as JSON text, stored as sent: re-encoding a parsed copy would round ints beyond 2^53. */
+      result_json: string;
+    }
   | { ok: false; error: QueryError };
 
 /** What `/api/run` answers once it has logged a run. */

@@ -142,8 +142,12 @@ test("playground logs in and runs queries", async ({ page }) => {
     // Aborted, as the site-health check counts any other failure against the test.
     await page.route("**/api/run", (route) => route.abort("aborted"));
     await editor.fill("{answer: 6 * 7}");
+    const aborted = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/api/run"));
     await page.getByTestId("run-button").click();
+    await aborted;
     await expect(page.locator(".pgOutputBody").getByText("42", { exact: true })).toBeVisible();
+    // Feedback needs the run's id, which only the log gives.
+    await expect(page.locator("#feedback")).toBeDisabled();
     await page.unroute("**/api/run");
   });
 
