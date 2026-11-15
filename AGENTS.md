@@ -47,19 +47,18 @@ These apply to every agent that prepares a PR:
   description are the only GitHub writes.
 - **The repo owner is the author of every commit.** Before
   committing, set git `user.name` and `user.email` to the author of
-  the latest commit on `main`, so no commit is authored by "Claude"
+  the latest commit on `origin/main`, so no commit is authored by "Claude"
   (GitHub otherwise adds Claude as co-author on squash merge).
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
 - **A fresh branch per PR.** Fetch `origin/main`, create the branch
   from it and name it after the change: a fresh container's local
   `main` can be far behind. Never reuse a branch whose PR has merged.
-- **Keeping a branch current.** Rebasing your own branch onto
-  `origin/main` and pushing with `--force-with-lease` is fine; if the
-  push is refused, merge `origin/main` in and say so. Never rewrite a branch you did
-  not create.
-- **Start from the latest `main`.** Before pushing code changes, fetch
-  `origin/main` and rebase onto it.
+- **Keeping a branch current.** Before each push of code changes,
+  rebase your own branch onto a freshly fetched `origin/main` and push
+  with `--force-with-lease`; if the push is refused, merge
+  `origin/main` in and say so. Never rewrite a branch you did not
+  create.
 - **The owner merges.** Do not merge a PR unless the owner says so in
   your session. In orchestrated work the orchestrator merges a child's
   PR once the owner approves it there; a child cannot act on approval
@@ -72,7 +71,7 @@ These apply to every agent that prepares a PR:
   not carry the restructuring that prepares for it.
 - **A semantic change reports a before/after comparison.** When a PR
   changes what existing queries mean, run every query in
-  `python/tests/queries.py` on `main` and on the branch, and account
+  `python/tests/queries.py` on `origin/main` and on the branch, and account
   for each difference in the PR description.
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
@@ -107,12 +106,12 @@ orchestrator session:
 - **Children ask the owner directly.** A child puts its plans,
   questions and decisions to the owner in its own session chat, not
   through the orchestrator. It sends the orchestrator only what this
-  file or a directory's `AGENTS.md` routes through it, such as merge
-  reports, the owner's rules and its handover, and at most a one-line
-  note of a plan for awareness. The orchestrator raises a child's
-  work with the owner only when the orchestrator itself should act,
-  such as proposing shared groundwork. A spike is the exception: it reports to the
-  orchestrator.
+  file or a directory's `AGENTS.md` routes through it, and at most a
+  one-line note of a plan for awareness. The orchestrator raises a
+  child's work with the owner only when the orchestrator itself
+  should act, such as proposing shared groundwork. A spike is the
+  exception: it reports to the orchestrator, which presents the
+  report to the owner.
 - **Merges are announced, and relayed selectively.** Each child tells
   the orchestrator as soon as its PR is merged. The orchestrator
   decides which children with open PRs the merge affects (their code
@@ -137,7 +136,8 @@ orchestrator session:
   discussion. The orchestrator then archives the session if it is not.
   Before briefing a new session with an item from a handover, the
   orchestrator checks on the latest `origin/main` that the item is
-  still needed and what it would visibly change.
+  still needed and what it would change for someone using the site or
+  the language.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.

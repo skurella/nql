@@ -19,8 +19,8 @@ time locally: `npx playwright install chromium`. Every smoke test fails on a fai
 or a 4xx/5xx response from the site's own origin, except aborted ones; to simulate a failing
 API, use `route.abort("aborted")`, not a 4xx/5xx `route.fulfill`.
 
-In a Claude Code cloud session, where that browser download is not available, run `uv sync`
-in `python/` (staging the assets needs `lark`), then `npm ci` and `npm run cf-typegen` in
+In a Claude Code cloud session, where that browser download is not available, run
+`uv sync --extra dev` in `python/`, then `npm ci` and `npm run cf-typegen` in
 `web/`, then `npm run test:smoke -- --config <throwaway config>`. The throwaway config lives
 in `web/`, uncommitted, since `playwright.config.ts` resolves its paths from there; it
 spreads `playwright.config.ts` and sets `use.launchOptions.executablePath` to
@@ -35,9 +35,9 @@ editing `lib/tourExamples.json` or a file under `python/nql/` or `web/python/`, 
 restart `npm run dev`; the browser does not see the change until then.
 
 Before running the playground locally, do the one-time setup in `web/README.md`, including
-applying `schema.sql` to the local D1: without it runs are not logged and feedback stays
-disabled. Open `next dev` as `localhost`, not `127.0.0.1`: it blocks `127.0.0.1` as a
-cross-origin dev origin, so the page never hydrates.
+applying `schema.sql` to the local D1: without it the password login fails, runs are not
+logged and feedback stays disabled. Open `next dev` as `localhost`, not `127.0.0.1`: it
+blocks `127.0.0.1` as a cross-origin dev origin, so the page never hydrates.
 
 ## Environment / secrets
 
@@ -118,11 +118,12 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
   state. A second worktree with a symlinked `node_modules` can run
   neither `next dev` nor `cf-build`; take the "before" shot in the
   main checkout instead: stash or commit your changes, check out
-  `origin/main`, take the shot, then switch back.
+  `origin/main`, restart `npm run dev`, take the shot, then switch
+  back and restore your changes.
 - **UI options put to the owner come with screenshots.** Show a
   screenshot of each option. When an option depends on the text the
   user types, first check it against the playground editor's input
-  behaviour, such as auto-closed brackets and auto-indent.
+  behaviour, such as auto-closed brackets.
 - **Sticky cells need whole-pixel sizes.** Give rows and headers
   that stay stuck on scroll whole-pixel heights and offsets;
   fractional ones leave a 1px misalignment between sticky and
