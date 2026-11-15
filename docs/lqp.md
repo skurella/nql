@@ -142,7 +142,8 @@ struct constructors, projections, scans, filters and lifts
   input when the name comes from an outer frame
   (`title` in `courses.{x: labs.{t: title}}`), or the value whose element a
   chain's name step passed through (`courses` for `staff_name` in
-  `courses.lectures.{t: staff_name}`).
+  `courses.lectures.{t: staff_name}`), filtered by the brackets after it
+  (a `FilterNode` sharing the bracket's predicate).
   When the name resolves in a frame whose context is shorter than the
   current one, the reference wraps it in a `LiftNode` over the innermost
   input, zipped with the axes of that frame's context and broadcast over
@@ -166,6 +167,8 @@ struct constructors, projections, scans, filters and lifts
   fresh alignment for the filtered axis. Filtering `customers @ (A,)`
   produces a value at a new alignment `(B,)`; filtering nested
   `orders @ (A, B)` preserves the outer `A` and produces `(A, C)`.
+  `FilterNode`s sharing a predicate over inputs at the same cardinality
+  share the output alignment, because they keep the same rows.
 - **`GroupByNode` carries an explicit `input` edge and a `key` edge.**
   For `group(products, by: {cheap})`, the node consumes the whole products
   table, and `key` is the `by:` body built as a `ProjectionNode` over that

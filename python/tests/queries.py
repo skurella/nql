@@ -390,11 +390,28 @@ CHAIN_QUERIES = [
     # After `( )` the course stays visible, but the lecture is not an element
     # a name step passed through: `title` is the course's.
     "courses.lectures.(labs).{room, t: title}",
-    # A bracket over the elements' values leaves the lecture out, not the
-    # course; `*` reads only the input element.
-    'courses.lectures.title[it != "Layout"][staff_name = "Mead"]',
-    "courses.lectures.week.{t: title}",
+    # A bracket filters every enclosing element as long as its result, by the
+    # same predicate: `title` is the kept week's lecture's, as in the second
+    # form. Shorter elements, the course here, are unchanged.
+    "courses.lectures.week[it > 1].{w: it, t: title}",
+    "courses.lectures.{w: week, t: title}[w > 1]",
     "courses.lectures.week[it > 1].{t: title}",
+    "courses.lectures.week.{t: title}",
+    'courses.lectures.title[it != "Layout"][staff_name = "Mead"]',
+    'courses.lectures.title[it != "Layout"].{t: it, w: week}',
+    "students.cohort[cohort >= 2024].{c: cohort}",
+    # Each of two brackets filters the lecture, and the second's predicate
+    # sees the lecture the first kept.
+    "courses.lectures.week[it > 1][it < 4].{w: it, t: title}",
+    'courses.lectures.week[it > 1][title != "Layout"].{w: it, t: title}',
+    # A bracket at each level filters the elements as long as its result.
+    'courses[staff_name = "Mead"].lectures[week > 1].week[it < 4].{w: it, t: title, s: staff_name}',
+    # A struct field step adds no rows, so one bracket filters two elements.
+    'courses.{title, x: {staff_name}}.x.staff_name[it = "Mead"].{t: title, s: staff_name, i: x}',
+    'courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}',
+    # A nested projection reads the filtered lecture's field, lifted to its rows.
+    "courses.lectures.week[it > 2].{x: students.{n: name, t: title}}",
+    # `*` reads only the input element.
     "courses.lectures.{*, s: staff_name}",
     # A chain inside a chain's step sees its own elements; a table named there
     # is the whole table.

@@ -195,6 +195,50 @@
   ]
   '''
 # ---
+# name: test_chain_queries[courses.lectures.title[it != "Layout"].{t: it, w: week}]
+  '''
+  [
+    [
+      {
+        "t": "Continuous-Time Signals",
+        "w": 1
+      },
+      {
+        "t": "Fourier Series",
+        "w": 2
+      },
+      {
+        "t": "Laplace Transforms",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Entropy",
+        "w": 1
+      },
+      {
+        "t": "Mutual Information",
+        "w": 2
+      },
+      {
+        "t": "Channel Capacity",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "CMOS Logic",
+        "w": 1
+      },
+      {
+        "t": "Timing",
+        "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_chain_queries[courses.lectures.title[it != "Layout"][staff_name = "Mead"]]
   '''
   [
@@ -251,26 +295,190 @@
   [
     [
       {
-        "t": "Signals and Systems"
+        "t": "Fourier Series"
       },
       {
-        "t": "Signals and Systems"
+        "t": "Laplace Transforms"
       }
     ],
     [
       {
-        "t": "Information Theory"
+        "t": "Mutual Information"
       },
       {
-        "t": "Information Theory"
+        "t": "Channel Capacity"
       }
     ],
     [
       {
-        "t": "VLSI Design"
+        "t": "Layout"
       },
       {
-        "t": "VLSI Design"
+        "t": "Timing"
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.week[it > 1].{w: it, t: title}]
+  '''
+  [
+    [
+      {
+        "t": "Fourier Series",
+        "w": 2
+      },
+      {
+        "t": "Laplace Transforms",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Mutual Information",
+        "w": 2
+      },
+      {
+        "t": "Channel Capacity",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Layout",
+        "w": 2
+      },
+      {
+        "t": "Timing",
+        "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.week[it > 1][it < 4].{w: it, t: title}]
+  '''
+  [
+    [
+      {
+        "t": "Fourier Series",
+        "w": 2
+      },
+      {
+        "t": "Laplace Transforms",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Mutual Information",
+        "w": 2
+      },
+      {
+        "t": "Channel Capacity",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Layout",
+        "w": 2
+      },
+      {
+        "t": "Timing",
+        "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.week[it > 1][title != "Layout"].{w: it, t: title}]
+  '''
+  [
+    [
+      {
+        "t": "Fourier Series",
+        "w": 2
+      },
+      {
+        "t": "Laplace Transforms",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Mutual Information",
+        "w": 2
+      },
+      {
+        "t": "Channel Capacity",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Timing",
+        "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.week[it > 2].{x: students.{n: name, t: title}}]
+  '''
+  [
+    [
+      {
+        "x": [
+          {
+            "n": "Ada",
+            "t": "Laplace Transforms"
+          },
+          {
+            "n": "Grace",
+            "t": "Laplace Transforms"
+          },
+          {
+            "n": "Katherine",
+            "t": "Laplace Transforms"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "x": [
+          {
+            "n": "Ada",
+            "t": "Channel Capacity"
+          },
+          {
+            "n": "Grace",
+            "t": "Channel Capacity"
+          },
+          {
+            "n": "Katherine",
+            "t": "Channel Capacity"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "x": [
+          {
+            "n": "Ada",
+            "t": "Timing"
+          },
+          {
+            "n": "Grace",
+            "t": "Timing"
+          },
+          {
+            "n": "Katherine",
+            "t": "Timing"
+          }
+        ]
       }
     ]
   ]
@@ -376,6 +584,42 @@
       {
         "s": 3,
         "staff_name": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.lectures.{w: week, t: title}[w > 1]]
+  '''
+  [
+    [
+      {
+        "t": "Fourier Series",
+        "w": 2
+      },
+      {
+        "t": "Laplace Transforms",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Mutual Information",
+        "w": 2
+      },
+      {
+        "t": "Channel Capacity",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Layout",
+        "w": 2
+      },
+      {
+        "t": "Timing",
+        "w": 3
       }
     ]
   ]
@@ -940,6 +1184,46 @@
   ]
   '''
 # ---
+# name: test_chain_queries[courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}]
+  '''
+  [
+    {
+      "t": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses.{title, x: {staff_name}}.x.staff_name[it = "Mead"].{t: title, s: staff_name, i: x}]
+  '''
+  [
+    {
+      "i": {
+        "staff_name": "Mead"
+      },
+      "s": "Mead",
+      "t": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_chain_queries[courses[staff_name = "Mead"].lectures[week > 1].week[it < 4].{w: it, t: title, s: staff_name}]
+  '''
+  [
+    [
+      {
+        "s": "Mead",
+        "t": "Layout",
+        "w": 2
+      },
+      {
+        "s": "Mead",
+        "t": "Timing",
+        "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_chain_queries[degrees.years.modules.{code, year, name}]
   '''
   [
@@ -1083,6 +1367,18 @@
     },
     {
       "c": 2023
+    },
+    {
+      "c": 2024
+    }
+  ]
+  '''
+# ---
+# name: test_chain_queries[students.cohort[cohort >= 2024].{c: cohort}]
+  '''
+  [
+    {
+      "c": 2024
     },
     {
       "c": 2024

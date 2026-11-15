@@ -667,14 +667,6 @@
     |                           ^^^^^^^^^^
   '''
 # ---
-# name: test_annotation_error[courses.lectures.title[it != "Layout"].{t: it, w: week}]
-  '''
-  name 'week' not in scope
-  
-  1 | courses.lectures.title[it != "Layout"].{t: it, w: week}
-    |                                                   ^^^^
-  '''
-# ---
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
@@ -729,14 +721,6 @@
   
   1 | courses.{q: lectures.week + lectures.week}
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}]
-  '''
-  name 'title' not in scope
-  
-  1 | courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}
-    |                                                                   ^^^^^
   '''
 # ---
 # name: test_annotation_error[courses.{x: lectures.{g: group(it)}}]
@@ -1203,14 +1187,6 @@
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_annotation_error[students.cohort[cohort >= 2024].{c: cohort}]
-  '''
-  name 'cohort' not in scope
-  
-  1 | students.cohort[cohort >= 2024].{c: cohort}
-    |                                     ^^^^^^
-  '''
-# ---
 # name: test_annotation_error[students.cohort[students.cohort >= 2024]]
   '''
   filter predicate has incompatible cardinality
@@ -1577,6 +1553,9 @@
 # name: test_chain_annotations[courses.lectures.(week + count(labs))]
   'int @ (A, B)'
 # ---
+# name: test_chain_annotations[courses.lectures.title[it != "Layout"].{t: it, w: week}]
+  '{t: text, w: int} @ (A, B)'
+# ---
 # name: test_chain_annotations[courses.lectures.title[it != "Layout"][staff_name = "Mead"]]
   'text @ (A, B)'
 # ---
@@ -1586,11 +1565,26 @@
 # name: test_chain_annotations[courses.lectures.week[it > 1].{t: title}]
   '{t: text} @ (A, B)'
 # ---
+# name: test_chain_annotations[courses.lectures.week[it > 1].{w: it, t: title}]
+  '{w: int, t: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.week[it > 1][it < 4].{w: it, t: title}]
+  '{w: int, t: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.week[it > 1][title != "Layout"].{w: it, t: title}]
+  '{w: int, t: text} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.week[it > 2].{x: students.{n: name, t: title}}]
+  '{x: {n: text, t: text} @ (C,)} @ (A, B)'
+# ---
 # name: test_chain_annotations[courses.lectures.{*, s: staff_name}]
   '{week: int, title: text, s: text} @ (A, B)'
 # ---
 # name: test_chain_annotations[courses.lectures.{staff_name: week, s: staff_name}]
   '{staff_name: int, s: int} @ (A, B)'
+# ---
+# name: test_chain_annotations[courses.lectures.{w: week, t: title}[w > 1]]
+  '{w: int, t: text} @ (A, B)'
 # ---
 # name: test_chain_annotations[courses.lectures.{week, t: staff_name}]
   '{week: int, t: text} @ (A, B)'
@@ -1613,6 +1607,15 @@
 # name: test_chain_annotations[courses.lectures[week > 1].{week}.{week, t: staff_name}]
   '{week: int, t: text} @ (A, B)'
 # ---
+# name: test_chain_annotations[courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}]
+  '{t: text} @ (A,)'
+# ---
+# name: test_chain_annotations[courses.{title, x: {staff_name}}.x.staff_name[it = "Mead"].{t: title, s: staff_name, i: x}]
+  '{t: text, s: text, i: {staff_name: text}} @ (A,)'
+# ---
+# name: test_chain_annotations[courses[staff_name = "Mead"].lectures[week > 1].week[it < 4].{w: it, t: title, s: staff_name}]
+  '{w: int, t: text, s: text} @ (A, B)'
+# ---
 # name: test_chain_annotations[degrees.years.modules.{code, year, name}]
   '{code: text, year: int, name: text} @ (A, B, C)'
 # ---
@@ -1623,6 +1626,9 @@
   '{x: {n: text} @ (B, C)} @ (A,)'
 # ---
 # name: test_chain_annotations[students.cohort.{c: cohort}]
+  '{c: int} @ (A,)'
+# ---
+# name: test_chain_annotations[students.cohort[cohort >= 2024].{c: cohort}]
   '{c: int} @ (A,)'
 # ---
 # name: test_chain_annotations[students.cohort[cohort >= 2024]]

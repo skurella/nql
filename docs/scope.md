@@ -101,9 +101,10 @@ These apply uniformly to annotation and execution.
   chain, and a pipe, a bound name or a function argument holds a plain
   value, so `(courses.lectures).{t: staff_name}` and
   `group(courses.lectures, by: {staff_name})` do not see the course. These
-  frames bind no `it` and add no rows; one whose rows the input no longer
-  has (after a bracket over the elements' values,
-  `courses.lectures.title[…]`) is left out. Lookup order is the body's own
+  frames bind no `it` and add no rows. A bracket filters every enclosing
+  element as long as its result by the same predicate, so in
+  `courses.lectures.week[it > 1].{w: it, t: title}` `title` is the kept
+  week's lecture's; shorter elements are unchanged. Lookup order is the body's own
   siblings, the input element, the enclosing elements, then outer frames,
   so an enclosing element's field shadows an outer name or an outer
   sibling of the same name.

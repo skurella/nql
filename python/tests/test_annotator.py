@@ -175,11 +175,6 @@ ANNOTATION_ERROR_QUERIES = [
     "courses.(lectures).{t: staff_name}",
     "courses.{l: lectures}.l.{t: staff_name}",
     "group(courses.lectures, by: {staff_name})",
-    # After a bracket over the elements' values, the elements' fields are not
-    # one value per row.
-    'courses.lectures.title[it != "Layout"].{t: it, w: week}',
-    'courses.{title, info: {staff_name}}.info[staff_name = "Mead"].{t: title}',
-    "students.cohort[cohort >= 2024].{c: cohort}",
     # Function names are ordinary names outside call position...
     "count",
     "count.x",

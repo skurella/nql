@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -443,47 +444,35 @@ class Annotator:
         result_struct, _ = self._visit_projection_body(node.items, node.obj, input_type, body_scope)
         return NqlType(result_struct, input_type.cardinality)
 
-    def _enclosing_frames(
-        self, step: ast.Projection | ast.ValueProjection | ast.Filter
-    ) -> list[EnclosingFrame]:
-        """Frames for the elements the name steps of `step`'s chain passed
-        through, outermost first (docs/scope.md): in `courses.lectures[…].{…}`,
-        the course's. Each element was visited in the step's scope, so its
-        type already starts with the context `K`."""
-        return [
-            EnclosingFrame(element_expr=element, element_type=self.type_of(element))
-            for element in self._input_chain_elements(step)
-        ]
+    def _enclosing_frames(self, step: ChainStep) -> list[EnclosingFrame]:
+        """Frames for the elements the name steps of `step`'s input chain
+        passed through, outermost first (docs/scope.md); none when the input
+        was written in parentheses, which start a new chain.
 
-    def _input_chain_elements(self, step: ChainStep) -> list[ast.Expression]:
-        """The chain elements of `step`'s input, outermost first; none when
-        the input was written in parentheses, which start a new chain."""
+        Every frame's cardinality is a prefix of the step input's. A filter
+        filters each frame as long as its result (decided by length) by its
+        predicate, so that frame takes the filter's fresh alignment; shorter
+        frames are unchanged."""
         if step.parenthesized_obj:
             return []
-        return self._chain_elements(step.obj)
-
-    def _chain_elements(self, node: ast.Expression) -> list[ast.Expression]:
-        """The values whose elements the name steps up to `node` passed
-        through, outermost first. A bracket, `{ }` or `( )` step keeps those
-        before it; a name step on a parenthesized value still passes through
-        that value's element.
-
-        A bracket mints a fresh alignment for its input's last axis, so an
-        element that has that axis is left out: its rows are not the bracket's
-        (`courses.lectures` in `courses.lectures.title[…]`). This is decided
-        by length, never by comparing alignments."""
-        match node:
-            case ast.FieldAccess(obj=obj):
-                return [*self._input_chain_elements(node), obj]
-            case ast.Filter():
-                depth = len(self.type_of(node).cardinality)
+        match step.obj:
+            case ast.FieldAccess() as access:
+                element = EnclosingFrame(access.obj, self.type_of(access.obj))
+                return [*self._enclosing_frames(access), element]
+            case ast.Filter() as filter_:
+                cardinality = self.type_of(filter_).cardinality
                 return [
-                    element
-                    for element in self._input_chain_elements(node)
-                    if len(self.type_of(element).cardinality) < depth
+                    replace(
+                        frame,
+                        element_type=NqlType(frame.element_type.element, cardinality),
+                        filters=(*frame.filters, filter_),
+                    )
+                    if len(frame.element_type.cardinality) == len(cardinality)
+                    else frame
+                    for frame in self._enclosing_frames(filter_)
                 ]
-            case ast.Projection() | ast.ValueProjection():
-                return self._input_chain_elements(node)
+            case ast.Projection() | ast.ValueProjection() as inner:
+                return self._enclosing_frames(inner)
             case _:
                 return []
 

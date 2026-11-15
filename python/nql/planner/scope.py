@@ -26,12 +26,14 @@ class InputResolution:
     *effective* type (the input's cardinality followed by the field's) — precomputed
     here so the builder doesn't need cardinality logic. It's excluded
     from equality/hashing because it's a derived function of
-    `(input_expr, field_name)`; two InputResolutions for the same
-    logical access dedupe to one cached FieldAccessNode."""
+    `(input_expr, field_name, filters)`; two InputResolutions for the same
+    logical access dedupe to one cached FieldAccessNode. `filters` are the
+    filters a chain applied to `input_expr`'s element since, in order."""
 
     input_expr: ast.Expression
     field_name: str
     field_type: NqlType = field(compare=False)
+    filters: tuple[ast.Filter, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -95,13 +97,17 @@ class EnclosingFrame:
 
     element_expr: ast.Expression
     element_type: NqlType
+    filters: tuple[ast.Filter, ...] = ()
 
     def lookup(self, name: str) -> Resolution | None:
-        return _field_resolution(self.element_expr, self.element_type, name)
+        return _field_resolution(self.element_expr, self.element_type, name, self.filters)
 
 
 def _field_resolution(
-    input_expr: ast.Expression, input_type: NqlType, name: str
+    input_expr: ast.Expression,
+    input_type: NqlType,
+    name: str,
+    filters: tuple[ast.Filter, ...] = (),
 ) -> InputResolution | None:
     match input_type:
         case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
@@ -111,6 +117,7 @@ def _field_resolution(
                 field_type=effective_field_type(
                     input_struct.get_field(name).field_type, input_type.cardinality
                 ),
+                filters=filters,
             )
         case _:
             return None

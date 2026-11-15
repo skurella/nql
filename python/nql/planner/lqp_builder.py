@@ -52,7 +52,8 @@ class Builder:
         self._built: dict[int, lqp.LQPNode] = {}
         # Source span for each LQP node, keyed by `id(lqp_node)`: the first
         # AST node that produced it, or for nodes the builder adds itself
-        # (lifts, group keys, `*` reads) the source they stand for.
+        # (lifts, group keys, `*` reads, filtered chain elements) the source they
+        # stand for.
         self._spans: dict[int, Span] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
@@ -191,13 +192,29 @@ class Builder:
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
     def _field_access(self, resolution: InputResolution) -> lqp.FieldAccessNode:
         # Two InputResolutions for the same logical access compare equal
-        # (field_type is compare=False), so each (input_expr, field_name)
-        # pair lowers to one FieldAccessNode over the input's built LQP.
+        # (field_type is compare=False), so each (input_expr, field_name,
+        # filters) lowers to one FieldAccessNode over the input's built LQP,
+        # filtered by `filters` in order.
+        producer = functools.reduce(
+            self._filtered, resolution.filters, self._built_lqp(resolution.input_expr)
+        )
         return lqp.FieldAccessNode(
             output_type=resolution.field_type,
-            producer=self._built_lqp(resolution.input_expr),
+            producer=producer,
             field_name=resolution.field_name,
         )
+
+    @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
+    def _filtered(self, element: lqp.LQPNode, filter_: ast.Filter) -> lqp.FilterNode:
+        """`element`, a chain element as long as `filter_`'s result, filtered
+        by `filter_`'s predicate: its rows are the filter's (docs/scope.md)."""
+        node = lqp.FilterNode(
+            output_type=NqlType(element.output_type.element, self._type_of(filter_).cardinality),
+            input=element,
+            predicate=self._built_lqp(filter_.predicate),
+        )
+        self._spans[id(node)] = filter_.suffix_span
+        return node
 
     def _type_of(self, node: ast.Node) -> NqlType:
         return self._annotator.type_of(node)
