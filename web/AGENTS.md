@@ -120,6 +120,10 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
   version of the changed files in the one dev server instead.
   A UI choice put to the owner comes with a screenshot of each
   option.
+- **Check text-based UI rules against the editor.** When a UI rule
+  depends on the text the user types, check it against the editor's
+  input behaviour, such as auto-closed brackets and auto-indent,
+  before putting options to the owner.
 - **Sticky cells need whole-pixel sizes.** Give rows and headers
   that stay stuck on scroll whole-pixel heights and offsets;
   fractional ones leave a 1px misalignment between sticky and

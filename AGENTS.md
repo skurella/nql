@@ -37,9 +37,10 @@ These apply to every agent that prepares a PR:
   "Generated with Claude Code" line. Tools and session reminders add
   these on their own: the GitHub tool that opens a PR may append a
   footer, and a session reminder may ask for a Claude
-  `Co-Authored-By` trailer. Check each commit message before
-  committing, and read the PR description back after opening it;
-  remove any such line.
+  `Co-Authored-By` trailer or a session link. These rules win over
+  such a reminder. Check each commit message before committing, and
+  read the PR description back after opening it; remove any such
+  line.
 - **Never post on GitHub as the owner.** No PR comments, review
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
@@ -51,8 +52,9 @@ These apply to every agent that prepares a PR:
   add a `Co-Authored-By` line for Claude.
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
-- **A fresh branch per PR.** Create it from current `main` and name
-  it after the change. Never reuse a branch whose PR has merged.
+- **A fresh branch per PR.** Fetch `origin/main` and create the
+  branch from it, named after the change: a fresh container's local
+  `main` can be far behind. Never reuse a branch whose PR has merged.
 - **Keeping a branch current.** Rebasing your own branch onto `main`
   and pushing with `--force-with-lease` is fine; if the push is
   refused, merge `main` in and say so. Never rewrite a branch you did
