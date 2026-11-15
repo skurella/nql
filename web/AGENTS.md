@@ -39,6 +39,15 @@ applying `schema.sql` to the local D1: without it the password login fails, runs
 logged and feedback stays disabled. Open `next dev` as `localhost`, not `127.0.0.1`: it
 blocks `127.0.0.1` as a cross-origin dev origin, so the page never hydrates.
 
+To look at open PRs from another device on the same network, such as a phone, run
+`scripts/preview-prs.sh <pr>...` (macOS; `--status` lists the previews, `--stop` removes
+them). It checks each PR out into its own worktree, serves it on port 3000 plus the PR number
+and prints the URLs; the password is `SPEC_PASSWORD` in the main checkout's `.dev.vars`,
+created as `nql` if missing. A background loop keeps each preview on its PR's head and drops
+it once the PR is merged or closed. Use it instead of starting `next dev` by hand, which would
+skip the asset staging and the LAN-origin settings the script applies. The script header
+explains the details.
+
 ## Environment / secrets
 
 | File | Read by | Purpose |
