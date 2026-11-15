@@ -5,25 +5,28 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { setDiagnosticsEffect } from "@codemirror/lint";
 import CodeMirror, { EditorView, Prec, keymap } from "@uiw/react-codemirror";
 
-import { type EditorError, errorDiagnostics, errorMarking } from "@/lib/errorMarking";
+import { type EditorError, errorDiagnostics, errorMarking, markedError } from "@/lib/errorMarking";
 import { type SourceHighlight, sourceHighlightEffect, sourceHighlighting } from "@/lib/sourceHighlight";
 import { nql } from "@/lib/nqlLanguage";
 import { type EditorTypes, typeHover } from "@/lib/typeHover";
+import { utf16ToCodePoint } from "@/lib/typeSpans";
 import { usePrefersDark } from "@/lib/usePrefersDark";
 
 interface Props {
   value: string;
   onChange: (value: string) => void;
   onRun: () => void;
-  /** The last run's error, marked in the text until the next edit. */
+  /** The last run's error, marked while the text is the query that ran. */
   error: EditorError | null;
+  /** The error the check while typing found, marked unless the run's is. */
+  checkError: EditorError | null;
   /** Query text to highlight for the plan node in focus, until the next edit. */
   highlight: SourceHighlight | null;
   /** Expression types for hover, shown only while the text is the query they describe. */
   types: EditorTypes | null;
 }
 
-export default function Editor({ value, onChange, onRun, error, highlight, types }: Props) {
+export default function Editor({ value, onChange, onRun, error, checkError, highlight, types }: Props) {
   // CodeMirror's default keymap binds Mod-Enter to insertBlankLine and handles
   // the key before it bubbles to React, so the run shortcut must live in the
   // editor's own keymap at highest precedence.
@@ -31,6 +34,10 @@ export default function Editor({ value, onChange, onRun, error, highlight, types
   onRunRef.current = onRun;
   const typesRef = useRef(types);
   typesRef.current = types;
+  const errorsRef = useRef({ error, checkError });
+  errorsRef.current = { error, checkError };
+  // The error last marked: a caret move only marks one that is not.
+  const markedRef = useRef<EditorError | null>(null);
   const extensions = useMemo(
     () => [
       nql(),
@@ -40,16 +47,32 @@ export default function Editor({ value, onChange, onRun, error, highlight, types
         keymap.of([{ key: "Mod-Enter", run: () => { onRunRef.current(); return true; } }]),
       ),
       typeHover(() => typesRef.current),
+      // Whether the check's error is left out depends on the caret: moving
+      // away from an unfinished spot marks it. A move never unmarks one, or
+      // tapping an error to read it could hide it.
+      EditorView.updateListener.of((update) => {
+        if (!update.selectionSet || update.docChanged) return;
+        const view = update.view;
+        queueMicrotask(() => mark(view, false));
+      }),
     ],
     [],
   );
 
   const [view, setView] = useState<EditorView | null>(null);
+  function mark(view: EditorView, always: boolean) {
+    const doc = view.state.doc.toString();
+    const caret = utf16ToCodePoint(doc, view.state.selection.main.head);
+    const marked = markedError(errorsRef.current.error, errorsRef.current.checkError, doc, caret);
+    // Setting diagnostics closes an open error tooltip, so not without need.
+    if (!always && (marked === null || marked === markedRef.current)) return;
+    markedRef.current = marked;
+    view.dispatch({ effects: setDiagnosticsEffect.of(errorDiagnostics(marked, doc)) });
+  }
+
   useEffect(() => {
-    if (!view) return;
-    const diagnostics = errorDiagnostics(error, view.state.doc.toString());
-    view.dispatch({ effects: setDiagnosticsEffect.of(diagnostics) });
-  }, [view, error]);
+    if (view) mark(view, true);
+  }, [view, error, checkError]);
   useEffect(() => {
     if (!view) return;
     view.dispatch({ effects: sourceHighlightEffect(view, highlight) });

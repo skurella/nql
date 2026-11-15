@@ -9,15 +9,15 @@ import {
 
 import type { RunError } from "@/lib/types";
 
-/** A failed run's error together with the query text it was reported for. */
+/** A run's or check's error together with the query text it was reported for. */
 export interface EditorError {
   query: string;
   error: RunError["error"];
 }
 
-/** Lint state without a lint source: diagnostics come only from Run. Any
- * edit clears them in the same transaction, so an underline never sits on
- * text that has changed since the run. */
+/** Lint state without a lint source: diagnostics come from Run and from the
+ * check while typing. Any edit clears them in the same transaction, so an
+ * underline never sits on text that has changed since it was checked. */
 export const errorMarking: Extension = [
   linter(null),
   lintGutter(),
@@ -66,6 +66,34 @@ function showHoverOnTap(event: PointerEvent, view: EditorView): boolean {
   const side = event.clientX < coords.left ? -1 : 1;
   activateHover(view, pos, side, { until: (tr) => tr.docChanged });
   return false;
+}
+
+/** Whether the check while typing marks `editorError`, with the caret at
+ * code point `caret`. A parse error at the caret is left out: it usually
+ * means the user has not finished typing there. So is one at a closing
+ * bracket after the caret, as when the editor has auto-closed the bracket
+ * being typed in. Only whitespace may come between. A run marks both. */
+export function shownWhileTyping({ query, error }: EditorError, caret: number): boolean {
+  if (error.kind !== "parse" || !error.span) return true;
+  const points = [...query];
+  const { start } = error.span;
+  const between = start <= caret ? points.slice(start, caret) : points.slice(caret, start);
+  const atClosingBracket = start > caret && ")]}".includes(points[start] ?? "");
+  if (between.join("").trim() !== "") return true;
+  return start > caret && !atClosingBracket;
+}
+
+/** The error to mark in a document reading `doc` with the caret at code
+ * point `caret`: the run's while the text is the query that ran, otherwise
+ * the check's, unless the check while typing leaves it out. */
+export function markedError(
+  runError: EditorError | null,
+  checkError: EditorError | null,
+  doc: string,
+  caret: number,
+): EditorError | null {
+  if (runError?.query === doc) return runError;
+  return checkError && shownWhileTyping(checkError, caret) ? checkError : null;
 }
 
 /** The diagnostics to show for `error` in a document reading `doc`: none

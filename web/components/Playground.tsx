@@ -26,6 +26,9 @@ const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
 const SAVED_QUERY_KEY = "nql_playground_query";
 const CHECK_DELAY_MS = 300;
+// Errors wait for a longer pause than hover types: marks that come and go
+// while the user is still typing are noise.
+const CHECK_ERROR_DELAY_MS = 1500;
 
 interface Props {
   examples?: string[];
@@ -56,6 +59,16 @@ export default function Playground({ examples, linkable = false }: Props) {
     () => (check?.result.spans ? { query: check.query, spans: check.result.spans } : null),
     [check],
   );
+  // The text once typing has paused for CHECK_ERROR_DELAY_MS.
+  const [pausedQuery, setPausedQuery] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setPausedQuery(query), CHECK_ERROR_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const checkError = useMemo<EditorError | null>(() => {
+    if (!check?.result.error || check.query !== pausedQuery) return null;
+    return { query: check.query, error: check.result.error };
+  }, [check, pausedQuery]);
   const [running, setRunning] = useState(false);
   const [compilerStatus, setCompilerStatus] = useState<CompilerStatus>("loading");
   const [compilerError, setCompilerError] = useState<string | null>(null);
@@ -113,7 +126,7 @@ export default function Playground({ examples, linkable = false }: Props) {
     if (compilerStatus !== "ready" || !query.trim()) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      // The check is optional: a failure here only means no types.
+      // The check is optional: a failure here only means no types and no marks.
       checkNqlQuery(query)
         .then((result) => {
           if (!cancelled) setCheck({ query, result });
@@ -222,6 +235,7 @@ export default function Playground({ examples, linkable = false }: Props) {
             onChange={handleEdit}
             onRun={() => void handleRun()}
             error={editorError}
+            checkError={checkError}
             highlight={highlight}
             types={editorTypes}
           />
