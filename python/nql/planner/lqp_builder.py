@@ -80,13 +80,7 @@ class Builder:
             # its context and broadcast over the rest; `parent_lqp` is the
             # innermost input, whose cardinality is the context.
             assert parent_lqp is not None
-            result = lqp.LiftNode(
-                output_type=self._type_of(node),
-                producer=result,
-                donor=parent_lqp,
-                zip_depth=zip_depth,
-            )
-            self._spans[id(result)] = span
+            result = self._lift(result, parent_lqp, zip_depth, span)
         # Nodes built outside `_build` (a group's key projection, `*` field
         # accesses, an operand's lift) are not covered by this check.
         annotated_type = self._type_of(node)
@@ -198,16 +192,24 @@ class Builder:
 
     def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
         """`operand` lifted to `other` when it is shorter: it is one value per
-        row of the context, so it is zipped with all its levels. A new lift's
-        source is `span`, the operand."""
+        row of the context, so it is zipped with all its levels."""
         operand_depth = len(operand.output_type.cardinality)
         if operand_depth >= len(other.output_type.cardinality):
             return operand
+        return self._lift(operand, other, operand_depth, span)
+
+    def _lift(
+        self, producer: lqp.LQPNode, donor: lqp.LQPNode, zip_depth: int, span: Span
+    ) -> lqp.LiftNode:
+        """`producer` zipped with the first `zip_depth` levels of `donor` and
+        broadcast over the rest; its source is `span`."""
+        producer_type = producer.output_type
+        output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]
         lift = lqp.LiftNode(
-            output_type=NqlType(operand.output_type.element, other.output_type.cardinality),
-            producer=operand,
-            donor=other,
-            zip_depth=operand_depth,
+            output_type=NqlType(producer_type.element, output_cardinality),
+            producer=producer,
+            donor=donor,
+            zip_depth=zip_depth,
         )
         self._spans[id(lift)] = span
         return lift

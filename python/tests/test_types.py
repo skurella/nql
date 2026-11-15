@@ -32,5 +32,7 @@ def test_lower_cardinality_drops_the_leading_levels() -> None:
     outer_alignment = Alignment()
     inner_alignment = Alignment()
     nql_type = NqlType(IntType(), cardinality=(outer_alignment, inner_alignment))
-    assert lower_cardinality(nql_type, 1) == NqlType(IntType(), cardinality=(inner_alignment,))
-    assert lower_cardinality(nql_type, 0) is nql_type
+    assert lower_cardinality(nql_type, (outer_alignment,)) == NqlType(
+        IntType(), cardinality=(inner_alignment,)
+    )
+    assert lower_cardinality(nql_type, ()) is nql_type

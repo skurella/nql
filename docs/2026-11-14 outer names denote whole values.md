@@ -139,16 +139,16 @@ stored there has a cardinality `c` that starts with that context
 - **Filter predicate:** must be at exactly the filter input's
   cardinality: one bool per element.
 
-After this, the annotator never compares two alignments.
+After this, the annotator decides nothing by comparing two alignments.
 `lift_cardinality` (longest common prefix), `aggregate_cardinality`
 and `common_cardinality` are removed, `effective_type` (plain
-concatenation) is new, `lower_cardinality` becomes length-based, and a
+concatenation) is new, and a
 binary operator's result is the longer operand's cardinality, so no
 code site can keep pairing by alignment by accident. That includes
 `InputFrame.lookup` and `nql/tooling/schema_display.py`, which used
 `lift_cardinality` on main.
-Alignment identity is then consulted only by the LQP nodes' own
-contract checks and by display. This drops requirement 2 of
+Alignment identity is then consulted only by assertions (the LQP
+nodes' own contract checks, `lower_cardinality`) and by display. This drops requirement 2 of
 `docs/cardinality.md` ("a type must say whether two many-shaped values
 correspond row by row"): the scope says it, not the type.
 

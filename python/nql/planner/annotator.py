@@ -209,7 +209,7 @@ class Annotator:
             seen.add(item.name)
             item_type = self.visit(item.expr, inner_scope)
             frame.entries.append((item.name, SiblingResolution(item.expr)))
-            relative_type = lower_cardinality(item_type, len(context))
+            relative_type = lower_cardinality(item_type, context)
             out_fields.append(FieldDef(name=item.name, field_type=relative_type))
         return NqlType(StructType(fields=tuple(out_fields)), cardinality=context)
 
@@ -222,7 +222,7 @@ class Annotator:
         resolved = resolve(scope, node.name)
         if resolved is None:
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
-        resolution, frame_context = resolved
+        resolution, resolution_context = resolved
         self.resolutions[id(node)] = resolution
         match resolution:
             case SiblingResolution(producer=producer):
@@ -234,7 +234,7 @@ class Annotator:
             case ItResolution(input_expr=input_expr):
                 stored_type = self.types[id(input_expr)]
         context = context_cardinality(scope)
-        zip_depth = len(frame_context)
+        zip_depth = len(resolution_context)
         assert zip_depth <= len(context) and zip_depth <= len(stored_type.cardinality)
         if zip_depth == len(context):
             return stored_type
@@ -478,7 +478,7 @@ class Annotator:
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     expr_type = self.visit(expr, item_scope)
-                    relative_type = lower_cardinality(expr_type, len(input_type.cardinality))
+                    relative_type = lower_cardinality(expr_type, input_type.cardinality)
                     out_fields.append(FieldDef(name=name, field_type=relative_type))
                     seen.add(name)
                     spans[name] = item.span

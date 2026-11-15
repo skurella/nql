@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
@@ -126,24 +127,25 @@ def resolve(scope: Scope, name: str) -> tuple[Resolution, Cardinality] | None:
 
     Returns the resolution and the context of the frame it resolved in: the
     rows the name is paired with (docs/scope.md)."""
-    for index in reversed(range(len(scope))):
-        frame = scope[index]
+    for subscope in subscopes(scope):
+        frame = subscope[-1]
         if name == ast.IT:
             if isinstance(frame, InputFrame | PipeFrame):
-                return ItResolution(input_expr=frame.input_expr), frame_context(scope, index)
+                return ItResolution(input_expr=frame.input_expr), context_cardinality(subscope)
             continue
         result = frame.lookup(name)
         if result is not None:
-            return result, frame_context(scope, index)
+            return result, context_cardinality(subscope)
     return None
 
 
-def frame_context(scope: Scope, index: int) -> Cardinality:
-    """The context of the frame at `index`: the enclosing context `K` of an
-    expression placed directly in it. For an input frame, its input's
-    cardinality; for any other frame, the context of the nearest input frame
-    beneath it; `()` for the schema frame."""
-    return context_cardinality(scope[: index + 1])
+def subscopes(scope: Scope) -> Iterator[Scope]:
+    """The scope, then the scope without its innermost frame, and so on:
+    `[a, b, c]`, `[a, b]`, `[a]`. Each one's last frame sees the frames
+    beneath it, so `context_cardinality` of a subscope is the context of its
+    last frame."""
+    for end in range(len(scope), 0, -1):
+        yield scope[:end]
 
 
 def context_cardinality(scope: Scope) -> Cardinality:

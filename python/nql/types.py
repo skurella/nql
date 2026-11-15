@@ -23,14 +23,14 @@ def effective_type(t: NqlType, parent: Cardinality) -> NqlType:
     return replace(t, cardinality=parent + t.cardinality)
 
 
-def lower_cardinality(t: NqlType, depth: int) -> NqlType:
-    """Drop the first `depth` levels of `t.cardinality`: the inverse of
+def lower_cardinality(t: NqlType, prefix: Cardinality) -> NqlType:
+    """Strip `prefix` from the start of `t.cardinality`: the inverse of
     `effective_type`. Converts an item's effective type, computed per row of
-    a context of length `depth`, to its relative type."""
-    assert len(t.cardinality) >= depth
-    if not depth:
+    a context `prefix`, to its relative type."""
+    if not prefix:
         return t
-    return replace(t, cardinality=t.cardinality[depth:])
+    assert t.cardinality[: len(prefix)] == prefix
+    return replace(t, cardinality=t.cardinality[len(prefix) :])
 
 
 # --- Scalar types -----------------------------------------------------------
