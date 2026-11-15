@@ -36,9 +36,7 @@ from nql.types import (
 )
 
 # InputResolutions for the names a `*` expands to, in input field order
-# (skipping fields the projection has already emitted). Each carries the
-# field's effective type so the LQP builder can lower without re-doing
-# cardinality work.
+# (skipping fields the projection has already emitted).
 type StarExpansion = tuple[InputResolution, ...]
 
 
@@ -233,6 +231,7 @@ class Annotator:
         resolution, resolution_context, filters = resolved
         self.resolutions[id(node)] = resolution
         if filters:
+            assert isinstance(resolution, InputResolution)
             self.filters[id(node)] = filters
         match resolution:
             case SiblingResolution(producer=producer):

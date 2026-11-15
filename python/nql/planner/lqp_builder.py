@@ -7,12 +7,11 @@ from nql.planner.annotator import Annotator
 from nql.planner.scope import (
     InputResolution,
     ItResolution,
-    Resolution,
     SchemaResolution,
     SiblingResolution,
 )
 from nql.span import Span
-from nql.types import NqlType, struct_element
+from nql.types import NqlType, effective_field_type, struct_element
 
 
 class Builder:
@@ -167,9 +166,7 @@ class Builder:
                 )
             case ast.NameRef():
                 # The value where it is stored; `_build` lifts it to its context.
-                return self._lower_resolution(
-                    self._annotator.resolution_of(node), self._annotator.filters_of(node)
-                )
+                return self._lower_resolution(node)
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
             case ast.Pipe():
@@ -182,30 +179,26 @@ class Builder:
             case _:
                 assert_never(node)
 
-    def _lower_resolution(
-        self, resolution: Resolution, filters: tuple[ast.Filter, ...]
-    ) -> lqp.LQPNode:
-        match resolution:
+    def _lower_resolution(self, node: ast.NameRef) -> lqp.LQPNode:
+        match self._annotator.resolution_of(node):
             case SiblingResolution(producer=producer) | ItResolution(input_expr=producer):
                 return self._built_lqp(producer)
-            case InputResolution():
-                return self._field_access(resolution, filters)
+            case InputResolution(input_expr=input_expr, field_name=field_name):
+                # The element the name reads, filtered by the brackets it crossed.
+                filters = self._annotator.filters_of(node)
+                element = functools.reduce(self._filtered, filters, self._built_lqp(input_expr))
+                return self._field_access(element, field_name)
             case SchemaResolution(key=key, nql_type=nql_type):
                 return lqp.ScanNode(output_type=nql_type, key=key)
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
-    def _field_access(
-        self, resolution: InputResolution, filters: tuple[ast.Filter, ...]
-    ) -> lqp.FieldAccessNode:
-        # Keyed by (input_expr, field_name, filters); field_type is compare=False.
-        producer = functools.reduce(self._filtered, filters, self._built_lqp(resolution.input_expr))
-        # The filters replace the rows the field's type starts with.
-        rows = producer.output_type.cardinality
-        field_type = resolution.field_type
+    def _field_access(self, producer: lqp.LQPNode, field_name: str) -> lqp.FieldAccessNode:
+        producer_type = producer.output_type
+        field_type = struct_element(producer_type).get_field(field_name).field_type
         return lqp.FieldAccessNode(
-            output_type=NqlType(field_type.element, rows + field_type.cardinality[len(rows) :]),
+            output_type=effective_field_type(field_type, producer_type.cardinality),
             producer=producer,
-            field_name=resolution.field_name,
+            field_name=field_name,
         )
 
     @functools.cache  # noqa: B019  -- Builder is query-scoped; leak is bounded.
@@ -267,7 +260,7 @@ class Builder:
             match item:
                 case ast.Star():
                     for resolution in self._annotator.star_expansion_of(item):
-                        access = self._field_access(resolution, ())
+                        access = self._field_access(input_lqp, resolution.field_name)
                         self._spans.setdefault(id(access), item.span)
                         items.append((resolution.field_name, access))
                 case ast.StructItem(name=name, expr=expr):

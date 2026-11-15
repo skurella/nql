@@ -17,22 +17,18 @@ class SiblingResolution:
     producer: ast.Expression
 
 
-@dataclass(frozen=True)
+@dataclass
 class InputResolution:
     """A name resolved through an input frame. Names a field of the input
     expression of a projection, value projection or filter, or of an
     element its chain's steps passed through; the LQP builder lowers it
     to a FieldAccessNode wrapping that expression. `field_type` is the field's
-    *effective* type (the input's cardinality followed by the field's) — precomputed
-    here so the builder needs no cardinality logic beyond replacing the rows
-    of an input that brackets filter. It's excluded
-    from equality/hashing because it's a derived function of
-    `(input_expr, field_name)`; two InputResolutions for the same
-    logical access dedupe to one cached FieldAccessNode."""
+    *effective* type (the input's cardinality followed by the field's), for
+    the annotator; the builder derives the access's type from its producer."""
 
     input_expr: ast.Expression
     field_name: str
-    field_type: NqlType = field(compare=False)
+    field_type: NqlType
 
 
 @dataclass(frozen=True)
@@ -77,7 +73,7 @@ class InputFrame:
     InputResolution values pinned to the input expression so the LQP
     builder can wrap them in FieldAccessNodes.
     The full input type is held so resolutions can carry the field's
-    effective type — the builder reads that and never touches cardinality."""
+    effective type for the annotator."""
 
     input_expr: ast.Expression
     input_type: NqlType
@@ -161,7 +157,9 @@ def resolve(
 def _rows(scope: Scope, subscope: Scope) -> tuple[Cardinality, tuple[ast.Filter, ...]]:
     """The context of `subscope`'s last frame, and the filters of the brackets
     between it and the top of `scope` whose result has that context's
-    length; a longer bracket filters lists in those rows, not the rows."""
+    length; a longer bracket filters lists in those rows, not the rows.
+    A bracket is longer than the context its chain is in, so it matches
+    only its own chain's elements."""
     context = context_cardinality(subscope)
     filters = tuple(
         frame.filter
