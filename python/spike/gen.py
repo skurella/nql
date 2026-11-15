@@ -96,7 +96,7 @@ class Gen:
         if not names:
             return None
         # Prefer inner frames.
-        weights = [4.0 if d == 0 else (1.5 if d < len(scope.frames) else 0.7) for _, _, d in names]
+        weights = [4.0 if d == 0 else (3.0 if d < len(scope.frames) else 0.7) for _, _, d in names]
         name, kind, _ = self.r.choices(names, weights)[0]
         return name, kind
 
@@ -113,7 +113,7 @@ class Gen:
         row = scope.push(dict(kind.fields))
         r = self.r.random()
         if r < 0.3:
-            return f"{base}[{self.scalar('bool', row, d - 1)}]", kind
+            return f"{base}[{self.pred(row, d - 1)}]", kind
         if r < 0.55:
             text, fields = self.items(row, d - 1)
             return f"{base}.{{{text}}}", T(fields)
@@ -124,7 +124,7 @@ class Gen:
                 inner = kind.fields[n]
                 assert isinstance(inner, T)
                 return f"{base}.{n}", inner
-            return f"{base}[{self.scalar('bool', row, d - 1)}]", kind
+            return f"{base}[{self.pred(row, d - 1)}]", kind
         if r < 0.85:
             text, keys = self.items(row, d - 1, allow_star=False, max_items=2)
             value = T({n: k for n, k in kind.fields.items() if n not in keys})
@@ -160,6 +160,16 @@ class Gen:
         return ", ".join(parts), fields
 
     def value(self, scope: Scope, d: int) -> tuple[str, Kind]:
+        row = scope.frames[-1] if scope.frames else {}
+        nested = [n for n, k in row.items() if isinstance(k, T) and k.many]
+        if nested and d > 0 and self.r.random() < 0.25:
+            # A projection over a nested list of the row: its items can read
+            # the enclosing row's fields, which the builder lifts (zip_depth > 0).
+            name = self.r.choice(nested)
+            inner = row[name]
+            assert isinstance(inner, T)
+            text, fields = self.items(scope.push(dict(inner.fields)), d - 1)
+            return f"{name}.{{{text}}}", T(fields)
         r = self.r.random()
         if r < 0.55 or d <= 0:
             kind = self.r.choice(["int", "int", "text", "bool", "float"])
@@ -168,6 +178,21 @@ class Gen:
             return self.table(scope, d - 1)
         text, fields = self.items(scope, d - 1, allow_star=False, max_items=2)
         return f"{{{text}}}", T(fields, many=False)
+
+    def pred(self, scope: Scope, d: int) -> str:
+        """A filter predicate, usually reading a field of the element: one
+        that reads no data keeps all or nothing."""
+        row = scope.frames[-1] if scope.frames else {}
+        scalars = [(n, k) for n, k in row.items() if k in ("int", "text")]
+        if not scalars or self.r.random() < 0.15:
+            return self.scalar("bool", scope, d)
+        name, k = self.r.choice(scalars)
+        op = self.r.choice(["=", "!=", "<", ">", ">="] if k == "int" else ["=", "!="])
+        other = self.scalar(k, scope, d - 1) if self.r.random() < 0.6 else self.r.choice(LITS[k])
+        text = f"{name} {op} {other}"
+        if self.r.random() < 0.2:
+            text = f"({text} {self.r.choice(['and', 'or'])} {self.pred(scope, d - 1)})"
+        return text
 
     # --- scalars ---
 

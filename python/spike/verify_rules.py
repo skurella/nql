@@ -1,46 +1,72 @@
+"""Check every rule firing on its own, on every catalog: the matched node and
+its replacement evaluate the same (the replacement may fail only where the
+original fails). Both rule sets: Python rules through A2, pattern-language
+rules through `innermost`."""
+
 from collections import Counter
 from nql.optimizer import rules_py as R
-from nql.optimizer.passes import VerifyingInterner
-from spike.harness import CATALOG, corpus_queries, plan
-
-qs = corpus_queries() + open("spike/generated.txt").read().splitlines()
-checked = 0
-failures = Counter()
-for q in qs:
-    mk = VerifyingInterner(CATALOG)
-    mk.import_plan(plan(q))
-    checked += mk.checked
-    failures.update(rule for rule, _ in mk.failures)
-print("firings checked:", checked, "failures by rule:", dict(failures))
+from nql.optimizer import strategy as S
+from nql.optimizer.core import OptExecutor, strict_equal
+from nql.optimizer.passes import NormalizingInterner
+from nql.optimizer.rules_dsl import RULES
+from spike.harness import CATALOGS, corpus_queries, plan
 
 
-# Plant a bug to show attribution: drop the totality guard on aggregate_out_of_lift.
-def buggy_aggregate_out_of_lift(node, mk):
+def outcome(node, cat):
+    try:
+        return "ok", OptExecutor(cat).execute(node)
+    except (AssertionError, ArithmeticError) as e:
+        return "error", type(e).__name__
+
+
+def check(pairs, failures, examples, q):
+    n = 0
+    for rule, before, after in pairs:
+        n += 1
+        for cat in CATALOGS:
+            (k1, v1), (k2, v2) = outcome(before, cat), outcome(after, cat)
+            if k1 == "ok" and (k2 != "ok" or not strict_equal(v1, v2)):
+                failures[rule] += 1
+                examples.setdefault(rule, (q, f"{v1!r} vs {v2!r}"[:150]))
+                break
+    return n
+
+
+class Tracing(NormalizingInterner):
+    def __init__(self, rules):
+        super().__init__(rules)
+        self.stats.keep_trace = True
+
+
+def verify(qs, py_rules=R.ALL_RULES, label=""):
+    failures, examples, checked = Counter(), {}, 0
+    for q in qs:
+        mk = Tracing(py_rules)
+        mk.import_plan(plan(q))
+        checked += check(mk.stats.trace, failures, examples, q)
+        _, ctx = S.run(S.innermost(S.Rules(RULES)), plan(q), trace=True)
+        checked += check([(n, b, a) for n, _, b, a in ctx.trace], failures, examples, q)
+    print(f"{label}firings checked: {checked}, failing: {dict(failures)}")
+    for rule, (q, d) in examples.items():
+        print(f"   {rule}: {q} | {d}")
+
+
+if __name__ == "__main__":
+    qs = corpus_queries() + open("spike/generated.txt").read().splitlines()
+    verify(qs)
+
+    # A planted bug: aggregate_out_of_lift without its totality guard.
     from nql.planner import lqp
 
-    match node:
-        case lqp.AggregateNode(op=op, operand=lqp.LiftNode(producer=p, donor=d, zip_depth=z)) if (
-            R.card(node) == R.card(d)
-        ):
-            return mk.lift(mk.aggregate(op.name, p, z), d, z)
-    return None
+    def buggy_aggregate_out_of_lift(node, mk):
+        match node:
+            case lqp.AggregateNode(
+                op=op, operand=lqp.LiftNode(producer=p, donor=d, zip_depth=z)
+            ) if R.card(node) == R.card(d):
+                return mk.lift(mk.aggregate(op.name, p, z), d, z)
+        return None
 
-
-buggy = [buggy_aggregate_out_of_lift if r is R.aggregate_out_of_lift else r for r in R.ALL_RULES]
-checked = 0
-failures = Counter()
-examples = {}
-for q in qs:
-    mk = VerifyingInterner(CATALOG, buggy)
-    try:
-        mk.import_plan(plan(q))
-    except Exception as e:
-        failures["(crash)"] += 1
-        continue
-    checked += mk.checked
-    for rule, detail in mk.failures:
-        failures[rule] += 1
-        examples.setdefault(rule, (q, detail))
-print("with planted bug: firings checked:", checked, "failures by rule:", dict(failures))
-for rule, (q, detail) in examples.items():
-    print(" ", rule, "e.g.", q, "|", detail[:120])
+    buggy = [
+        buggy_aggregate_out_of_lift if r is R.aggregate_out_of_lift else r for r in R.ALL_RULES
+    ]
+    verify(qs, buggy, "planted bug: ")

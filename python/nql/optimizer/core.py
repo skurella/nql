@@ -102,7 +102,8 @@ class OptExecutor(Executor):
             )
         else:
             result = super()._eval(node)
-        self.work += _size(result)
+        if not isinstance(node, lqp.ScanNode):  # a catalog lookup computes nothing
+            self.work += _size(result)
         return result
 
 
@@ -152,7 +153,8 @@ def params(node: Node) -> tuple[Any, ...]:
     the node (its type included)."""
     match node:
         case lqp.LiteralNode(value=value):
-            return (type(value).__name__, value)
+            # repr too: -0.0 == 0.0 but they are different literals.
+            return (type(value).__name__, value, repr(value))
         case lqp.ScanNode(key=key):
             return (key,)
         case lqp.ProjectionNode(fields=fields, input=input_node):
@@ -392,14 +394,15 @@ def transform_bottom_up(root: Node, fn: Callable[[Node, tuple[Node, ...]], Node]
 # --- Checking -----------------------------------------------------------------
 
 
-def types_alpha_equal(a: NqlType, b: NqlType, injective: bool = False) -> bool:
+def types_alpha_equal(a: NqlType, b: NqlType, injective: bool = False, fixed: Any = ()) -> bool:
     """`b` is `a` with its alignments substituted: a consistent map from
     `a`'s alignments to `b`'s. With `injective`, a renaming (alpha-equality).
     A rewrite may identify two alignments (removing `[true]` merges the
     filter's alignment with its input's), which only makes more cardinalities
     equal; no LQP invariant requires two alignments to differ."""
-    forward: dict[int, int] = {}
-    backward: dict[int, int] = {}
+    # `fixed` alignments (the catalog's) must map to themselves.
+    forward: dict[int, int] = {id(x): id(x) for x in fixed}
+    backward: dict[int, int] = {id(x): id(x) for x in fixed}
 
     def same_alignment(x: Alignment, y: Alignment) -> bool:
         if forward.setdefault(id(x), id(y)) != id(y):
@@ -434,4 +437,6 @@ def strict_equal(a: Value, b: Value) -> bool:
     if isinstance(a, dict):
         assert isinstance(b, dict)
         return list(a) == list(b) and all(strict_equal(a[k], b[k]) for k in a)
+    if isinstance(a, float):
+        return repr(a) == repr(b)  # tells -0.0 from 0.0; nan equals nan
     return a == b

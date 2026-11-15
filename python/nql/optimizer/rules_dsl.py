@@ -20,9 +20,16 @@ a, b, d, d2, p, x, y, pred, key, fs, f, z, z2, o, va, vb = (
 def _fold_binary(m: Match) -> Any:
     try:
         value = BINARY_OPS[m.o].apply(m.va, m.vb)
-    except ZeroDivisionError:
+    except ArithmeticError:
         return None
     return m.mk.literal(value)
+
+
+def _fold_unary(m: Match) -> Any:
+    try:
+        return m.mk.literal(UNARY_OPS[m.o].apply(m.va))
+    except ArithmeticError:
+        return None
 
 
 def _field_of_projection(m: Match) -> Any:
@@ -39,8 +46,8 @@ def _identity_projection(m: Match) -> Any:
     fields = m.fs
     if not fields:
         return None
-    # Read the access nodes back: only the DAG engine can, so this rule is
-    # DAG-only (the e-graph has an equivalent multi-pattern-free check).
+    # Read the access nodes back through the constructors: the interner and
+    # the e-graph both answer `as_field_access` and `same`.
     mk = m.mk
     producer = None
     for name, child in fields:
@@ -73,7 +80,7 @@ RULES: list[Rule] = [
     Rule(
         "fold_unary",
         P.UnaryExpr(P.Literal(value=va), op=o),
-        lambda m: m.mk.literal(UNARY_OPS[m.o].apply(m.va)),
+        _fold_unary,
     ),
     # --- lift
     Rule(
@@ -156,7 +163,6 @@ RULES: list[Rule] = [
         "identity_projection",
         P.Projection(fields=fs, input=ANY),
         _identity_projection,
-        tags=frozenset({"dag-only"}),
     ),
     # --- restrict: a filter of axis k-1 (k = the predicate's depth) moves
     # into whatever computes that axis pointwise.
@@ -213,13 +219,13 @@ RULES: list[Rule] = [
     ),
     Rule(
         "filter_true",
-        P.Filter(x, P.Literal(value=True)),
+        P.Filtering(x, P.Literal(value=True)),
         x,
         tags=frozenset({"removes-alignment"}),
     ),
     Rule(
         "filter_true_lifted",
-        P.Filter(x, P.Lift(P.Literal(value=True), ANY, zip=ANY)),
+        P.Filtering(x, P.Lift(P.Literal(value=True), ANY, zip=ANY)),
         x,
         tags=frozenset({"removes-alignment"}),
     ),

@@ -97,9 +97,7 @@ class Cascades:
             from nql.optimizer.egraph import _param_dict
 
             params = _param_dict(kind_name, ps)
-            envs = list(
-                _match_node(rule.lhs, kind_name, params, kids, self.access, {"self": c})
-            )
+            envs = list(_match_node(rule.lhs, kind_name, params, kids, self.access, {"self": c}))
             for env in envs:
                 m = Match(env, self.g)
                 if rule.guard is not None and not rule.guard(m):

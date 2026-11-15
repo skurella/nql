@@ -64,7 +64,7 @@ def fold_binary(node: Node, mk: Interner) -> Node | None:
         ):
             try:
                 value = op.apply(a, b)
-            except ZeroDivisionError:
+            except ArithmeticError:  # division by zero, overflow
                 return None
             return mk.literal(value)  # type: ignore[arg-type]
     return None
@@ -242,11 +242,19 @@ def restrict_down(node: Node, mk: Interner) -> Node | None:
 
 
 def filter_true(node: Node, mk: Interner) -> Node | None:
-    """Filter(x, true) -> x, the predicate a (lifted) literal true."""
+    """Filter(x, true) -> x, the predicate a (lifted) literal true. Every
+    node that filters by one predicate at one axis shares the alignment that
+    filter mints, so removing it must match outer filters too: otherwise a
+    projection's input loses the alignment while its fields keep it."""
     match node:
-        case lqp.FilterNode(input=x, predicate=lqp.LiteralNode(value=True)):
+        case lqp.FilterNode(input=x, predicate=pred) | OuterFilterNode(input=x, predicate=pred):
+            pass
+        case _:
+            return None
+    match pred:
+        case lqp.LiteralNode(value=True):
             return x
-        case lqp.FilterNode(input=x, predicate=lqp.LiftNode(producer=lqp.LiteralNode(value=True))):
+        case lqp.LiftNode(producer=lqp.LiteralNode(value=True)):
             return x
     return None
 

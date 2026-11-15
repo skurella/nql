@@ -27,7 +27,7 @@ from typing import Any
 from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.optimizer.core import Node, OuterFilterNode, children, literal_element, params, walk
 from nql.optimizer.core import kind as node_kind
-from nql.optimizer.pattern import Match, Rule, instantiate, match
+from nql.optimizer.pattern import Match, Rule, _kind_matches, instantiate, match
 from nql.planner import lqp
 from nql.types import (
     Alignment,
@@ -59,6 +59,9 @@ class EGraph:
         self.alignment_parent: dict[int, Alignment] = {}
         self._minted: dict[Any, tuple[Alignment, ...]] = {}
         self.unions = 0
+        # Every alignment whose id is a key in alignment_parent, kept alive
+        # so ids are never reused.
+        self._alive: list[Alignment] = []
         self.dirty = False
 
     # --- union-finds ---
@@ -89,6 +92,7 @@ class EGraph:
             x, y = self.canon_alignment(x), self.canon_alignment(y)
             if x is not y:
                 self.alignment_parent[id(x)] = y
+                self._alive += [x, y]
         if isinstance(s.element, StructType):
             assert isinstance(t.element, StructType)
             assert [f.name for f in s.element.fields] == [f.name for f in t.element.fields]
@@ -176,6 +180,7 @@ class EGraph:
                         x, y = self.canon_alignment(x), self.canon_alignment(y)
                         if x is not y:
                             self.alignment_parent[id(y)] = x
+                            self._alive += [x, y]
                             unified = True
                 else:
                     table[ck] = minted
@@ -255,7 +260,7 @@ class EGraph:
     # --- constructors (the API rules build with) ---
 
     def literal(self, value: Any) -> ClassId:
-        return self.add(("Literal", (type(value).__name__, value), ()))
+        return self.add(("Literal", (type(value).__name__, value, repr(value)), ()))
 
     def scan(self, key: str, t: NqlType) -> ClassId:
         return self.add(("Scan", (key, t), ()))
@@ -397,13 +402,16 @@ def saturate(
 ) -> SaturationReport:
     report = SaturationReport()
     access = EGraphAccess(g)
-    rules = [r for r in rules if "dag-only" not in r.tags or True]
     for iteration in range(max_iterations):
         report.iterations = iteration + 1
         # Search: collect every match first, then apply (egg's two phases).
         found: list[tuple[Rule, ClassId, dict[str, Any]]] = []
         for c in list(g.classes):
+            kinds = {n[0] for n in g.classes[c].nodes} if c in g.classes else set()
             for rule in rules:
+                # Count an attempt as Cascades does: after the root kind check.
+                if not any(_kind_matches(rule.lhs.kind, k) for k in kinds):
+                    continue
                 report.attempts += 1
                 for env in match(rule.lhs, c, access, {"self": c}):
                     found.append((rule, c, env))

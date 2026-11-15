@@ -26,6 +26,33 @@ CATALOG: SchemaCatalog = build_test_catalog(build_catalog_alignments())
 _PARSER = Parser()
 
 
+def _variants() -> list[SchemaCatalog]:
+    from spike.catalogs import variant
+
+    return [variant(CATALOG, seed) for seed in (1, 2, 3, 4)]
+
+
+# Every plan is executed on each of these: the test catalog and four
+# reshaped copies of it.
+CATALOGS: list[SchemaCatalog] = [CATALOG, *_variants()]
+
+
+def _catalog_alignments() -> list[Any]:
+    out: list[Any] = []
+
+    def visit(t: Any) -> None:
+        out.extend(t.cardinality)
+        for f in getattr(t.element, "fields", ()):
+            visit(f.field_type)
+
+    for name in CATALOG.names():
+        visit(CATALOG.get_type(name))
+    return out
+
+
+_FIXED = _catalog_alignments()
+
+
 def corpus_queries() -> list[str]:
     out: list[str] = []
     for name in dir(corpus):
@@ -48,13 +75,13 @@ def plan(source: str) -> Any:
     return Builder(annotator).build(node)
 
 
-def execute(root: Any) -> tuple[str, Any, int]:
-    """('ok', value, work) or ('error', exception type name, work)."""
-    executor = OptExecutor(CATALOG)
+def execute(root: Any, catalog: SchemaCatalog | None = None) -> tuple[str, Any, int]:
+    """('ok', value, work) or ('error', exception type and message, work)."""
+    executor = OptExecutor(catalog or CATALOG)
     try:
         return "ok", executor.execute(root), executor.work
-    except (AssertionError, ZeroDivisionError) as e:
-        return "error", type(e).__name__, executor.work
+    except (AssertionError, ArithmeticError) as e:
+        return "error", f"{type(e).__name__}: {e}", executor.work
 
 
 @dataclass
@@ -75,8 +102,8 @@ type Optimize = Callable[[Any], tuple[Any, dict[str, Any]]]
 
 def run_one(optimize: Optimize, source: str) -> QueryResult:
     root = plan(source)
-    before = execute(root)
-    result = QueryResult(source, "same", nodes_before=node_count(root), work_before=before[2])
+    befores = [execute(root, c) for c in CATALOGS]
+    result = QueryResult(source, "same", nodes_before=node_count(root), work_before=befores[0][2])
     start = time.perf_counter()
     try:
         optimized, stats = optimize(root)
@@ -87,19 +114,26 @@ def run_one(optimize: Optimize, source: str) -> QueryResult:
     result.seconds = time.perf_counter() - start
     result.stats = stats
     result.nodes_after = node_count(optimized)
-    after = execute(optimized)
-    result.work_after = after[2]
-    if not types_alpha_equal(root.output_type, optimized.output_type):
+    afters = [execute(optimized, c) for c in CATALOGS]
+    result.work_after = afters[0][2]
+    if not types_alpha_equal(root.output_type, optimized.output_type, fixed=_FIXED):
         result.outcome = "type-mismatch"
-    elif before[0] == "ok" and after[0] == "ok":
-        if not strict_equal(before[1], after[1]):
-            result.outcome = "value-mismatch"
-            result.detail = f"{before[1]!r}\n!=\n{after[1]!r}"
-    elif before[0] == "error" and after[0] == "ok":
-        result.outcome = "error-removed"
-    elif before[0] == "ok" and after[0] == "error":
-        result.outcome = "error-added"
-        result.detail = str(after[1])
+        return result
+    # The worst outcome over all catalogs.
+    rank = ["same", "error-removed", "error-changed", "error-added", "value-mismatch"]
+    for before, after in zip(befores, afters, strict=True):
+        outcome, detail = "same", ""
+        if before[0] == "ok" and after[0] == "ok":
+            if not strict_equal(before[1], after[1]):
+                outcome, detail = "value-mismatch", f"{before[1]!r}\n!=\n{after[1]!r}"
+        elif before[0] == "error" and after[0] == "ok":
+            outcome = "error-removed"
+        elif before[0] == "ok" and after[0] == "error":
+            outcome, detail = "error-added", str(after[1])
+        elif before[1] != after[1]:
+            outcome, detail = "error-changed", f"{before[1]} -> {after[1]}"
+        if rank.index(outcome) > rank.index(result.outcome):
+            result.outcome, result.detail = outcome, detail
     return result
 
 
@@ -127,7 +161,7 @@ def summarize(name: str, results: list[QueryResult]) -> str:
 
 
 def failures(results: list[QueryResult], limit: int = 10) -> str:
-    bad = [r for r in results if r.outcome not in ("same", "error-removed")]
+    bad = [r for r in results if r.outcome not in ("same", "error-removed", "error-changed")]
     return "\n".join(f"--- {r.outcome}: {r.source}\n{r.detail}" for r in bad[:limit])
 
 
