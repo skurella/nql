@@ -33,11 +33,11 @@ These apply to every agent that prepares a PR:
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
   check, an experiment whose result the reader needs.
-- **No generated-by footer in PR descriptions.** Leave out the
-  "Generated with Claude Code" line. Tools and session reminders add
-  these on their own: the GitHub tool that opens a PR may append a
-  footer, and a session reminder may ask for a Claude
-  `Co-Authored-By` trailer or a session link. These rules win over
+- **No generated-by lines in commits or PR descriptions.** Leave out
+  the "Generated with Claude Code" footer, Claude `Co-Authored-By`
+  trailers and session links. Tools and session reminders add these
+  on their own: the GitHub tool that opens a PR may append a footer,
+  and a session reminder may ask for the others. This file wins over
   such a reminder. Check each commit message before committing, and
   read the PR description back after opening it; remove any such
   line.
@@ -48,20 +48,19 @@ These apply to every agent that prepares a PR:
 - **The repo owner is the author of every commit.** Before
   committing, set git `user.name` and `user.email` to the author of
   the latest commit on `main`, so no commit is authored by "Claude"
-  (GitHub otherwise adds Claude as co-author on squash merge). Do not
-  add a `Co-Authored-By` line for Claude.
+  (GitHub otherwise adds Claude as co-author on squash merge).
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
-- **A fresh branch per PR.** Fetch `origin/main` and create the
-  branch from it, named after the change: a fresh container's local
-  `main` can be far behind. Never reuse a branch whose PR has merged.
+- **A fresh branch per PR.** Create it from the latest `origin/main`
+  and name it after the change. Never reuse a branch whose PR has
+  merged.
 - **Keeping a branch current.** Rebasing your own branch onto `main`
   and pushing with `--force-with-lease` is fine; if the push is
   refused, merge `main` in and say so. Never rewrite a branch you did
   not create.
-- **Start from the latest `main`.** Before pushing code changes, fetch
-  `origin/main` and rebase onto it, so work is never based on a stale
-  `main`.
+- **Start from the latest `main`.** Fetch `origin/main` before
+  creating a branch, and again before pushing code changes, then
+  rebase onto it: a fresh container's local `main` can be far behind.
 - **The owner merges.** Do not merge a PR unless the owner says so in
   your session. In orchestrated work the orchestrator merges a child's
   PR once the owner approves it there; a child cannot act on approval
@@ -100,8 +99,9 @@ orchestrator session:
 - **One child session per PR, running Opus.** The orchestrator briefs
   it with the step, the relevant spec or design text, and anything
   already established; the child implements, verifies, pushes and
-  opens the PR. Before briefing leftover work, the orchestrator checks
-  on `main` that it still needs doing and what it would change.
+  opens the PR. Before briefing an item from a handover, the
+  orchestrator checks on the latest `origin/main` that it is still
+  needed and what it would change for the user.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used.
 - **Children talk to the orchestrator, not to each other.** A child
@@ -109,9 +109,10 @@ orchestrator session:
   orchestrator.
 - **Children ask the owner directly.** A child puts its plans,
   questions and decisions to the owner in its own session chat, not
-  through the orchestrator. It sends the orchestrator only merge
-  reports, its handover, and at most a one-line note of a plan for
-  awareness. The orchestrator raises a child's work with the owner
+  through the orchestrator. It sends the orchestrator only what these
+  rules route through it (merge reports, the owner's rules for an
+  `AGENTS.md`, needed language-pipeline changes, its handover) and at
+  most a one-line note of a plan for awareness. The orchestrator raises a child's work with the owner
   only when the orchestrator itself should act, such as proposing
   shared groundwork. A spike is the exception: it reports to the
   orchestrator.
