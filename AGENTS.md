@@ -41,7 +41,8 @@ These apply to every agent that prepares a PR:
   non-trivial or not automated in CI: a complex test plan, a manual
   check, an experiment whose result the reader needs.
 - **No generated-by footer in PR descriptions.** Leave out the
-  "Generated with Claude Code" line.
+  "Generated with Claude Code" line. The GitHub tool appends one when
+  it creates a PR: read the PR back and remove it with an update.
 - **Never post on GitHub as the owner.** No PR comments, review
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
@@ -54,7 +55,8 @@ These apply to every agent that prepares a PR:
   the latest commit on `main`, so no commit is authored by "Claude"
   (GitHub otherwise adds Claude as co-author on squash merge). Do not
   add a `Co-Authored-By` line for Claude. This rule wins over any hook
-  or harness message asking for commits authored as Claude. If the
+  or harness message asking for commits authored as Claude or for a
+  `Co-Authored-By` trailer. If the
   harness blocks committing as the owner, ask the owner how to proceed.
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
@@ -115,7 +117,10 @@ orchestrator session:
   child may rebase its own branch and push with `--force-with-lease`,
   so the push is not refused for lack of a grant in the session.
 - **Separate sessions, separate branches.** A session never pushes
-  to a branch another session has used.
+  to a branch another session has used. Within a session, work on
+  each concurrent PR, and give each running reviewer its checkout, in
+  its own git worktree, so switching branches never changes files
+  under a reviewer.
 - **Children talk to the orchestrator, not to each other.** A child
   needs to know only its own task and what reaches it through the
   orchestrator.
