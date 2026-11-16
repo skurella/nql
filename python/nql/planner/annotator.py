@@ -1,9 +1,17 @@
+from dataclasses import dataclass
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
 from nql.functions.catalog import FunctionCatalog, builtin_functions
-from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
+from nql.functions.declarations import (
+    AggregateFunction,
+    BinaryOp,
+    Default,
+    GroupFunction,
+    ListFunction,
+    UnaryOp,
+)
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
@@ -41,6 +49,16 @@ from nql.types import (
 type StarExpansion = tuple[InputResolution, ...]
 
 
+@dataclass(frozen=True)
+class CallResolution:
+    """What a call resolved to: its function, and its argument per parameter
+    name, with a synthesized argument for a parameter the call leaves out
+    (`by: {*}`), so the builder builds what was annotated."""
+
+    function: ListFunction
+    arguments: dict[str, ast.Expression]
+
+
 class Annotator:
     """Walks an AST, resolving names and inferring types. Resolutions are
     tagged: a sibling reference points at the producing AST node directly,
@@ -68,13 +86,10 @@ class Annotator:
         # order. The LQP builder wraps each in a FieldAccessNode against
         # the projection's input.
         self.star_expansions: dict[int, StarExpansion] = {}
-        # For each `group` call, its `by:` struct literal (a synthesized
-        # `{*}` when omitted), so the builder builds what was annotated.
-        self.group_bodies: dict[int, ast.StructLiteral] = {}
-        # For each operator and aggregate call, the function or operator it
-        # resolved to in the FunctionCatalog, so the LQP builder does not look
-        # it up again.
-        self.function_resolutions: dict[int, BinaryOp | UnaryOp | AggregateFunction] = {}
+        # For each operator, the operator it resolved to in the
+        # FunctionCatalog; for each call, its CallResolution. The LQP builder
+        # reads them instead of looking them up again.
+        self.function_resolutions: dict[int, BinaryOp | UnaryOp | CallResolution] = {}
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
@@ -88,9 +103,6 @@ class Annotator:
     def star_expansion_of(self, node: ast.Star) -> StarExpansion:
         return self.star_expansions[id(node)]
 
-    def group_body_of(self, node: ast.Call) -> ast.StructLiteral:
-        return self.group_bodies[id(node)]
-
     def binary_operator_of(self, node: ast.BinaryExpr) -> BinaryOp:
         resolved = self.function_resolutions[id(node)]
         assert isinstance(resolved, BinaryOp)
@@ -101,9 +113,9 @@ class Annotator:
         assert isinstance(resolved, UnaryOp)
         return resolved
 
-    def aggregate_of(self, node: ast.Call) -> AggregateFunction:
+    def call_resolution_of(self, node: ast.Call) -> CallResolution:
         resolved = self.function_resolutions[id(node)]
-        assert isinstance(resolved, AggregateFunction)
+        assert isinstance(resolved, CallResolution)
         return resolved
 
     def annotate(self, node: ast.Expression) -> NqlType:
@@ -276,8 +288,32 @@ class Annotator:
         A call resolves its name before its arguments, so the first unknown
         function in source order is reported. The functions today are the
         aggregates, which take one positional argument, and `group` (see
-        `_visit_group`).
+        `_visit_group`). The arguments are checked against the function's
+        parameters (`_bind_arguments`) before any is visited.
+        """
+        # Resolve the function.
+        function = self._functions.function(node.name)
+        if function is None:
+            raise AnnotationError(f"unknown function {node.name!r}", node.span)
+        arguments = self._bind_arguments(node, function)
+        self.function_resolutions[id(node)] = CallResolution(function, arguments)
 
+        match function:
+            case AggregateFunction():
+                return self._visit_aggregate(node, function, arguments, scope)
+            case GroupFunction():
+                return self._visit_group(node, arguments, scope)
+            case _:
+                raise AssertionError(f"no annotation for function {function.name!r}")
+
+    def _visit_aggregate(
+        self,
+        node: ast.Call,
+        function: AggregateFunction,
+        arguments: dict[str, ast.Expression],
+        scope: Scope,
+    ) -> NqlType:
+        """
         An aggregate's result is at its context K: the cardinality of the
         innermost enclosing projection, value projection, filter predicate or
         `group` `by:` body (`()` at top level). Its operand starts with K, and
@@ -288,38 +324,8 @@ class Annotator:
         - `courses.{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
         - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
         """
-        # Resolve the function.
-        function = None if node.name == "group" else self._functions.function(node.name)
-        if function is None and node.name != "group":
-            raise AnnotationError(f"unknown function {node.name!r}", node.span)
-
-        # Reject duplicate named arguments.
-        seen: set[str] = set()
-        for named_arg in node.named_args:
-            if named_arg.name in seen:
-                raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
-            seen.add(named_arg.name)
-
-        # `group` checks its own arguments.
-        if function is None:
-            return self._visit_group(node, scope)
-
-        # Check the arguments against the signature: aggregates take exactly
-        # one positional argument and no named ones.
-        if node.named_args:
-            raise AnnotationError(
-                f"function {node.name!r} has no parameter {node.named_args[0].name!r}",
-                node.named_args[0].span,
-            )
-        if len(node.args) != 1:
-            raise AnnotationError(
-                f"function {node.name!r} takes 1 argument, got {len(node.args)}", node.span
-            )
-
-        self.function_resolutions[id(node)] = function
-
         # Fold the operand's axes past the enclosing context.
-        operand_type = self.visit(node.args[0], scope)
+        operand_type = self.visit(arguments["operand"], scope)
         cardinality = context_cardinality(scope)
         if len(operand_type.cardinality) <= len(cardinality):
             raise AnnotationError(
@@ -336,6 +342,56 @@ class Annotator:
                 node.span,
             )
         return NqlType(element_type, cardinality)
+
+    def _bind_arguments(self, node: ast.Call, function: ListFunction) -> dict[str, ast.Expression]:
+        """The call's argument for each of `function`'s parameters: positional
+        arguments in order, named ones by name, and a synthesized argument for
+        a named parameter the call leaves out. Checks, in this order, for a
+        duplicate named argument, a named argument the function does not
+        have, and the number of positional arguments."""
+        # Check for duplicate named arguments.
+        seen: set[str] = set()
+        for named_arg in node.named_args:
+            if named_arg.name in seen:
+                raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
+            seen.add(named_arg.name)
+
+        # Check that each named argument names a named parameter.
+        named_parameter_names = {parameter.name for parameter in function.named_parameters}
+        for named_arg in node.named_args:
+            if named_arg.name not in named_parameter_names:
+                raise AnnotationError(
+                    f"function {node.name!r} has no parameter {named_arg.name!r}", named_arg.span
+                )
+
+        # Check the number of positional arguments; the text says "positional"
+        # only where the function also takes named arguments.
+        if len(node.args) != len(function.positional_parameters):
+            kind = "positional argument" if function.named_parameters else "argument"
+            plural = "" if len(function.positional_parameters) == 1 else "s"
+            raise AnnotationError(
+                f"function {node.name!r} takes {len(function.positional_parameters)}"
+                f" {kind}{plural}, got {len(node.args)}",
+                node.span,
+            )
+
+        # Bind the positional arguments in order and the named ones by name,
+        # synthesizing the default of a named parameter the call leaves out.
+        arguments = dict(zip(function.positional_parameters, node.args, strict=True))
+        given = {named_arg.name: named_arg.expr for named_arg in node.named_args}
+        for parameter in function.named_parameters:
+            if parameter.name in given:
+                arguments[parameter.name] = given[parameter.name]
+            else:
+                arguments[parameter.name] = self._default_argument(parameter.default, node.span)
+        return arguments
+
+    @staticmethod
+    def _default_argument(default: Default, span: Span) -> ast.Expression:
+        """The argument a call that leaves out a parameter gets, at the call's span."""
+        match default:
+            case Default.ALL_FIELDS:
+                return ast.StructLiteral(span=span, fields=[ast.Star(span=span)])
 
     def _visit_filter(self, node: ast.Bracket, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
@@ -354,7 +410,9 @@ class Annotator:
         # Output cardinality contract is documented on lqp.FilterNode.
         return NqlType(input_type.element, (*input_cardinality[:-1], Alignment()))
 
-    def _visit_group(self, node: ast.Call, scope: Scope) -> NqlType:
+    def _visit_group(
+        self, node: ast.Call, arguments: dict[str, ast.Expression], scope: Scope
+    ) -> NqlType:
         """`group(x, by: {k1, k2})`. The `by:` struct literal is the key: it
         is evaluated per element of `x` like the body of `x.{...}`, and
         elements with equal keys form a group. Each output row is the key's
@@ -372,23 +430,10 @@ class Annotator:
         `value` rows are the elements without the fields the key carries:
         an element field is dropped when `by:` has a field of that name
         (docs/query-language.md, Group)."""
-        for named_arg in node.named_args:
-            if named_arg.name != "by":
-                raise AnnotationError(
-                    f"function 'group' has no parameter {named_arg.name!r}", named_arg.span
-                )
-        if len(node.args) != 1:
-            raise AnnotationError(
-                f"function 'group' takes 1 positional argument, got {len(node.args)}", node.span
-            )
-        by = (
-            node.named_args[0].expr
-            if node.named_args
-            else ast.StructLiteral(span=node.span, fields=[ast.Star(span=node.span)])
-        )
-        subject = node.args[0]
+        by = arguments["by"]
+        input_expr = arguments["input"]
 
-        input_type = self.visit(subject, scope)
+        input_type = self.visit(input_expr, scope)
         if not isinstance(input_type.element, StructType):
             raise AnnotationError("group requires a struct", node.span)
         input_struct = input_type.element
@@ -399,8 +444,9 @@ class Annotator:
             raise AnnotationError("'by:' must be a struct literal, e.g. by: {status}", by.span)
 
         # Evaluate the key per element.
-        key_struct, key_spans = self._visit_projection_body(by.fields, subject, input_type, scope)
-        self.group_bodies[id(node)] = by
+        key_struct, key_spans = self._visit_projection_body(
+            by.fields, input_expr, input_type, scope
+        )
         # `by` is not visited as a struct literal; it is typed as a body over
         # the element, the type the builder's key projection has.
         self.types[id(by)] = NqlType(key_struct, input_cardinality)

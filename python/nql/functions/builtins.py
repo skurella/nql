@@ -3,7 +3,13 @@
 from collections.abc import Callable
 
 from nql.errors import ExecutionError
-from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
+from nql.functions.declarations import (
+    AggregateFunction,
+    BinaryOp,
+    GroupFunction,
+    ListFunction,
+    UnaryOp,
+)
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
 from nql.values import Value
 
@@ -191,7 +197,7 @@ def _apply_all(values: list[Value]) -> Value:
     return all(values)
 
 
-AGGREGATE_FUNCTIONS: dict[str, AggregateFunction] = {
+LIST_FUNCTIONS: dict[str, ListFunction] = {
     "count": AggregateFunction("count", _count_resolve, _apply_count),
     "sum": AggregateFunction("sum", _sum_min_max_resolve, _apply_sum),
     "min": AggregateFunction("min", _sum_min_max_resolve, _apply_min),
@@ -199,4 +205,5 @@ AGGREGATE_FUNCTIONS: dict[str, AggregateFunction] = {
     "avg": AggregateFunction("avg", _avg_resolve, _apply_avg),
     "any": AggregateFunction("any", _bool_resolve, _apply_any),
     "all": AggregateFunction("all", _bool_resolve, _apply_all),
+    "group": GroupFunction("group"),
 }
