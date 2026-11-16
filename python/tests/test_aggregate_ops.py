@@ -1,5 +1,6 @@
 import pytest
 
+from nql.errors import ExecutionError
 from nql.exec.ops import AGGREGATE_OPS
 from nql.types import (
     BoolType,
@@ -135,8 +136,8 @@ def test_max_apply_float() -> None:
 
 
 @pytest.mark.parametrize("op_name", ["min", "max"])
-def test_min_max_apply_asserts_on_empty(op_name: str) -> None:
-    with pytest.raises(AssertionError, match="empty"):
+def test_min_max_apply_raises_on_empty(op_name: str) -> None:
+    with pytest.raises(ExecutionError, match="empty"):
         AGGREGATE_OPS[op_name].apply([])
 
 
@@ -165,8 +166,8 @@ def test_avg_apply_int_column_does_not_truncate() -> None:
     assert AGGREGATE_OPS["avg"].apply([1, 2]) == 1.5
 
 
-def test_avg_apply_asserts_on_empty() -> None:
-    with pytest.raises(AssertionError, match="empty"):
+def test_avg_apply_raises_on_empty() -> None:
+    with pytest.raises(ExecutionError, match="empty"):
         AGGREGATE_OPS["avg"].apply([])
 
 

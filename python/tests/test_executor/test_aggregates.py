@@ -1,6 +1,7 @@
 import pytest
 
 from nql.catalog import SchemaCatalog
+from nql.errors import ExecutionError
 from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
@@ -32,5 +33,5 @@ def test_aggregate_on_empty_raises(
     annotator = Annotator(catalog)
     annotator.annotate(node)
     plan = Builder(annotator).build(node)
-    with pytest.raises(AssertionError, match="empty"):
+    with pytest.raises(ExecutionError, match="empty"):
         Executor(catalog).execute(plan)
