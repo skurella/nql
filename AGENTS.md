@@ -164,6 +164,9 @@ orchestrator session:
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.
+  After the lower PR is squash-merged, move the upper branch with
+  `git rebase --onto origin/main <old-lower-branch>`; a plain rebase
+  replays the already-merged commit.
 
 ## Spikes
 
