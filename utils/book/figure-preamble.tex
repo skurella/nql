@@ -20,7 +20,9 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing,fit,backgrounds,shapes.misc,matrix}
 \tikzset{
+  % \scriptsize inside figures is 7.4pt, so small labels stay legible in print.
   book/.style={font=\sffamily\footnotesize, >={Stealth[length=4pt]}, line cap=round, line join=round,
-               every node/.append style={text=ink}},
+               every node/.append style={text=ink},
+               execute at begin picture={\renewcommand{\scriptsize}{\fontsize{7.4}{8.8}\selectfont}}},
   booksmall/.style={font=\sffamily\scriptsize},
 }

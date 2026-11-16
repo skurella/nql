@@ -100,7 +100,7 @@
 
 % ---------------------------------------------------------------- floats and captions
 \DeclareFloatingEnvironment[fileext=lol,listname={List of Listings},name=Listing,within=chapter]{listing}
-\captionsetup{format=plain,labelsep=quad,justification=raggedright,singlelinecheck=false,skip=4pt}
+\captionsetup{format=hang,labelsep=quad,justification=raggedright,singlelinecheck=false,skip=4pt}
 \captionsetup[listing]{position=top,skip=3pt}
 \captionsetup[table]{position=top}
 \renewcommand{\topfraction}{0.9}
@@ -114,7 +114,7 @@
 \clubpenalty=10000
 \displaywidowpenalty=10000
 \raggedbottom
-\emergencystretch=1.5em
+\emergencystretch=3em
 \setlength{\parindent}{1.2em}
 
 % ---------------------------------------------------------------- inline code
@@ -137,16 +137,18 @@ $endif$
 \renewenvironment{Shaded}{\begin{bookcodebox}}{\end{bookcodebox}}
 
 % Caption above a listing; keeps the caption with the first lines of code.
-\newcommand{\booklisting}[2]{%
-  \par\needspace{7\baselineskip}%
-  \captionof{listing}{#1}\ifstr{#2}{}{}{\label{#2}}\nopagebreak}
+% #3: code lines to keep together with the caption (short listings whole).
+\newcommand{\booklisting}[3]{%
+  \par\needspace{\dimexpr 10.1pt*#3 + 4\baselineskip\relax}%
+  \vspace{0.4\baselineskip}%
+  \begingroup\captionof{listing}{#1}\ifstr{#2}{}{}{\label{#2}}\par\endgroup\nopagebreak}
 \newcommand{\booklistingnocap}{\par\needspace{4\baselineskip}}
 
 % ---------------------------------------------------------------- minor headings
 % Emitted by book.lua for paragraphs that are only bold text, and for bold
 % lead-ins at the start of a paragraph.
 \newcommand{\bookminorhead}[1]{%
-  \par\needspace{5\baselineskip}\vspace{0.5\baselineskip}%
+  \par\needspace{16\baselineskip}\vspace{0.5\baselineskip}%
   \noindent{\sffamily\bfseries\color{accent}#1}\par\nobreak\vspace{0.15\baselineskip}}
 \newcommand{\leadin}[1]{{\sffamily\bfseries\color{accent}#1}}
 

@@ -72,17 +72,29 @@ local escapes = {
   ['&'] = '\\&', ['#'] = '\\#', ['^'] = '\\^{}', ['_'] = '\\_',
   ['%'] = '\\%', ['~'] = '\\textasciitilde{}',
 }
-local breakafter = { ['.'] = true, [','] = true, ['('] = true, ['_'] = true,
-                     ['/'] = true, ['['] = true, ['|'] = true }
+-- Long code may break after a dot or a slash that is followed by more
+-- code, and inside a camelCase word; short code (16 characters or fewer) never breaks, not even at
+-- its spaces.
+local breakafter = { ['.'] = true, ['/'] = true }
 
 local function code_latex(text)
+  local chars = {}
+  for _, cp in utf8.codes(text) do chars[#chars + 1] = utf8.char(cp) end
+  local short = #chars <= 16
   local out = {}
-  local n = 0
-  for _, cp in utf8.codes(text) do
-    local ch = utf8.char(cp)
-    n = n + 1
-    out[#out + 1] = escapes[ch] or ch
-    if breakafter[ch] and n > 2 then out[#out + 1] = '\\allowbreak{}' end
+  for i, ch in ipairs(chars) do
+    if ch == ' ' and short then
+      out[#out + 1] = '~'
+    else
+      out[#out + 1] = escapes[ch] or ch
+    end
+    local nxt = chars[i + 1] or ''
+    if not short and i > 3 and i < #chars - 2 then
+      if (breakafter[ch] and nxt:match('[%w_]'))
+         or (ch:match('%l') and nxt:match('%u')) then   -- camelCase hump
+        out[#out + 1] = '\\allowbreak{}'
+      end
+    end
   end
   return '\\code{' .. table.concat(out) .. '}'
 end
@@ -153,6 +165,10 @@ local function handle_header(h)
     return out
   end
 
+  if h.level == 3 then
+    -- Keep a section heading with at least a few lines of what follows.
+    out[#out + 1] = latex('\\needspace{8\\baselineskip}')
+  end
   if h.level == 3 and state.matter == 'main' then
     local written = strip_number(h, '^(%d+%.%d+)$')
     state.section = state.section + 1
@@ -177,8 +193,11 @@ local function handle_code(cb, d)
     cb.classes = { 'plaintext' }
   end
   if d and d.caption then
-    out[#out + 1] = latex(('\\booklisting{%s}{%s}'):format(
-      to_latex_inlines(md_inlines(d.caption)), d.label or ''))
+    -- Short listings move whole to the next page rather than split.
+    local _, nlines = cb.text:gsub('\n', '')
+    local keep = math.min(nlines + 1, 16)
+    out[#out + 1] = latex(('\\booklisting{%s}{%s}{%d}'):format(
+      to_latex_inlines(md_inlines(d.caption)), d.label or '', keep))
   else
     state.uncaptioned = state.uncaptioned + 1
     warn('code block without caption: ' .. (cb.text:sub(1, 50):gsub('\n', ' ')))
@@ -225,7 +244,11 @@ local function handle_table(tbl, d)
   elseif not (d and d.nocaption) then
     warn('table without caption')
   end
-  return { tbl }
+  -- Short tables stay on one page.
+  local rows = 0
+  for _, body in ipairs(tbl.bodies) do rows = rows + #body.body end
+  local keep = math.min(rows * 2 + 4, 24)
+  return { latex(('\\needspace{%d\\baselineskip}'):format(keep)), tbl }
 end
 
 local function handle_blockquote(bq)
@@ -381,8 +404,37 @@ local function inline_filter()
   }
 end
 
+-- Text between a part heading and its first chapter goes on the part page.
+local function part_preambles(blocks)
+  local out = pandoc.List()
+  local i = 1
+  while i <= #blocks do
+    local b = blocks[i]
+    if b.t == 'Header' and b.level == 1 then
+      local pre = pandoc.List()
+      local j = i + 1
+      while j <= #blocks and blocks[j].t ~= 'Header' do
+        pre:insert(blocks[j])
+        j = j + 1
+      end
+      if #pre > 0 then
+        local tex = pandoc.write(pandoc.Pandoc(pre), 'latex')
+        out:insert(latex('\\setpartpreamble[u][0.9\\textwidth]{\\vspace{10mm}'
+          .. '{\\small\\setlength{\\parindent}{0pt}\\setlength{\\parskip}{0.5\\baselineskip}'
+          .. tex .. '\\par}}'))
+      end
+      out:insert(b)
+      i = j
+    else
+      out:insert(b)
+      i = i + 1
+    end
+  end
+  return out
+end
+
 function Pandoc(doc)
-  local body = process(doc.blocks, true)
+  local body = part_preambles(process(doc.blocks, true))
   local front = pandoc.List({
     latex('\\frontmatter'),
     latex('\\booktitlepage'),

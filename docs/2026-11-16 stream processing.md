@@ -2484,14 +2484,19 @@ def rebuild_docs(changes_df, batch_id):
     apply_changes_to_delta(changes_df)
     # items -> orders -> customers
     touched = affected_customer_ids(changes_df)
-    docs = (spark.table("customers").join(touched, "id")
-              # batch query, collect_list(struct(...))
-              .join(orders_with_items, ..., "left")
-              .groupBy("id", "name", "email")
-              .agg(collect_list(struct("order_id", "status",
-                                       "items", "total"))
-                       .alias("orders"),
-                   sum("total").alias("lifetime_value")))
+    docs = (
+        spark.table("customers")
+        .join(touched, "id")
+        # batch query, collect_list(struct(...))
+        .join(orders_with_items, ..., "left")
+        .groupBy("id", "name", "email")
+        .agg(
+            collect_list(
+                struct("order_id", "status", "items", "total")
+            ).alias("orders"),
+            sum("total").alias("lifetime_value"),
+        )
+    )
     # upsert by id
     write_to_elasticsearch(docs, batch_id)
 ```
@@ -2543,7 +2548,7 @@ catalog table of the same name; likewise `items` in `total`.
 
 ### 15.8 Summary
 
-<!-- book: caption="The seven workloads in Flink, Spark and NQL" label="tbl:workload-summary" widths="0.14 0.26 0.24 0.36" -->
+<!-- book: caption="The seven workloads in Flink, Spark and NQL" label="tbl:workload-summary" widths="0.2 0.25 0.22 0.33" -->
 | Workload | Flink | Spark | NQL |
 | --- | --- | --- | --- |
 | Tumbling aggregation | Window TVF or `window().aggregate()` | `groupBy(window())`, append mode | `group` by `tumble(ts)`; final and state inferred |
