@@ -364,6 +364,13 @@ class Annotator:
         element, as with `by: {*}`: `group` finds distinct elements and
         `value` holds each one's occurrences.
 
+        `group` takes its input as it is at the enclosing context K: every
+        axis of `x` past K is concatenated into one list of elements, which
+        the groups partition, once per row of K. At top level
+        `group(courses.lectures, by: {week})` groups all lectures by week, not
+        each course's; inside `courses.{...}`, `group(lectures, by: {week})`
+        groups each course's.
+
         `value` rows are the elements without the fields the key carries:
         an element field is dropped when `by:` has a field of that name
         (docs/query-language.md, Group)."""
@@ -433,7 +440,9 @@ class Annotator:
             StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
             cardinality=(Alignment(),),
         )
-        output_cardinality = (*input_cardinality[:-1], Alignment())
+        # Every axis of the input past the context is concatenated into one
+        # list of rows, which the groups partition.
+        output_cardinality = (*context_cardinality(scope), Alignment())
         return NqlType(
             StructType(fields=(*key_struct.fields, FieldDef(name="value", field_type=value_type))),
             cardinality=output_cardinality,

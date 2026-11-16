@@ -171,6 +171,17 @@ GROUP_BY_QUERIES = [
     # A table named in `by:` is the whole table, the same for every element.
     "group(results, by: {n: count(results)})",
     "group(results, by: {student_name}).{v: group(value, by: {passed: grade >= 90})}",
+    # `group` concatenates every axis of its input past the enclosing context:
+    # at top level all modules of all years and degrees form one list of
+    # rows; inside `degrees.{...}`, each degree's modules do. A degree with
+    # no years, or a year with no modules, contributes no rows.
+    "group(degrees.years.modules, by: {credits}).{credits, n: count(value)}",
+    "degrees.{name, g: group(years.modules, by: {credits}).{credits, n: count(value)}}",
+    "group(courses.(lectures.{week, staff_name}), by: {week}).{week, s: value.staff_name}",
+    # A key reading an enclosing name stays with its row across the
+    # concatenated axes; a whole table read in a row is grouped whole.
+    "degrees.{name, g: group(years.modules, by: {d: name, credits}).{d, credits, n: count(value)}}",
+    "courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}",
 ]
 
 AGGREGATE_QUERIES = [
