@@ -25,6 +25,7 @@ GitHub. Each applies to the block that follows it:
                                                 (add `insert`)
   <!-- book: backmatter -->                     start the back matter
   <!-- book: skip -->                           drop the next block
+  <!-- book: nocaption -->                      no caption, on purpose
   <!-- book: clearpage -->                      force a page break
 
 Values are double-quoted; captions are Markdown and must not contain `"`.
@@ -189,8 +190,17 @@ end
 
 local function figure_block(d)
   local cap = d.caption and to_latex_inlines(md_inlines(d.caption)) or ''
-  local s = '\\begin{figure}[' .. (d.placement or 'tbp') .. ']\n\\centering\n'
-    .. '\\input{' .. d.figure .. '}\n'
+  local f = io.open(d.figure, 'r')
+  local body
+  if f then
+    f:close()
+    body = '\\input{' .. d.figure .. '}\n'
+  else
+    warn('missing figure ' .. d.figure)
+    body = '\\fbox{\\parbox{0.8\\textwidth}{\\centering\\ttfamily missing: '
+      .. d.figure:gsub('_', '\\_') .. '}}\n'
+  end
+  local s = '\\begin{figure}[' .. (d.placement or 'tbp') .. ']\n\\centering\n' .. body
   if cap ~= '' then s = s .. '\\caption{' .. cap .. '}' end
   if d.label then s = s .. '\\label{' .. d.label .. '}' end
   return latex(s .. '\n\\end{figure}')
@@ -211,8 +221,8 @@ local function handle_table(tbl, d)
   if d and d.caption then
     local inl = md_inlines(d.caption)
     if d.label then table.insert(inl, ilatex('\\label{' .. d.label .. '}')) end
-    tbl.caption = pandoc.Caption({ pandoc.Plain(inl) })
-  else
+    tbl.caption = { long = { pandoc.Plain(inl) } }
+  elseif not (d and d.nocaption) then
     warn('table without caption')
   end
   return { tbl }

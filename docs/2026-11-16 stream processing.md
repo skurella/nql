@@ -137,6 +137,7 @@ a tunnel for twenty minutes and then uploads its buffered clicks, a
 Kafka partition that a consumer fell behind on, a job that was down
 for an hour and is now catching up.
 
+<!-- book: figure="figures/time-skew.tikz" caption="Event time and processing time: rows arrive out of order, and one arrives very late" label="fig:time-skew" -->
 ```
 event time      10:00  10:01  10:02  10:03  10:04
                   │      │      │      │      │
@@ -200,11 +201,13 @@ line with no gaps. With size 5 minutes: `[10:00, 10:05)`,
 `[10:05, 10:10)`, … Every row falls into exactly one window, computed
 from its event time alone:
 
+<!-- book: caption="Start and end of the tumbling window containing a timestamp" label="lst:tumbling-formula" -->
 ```
 start = ts - (ts mod size)          (with an optional offset)
 end   = start + size
 ```
 
+<!-- book: figure="figures/tumbling.tikz" caption="Tumbling windows of 5 minutes: every row falls into exactly one window" label="fig:tumbling" -->
 ```
 time   10:00        10:05        10:10        10:15
        |─── w1 ─────|─── w2 ─────|─── w3 ─────|
@@ -220,6 +223,7 @@ smaller than the size, so they overlap. Size 10 minutes, slide 5
 minutes: `[10:00, 10:10)`, `[10:05, 10:15)`, `[10:10, 10:20)`, …
 Each row belongs to `size / slide` windows.
 
+<!-- book: figure="figures/hopping.tikz" caption="Hopping windows of size 10 minutes and slide 5 minutes: each row falls into two windows" label="fig:hopping" -->
 ```
 time   10:00   10:05   10:10   10:15   10:20
        |──── h1 ──────|
@@ -246,6 +250,7 @@ for one key, ended by a *gap* of inactivity. With a 30-minute gap,
 clicks at 10:00, 10:10, 10:25 form one session; a click at 11:30
 starts a new one.
 
+<!-- book: figure="figures/sessions.tikz" caption="Session windows with a 30-minute gap: a session ends one gap after its last click" label="fig:sessions" -->
 ```
 time   10:00 10:10 10:25          11:30 11:35
 user1    x     x     x              x     x
@@ -324,6 +329,7 @@ data and only moves forward. When the watermark passes the end of a
 window, the window is considered complete, and its result can be
 computed and emitted.
 
+<!-- book: figure="figures/watermark-arrival.tikz" caption="Rows in arrival order with watermarks: a window closes when the watermark passes its end" label="fig:watermark-arrival" -->
 ```
 arrival order →
 rows:        a(10:01) b(10:03) c(10:02) W(10:00) d(10:06) e(10:04) W(10:05) f(10:07)
@@ -364,6 +370,8 @@ several inputs (a join has two; a parallel operator receives from many
 upstream instances). Each input has its own watermark. An operator's
 watermark is the **minimum** over its inputs: it can only claim "no
 more rows before `t`" if every input claims it.
+
+<!-- book: figure="figures/watermark-min.tikz" caption="An operator's watermark is the minimum of its inputs' watermarks" label="fig:watermark-min" insert -->
 
 That rule has two famous consequences:
 
@@ -460,6 +468,7 @@ Spark names three output modes, which are a good general vocabulary:
 Flink represents a changing result as a **changelog stream**: a stream
 of rows each tagged with a change kind.
 
+<!-- book: caption="Changelog row kinds in Flink" label="tbl:changelog-kinds" widths="0.15 0.85" -->
 | Kind | Meaning |
 | --- | --- |
 | `+I` | insert a new row |
@@ -514,6 +523,7 @@ Two further facts about changelogs matter later:
 
 **State** is whatever an operator remembers between rows. Examples:
 
+<!-- book: caption="State kept by common operators" label="tbl:operator-state" widths="0.3 0.7" -->
 | Operator | State |
 | --- | --- |
 | filter, projection | none |
@@ -611,6 +621,8 @@ Once the watermark passes `order.ts + 24h`, no shipment can match that
 order any more; the order is evicted. Likewise a shipment can only
 match orders from the 24 hours before it.
 
+<!-- book: figure="figures/interval-join.tikz" caption="An interval join: an order matches the shipments of the next 24 hours and is evicted afterwards" label="fig:interval-join" insert -->
+
 An **outer** interval join can also emit "orders with no shipment":
 when the watermark passes `order.ts + 24h` and nothing matched, it
 emits the order padded with nulls. This is how "this did not happen in
@@ -705,6 +717,8 @@ to; the topic keeps rows for a configured *retention* time, or, with
    algorithm stores.
 3. When every task has acknowledged barrier `n`, the checkpoint is
    complete.
+
+<!-- book: figure="figures/barriers.tikz" caption="Checkpoint barriers in a job: an operator snapshots its state once barrier n has arrived on all of its inputs" label="fig:barriers" insert -->
 
 Barrier alignment can stall a job under **backpressure**: when a
 downstream operator is slower than its input, buffers between
@@ -852,9 +866,14 @@ terms — *final*, *closed* and *closing condition* — in Chapter 11.
 A stream enters NQL the way a table does: as a catalog entry, read by
 a `ScanNode`, with a row schema and an alignment for its rows.
 
+<!-- book: caption="Catalog entries of two streams" label="lst:catalog-streams" -->
 ```text
-catalog["clicks"]    : struct{user: text, url: text, price: float, ts: timestamp} @ (C,)
-catalog["shipments"] : struct{id: int, order_id: int, carrier: text, ts: timestamp} @ (S,)
+catalog["clicks"] :
+  struct{user: text, url: text, price: float, ts: timestamp}
+    @ (C,)
+catalog["shipments"] :
+  struct{id: int, order_id: int, carrier: text, ts: timestamp}
+    @ (S,)
 ```
 
 What makes `clicks` a stream is not its type but three *source facts*
@@ -1002,6 +1021,7 @@ the query. Some examples, using the *hypothetical* window function
 `tumble(ts, size)`, which returns `{start: timestamp, end: timestamp}`,
 and *hypothetical* duration literals such as `5m` and `24h`:
 
+<!-- book: caption="NQL: grouping clicks into 5-minute tumbling windows" label="lst:nql-tumble-group" -->
 ```nql
 group(clicks, by: {user, w: tumble(ts, 5m)})
 ```
@@ -1012,14 +1032,19 @@ each click. Every row in a group's `value` has `w.start <= ts < w.end`,
 because that is how `tumble` assigns rows. Once `wm(clicks) >= w.end`,
 no consistent future can add a row to that group. So:
 
+<!-- book: caption="Closing condition of the `value` lists of a tumbling-window group" label="lst:closing-tumble" -->
 ```text
 closing condition of V:  wm(clicks) >= w.end
 closing condition of G:  none — new groups can always appear
 ```
 
+<!-- book: figure="figures/closing-condition.tikz" caption="A closing condition: the list of a group closes once the watermark passes the end of its window" label="fig:closing-condition" insert -->
+
+<!-- book: caption="NQL: orders with their shipments within 24 hours" label="lst:nql-shipped" -->
 ```nql
 orders.{o: it, id,
-        shipped: shipments[order_id = o.id and ts >= o.ts and ts < o.ts + 24h]}
+  shipped: shipments[order_id = o.id and ts >= o.ts
+                     and ts < o.ts + 24h]}
 ```
 
 The filter mints a fresh alignment `S'` for each order's `shipped`
@@ -1028,6 +1053,7 @@ arrives, and every conjunct of the predicate is a final function of
 the shipment and the order. The predicate bounds the shipment's event
 time `ts` from above by `o.ts + 24h`, a final field of the order. So:
 
+<!-- book: caption="Closing condition of the nested `shipped` list" label="lst:closing-shipped" -->
 ```text
 closing condition of S':  wm(shipments) >= o.ts + 24h
 ```
@@ -1051,6 +1077,7 @@ but its `w.end` is a known upper bound on the event time of the click
 it came from, and that is what the rules use. Without provenance,
 none of the conditions below can be derived.
 
+<!-- book: caption="Finality rules per LQP node" label="tbl:finality-rules" widths="0.25 0.75" -->
 | LQP node / construct | Finality rule |
 | --- | --- |
 | `ScanNode` of an append-only stream | Each row is final once it arrives (its fields never change, and it is never removed). The scan's list is never closed: rows can always be added. |
@@ -1118,10 +1145,12 @@ sink's requirement: for an append sink, that every top-level row
 becomes final under some closing condition. If not, the error names
 the list and why it never closes:
 
+<!-- book: caption="Planner error for an append sink over a list that never closes" label="lst:sink-error" -->
 ```text
-error: append sink requires final rows, but `n` folds `value` (axis V),
-       which has no closing condition: the group key {user} bounds no
-       event-time field. Add a time window to the key, or use an upsert sink.
+error: append sink requires final rows, but `n` folds `value`
+       (axis V), which has no closing condition: the group key
+       {user} bounds no event-time field. Add a time window to
+       the key, or use an upsert sink.
 ```
 
 This is the NQL version of Flink's "sink doesn't support consuming
@@ -1147,8 +1176,10 @@ per-row argument computed from each row alone, because a row's session
 depends on its neighbours. They need a whole-list function,
 *hypothetical* here:
 
+<!-- book: caption="NQL: the hypothetical `sessions` function" label="lst:nql-sessions-sig" -->
 ```nql
-sessions(xs, at: ts, gap: 30m)   -- : list of {start, end, events: list of xs's element}
+sessions(xs, at: ts, gap: 30m)
+  -- : list of {start, end, events: list of xs's element}
 ```
 
 Within one key's list, `sessions` sorts by `ts` and splits wherever
@@ -1157,6 +1188,7 @@ a session's `end` is its last event time plus `gap` (the time at which
 the session ends for lack of activity), and `start` is its first event
 time. A row with `ts < end` would join the session, so:
 
+<!-- book: caption="Closing condition of a session's `events`" label="lst:closing-sessions" -->
 ```text
 closing condition of a session's `events`:  wm >= end
 ```
@@ -1189,6 +1221,7 @@ Whenever a list is open, the runtime must be able to compute future
 versions of everything that reads it. What it must remember depends on
 *what the query reads*, not on the list itself:
 
+<!-- book: caption="State per open list, by how the query reads the list" label="tbl:list-state" widths="0.45 0.55" -->
 | What the query reads from an open list `value` | State per list |
 | --- | --- |
 | `count(value)`, `sum(value.x)`, `avg(value.x)` | an accumulator (count, sum); supports retraction |
@@ -1241,11 +1274,12 @@ into joins. In NQL it is a rewrite of a filter over a `LiftNode`.
 Without both the equality and the time bound, the state is unbounded,
 and the planner can say so:
 
+<!-- book: caption="Planner warning for a join without a time bound" label="lst:unbounded-join-warning" -->
 ```text
-warning: in `shipped`, the list `shipments` is broadcast into every
-         row of `orders` and filtered by `order_id = o.id`; no time
-         bound on `shipments.ts`, so every order and every shipment is
-         kept forever.
+warning: in `shipped`, the list `shipments` is broadcast into
+         every row of `orders` and filtered by `order_id = o.id`;
+         no time bound on `shipments.ts`, so every order and
+         every shipment is kept forever.
 ```
 
 Whether this is a warning or an error is a policy choice: for CDC
@@ -1285,6 +1319,7 @@ of this section, names one row of one axis's list so that a change
 can say which row it changes. The identity key is often derived from
 the other three.
 
+<!-- book: caption="Identity key per source of an axis" label="tbl:identity-keys" widths="0.45 0.55" -->
 | Where the axis comes from | Key |
 | --- | --- |
 | `ScanNode` of an updating stream or table | the primary key |
@@ -1311,10 +1346,12 @@ condition stays evaluable wherever the list is moved.
 
 A change to a nested value is a changelog entry at a key path:
 
+<!-- book: caption="Path-addressed changelog entries for a nested value" label="lst:path-changes" -->
 ```text
-+I  customers⟨7⟩.orders⟨42⟩.items⟨"SKU-9"⟩     {sku: "SKU-9", qty: 1, price: 12.0}
--U  customers⟨7⟩.orders⟨42⟩.status             "paid"
-+U  customers⟨7⟩.orders⟨42⟩.status             "shipped"
++I  customers⟨7⟩.orders⟨42⟩.items⟨"SKU-9"⟩
+      {sku: "SKU-9", qty: 1, price: 12.0}
+-U  customers⟨7⟩.orders⟨42⟩.status   "paid"
++U  customers⟨7⟩.orders⟨42⟩.status   "shipped"
 -D  customers⟨7⟩.orders⟨40⟩
 ```
 
@@ -1423,6 +1460,7 @@ functions instead of methods, `group(xs, by: {…})` with its `value`
 field, `sort(xs, by: …)`, `desc(…)`), plus these *hypothetical*
 additions:
 
+<!-- book: caption="Hypothetical functions and literals used in the workloads" label="tbl:hypothetical-functions" widths="0.35 0.65" -->
 | Hypothetical | Meaning |
 | --- | --- |
 | `5m`, `1h`, `24h`, `1d` | duration literals; `timestamp ± duration` is a timestamp |
@@ -1446,9 +1484,11 @@ be up to 30 seconds out of order; a few arrive minutes late.
 
 **Flink, DataStream API.**
 
+<!-- book: caption="Flink DataStream: clicks and revenue per user per 5-minute window" label="lst:flink-ds-tumble" -->
 ```java
-StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-env.enableCheckpointing(60_000);                        // checkpoint every minute
+StreamExecutionEnvironment env =
+    StreamExecutionEnvironment.getExecutionEnvironment();
+env.enableCheckpointing(60_000);    // checkpoint every minute
 
 KafkaSource<Click> source = KafkaSource.<Click>builder()
     .setBootstrapServers(brokers)
@@ -1457,9 +1497,12 @@ KafkaSource<Click> source = KafkaSource.<Click>builder()
     .build();
 
 WatermarkStrategy<Click> watermarks = WatermarkStrategy
-    .<Click>forBoundedOutOfOrderness(Duration.ofSeconds(30))   // 30 s out of order
-    .withTimestampAssigner((click, kafkaTs) -> click.ts.toEpochMilli())
-    .withIdleness(Duration.ofMinutes(1));                      // idle partitions don't stall
+    // 30 s out of order
+    .<Click>forBoundedOutOfOrderness(Duration.ofSeconds(30))
+    .withTimestampAssigner(
+        (click, kafkaTs) -> click.ts.toEpochMilli())
+    // idle partitions don't stall
+    .withIdleness(Duration.ofMinutes(1));
 
 OutputTag<Click> lateClicks = new OutputTag<>("late-clicks") {};
 
@@ -1467,11 +1510,14 @@ SingleOutputStreamOperator<UserWindowStats> stats = env
     .fromSource(source, watermarks, "clicks")
     .keyBy(click -> click.user)
     .window(TumblingEventTimeWindows.of(Duration.ofMinutes(5)))
-    .allowedLateness(Duration.ofMinutes(2))      // late firings for 2 more minutes
-    .sideOutputLateData(lateClicks)              // later than that: side output
+    // late firings for 2 more minutes
+    .allowedLateness(Duration.ofMinutes(2))
+    // later than that: side output
+    .sideOutputLateData(lateClicks)
     .aggregate(new CountAndRevenue(), new AttachWindow());
 
-stats.sinkTo(statsSink);                         // must upsert by (user, windowStart)
+// must upsert by (user, windowStart)
+stats.sinkTo(statsSink);
 stats.getSideOutput(lateClicks).sinkTo(lateSink);
 ```
 
@@ -1488,6 +1534,7 @@ overwrite.
 
 **Flink SQL.**
 
+<!-- book: caption="Flink SQL: clicks and revenue per user per 5-minute window" label="lst:flink-sql-tumble" -->
 ```sql
 CREATE TABLE clicks (
   user_id STRING,
@@ -1495,12 +1542,14 @@ CREATE TABLE clicks (
   price   DECIMAL(10, 2),
   ts      TIMESTAMP(3),
   WATERMARK FOR ts AS ts - INTERVAL '30' SECOND
-) WITH ('connector' = 'kafka', 'topic' = 'clicks', 'format' = 'json' /* … */);
+) WITH ('connector' = 'kafka', 'topic' = 'clicks',
+        'format' = 'json' /* … */);
 
 SELECT window_start, window_end, user_id,
        COUNT(*)   AS n,
        SUM(price) AS revenue
-FROM TABLE(TUMBLE(TABLE clicks, DESCRIPTOR(ts), INTERVAL '5' MINUTES))
+FROM TABLE(TUMBLE(TABLE clicks, DESCRIPTOR(ts),
+                  INTERVAL '5' MINUTES))
 GROUP BY window_start, window_end, user_id;
 ```
 
@@ -1513,23 +1562,28 @@ allowed lateness.
 
 **Spark Structured Streaming** (PySpark).
 
+<!-- book: caption="Spark Structured Streaming: clicks and revenue per user per 5-minute window" label="lst:spark-tumble" -->
 ```python
-from pyspark.sql.functions import col, count, from_json, sum, window
+from pyspark.sql.functions import (col, count, from_json, sum,
+                                   window)
 
 clicks = (spark.readStream.format("kafka")
           .option("kafka.bootstrap.servers", brokers)
           .option("subscribe", "clicks")
           .load()
-          .select(from_json(col("value").cast("string"), click_schema).alias("c"))
+          .select(from_json(col("value").cast("string"),
+                            click_schema).alias("c"))
           .select("c.*"))
 
 stats = (clicks
          .withWatermark("ts", "2 minutes")
          .groupBy(window("ts", "5 minutes"), "user_id")
-         .agg(count("*").alias("n"), sum("price").alias("revenue")))
+         .agg(count("*").alias("n"),
+              sum("price").alias("revenue")))
 
 (stats.writeStream
-      .outputMode("append")                        # emit each window once, when final
+      # emit each window once, when final
+      .outputMode("append")
       .format("delta")
       .option("checkpointLocation", "/chk/clicks_5m")
       .trigger(processingTime="30 seconds")
@@ -1547,6 +1601,7 @@ window's current counts in every micro-batch in which it changed.
 
 **NQL.**
 
+<!-- book: caption="NQL: clicks and revenue per user per 5-minute window" label="lst:nql-tumble" -->
 ```nql
 group(clicks, by: {user, w: tumble(ts, 5m)})
   .{user, w, n: count(value), revenue: sum(value.price)}
@@ -1581,9 +1636,12 @@ count and the sum of prices.
 NQL the nesting does it: compute each click's list of windows, make
 one row per (click, window), and flatten.
 
+<!-- book: caption="NQL: hopping windows by expanding each click into its windows" label="lst:nql-hop" -->
 ```nql
-group(flatten(clicks.(hop(ts, size: 10m, slide: 5m).{w: it, user, price})),
-      by: {user, w})
+group(
+  flatten(clicks.(
+    hop(ts, size: 10m, slide: 5m).{w: it, user, price})),
+  by: {user, w})
   .{user, w, n: count(value), revenue: sum(value.price)}
 ```
 
@@ -1606,14 +1664,17 @@ archived. Editors also want a provisional list during the hour.
 window aggregation, then `ROW_NUMBER()` per window, then a filter on
 the row number.
 
+<!-- book: caption="Flink SQL: window top-N of pages per hour" label="lst:flink-sql-topn" -->
 ```sql
 SELECT window_start, window_end, url, n, rn
 FROM (
-  SELECT *, ROW_NUMBER() OVER (PARTITION BY window_start, window_end
-                               ORDER BY n DESC) AS rn
+  SELECT *, ROW_NUMBER() OVER (
+           PARTITION BY window_start, window_end
+           ORDER BY n DESC) AS rn
   FROM (
     SELECT window_start, window_end, url, COUNT(*) AS n
-    FROM TABLE(TUMBLE(TABLE clicks, DESCRIPTOR(ts), INTERVAL '1' HOUR))
+    FROM TABLE(TUMBLE(TABLE clicks, DESCRIPTOR(ts),
+                      INTERVAL '1' HOUR))
     GROUP BY window_start, window_end, url
   )
 )
@@ -1630,14 +1691,17 @@ aggregate, whose output is a retracting stream).
 **Flink, DataStream API.** The classic "hot items" pattern has two
 stages:
 
+<!-- book: caption="Flink DataStream: trending pages in two stages" label="lst:flink-ds-topn" -->
 ```java
 // Stage 1: views per url per hour.
 DataStream<UrlCount> counts = clicks
     .keyBy(c -> c.url)
     .window(TumblingEventTimeWindows.of(Duration.ofHours(1)))
-    .aggregate(new CountViews(), new EmitUrlCount());   // emits (url, windowEnd, n)
+    // emits (url, windowEnd, n)
+    .aggregate(new CountViews(), new EmitUrlCount());
 
-// Stage 2: collect each hour's counts, rank them when the hour is complete.
+// Stage 2: collect each hour's counts, rank them when the hour
+// is complete.
 counts.keyBy(uc -> uc.windowEnd)
       .process(new TopN(10));
 
@@ -1651,19 +1715,26 @@ class TopN extends KeyedProcessFunction<Long, UrlCount, HourTop> {
         new ListStateDescriptor<>("buffer", UrlCount.class));
   }
 
-  @Override public void processElement(UrlCount uc, Context ctx, Collector<HourTop> out)
+  @Override
+  public void processElement(UrlCount uc, Context ctx,
+                             Collector<HourTop> out)
       throws Exception {
     buffer.add(uc);
-    // All counts of this hour have arrived once the watermark passes windowEnd.
+    // All counts of this hour have arrived once the watermark
+    // passes windowEnd.
     ctx.timerService().registerEventTimeTimer(uc.windowEnd);
   }
 
-  @Override public void onTimer(long ts, OnTimerContext ctx, Collector<HourTop> out)
+  @Override
+  public void onTimer(long ts, OnTimerContext ctx,
+                      Collector<HourTop> out)
       throws Exception {
     List<UrlCount> all = new ArrayList<>();
     buffer.get().forEach(all::add);
-    all.sort(Comparator.comparingLong((UrlCount uc) -> uc.n).reversed());
-    out.collect(new HourTop(ctx.getCurrentKey(), all.subList(0, Math.min(n, all.size()))));
+    all.sort(Comparator
+        .comparingLong((UrlCount uc) -> uc.n).reversed());
+    out.collect(new HourTop(ctx.getCurrentKey(),
+        all.subList(0, Math.min(n, all.size()))));
     buffer.clear();
   }
 }
@@ -1680,6 +1751,7 @@ solution is to compute the counts in append mode and rank each
 micro-batch's newly final windows with a batch query in
 `foreachBatch`:
 
+<!-- book: caption="Spark Structured Streaming: trending pages with `foreachBatch`" label="lst:spark-topn" -->
 ```python
 from pyspark.sql import Window
 from pyspark.sql.functions import col, count, row_number, window
@@ -1694,7 +1766,9 @@ def write_top10(batch_df, batch_id):
     (batch_df.withColumn("rn", row_number().over(by_hour))
              .where("rn <= 10")
              .write.format("delta")
-             .option("txnAppId", "trending").option("txnVersion", batch_id)  # idempotent
+             # idempotent write
+             .option("txnAppId", "trending")
+             .option("txnVersion", batch_id)
              .mode("append").save("/tables/trending"))
 
 (counts.writeStream.outputMode("append")
@@ -1711,9 +1785,11 @@ micro-batch is replayed after a failure.
 
 **NQL.**
 
+<!-- book: caption="NQL: trending pages per hour" label="lst:nql-topn" -->
 ```nql
 group(clicks, by: {w: tumble(ts, 1h)}).{w,
-  top: sort(group(value, by: {url}).{url, n: count(value)}, by: desc(n))[:10]}
+  top: sort(group(value, by: {url}).{url, n: count(value)},
+            by: desc(n))[:10]}
 ```
 
 One row per hour. Inside it, `value` is the hour's clicks; grouping
@@ -1757,10 +1833,12 @@ but no purchase trigger an "abandoned cart" email.
 
 **Flink, DataStream API.**
 
+<!-- book: caption="Flink DataStream: sessionization" label="lst:flink-ds-sessions" -->
 ```java
 DataStream<SessionStats> sessions = clicks
     .keyBy(c -> c.user)
-    .window(EventTimeSessionWindows.withGap(Duration.ofMinutes(30)))
+    .window(EventTimeSessionWindows
+        .withGap(Duration.ofMinutes(30)))
     .aggregate(new SessionAgg(), new AttachSession());
 ```
 
@@ -1775,12 +1853,14 @@ accumulator holding a list of `(ts, url)` that is sorted on emit.
 TVF; earlier versions use the legacy `GROUP BY SESSION(ts, INTERVAL …)`
 syntax.
 
+<!-- book: caption="Flink SQL: sessionization" label="lst:flink-sql-sessions" -->
 ```sql
 SELECT window_start, window_end, user_id,
        COUNT(*) AS pages,
-       MAX(CASE WHEN url = '/checkout/done' THEN 1 ELSE 0 END) = 1 AS purchased
-FROM TABLE(SESSION(TABLE clicks PARTITION BY user_id, DESCRIPTOR(ts),
-                   INTERVAL '30' MINUTES))
+       MAX(CASE WHEN url = '/checkout/done'
+                THEN 1 ELSE 0 END) = 1 AS purchased
+FROM TABLE(SESSION(TABLE clicks PARTITION BY user_id,
+                   DESCRIPTOR(ts), INTERVAL '30' MINUTES))
 GROUP BY window_start, window_end, user_id;
 ```
 
@@ -1789,16 +1869,21 @@ over the group does not guarantee order.
 
 **Spark Structured Streaming** (3.2+).
 
+<!-- book: caption="Spark Structured Streaming: sessionization" label="lst:spark-sessions" -->
 ```python
-from pyspark.sql.functions import (array_sort, col, collect_list, count, expr,
-                                   max, session_window, struct)
+from pyspark.sql.functions import (array_sort, col, collect_list,
+                                   count, expr, max,
+                                   session_window, struct)
 
 sessions = (clicks
             .withWatermark("ts", "10 minutes")
-            .groupBy(session_window("ts", "30 minutes"), "user_id")
+            .groupBy(session_window("ts", "30 minutes"),
+                     "user_id")
             .agg(count("*").alias("pages"),
-                 max(expr("url = '/checkout/done'")).alias("purchased"),
-                 array_sort(collect_list(struct("ts", "url"))).alias("path")))
+                 max(expr("url = '/checkout/done'"))
+                     .alias("purchased"),
+                 array_sort(collect_list(struct("ts", "url")))
+                     .alias("path")))
 ```
 
 `collect_list` gives no order either, so the path collects
@@ -1808,13 +1893,15 @@ append mode a session is emitted once the watermark passes its end
 
 **NQL.**
 
+<!-- book: caption="NQL: sessionization" label="lst:nql-sessions" -->
 ```nql
 flatten(group(clicks, by: {user}).(
   sessions(value, at: ts, gap: 30m).{user, start, end,
     pages: count(events),
     path: sort(events, by: ts).url,
     purchased: any(events.url = "/checkout/done"),
-    abandoned: any(events.url = "/cart") and not any(events.url = "/checkout/done")}))
+    abandoned: any(events.url = "/cart")
+               and not any(events.url = "/checkout/done")}))
 ```
 
 For each user, `sessions` splits that user's clicks into sessions;
@@ -1826,6 +1913,7 @@ comparison over the list and `any` folds it.
 
 The abandoned-cart emails are a filter on the same value:
 
+<!-- book: caption="NQL: abandoned-cart sessions" label="lst:nql-abandoned" -->
 ```nql
 … [abandoned].{user, start, end}
 ```
@@ -1864,45 +1952,62 @@ different delays).
 
 **Flink, DataStream API.** A keyed co-process function with timers:
 
+<!-- book: caption="Flink DataStream: shipping SLA with a co-process function and timers" label="lst:flink-ds-sla" -->
 ```java
 orders.connect(shipments)
       .keyBy(o -> o.id, s -> s.orderId)
       .process(new ShippingSla());
 
-class ShippingSla extends KeyedCoProcessFunction<Long, Order, Shipment, Alert> {
+class ShippingSla
+    extends KeyedCoProcessFunction<Long, Order, Shipment, Alert> {
   private transient ValueState<Order> order;
   private transient ValueState<Boolean> shipped;
 
   @Override public void open(OpenContext ctx) {
-    order   = getRuntimeContext().getState(new ValueStateDescriptor<>("order", Order.class));
-    shipped = getRuntimeContext().getState(new ValueStateDescriptor<>("shipped", Boolean.class));
+    order = getRuntimeContext().getState(
+        new ValueStateDescriptor<>("order", Order.class));
+    shipped = getRuntimeContext().getState(
+        new ValueStateDescriptor<>("shipped", Boolean.class));
   }
 
-  @Override public void processElement1(Order o, Context ctx, Collector<Alert> out)
+  @Override
+  public void processElement1(Order o, Context ctx,
+                              Collector<Alert> out)
       throws Exception {
     order.update(o);
-    ctx.timerService().registerEventTimeTimer(o.ts + Duration.ofHours(24).toMillis());
+    ctx.timerService().registerEventTimeTimer(
+        o.ts + Duration.ofHours(24).toMillis());
   }
 
-  @Override public void processElement2(Shipment s, Context ctx, Collector<Alert> out)
+  @Override
+  public void processElement2(Shipment s, Context ctx,
+                              Collector<Alert> out)
       throws Exception {
     Order o = order.value();
-    if (o == null) {                       // shipment before order: remember it, expire later
-      shipped.update(true);                // (a real job also records s.ts for the check)
-      ctx.timerService().registerEventTimeTimer(s.ts + Duration.ofHours(24).toMillis());
-    } else if (s.ts >= o.ts && s.ts < o.ts + Duration.ofHours(24).toMillis()) {
+    if (o == null) {
+      // shipment before order: remember it, expire later
+      // (a real job also records s.ts for the check)
+      shipped.update(true);
+      ctx.timerService().registerEventTimeTimer(
+          s.ts + Duration.ofHours(24).toMillis());
+    } else if (s.ts >= o.ts
+        && s.ts < o.ts + Duration.ofHours(24).toMillis()) {
       shipped.update(true);
     }
   }
 
-  @Override public void onTimer(long ts, OnTimerContext ctx, Collector<Alert> out)
+  @Override
+  public void onTimer(long ts, OnTimerContext ctx,
+                      Collector<Alert> out)
       throws Exception {
     Order o = order.value();
-    if (o != null && ts == o.ts + Duration.ofHours(24).toMillis()
+    if (o != null
+        && ts == o.ts + Duration.ofHours(24).toMillis()
         && !Boolean.TRUE.equals(shipped.value())) {
       out.collect(new Alert(o));
     }
-    if (o == null || ts >= o.ts + Duration.ofHours(24).toMillis()) {
+    if (o == null
+        || ts >= o.ts + Duration.ofHours(24).toMillis()) {
       order.clear();
       shipped.clear();
     }
@@ -1917,6 +2022,7 @@ to get wrong and hard to test.
 **Flink SQL.** An outer interval join keeps only orders without a
 matching shipment:
 
+<!-- book: caption="Flink SQL: orders not shipped within 24 hours" label="lst:flink-sql-sla" -->
 ```sql
 SELECT o.id, o.customer_id, o.ts
 FROM orders o
@@ -1934,13 +2040,15 @@ nulls. The `WHERE` keeps only those rows. The output is insert-only.
 **Spark Structured Streaming.** Stream-stream outer joins need
 watermarks on both sides and a time-range condition:
 
+<!-- book: caption="Spark Structured Streaming: orders not shipped within 24 hours" label="lst:spark-sla" -->
 ```python
 o = orders.withWatermark("ts", "1 hour").alias("o")
 s = shipments.withWatermark("ts", "1 hour").alias("s")
 
 unshipped = (o.join(s,
                     expr("""s.order_id = o.id AND
-                            s.ts >= o.ts AND s.ts < o.ts + interval 24 hours"""),
+                            s.ts >= o.ts AND
+                            s.ts < o.ts + interval 24 hours"""),
                     "leftOuter")
               .where("s.order_id IS NULL")
               .select("o.*"))
@@ -1957,9 +2065,11 @@ already advanced.
 
 **NQL.**
 
+<!-- book: caption="NQL: orders not shipped within 24 hours" label="lst:nql-sla" -->
 ```nql
 orders.{o: it, id, customer_id, ts,
-  shipped: shipments[order_id = o.id and ts >= o.ts and ts < o.ts + 24h]}
+  shipped: shipments[order_id = o.id and ts >= o.ts
+                     and ts < o.ts + 24h]}
   [count(shipped) = 0]
   .{id, customer_id, ts}
 ```
@@ -1973,12 +2083,14 @@ evolution doc.)
 
 The daily per-warehouse report reuses the same nested list:
 
+<!-- book: caption="NQL: on-time shipping per warehouse per day" label="lst:nql-sla-report" -->
 ```nql
 group(orders.{o: it, warehouse, day: tumble(ts, 1d),
-              on_time: count(shipments[order_id = o.id and ts >= o.ts
-                                       and ts < o.ts + 24h]) > 0},
-      by: {warehouse, day})
-  .{warehouse, day, orders: count(value), on_time: count(value[on_time])}
+    on_time: count(shipments[order_id = o.id and ts >= o.ts
+                             and ts < o.ts + 24h]) > 0},
+  by: {warehouse, day})
+  .{warehouse, day, orders: count(value),
+    on_time: count(value[on_time])}
 ```
 
 **Discussion.**
@@ -2023,6 +2135,7 @@ revenue because a rate changed today would be wrong.
 table*: a table with a primary key and an event-time attribute, here
 an upsert stream of rates.
 
+<!-- book: caption="Flink SQL: event-time temporal join with currency rates" label="lst:flink-sql-temporal" -->
 ```sql
 CREATE TABLE fx_rates (
   currency   STRING,
@@ -2030,7 +2143,8 @@ CREATE TABLE fx_rates (
   valid_from TIMESTAMP(3),
   WATERMARK FOR valid_from AS valid_from - INTERVAL '5' SECOND,
   PRIMARY KEY (currency) NOT ENFORCED
-) WITH ('connector' = 'upsert-kafka', 'topic' = 'fx-rates' /* … */);
+) WITH ('connector' = 'upsert-kafka', 'topic' = 'fx-rates'
+        /* … */);
 
 SELECT p.id, p.ts, p.amount * r.rate AS amount_eur
 FROM payments AS p
@@ -2063,11 +2177,16 @@ table to every instance — but only with "latest rate" semantics.
 **Spark Structured Streaming.** Spark has no event-time temporal join.
 The common solutions:
 
+<!-- book: caption="Spark Structured Streaming: stream-static join with current rates" label="lst:spark-temporal" -->
 ```python
-# 1. Stream-static join: each micro-batch joins with the current Delta table.
-rates = spark.read.format("delta").load("/tables/fx_rates_current")
+# 1. Stream-static join: each micro-batch joins with the current
+# Delta table.
+rates = (spark.read.format("delta")
+         .load("/tables/fx_rates_current"))
 eur = (payments.join(rates, "currency")
-               .select("id", "ts", (col("amount") * col("rate")).alias("amount_eur")))
+               .select("id", "ts",
+                       (col("amount") * col("rate"))
+                       .alias("amount_eur")))
 ```
 
 This is processing-time semantics: the rate current when the
@@ -2085,16 +2204,19 @@ If the provider's stream is modelled as an **append-only history** of
 rate versions, `fx_history: struct{currency, rate, valid_from} @ (F,)`,
 the as-of lookup is a correlated top-1:
 
+<!-- book: caption="NQL: as-of rate lookup in a rate history" label="lst:nql-asof-rate" -->
 ```nql
 payments.{p: it, id, ts,
-  rate: sort(fx_history[currency = p.currency and valid_from <= p.ts],
-             by: desc(valid_from))[0].rate,
+  rate: sort(
+    fx_history[currency = p.currency and valid_from <= p.ts],
+    by: desc(valid_from))[0].rate,
   amount_eur: amount * rate}
 ```
 
 If it is modelled as an **updating table** of current rates,
 `fx_current`, keyed by currency, the lookup reads the current rate:
 
+<!-- book: caption="NQL: current rate lookup in a table of rates" label="lst:nql-current-rate" -->
 ```nql
 payments.{p: it, id, ts,
   rate: fx_current[currency = p.currency][0].rate,
@@ -2144,6 +2266,7 @@ step-up authentication.
 **Flink SQL.** `MATCH_RECOGNIZE` matches a regular-expression-like
 pattern over each partition's rows in event-time order:
 
+<!-- book: caption="Flink SQL: account takeover with `MATCH_RECOGNIZE`" label="lst:flink-sql-match" -->
 ```sql
 SELECT *
 FROM logins
@@ -2168,15 +2291,19 @@ an automaton per user.
 
 **Flink, DataStream API** (the CEP library):
 
+<!-- book: caption="Flink DataStream: account takeover with the CEP library" label="lst:flink-cep" -->
 ```java
 Pattern<Login, ?> takeover = Pattern.<Login>begin("fails",
-        AfterMatchSkipStrategy.skipPastLastEvent())     // like SKIP PAST LAST ROW
+        // like SKIP PAST LAST ROW
+        AfterMatchSkipStrategy.skipPastLastEvent())
     .where(new SimpleCondition<Login>() {
-        @Override public boolean filter(Login l) { return !l.ok; } })
+        @Override
+        public boolean filter(Login l) { return !l.ok; } })
     .timesOrMore(3).consecutive()
     .next("success")
     .where(new SimpleCondition<Login>() {
-        @Override public boolean filter(Login l) { return l.ok; } })
+        @Override
+        public boolean filter(Login l) { return l.ok; } })
     .within(Duration.ofMinutes(10));
 
 CEP.pattern(logins.keyBy(l -> l.user), takeover)
@@ -2191,15 +2318,19 @@ matches (failures 1–5, 2–5 and 3–5), and three alerts for one login.
 pattern is written by hand as arbitrary stateful processing per key,
 for example with `applyInPandasWithState`:
 
+<!-- book: caption="Spark Structured Streaming: account takeover with `applyInPandasWithState`" label="lst:spark-takeover" -->
 ```python
 def detect(key, batches, state):
-    buffered = state.get[0] if state.exists else []            # recent logins
+    # recent logins
+    buffered = state.get[0] if state.exists else []
     for pdf in batches:
         buffered += pdf[["ts", "ok"]].values.tolist()
-    buffered.sort()                                             # out-of-order input
+    # out-of-order input
+    buffered.sort()
     wm = state.getCurrentWatermarkMs()
-    # Evaluate only logins at or before the watermark: later ones may still
-    # be preceded by out-of-order failures. Emit alerts, keep the last 10 minutes.
+    # Evaluate only logins at or before the watermark: later ones
+    # may still be preceded by out-of-order failures. Emit alerts,
+    # keep the last 10 minutes.
     ...
     state.update((kept,))
     state.setTimeoutTimestamp(wm + 10 * 60 * 1000)
@@ -2207,8 +2338,9 @@ def detect(key, batches, state):
 
 alerts = (logins.withWatermark("ts", "1 minute")
           .groupBy("user_id")
-          .applyInPandasWithState(detect, output_schema, state_schema,
-                                  "append", GroupStateTimeout.EventTimeTimeout))
+          .applyInPandasWithState(
+              detect, output_schema, state_schema, "append",
+              GroupStateTimeout.EventTimeTimeout))
 ```
 
 Ordering, buffering until the watermark, deciding what to keep, and
@@ -2216,10 +2348,12 @@ not emitting an alert twice are all the user's job.
 
 **NQL.**
 
+<!-- book: caption="NQL: account takeover detection" label="lst:nql-takeover" -->
 ```nql
 group(logins, by: {user}).{user,
   alerts: value[ok].{s: it, at: ts,
-    floor: max(value[ok and ts < s.ts and ts >= s.ts - 10m].ts) ?? s.ts - 10m,
+    floor: max(value[ok and ts < s.ts and ts >= s.ts - 10m].ts)
+           ?? s.ts - 10m,
     fails: count(value[not ok and ts >= floor and ts < s.ts])}
   [fails >= 3]}
 ```
@@ -2274,27 +2408,39 @@ use cases in practice.
 inserts, updates and deletes. The document is built bottom-up with
 joins and aggregations:
 
+<!-- book: caption="Flink SQL: customer documents from CDC topics" label="lst:flink-sql-c360" -->
 ```sql
-CREATE TABLE customers   (id BIGINT, name STRING, email STRING,
-                          PRIMARY KEY (id) NOT ENFORCED)
-  WITH ('connector' = 'kafka', 'format' = 'debezium-json' /* … */);
-CREATE TABLE orders      (id BIGINT, customer_id BIGINT, status STRING, ts TIMESTAMP(3),
-                          PRIMARY KEY (id) NOT ENFORCED)  WITH (/* … */);
-CREATE TABLE order_items (order_id BIGINT, sku STRING, qty INT, price DECIMAL(10, 2),
-                          PRIMARY KEY (order_id, sku) NOT ENFORCED) WITH (/* … */);
+CREATE TABLE customers (
+  id BIGINT, name STRING, email STRING,
+  PRIMARY KEY (id) NOT ENFORCED
+) WITH ('connector' = 'kafka',
+        'format' = 'debezium-json' /* … */);
+CREATE TABLE orders (
+  id BIGINT, customer_id BIGINT, status STRING, ts TIMESTAMP(3),
+  PRIMARY KEY (id) NOT ENFORCED
+) WITH (/* … */);
+CREATE TABLE order_items (
+  order_id BIGINT, sku STRING, qty INT, price DECIMAL(10, 2),
+  PRIMARY KEY (order_id, sku) NOT ENFORCED
+) WITH (/* … */);
 
 CREATE VIEW order_docs AS
 SELECT o.id, o.customer_id, o.status, o.ts,
-       JSON_ARRAYAGG(JSON_OBJECT('sku' VALUE i.sku, 'qty' VALUE i.qty,
+       JSON_ARRAYAGG(JSON_OBJECT('sku' VALUE i.sku,
+                                 'qty' VALUE i.qty,
                                  'price' VALUE i.price)) AS items,
        SUM(i.qty * i.price) AS total
 FROM orders o LEFT JOIN order_items i ON i.order_id = o.id
 GROUP BY o.id, o.customer_id, o.status, o.ts;
 
-INSERT INTO customer_docs              -- Elasticsearch sink, upsert by id
+-- Elasticsearch sink, upsert by id
+INSERT INTO customer_docs
 SELECT c.id, c.name, c.email,
-       JSON_ARRAYAGG(JSON_OBJECT('id' VALUE d.id, 'status' VALUE d.status,
-                                 'items' VALUE d.items, 'total' VALUE d.total)) AS orders,
+       JSON_ARRAYAGG(JSON_OBJECT('id' VALUE d.id,
+                                 'status' VALUE d.status,
+                                 'items' VALUE d.items,
+                                 'total' VALUE d.total))
+         AS orders,
        SUM(d.total) AS lifetime_value
 FROM customers c LEFT JOIN order_docs d ON d.customer_id = c.id
 GROUP BY c.id, c.name, c.email;
@@ -2331,16 +2477,23 @@ a platform feature such as Databricks' change-application pipelines).
 The documents are then rebuilt for the customers a micro-batch
 touched:
 
+<!-- book: caption="Spark Structured Streaming: rebuilding customer documents per micro-batch" label="lst:spark-c360" -->
 ```python
 def rebuild_docs(changes_df, batch_id):
-    apply_changes_to_delta(changes_df)                    # MERGE each table's changes
-    touched = affected_customer_ids(changes_df)           # items -> orders -> customers
+    # MERGE each table's changes
+    apply_changes_to_delta(changes_df)
+    # items -> orders -> customers
+    touched = affected_customer_ids(changes_df)
     docs = (spark.table("customers").join(touched, "id")
-              .join(orders_with_items, ..., "left")       # batch query, collect_list(struct(...))
+              # batch query, collect_list(struct(...))
+              .join(orders_with_items, ..., "left")
               .groupBy("id", "name", "email")
-              .agg(collect_list(struct("order_id", "status", "items", "total")).alias("orders"),
+              .agg(collect_list(struct("order_id", "status",
+                                       "items", "total"))
+                       .alias("orders"),
                    sum("total").alias("lifetime_value")))
-    write_to_elasticsearch(docs, batch_id)                # upsert by id
+    # upsert by id
+    write_to_elasticsearch(docs, batch_id)
 ```
 
 `affected_customer_ids` must follow the foreign keys by hand, including
@@ -2349,6 +2502,7 @@ change event's "before" image.
 
 **NQL.**
 
+<!-- book: caption="NQL: the customer 360 document" label="lst:nql-c360" -->
 ```nql
 customers.{c: it, id, name, email,
   orders: orders[customer_id = c.id].{o: it, id, status, ts,
@@ -2389,6 +2543,7 @@ catalog table of the same name; likewise `items` in `total`.
 
 ### 15.8 Summary
 
+<!-- book: caption="The seven workloads in Flink, Spark and NQL" label="tbl:workload-summary" widths="0.14 0.26 0.24 0.36" -->
 | Workload | Flink | Spark | NQL |
 | --- | --- | --- | --- |
 | Tumbling aggregation | Window TVF or `window().aggregate()` | `groupBy(window())`, append mode | `group` by `tumble(ts)`; final and state inferred |
@@ -2418,6 +2573,7 @@ read. When its inputs change, the stored result must change too.
 *Incremental* view maintenance computes the change to the result from
 the change to the inputs, instead of recomputing the whole result:
 
+<!-- book: caption="Incremental view maintenance: the delta query" label="lst:ivm-delta-query" -->
 ```text
 Q(old input + Δinput) = Q(old input) + ΔQ(old input, Δinput)
 ```
@@ -2433,6 +2589,7 @@ behind Feldera) and Differential Dataflow (behind Materialize), is a
 whose weights are positive (a row's multiplicity). A change is a
 Z-set whose weights can be negative:
 
+<!-- book: caption="A table, a change and the new table as Z-sets" label="lst:zset-example" -->
 ```text
 table      {Ann: 1, Bob: 1}
 change     {Bob: -1, Bea: +1}        (delete Bob, insert Bea)
@@ -2449,6 +2606,7 @@ An operator `f` is **linear** if `f(a + b) = f(a) + f(b)`. Then
 `Δf = f(Δinput)`: run the operator on the change alone. Filter,
 projection (map) and union are linear over Z-sets:
 
+<!-- book: caption="Linearity of a filter over Z-sets" label="lst:filter-linear" -->
 ```text
 filter_p(table + change) = filter_p(table) + filter_p(change)
 ```
@@ -2467,6 +2625,7 @@ deletions naturally (negative weights subtract).
 A join is **bilinear**: linear in each input separately. Expanding
 `(A + ΔA) ⋈ (B + ΔB)`:
 
+<!-- book: caption="The delta of a join" label="lst:join-delta" -->
 ```text
 Δ(A ⋈ B) = ΔA ⋈ B  +  A ⋈ ΔB  +  ΔA ⋈ ΔB
 ```
@@ -2504,6 +2663,7 @@ logical time `0, 1, 2, …`. Two operators on streams:
 A query `Q` on snapshots lifts to streams pointwise (`Q↑`, apply `Q`
 at every time). Its incremental version is:
 
+<!-- book: caption="The incremental form of a query in DBSP" label="lst:dbsp-incremental" -->
 ```text
 Q^Δ = D ∘ Q↑ ∘ I
 ```
@@ -2583,6 +2743,7 @@ per axis (Chapter 13.1). A `struct` field that is itself a list on
 axis `B` is another relation keyed by `(k₁, …, kₙ, k_B)`. For the
 Customer 360 document (Chapter 15.7):
 
+<!-- book: figure="figures/shredding.tikz" caption="The Customer 360 type and its shredded relations, one per level" label="fig:shredding" -->
 ```text
 nested type
   struct{id, name, email,
@@ -2600,6 +2761,7 @@ shredded relations
 Each LQP node's value is one or more such relations, and every
 construct of the cardinality model has a flat counterpart:
 
+<!-- book: caption="Flat counterparts of NQL constructs over key paths" label="tbl:shredding-constructs" widths="0.3 0.7" -->
 | NQL construct | Flat counterpart over key paths |
 | --- | --- |
 | Value at cardinality `(A₁ … Aₙ)` | relation keyed by `(k₁ … kₙ)` |
@@ -2649,6 +2811,7 @@ the matching rows.
 In Customer 360, the quantity of item `SKU-1` in order 42 of customer 7
 changes from 1 to 2. The base change is:
 
+<!-- book: caption="Base change: the quantity of one order item changes" label="lst:delta-base" -->
 ```text
 Δorder_items = { (42, SKU-1, qty 1, 10.0): -1,
                  (42, SKU-1, qty 2, 10.0): +1 }
@@ -2670,6 +2833,7 @@ changes from 1 to 2. The base change is:
    `lifetime_value: L → L + 10.0` for `(7)`.
 5. **The sink** receives three path-addressed changes (Chapter 13.2):
 
+<!-- book: caption="Path-addressed changes emitted to the sink" label="lst:delta-sink" -->
 ```text
 -U/+U customers⟨7⟩.orders⟨42⟩.items⟨"SKU-1"⟩.qty     1 → 2
 -U/+U customers⟨7⟩.orders⟨42⟩.total                  T → T + 10.0
@@ -2825,8 +2989,10 @@ recommendation.
    `match` are library functions, and do they need anything from the
    language beyond whole-list functions (Chapter 15)?
 
+<!-- book: backmatter -->
 ## Glossary
 
+<!-- book: nocaption widths="0.3 0.7" -->
 | Term | Meaning |
 | --- | --- |
 | Allowed lateness | How long a window's state is kept after it fires, so late rows can update it |
