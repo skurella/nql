@@ -62,34 +62,8 @@ def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None
     def walk(n: lqp.LQPNode) -> None:
         if id(n) in ids:
             return
-        match n:
-            case lqp.LiteralNode():
-                pass
-            case lqp.ScanNode():
-                pass
-            case lqp.ProjectionNode(fields=fields, input=input_node):
-                if input_node is not None:
-                    walk(input_node)
-                for _, child in fields:
-                    walk(child)
-            case lqp.FieldAccessNode(producer=producer):
-                walk(producer)
-            case lqp.LiftNode(producer=producer, donor=donor):
-                walk(producer)
-                walk(donor)
-            case lqp.FilterNode(input=input_node, predicate=predicate):
-                walk(input_node)
-                walk(predicate)
-            case lqp.GroupByNode(input=input_node, key=key_node):
-                walk(input_node)
-                walk(key_node)
-            case lqp.BinaryExprNode(left=left, right=right):
-                walk(left)
-                walk(right)
-            case lqp.UnaryExprNode(operand=operand):
-                walk(operand)
-            case lqp.AggregateNode(operand=operand):
-                walk(operand)
+        for slot in lqp.slots(n):
+            walk(slot.child)
 
         idx = len(ids)
         ids[id(n)] = idx
