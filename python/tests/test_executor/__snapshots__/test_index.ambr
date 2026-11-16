@@ -44,6 +44,33 @@
   ]
   '''
 # ---
+# name: test_index_queries[courses.{f: lectures[0], g: f.title}]
+  '''
+  [
+    {
+      "f": {
+        "title": "Continuous-Time Signals",
+        "week": 1
+      },
+      "g": "Continuous-Time Signals"
+    },
+    {
+      "f": {
+        "title": "Entropy",
+        "week": 1
+      },
+      "g": "Entropy"
+    },
+    {
+      "f": {
+        "title": "CMOS Logic",
+        "week": 1
+      },
+      "g": "CMOS Logic"
+    }
+  ]
+  '''
+# ---
 # name: test_index_queries[courses.{lectures[0]}]
   '''
   [
@@ -106,6 +133,9 @@
     }
   ]
   '''
+# ---
+# name: test_index_queries[courses[false].lectures[0]]
+  '[]'
 # ---
 # name: test_index_queries[degrees[count(years) > 0].(years[0].modules[-1].code)]
   '''

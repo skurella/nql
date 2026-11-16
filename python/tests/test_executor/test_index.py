@@ -23,9 +23,9 @@ def test_index_queries(
         ("students[3]", "index 3 is out of range for a list of 3 elements"),
         ("students[-4]", "index -4 is out of range for a list of 3 elements"),
         ('students[name = "Ada"][1]', "index 1 is out of range for a list of 1 element"),
-        ("students[false][0]", "row access into an empty list"),
+        ("students[false][0]", "cannot index an empty list"),
         # "MSc Communications" has no years.
-        ("degrees.(years[0].year)", "row access into an empty list"),
+        ("degrees.(years[0].year)", "cannot index an empty list"),
     ],
 )
 def test_index_out_of_range_raises(

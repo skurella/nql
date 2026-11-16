@@ -84,9 +84,9 @@ class UnaryExpr(Node):
 class Bracket(Node):
     """A postfix bracket `<input>[<expr>]`, e.g. `customers[age >= 18]`.
     `expr` is evaluated per element of the input; a bool `expr` makes the
-    bracket a filter, keeping the elements for which it is true. The parser
-    does not know `expr`'s type, so the annotator decides what the bracket
-    does."""
+    bracket a filter, keeping the elements for which it is true, and an int
+    makes it an index, picking one element. The parser does not know
+    `expr`'s type, so the annotator decides what the bracket does."""
 
     obj: Expression
     expr: Expression

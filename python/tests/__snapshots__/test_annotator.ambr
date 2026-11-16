@@ -1746,6 +1746,14 @@
     |         ^^^^^^^^^^^^^
   '''
 # ---
+# name: test_index_annotation_error[students | it[cohort - 2023]]
+  '''
+  an index cannot depend on the element being indexed
+  
+  1 | students | it[cohort - 2023]
+    |               ^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_index_annotation_error[students.(cohort[0])]
   '''
   bracket requires a non-singleton input; this is a single value per enclosing row
@@ -1768,6 +1776,14 @@
   
   1 | students["a"]
     |          ^^^
+  '''
+# ---
+# name: test_index_annotation_error[students[(it | 0)]]
+  '''
+  an index cannot depend on the element being indexed
+  
+  1 | students[(it | 0)]
+    |           ^^^^^^
   '''
 # ---
 # name: test_index_annotation_error[students[1.0]]
@@ -1798,6 +1814,9 @@
 # name: test_index_annotations[courses.lectures[0]]
   '{week: int, title: text} @ (A,)'
 # ---
+# name: test_index_annotations[courses.{f: lectures[0], g: f.title}]
+  '{f: {week: int, title: text}, g: text} @ (A,)'
+# ---
 # name: test_index_annotations[courses.{lectures[0]}]
   '{lectures: {week: int, title: text}} @ (A,)'
 # ---
@@ -1806,6 +1825,9 @@
 # ---
 # name: test_index_annotations[courses.{title, staff_title: staff[name = staff_name][0].title}]
   '{title: text, staff_title: text} @ (A,)'
+# ---
+# name: test_index_annotations[courses[false].lectures[0]]
+  '{week: int, title: text} @ (A,)'
 # ---
 # name: test_index_annotations[degrees[count(years) > 0].(years[0].modules[-1].code)]
   'text @ (A,)'

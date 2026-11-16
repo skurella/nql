@@ -87,7 +87,7 @@ lists. `(C, L)` has two axes: courses, then each course's lectures.
 The last axis is the innermost. The *enclosing context* `K` of an
 expression is the cardinality of the innermost input frame around it,
 `()` when there is none ([scope.md](scope.md)): the rows the expression
-is evaluated for. A single-row slice pops the last axis, an aggregate
+is evaluated for. An index `[i]` pops the last axis, an aggregate
 folds every axis past `K`, and a filter replaces the last axis's
 alignment with a fresh one.
 

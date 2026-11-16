@@ -133,6 +133,9 @@ INDEX_QUERIES = [
     # An index keeps the name of what it indexes.
     "courses.{lectures[0]}",
     "students[0].(it)",
+    "courses.{f: lectures[0], g: f.title}",
+    # No lists, nothing to index.
+    "courses[false].lectures[0]",
 ]
 
 GROUP_BY_QUERIES = [

@@ -129,6 +129,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.IndexNode(row_type(()), rows(a), ints()),
         "IndexNode index",
     ),
+    "index_not_int": (
+        lambda: lqp.IndexNode(row_type(()), rows(a), bools(a)),
+        "IndexNode index is not int",
+    ),
+    "index_changes_element": (
+        lambda: lqp.IndexNode(NqlType(IntType()), rows(a), ints(a)),
+        "IndexNode output element",
+    ),
     "index_keeps_last_level": (
         lambda: lqp.IndexNode(row_type((a,)), rows(a), ints(a)),
         "without its last level",

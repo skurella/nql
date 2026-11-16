@@ -162,14 +162,14 @@ such a step still runs inside each struct it reached:
 | `customers[0].orders` | `[o1, o2]` (the first customer's orders) |
 | `customers[0].orders[0]` | `o1` |
 | `customers.orders[0]` | `[o1, o3]` (the first order of each customer) |
-| `(customers.orders)[0]` | `[o1, o3]`: a bracket acts on the last axis of what is on its left |
-| `customers.(orders)[0]` | `[o1, o3]`, likewise |
+| `(customers.orders)[0]` | `[o1, o2]` (the first customer's orders) |
+| `customers.(orders)[0]` | `[o1, o2]`: a written `.( )` is not a name step, so the bracket applies to its whole result |
 | `customers.orders[total > 100]` | `[[o2], [o3]]` |
 | `customers.orders[total > 100].total` | `[[150], [200]]` |
 | `sum(customers.orders[total > 100].total)` | `350` |
 | `customers.orders[count(it) > 1]` | error: `it` is one order; write `customers[count(orders) > 1].orders` |
 | `customers[count(orders) > 1].name` | `["Ann"]` |
-| `customers.orders.total[0]` | `[50, 200]`: the first total of each customer |
+| `customers.orders.total[0]` | error: the bracket applies to `total` inside each order, a number; write `customers.orders[0].total` (`[50, 200]`), or `(customers.orders.total)[0]` for the first customer's totals |
 | `customers.orders.{id}` | `[[{id: 1}, {id: 2}], [{id: 3}]]` |
 | `customers.orders.{id}[0]` | `[{id: 1}, {id: 3}]` |
 | `customers.orders.(total * 2)` | `[[100, 300], [400]]` |
@@ -188,8 +188,10 @@ Consequences:
   with the enclosing elements forgotten. For braces and parentheses
   the plain form is nearly always an error: `customers.orders.{id}`
   works; `(customers.orders).{id}` and `customers.orders | it.{id}` do
-  not, and the fix is to nest: `customers.(orders.{id})`. The two
-  forms can differ silently with a `.( )` step when a
+  not, and the fix is to nest: `customers.(orders.{id})`. For an index
+  both forms are valid and differ silently: `customers.orders[0]` is
+  the first order of each customer, `(customers.orders)[0]` is the
+  first customer's orders. The same can happen with a `.( )` step when a
   field is itself a list of lists: if `a.b` is one, `a.b.(count(it))`
   counts each inner list and `(a.b).(count(it))` counts everything
   under each `a`.
@@ -436,6 +438,12 @@ Implemented:
   gives 9 per course, and `students.{name, x: results.{n: name}}` gives
   each `n` the current student's name.
 - Arithmetic between two lists is a type error.
+- Indexing, `xs[i]`. Like a filter, a bracket acts on the last axis of
+  what is on its left, also after parentheses: `(customers.orders)[0]`
+  and `customers.(orders)[0]` are the first order of each customer, not
+  the first customer's orders as "Nested lists" says, and
+  `customers.orders.total[0]` is the first total of each customer. An
+  index out of range is an execution error.
 
 Bugs on `main` (the language already intends this behaviour):
 

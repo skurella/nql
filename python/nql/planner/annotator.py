@@ -90,6 +90,10 @@ class Annotator:
         # FunctionCatalog; for each call, its CallResolution. The LQP builder
         # reads them instead of looking them up again.
         self.function_resolutions: dict[int, BinaryOp | UnaryOp | CallResolution] = {}
+        # Every name resolution, in the order the names are visited. The
+        # resolutions appended while a bracket's index is visited are those of
+        # the names inside it, which may not read the indexed element.
+        self._reads: list[Resolution] = []
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
@@ -256,6 +260,7 @@ class Annotator:
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         resolution, resolution_context = resolved
         self.resolutions[id(node)] = resolution
+        self._reads.append(resolution)
         match resolution:
             case SiblingResolution(producer=producer):
                 stored_type = self.types[id(producer)]
@@ -410,9 +415,7 @@ class Annotator:
             raise AnnotationError(self._singleton_message("bracket", scope), node.obj.span)
 
         element_scope = self._element_scope(node.obj, input_type, scope)
-        # Each name reference is resolved once, in visiting order, so the
-        # resolutions recorded from here on are those inside `e`.
-        resolutions_before = len(self.resolutions)
+        reads_before = len(self._reads)
         expr_type = self.visit(node.expr, element_scope)
         match expr_type.element:
             case BoolType():
@@ -431,8 +434,7 @@ class Annotator:
             # Output cardinality contract is documented on lqp.FilterNode.
             return NqlType(input_type.element, (*input_cardinality[:-1], Alignment()))
 
-        resolutions_in_expr = list(self.resolutions.values())[resolutions_before:]
-        if any(_reads_element(resolution, node.obj) for resolution in resolutions_in_expr):
+        if any(_reads_element(read, node.obj) for read in self._reads[reads_before:]):
             raise AnnotationError(
                 "an index cannot depend on the element being indexed", node.expr.span
             )

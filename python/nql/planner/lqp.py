@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import NamedTuple, assert_never
 
 from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
-from nql.types import NqlType
+from nql.types import IntType, NqlType
 
 
 @dataclass(eq=False)
@@ -141,6 +141,10 @@ class IndexNode(AbstractLQPNode):
         index_cardinality = self.index.output_type.cardinality
         output_cardinality = self.output_type.cardinality
         assert input_cardinality, "IndexNode input has empty cardinality"
+        assert isinstance(self.index.output_type.element, IntType), "IndexNode index is not int"
+        assert self.output_type.element == self.input.output_type.element, (
+            "IndexNode output element differs from input's"
+        )
         assert index_cardinality == input_cardinality, (
             f"IndexNode index at {index_cardinality} differs from input {input_cardinality}"
         )

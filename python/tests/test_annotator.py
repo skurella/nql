@@ -240,6 +240,9 @@ INDEX_ANNOTATION_ERROR_QUERIES = [
     "students.cohort[it - 2023]",
     "courses.(lectures[week])",
     "courses.(lectures[count(labs[room = title])])",
+    # Through a pipe, `it` is still the element.
+    "students | it[cohort - 2023]",
+    "students[(it | 0)]",
     # One int per element, not a list per element.
     "courses[lectures.week]",
     # Only a bool or an int.

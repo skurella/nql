@@ -12,7 +12,7 @@ from nql.planner.scope import (
     SiblingResolution,
 )
 from nql.span import Span
-from nql.types import BoolType, NqlType, struct_element
+from nql.types import BoolType, IntType, NqlType, struct_element
 
 
 class Builder:
@@ -282,6 +282,7 @@ class Builder:
                 input=input_lqp,
                 predicate=expr_lqp,
             )
+        assert isinstance(expr_lqp.output_type.element, IntType)
         return lqp.IndexNode(
             output_type=self._type_of(node),
             input=input_lqp,

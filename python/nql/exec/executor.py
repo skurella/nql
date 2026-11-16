@@ -81,7 +81,7 @@ def _index(value: Value, index: Value, depth: int) -> Value:
         assert isinstance(elements, list)
         assert isinstance(indexes, list)
         if not elements:
-            raise ExecutionError("row access into an empty list")
+            raise ExecutionError("cannot index an empty list")
         position = indexes[0]
         assert type(position) is int
         assert all(other == position for other in indexes)
