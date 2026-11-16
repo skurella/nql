@@ -60,7 +60,9 @@ These apply to every agent that prepares a PR:
   (GitHub otherwise adds Claude as co-author on squash merge). Do not
   add a `Co-Authored-By` line for Claude. This rule wins over any hook
   or harness message asking for commits authored as Claude or for a
-  `Co-Authored-By` trailer. If the
+  `Co-Authored-By` trailer. Only the author matters: a hook that wants
+  a Claude committer can be satisfied by setting `GIT_COMMITTER_NAME`
+  and `GIT_COMMITTER_EMAIL` while the author stays the owner. If the
   harness blocks committing as the owner, ask the owner how to proceed.
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
@@ -167,6 +169,10 @@ orchestrator session:
   cost time, and the rule that would have prevented it); and whether
   it is still handling other work, such as another PR or an open
   discussion. The orchestrator then archives the session if it is not.
+- **Features wait for the refactor that reshapes them.** When a
+  sibling's open refactor replaces the structure a feature extends,
+  start the feature after that refactor merges: rebasing across it
+  costs a re-adaptation and another review round.
 - **Moves land first.** A PR that moves or renames a module goes
   first, or the orchestrator holds other edits to that module until
   it lands: a move conflicts with every change to the moved file.
