@@ -71,9 +71,10 @@ class Annotator:
         # For each `group` call, its `by:` struct literal (a synthesized
         # `{*}` when omitted), so the builder builds what was annotated.
         self.group_bodies: dict[int, ast.StructLiteral] = {}
-        # For each operator and aggregate call, the declaration it resolved
-        # to, so the LQP builder does not look it up again.
-        self.declarations: dict[int, BinaryOp | UnaryOp | AggregateFunction] = {}
+        # For each operator and aggregate call, the function or operator it
+        # resolved to in the FunctionCatalog, so the LQP builder does not look
+        # it up again.
+        self.function_resolutions: dict[int, BinaryOp | UnaryOp | AggregateFunction] = {}
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
@@ -91,19 +92,19 @@ class Annotator:
         return self.group_bodies[id(node)]
 
     def binary_operator_of(self, node: ast.BinaryExpr) -> BinaryOp:
-        declaration = self.declarations[id(node)]
-        assert isinstance(declaration, BinaryOp)
-        return declaration
+        resolved = self.function_resolutions[id(node)]
+        assert isinstance(resolved, BinaryOp)
+        return resolved
 
     def unary_operator_of(self, node: ast.UnaryExpr) -> UnaryOp:
-        declaration = self.declarations[id(node)]
-        assert isinstance(declaration, UnaryOp)
-        return declaration
+        resolved = self.function_resolutions[id(node)]
+        assert isinstance(resolved, UnaryOp)
+        return resolved
 
     def aggregate_of(self, node: ast.Call) -> AggregateFunction:
-        declaration = self.declarations[id(node)]
-        assert isinstance(declaration, AggregateFunction)
-        return declaration
+        resolved = self.function_resolutions[id(node)]
+        assert isinstance(resolved, AggregateFunction)
+        return resolved
 
     def annotate(self, node: ast.Expression) -> NqlType:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -174,7 +175,7 @@ class Annotator:
         left_type = self.visit(node.left, scope)
         right_type = self.visit(node.right, scope)
         operator = self._functions.binary_operator(node.op)
-        self.declarations[id(node)] = operator
+        self.function_resolutions[id(node)] = operator
         element_type = operator.resolve(left_type.element, right_type.element)
         if element_type is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
@@ -195,7 +196,7 @@ class Annotator:
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> NqlType:
         operand_type = self.visit(node.operand, scope)
         operator = self._functions.unary_operator(node.op)
-        self.declarations[id(node)] = operator
+        self.function_resolutions[id(node)] = operator
         element_type = operator.resolve(operand_type.element)
         if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
@@ -315,7 +316,7 @@ class Annotator:
                 f"function {node.name!r} takes 1 argument, got {len(node.args)}", node.span
             )
 
-        self.declarations[id(node)] = function
+        self.function_resolutions[id(node)] = function
 
         # Fold the operand's axes past the enclosing context.
         operand_type = self.visit(node.args[0], scope)
