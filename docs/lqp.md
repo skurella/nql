@@ -188,7 +188,7 @@ struct constructors, projections, scans, filters and lifts
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   aggregate's enclosing context `K`
   (the row cardinality of the innermost projection, value projection,
-  filter predicate or `group` `by:` body,
+  bracket expression or `group` `by:` body,
   `()` at top level). The operand starts with `K` and must be longer;
   every axis past `K` is folded into
   one reduction. `output_type` alone records the target —

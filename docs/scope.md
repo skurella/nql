@@ -104,16 +104,16 @@ These apply uniformly to annotation and execution.
   (the value itself when `x` is not a list): a row-independent value is
   repeated per row and a nested list stays nested, so `courses.(lectures)`
   is a list of lists.
-- `it` is bound by the innermost projection, value projection, filter or
+- `it` is bound by the innermost projection, value projection, bracket or
   pipe: inside a projection body (a `group` `by:` body included) or a
   value projection, the current element of the input (the whole input
-  when it is not a list); inside a filter predicate, the element being tested; inside a
+  when it is not a list); inside a bracket, the element being tested; inside a
   pipe's body as below. It is bound
   whether or not the element is a struct (`students.cohort[it >= 2024]`),
   and the innermost binding wins; a struct literal does not
   rebind it. `it` is a reserved word — it cannot name a field or a
   function — and using it outside any projection body, value projection,
-  filter predicate or pipe body is an annotation error. To reach an outer `it` from a nested body, bind it to
+  bracket or pipe body is an annotation error. To reach an outer `it` from a nested body, bind it to
   a sibling first: `courses.{c: it, x: lectures.{t: c.title}}`.
 - A pipe `x | e` visits `x` in the current scope, then evaluates `e` once
   with one extra frame that binds only `it`, to `x` as a whole: all its
