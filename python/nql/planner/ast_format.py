@@ -38,12 +38,12 @@ def format_ast(root: ast.Expression) -> str:
             case ast.UnaryExpr(op=operator, operand=operand):
                 lines.append(f"{prefix}unary_expr {operator} {span(node)}")
                 walk(operand, indent + 2)
-            case ast.Filter(obj=obj, predicate=predicate):
-                lines.append(f"{prefix}filter {span(node)}")
+            case ast.Bracket(obj=obj, expr=expr):
+                lines.append(f"{prefix}bracket {span(node)}")
                 lines.append(f"{prefix}  obj:")
                 walk(obj, indent + 4)
-                lines.append(f"{prefix}  predicate:")
-                walk(predicate, indent + 4)
+                lines.append(f"{prefix}  expr:")
+                walk(expr, indent + 4)
             case ast.Call(name=name, args=args, named_args=named_args):
                 lines.append(f'{prefix}call "{name}" {span(node)}')
                 for arg in [*args, *named_args]:

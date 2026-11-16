@@ -391,7 +391,7 @@ def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
     node = parser.parse("courses.lectures[week > 1]")
     annotator = Annotator(catalog)
     result_type = annotator.annotate(node)
-    assert isinstance(node, ast.Filter)
+    assert isinstance(node, ast.Bracket)
     input_type = annotator.type_of(node.obj)
     assert result_type.cardinality[0] is input_type.cardinality[0]
     assert result_type.cardinality[1] is not input_type.cardinality[1]
@@ -403,10 +403,10 @@ def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
     node = parser.parse('courses.lectures[week > 1][title = "Layout"]')
     annotator = Annotator(catalog)
     outer_result = annotator.annotate(node)
-    assert isinstance(node, ast.Filter)
+    assert isinstance(node, ast.Bracket)
     inner_filter = node.obj
     inner_result = annotator.type_of(inner_filter)
-    assert isinstance(inner_filter, ast.Filter)
+    assert isinstance(inner_filter, ast.Bracket)
     pre_filter = annotator.type_of(inner_filter.obj)
     assert pre_filter.cardinality[0] is inner_result.cardinality[0]
     assert inner_result.cardinality[0] is outer_result.cardinality[0]

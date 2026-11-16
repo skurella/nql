@@ -81,14 +81,16 @@ class UnaryExpr(Node):
 
 
 @dataclass(eq=False)
-class Filter(Node):
-    """A postfix filter expression, e.g. `customers[age >= 18]`.
-    The predicate is evaluated against the input's cardinality and
-    selects matching rows."""
+class Bracket(Node):
+    """A postfix bracket `<input>[<expr>]`, e.g. `customers[age >= 18]`.
+    `expr` is evaluated per element of the input; a bool `expr` makes the
+    bracket a filter, keeping the elements for which it is true. The parser
+    does not know `expr`'s type, so the annotator decides what the bracket
+    does."""
 
     obj: Expression
-    predicate: Expression
-    # The filter's own text, `[...]`, without its input.
+    expr: Expression
+    # The bracket's own text, `[...]`, without its input.
     suffix_span: Span
 
 
@@ -157,7 +159,7 @@ Expression = (
     | FieldAccess
     | BinaryExpr
     | UnaryExpr
-    | Filter
+    | Bracket
     | Call
     | NameRef
     | Projection
@@ -173,7 +175,7 @@ def implied_name(expr: Expression) -> str | None:
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
-        case Projection(obj=obj) | Filter(obj=obj):
+        case Projection(obj=obj) | Bracket(obj=obj):
             return implied_name(obj)
         case _:
             return None
