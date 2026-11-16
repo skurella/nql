@@ -159,6 +159,18 @@ merged. It runs without waiting for the owner:
   acts on a decision before that.
 - **Display is out of scope.** A spike need not keep the plan's
   display (LQP text, plan graph, playground) working.
+- **Test claims differentially.** A spike that transforms plans runs
+  every corpus query and generated queries, on several reshaped
+  catalogs, with a timeout, and says which it ran: the corpus alone
+  missed almost every bug the optimizer spike found. A harness that
+  runs many queries creates its own executor memo rather than relying
+  on method-level caches, which leak across runs.
+- **Review per area until clean.** Give each reviewer one area and
+  keep running rounds until one finds nothing substantive; reviews
+  kept finding real bugs through round five.
+- **Long runs survive idling.** A long run writes incremental,
+  resumable output, and the session schedules a `send_later` before
+  waiting on it: a background run dies when the session goes idle.
 
 ## NQL is not SQL (load-bearing)
 
