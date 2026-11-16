@@ -530,6 +530,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Computed field | `name: expr` inside `.{}` | |
 | Field path | `a.b.c` | navigate nested structs; null propagates automatically |
 | Filter | `T[condition]` | chainable |
+| Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr` | names the element (or the pipe's left side) instead of `it`; a nested step reaches the element as `t` |
 | Cast | `expr::type` | target type must match source nullability; compile error otherwise |
 | Null assert | `expr!` | `T?` → `T`; runtime error if null; shorthand for `.or_error()` |
 | Null coalesce | `expr.or(default)` | `T?` → `T`; substitute default if null |

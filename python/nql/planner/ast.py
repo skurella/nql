@@ -81,6 +81,15 @@ class UnaryExpr(Node):
 
 
 @dataclass(eq=False)
+class Binder(Node):
+    """`name =>` before a `.{ }` or `.( )` body, a bracket's expression or a
+    pipe's body: the body's input frame binds `name` instead of `it`
+    (docs/scope.md). `name` is the bound name."""
+
+    name: str
+
+
+@dataclass(eq=False)
 class Bracket(Node):
     """A postfix bracket `<input>[<expr>]`, e.g. `customers[age >= 18]`.
     `expr` is evaluated per element of the input; a bool `expr` makes the
@@ -92,6 +101,7 @@ class Bracket(Node):
     expr: Expression
     # The bracket's own text, `[...]`, without its input.
     suffix_span: Span
+    binder: Binder | None = None
 
 
 @dataclass(eq=False)
@@ -135,6 +145,7 @@ class Projection(Node):
     items: list[BodyItem]
     # The projection's own text, `.{...}`, without its input.
     suffix_span: Span
+    binder: Binder | None = None
 
 
 @dataclass(eq=False)
@@ -143,6 +154,7 @@ class Pipe(Node):
 
     input: Expression
     body: Expression
+    binder: Binder | None = None
 
 
 @dataclass(eq=False)
@@ -151,6 +163,7 @@ class ValueProjection(Node):
 
     obj: Expression
     expr: Expression
+    binder: Binder | None = None
 
 
 Expression = (

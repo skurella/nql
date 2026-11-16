@@ -180,8 +180,8 @@ class Builder:
             case ast.Projection():
                 return self._build_projection(node, parent_lqp)
             case ast.Pipe():
-                # No node of its own: `it` in the body is a direct edge to the
-                # input's built LQP.
+                # No node of its own: the bound name (`it` or the binder's) in
+                # the body is a direct edge to the input's built LQP.
                 self._build(node.input, parent_lqp)
                 return self._build(node.body, parent_lqp)
             case ast.ValueProjection():

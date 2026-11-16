@@ -13,6 +13,7 @@ from nql.types import Alignment, IntType, NqlType
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     AGGREGATE_QUERIES,
+    BINDER_QUERIES,
     FILTER_QUERIES,
     FLATTEN_QUERIES,
     GROUP_BY_QUERIES,
@@ -38,6 +39,7 @@ ALL_QUERIES = [
     *IT_QUERIES,
     *PIPE_QUERIES,
     *VALUE_PROJECTION_QUERIES,
+    *BINDER_QUERIES,
 ]
 
 

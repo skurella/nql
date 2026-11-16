@@ -4,8 +4,9 @@
 
 ?expression: pipe_expr
 
-// `x | e`: the loosest binary operator.
-?pipe_expr: pipe_expr "|" or_expr -> pipe
+// `x | e`: the loosest binary operator. A binder (`x | xs => e`) names
+// the left side for one stage: its body ends at the next `|`.
+?pipe_expr: pipe_expr "|" [binder] or_expr -> pipe
           | or_expr
 
 ?or_expr: or_expr OR and_expr -> or_expr
@@ -31,9 +32,9 @@
        | postfix
 
 ?postfix: postfix "." IDENT -> field_access
-        | postfix DOT "{" body_items "}" -> projection
-        | postfix "." "(" expression ")" -> value_projection
-        | postfix LSQB expression "]" -> bracket
+        | postfix DOT "{" [binder] body_items "}" -> projection
+        | postfix "." "(" [binder] expression ")" -> value_projection
+        | postfix LSQB [binder] expression "]" -> bracket
         | atom
 
 ?atom: FLOAT          -> float_literal
@@ -62,11 +63,17 @@ struct_item: IDENT ":" expression
 
 star: "*"
 
+// `name =>` names the element a `.{ }` or `.( )` body or a bracket's
+// expression runs on, or a pipe's left side.
+binder: IDENT ARROW
+
 TRUE:  "true"
 FALSE: "false"
 AND: "and"
 OR: "or"
 NOT: "not"
+// Named, with priority: an anonymous "=>" would lose to COMPARE "=".
+ARROW.2: "=>"
 COMPARE: "=" | "!=" | "<=" | ">=" | "<" | ">"
 IDENT: /[a-zA-Z_][a-zA-Z0-9_]*/
 // Named so the parser keeps them: a projection's and a bracket's own text

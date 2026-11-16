@@ -46,8 +46,7 @@ class SchemaResolution:
 class BoundResolution:
     """A frame's bound name, resolved to the input expression of the frame
     that binds it: an input frame's current element or a pipe's left side
-    (docs/scope.md). Its type is that expression's type. The only bound
-    name today is `it`."""
+    (docs/scope.md). Its type is that expression's type."""
 
     input_expr: ast.Expression
 
@@ -64,6 +63,9 @@ class BodyFrame:
     entries: list[tuple[str, Resolution]] = field(default_factory=list[tuple[str, Resolution]])
 
     def lookup(self, name: str) -> Resolution | None:
+        if name == ast.IT:
+            # `it` is never a sibling, even when `*` copies a field named `it`.
+            return None
         for entry_name, resolution in self.entries:
             if entry_name == name:
                 return resolution
@@ -74,9 +76,9 @@ class BodyFrame:
 class InputFrame:
     """A frame contributed by the input expression of a projection, a
     value projection, a filter or `group`'s `by:`. It binds `bound_name` to
-    the current element, and lookups of the element's fields through it
-    produce InputResolution values pinned to the input expression so the
-    LQP builder can wrap them in FieldAccessNodes.
+    the current element, found before the element's fields. Lookups of the
+    fields produce InputResolution values pinned to the input expression so
+    the LQP builder can wrap them in FieldAccessNodes.
     The full input type is held so resolutions can carry the field's
     effective type — the builder reads that and never touches cardinality."""
 
@@ -85,6 +87,15 @@ class InputFrame:
     bound_name: str = ast.IT
 
     def lookup(self, name: str) -> Resolution | None:
+        if name == self.bound_name:
+            return BoundResolution(input_expr=self.input_expr)
+        if name == ast.IT:
+            # `it` is never a field: a binder with another name hides it.
+            return None
+        return self.field_resolution(name)
+
+    def field_resolution(self, name: str) -> InputResolution | None:
+        """The element's field `name`, or None; the bound name is not a field."""
         match self.input_type:
             case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
                 return InputResolution(
@@ -107,6 +118,8 @@ class PipeFrame:
     bound_name: str = ast.IT
 
     def lookup(self, name: str) -> Resolution | None:
+        if name == self.bound_name:
+            return BoundResolution(input_expr=self.input_expr)
         return None
 
 
@@ -118,6 +131,9 @@ class SchemaFrame:
     _catalog: SchemaCatalog
 
     def lookup(self, name: str) -> SchemaResolution | None:
+        if name == ast.IT:
+            # `it` is never a catalog entry.
+            return None
         if name in self._catalog:
             return SchemaResolution(key=name, nql_type=self._catalog.get_type(name))
         return None
@@ -128,21 +144,39 @@ type Scope = list[Frame]
 
 
 def resolve(scope: Scope, name: str) -> tuple[Resolution, Cardinality] | None:
-    """Walk frames innermost → outermost. An input or pipe frame binds its
-    bound name. `it` is reserved: no other frame binds it, so it resolves
-    only to the innermost frame whose bound name it is.
+    """Resolve `name` in `scope` (docs/scope.md).
+
+    Walks the frames innermost → outermost and takes the first frame whose
+    `lookup` finds the name. An input or pipe frame finds its bound name
+    before its fields, so a nested step reaches an enclosing element by its
+    binder's name, and a name of an inner frame hides it.
+
+    `it` is the exception: it names the bound value of the innermost input
+    or pipe frame only, and nothing when that frame's bound name is written
+    (`innermost_bound_name` tells which).
 
     Returns the resolution and the context of the frame it resolved in: the
-    rows the name is paired with (docs/scope.md)."""
+    rows the name is paired with."""
     for subscope in subscopes(scope):
         frame = subscope[-1]
-        if isinstance(frame, InputFrame | PipeFrame) and name == frame.bound_name:
-            return BoundResolution(input_expr=frame.input_expr), context_cardinality(subscope)
-        if name == ast.IT:
-            continue
-        result = frame.lookup(name)
-        if result is not None:
-            return result, context_cardinality(subscope)
+        match frame.lookup(name):
+            case None if name == ast.IT and isinstance(frame, InputFrame | PipeFrame):
+                # Only the innermost input or pipe frame can bind `it`, and its
+                # binder is named otherwise: `it` is not in scope.
+                return None
+            case None:
+                continue
+            case result:
+                return result, context_cardinality(subscope)
+    return None
+
+
+def innermost_bound_name(scope: Scope) -> str | None:
+    """The bound name of the innermost input or pipe frame: what `it` would
+    have to be to resolve there. None outside any such frame."""
+    for frame in reversed(scope):
+        if isinstance(frame, InputFrame | PipeFrame):
+            return frame.bound_name
     return None
 
 

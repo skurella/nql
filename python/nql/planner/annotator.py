@@ -26,6 +26,7 @@ from nql.planner.scope import (
     Scope,
     SiblingResolution,
     context_cardinality,
+    innermost_bound_name,
     resolve,
 )
 from nql.span import Span
@@ -254,6 +255,21 @@ class Annotator:
         is shorter than `K` it is lifted with zip depth `d`."""
         resolved = resolve(scope, node.name)
         if resolved is None:
+            match node.name:
+                case ast.IT:
+                    # `resolve` finds `it` only in the innermost input or pipe
+                    # frame, and only when that frame binds `it`. If such a
+                    # frame encloses the name, its binder has another name:
+                    # point the user at that name.
+                    bound_name = innermost_bound_name(scope)
+                    if bound_name is not None:
+                        raise AnnotationError(
+                            f"'it' is not bound here: the binder names this value"
+                            f" {bound_name!r}; write {bound_name!r}",
+                            node.span,
+                        )
+                case _:
+                    pass
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         resolution, resolution_context = resolved
         self.resolutions[id(node)] = resolution
@@ -403,7 +419,7 @@ class Annotator:
         if len(input_cardinality) <= len(context_cardinality(scope)):
             raise AnnotationError(self._singleton_message("filter", scope), node.obj.span)
 
-        predicate_scope = self._element_scope(node.obj, input_type, scope)
+        predicate_scope = self._element_scope(node.obj, input_type, scope, node.binder)
         predicate_type = self.visit(node.expr, predicate_scope)
         # The predicate starts with the input's cardinality; it must be one
         # bool per element, not a list per element.
@@ -522,7 +538,8 @@ class Annotator:
         """`x | e` (docs/scope.md). Both sides are visited in the pipe's own
         context, so `x | it` types as `x`."""
         self.visit(node.input, scope)
-        return self.visit(node.body, [*scope, PipeFrame(node.input)])
+        pipe_frame = PipeFrame(node.input, bound_name=self._bound_name(node.binder))
+        return self.visit(node.body, [*scope, pipe_frame])
 
     @staticmethod
     def _singleton_message(construct: str, scope: Scope) -> str:
@@ -536,7 +553,9 @@ class Annotator:
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
-        result_struct, _ = self._visit_projection_body(node.items, node.obj, input_type, scope)
+        result_struct, _ = self._visit_projection_body(
+            node.items, node.obj, input_type, scope, node.binder
+        )
         return NqlType(result_struct, input_type.cardinality)
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> NqlType:
@@ -544,15 +563,32 @@ class Annotator:
         `expr` is visited per element of the input, so its type starts with
         the input's cardinality."""
         input_type = self.visit(node.obj, scope)
-        return self.visit(node.expr, self._element_scope(node.obj, input_type, scope))
+        element_scope = self._element_scope(node.obj, input_type, scope, node.binder)
+        return self.visit(node.expr, element_scope)
 
-    @staticmethod
-    def _element_scope(input_expr: ast.Expression, input_type: NqlType, scope: Scope) -> Scope:
+    @classmethod
+    def _element_scope(
+        cls,
+        input_expr: ast.Expression,
+        input_type: NqlType,
+        scope: Scope,
+        binder: ast.Binder | None = None,
+    ) -> Scope:
         """The scope of a body evaluated once per element of `input_expr`: a
         projection or value projection body, a filter predicate or `group`'s
         `by:`. It is `scope` plus an input frame for the element, which binds
-        `it` and resolves the element's fields (docs/scope.md)."""
-        return [*scope, InputFrame(input_expr=input_expr, input_type=input_type)]
+        the binder's name (`it` without one) and resolves the element's
+        fields (docs/scope.md)."""
+        bound_name = cls._bound_name(binder)
+        return [
+            *scope,
+            InputFrame(input_expr=input_expr, input_type=input_type, bound_name=bound_name),
+        ]
+
+    @staticmethod
+    def _bound_name(binder: ast.Binder | None) -> str:
+        """The name a frame binds: the binder's, or `it` without one."""
+        return ast.IT if binder is None else binder.name
 
     def _visit_projection_body(
         self,
@@ -560,12 +596,13 @@ class Annotator:
         input_expr: ast.Expression,
         input_type: NqlType,
         scope: Scope,
+        binder: ast.Binder | None = None,
     ) -> tuple[StructType, dict[str, Span]]:
         """The body of `input.{items}`, evaluated per element of the input:
         an input frame for the element plus a growing output frame. Also
         the `by:` body of `group`. Returns the body's element type and, per
         output field, the span of the item that produced it."""
-        element_scope = self._element_scope(input_expr, input_type, scope)
+        element_scope = self._element_scope(input_expr, input_type, scope, binder)
         input_frame = element_scope[-1]
         assert isinstance(input_frame, InputFrame)
 
@@ -585,8 +622,8 @@ class Annotator:
                     for field_def in input_struct.fields:
                         if field_def.name in seen:
                             continue
-                        resolution = input_frame.lookup(field_def.name)
-                        assert isinstance(resolution, InputResolution)
+                        resolution = input_frame.field_resolution(field_def.name)
+                        assert resolution is not None
                         expansion.append(resolution)
                         out_fields.append(field_def)
                         seen.add(field_def.name)

@@ -238,13 +238,13 @@ orders.{order: it, n: count(items)}
 
 `it` is a reserved word. The innermost binding wins.
 
-Once named binders exist (deferred to the lambda design), `it` stops
-being a construct of its own. The body of a `.{ }` or `.( )` step, a
-bracket predicate, a per-row argument or the right side of a pipe,
-when written without `name =>`, behaves as if written `it => ...`, so
-`it` is the default parameter name of the one binding mechanism.
-Whether a named binder still opens the element's fields is left to
-the lambda design.
+A binder `name =>` names the element instead: `courses.{c => …}`,
+`courses.(c => …)`, `results[r => …]`, `x | xs => …` (a pipe binder's
+body ends at the next `|`). It still opens the element's fields, and a
+nested step reaches the element by name. Inside its body `it` is an
+error until an inner step without a binder binds it again:
+`courses.(c => lectures.{w: it.week, t: c.title})`. `it =>` is the same
+as no binder. docs/scope.md has the rules.
 
 ### `x | e` — bind and evaluate once (Agreed)
 
@@ -304,9 +304,9 @@ readings cannot coexist.
 
 ### Naming values (Agreed)
 
-There is no binding construct (`as`, lambdas, outer-scope operators).
-A value is named by putting it in a struct field, and `it` can be
-captured that way. Such a field is an ordinary field and appears in the
+Besides binders (see `it`), there is no binding construct (`as`,
+outer-scope operators). A value is named by putting it in a struct
+field, and `it` can be captured that way. Such a field is an ordinary field and appears in the
 output; hidden fields are punted. `{name: expr}.(body)` is the general
 `let`.
 
@@ -328,7 +328,8 @@ employees.{
 courses.({course: title}.(lectures.{week, course_title: course}))
 ```
 
-Known costs, expected to shrink once binders exist:
+Known costs; a binder names the element instead of capturing it
+(`customers.(c => {name, theirs: orders[customer_id = c.id]})`):
 
 - **Silent capture.** Inside a per-row scope the element's fields win,
   so a correlated filter can compare a row with itself:
@@ -454,8 +455,7 @@ Language changes not yet made:
 
 Deferred to the lambda design:
 
-- Named binders (`orders[o => ...]`), with `it` becoming the default
-  parameter name.
+- Binders in per-row arguments: `group(orders, by: o => {o.status})`.
 - How a signature declares per-row arguments.
 - Relationships (`.rel`, the leading-dot syntax).
 
