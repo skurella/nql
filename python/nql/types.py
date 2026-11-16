@@ -98,6 +98,24 @@ class NqlType:
     cardinality: Cardinality = ()
 
 
+def element_name(element: ElementType) -> str:
+    """The name of an element type: `int`, `float`, `text`, `bool`,
+    `timestamp` or `struct`."""
+    match element:
+        case IntType():
+            return "int"
+        case FloatType():
+            return "float"
+        case TextType():
+            return "text"
+        case BoolType():
+            return "bool"
+        case TimestampType():
+            return "timestamp"
+        case StructType():
+            return "struct"
+
+
 def struct_element(t: NqlType) -> StructType:
     """The element of `t`, which must be a struct."""
     assert isinstance(t.element, StructType)

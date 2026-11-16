@@ -32,15 +32,14 @@ from nql.types import (
     Alignment,
     BoolType,
     Cardinality,
-    ElementType,
     FieldDef,
     FloatType,
     IntType,
     NqlType,
     StructType,
     TextType,
-    TimestampType,
     effective_field_type,
+    element_name,
     relative_field_type,
 )
 
@@ -444,7 +443,7 @@ class Annotator:
             case _:
                 raise AnnotationError(
                     "expected a bool to filter by or an int to index with,"
-                    f" got {_element_name(expr_type.element)}",
+                    f" got {element_name(expr_type.element)}",
                     node.expr.span,
                 )
 
@@ -627,20 +626,3 @@ def _reads_element(resolution: Resolution, input_expr: ast.Expression) -> bool:
             return read is input_expr
         case SiblingResolution() | SchemaResolution():
             return False
-
-
-def _element_name(element: ElementType) -> str:
-    """How an error message names an element type."""
-    match element:
-        case IntType():
-            return "int"
-        case FloatType():
-            return "float"
-        case TextType():
-            return "text"
-        case BoolType():
-            return "bool"
-        case TimestampType():
-            return "timestamp"
-        case StructType():
-            return "a struct"

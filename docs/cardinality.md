@@ -681,15 +681,15 @@ struct{
 
 ### Top-Level Downcast to Singleton
 
-Query:
+Future query:
 
 ```nql
-customer[age > 30][0]
+sort(customer, by: desc(age))[0]
 ```
 
 - `customer : struct{name, age} @ (A,)`.
-- `[age > 30]` filters, minting a fresh alignment:
-  `struct{name, age} @ (A',)`.
+- `sort(customer, by: desc(age))` preserves the stack (ordered flag on
+  the innermost alignment): `struct{name, age} @ (A,)`.
 - `[0]` pops the last axis: `struct{name, age} @ ()`.
 
 `[0]` is the user-facing route from a one-axis many-shaped value to
