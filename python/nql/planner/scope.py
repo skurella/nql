@@ -43,14 +43,16 @@ class SchemaResolution:
 
 
 @dataclass(frozen=True)
-class ItResolution:
-    """The reserved name `it`, resolved to its innermost binding
-    (docs/scope.md). Its type is the bound input expression's type."""
+class BoundResolution:
+    """A frame's bound name, resolved to the input expression of the frame
+    that binds it: an input frame's current element or a pipe's left side
+    (docs/scope.md). Its type is that expression's type. The only bound
+    name today is `it`."""
 
     input_expr: ast.Expression
 
 
-type Resolution = SiblingResolution | InputResolution | SchemaResolution | ItResolution
+type Resolution = SiblingResolution | InputResolution | SchemaResolution | BoundResolution
 
 
 @dataclass
@@ -71,14 +73,16 @@ class BodyFrame:
 @dataclass
 class InputFrame:
     """A frame contributed by the input expression of a projection, a
-    value projection or a filter. Lookups through it produce
-    InputResolution values pinned to the input expression so the LQP
-    builder can wrap them in FieldAccessNodes.
+    value projection, a filter or `group`'s `by:`. It binds `bound_name` to
+    the current element, and lookups of the element's fields through it
+    produce InputResolution values pinned to the input expression so the
+    LQP builder can wrap them in FieldAccessNodes.
     The full input type is held so resolutions can carry the field's
     effective type — the builder reads that and never touches cardinality."""
 
     input_expr: ast.Expression
     input_type: NqlType
+    bound_name: str = ast.IT
 
     def lookup(self, name: str) -> Resolution | None:
         match self.input_type:
@@ -96,9 +100,11 @@ class InputFrame:
 
 @dataclass
 class PipeFrame:
-    """The frame a pipe `x | e` pushes for `e`; it binds only `it` (docs/scope.md)."""
+    """The frame a pipe `x | e` pushes for `e`. It binds `bound_name` to `x`
+    as a whole and contributes no other names (docs/scope.md)."""
 
     input_expr: ast.Expression
+    bound_name: str = ast.IT
 
     def lookup(self, name: str) -> Resolution | None:
         return None
@@ -122,16 +128,17 @@ type Scope = list[Frame]
 
 
 def resolve(scope: Scope, name: str) -> tuple[Resolution, Cardinality] | None:
-    """Walk frames innermost → outermost. `it` binds only to the innermost
-    input or pipe frame; no other frame can bind it, since it is a reserved word.
+    """Walk frames innermost → outermost. An input or pipe frame binds its
+    bound name. `it` is reserved: no other frame binds it, so it resolves
+    only to the innermost frame whose bound name it is.
 
     Returns the resolution and the context of the frame it resolved in: the
     rows the name is paired with (docs/scope.md)."""
     for subscope in subscopes(scope):
         frame = subscope[-1]
+        if isinstance(frame, InputFrame | PipeFrame) and name == frame.bound_name:
+            return BoundResolution(input_expr=frame.input_expr), context_cardinality(subscope)
         if name == ast.IT:
-            if isinstance(frame, InputFrame | PipeFrame):
-                return ItResolution(input_expr=frame.input_expr), context_cardinality(subscope)
             continue
         result = frame.lookup(name)
         if result is not None:
