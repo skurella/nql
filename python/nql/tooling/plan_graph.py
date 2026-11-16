@@ -43,8 +43,8 @@ def _kind_and_detail(n: lqp.LQPNode) -> tuple[str, str | None]:
             return "binary_expr", operator.symbol
         case lqp.UnaryExprNode(op=operator):
             return "unary_expr", operator.symbol
-        case lqp.AggregateNode(op=operator):
-            return "aggregate", operator.name
+        case lqp.AggregateNode(function=function):
+            return "aggregate", function.name
         case _:
             assert_never(n)
 

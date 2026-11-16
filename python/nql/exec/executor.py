@@ -3,10 +3,10 @@ from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
-from nql.exec.ops import AggregateOp
-from nql.exec.values import Value
+from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
 from nql.types import NqlType, struct_element
+from nql.values import Value
 
 
 def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -> Value:
@@ -121,18 +121,20 @@ def _concatenate_axes(value: Value, depth: int) -> list[Value]:
     return [element for item in value for element in _concatenate_axes(item, depth - 1)]
 
 
-def _aggregate(value: Value, op: AggregateOp, result_depth: int, operand_depth: int) -> Value:
+def _aggregate(
+    value: Value, function: AggregateFunction, result_depth: int, operand_depth: int
+) -> Value:
     """Folds every cardinality axis of `value` past the aggregate's result
     cardinality.
 
     `result_depth` is the length of the result cardinality (the aggregate's
     enclosing context): once per row of those axes, the remaining
     `operand_depth - result_depth` levels are concatenated into one list and
-    reduced with `op`."""
+    reduced with `function`."""
     assert 0 <= result_depth < operand_depth
 
     def fold(operand_row: Value) -> Value:
-        return op.apply(_concatenate_axes(operand_row, operand_depth - result_depth))
+        return function.apply(_concatenate_axes(operand_row, operand_depth - result_depth))
 
     return _apply_per_row(result_depth, fold, value)
 
@@ -196,11 +198,11 @@ class Executor:
                 return operator.apply(self.execute(left), self.execute(right))
             case lqp.UnaryExprNode(op=operator, operand=operand):
                 return operator.apply(self.execute(operand))
-            case lqp.AggregateNode(op=operator, operand=operand):
+            case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self.execute(operand)
                 return _aggregate(
                     operand_value,
-                    operator,
+                    function,
                     len(node.output_type.cardinality),
                     len(operand.output_type.cardinality),
                 )

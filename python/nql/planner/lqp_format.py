@@ -98,8 +98,8 @@ def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None
                 )
             case lqp.UnaryExprNode(op=operator, operand=operand, output_type=t):
                 expr = f"unary_expr {operator.symbol} {ref(operand)} : {type_formatter.format(t)}"
-            case lqp.AggregateNode(op=operator, operand=operand, output_type=t):
-                expr = f"aggregate {operator.name} {ref(operand)} : {type_formatter.format(t)}"
+            case lqp.AggregateNode(function=function, operand=operand, output_type=t):
+                expr = f"aggregate {function.name} {ref(operand)} : {type_formatter.format(t)}"
             case _:
                 assert_never(n)
 

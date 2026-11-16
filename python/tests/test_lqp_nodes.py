@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
-from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
+from nql.functions.builtins import AGGREGATE_FUNCTIONS, BINARY_OPS, UNARY_OPS
 from nql.planner import lqp
 from nql.types import Alignment, BoolType, Cardinality, FieldDef, IntType, NqlType, StructType
 
@@ -127,13 +127,13 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "aggregate_keeps_operand_cardinality": (
         lambda: lqp.AggregateNode(
-            NqlType(IntType(), cardinality=(a,)), AGGREGATE_OPS["sum"], ints(a)
+            NqlType(IntType(), cardinality=(a,)), AGGREGATE_FUNCTIONS["sum"], ints(a)
         ),
         "AggregateNode output",
     ),
     "aggregate_output_not_operand_prefix": (
         lambda: lqp.AggregateNode(
-            NqlType(IntType(), cardinality=(b,)), AGGREGATE_OPS["sum"], ints(a, a)
+            NqlType(IntType(), cardinality=(b,)), AGGREGATE_FUNCTIONS["sum"], ints(a, a)
         ),
         "AggregateNode output",
     ),
