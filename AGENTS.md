@@ -72,7 +72,10 @@ These apply to every agent that prepares a PR:
 - **Keeping a branch current.** Rebasing your own branch onto `main`
   and pushing with `--force-with-lease` is fine; if the push is
   refused, merge `main` in and say so. Never rewrite a branch you did
-  not create.
+  not create. Keep a reviewed branch's commits when rebasing, so the
+  reviewer still sees how each comment was addressed; collapse them
+  only when replaying them one by one is so complex that the separate
+  commits no longer help.
 - **Start from the latest `main`.** Before pushing code changes, fetch
   `origin/main` and rebase onto it, so work is never based on a stale
   `main`.
