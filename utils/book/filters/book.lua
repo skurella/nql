@@ -73,30 +73,44 @@ local escapes = {
   ['%'] = '\\%', ['~'] = '\\textasciitilde{}',
 }
 -- Long code may break after a dot or a slash that is followed by more
--- code, and inside a camelCase word; short code (16 characters or fewer) never breaks, not even at
+-- code, and after an opening parenthesis, and inside a long (14+ characters) camelCase word; short code (16 characters or fewer) never breaks, not even at
 -- its spaces.
-local breakafter = { ['.'] = true, ['/'] = true }
+local breakafter = { ['.'] = true, ['/'] = true, ['('] = true }
 
 local function code_latex(text)
   local chars = {}
   for _, cp in utf8.codes(text) do chars[#chars + 1] = utf8.char(cp) end
   local short = #chars <= 16
+  -- Length of the identifier run each character belongs to.
+  local runlen, i = {}, 1
+  while i <= #chars do
+    local j = i
+    while j <= #chars and chars[j]:match('^[%w_]$') do j = j + 1 end
+    if j == i then runlen[i] = 0; i = i + 1
+    else for k = i, j - 1 do runlen[k] = j - i end; i = j end
+  end
   local out = {}
-  for i, ch in ipairs(chars) do
-    if ch == ' ' and short then
+  local in_string = false
+  for k, ch in ipairs(chars) do
+    if ch == '"' then in_string = not in_string end
+    if ch == ' ' and (short or in_string) then
       out[#out + 1] = '~'
+    elseif ch == '-' then
+      out[#out + 1] = '\\mbox{-}'                 -- no break after a hyphen
     else
       out[#out + 1] = escapes[ch] or ch
     end
-    local nxt = chars[i + 1] or ''
-    if not short and i > 3 and i < #chars - 2 then
+    local nxt = chars[k + 1] or ''
+    if not short and not in_string and k > 3 and k < #chars - 2 then
       if (breakafter[ch] and nxt:match('[%w_]'))
-         or (ch:match('%l') and nxt:match('%u')) then   -- camelCase hump
+         or (runlen[k] >= 14 and ch:match('%l') and nxt:match('%u')) then
         out[#out + 1] = '\\allowbreak{}'
       end
     end
   end
-  return '\\code{' .. table.concat(out) .. '}'
+  local body = table.concat(out)
+  if short then body = '\\mbox{' .. body .. '}' end
+  return '\\code{' .. body .. '}'
 end
 
 -- ------------------------------------------------------------------ numbering
@@ -167,7 +181,7 @@ local function handle_header(h)
 
   if h.level == 3 then
     -- Keep a section heading with at least a few lines of what follows.
-    out[#out + 1] = latex('\\needspace{8\\baselineskip}')
+    out[#out + 1] = latex('\\Needspace{8\\baselineskip}')
   end
   if h.level == 3 and state.matter == 'main' then
     local written = strip_number(h, '^(%d+%.%d+)$')
@@ -195,7 +209,7 @@ local function handle_code(cb, d)
   if d and d.caption then
     -- Short listings move whole to the next page rather than split.
     local _, nlines = cb.text:gsub('\n', '')
-    local keep = math.min(nlines + 1, 16)
+    local keep = nlines <= 14 and nlines + 1 or 8
     out[#out + 1] = latex(('\\booklisting{%s}{%s}{%d}'):format(
       to_latex_inlines(md_inlines(d.caption)), d.label or '', keep))
   else
@@ -244,11 +258,7 @@ local function handle_table(tbl, d)
   elseif not (d and d.nocaption) then
     warn('table without caption')
   end
-  -- Short tables stay on one page.
-  local rows = 0
-  for _, body in ipairs(tbl.bodies) do rows = rows + #body.body end
-  local keep = math.min(rows * 2 + 4, 24)
-  return { latex(('\\needspace{%d\\baselineskip}'):format(keep)), tbl }
+  return { tbl }
 end
 
 local function handle_blockquote(bq)
@@ -433,8 +443,50 @@ local function part_preambles(blocks)
   return out
 end
 
+-- Keep the paragraph that introduces a listing or table on the same page
+-- as the caption and the first lines of what it introduces.
+local function keep_leadins(blocks)
+  local out = pandoc.List()
+  for i, b in ipairs(blocks) do
+    local nxt = blocks[i + 1]
+    local intro = nxt and nxt.t == 'RawBlock'
+      and nxt.text:match('^\\booklisting')
+      -- Not before tables: a page break that is still pending when a
+      -- longtable starts is taken by longtable, which then repeats its
+      -- header at the top of the new page.
+    if intro and (b.t == 'Para' or (b.t == 'RawBlock' and b.text:match('^\\bookminorhead'))) then
+      -- Lines of the paragraph, plus the space the listing itself asks
+      -- for (its third argument: code lines at 10.1pt, plus 4 lines).
+      local lines = math.ceil(#pandoc.utils.stringify(b) / 68) + 1
+      local keep = tonumber(nxt.text:match('}{(%d+)}$')) or 8
+      local need = lines + math.ceil(keep * 10.1 / 12.4) + 5
+      out:insert(latex(('\\Needspace{%d\\baselineskip}'):format(need)))
+    end
+    out:insert(b)
+  end
+  return out
+end
+
+-- Write a table as LaTeX and forbid page breaks after some rows (longtable's
+-- \\*): a short table never splits, a long one keeps at least two rows on
+-- each side of a break.
+local function table_latex(tbl)
+  local tex = pandoc.write(pandoc.Pandoc({ tbl }), 'latex')
+  local head, body, tail = tex:match('^(.-\\endlastfoot\n)(.-)(\\end{longtable}.*)$')
+  if not body then return latex(tex) end
+  local rows = {}
+  for row in body:gmatch('(.-\\\\)\n') do rows[#rows + 1] = row end
+  local n = #rows
+  for i = 1, n - 1 do
+    if n <= 12 or i <= 2 or i >= n - 2 then
+      rows[i] = rows[i]:gsub('\\\\$', '\\\\*')
+    end
+  end
+  return latex(head .. table.concat(rows, '\n') .. '\n' .. tail)
+end
+
 function Pandoc(doc)
-  local body = part_preambles(process(doc.blocks, true))
+  local body = keep_leadins(part_preambles(process(doc.blocks, true)))
   local front = pandoc.List({
     latex('\\frontmatter'),
     latex('\\booktitlepage'),
@@ -445,6 +497,11 @@ function Pandoc(doc)
   front:extend(body)
   local result = pandoc.Pandoc(front, doc.meta)
   result = result:walk(inline_filter())
+  local blocks = pandoc.List()
+  for _, b in ipairs(result.blocks) do
+    blocks:insert(b.t == 'Table' and table_latex(b) or b)
+  end
+  result.blocks = blocks
   if state.uncaptioned > 0 then
     warn(state.uncaptioned .. ' code block(s) without caption')
   end

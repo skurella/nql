@@ -139,16 +139,16 @@ $endif$
 % Caption above a listing; keeps the caption with the first lines of code.
 % #3: code lines to keep together with the caption (short listings whole).
 \newcommand{\booklisting}[3]{%
-  \par\needspace{\dimexpr 10.1pt*#3 + 4\baselineskip\relax}%
+  \par\Needspace{\dimexpr 10.1pt*#3 + 4\baselineskip\relax}%
   \vspace{0.4\baselineskip}%
   \begingroup\captionof{listing}{#1}\ifstr{#2}{}{}{\label{#2}}\par\endgroup\nopagebreak}
-\newcommand{\booklistingnocap}{\par\needspace{4\baselineskip}}
+\newcommand{\booklistingnocap}{\par\Needspace{4\baselineskip}}
 
 % ---------------------------------------------------------------- minor headings
 % Emitted by book.lua for paragraphs that are only bold text, and for bold
 % lead-ins at the start of a paragraph.
 \newcommand{\bookminorhead}[1]{%
-  \par\needspace{16\baselineskip}\vspace{0.5\baselineskip}%
+  \par\Needspace{16\baselineskip}\vspace{0.5\baselineskip}%
   \noindent{\sffamily\bfseries\color{accent}#1}\par\nobreak\vspace{0.15\baselineskip}}
 \newcommand{\leadin}[1]{{\sffamily\bfseries\color{accent}#1}}
 
