@@ -1,5 +1,5 @@
 import functools
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
@@ -9,57 +9,66 @@ from nql.planner import lqp
 from nql.types import NqlType, struct_element
 
 
+def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -> Value:
+    """Applies `function` once per row of the first `depth` axes that `values`
+    share: walks those list levels of all `values` in parallel and calls
+    `function` with what each holds at that row, keeping the levels around
+    the results. At depth 0 it is `function(*values)`."""
+    assert depth >= 0
+    if depth == 0:
+        return function(*values)
+    assert all(isinstance(value, list) for value in values)
+    return [
+        _apply_per_row(depth - 1, function, *row_values)
+        for row_values in zip(*cast(list[list[Value]], values), strict=True)
+    ]
+
+
 def _field_access(value: Value, name: str, depth: int) -> Value:
-    if depth > 0:
-        assert isinstance(value, list)
-        return [_field_access(value_item, name, depth - 1) for value_item in value]
-    assert isinstance(value, dict)
-    return value[name]
+    def read_field(struct: Value) -> Value:
+        assert isinstance(struct, dict)
+        return struct[name]
+
+    return _apply_per_row(depth, read_field, value)
 
 
 def _project(input_value: Value, columns: dict[str, Value], depth: int) -> Value:
-    if depth > 0:
-        assert isinstance(input_value, list)
-        assert all(isinstance(column, list) for column in columns.values())
-        return [
-            _project(
-                value_item,
-                {name: cast(list[Value], column)[value_index] for name, column in columns.items()},
-                depth - 1,
-            )
-            for value_index, value_item in enumerate(input_value)
-        ]
-    return columns
+    """One struct per row of the input's `depth` axes, from the columns'
+    values at that row. The input gives the rows even when there are no
+    columns (`customers.{}`)."""
+    names = list(columns)
+
+    def assemble(_input_row: Value, *field_values: Value) -> Value:
+        return dict(zip(names, field_values, strict=True))
+
+    return _apply_per_row(depth, assemble, input_value, *columns.values())
 
 
 def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int) -> Value:
     """Pair `value` with `donor_value` over their first `zip_depth` levels,
     then repeat it over the donor's next `broadcast_depth` levels (see
     lqp.LiftNode). The rest of `value` is kept as the inner value."""
-    if zip_depth > 0:
-        assert isinstance(value, list)
-        assert isinstance(donor_value, list)
-        return [
-            _lift(value_item, donor_item, zip_depth - 1, broadcast_depth)
-            for value_item, donor_item in zip(value, donor_value, strict=True)
-        ]
-    if broadcast_depth > 0:
-        assert isinstance(donor_value, list)
-        return [_lift(value, donor_item, 0, broadcast_depth - 1) for donor_item in donor_value]
-    return value
+
+    def broadcast(value_row: Value, donor_row: Value) -> Value:
+        def repeat(_donor_item: Value) -> Value:
+            return value_row
+
+        return _apply_per_row(broadcast_depth, repeat, donor_row)
+
+    return _apply_per_row(zip_depth, broadcast, value, donor_value)
 
 
 def _filter(value: Value, predicate: Value, depth: int) -> Value:
-    assert depth >= 0
-    assert isinstance(value, list)
-    assert isinstance(predicate, list)
-    if depth == 0:
-        assert all(type(keep) is bool for keep in predicate)
-        return [value_item for value_item, keep in zip(value, predicate, strict=True) if keep]
-    return [
-        _filter(value_item, predicate_item, depth - 1)
-        for value_item, predicate_item in zip(value, predicate, strict=True)
-    ]
+    """Keeps the elements of each list on the last axis (past the first
+    `depth` axes) whose predicate is true."""
+
+    def keep_matching(elements: Value, keeps: Value) -> Value:
+        assert isinstance(elements, list)
+        assert isinstance(keeps, list)
+        assert all(type(keep) is bool for keep in keeps)
+        return [element for element, keep in zip(elements, keeps, strict=True) if keep]
+
+    return _apply_per_row(depth, keep_matching, value, predicate)
 
 
 def _frozen(value: Value) -> Hashable:
@@ -73,25 +82,22 @@ def _frozen(value: Value) -> Hashable:
 
 
 def _group_by(value: Value, key: Value, dropped: frozenset[str], depth: int) -> Value:
-    """Groups the rows of `value` by `key`, the key struct of each row
-    (same nesting as `value`). Groups appear in order of first occurrence."""
-    assert depth >= 0
-    assert isinstance(value, list)
-    assert isinstance(key, list)
-    if depth > 0:
-        return [
-            _group_by(value_item, key_item, dropped, depth - 1)
-            for value_item, key_item in zip(value, key, strict=True)
-        ]
+    """Groups the rows of each list on the last axis of `value` (past the
+    first `depth` axes) by `key`, the key struct of each row (same nesting
+    as `value`). Groups appear in order of first occurrence."""
 
-    groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
-    for row, row_key in zip(value, key, strict=True):
-        assert isinstance(row, dict)
-        assert isinstance(row_key, dict)
-        value_row = {name: field for name, field in row.items() if name not in dropped}
-        groups.setdefault(_frozen(row_key), (row_key, []))[1].append(value_row)
+    def group_rows(rows: Value, row_keys: Value) -> Value:
+        assert isinstance(rows, list)
+        assert isinstance(row_keys, list)
+        groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
+        for row, row_key in zip(rows, row_keys, strict=True):
+            assert isinstance(row, dict)
+            assert isinstance(row_key, dict)
+            value_row = {name: field for name, field in row.items() if name not in dropped}
+            groups.setdefault(_frozen(row_key), (row_key, []))[1].append(value_row)
+        return [{**group_key, "value": members} for group_key, members in groups.values()]
 
-    return [{**group_key, "value": rows} for group_key, rows in groups.values()]
+    return _apply_per_row(depth, group_rows, value, key)
 
 
 def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozenset[str]:
@@ -105,14 +111,14 @@ def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozense
     return frozenset(f.name for f in input_struct.fields if f.name not in kept)
 
 
-def _flatten(value: Value, depth: int) -> list[Value]:
-    """Flattens `depth` nested list levels into one row-major list. Empty
-    nested lists contribute no elements."""
+def _concatenate_axes(value: Value, depth: int) -> list[Value]:
+    """Concatenates `depth` nested list levels into one row-major list.
+    Empty nested lists contribute no elements."""
     assert depth >= 1
     assert isinstance(value, list)
     if depth == 1:
         return value
-    return [element for item in value for element in _flatten(item, depth - 1)]
+    return [element for item in value for element in _concatenate_axes(item, depth - 1)]
 
 
 def _aggregate(value: Value, op: AggregateOp, result_depth: int, operand_depth: int) -> Value:
@@ -120,15 +126,15 @@ def _aggregate(value: Value, op: AggregateOp, result_depth: int, operand_depth: 
     cardinality.
 
     `result_depth` is the length of the result cardinality (the aggregate's
-    enclosing context): the number of outer list
-    levels to walk, collecting a parallel list of reductions. At result
-    depth 0 the remaining `operand_depth` levels are flattened into one
-    list and reduced with `op`."""
+    enclosing context): once per row of those axes, the remaining
+    `operand_depth - result_depth` levels are concatenated into one list and
+    reduced with `op`."""
     assert 0 <= result_depth < operand_depth
-    if result_depth == 0:
-        return op.apply(_flatten(value, operand_depth))
-    assert isinstance(value, list)
-    return [_aggregate(item, op, result_depth - 1, operand_depth - 1) for item in value]
+
+    def fold(operand_row: Value) -> Value:
+        return op.apply(_concatenate_axes(operand_row, operand_depth - result_depth))
+
+    return _apply_per_row(result_depth, fold, value)
 
 
 class Executor:
