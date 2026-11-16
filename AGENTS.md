@@ -111,7 +111,13 @@ These apply to every agent that prepares a PR:
   for the kind of object it holds, consistently with the existing
   tables: `types`, `resolutions`, `function_resolutions`.
 - **Keep named intermediates.** Don't inline a well-named
-  intermediate variable to save a line.
+  intermediate variable to save a line; but a local that only renames
+  an attribute adds nothing, so inline it.
+- **Code style the owner asks for in review.** Prefer `match` on a
+  declaration's kind over identity or `isinstance` chains. Assert what
+  a value is, not what it isn't. Keep facts recorded about the same
+  node in one record rather than parallel side tables. Give each block
+  of a long function a one-line comment saying what it does.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
 - **Doc edits stay minimal.** Change only statements the PR makes
