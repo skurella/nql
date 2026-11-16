@@ -91,9 +91,12 @@ These apply to every agent that prepares a PR:
 - **A semantic change reports a before/after comparison.** When a PR
   changes what existing queries mean, run every query in
   `python/tests/queries.py` on `main` and on the branch, and account
-  for each difference in the PR description. A change to an annotator
-  rule (what is accepted or rejected) is also checked against a large
-  set of generated queries, not only hand-picked probes.
+  for each difference in the PR description. Also run generated
+  queries that vary the changed construct's inputs and contexts, and
+  report how many differ and whether any moved between success and
+  error. A change to an annotator rule (what is accepted or rejected)
+  is always checked against a large set of generated queries, not
+  only hand-picked probes.
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
   and readably: the LQP text, `nql/tooling/plan_graph.py` and the
