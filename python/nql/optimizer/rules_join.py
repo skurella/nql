@@ -3,11 +3,13 @@
 `inner[k = outer_k]` inside a projection over `outer` normalizes to
 `Filter(Lift(inner, d, 0), Lift(ki, d, 0) = Lift(ko, x, len(d)))`: the inner
 table repeated for every outer row, and the key compared for every pair.
-`LookupNode` indexes the key once. Two rules:
+`LookupNode` indexes the key once. Three rules:
 
 - `split_key_conjunction`: a filter by `eq and rest`, where `eq` is such a
   key equality, is a filter by `eq` followed by a filter by `rest`
   restricted to the rows `eq` keeps.
+- `semi_join`: `any(c)` with a key equality among c's conjuncts is `any` of c
+  restricted to the rows the equality keeps.
 - `lookup_by_key`: a filter, at its first own axis, of a lifted inner value
   by a key equality is a lookup.
 
@@ -19,7 +21,7 @@ from __future__ import annotations
 from nql.optimizer.core import Interner, Node, OuterFilterNode
 from nql.optimizer.rules_py import card
 from nql.planner import lqp
-from nql.types import BoolType, FloatType
+from nql.types import FloatType
 
 
 def peel(node: Node) -> tuple[Node, list[Node]]:
@@ -59,8 +61,6 @@ def strip_axis(node: Node, axis: int, mk: Interner, shape_only: bool = False) ->
                 # of its own past the zipped ones.
                 return p if len(card(p)) == z else None
             return mk.lift(p, shape, z)
-    if shape_only and axis == len(c) - 1:
-        return None
     return None
 
 
@@ -78,8 +78,9 @@ def key_equality(pred: Node, mk: Interner | None = None) -> tuple[Node, Node, No
         ki, donors = peel(inner)
         if len(card(ki)) != 1 or not donors:
             continue
-        if isinstance(ki.output_type.element, (FloatType, BoolType)):
-            # Floats compare with == but NaN does not equal itself.
+        if isinstance(ki.output_type.element, FloatType):
+            # Floats compare with == but NaN does not equal itself, and an
+            # index would find NaN by identity.
             continue
         if mk is None:
             from nql.optimizer.core import Interner as _I
@@ -111,6 +112,9 @@ def split_key_conjunction(node: Node, mk: Interner) -> Node | None:
     if eq is None:
         return None
     rest_parts = [p for p in parts if p is not eq]
+    if not rest_parts:
+        # Every conjunct is eq (hash-consing made `eq and eq` one node twice).
+        return mk.outer_filter(x, eq)
     rest = rest_parts[0]
     for p in rest_parts[1:]:
         rest = mk.binary("and", rest, p)
