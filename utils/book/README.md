@@ -1,0 +1,94 @@
+# Book tooling
+
+Turns a repo Markdown document into a print-ready PDF book:
+
+- A5 (or any KOMA paper size)
+- title page, imprint and table of contents
+- part divider pages, with chapters starting on right-hand pages
+- running heads, and page numbers in the outer corners
+- numbered and captioned listings, tables and figures
+- syntax-colored code, with NQL included
+- TikZ figures
+
+The Markdown stays readable on GitHub. Everything specific to print is in
+HTML comments, which GitHub does not show.
+
+## Requirements
+
+- pandoc 3.x
+- LuaLaTeX with KOMA-Script, tcolorbox, fvextra, TikZ and microtype
+- the fonts: Source Serif Pro, Source Sans Pro, JetBrains Mono, and STIX Two Math and DejaVu Sans as fallbacks for symbols
+- poppler-utils for previews
+- Pillow (optional) for facing-page spreads
+
+On Ubuntu 24.04:
+
+```sh
+apt-get install -y --no-install-recommends texlive-luatex texlive-latex-extra \
+  texlive-latex-recommended texlive-pictures texlive-fonts-extra \
+  fonts-jetbrains-mono ghostscript lmodern poppler-utils pandoc
+```
+
+## Usage
+
+```sh
+python3 utils/book/build.py utils/book/books/stream-processing/book.yaml
+python3 utils/book/build.py utils/book/books/stream-processing/book.yaml --preview 1-20 --spreads
+python3 utils/book/preview_figure.py utils/book/books/stream-processing/figures/tumbling.tikz
+```
+
+The PDF and the previews go to `utils/book/out/<book>/`, which git ignores. The build prints:
+
+- the page count
+- overfull lines
+- characters with no glyph in any font
+- undefined references
+- `[book]` warnings, such as a code block or table without a caption, or a written chapter number that disagrees with the computed one
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `build.py` | Runs pandoc, then LuaLaTeX until references settle, then reports and previews. |
+| `template.tex` | The page design: paper, fonts, colors, headings, running heads, code boxes, callouts, title and imprint pages. |
+| `figure-preamble.tex` | Colors and TikZ styles, shared by the template and figure previews. |
+| `filters/book.lua` | Maps the document's structure to the book's and applies directives. Its header comment is the reference for the source conventions. |
+| `syntax/*.xml` | Syntax definitions for pandoc (KDE format): NQL, and `plaintext` for uncolored listings. |
+| `styles/book.theme` | Colors for syntax highlighting. |
+| `preview_figure.py` | Renders one TikZ figure on its own, with the book's fonts, and checks its width. |
+| `books/<name>/book.yaml` | One book: its sources (pandoc `input-files`), metadata and variables. |
+| `books/<name>/figures/*.tikz` | That book's figures: bare `tikzpicture`s using the styles `book` and `booksmall`. |
+
+## Source conventions
+
+These are described in full in `filters/book.lua`.
+
+- `# Part I — Title` starts a part. The first `#` heading is the title and is dropped.
+- `## 12. Chapter` and `### 12.3 Section` are numbered by LaTeX. Written numbers are checked against LaTeX's numbering and removed.
+- `## …` headings before the first part form the front matter, unnumbered.
+- Paragraphs between the title and the first `##` go on the imprint page.
+- A paragraph that is only bold text becomes a minor heading. A bold lead-in at the start of a paragraph is set in the heading font.
+- `> **NQL note.** …` becomes a note box. Any other quote with a bold lead-in becomes a definition box.
+- `Chapter 11.4` in running text becomes a link.
+- Directives are HTML comments that apply to the next block:
+  - `<!-- book: caption="…" label="lst:…" -->`
+  - `<!-- book: caption="…" label="tbl:…" widths="0.3 0.7" -->`
+  - `<!-- book: figure="figures/x.tikz" caption="…" label="fig:x" -->`, which replaces an ASCII diagram. Add `insert` to place a new figure instead.
+  - `<!-- book: backmatter -->`, `<!-- book: clearpage -->`, `<!-- book: skip -->`
+
+## Adding a book
+
+1. Create `books/<name>/book.yaml`, copying the existing one.
+2. Add the directives to the source Markdown.
+3. Build, preview, and iterate. Keep code lines at 66 characters or fewer: longer lines wrap with a ↪ marker.
+
+## Printing
+
+The PDF has its fonts embedded and is in RGB color. Before sending it, ask the print shop for its specifications:
+
+- trim size and bleed
+- the PDF standard it requires (PDF/X-1a or PDF/X-4)
+- page-count rules
+- its cover template
+
+If it needs PDF/X, convert the PDF with Ghostscript, or add the `pdfx` package to the template.

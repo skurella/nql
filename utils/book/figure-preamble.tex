@@ -1,0 +1,26 @@
+% Shared by template.tex and preview_figure.py: colors and TikZ styles.
+% Figures (*.tikz) are bare tikzpicture environments that use only these.
+\usepackage[table]{xcolor}
+\definecolor{accent}{HTML}{0B5563}
+\definecolor{accentsoft}{HTML}{E6F0F1}
+\definecolor{ink}{HTML}{1A1A1A}
+\definecolor{muted}{HTML}{5F6670}
+\definecolor{codebg}{HTML}{F5F7F8}
+\definecolor{coderule}{HTML}{C9D3D6}
+\definecolor{noteaccent}{HTML}{0B5563}
+\definecolor{notebg}{HTML}{EEF5F6}
+\definecolor{defaccent}{HTML}{8A4B08}
+\definecolor{defbg}{HTML}{FBF4EA}
+
+\definecolor{fig1}{HTML}{0B5563}   % primary (accent)
+\definecolor{fig2}{HTML}{C2650A}   % second series / highlight
+\definecolor{fig3}{HTML}{6B4C9A}   % third series
+\definecolor{figgrid}{HTML}{D5DCDF}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing,fit,backgrounds,shapes.misc,matrix}
+\tikzset{
+  book/.style={font=\sffamily\footnotesize, >={Stealth[length=4pt]}, line cap=round, line join=round,
+               every node/.append style={text=ink}},
+  booksmall/.style={font=\sffamily\scriptsize},
+}

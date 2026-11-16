@@ -1,0 +1,223 @@
+% Book template for pandoc (LuaLaTeX). Structure (front matter, parts,
+% back matter) is emitted by filters/book.lua; this file holds the page
+% design. Variables come from the book's book.yaml and from build.py.
+\documentclass[
+  paper=$if(paper)$$paper$$else$a5$endif$,
+  fontsize=$if(fontsize)$$fontsize$$else$10pt$endif$,
+  twoside=true,
+  open=right,
+  headings=normal,
+  chapterprefix=false,
+  numbers=noenddot,
+  toc=flat,
+  parskip=false,
+]{scrbook}
+
+% ---------------------------------------------------------------- page
+\usepackage[
+  $if(geometry)$$for(geometry)$$geometry$$sep$,$endfor$$else$inner=19mm,outer=15mm,top=19mm,bottom=21mm,headsep=6mm,footskip=10mm$endif$
+]{geometry}
+
+% ---------------------------------------------------------------- language and fonts
+\usepackage[american]{babel}
+\usepackage{fontspec}
+\directlua{
+  luaotfload.add_fallback("bookfallback", {
+    "STIX Two Math:mode=harf;",
+    "DejaVu Sans:mode=harf;",
+  })
+}
+\setmainfont{$if(mainfont)$$mainfont$$else$Source Serif Pro$endif$}[RawFeature={fallback=bookfallback}]
+\setsansfont{$if(sansfont)$$sansfont$$else$Source Sans Pro$endif$}[RawFeature={fallback=bookfallback}]
+\setmonofont{$if(monofont)$$monofont$$else$JetBrains Mono$endif$}[Scale=MatchLowercase,RawFeature={fallback=bookfallback}]
+\usepackage{microtype}
+\frenchspacing
+
+% Colors and TikZ styles shared with figure previews.
+\input{figure-preamble.tex}
+
+% ---------------------------------------------------------------- packages
+\usepackage{amssymb}
+\usepackage{calc}
+\usepackage{etoolbox}
+\usepackage{needspace}
+\usepackage{longtable,booktabs,array}
+\usepackage{caption}
+\usepackage{newfloat}
+\usepackage{fvextra}
+\usepackage[most]{tcolorbox}
+\usepackage{truncate}
+\usepackage{placeins}
+\usepackage{footnote}
+\makesavenoteenv{longtable}
+
+% ---------------------------------------------------------------- headings
+\addtokomafont{disposition}{\color{accent}}
+\setkomafont{chapter}{\sffamily\bfseries\huge}
+\setkomafont{section}{\sffamily\bfseries\large}
+\setkomafont{subsection}{\sffamily\bfseries\normalsize}
+\setkomafont{subsubsection}{\sffamily\bfseries\normalsize}
+\setkomafont{paragraph}{\sffamily\bfseries}
+\setkomafont{partnumber}{\sffamily\bfseries\Large\color{muted}}
+\setkomafont{part}{\sffamily\bfseries\Huge\color{accent}}
+\setkomafont{pageheadfoot}{\sffamily\footnotesize\color{muted}}
+\setkomafont{pagenumber}{\sffamily\bfseries\footnotesize\color{accent}}
+\setkomafont{captionlabel}{\sffamily\bfseries\color{accent}}
+\setkomafont{caption}{\sffamily\small}
+
+\RedeclareSectionCommand[beforeskip=0pt,afterskip=1.8\baselineskip]{chapter}
+\RedeclareSectionCommand[beforeskip=-1.6\baselineskip plus -0.4\baselineskip minus -0.2\baselineskip,
+                         afterskip=0.7\baselineskip]{section}
+\RedeclareSectionCommand[beforeskip=-1.2\baselineskip plus -0.3\baselineskip,
+                         afterskip=0.5\baselineskip]{subsection}
+
+% Chapter heading: a large number above a rule, then the title.
+\renewcommand*{\chapterformat}{%
+  {\fontsize{44}{44}\selectfont\color{accent!45}\thechapter}\par\nobreak
+  \vspace{2mm}{\color{accent}\rule{\textwidth}{0.6pt}}\par\nobreak\vspace{3mm}}
+\renewcommand*{\chapterlinesformat}[3]{%
+  \ifstr{#2}{}{}{#2}%
+  \raggedright #3}
+
+% Part page: number and title low on the page, with a rule.
+\renewcommand*{\partformat}{\partname~\thepart}
+\renewcommand*{\partheadstartvskip}{\vspace*{0.30\textheight}}
+\renewcommand*{\partheadmidvskip}{\par\nobreak\vspace{4mm}{\color{accent}\rule{0.35\textwidth}{1pt}}\par\nobreak\vspace{6mm}}
+\renewcommand*{\raggedpart}{\raggedright}
+\renewcommand*{\partpagestyle}{empty}
+
+% ---------------------------------------------------------------- running heads
+\usepackage[headsepline=0.3pt,plainheadsepline=false]{scrlayer-scrpage}
+\clearpairofpagestyles
+\automark[section]{chapter}
+\renewcommand*{\chaptermarkformat}{\thechapter\enskip}
+\renewcommand*{\sectionmarkformat}{\thesection\enskip}
+\ohead{\pagemark}
+\ihead{\truncate{0.82\textwidth}{\headmark}}
+\ofoot[\pagemark]{}
+\setkomafont{headsepline}{\color{coderule}}
+\pagestyle{scrheadings}
+
+% ---------------------------------------------------------------- floats and captions
+\DeclareFloatingEnvironment[fileext=lol,listname={List of Listings},name=Listing,within=chapter]{listing}
+\captionsetup{format=plain,labelsep=quad,justification=raggedright,singlelinecheck=false,skip=4pt}
+\captionsetup[listing]{position=top,skip=3pt}
+\captionsetup[table]{position=top}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.75}
+\setlength{\LTpre}{0.6\baselineskip}
+\setlength{\LTpost}{0.4\baselineskip}
+
+% ---------------------------------------------------------------- paragraphs and breaking
+\widowpenalty=10000
+\clubpenalty=10000
+\displaywidowpenalty=10000
+\raggedbottom
+\emergencystretch=1.5em
+\setlength{\parindent}{1.2em}
+
+% ---------------------------------------------------------------- inline code
+% filters/book.lua emits \code{...} with \allowbreak points after punctuation.
+\DeclareRobustCommand{\code}[1]{\leavevmode{\ttfamily\small\color{ink!88}#1}}
+
+% ---------------------------------------------------------------- highlighting
+$if(highlighting-macros)$
+$highlighting-macros$
+$endif$
+\providecommand{\codesize}{\fontsize{8.2}{10.1}\selectfont}
+\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{%
+  commandchars=\\\{\},fontsize=\codesize,breaklines=true,breakanywhere=false,
+  breaksymbolleft={\color{muted}\tiny\ensuremath{\hookrightarrow}},breakindent=1.5em}
+\newtcolorbox{bookcodebox}{%
+  enhanced,breakable,colback=codebg,colframe=codebg,boxrule=0pt,
+  borderline west={1.2pt}{0pt}{accent!55},
+  arc=0pt,outer arc=0pt,left=6pt,right=4pt,top=3pt,bottom=3pt,
+  before skip=4pt,after skip=10pt}
+\renewenvironment{Shaded}{\begin{bookcodebox}}{\end{bookcodebox}}
+
+% Caption above a listing; keeps the caption with the first lines of code.
+\newcommand{\booklisting}[2]{%
+  \par\needspace{7\baselineskip}%
+  \captionof{listing}{#1}\ifstr{#2}{}{}{\label{#2}}\nopagebreak}
+\newcommand{\booklistingnocap}{\par\needspace{4\baselineskip}}
+
+% ---------------------------------------------------------------- minor headings
+% Emitted by book.lua for paragraphs that are only bold text, and for bold
+% lead-ins at the start of a paragraph.
+\newcommand{\bookminorhead}[1]{%
+  \par\needspace{5\baselineskip}\vspace{0.5\baselineskip}%
+  \noindent{\sffamily\bfseries\color{accent}#1}\par\nobreak\vspace{0.15\baselineskip}}
+\newcommand{\leadin}[1]{{\sffamily\bfseries\color{accent}#1}}
+
+% ---------------------------------------------------------------- callouts
+\newtcolorbox{booknote}[1]{%
+  enhanced,breakable,colback=notebg,colframe=notebg,boxrule=0pt,arc=0pt,outer arc=0pt,
+  borderline west={2pt}{0pt}{noteaccent},left=8pt,right=6pt,top=5pt,bottom=5pt,
+  before skip=8pt,after skip=10pt,
+  fontupper=\small,
+  title={#1},attach title to upper={\ \ },
+  coltitle=noteaccent,fonttitle=\sffamily\bfseries\small}
+\newtcolorbox{bookdefinition}[1]{%
+  enhanced,breakable,colback=defbg,colframe=defbg,boxrule=0pt,arc=0pt,outer arc=0pt,
+  borderline west={2pt}{0pt}{defaccent},left=8pt,right=6pt,top=5pt,bottom=5pt,
+  before skip=8pt,after skip=10pt,
+  title={#1},attach title to upper={\ \ },
+  coltitle=defaccent,fonttitle=\sffamily\bfseries}
+\newtcolorbox{bookquote}{%
+  enhanced,breakable,colback=white,colframe=white,boxrule=0pt,arc=0pt,
+  borderline west={1.5pt}{0pt}{coderule},left=8pt,right=6pt,top=2pt,bottom=2pt,
+  before skip=6pt,after skip=8pt}
+
+% ---------------------------------------------------------------- lists
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{enumitem}
+\setlist{leftmargin=1.4em,itemsep=2pt,topsep=4pt}
+\setlist[itemize,1]{label={\color{accent}\textbullet}}
+\setlist[itemize,2]{label={\color{accent}\textendash}}
+
+% ---------------------------------------------------------------- tables
+\AtBeginEnvironment{longtable}{\small\renewcommand{\arraystretch}{1.18}}
+\setlength{\tabcolsep}{4pt}
+
+% ---------------------------------------------------------------- toc
+\setcounter{tocdepth}{\sectiontocdepth}
+\setcounter{secnumdepth}{\sectionnumdepth}
+\RedeclareSectionCommand[tocentryformat=\sffamily\bfseries,tocpagenumberformat=\sffamily\bfseries]{chapter}
+\RedeclareSectionCommand[tocentryformat=\sffamily\bfseries\color{accent},tocpagenumberformat=\sffamily\bfseries\color{accent}]{part}
+\DeclareTOCStyleEntry[numwidth=2.6em,indent=1.6em]{tocline}{section}
+
+% ---------------------------------------------------------------- links and metadata
+\usepackage[hidelinks,bookmarksnumbered,pdfusetitle]{hyperref}
+\hypersetup{
+  pdftitle={$title$},
+  pdfauthor={$for(author)$$author$$sep$, $endfor$},
+  pdflang={en-US},
+}
+\usepackage{bookmark}
+
+% ---------------------------------------------------------------- title pages
+\newcommand{\booktitlepage}{%
+  \begin{titlepage}
+    \raggedright
+    \vspace*{0.18\textheight}
+    {\sffamily\bfseries\fontsize{26}{30}\selectfont\color{accent}$title$\par}
+    $if(subtitle)$\vspace{5mm}{\sffamily\Large\color{muted}$subtitle$\par}$endif$
+    \vspace{6mm}{\color{accent}\rule{0.35\textwidth}{1pt}}\par
+    \vfill
+    {\sffamily\large $for(author)$$author$$sep$\\ $endfor$\par}
+    $if(date)$\vspace{2mm}{\sffamily\color{muted}$date$\par}$endif$
+  \end{titlepage}}
+\newcommand{\bookimprint}[1]{%
+  \thispagestyle{empty}\null\vfill
+  {\footnotesize\raggedright\setlength{\parindent}{0pt}\setlength{\parskip}{0.6\baselineskip}%
+   \textbf{$title$}\par
+   #1\par
+   $if(source)$Built from \texttt{$source$}$if(commit)$ at commit \texttt{$commit$}$endif$.\par$endif$
+   $if(rights)$$rights$\par$endif$
+   Set in Source Serif, Source Sans and JetBrains Mono with LuaLaTeX.\par}
+  \cleardoublepage}
+
+\begin{document}
+$body$
+\end{document}

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language>
+<!-- KDE syntax definition for NQL, used by pandoc (skylighting) for book listings. -->
+<language name="NQL" version="1" kateversion="5.0" section="Database" extensions="*.nql" mimetype="text/x-nql" casesensitive="1" author="nql" license="MIT">
+  <highlighting>
+    <list name="keywords">
+      <item>and</item>
+      <item>or</item>
+      <item>not</item>
+    </list>
+    <list name="constants">
+      <item>true</item>
+      <item>false</item>
+      <item>null</item>
+    </list>
+    <list name="special">
+      <item>it</item>
+    </list>
+    <contexts>
+      <context name="Normal" attribute="Normal Text" lineEndContext="#stay">
+        <Detect2Chars attribute="Comment" context="Comment" char="/" char1="/"/>
+        <Detect2Chars attribute="Comment" context="Comment" char="-" char1="-"/>
+        <DetectChar attribute="String" context="String" char="&quot;"/>
+        <keyword attribute="Keyword" context="#stay" String="keywords"/>
+        <keyword attribute="Constant" context="#stay" String="constants"/>
+        <keyword attribute="Special" context="#stay" String="special"/>
+        <RegExpr attribute="Function" context="#stay" String="[A-Za-z_][A-Za-z0-9_]*(?=\()"/>
+        <RegExpr attribute="Field" context="#stay" String="[A-Za-z_][A-Za-z0-9_]*(?=:[^:])"/>
+        <RegExpr attribute="Duration" context="#stay" String="\b[0-9]+(ms|s|m|h|d)\b"/>
+        <Float attribute="Float" context="#stay"/>
+        <Int attribute="Decimal" context="#stay"/>
+        <AnyChar attribute="Operator" context="#stay" String="+-*/%&lt;&gt;=!?|:"/>
+        <AnyChar attribute="Brace" context="#stay" String="{}()[]"/>
+      </context>
+      <context name="Comment" attribute="Comment" lineEndContext="#pop"/>
+      <context name="String" attribute="String" lineEndContext="#pop">
+        <DetectChar attribute="String" context="#pop" char="&quot;"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"/>
+      <itemData name="Keyword" defStyleNum="dsKeyword"/>
+      <itemData name="Constant" defStyleNum="dsConstant"/>
+      <itemData name="Special" defStyleNum="dsDataType"/>
+      <itemData name="Function" defStyleNum="dsFunction"/>
+      <itemData name="Field" defStyleNum="dsAttribute"/>
+      <itemData name="Duration" defStyleNum="dsDecVal"/>
+      <itemData name="Float" defStyleNum="dsFloat"/>
+      <itemData name="Decimal" defStyleNum="dsDecVal"/>
+      <itemData name="Operator" defStyleNum="dsOperator"/>
+      <itemData name="Brace" defStyleNum="dsOperator"/>
+      <itemData name="Comment" defStyleNum="dsComment"/>
+      <itemData name="String" defStyleNum="dsString"/>
+    </itemDatas>
+  </highlighting>
+  <general>
+    <comments>
+      <comment name="singleLine" start="//"/>
+    </comments>
+    <keywords casesensitive="1"/>
+  </general>
+</language>

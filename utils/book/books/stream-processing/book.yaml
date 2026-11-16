@@ -1,0 +1,15 @@
+# Pandoc defaults for this book. Paths are relative to this directory.
+input-files:
+  - ../../../../docs/2026-11-16 stream processing.md
+
+metadata:
+  title: Stream Processing and NQL
+  subtitle: A primer on streaming, and a design study for a nested query language
+  author: Seb Kurella
+  date: November 2026
+  source: docs/2026-11-16 stream processing.md
+  lang: en-US
+
+variables:
+  paper: a5
+  fontsize: 10pt
