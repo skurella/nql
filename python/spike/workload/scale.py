@@ -85,8 +85,17 @@ def outcome(root: Any, optimized: Any, befores: list[Any], catalogs: list[Any]) 
 def main(path: str) -> None:
     H.use_tpch()
     slow: set[str] = set()
-    with open(path, "w") as f:
+    # Resume: keep what an earlier, interrupted run of the same file wrote.
+    import os
+
+    done: set[str] = set()
+    if os.path.exists(path):
+        with open(path) as old:
+            done = {json.loads(line)["query"] for line in old if line.strip()}
+    with open(path, "a") as f:
         for family, name, q in workload():
+            if name in done:
+                continue
             root = H.plan(q)
             # Big generated queries: check results on two catalogs to bound time.
             catalogs = (

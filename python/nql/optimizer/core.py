@@ -77,6 +77,45 @@ class OuterFilterNode(lqp.AbstractLQPNode):
         assert output_cardinality[k - 1] is not input_cardinality[k - 1]
 
 
+@dataclass(eq=False)
+class LookupNode(lqp.AbstractLQPNode):
+    """For each element of `probe` (one value per outer row, at cardinality
+    D), the elements of `input` (at (B, ...)) whose `key` (at (B,)) equals
+    it, in input order. Equals `Filter(Lift(input, d, 0), key = probe)`, the
+    shape of a correlated equality filter `inner[k = outer_k]`, but indexes
+    `key` once instead of comparing every pair. `predicate` is that equality;
+    it is not evaluated, it decides the minted alignment, which is the one
+    the filter it replaces mints."""
+
+    input: Any
+    key: Any
+    probe: Any
+    predicate: Any
+
+    def __post_init__(self) -> None:
+        input_cardinality = self.input.output_type.cardinality
+        probe_cardinality = self.probe.output_type.cardinality
+        assert self.key.output_type.cardinality == input_cardinality[:1]
+        output_cardinality = self.output_type.cardinality
+        assert output_cardinality[: len(probe_cardinality)] == probe_cardinality
+        assert output_cardinality[len(probe_cardinality) + 1 :] == input_cardinality[1:]
+
+
+def _lookup(input_value: Value, key: Value, probe: Value, depth: int) -> Value:
+    assert isinstance(input_value, list) and isinstance(key, list)
+    index: dict[Any, list[int]] = {}
+    for i, k in enumerate(key):
+        index.setdefault(k, []).append(i)
+
+    def go(p: Value, d: int) -> Value:
+        if d > 0:
+            assert isinstance(p, list)
+            return [go(x, d - 1) for x in p]
+        return [input_value[i] for i in index.get(p, [])]
+
+    return go(probe, depth)
+
+
 def _outer_filter(value: Value, predicate: Value, depth: int) -> Value:
     assert isinstance(value, list) and isinstance(predicate, list)
     if depth == 0:
@@ -107,7 +146,14 @@ class OptExecutor(Executor):
         return value
 
     def _eval(self, node: Any) -> Value:
-        if isinstance(node, OuterFilterNode):
+        if isinstance(node, LookupNode):
+            result = _lookup(
+                self.execute(node.input),
+                self.execute(node.key),
+                self.execute(node.probe),
+                len(node.probe.output_type.cardinality),
+            )
+        elif isinstance(node, OuterFilterNode):
             result = _outer_filter(
                 self.execute(node.input),
                 self.execute(node.predicate),
@@ -151,6 +197,8 @@ def children(node: Node) -> tuple[Node, ...]:
             return (producer, donor)
         case lqp.FilterNode(input=i, predicate=p) | OuterFilterNode(input=i, predicate=p):
             return (i, p)
+        case LookupNode(input=i, key=k, probe=p, predicate=q):
+            return (i, k, p, q)
         case lqp.GroupByNode(input=i, key=k):
             return (i, k)
         case lqp.BinaryExprNode(left=left, right=right):
@@ -352,6 +400,18 @@ class Interner:
         cardinality = (*t.cardinality[: k - 1], minted, *t.cardinality[k:])
         return self._intern(OuterFilterNode(NqlType(t.element, cardinality), input_node, predicate))
 
+    def lookup(self, input_node: Node, key: Node, probe: Node, predicate: Node) -> Node:
+        t = input_node.output_type
+        prefix = (*probe.output_type.cardinality, t.cardinality[0])
+        # The alignment the restriction `outer_filter(Lift(input, d, 0),
+        # predicate)` would mint, so the lookup and any restriction it
+        # replaces agree.
+        (minted,) = self._mint("Filter", (predicate,), 1, extra=prefix)
+        cardinality = (*probe.output_type.cardinality, minted, *t.cardinality[1:])
+        return self._intern(
+            LookupNode(NqlType(t.element, cardinality), input_node, key, probe, predicate)
+        )
+
     def group(self, input_node: Node, key: Node) -> Node:
         groups, values = self._mint("Group", (input_node, key), 2)
         input_type = input_node.output_type
@@ -389,6 +449,8 @@ class Interner:
                 return self.filter(kids[0], kids[1])
             case OuterFilterNode():
                 return self.outer_filter(kids[0], kids[1])
+            case LookupNode():
+                return self.lookup(kids[0], kids[1], kids[2], kids[3])
             case lqp.GroupByNode():
                 return self.group(kids[0], kids[1])
             case lqp.BinaryExprNode(op=op):
