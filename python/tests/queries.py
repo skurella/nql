@@ -110,6 +110,31 @@ FILTER_QUERIES = [
     "students.cohort[it >= 2024]",
 ]
 
+INDEX_QUERIES = [
+    "students[0]",
+    "students[2].name",
+    # A negative index counts from the end.
+    "students[-1].name",
+    "students[-3]",
+    # A filter, then an index.
+    'students[name = "Grace"][0]',
+    # On the last axis of a path: the first lecture of each course.
+    "courses.lectures[0]",
+    "courses.lectures[0].title",
+    "courses.lectures.week[0]",
+    # The index may depend on enclosing elements, not on the one indexed.
+    "courses.(lectures[count(lectures) - 1].title)",
+    "students[count(students) - 1].name",
+    "courses.{t: title, i: 1, second: lectures[i].title}",
+    # One row of a correlated filter is one value per enclosing row.
+    "courses.{title, staff_title: staff[name = staff_name][0].title}",
+    "group(results, by: {k: students[name = student_name][0].name})",
+    "degrees[count(years) > 0].(years[0].modules[-1].code)",
+    # An index keeps the name of what it indexes.
+    "courses.{lectures[0]}",
+    "students[0].(it)",
+]
+
 GROUP_BY_QUERIES = [
     "group(results, by: {student_name})",
     "group(results, by: {student_name}).{student_name, value}",

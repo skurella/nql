@@ -3,6 +3,7 @@ from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
+from nql.errors import ExecutionError
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
 from nql.types import NqlType, struct_element
@@ -69,6 +70,29 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
         return [element for element, keep in zip(elements, keeps, strict=True) if keep]
 
     return _apply_per_row(depth, keep_matching, value, predicate)
+
+
+def _index(value: Value, index: Value, depth: int) -> Value:
+    """Picks, from each list on the last axis (past the first `depth` axes),
+    the element at its index, counting from the end when negative. Every
+    element of a list carries the same index (see lqp.IndexNode)."""
+
+    def pick(elements: Value, indexes: Value) -> Value:
+        assert isinstance(elements, list)
+        assert isinstance(indexes, list)
+        if not elements:
+            raise ExecutionError("row access into an empty list")
+        position = indexes[0]
+        assert type(position) is int
+        assert all(other == position for other in indexes)
+        if not -len(elements) <= position < len(elements):
+            noun = "element" if len(elements) == 1 else "elements"
+            raise ExecutionError(
+                f"index {position} is out of range for a list of {len(elements)} {noun}"
+            )
+        return elements[position]
+
+    return _apply_per_row(depth, pick, value, index)
 
 
 def _frozen(value: Value) -> Hashable:
@@ -188,6 +212,12 @@ class Executor:
                 return _filter(
                     input_value,
                     predicate_value,
+                    len(input_node.output_type.cardinality) - 1,
+                )
+            case lqp.IndexNode(input=input_node, index=index):
+                return _index(
+                    self.execute(input_node),
+                    self.execute(index),
                     len(input_node.output_type.cardinality) - 1,
                 )
             case lqp.GroupByNode(input=input_node, key=key_node, output_type=output_type):

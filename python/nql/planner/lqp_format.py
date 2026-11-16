@@ -89,6 +89,8 @@ def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None
                 )
             case lqp.FilterNode(input=input_node, predicate=predicate, output_type=t):
                 expr = f"filter {ref(input_node)} by {ref(predicate)} : {type_formatter.format(t)}"
+            case lqp.IndexNode(input=input_node, index=index, output_type=t):
+                expr = f"index {ref(input_node)} at {ref(index)} : {type_formatter.format(t)}"
             case lqp.GroupByNode(input=input_node, key=key_node, output_type=t):
                 expr = f"group {ref(input_node)} by {ref(key_node)} : {type_formatter.format(t)}"
             case lqp.BinaryExprNode(op=operator, left=left, right=right, output_type=t):

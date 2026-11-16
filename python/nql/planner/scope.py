@@ -20,7 +20,7 @@ class SiblingResolution:
 @dataclass(frozen=True)
 class InputResolution:
     """A name resolved through an input frame. Names a field of the input
-    expression of a projection, value projection or filter; the LQP
+    expression of a projection, value projection or bracket; the LQP
     builder lowers it to a FieldAccessNode wrapping the input. `field_type` is the field's
     *effective* type (the input's cardinality followed by the field's) — precomputed
     here so the builder doesn't need cardinality logic. It's excluded
@@ -73,7 +73,7 @@ class BodyFrame:
 @dataclass
 class InputFrame:
     """A frame contributed by the input expression of a projection, a
-    value projection, a filter or `group`'s `by:`. It binds `bound_name` to
+    value projection, a bracket or `group`'s `by:`. It binds `bound_name` to
     the current element, and lookups of the element's fields through it
     produce InputResolution values pinned to the input expression so the
     LQP builder can wrap them in FieldAccessNodes.
@@ -157,7 +157,7 @@ def subscopes(scope: Scope) -> Iterator[Scope]:
 
 def context_cardinality(scope: Scope) -> Cardinality:
     """The enclosing context `K`: the cardinality of the innermost projection,
-    value projection, filter or `group` input frame, or `()` when no such
+    value projection, bracket or `group` input frame, or `()` when no such
     frame encloses the current position. Only input frames introduce rows:
     a struct literal's body and a pipe's body take their enclosing context,
     and a projection's output has its input's rows."""

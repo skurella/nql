@@ -124,6 +124,33 @@ class FilterNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class IndexNode(AbstractLQPNode):
+    """Picks one element from each list on the last axis of `input`: the
+    element at `index`, counting from the end when negative. `index` is an
+    int at the input's cardinality, one per element, and the same for every
+    element of one list; the annotator guarantees that (an index cannot
+    depend on the element being indexed) and the executor asserts it, since
+    it is not a property of cardinalities. The output is the input's element
+    at the input's cardinality without its last axis."""
+
+    input: LQPNode
+    index: LQPNode
+
+    def __post_init__(self) -> None:
+        input_cardinality = self.input.output_type.cardinality
+        index_cardinality = self.index.output_type.cardinality
+        output_cardinality = self.output_type.cardinality
+        assert input_cardinality, "IndexNode input has empty cardinality"
+        assert index_cardinality == input_cardinality, (
+            f"IndexNode index at {index_cardinality} differs from input {input_cardinality}"
+        )
+        assert output_cardinality == input_cardinality[:-1], (
+            f"IndexNode output {output_cardinality} is not input {input_cardinality} "
+            "without its last level"
+        )
+
+
+@dataclass(eq=False)
 class GroupByNode(AbstractLQPNode):
     """Partitions `input` rows by `key`, a projection over `input` giving one
     key struct per row. The output contains the key fields
@@ -249,6 +276,7 @@ type LQPNode = (
     | FieldAccessNode
     | LiftNode
     | FilterNode
+    | IndexNode
     | GroupByNode
     | BinaryExprNode
     | UnaryExprNode
@@ -282,6 +310,8 @@ def slots(node: LQPNode) -> list[Slot]:
             return [Slot("producer", producer, False), Slot("donor", donor, True)]
         case FilterNode(input=input_node, predicate=predicate):
             return [Slot("input", input_node, False), Slot("predicate", predicate, False)]
+        case IndexNode(input=input_node, index=index):
+            return [Slot("input", input_node, False), Slot("index", index, False)]
         case GroupByNode(input=input_node, key=key_node):
             return [Slot("input", input_node, False), Slot("key", key_node, False)]
         case BinaryExprNode(left=left, right=right):

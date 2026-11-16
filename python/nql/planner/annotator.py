@@ -136,7 +136,7 @@ class Annotator:
             case ast.UnaryExpr():
                 result = self._visit_unary_expr(node, scope)
             case ast.Bracket():
-                result = self._visit_filter(node, scope)
+                result = self._visit_bracket(node, scope)
             case ast.Call():
                 result = self._visit_call(node, scope)
             case ast.NameRef():
@@ -393,22 +393,51 @@ class Annotator:
             case Default.ALL_FIELDS:
                 return ast.StructLiteral(span=span, fields=[ast.Star(span=span)])
 
-    def _visit_filter(self, node: ast.Bracket, scope: Scope) -> NqlType:
+    def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> NqlType:
+        """`xs[e]` acts on the last axis of `xs`. `e` is visited once per
+        element of `xs`, as a filter predicate, and its type decides what the
+        bracket does: a bool filters, an int is an index (row access).
+
+        - `students[cohort = 2024]`: `(S,)` → `(S',)`, a fresh alignment
+        - `students[0]`: `(S,)` → `()`, the last axis removed
+        - `courses.(lectures[count(lectures) - 1])`: `(C, L)` → `(C,)`
+
+        An index must not depend on the element being indexed: `nums[it]` is
+        an error. So it is the same for every element of one list."""
         input_type = self.visit(node.obj, scope)
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(context_cardinality(scope)):
-            raise AnnotationError(self._singleton_message("filter", scope), node.obj.span)
+            raise AnnotationError(self._singleton_message("bracket", scope), node.obj.span)
 
-        predicate_scope = self._element_scope(node.obj, input_type, scope)
-        predicate_type = self.visit(node.expr, predicate_scope)
-        # The predicate starts with the input's cardinality; it must be one
-        # bool per element, not a list per element.
-        if len(predicate_type.cardinality) != len(input_cardinality):
-            raise AnnotationError("filter predicate has incompatible cardinality", node.expr.span)
-        if not isinstance(predicate_type.element, BoolType):
-            raise AnnotationError("filter predicate must be bool", node.expr.span)
-        # Output cardinality contract is documented on lqp.FilterNode.
-        return NqlType(input_type.element, (*input_cardinality[:-1], Alignment()))
+        element_scope = self._element_scope(node.obj, input_type, scope)
+        # Each name reference is resolved once, in visiting order, so the
+        # resolutions recorded from here on are those inside `e`.
+        resolutions_before = len(self.resolutions)
+        expr_type = self.visit(node.expr, element_scope)
+        match expr_type.element:
+            case BoolType():
+                construct = "filter predicate"
+            case IntType():
+                construct = "index"
+            case _:
+                raise AnnotationError(
+                    "a bracket takes a bool predicate or an int index", node.expr.span
+                )
+        # `e` starts with the input's cardinality; it must be one value per
+        # element, not a list per element.
+        if len(expr_type.cardinality) != len(input_cardinality):
+            raise AnnotationError(f"{construct} has incompatible cardinality", node.expr.span)
+        if isinstance(expr_type.element, BoolType):
+            # Output cardinality contract is documented on lqp.FilterNode.
+            return NqlType(input_type.element, (*input_cardinality[:-1], Alignment()))
+
+        resolutions_in_expr = list(self.resolutions.values())[resolutions_before:]
+        if any(_reads_element(resolution, node.obj) for resolution in resolutions_in_expr):
+            raise AnnotationError(
+                "an index cannot depend on the element being indexed", node.expr.span
+            )
+        # Output cardinality contract is documented on lqp.IndexNode.
+        return NqlType(input_type.element, input_cardinality[:-1])
 
     def _visit_group(
         self, node: ast.Call, arguments: dict[str, ast.Expression], scope: Scope
@@ -500,7 +529,7 @@ class Annotator:
 
     @staticmethod
     def _singleton_message(construct: str, scope: Scope) -> str:
-        """A filter or `group` needs an input longer than the enclosing
+        """A bracket or `group` needs an input longer than the enclosing
         context; inside a row, a value at exactly the context is one value
         per row."""
         message = f"{construct} requires a non-singleton input"
@@ -523,7 +552,7 @@ class Annotator:
     @staticmethod
     def _element_scope(input_expr: ast.Expression, input_type: NqlType, scope: Scope) -> Scope:
         """The scope of a body evaluated once per element of `input_expr`: a
-        projection or value projection body, a filter predicate or `group`'s
+        projection or value projection body, a bracket's expression or `group`'s
         `by:`. It is `scope` plus an input frame for the element, which binds
         `it` and resolves the element's fields (docs/scope.md)."""
         return [*scope, InputFrame(input_expr=input_expr, input_type=input_type)]
@@ -578,3 +607,13 @@ class Annotator:
                     output_frame.entries.append((name, SiblingResolution(expr)))
 
         return StructType(fields=tuple(out_fields)), spans
+
+
+def _reads_element(resolution: Resolution, input_expr: ast.Expression) -> bool:
+    """Whether `resolution` reads the current element of `input_expr`: one of
+    its fields, or the element itself through a bound name such as `it`."""
+    match resolution:
+        case InputResolution(input_expr=read) | BoundResolution(input_expr=read):
+            return read is input_expr
+        case SiblingResolution() | SchemaResolution():
+            return False

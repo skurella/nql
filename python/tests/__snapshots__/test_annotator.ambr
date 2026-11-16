@@ -685,7 +685,7 @@
 # ---
 # name: test_annotation_error[courses.{x: lectures.{y: it[week > 1]}}]
   '''
-  filter requires a non-singleton input; this is a single value per enclosing row
+  bracket requires a non-singleton input; this is a single value per enclosing row
   
   1 | courses.{x: lectures.{y: it[week > 1]}}
     |                          ^^
@@ -693,7 +693,7 @@
 # ---
 # name: test_annotation_error[courses.{x: title[title = "VLSI Design"]}]
   '''
-  filter requires a non-singleton input; this is a single value per enclosing row
+  bracket requires a non-singleton input; this is a single value per enclosing row
   
   1 | courses.{x: title[title = "VLSI Design"]}
     |             ^^^^^
@@ -1181,7 +1181,7 @@
 # ---
 # name: test_annotation_error[students[cohort]]
   '''
-  filter predicate must be bool
+  an index cannot depend on the element being indexed
   
   1 | students[cohort]
     |          ^^^^^^
@@ -1479,7 +1479,7 @@
 # ---
 # name: test_annotation_error[{x: 1}[x = 1]]
   '''
-  filter requires a non-singleton input
+  bracket requires a non-singleton input
   
   1 | {x: 1}[x = 1]
     | ^^^^^^
@@ -1722,6 +1722,118 @@
     |                  ^^^^^
   '''
 # ---
+# name: test_index_annotation_error[courses.(lectures[count(labs[room = title])])]
+  '''
+  an index cannot depend on the element being indexed
+  
+  1 | courses.(lectures[count(labs[room = title])])
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_index_annotation_error[courses.(lectures[week])]
+  '''
+  an index cannot depend on the element being indexed
+  
+  1 | courses.(lectures[week])
+    |                   ^^^^
+  '''
+# ---
+# name: test_index_annotation_error[courses[lectures.week]]
+  '''
+  index has incompatible cardinality
+  
+  1 | courses[lectures.week]
+    |         ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_index_annotation_error[students.(cohort[0])]
+  '''
+  bracket requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | students.(cohort[0])
+    |           ^^^^^^
+  '''
+# ---
+# name: test_index_annotation_error[students.cohort[it - 2023]]
+  '''
+  an index cannot depend on the element being indexed
+  
+  1 | students.cohort[it - 2023]
+    |                 ^^^^^^^^^
+  '''
+# ---
+# name: test_index_annotation_error[students["a"]]
+  '''
+  a bracket takes a bool predicate or an int index
+  
+  1 | students["a"]
+    |          ^^^
+  '''
+# ---
+# name: test_index_annotation_error[students[1.0]]
+  '''
+  a bracket takes a bool predicate or an int index
+  
+  1 | students[1.0]
+    |          ^^^
+  '''
+# ---
+# name: test_index_annotation_error[term[0]]
+  '''
+  bracket requires a non-singleton input
+  
+  1 | term[0]
+    | ^^^^
+  '''
+# ---
+# name: test_index_annotations[courses.(lectures[count(lectures) - 1].title)]
+  'text @ (A,)'
+# ---
+# name: test_index_annotations[courses.lectures.week[0]]
+  'int @ (A,)'
+# ---
+# name: test_index_annotations[courses.lectures[0].title]
+  'text @ (A,)'
+# ---
+# name: test_index_annotations[courses.lectures[0]]
+  '{week: int, title: text} @ (A,)'
+# ---
+# name: test_index_annotations[courses.{lectures[0]}]
+  '{lectures: {week: int, title: text}} @ (A,)'
+# ---
+# name: test_index_annotations[courses.{t: title, i: 1, second: lectures[i].title}]
+  '{t: text, i: int, second: text} @ (A,)'
+# ---
+# name: test_index_annotations[courses.{title, staff_title: staff[name = staff_name][0].title}]
+  '{title: text, staff_title: text} @ (A,)'
+# ---
+# name: test_index_annotations[degrees[count(years) > 0].(years[0].modules[-1].code)]
+  'text @ (A,)'
+# ---
+# name: test_index_annotations[group(results, by: {k: students[name = student_name][0].name})]
+  '{k: text, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_index_annotations[students[-1].name]
+  'text'
+# ---
+# name: test_index_annotations[students[-3]]
+  '{name: text, cohort: int}'
+# ---
+# name: test_index_annotations[students[0].(it)]
+  '{name: text, cohort: int}'
+# ---
+# name: test_index_annotations[students[0]]
+  '{name: text, cohort: int}'
+# ---
+# name: test_index_annotations[students[2].name]
+  'text'
+# ---
+# name: test_index_annotations[students[count(students) - 1].name]
+  'text'
+# ---
+# name: test_index_annotations[students[name = "Grace"][0]]
+  '{name: text, cohort: int}'
+# ---
 # name: test_it_annotation_error[(42).{*}]
   '''
   '*' needs a struct input to expand
@@ -1732,7 +1844,7 @@
 # ---
 # name: test_it_annotation_error[(42)[it > 1]]
   '''
-  filter requires a non-singleton input
+  bracket requires a non-singleton input
   
   1 | (42)[it > 1]
     |  ^^

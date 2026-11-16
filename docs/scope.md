@@ -19,7 +19,7 @@ to a field definition) and execution (resolving a name to a value).
   is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
   (a struct literal body, a projection's output / input, or the input
-  of a value projection or a filter). A pipe's frame is the exception:
+  of a value projection or a bracket). A pipe's frame is the exception:
   it holds only `it`.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
@@ -93,7 +93,10 @@ These apply uniformly to annotation and execution.
   longer than the enclosing context `K` (a list in each row) and a
   predicate that is one bool per element, and pushes an input frame derived from
   that input, like a projection without an output frame. Filters do not
-  contribute entries visible to later expressions.
+  contribute entries visible to later expressions. An index `xs[i]` (an
+  int in the bracket) is visited in the same scope, and must not read the
+  element being indexed: `nums[it]` is an annotation error, while in
+  `courses.(lectures[count(lectures) - 1])` `lectures` is the course's.
 - A value projection `x.(e)` evaluates `e` per element of `x`. `e` sees
   what an item of `x.{…}` sees — an input frame derived from `x`, then the outer
   frames — but there is no output frame, since there are no siblings.
@@ -132,7 +135,7 @@ These apply uniformly to annotation and execution.
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The aggregate's result is at
   the enclosing context `K`, the cardinality of the innermost input frame
-  (projection, value projection, filter predicate or `by:` body; `()`
+  (projection, value projection, bracket expression or `by:` body; `()`
   when there is none): the aggregate folds every axis of its operand
   past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, field access, and field

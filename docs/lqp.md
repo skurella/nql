@@ -175,6 +175,14 @@ struct constructors, projections, scans, filters and lifts
   concatenates every input axis past its enclosing context `K` into one list
   of rows, replaces them with one fresh grouped alignment and gives
   `value` its own fresh nested alignment, because the row set changes.
+- **`IndexNode` carries an explicit `input` edge and an `index` edge.**
+  `xs[i]` with an int `i` lowers to it; a bool lowers to `FilterNode`.
+  The index is built like a predicate, at the input's cardinality, and is
+  the same for every element of one list, since it may not depend on the
+  element. The node picks one element from each list on the last axis, so
+  the output drops the input's last axis: `students[0]` takes `(A,)` to
+  `()`, `courses.lectures[0]` takes `(A, B)` to `(A,)`. An index out of
+  range is an execution error.
 - **`AggregateNode` folds every axis past `K`.** It carries a
   single `operand` edge — the value being folded — and a `function`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
@@ -189,7 +197,8 @@ struct constructors, projections, scans, filters and lifts
   `sum(customers.orders.total)` reduces `(A, B)` to `()`; inside
   `customers.{t: sum(orders.total)}` the same path reduces to `(A,)`.
   Inside `courses.{n: count(students)}`, `students` is lifted to each
-  course, `(A, D)`, and reduces to `(A,)`. Compare with `LiftNode` (depth-additive), `FilterNode`
+  course, `(A, D)`, and reduces to `(A,)`. Compare with `LiftNode` (depth-additive),
+  `IndexNode` (removes the last axis), `FilterNode`
   (depth-preserving, alignment-replacing), `ProjectionNode`
   and `UnaryExprNode` (depth-preserving, alignment-preserving).
   `count` accepts any element type; `sum`, `min`, `max` preserve the

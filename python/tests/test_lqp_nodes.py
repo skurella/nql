@@ -121,6 +121,22 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.FilterNode(row_type((a,)), rows(a), bools(a)),
         "does not mint a fresh alignment",
     ),
+    "index_singleton_input": (
+        lambda: lqp.IndexNode(row_type(()), rows(), ints()),
+        "IndexNode input has empty cardinality",
+    ),
+    "index_at_enclosing_context": (
+        lambda: lqp.IndexNode(row_type(()), rows(a), ints()),
+        "IndexNode index",
+    ),
+    "index_keeps_last_level": (
+        lambda: lqp.IndexNode(row_type((a,)), rows(a), ints(a)),
+        "without its last level",
+    ),
+    "index_changes_outer_level": (
+        lambda: lqp.IndexNode(row_type((b,)), rows(a, a), ints(a, a)),
+        "without its last level",
+    ),
     "group_singleton_input": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
         "does not extend its context",

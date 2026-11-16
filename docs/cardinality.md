@@ -250,7 +250,7 @@ happens to hold one row. Row count is runtime data and never
 enters type equality.
 
 The user-facing route from a one-axis many-shaped value to a
-singleton will be the explicit slice `[0]`:
+singleton is the explicit index `[0]`:
 
 ```text
 (struct{...} @ (A,))[0] : struct{...} @ ()
@@ -521,7 +521,7 @@ operators. Not all operators exist yet.
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
 | GroupBy | `K ++ C -> K ++ (G,)`, `C` non-empty, plus `value @ (V,)` | Every axis in `C` is concatenated into one list of rows: `group(courses.lectures, by: {week})` groups all lectures. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
 | Aggregate | `K ++ C -> K`, `C` non-empty | Every axis in `C` is folded into one reduction. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
-| Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
+| Index `[i]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). An index out of range is an execution error. |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |
 | Relationship traversal | `C -> C ++ (B,)` | Fresh inner B under each outer row. |
@@ -681,15 +681,15 @@ struct{
 
 ### Top-Level Downcast to Singleton
 
-Future query:
+Query:
 
 ```nql
-customer.order_by(age desc)[0]
+customer[age > 30][0]
 ```
 
 - `customer : struct{name, age} @ (A,)`.
-- `.order_by(age desc)` preserves the stack (ordered flag on the
-  innermost alignment): `struct{name, age} @ (A,)`.
+- `[age > 30]` filters, minting a fresh alignment:
+  `struct{name, age} @ (A',)`.
 - `[0]` pops the last axis: `struct{name, age} @ ()`.
 
 `[0]` is the user-facing route from a one-axis many-shaped value to

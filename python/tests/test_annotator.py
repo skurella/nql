@@ -12,6 +12,7 @@ from tests.queries import (
     AGGREGATE_QUERIES,
     FILTER_QUERIES,
     GROUP_BY_QUERIES,
+    INDEX_QUERIES,
     IT_QUERIES,
     NESTED_CARDINALITY_QUERIES,
     PIPE_QUERIES,
@@ -234,6 +235,21 @@ PIPE_ANNOTATION_ERROR_QUERIES = [
     "students.cohort | it + it",
 ]
 
+INDEX_ANNOTATION_ERROR_QUERIES = [
+    # An index cannot depend on the element being indexed.
+    "students.cohort[it - 2023]",
+    "courses.(lectures[week])",
+    "courses.(lectures[count(labs[room = title])])",
+    # One int per element, not a list per element.
+    "courses[lectures.week]",
+    # Only a bool or an int.
+    'students["a"]',
+    "students[1.0]",
+    # A bracket needs a list in each enclosing row.
+    "students.(cohort[0])",
+    "term[0]",
+]
+
 VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
     # A struct's list fields are still two lists inside a value projection.
     "{a: students.cohort, b: students.cohort}.(a + b)",
@@ -297,6 +313,22 @@ def test_filter_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", INDEX_QUERIES)
+def test_index_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", INDEX_ANNOTATION_ERROR_QUERIES)
+def test_index_annotation_error(
+    source: str,
+    catalog: SchemaCatalog,
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot(source, catalog)
 
 
 @pytest.mark.parametrize("source", IT_QUERIES)

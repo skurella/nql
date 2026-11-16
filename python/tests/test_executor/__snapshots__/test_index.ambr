@@ -1,0 +1,199 @@
+# serializer version: 1
+# name: test_index_queries[courses.(lectures[count(lectures) - 1].title)]
+  '''
+  [
+    "Laplace Transforms",
+    "Channel Capacity",
+    "Timing"
+  ]
+  '''
+# ---
+# name: test_index_queries[courses.lectures.week[0]]
+  '''
+  [
+    1,
+    1,
+    1
+  ]
+  '''
+# ---
+# name: test_index_queries[courses.lectures[0].title]
+  '''
+  [
+    "Continuous-Time Signals",
+    "Entropy",
+    "CMOS Logic"
+  ]
+  '''
+# ---
+# name: test_index_queries[courses.lectures[0]]
+  '''
+  [
+    {
+      "title": "Continuous-Time Signals",
+      "week": 1
+    },
+    {
+      "title": "Entropy",
+      "week": 1
+    },
+    {
+      "title": "CMOS Logic",
+      "week": 1
+    }
+  ]
+  '''
+# ---
+# name: test_index_queries[courses.{lectures[0]}]
+  '''
+  [
+    {
+      "lectures": {
+        "title": "Continuous-Time Signals",
+        "week": 1
+      }
+    },
+    {
+      "lectures": {
+        "title": "Entropy",
+        "week": 1
+      }
+    },
+    {
+      "lectures": {
+        "title": "CMOS Logic",
+        "week": 1
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_index_queries[courses.{t: title, i: 1, second: lectures[i].title}]
+  '''
+  [
+    {
+      "i": 1,
+      "second": "Fourier Series",
+      "t": "Signals and Systems"
+    },
+    {
+      "i": 1,
+      "second": "Mutual Information",
+      "t": "Information Theory"
+    },
+    {
+      "i": 1,
+      "second": "Layout",
+      "t": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_index_queries[courses.{title, staff_title: staff[name = staff_name][0].title}]
+  '''
+  [
+    {
+      "staff_title": "Professor",
+      "title": "Signals and Systems"
+    },
+    {
+      "staff_title": "Professor",
+      "title": "Information Theory"
+    },
+    {
+      "staff_title": "Lecturer",
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_index_queries[degrees[count(years) > 0].(years[0].modules[-1].code)]
+  '''
+  [
+    "EE102",
+    "EE103"
+  ]
+  '''
+# ---
+# name: test_index_queries[group(results, by: {k: students[name = student_name][0].name})]
+  '''
+  [
+    {
+      "k": "Ada",
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "k": "Grace",
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "k": "Katherine",
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_index_queries[students[-1].name]
+  '"Katherine"'
+# ---
+# name: test_index_queries[students[-3]]
+  '''
+  {
+    "cohort": 2024,
+    "name": "Ada"
+  }
+  '''
+# ---
+# name: test_index_queries[students[0].(it)]
+  '''
+  {
+    "cohort": 2024,
+    "name": "Ada"
+  }
+  '''
+# ---
+# name: test_index_queries[students[0]]
+  '''
+  {
+    "cohort": 2024,
+    "name": "Ada"
+  }
+  '''
+# ---
+# name: test_index_queries[students[2].name]
+  '"Katherine"'
+# ---
+# name: test_index_queries[students[count(students) - 1].name]
+  '"Katherine"'
+# ---
+# name: test_index_queries[students[name = "Grace"][0]]
+  '''
+  {
+    "cohort": 2023,
+    "name": "Grace"
+  }
+  '''
+# ---

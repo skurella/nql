@@ -916,7 +916,8 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanNode.kind-aggregate    { --plan-hue: #ea580c; }
 .pgPlanNode.kind-binary_expr,
 .pgPlanNode.kind-unary_expr,
-.pgPlanNode.kind-filter       { --plan-hue: #15803d; }
+.pgPlanNode.kind-filter,
+.pgPlanNode.kind-index        { --plan-hue: #15803d; }
 .pgPlanNode.kind-scan,
 .pgPlanNode.kind-literal      { --plan-hue: #2563eb; }
 /* On a dark surface the hues above are too dim: same hues, lighter shades. */
@@ -934,7 +935,8 @@ span.pgSchemaTwisty { cursor: default; }
   .pgPlanNode.kind-aggregate    { --plan-hue: #fb923c; }
   .pgPlanNode.kind-binary_expr,
   .pgPlanNode.kind-unary_expr,
-  .pgPlanNode.kind-filter       { --plan-hue: #4ade80; }
+  .pgPlanNode.kind-filter,
+  .pgPlanNode.kind-index        { --plan-hue: #4ade80; }
   .pgPlanNode.kind-scan,
   .pgPlanNode.kind-literal      { --plan-hue: #60a5fa; }
 }

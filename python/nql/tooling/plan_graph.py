@@ -37,6 +37,8 @@ def _kind_and_detail(n: lqp.LQPNode) -> tuple[str, str | None]:
             return "lift", None
         case lqp.FilterNode():
             return "filter", None
+        case lqp.IndexNode():
+            return "index", None
         case lqp.GroupByNode():
             return "group", None
         case lqp.BinaryExprNode(op=operator):

@@ -12,7 +12,7 @@ from nql.planner.scope import (
     SiblingResolution,
 )
 from nql.span import Span
-from nql.types import NqlType, struct_element
+from nql.types import BoolType, NqlType, struct_element
 
 
 class Builder:
@@ -155,7 +155,7 @@ class Builder:
                     operand=self._build(node.operand, parent_lqp),
                 )
             case ast.Bracket():
-                return self._build_filter(node, parent_lqp)
+                return self._build_bracket(node, parent_lqp)
             case ast.Call():
                 call = self._annotator.call_resolution_of(node)
                 match call.function:
@@ -269,13 +269,23 @@ class Builder:
         input_lqp = self._build(node.obj, parent_lqp)
         return self._build(node.expr, input_lqp)
 
-    def _build_filter(self, node: ast.Bracket, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
+    def _build_bracket(
+        self, node: ast.Bracket, parent_lqp: lqp.LQPNode | None
+    ) -> lqp.FilterNode | lqp.IndexNode:
+        # The expression is built per element of the input, like a projection
+        # item; its type says whether it is a predicate or an index.
         input_lqp = self._build(node.obj, parent_lqp)
-        predicate_lqp = self._build(node.expr, input_lqp)
-        return lqp.FilterNode(
+        expr_lqp = self._build(node.expr, input_lqp)
+        if isinstance(expr_lqp.output_type.element, BoolType):
+            return lqp.FilterNode(
+                output_type=self._type_of(node),
+                input=input_lqp,
+                predicate=expr_lqp,
+            )
+        return lqp.IndexNode(
             output_type=self._type_of(node),
             input=input_lqp,
-            predicate=predicate_lqp,
+            index=expr_lqp,
         )
 
     def _build_group(
