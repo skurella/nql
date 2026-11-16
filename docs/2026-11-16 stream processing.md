@@ -141,7 +141,7 @@ for an hour and is now catching up.
 event time      10:00  10:01  10:02  10:03  10:04
                   │      │      │      │      │
                   ▼      ▼      ▼      ▼      ▼
-processing     10:00:01  10:01:02  10:03:30  10:02:10  10:21:00
+processing     10:00:01  10:01:02  10:03:30  10:03:10  10:21:00
 time              a        b          c         d          e
                                    (late)            (phone in a tunnel)
 ```
@@ -278,17 +278,22 @@ ends; it only produces output if you add a custom *trigger*
 windows. They are not about time, so the rest of this document
 ignores them.
 
-### 3.6 Window assignment and window functions
+### 3.6 Window assignment and per-window computation
 
 It helps to separate two things:
 
 - **Window assignment**: which window(s) a row belongs to. For
   tumbling and hopping windows, a pure function of the row's event
   time. For sessions, a function of the key's other rows.
-- **Window function**: what is computed per window: a count, a sum,
+- **Per-window computation**: what is computed per window: a count, a sum,
   the top 10 items, the full list of rows.
 
-If the window function is an *incremental aggregate* (count, sum, min,
+(Flink calls this the window function. This document avoids that
+name, because SQL's `OVER (…)` window functions are something else,
+and the evolution doc's deferred "window functions" are a third
+thing.)
+
+If the per-window computation is an *incremental aggregate* (count, sum, min,
 max, average as sum and count), the processor never stores the rows;
 it keeps one *accumulator* per window and updates it as each row
 arrives. If the function needs all rows (median, top-N with ties, "the
@@ -367,7 +372,8 @@ That rule has two famous consequences:
   every downstream operator's. No windows close. Flink handles this
   with *idleness*: a source partition that has not produced data for a
   configured time is marked idle and excluded from the minimum.
-- **Watermark alignment.** If one source is far ahead of another, a
+- **Watermark alignment.** (Flink's term; unrelated to NQL's
+  *alignment*.) If one source is far ahead of another, a
   join must buffer the fast side until the slow side catches up.
   Flink can pause fast sources (*watermark alignment*) to bound that
   buffer.
@@ -393,10 +399,14 @@ Its window may already have fired. Options:
    `sideOutputLateData`) for separate handling: a correction job, a
    dead-letter table, a metric.
 
-Spark's watermark plays a double role: rows older than the watermark
-may be dropped, and state for windows older than the watermark is
-evicted. Spark's `withWatermark("ts", "10 minutes")` is closer to
-"allowed lateness 10 minutes" than to Flink's watermark strategy.
+Spark's watermark is computed like bounded out-of-orderness: the
+maximum event time seen, minus the delay given in
+`withWatermark("ts", "10 minutes")`. It plays a double role: rows
+older than the watermark may be dropped, and state for windows older
+than the watermark is evicted. In append mode it delays output exactly
+as a Flink watermark does. In update mode, where a window's changing
+result is emitted as it goes, the delay behaves more like Flink's
+allowed lateness: how long a window keeps accepting rows.
 
 ### 4.5 Watermarks are about state as much as output
 
@@ -474,7 +484,25 @@ The planner of Flink SQL infers, for every operator, whether its
 output is insert-only, updating with retractions, or upsert, and
 rejects plans whose sink cannot accept what reaches it. ("Table sink
 doesn't support consuming update changes" is a common Flink SQL
-error.)
+error.) An upsert source (such as a compacted Kafka topic read with
+Flink's `upsert-kafka` connector) carries no `-U` rows; Flink inserts
+a stateful operator, `ChangelogNormalize`, which keeps the latest row
+per key to produce the missing retractions.
+
+Two further facts about changelogs matter later:
+
+- **Monotonic queries need no retractions.** If a query's result can
+  only grow as input grows (filters, projections and joins over
+  append-only inputs), it can emit rows immediately and never retract
+  them, without waiting for a watermark.
+- **Changelogs can show states that never existed.** Flink SQL
+  processes changes one at a time, so a downstream consumer can briefly
+  see a result that corresponds to no consistent input: a join's
+  output retracted before its replacement arrives, or one side of a
+  database transaction applied without the other. IVM systems that tag
+  changes with logical times (Chapter 16.7) avoid this. For CDC input,
+  grouping changes by source transaction needs the transaction
+  metadata that tools like Debezium can publish alongside the changes.
 
 > **NQL note.** A changelog is the stream form of IVM. Part IV
 > discusses what a changelog of a *nested* value looks like: an update
@@ -539,6 +567,20 @@ The tools for bounding state are:
 A recurring theme of this document: in a language whose query has a
 precise meaning, *unbounded state can be detected at compile time*,
 and the user can be told which part of the query causes it.
+
+### 6.4 Timers
+
+Low-level APIs (Flink's `KeyedProcessFunction`, Spark's
+`applyInPandasWithState` and `transformWithState`) let user code keep
+its own keyed state and register **timers**: callbacks that fire for a
+key at a given time. An *event-time timer* fires when the watermark
+passes its time; a *processing-time timer* when the wall clock does.
+Windows are built on event-time timers: a window registers a timer at
+its end, and the timer fires the window. Hand-written jobs use timers
+for anything time-based that the built-in operators do not cover:
+"if nothing happened for this key by time T, do something". Timers
+are part of the state and are checkpointed with it. Several of the
+Flink and Spark solutions in Part III are written with timers.
 
 ## 7. Joins on streams
 
@@ -641,7 +683,13 @@ position was not recorded.
 ### 8.3 Flink: barriers (Chandy–Lamport)
 
 Flink's checkpoints are a variant of the Chandy–Lamport distributed
-snapshot algorithm:
+snapshot algorithm, called *asynchronous barrier snapshotting*. It
+needs **replayable sources**: inputs that can be re-read from a
+recorded position, such as a Kafka topic. (A Kafka topic is split into
+*partitions*; each partition is an append-only log whose rows are
+numbered by *offset*; consumers record the offset they have read up
+to; the topic keeps rows for a configured *retention* time, or, with
+*log compaction*, keeps only the latest row per key.)
 
 1. The coordinator tells every source to start checkpoint `n`. Each
    source records its read position and injects a **barrier** `n`
@@ -650,19 +698,28 @@ snapshot algorithm:
 2. When an operator has received barrier `n` on **all** its inputs, it
    snapshots its state and forwards the barrier. Rows that arrive on
    an input after its barrier, while other inputs' barriers are still
-   pending, are held back (**barrier alignment**), so the snapshot
-   contains exactly the effects of pre-barrier rows.
-3. When every sink has acknowledged barrier `n`, the checkpoint is
+   pending, are held back (**barrier alignment**, again unrelated to
+   NQL's alignments), so the snapshot contains exactly the effects of
+   pre-barrier rows. Because of this, the snapshot needs no record of
+   rows in flight between operators, which the original Chandy–Lamport
+   algorithm stores.
+3. When every task has acknowledged barrier `n`, the checkpoint is
    complete.
 
-Alignment can stall a job when one input is slow (backpressure).
-*Unaligned checkpoints* avoid waiting: the operator snapshots
-immediately and also stores the in-flight rows that overtook the
-barrier, at the cost of larger checkpoints.
+Barrier alignment can stall a job under **backpressure**: when a
+downstream operator is slower than its input, buffers between
+operators fill up and upstream operators are made to wait, so a
+barrier can take a long time to travel through the full buffers.
+*Unaligned checkpoints* avoid waiting: the barrier overtakes the rows
+queued ahead of it, the operator snapshots immediately, and the rows
+the barrier overtook are stored as part of the checkpoint. This is
+closer to the original Chandy–Lamport algorithm, at the cost of larger
+checkpoints.
 
 State is written asynchronously to durable storage (S3, HDFS). With
-RocksDB, checkpoints are incremental: only new SST files are
-uploaded. Flink also has *changelog* state backends that continuously
+RocksDB, checkpoints are incremental: only the new files of RocksDB's
+on-disk storage (its immutable *SST* files) are uploaded. Flink also
+has *changelog* state backends that continuously
 upload a log of state changes so checkpoints complete quickly.
 
 ### 8.4 Spark: micro-batches and a write-ahead log
@@ -821,18 +878,26 @@ in batch over a snapshot of `clicks` and in streaming over the live
 **Proposal.** An NQL query over streams means, at every moment, the
 value the reference executor would produce over the tables the
 streams have filled so far. There is no separate streaming semantics.
+This meaning is called the query's *denotation* below.
 
 Flink SQL makes the same choice for dynamic tables (Chapter 9.2). It
 has three consequences for NQL.
 
-**Batch and streaming agree by definition.** Run the streaming job
-over a recorded input; at any point, take the inputs consumed so far,
-run the existing Python executor over them as a batch, and compare.
-The executor in `nql/exec/` becomes the oracle for every streaming
-runtime, optimization and rewrite. That is a far stronger testing
-story than any streaming system has today: Flink's and Spark's
-streaming semantics are defined operator by operator, not by a
-reference evaluator.
+**Batch and streaming agree by definition**, as long as no input row
+is dropped (late rows are the exception; see Issue 4 in Chapter 18).
+Run the streaming job over a recorded input; at a consistent point
+(the output for one input position, not a mix of two; Chapter 17.6),
+take the inputs consumed so far, run the existing Python executor over
+them as a batch, and compare the final parts of the output. The
+executor in `nql/exec/` becomes the oracle for every streaming
+runtime, optimization and rewrite.
+
+This is not a new idea: Spark defines a streaming query as the batch
+query over an unbounded input table, Flink SQL's dynamic tables
+(Chapter 9.2) do the same, and DBSP, Differential Dataflow and
+Materialize are defined by batch semantics too. What NQL has that
+those designs mostly lack is an executable reference evaluator, small
+enough to trust, already in the repo.
 
 **Streaming is an execution strategy, not a dialect.** Windows are
 not special syntax; they are `group` keys computed by ordinary
@@ -855,11 +920,20 @@ count. What the consumer usually wants is the count once every row of
 that window has arrived.
 
 To talk about "once every row has arrived" precisely, we need
-watermarks in the semantics. Let each stream source `s` have a current
-watermark `wm(s)`. Call an input **consistent with the watermarks** if
-it extends the current input only by rows whose event time is at or
-after their source's watermark. These are all the futures the
-watermarks still allow.
+watermarks in the semantics. Let each stream source `s` with an
+event-time field have a current watermark `wm(s)`. Call a future input
+**consistent with the watermarks** if it differs from the current
+input only by changes each source still allows:
+
+- an append-only source with event time may add rows whose event time
+  is at or after `wm(s)`, and nothing else;
+- an updating (CDC) source may insert, update or delete any row: its
+  watermark, if it has one, says nothing about which existing rows
+  may change;
+- a source without event time may add any row;
+- a static table does not change.
+
+These are all the futures the sources still allow.
 
 ## 11. Final, closed, and closing conditions
 
@@ -873,6 +947,14 @@ watermarks still allow.
 list (which rows it has). To name a row across different inputs we
 need row identity (Chapter 13); for now, think of rows identified by
 their key fields.
+
+Some parts become final *early*, before everything they read is
+complete, because the query is **monotonic** in what remains: with
+append-only shipments, `count(shipped) = 0` is final as `false` as
+soon as one shipment arrives, since no future can remove it. A planner
+that knows which expressions only grow (counts and `any` over
+append-only lists) can emit such parts without waiting. The rules
+below ignore this; they are sound but not complete.
 
 Final is a *semantic* property, defined by quantifying over all
 futures. The runtime cannot check it directly. It needs a syntactic,
@@ -890,23 +972,33 @@ change if they depend on something open. A list is final when it is
 closed and every one of its rows is final.
 
 In the cardinality model, every list is one axis's list in one row of
-the axes before it. In `struct{w: window, value: struct{…} @ (V,)} @ (G,)`
+the axes before it. In
+`struct{user: text, w: struct{start: timestamp, end: timestamp}, value: struct{…} @ (V,)} @ (G,)`
 (the output of a `group`), each group row has one `value` list on axis
 `V`. "Is `value` closed for this group?" is a question about one row's
 list on one axis.
 
 ### 11.3 Closing conditions
 
-> **Closing condition.** A boolean expression attached to an
-> alignment, over the fields of the row whose list it is and the
-> watermarks of the sources, such that whenever it is true for a row,
-> that row's list on that axis is closed.
+> **Closing condition.** A boolean expression attached to the LQP node
+> that mints an alignment, over the key of the row the node mints each
+> list for and the watermarks of the sources, such that whenever it is
+> true for a row, that row's list on that axis is closed.
+
+The condition is expressed over the *minting* row's key, not over
+whatever row the list later sits in. An alignment does not identify
+its lists by itself, and a list can travel: `g.{vals: value}` drops
+`w` from the row that holds the list, and a lift with `zip_depth` 0
+puts the same list into rows that never had a `w`. So the values a
+condition needs (such as `w.end`) are carried with the list's key
+(Chapter 13.1), and the condition stays evaluable wherever the list
+goes.
 
 `docs/cardinality.md` already reserves alignment metadata for facts
-such as ordering flags and row-count estimates. A closing condition is
-another such fact. It is minted with the alignment by the operator
-that mints the alignment, and the planner derives it from the query.
-Some examples, using the *hypothetical* window function
+such as ordering flags and row-count estimates. A closing condition
+could be recorded there for the planner's convenience, but it belongs
+to the node that mints the alignment, and the planner derives it from
+the query. Some examples, using the *hypothetical* window function
 `tumble(ts, size)`, which returns `{start: timestamp, end: timestamp}`,
 and *hypothetical* duration literals such as `5m` and `24h`:
 
@@ -915,7 +1007,8 @@ group(clicks, by: {user, w: tumble(ts, 5m)})
 ```
 
 `group` mints alignment `G` for the groups and `V` for each group's
-`value`. Every row in a group's `value` has `w.start <= ts < w.end`,
+`value`. `clicks` is append-only, and the key is a final function of
+each click. Every row in a group's `value` has `w.start <= ts < w.end`,
 because that is how `tumble` assigns rows. Once `wm(clicks) >= w.end`,
 no consistent future can add a row to that group. So:
 
@@ -930,8 +1023,10 @@ orders.{o: it, id,
 ```
 
 The filter mints a fresh alignment `S'` for each order's `shipped`
-list. Its predicate bounds `ts` from above by `o.ts + 24h`, a final
-field of the order. So:
+list. `shipments` is append-only, so a shipment never changes once it
+arrives, and every conjunct of the predicate is a final function of
+the shipment and the order. The predicate bounds the shipment's event
+time `ts` from above by `o.ts + 24h`, a final field of the order. So:
 
 ```text
 closing condition of S':  wm(shipments) >= o.ts + 24h
@@ -946,19 +1041,46 @@ fact closed, at the cost of treating that list as open forever.
 The planner derives closing conditions and finality bottom-up through
 the LQP. The rules below are a starting point, not a complete set.
 
+They need one more fact per value: **event-time provenance**. A field
+is the event time of a source not because it is called `ts`, but
+because the planner can trace it back to the source's event-time field
+through projections, renames, `flatten` and `group`, possibly with a
+known offset (`o.ts + 24h`). A row of
+`flatten(clicks.(hop(ts, …).{w: it, user, price}))` has no `ts` field,
+but its `w.end` is a known upper bound on the event time of the click
+it came from, and that is what the rules use. Without provenance,
+none of the conditions below can be derived.
+
 | LQP node / construct | Finality rule |
 | --- | --- |
-| `ScanNode` of an append-only stream | Each row is final once it arrives (its fields never change). The scan's list is never closed: rows can always be added. |
+| `ScanNode` of an append-only stream | Each row is final once it arrives (its fields never change, and it is never removed). The scan's list is never closed: rows can always be added. |
 | `ScanNode` of an updating (CDC) stream | Rows are not final: any row may be updated or deleted. The list is never closed. |
 | `ScanNode` of a static table | Everything is final. |
 | Pointwise `BinaryExprNode`, scalar functions | The result is final when its operands are. |
 | `FieldAccessNode` | Final when the accessed value is. |
 | Projection | A row's field is final when its expression is. The output list is closed when the input list is. |
-| Filter `xs[p]` | A row's *membership* is final when `p` is final for it. The output list is closed when `xs` is closed and `p` is final for every row, **or** when `p` bounds an event-time field `ts` of `xs` from above by a final value `c` and `wm(source of xs) >= c` (the shipments example). |
-| `group(xs, by: k)` | Each group's `value` is closed when the key implies an upper bound `c` on an event-time field and `wm >= c` (the tumble example), or when `xs` is closed. The list of groups is closed when `xs` is. |
+| `flatten` | The output list is closed when the outer list and every inner list are closed. Rows keep their finality and their event-time provenance. |
+| Filter `xs[p]` | A row's *membership* is final when its membership in `xs` is final and `p` is final for it. The output list is closed when `xs` is closed and `p` is final for every row, **or** when (a) every row of `xs` has final membership and final fields (an append-only source), (b) `p` is a conjunction one of whose conjuncts bounds the row's event time from above by a final value `c`, (c) every other conjunct is final for every row satisfying that bound, and (d) `wm(source) >= c` (the shipments example). |
+| `group(xs, by: k)` | Each group's `value` is closed when every row of `xs` has final membership and a final key, the key implies an upper bound `c` on the row's event time, and `wm(source) >= c` (the tumble example); or when `xs` is closed and every key is final. The list of groups is closed when `xs` is closed and every key is final. |
 | Reducers (`count`, `sum`, …) | Final when every list level they fold is closed and every value they read is final. |
-| `sort`, index `[i]`, slice | Final when the input list is closed and the sort keys are final. |
+| `sort`, index `[i]`, slice | Final when the input list is closed and the sort keys and the selected rows' fields are final. |
+| Whole-list functions (`sessions`, `match`) | Need their own rules, stated with the function. Over an open list, a function can still produce closed parts, if it only looks at rows near each other in event time (Chapter 11.7). |
 | `LiftNode` | The lifted value has the producer's finality, repeated in every donor row. Lifting an open list gives an open list in every row. |
+
+The conditions in (a)–(c) are what make the bound meaningful. Without
+them, counterexamples are easy: in `xs[ts < c and count(ys) > 0]` with
+`ys` open, every row's membership flips when `ys` gets its first row,
+even after `wm >= c`; and if `xs` is a CDC source, an existing row can
+be updated into or out of the list at any time.
+
+Closing conditions also aggregate. In the shipping report of
+Chapter 15.4, each order's `shipped` closes at
+`wm(shipments) >= o.ts + 24h`, and a day's group only holds orders with
+`o.ts < day.end`. So once the group itself is closed, every `shipped`
+in it is closed when `wm(shipments) >= day.end + 24h`. Deriving this
+needs a rule: a per-row condition that is monotonic in a field bounded
+by the group's key can be lifted to the group by substituting the
+bound.
 
 Two consequences are worth calling out.
 
@@ -968,11 +1090,13 @@ is never closed — new windows keep appearing — but each row is final
 once its `value` is closed. Append-mode output is exactly this: emit
 each row of an open top-level list once it is final.
 
-**Membership can be final before the row's fields would be.** In
+**A row can be in the value long before its membership is final.** In
 `orders.{…, shipped: …}[count(shipped) = 0]`, an order's membership
 depends on `count(shipped)`, which is final once `shipped` is closed.
 Until then, the order is in the value at that moment (it has no
-shipments *yet*) but its membership is not final. An append-mode
+shipments *yet*) but its membership is not final. (By the monotonic
+argument of 11.1, membership becomes final *early* in the other
+direction: once a shipment arrives, the order is out for good.) An append-mode
 alert sink waits for finality and so fires at `o.ts + 24h`, exactly
 the business rule. An update-mode sink would instead show the order
 immediately and retract it when a shipment arrives. The same query
@@ -1008,7 +1132,8 @@ the job runs.
 
 A closing condition names the source whose watermark it depends on:
 `wm(shipments)`, not a global watermark. A query reading several
-streams therefore does not need one global watermark (as Spark uses);
+streams therefore does not need one global watermark (as Spark uses),
+nor the minimum of all inputs' watermarks at a join (as Flink uses);
 a list closes as soon as the streams it depends on have advanced
 enough. A list depending on several streams combines their conditions
 with `and`. The runtime still propagates watermarks physically with
@@ -1017,24 +1142,44 @@ sources matter.
 
 ### 11.7 Sessions are the hard case
 
-Session windows (Chapter 3.4) do not fit `group` with a pointwise key,
-because a row's session depends on its neighbours. They need a
-whole-list function, *hypothetical* here:
+Session windows (Chapter 3.4) do not fit `group`, whose key is a
+per-row argument computed from each row alone, because a row's session
+depends on its neighbours. They need a whole-list function,
+*hypothetical* here:
 
 ```nql
 sessions(xs, at: ts, gap: 30m)   -- : list of {start, end, events: list of xs's element}
 ```
 
 Within one key's list, `sessions` sorts by `ts` and splits wherever
-consecutive rows are more than `gap` apart. Closing condition of a
-session's `events`: `wm >= end + gap`, where `end` is the session's
-last event time. But `start` and `end` themselves are not final until
-then: a late row can extend a session, or bridge two sessions into
-one. So the *identity* of a session row (its key, naturally its
-`start`) is not stable before it is final. Update-mode output of
-sessions therefore needs to delete one or two session rows and insert
-a merged one, which a consumer keyed by `start` sees as a delete plus
-an insert. Flink and Spark have the same behaviour (Chapter 15.3).
+consecutive rows are `gap` or more apart. Following Flink and Spark,
+a session's `end` is its last event time plus `gap` (the time at which
+the session ends for lack of activity), and `start` is its first event
+time. A row with `ts < end` would join the session, so:
+
+```text
+closing condition of a session's `events`:  wm >= end
+```
+
+This needs its own rule, because `sessions` runs over a list that is
+never closed (a user's clicks). It is sound because `sessions` looks
+only at rows within `gap` of each other: once `wm >= end`, no future
+row can join this session, and no future row can change the split
+before it.
+
+But `start` and `end` are not final before then: a late row can extend
+a session, or bridge two sessions into one. So the *identity* of a
+session row (its key, naturally its `start`) is not stable before it
+is final. Update-mode output of sessions therefore needs to delete one
+or two session rows and insert a merged one, which a consumer keyed by
+`start` sees as deletes plus an insert.
+
+Flink and Spark do not do this. Spark does not support update mode for
+`session_window`; Flink's session window TVF is append-only; and late
+firings of Flink's DataStream session windows emit the merged session
+without retracting the sessions emitted before the merge. Correct
+update-mode sessions would be something NQL's definitions give and
+those systems do not.
 
 ## 12. State, derived from the query
 
@@ -1048,8 +1193,9 @@ versions of everything that reads it. What it must remember depends on
 | --- | --- |
 | `count(value)`, `sum(value.x)`, `avg(value.x)` | an accumulator (count, sum); supports retraction |
 | `min(value.x)`, `max(value.x)` | the current extreme if `value` only grows; a multiset of `x` if rows can be retracted |
-| `sort(value, by: k)[:n]` | the top `n` rows if `value` only grows; all rows if rows can be retracted |
-| a filter `value[p]` that is then reduced | the reducer's state, updated only for rows passing `p` |
+| `sort(value, by: k)[:n]` (`[:n]`, the first `n` elements, is *hypothetical*: slices are punted) | the top `n` rows if `value` only grows; all rows if rows can be retracted |
+| a filter `value[p]` that is then reduced, where `p` is final for each row when it arrives | the reducer's state, updated only for rows passing `p` |
+| a filter `value[p]` whose `p` can still change for a row | the reducer's state, plus whatever `p` needs per row until it is final |
 | `value` itself, or anything else | the rows of `value` |
 
 So `group(clicks, by: {user, w: tumble(ts, 5m)}).{user, w, n: count(value)}`
@@ -1072,15 +1218,23 @@ row through a `LiftNode` with `zip_depth` 0, then filtered per row.
 
 Executed literally, every order row holds every shipment: the state is
 the product of both streams. A streaming planner must rewrite a
-filter over a lifted list into an indexed lookup:
+filter over a lifted list into an indexed join, with an index on each
+side (Chapter 16.4):
 
 - an **equality** `order_id = o.id` between a field of the lifted
-  list's rows and a field of the donor row becomes an index on
-  `shipments.order_id`, probed by `o.id`. An arriving shipment
-  updates only the orders it matches.
-- a **time bound** `ts < o.ts + 24h` becomes a closing condition, so
-  an order's index entry, and shipments that no open order can still
-  match, can be evicted.
+  list's rows and a field of the donor row becomes two indexes. An
+  index of shipments by `order_id` serves an *arriving order*: probe it
+  with `o.id` to fill that order's `shipped`. An index of orders by
+  `id` serves an *arriving shipment*: probe it with the shipment's
+  `order_id` to find the one order whose `shipped` list changes.
+- **time bounds** on both sides allow eviction. The upper bound
+  `ts < o.ts + 24h` closes each order's `shipped` at
+  `wm(shipments) >= o.ts + 24h`; after that the order can leave the
+  orders index. The lower bound `ts >= o.ts` lets shipments go: a
+  future order has `o.ts >= wm(orders)`, so a shipment with
+  `ts < wm(orders)` can match no future order, and once every stored
+  order it could match is closed, it can leave the shipments index.
+  This is the two-sided reasoning of interval joins (Chapter 7.2).
 
 This is decorrelation, the classic rewrite of correlated subqueries
 into joins. In NQL it is a rewrite of a filter over a `LiftNode`.
@@ -1105,9 +1259,13 @@ State for a list can be dropped once:
 2. the final results have been emitted to every sink that needs them.
 
 A stream row can be dropped once every list that might still include
-it is closed. For a tumbling window aggregation, both happen when the
-watermark passes the window's end. For an interval join, when it
-passes `o.ts + 24h`.
+it is closed — including the lists of rows that have not arrived yet,
+which only a bound against another source's watermark rules out (the
+lower bound in 12.2). For a tumbling window aggregation, all of this
+happens when the watermark passes the window's end. For the interval
+join, an order goes when `wm(shipments)` passes `o.ts + 24h`, and a
+shipment when `wm(orders)` passes its `ts` and the orders it could
+match are closed.
 
 ## 13. Changelogs of nested values
 
@@ -1115,8 +1273,17 @@ passes `o.ts + 24h`.
 
 Retracting a row requires saying which row. Alignments are
 compile-time tokens with no runtime payload (`docs/cardinality.md`),
-and NQL's lists are multisets, so rows have no identity today. A
-streaming (or IVM) runtime needs a **key** for every axis:
+and NQL's rows carry no identity today (whether lists are ordered or
+bags is itself punted in the evolution doc). A streaming (or IVM)
+runtime needs an **identity key** for every axis.
+
+"Key" has several meanings in this document, so to be explicit: the
+*partitioning key* of keyed state (Chapter 6) decides which machine
+holds a row's state; a *group key* is the `by:` value of `group`; a
+*primary key* is declared by a source; an *identity key*, the subject
+of this section, names one row of one axis's list so that a change
+can say which row it changes. The identity key is often derived from
+the other three.
 
 | Where the axis comes from | Key |
 | --- | --- |
@@ -1127,32 +1294,37 @@ streaming (or IVM) runtime needs a **key** for every axis:
 | filter, projection | the input row's key |
 | lifted list in a donor row | the producer row's key, within the donor row's key |
 | `sessions` | the session's `start` (unstable until final; see 11.7) |
+| `flatten(xs)` | the pair (outer row's key, inner row's key) |
+| `hop` expansion (Chapter 15.1) | the pair (click's key, window) |
 
 A row deep in a nested value is then named by a **key path**: the key
-on each axis from the outside in, such as
-`customers[7].orders[42].items["SKU-1"]`.
+on each axis from the outside in, written here as
+`customers⟨7⟩.orders⟨42⟩.items⟨"SKU-1"⟩`. (Angle brackets, because
+`customers[7]` already means the eighth element in NQL.)
 
-Like closing conditions, keys are natural alignment metadata: a key is
-a fact about one axis's rows, and `cardinality.md` already anticipates
-metadata on alignments.
+The node that mints an axis decides its identity key, as it decides
+the axis's closing condition (Chapter 11.3). The key can also carry
+the values the closing condition needs, such as `w.end`, so the
+condition stays evaluable wherever the list is moved.
 
 ### 13.2 Path-addressed changes
 
 A change to a nested value is a changelog entry at a key path:
 
 ```text
-+I  customers[7].orders[42].items["SKU-9"]     {sku: "SKU-9", qty: 1, price: 12.0}
--U  customers[7].orders[42].status             "paid"
-+U  customers[7].orders[42].status             "shipped"
--D  customers[7].orders[40]
++I  customers⟨7⟩.orders⟨42⟩.items⟨"SKU-9"⟩     {sku: "SKU-9", qty: 1, price: 12.0}
+-U  customers⟨7⟩.orders⟨42⟩.status             "paid"
++U  customers⟨7⟩.orders⟨42⟩.status             "shipped"
+-D  customers⟨7⟩.orders⟨40⟩
 ```
 
 That is a natural fit for document sinks that support partial updates
 (MongoDB's update operators with array filters, Elasticsearch partial
 updates), and it can always be coarsened: a sink that only accepts
-whole documents receives a `+U` of `customers[7]` whenever anything
+whole documents receives a `+U` of `customers⟨7⟩` whenever anything
 inside it changes. Flat relational sinks receive one table per axis,
-keyed by the key path — the shredded form of Chapter 17.
+keyed by the key path (the *shredded* form: one flat table per level
+of nesting, each row carrying its parent's key; Chapter 17).
 
 ### 13.3 Lists without keys
 
@@ -1161,17 +1333,18 @@ a list is a multiset of values, and a change is "one more `50.0`" or
 "one fewer `50.0`". That is how IVM systems such as DBSP represent all
 relations (*Z-sets*, Chapter 16.2). Sorted lists are harder: inserting
 an element shifts the position of every later element. An index into a
-sorted list (`sort(xs, by: t)[0]`) is still cheap to maintain; a
-positional key is not.
+sorted list (`sort(xs, by: t)[0]`) is cheap to maintain while elements
+are only inserted; a deletion of the selected element needs the next
+one, so the whole sorted list must be kept. A positional key is never
+cheap.
 
 ## 14. Checkpoints in NQL
 
 The checkpointing algorithms of Chapter 8 do not depend on the query
 language. A runtime executing an NQL plan would inject barriers at
 sources and snapshot state as Flink does, or run micro-batches with
-offset and commit logs as Spark does. One detail specific to NQL: a
-`LiftNode`'s donor edge is an input like any other, so a node with a
-producer and a donor aligns barriers on both.
+offset and commit logs as Spark does. These algorithms work on the
+physical operators a plan is compiled to, not on LQP nodes directly.
 
 Where NQL can do better than Flink and Spark is in what a checkpoint
 *is* and how it survives changes to the query.
@@ -1194,11 +1367,15 @@ generates operators and their ids, so most query changes lose state.
 NQL can identify a stateful node by **where its value appears in the
 query's result**: the field path, such as `top` or `shipped`, plus
 what the node computes. Changing an unrelated field keeps every other
-node's identity. This is "one name for one fact" (`AGENTS.md`)
-applied to state: the name a user gives a field in the query is the
-name of its state. Today LQP nodes are keyed by `id(node)` at build
-time; a streaming plan would need this stable, name-based identity
+node's identity. Today LQP nodes are keyed by `id(node)` at build
+time; a streaming plan would need a stable, name-based identity
 instead.
+
+This is not a full answer. Some stateful nodes appear in no output
+field (a reducer inside a filter predicate, a node shared by two
+fields), and they need a path through the expression, which is less
+stable. Renaming a field would, naively, lose its state, so renames
+need to be recognized as such (by comparing the old and new plans).
 
 ### 14.3 Rebuilding state by replay
 
@@ -1207,11 +1384,20 @@ node can reach: a 1-hour tumbling window needs at most 1 hour (plus
 allowed lateness) of input; an interval join with a 24-hour bound
 needs 24 hours of both sides. When a query changes in a way that
 makes old state unusable, the planner knows how much input to replay
-to rebuild the new query's state, and can tell the user ("restarting
-needs 25 hours of `orders` and `shipments`"), instead of either
-silently dropping state or demanding a hand-written migration. Where
-the input is retained long enough (Kafka retention, a lakehouse table),
-a changed query can bootstrap itself.
+to rebuild the new query's state, and can tell the user, instead of
+either silently dropping state or demanding a hand-written migration.
+For the shipping SLA of Chapter 15.4, an order's state lives until 24
+hours after its `ts`, so rebuilding needs the last 24 hours of
+`orders` and `shipments` in event time, plus the out-of-orderness
+allowance; since replay reads input by position (Kafka offsets), not
+by event time, it must start early enough that every row with an
+event time in that span is read. Where the input is retained long
+enough (Kafka retention, a lakehouse table), a changed query can
+bootstrap itself.
+
+Replay recomputes results that were already final and emitted, so the
+runtime must suppress output up to the point where the old job
+stopped, or the sink must be idempotent (Chapter 8.5).
 
 ### 14.4 Checkpoints can be validated
 
@@ -1354,7 +1540,9 @@ Spark's watermark is "maximum event time seen, minus 2 minutes",
 computed at the end of each micro-batch and used from the next one.
 In append mode a window is emitted in the first micro-batch after the
 watermark passes its end; rows older than the watermark may be
-dropped. Changing `outputMode` to `"update"` would instead emit a
+dropped. (`trigger(processingTime=…)` sets how often a micro-batch
+runs; it is not the window trigger of Chapter 5.1.) Changing
+`outputMode` to `"update"` would instead emit a
 window's current counts in every micro-batch in which it changed.
 
 **NQL.**
@@ -1372,7 +1560,8 @@ count and the sum of prices.
 **Discussion.**
 
 - *Same meaning in batch and streaming.* Over a day of recorded clicks,
-  the batch executor produces the same rows the streaming job emits.
+  the batch executor produces the same rows the streaming job emits,
+  provided no click was dropped as late (Chapter 18, Issue 4).
   There is no `TUMBLE` table function and no special window syntax:
   `tumble` is an ordinary scalar function of `ts`, and the window is a
   group key like any other.
@@ -1402,7 +1591,10 @@ Inside `clicks.( … )`, `hop(…)` is evaluated once per click and
 returns that click's windows; `.{w: it, user, price}` runs once per
 window, and `user` and `price` resolve to the enclosing click's
 fields. Flink and Spark do the same expansion internally (`HOP`,
-`window(ts, size, slide)`).
+`window(ts, size, slide)`). The flattened rows have no `ts` field;
+the closing condition `wm(clicks) >= w.end` still holds, because the
+planner knows from event-time provenance (Chapter 11.4) that each
+row's `w.end` bounds the event time of the click it came from.
 
 ### 15.2 Trending pages: top 10 per hour (window top-N)
 
@@ -1529,6 +1721,11 @@ them by `url` and counting gives the views per page; `sort` and `[:10]`
 keep the ten largest. The inner `.{url, n: count(value)}` runs over the
 inner groups, so its `value` is that page's clicks in that hour.
 
+With ties at tenth place, `[:10]` picks arbitrarily, in NQL as in
+Flink and Spark, and a streaming run may disagree with the reference
+executor. Adding a tie-breaker (`by: {desc(n), url}`, once compound
+sort keys exist) makes the result deterministic.
+
 **Discussion.**
 
 - *The result has the shape the business asked for*: one row per hour
@@ -1639,14 +1836,14 @@ The abandoned-cart emails are a filter on the same value:
   ordinary expressions over the session's `events` list. Nothing
   depends on an aggregate function happening to preserve order.
 - *Finality and identity.* A session's `events` closes when
-  `wm(clicks) >= end + 30m` (Chapter 11.7). Until then, a late click
+  `wm(clicks) >= end`, where `end` is the last click plus the gap
+  (Chapter 11.7). Until then, a late click
   can extend the session or merge it with the next one. In append mode
   this is invisible: each session is emitted once, final, as in Flink
   and Spark. In update mode, merging means deleting two session rows
   and inserting one; the session's key (`start`) is unstable until
-  final. Flink and Spark have exactly the same behaviour, but in NQL it
-  follows from the definitions instead of being documented per
-  operator.
+  final. Neither Flink nor Spark emits those deletes (Chapter 11.7);
+  in NQL they follow from the definitions.
 - *State.* `path` reads the whole `events` list, so the planner must
   buffer the session's clicks. Without `path`, `count` and `any` would
   need only accumulators (with a merge function, because sessions
@@ -1750,8 +1947,13 @@ unshipped = (o.join(s,
 ```
 
 The null-padded rows are emitted once the (global) watermark passes
-the time bound. Spark runs micro-batches with no new data when the
-watermark could advance, so alerts are not held back by quiet inputs.
+the time bound. (Spark requires the watermark on the right side,
+`shipments`, for a left outer join; on the left side it is optional
+but bounds the left side's state.) The watermark advances only when
+new data arrives, and the global watermark is the minimum over the
+inputs, so a quiet `shipments` stream holds back every alert. Spark's
+micro-batches without new data only apply a watermark that has
+already advanced.
 
 **NQL.**
 
@@ -1784,8 +1986,10 @@ group(orders.{o: it, warehouse, day: tumble(ts, 1d),
 - *No timers.* The DataStream job's timers are the closing condition
   `wm(shipments) >= o.ts + 24h` of `shipped` (Chapter 11.3). An order's
   membership in the result depends on `count(shipped)`, so it is final
-  exactly then, and an append sink fires the alert at hour 24 — the
-  timer, derived.
+  exactly then, and an append sink fires the alert once
+  `wm(shipments)` passes hour 24 — the timer, derived. Like every
+  event-time timer, it stalls if `shipments` goes quiet and its
+  watermark stops advancing.
 - *The nested intermediate is useful.* `shipped` is a real value: the
   report and the alert read the same list; a variant could output the
   late shipments themselves. SQL's outer join flattens matches into
@@ -1793,9 +1997,14 @@ group(orders.{o: it, warehouse, day: tumble(ts, 1d),
 - *Finality combines sources.* A day's report row is final when
   `wm(orders) >= day.end` (no more orders that day) **and**
   `wm(shipments) >= day.end + 24h` (every order's `shipped` is closed).
-  The planner derives the conjunction; in Flink or Spark you would
-  reason it out by hand when chaining a window aggregation after the
-  join.
+  Deriving the second conjunct needs the rule at the end of
+  Chapter 11.4 (lifting a per-order condition to the group through the
+  bound `o.ts < day.end`) and event-time provenance through the
+  projection; in Flink or Spark you would reason it out by hand when
+  chaining a window aggregation after the join. The state also differs
+  from 15.1's: `on_time` can change for each order until its `shipped`
+  closes, so the group's count of on-time orders needs per-order state
+  until then (Chapter 12.1).
 - *State.* The equality and the time bound turn the filter over the
   lifted `shipments` into an indexed lookup with eviction (Chapter
   12.2). Without the time bound, NQL would report unbounded state, as
@@ -1832,8 +2041,12 @@ JOIN fx_rates FOR SYSTEM_TIME AS OF p.ts AS r
 Flink keeps, per currency, the rate versions a buffered payment might
 still need. A payment is emitted when the watermark of `fx_rates`
 passes its `ts`, so no rate version valid at `p.ts` can still arrive.
-This is where idle sources hurt: an exotic currency's rate stream that
-updates once a day holds payments back unless idleness is configured.
+This is where quiet sources hurt. Watermarks are per Kafka partition,
+not per currency: if the rates topic's partitions all receive frequent
+updates, an exotic currency updated once a day is no problem. But a
+partition that receives only rare updates stops advancing its
+watermark, and that holds back every payment, unless idleness is
+configured.
 
 A *processing-time* temporal join (or a lookup join against a
 database) uses whatever rate is current when the payment is processed.
@@ -1897,13 +2110,18 @@ payments.{p: it, id, ts,
   than sorting per payment.
 - *Finality explains the latency.* The filter bounds `valid_from` by
   `p.ts`, so `rate` is final when `wm(fx_history)` passes `p.ts`
-  (strictly, because of `<=`). That is exactly when Flink emits the
-  payment. The idle-currency problem appears as "the closing condition
-  of this payment's list depends on `wm(fx_history)`", which is per
-  source in NQL, and could be made per currency if watermarks were
-  tracked per key.
-- *The second query means what it says.* Under the denotation of
-  Chapter 10.2, `fx_current` inside each payment row is the current
+  (strictly, because of `<=`). Flink emits the payment when the
+  minimum of both inputs' watermarks passes `p.ts`; NQL's closing
+  condition depends only on `wm(fx_history)`, so it can emit earlier
+  when `payments` is the slower stream. The quiet-partition problem
+  appears as "the closing condition of this payment's list depends on
+  `wm(fx_history)`".
+- *A payment with no earlier rate.* If no rate version precedes
+  `p.ts`, the filtered list is empty and `[0]` is out of range, which
+  the evolution doc punts. The query needs a defined answer (null, or
+  an error row), as Flink's inner temporal join drops such payments.
+- *The second query means what it says.* Under the meaning of a
+  query over streams given in Chapter 10.2, `fx_current` inside each payment row is the current
   table, so every rate update changes `amount_eur` for every past
   payment in that currency. As IVM, that is a retraction storm. It is
   the right meaning for "current value of open positions" and the
@@ -1951,7 +2169,8 @@ an automaton per user.
 **Flink, DataStream API** (the CEP library):
 
 ```java
-Pattern<Login, ?> takeover = Pattern.<Login>begin("fails")
+Pattern<Login, ?> takeover = Pattern.<Login>begin("fails",
+        AfterMatchSkipStrategy.skipPastLastEvent())     // like SKIP PAST LAST ROW
     .where(new SimpleCondition<Login>() {
         @Override public boolean filter(Login l) { return !l.ok; } })
     .timesOrMore(3).consecutive()
@@ -1963,6 +2182,10 @@ Pattern<Login, ?> takeover = Pattern.<Login>begin("fails")
 CEP.pattern(logins.keyBy(l -> l.user), takeover)
    .process(new EmitAlert());
 ```
+
+The skip strategy matters: Flink's default is to skip nothing, so a
+run of five failures followed by a success would produce three
+matches (failures 1–5, 2–5 and 3–5), and three alerts for one login.
 
 **Spark Structured Streaming.** Spark has no `MATCH_RECOGNIZE`. The
 pattern is written by hand as arbitrary stateful processing per key,
@@ -2003,7 +2226,9 @@ group(logins, by: {user}).{user,
 
 For each user, for each successful login `s`: `floor` is the latest
 earlier success within 10 minutes, or 10 minutes before `s` if there is
-none; `fails` counts failures between `floor` and `s`. Inside
+none; `fails` counts failures between `floor` and `s`. (A failure
+with exactly the same timestamp as the earlier success is counted;
+the business rule has to say whether that is right.) Inside
 `value[ok].{ … }`, `value` is still the user's whole list of logins (a
 login has no `value` field, so the name resolves to the enclosing group
 row's field), and `floor` resolves to the sibling item.
@@ -2146,10 +2371,10 @@ catalog table of the same name; likewise `items` in `total`.
   planner checks that the output has a key (Chapter 13.1): customer
   `id` from the primary key.
 - *Changes are path-addressed.* An item update becomes changes at
-  `customers[7].orders[42].items["SKU-1"]`, `customers[7].orders[42].total`
-  and `customers[7].lifetime_value` (Chapter 13.2). A sink that
+  `customers⟨7⟩.orders⟨42⟩.items⟨"SKU-1"⟩`, `customers⟨7⟩.orders⟨42⟩.total`
+  and `customers⟨7⟩.lifetime_value` (Chapter 13.2). A sink that
   supports partial updates applies those; otherwise the sink receives
-  the whole of `customers[7]`.
+  the whole of `customers⟨7⟩`.
 - *State without duplication, in principle.* The two correlated
   filters become indexes: orders by `customer_id`, items by
   `order_id`. With the shredded representation of Chapter 17, each
@@ -2267,7 +2492,7 @@ input, indexed, to recompute its output for the affected groups only.
 
 ### 16.6 DBSP in one page
 
-DBSP (Budiu, McSherry, Ryzhyk, Tannen; VLDB 2023) gives a compact
+DBSP (Budiu, Chajed, McSherry, Ryzhyk, Tannen; VLDB 2023) gives a compact
 theory of all this. A *stream* is a sequence of values indexed by
 logical time `0, 1, 2, …`. Two operators on streams:
 
@@ -2304,7 +2529,9 @@ An IVM system processes changes tagged with a logical time (a
 database transaction id, a Kafka offset batch). Its output at time `t`
 is consistent: the result of the query over the inputs as of `t`, not
 a mix of `t` and `t+1`. Differential Dataflow tracks a **frontier**
-per operator: the set of times for which changes may still arrive.
+per operator: the lower bound of the times at which changes may still
+arrive (formally an *antichain*, because timestamps are only partially
+ordered).
 Once the frontier passes `t`, the operator's output at `t` is
 complete. A frontier is the generalization of a watermark: a watermark
 is a frontier over event time.
@@ -2314,8 +2541,10 @@ is a frontier over event time.
 IVM keeps every result correct; it does not, by itself, ever let go of
 anything. Stream processing adds event time, and with it the facts
 that let a system emit final results and evict state (Chapter 9.4).
-Systems like RisingWave and Materialize are IVM engines that also
-support watermarks and temporal filters for exactly this reason; Flink
+Systems like RisingWave (with watermarks) and Materialize (with
+*temporal filters*, predicates comparing a row's time with the current
+logical time, `mz_now()`, so rows leave the result as time passes) are
+IVM engines that add such facts for exactly this reason; Flink
 SQL is a stream processor whose dynamic-table semantics is IVM.
 
 ## 17. IVM for NQL
@@ -2374,11 +2603,12 @@ construct of the cardinality model has a flat counterpart:
 | NQL construct | Flat counterpart over key paths |
 | --- | --- |
 | Value at cardinality `(A₁ … Aₙ)` | relation keyed by `(k₁ … kₙ)` |
-| Pointwise `BinaryExprNode` (both operands at `K`) | a map over rows with the same key path; linear per key |
+| Pointwise `BinaryExprNode` (both operands at `K`) | a join of the two operands' relations on the full key path. If the operands are separate LQP nodes, they are separate relations and the join is bilinear and keeps state; fusing operands of the same row into one relation (one map) avoids that |
 | `FieldAccessNode` of a scalar field | a map; linear |
 | `FieldAccessNode` of a nested list field | the nested relation keyed by `(k₁ … kₙ, k_B)` |
-| `LiftNode` with `zip_depth = d` | a join of the donor's keys with the producer on the first `d` key components; the producer is broadcast over the rest |
-| Filter `xs[p]` | a filter on the relation of the last axis (linear); rows deeper in the filtered rows follow by key |
+| `LiftNode` with `zip_depth = d` | a join of the donor's keys with the producer on the first `d` key components; the producer is broadcast over the rest (see 17.3 for the three cases of `d`) |
+| Filter `xs[p]` | a filter on the relation of the last axis (linear); the rows nested under the kept rows follow by a semijoin on the key, which keeps state |
+| Projection assembling fields from several nodes | a join of their relations on the key path, as for `BinaryExprNode` |
 | Projection | a map per row (linear), producing the output relations |
 | `group(xs, by: k)` | rekey: row with key path `(…, r)` becomes `(…, k(row), r)`; linear. The list of groups is the `distinct` of `k` values with positive weight; non-linear |
 | Reducers (`count`, `sum`, …) | aggregation over the last axes, grouped by the key path of `K`; linear per group for `count` and `sum`, non-linear for `min`, `max` |
@@ -2390,8 +2620,16 @@ construct of the cardinality model has a flat counterpart:
 The `LiftNode` row of the table is where the cost of nesting lives,
 and where the "outer names denote whole values" rule meets IVM:
 
-- **`zip_depth = len(K)`** (a value at exactly `K`, paired with each
-  row): a 1-to-1 join on the full key path. Cheap.
+- **`zip_depth = len(K)`** (an operand at exactly `K` lifted to a
+  longer donor, such as an order's value at `(O,)` lifted to each item
+  at `(O, I)`): a one-to-many join on a key prefix. A change to the
+  producer touches every donor row under that prefix (every item of
+  the order), which is proportional to the data it really affects.
+- **`0 < zip_depth < len(K)`** (a name resolved in an enclosing frame
+  between the outermost and the innermost, as in the returns example of
+  `docs/cardinality.md`): a join on the first `zip_depth` key
+  components, broadcast over the rest. A producer change touches every
+  donor row under its prefix.
 - **`zip_depth = 0`** (a whole table broadcast into every row of `K`,
   such as `shipments` inside `orders.{…}`): a cross product of the
   donor's keys with the producer. Bilinear: by 16.4,
@@ -2399,8 +2637,8 @@ and where the "outer names denote whole values" rule meets IVM:
   A single new shipment changes the lifted list in **every** order
   row. That is the correct meaning, and it is why the filter over the
   lift must be rewritten into an indexed join (Chapter 12.2): after
-  the rewrite, `donor × Δproducer` probes an index on `order_id` and
-  touches one order.
+  the rewrite, `donor × Δproducer` probes an index of orders by `id`
+  with the new shipment's `order_id` and touches one order.
 
 So decorrelation is not just an optimization for IVM in NQL: it turns
 an operator whose delta touches every row into one whose delta touches
@@ -2417,24 +2655,25 @@ changes from 1 to 2. The base change is:
 ```
 
 1. **The filter over the lifted `order_items`** (`order_items[order_id = o.id]`)
-   was rewritten into an index on `order_id`. The change probes it
-   with `42` and finds order 42 in customer 7. The delta at
+   was rewritten into an indexed join. The changed item's
+   `order_id` (42) probes the index of the donor rows, orders by `id`,
+   and finds order 42 at key path `(7, 42)`. The delta at
    `C.O.I` is:
    `{(7, 42, SKU-1) → qty 1: -1, (7, 42, SKU-1) → qty 2: +1}`.
 2. **Projection `.{sku, qty, price}`** is linear: the delta passes
    through, mapped.
 3. **`total: sum(items.(qty * price))`** is linear per group `(7, 42)`:
    the accumulator adds `-10.0 + 20.0`. The delta at `C.O` is
-   `total: 10.0 → 20.0` for `(7, 42)`.
+   `total: T → T + 10.0` for `(7, 42)`.
 4. **`lifetime_value: sum(orders.total)`**: the accumulator for
    `(7)` adds `-10.0 + 20.0`. The delta at `C` is
    `lifetime_value: L → L + 10.0` for `(7)`.
 5. **The sink** receives three path-addressed changes (Chapter 13.2):
 
 ```text
--U/+U customers[7].orders[42].items["SKU-1"].qty     1 → 2
--U/+U customers[7].orders[42].total                  10.0 → 20.0
--U/+U customers[7].lifetime_value                    L → L + 10.0
+-U/+U customers⟨7⟩.orders⟨42⟩.items⟨"SKU-1"⟩.qty     1 → 2
+-U/+U customers⟨7⟩.orders⟨42⟩.total                  T → T + 10.0
+-U/+U customers⟨7⟩.lifetime_value                    L → L + 10.0
 ```
 
 State touched: one index probe, two accumulators. Compare the Flink
@@ -2498,8 +2737,12 @@ errors given where a key is needed and none can be derived.
 table is "rows that arrived before the watermark passed them", which
 depends on arrival timing and is therefore not deterministic. Options:
 
-- late rows update results (allowed lateness: the denotation is kept;
-  "final" becomes "final unless the watermark was wrong"),
+- late rows update results for as long as they arrive (unbounded
+  allowed lateness): the denotation is kept, "final" becomes "final
+  unless the watermark was wrong", but state can never be evicted;
+- late rows update results within a bounded allowed lateness and are
+  dropped after it: the common practical choice, which has the
+  problems of the next option for rows later than the bound,
 - late rows are dropped and counted (the denotation is over the rows
   kept; reprocessing may differ),
 - late rows go to a separate source of their own (a side output), so
@@ -2550,11 +2793,12 @@ recommendation.
    semantics, such as "a stream of final results"?
    *Recommendation:* one denotation; it makes the existing executor the
    oracle for every streaming runtime.
-2. **Where finality lives.** Are closing conditions alignment
-   metadata (Chapter 11.3), so that "this output can go to an append
-   sink" is checked at compile time? Or is finality a runtime
-   property only?
-   *Recommendation:* alignment metadata, next to keys.
+2. **Where finality lives.** Are closing conditions derived at
+   compile time and attached to the LQP node that mints each alignment
+   (Chapter 11.3), so that "this output can go to an append sink" is
+   checked before the job runs? Or is finality a runtime property only?
+   *Recommendation:* compile time, on the minting node, next to the
+   identity key.
 3. **Changing tables inside rows.** When an updating table is named
    inside a row of a stream, does it mean the current table (the
    literal reading of "outer names denote whole values"), must the
@@ -2566,15 +2810,16 @@ recommendation.
    as their own source?
    *Recommendation:* a source fact, with late rows available as a
    separate source for queries that want them.
-5. **Keys.** Are keys per axis derived (primary keys, `group` keys,
-   source offsets) and part of alignment metadata?
+5. **Keys.** Are identity keys per axis derived (primary keys,
+   `group` keys, source offsets) by the node that mints each
+   alignment?
    *Recommendation:* yes; needed for any update-mode sink and for IVM.
 6. **Nested IVM representation.** Shredding (Chapter 17.1) or nested
    Z-sets?
    *Recommendation:* shredding, since cardinality already describes it.
 7. **Runtime target.** Compile to an IVM engine (DBSP, Differential
    Dataflow), to Flink's runtime operators, or build an NQL runtime?
-   *Recommendation:* a spike that compiles one workload (15.1 and
+   *Recommendation:* a spike that compiles two workloads (15.1 and
    15.7) to DBSP, and compares its output with the reference executor.
 8. **Windows and patterns.** Which of `tumble`, `hop`, `sessions`,
    `match` are library functions, and do they need anything from the
@@ -2586,20 +2831,29 @@ recommendation.
 | --- | --- |
 | Allowed lateness | How long a window's state is kept after it fires, so late rows can update it |
 | Append (output mode) | Emit only final rows, each once |
+| Backpressure | A slow operator making its upstream operators wait, through full buffers |
 | Barrier | A marker injected into streams to delimit a checkpoint (Flink) |
 | Bounded out-of-orderness | A watermark strategy: watermark = largest event time seen minus a fixed allowance |
+| CDC | Change data capture: publishing a database's row changes as a stream |
 | Changelog | A stream of row changes: `+I`, `-U`, `+U`, `-D` |
 | Checkpoint | A consistent snapshot of all operator state plus input positions |
 | Closed (NQL, proposed) | A list whose membership is final |
-| Closing condition (NQL, proposed) | An expression on an alignment that, when true for a row, implies that row's list on that axis is closed |
+| Closing condition (NQL, proposed) | An expression on the node that mints an alignment, over the minting row's key and the sources' watermarks, that when true implies that row's list on that axis is closed |
 | Dynamic table | A table that changes over time; Flink SQL's model of a stream |
 | Event time | When the event happened, a field of the row |
+| Event-time provenance (NQL, proposed) | Which source's event time a field is, or bounds, traced through the query |
+| Exactly-once | Every input row affects state (and, with suitable sinks, output) exactly once, even across failures |
 | Final (NQL, proposed) | A part of the query's value that is the same in every input consistent with the watermarks |
-| Frontier | The set of logical times at which changes may still arrive; generalizes a watermark |
+| Frontier | The lower bound of the logical times at which changes may still arrive; generalizes a watermark |
 | Hopping window | Fixed-size windows that overlap by a slide smaller than the size |
+| Identity key (NQL, proposed) | The key naming one row of one axis's list, so a change can say which row it changes |
+| Idleness | Excluding a source partition with no recent data from the watermark minimum |
+| Ingestion time | When the event entered the messaging system |
+| Interval join | A stream join with a time bound between the two sides, so both can be evicted |
 | IVM | Incremental view maintenance: computing a result's changes from its inputs' changes |
 | Keyed state | State partitioned by a key, so each parallel instance holds its keys' state |
 | Late row | A row whose event time is before the watermark when it arrives |
+| Micro-batch | One step of Spark's streaming execution: a small batch query over newly arrived input |
 | Processing time | When the processor sees the row (wall clock) |
 | Retraction | A change that withdraws an earlier emitted row (`-U`, `-D`) |
 | Savepoint | A deliberately taken, portable checkpoint used to restart a changed job |
@@ -2608,6 +2862,8 @@ recommendation.
 | Side output | A separate output stream, often for late rows |
 | State | What an operator remembers between rows |
 | Trigger | The rule deciding when a window emits a result |
+| Temporal join | Enriching each row with a versioned table's row as of the row's time |
+| Timer | A per-key callback at an event time or processing time |
 | Tumbling window | Fixed-size, non-overlapping windows covering the time line |
 | Update (output mode) | Emit changed rows, identified by key |
 | Upsert | A change identified by key that replaces the row with that key |
