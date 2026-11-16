@@ -64,7 +64,7 @@ Terms used beyond `docs/cardinality.md`'s:
   e-graph and Cascades reconcile alignments by unification. These four were
   free of invariant failures on all test queries once the rule set satisfied
   two conditions (finding 3). Sweeps, a worklist driver and path-based
-  strategies failed on 1–34% of generated queries.
+  strategies failed on 1–35% of generated queries.
 - **Inconsistent plans fail invariants; wrong values need differential
   testing.** Every inconsistent intermediate plan failed an invariant during
   construction. Bugs that got past the invariants were found by the harness,
@@ -72,31 +72,40 @@ Terms used beyond `docs/cardinality.md`'s:
   unsound case in a rule, lost or renamed alignments. After the fixes, no
   engine returns a wrong value on the 2423 test queries, 28 regression queries
   and 54 complex-workload queries; that is the claim, not more.
-- **Measured effect** (normalizing constructors), as nodes / work (values the
+- **Measured effect** (normalizing constructors), nodes and work (values the
   executor computes, scans excluded):
 
   | workload | nodes | work |
   | --- | ---: | ---: |
   | corpus | −15% | −26% |
-  | generated | −19% | −23% |
-  | TPC-H | +1% | −4% |
-  | CTE chains | more than −99% | — |
+  | generated | −19% | −25% |
+  | TPC-H, summed over 5 catalogs | +2% | −90% |
+  | CTE chains, summed over 2–5 catalogs | −98% | −99% |
 
-  CTE-chain plans collapse to the few views the final selection reads.
-  TPC-H's cost sits in joins, which NQL writes as correlated filters (nested
-  loops) and no rule here touches.
-- **Scaling** (CTE chains up to 35k LQP nodes): normalizing constructors grow
-  linearly, about 12 rule attempts per node and 0.9 s at 35k nodes. The
-  worklist driver grows quadratically (146 s at 8.7k nodes). Saturation grows
-  faster than linearly (174 s and a million rule attempts at 8.7k). Cascades
-  hit its budget from 2.6k lines on and then barely optimized.
+  On TPC-H the gain comes almost entirely from three rules added after a
+  review: they let the lift rules see that a subquery depends only on the inner
+  row, and compute it once per inner row instead of once per (outer, inner)
+  pair (finding 14). Without them, the rules saved under 0.1% on TPC-H beyond
+  CSE's 5%. CTE chains collapse to the few views the final selection reads.
+- **Joins are the next cost, and rule order decides who gets them.** An
+  experimental lookup node evaluates a correlated equality filter
+  (`inner[k = outer_k]`) by indexing the inner table once. With it, the better
+  of two rule orders per query takes TPC-H from 140M to 1.7M values. Each order
+  wins on different queries, and a stats-free cost picks the wrong one every
+  time (finding 15).
+- **Scaling** (CTE chains up to 10,500 lines, 35k LQP nodes): normalizing
+  constructors make 14–19 rule attempts per node at every size (0.7 s at 35k
+  nodes). The worklist driver is quadratic (171 s at 8.7k nodes). Saturation's
+  attempts per node grow from 21 to 124 (225 s at 8.7k). Cascades stops on its
+  budget from 1,300 lines on, and then optimizes little more than CSE.
 - **Recommendation:** start with smart constructors, hash-consing with
   structurally minted alignments, and rules applied in the constructors,
   written as Python `match` functions, plus a separate top-down pass for
-  demand. The next big win is not in the optimizer's architecture but in a
-  rewrite this rule set lacks: turning a correlated equality filter into a
-  join. That needs an LQP node NQL does not have yet. Keep the e-graph in
-  reserve until a rewrite has to be chosen by cost.
+  demand. Include the lift reassociation rules: on TPC-H they matter more than
+  everything else together. Settle how a correlated equality filter is
+  evaluated (a join or lookup node) before investing in more rewrites, and
+  expect it to need a choice by cost: the case for an e-graph, once a cost
+  model can see what a lookup saves.
 
 ## Setup
 
@@ -130,13 +139,14 @@ the pattern language (`rules_dsl.py`, 28 rules):
 | --- | --- | --- |
 | shortcut | `field_of_projection` | `FieldAccess(Projection{…, f: x, …}, f) → x`. |
 | fold | `fold_binary`, `fold_unary` | Evaluate operators on literals; skip a fold that raises. |
-| lift | `field_into_lift`, `binary_out_of_lift`, `unary_out_of_lift`, `aggregate_out_of_lift`, `lift_of_lift`, donor and projection-input simplification, `identity_projection` | Compute before broadcasting: `Binary(Lift(a, d), Lift(b, d)) → Lift(Binary(a, b), d)`, `count(Lift(students, courses)) → Lift(count(students), courses)`. Read a field before broadcasting. Fuse a lift of a lift. A lift reads only its donor's shape and a table projection only its input's, so either can be replaced by a smaller node of the same shape. |
+| lift | `field_into_lift`, `binary_out_of_lift`, `unary_out_of_lift`, `aggregate_out_of_lift`, `lift_of_lift`, `lift_reassociate`, `lift_common_broadcast`, donor and projection-input simplification, `identity_projection` | Compute before broadcasting: `Binary(Lift(a, d), Lift(b, d)) → Lift(Binary(a, b), d)`, `count(Lift(students, courses)) → Lift(count(students), courses)`. Read a field before broadcasting. Fuse a lift of a lift. Reassociate nested broadcasts so that a computation repeated for every outer row is visible as such (finding 14). A lift reads only its donor's shape and a table projection only its input's, so either can be replaced by a smaller node of the same shape. |
 | restrict | `restrict_down` (7 cases), `filter_true` | Push a restriction towards the leaves; drop `[true]`. |
 
-Two further rules are *not* in the default set, for reasons in finding 2:
+Further rules are *not* in the default set:
 
-- restricting through a filter or group of a deeper axis (`restrict_inner`);
-- filter through group (`rules_extra.py`, finding 13).
+- restricting through a filter or group of a deeper axis (`restrict_inner`) and
+  filter through group (`rules_extra.py`, finding 13), for reasons in finding 2;
+- equi-join recognition (`rules_join.py`, finding 15), an experiment.
 
 The shortcut is the static field-access shortcut `docs/lqp.md` defers. That
 section says the table-column case "generally cannot be shortcut at build
@@ -302,31 +312,31 @@ queries, optimized and executed on five catalogs:
 
 | engine | same | crash | wrong | nodes | work | ms/query |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| CSE only (hash-consing) | 423 | 0 | 0 | −2.0% | −0.7% | 0.07 |
-| A1 bottom-up sweeps | 423 | 0 | 0 | −15.1% | −26.4% | 0.16 |
-| A2 normalizing constructors | 423 | 0 | 0 | −15.1% | −26.4% | 0.12 |
-| A3 worklist + rebuild above | 423 | 0 | 0 | −15.0% | −26.4% | 0.15 |
-| B innermost | 423 | 0 | 0 | −15.1% | −26.4% | 0.33 |
-| B fixpoint(bottom_up) | 423 | 0 | 0 | −15.1% | −26.4% | 0.31 |
-| B outermost | 407 | 16 | 0 | −15.2% | −25.3% | 0.30 |
-| C e-graph, tree size | 423 | 0 | 0 | −15.5% | −8.8% | 0.49 |
-| C e-graph, depth-weighted | 423 | 0 | 0 | −15.4% | −26.1% | 0.55 |
-| D Cascades, depth-weighted | 423 | 0 | 0 | −15.3% | −26.1% | 0.45 |
+| CSE only (hash-consing) | 423 | 0 | 0 | −2.0% | −0.7% | 0.08 |
+| A1 bottom-up sweeps | 423 | 0 | 0 | −14.8% | −26.4% | 0.20 |
+| A2 normalizing constructors | 423 | 0 | 0 | −14.8% | −26.4% | 0.13 |
+| A3 worklist + rebuild above | 423 | 0 | 0 | −14.7% | −26.4% | 0.15 |
+| B innermost | 423 | 0 | 0 | −14.8% | −26.4% | 0.39 |
+| B fixpoint(bottom_up) | 423 | 0 | 0 | −14.8% | −26.4% | 0.42 |
+| B outermost | 407 | 16 | 0 | −15.2% | −25.9% | 0.39 |
+| C e-graph, tree size | 423 | 0 | 0 | −15.4% | −9.0% | 0.63 |
+| C e-graph, depth-weighted | 423 | 0 | 0 | −15.4% | −26.7% | 0.51 |
+| D Cascades, depth-weighted | 423 | 0 | 0 | −15.3% | −26.6% | 0.47 |
 
 ### Generated (2000 queries)
 
 | engine | same | crash | wrong | nodes | work | ms/query |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| CSE only (hash-consing) | 2000 | 0 | 0 | −4.0% | −1.3% | 0.18 |
-| A1 bottom-up sweeps | 1937 | 62 | 1 | −18.4% | −23.0% | 0.69 |
-| A2 normalizing constructors | 1999 | 0 | 1 | −19.0% | −23.4% | 0.51 |
-| A3 worklist + rebuild above | 1982 | 17 | 1 | −18.8% | −23.3% | 1.16 |
-| B innermost | 1999 | 0 | 1 | −19.0% | −23.4% | 1.55 |
-| B fixpoint(bottom_up) | 1937 | 62 | 1 | −18.3% | −23.0% | 1.25 |
-| B outermost | 1312 | 687 | 1 | −18.9% | −23.2% | 1.16 |
-| C e-graph, tree size | 1999 | 0 | 1 | −20.1% | −19.3% | 2.72 |
-| C e-graph, depth-weighted | 1999 | 0 | 1 | −19.5% | −22.1% | 3.14 |
-| D Cascades, depth-weighted | 1999 | 0 | 1 | −19.5% | −22.1% | 1.84 |
+| CSE only (hash-consing) | 2000 | 0 | 0 | −4.0% | −1.3% | 0.25 |
+| A1 bottom-up sweeps | 1939 | 60 | 1 | −17.8% | −24.6% | 0.91 |
+| A2 normalizing constructors | 1999 | 0 | 1 | −18.5% | −25.1% | 0.66 |
+| A3 worklist + rebuild above | 1982 | 17 | 1 | −18.3% | −25.0% | 1.27 |
+| B innermost | 1999 | 0 | 1 | −18.5% | −25.1% | 1.95 |
+| B fixpoint(bottom_up) | 1940 | 59 | 1 | −17.8% | −24.6% | 1.95 |
+| B outermost | 1300 | 699 | 1 | −18.8% | −24.5% | 1.56 |
+| C e-graph, tree size | 1999 | 0 | 1 | −19.9% | −20.4% | 3.12 |
+| C e-graph, depth-weighted | 1999 | 0 | 1 | −19.2% | −24.2% | 3.99 |
+| D Cascades, depth-weighted | 1999 | 0 | 1 | −19.2% | −24.2% | 2.27 |
 
 Without `filter_true`, the one default rule that removes a minted alignment, A1
 and A3 pass all 2000 generated queries.
@@ -337,63 +347,65 @@ Each row includes hash-consing.
 
 | rules | corpus nodes | corpus work | generated nodes | generated work |
 | --- | ---: | ---: | ---: | ---: |
-| all | −15.1% | −26.4% | −19.0% | −23.4% |
-| without shortcut | −10.1% | −20.4% | −6.8% | −8.2% |
+| all | −14.8% | −26.4% | −18.5% | −25.1% |
+| without shortcut | −9.8% | −20.4% | −6.3% | −9.4% |
 | only shortcut | −7.4% | −5.5% | −10.8% | −9.9% |
-| without fold | −9.8% | −25.8% | −14.7% | −22.4% |
+| without fold | −9.5% | −25.8% | −14.2% | −24.1% |
 | only fold | −6.7% | −1.2% | −5.7% | −1.5% |
 | without lift | −12.4% | −6.0% | −9.4% | −8.8% |
-| only lift | −5.8% | −19.9% | −5.8% | −8.7% |
-| without restrict | −15.2% | −26.3% | −17.3% | −19.8% |
+| only lift | −5.7% | −20.1% | −5.4% | −10.2% |
+| without restrict | −15.1% | −26.5% | −16.9% | −21.6% |
 | only restrict | −1.6% | −0.6% | +0.7% | +1.8% |
 
 The families depend on each other. Restrict alone makes generated plans
 *bigger*: a pushed filter becomes one restriction per field, until the shortcut
 removes the projection. With the other families, restrict gains 2 points of
-nodes and 4 of work.
+nodes and 3–4 of work.
 
 Most frequent firings on generated queries:
 
 | rule | firings |
 | --- | ---: |
-| `restrict_down` | 1787 |
-| `field_of_projection` | 1425 |
-| `simplify_donor` | 1101 |
-| `simplify_projection_input` | 903 |
-| `field_into_lift` | 653 |
-| `binary_out_of_lift` | 651 |
+| `restrict_down` | 1736 |
+| `field_of_projection` | 1427 |
+| `simplify_donor` | 1103 |
+| `binary_out_of_lift` | 909 |
+| `simplify_projection_input` | 873 |
+| `field_into_lift` | 654 |
 
 Every generated query saturated in the e-graph, at most 151 e-nodes.
 
 ## Complex workload
 
 The owner asked for complex and very complex queries, up to production scale.
-The workload (`spike/workload/`) has four parts:
+The workload (`spike/workload/`) has five parts:
 
 - **A TPC-H-shaped catalog** (`tpch.py`): region, nation, supplier, customer,
   part, partsupp, orders, lineitem, with TPC-H's column names, at toy scale (87
-  line items), and four further catalogs from other seeds. Data is generated
-  here, not taken from TPC's `dbgen`. Dates are ints `yyyymmdd`. Plus
-  `customer_orders`: the same customers with their orders nested, each order
-  with its line items nested.
+  line items), and four further catalogs from other seeds. Dates are ints
+  `yyyymmdd`. Plus `customer_orders`: the same customers with their orders
+  nested, each order with its line items nested.
 - **The 22 TPC-H business questions in NQL** (`tpch_queries.py`), written from
-  the questions, not translated from the specification's SQL text, with
-  constants adapted to the data ([Decision 15](#decisions)). 4–23 lines and
-  22–149 LQP nodes each.
+  the questions with constants adapted to the data ([Decision 15](#decisions)).
+  4–23 lines and 22–149 LQP nodes each.
 - **Four queries over the nested catalog,** the shape SQL needs joins and
   `GROUP BY` for and NQL reaches by paths.
 - **Generated CTE chains** (`big.py`). Long production SQL is mostly a chain of
-  CTEs. The NQL form is a struct literal whose items are views (an item reads
-  earlier items by name, as a CTE does), followed by a projection selecting five
-  of them. Views are filters, projections with computed and correlated columns,
-  groups, semi-joins and scalar aggregates. Sizes run from 10 to 3200
-  definitions: 35 to 10,500 lines, 124 to 35,000 LQP nodes. Unselected views are
-  dead, as unused CTEs are in real workloads.
+  CTEs. The NQL form is a struct literal whose items are definitions read by
+  later items by name, as CTEs are, followed by a projection selecting five of
+  them. Definitions are filters, projections with computed and correlated
+  columns, groups, `any` over a correlated filter (SQL's semi-join), and scalar
+  aggregates. Sizes run from 10 to 3200 definitions: 35 to 10,500 lines, 124 to
+  35,000 LQP nodes. Unselected definitions are dead, as unused CTEs are in real
+  workloads.
 - **A dashboard:** all 26 TPC-H and nested queries as fields of one struct (245
   lines, 1438 nodes).
 
 All 54 queries give the same results under every engine that ran on them
-(`scale.py`; the TPC-H queries on five catalogs, generated queries on two).
+(`scale.py`; TPC-H, nested and dashboard queries and the smallest generated
+size on five catalogs, larger generated queries on two). Work below is summed
+over every catalog a query ran on: on the first catalog alone several TPC-H
+queries are vacuous (Q8, Q12, Q20 and Q21 return `[]`).
 
 ### What NQL could not express
 
@@ -402,89 +414,108 @@ not changes):
 
 | Gap | Questions | Workaround |
 | --- | --- | --- |
-| No join operator | all multi-table ones | A correlated filter, `lineitem[l_orderkey = o_orderkey]` inside a projection over `orders`: a nested loop. Q8 computes 20 million values over 87 line items. |
-| No single-row slice (`[0]`) for a scalar subquery | Q2, Q7, Q8, Q9, Q10, Q18 | A number: `sum` over the one-element list. A text value stays a list, so it cannot be a group key (Q7 becomes two groups, Q9 groups by the nation key). |
+| No join operator | all multi-table ones | A correlated filter, `lineitem[l_orderkey = o_orderkey]` inside a projection over `orders`: a nested loop over a lift of the inner table to every outer row. |
+| No single-row slice (`[0]`) for a scalar subquery | Q2, Q7, Q8, Q9, Q10, Q18 | A number: `sum` over the one-element list. A text value stays a list, so it cannot be a group key (`max` on text is rejected). Q7 writes its two directions as two groups; grouping by nation keys fetched with `sum`, as Q9 does, would also work. |
 | No `ORDER BY` / `LIMIT` | Q1–Q3, Q10, Q18, Q21 and others | Dropped. |
 | No `LIKE` / `SUBSTRING` | Q2, Q9, Q13, Q14, Q16, Q20, Q22 | The catalog has a separate column to compare (`p_color`, `c_phone_prefix`), or an `or` chain. |
 | No `CASE` | Q8, Q12, Q14 | A filter inside the aggregate: `sum(value[brazil].volume)`. |
-| No `COUNT(DISTINCT …)`, no flatten | Q16 | Count the suppliers that occur in the group's nested lists. |
+| No flatten | N3 | A group of a nested path groups each inner list separately: N3's ship modes come out per customer, per order, not per segment. |
 | No table aliases | Q17, Q21 (self-joins) | Rename the outer columns with a projection first; otherwise the inner table's input frame shadows them. |
 | A sibling named like a field shadows the field for later siblings | N1 | Rename the sibling. |
+| `sum` of no rows is 0, not NULL | Q20 | Require a row explicitly (`count(...) > 0`), where SQL's comparison with NULL would exclude it. |
 | `avg` / `min` / `max` fail on an empty list | Q2 | Filter on `count(...) > 0` first. |
-| No dates or intervals | Q1, Q3–Q8, Q10, Q12, Q14, Q15, Q20 | Ints `yyyymmdd`; `EXTRACT(YEAR)` is `/ 10000`; intervals are literal bounds. |
-| `EXISTS`, `IN` | many | `any(t.(cond))`, `not any(...)`, `or` chains: expressible, not a gap. |
+| No dates or intervals | Q1, Q3–Q10, Q12, Q14, Q15, Q20 | Ints `yyyymmdd`; `EXTRACT(YEAR)` is `/ 10000`; intervals are literal bounds. |
+| `EXISTS`, `IN`, `COUNT(DISTINCT …)` | many | `any(t.(cond))`, `not any(...)`, `or` chains, `count(group(t, by: {k}))`: expressible, not gaps. |
+
+Constants were adapted to the toy data beyond what the table lists: date windows
+widened (Q4, Q5, Q10, Q12), Q16's type predicate and Q17's container predicate
+dropped.
 
 ### How the engines scale
 
-CTE chains, averages over three seeds per size (`—`: not run, after the engine
-exceeded 120 s on a smaller size):
+CTE chains, averages over three seeds per size (`(1)`: one seed; `—`: not run,
+after the engine exceeded 120 s on a smaller size). Other experiments ran at the
+same time, so timings are noisy; attempts per node are the reliable measure.
 
 | defs | lines | nodes | CSE | A1 | A2 | A2 + prune | A3 | B innermost | C e-graph | D Cascades |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 35 | 124 | 0.00 s | 0.01 s | 0.00 s | 0.00 s | 0.03 s | 0.01 s | 0.02 s | 0.01 s |
-| 50 | 162 | 542 | 0.00 s | 0.01 s | 0.01 s | 0.01 s | 0.53 s | 0.04 s | 0.23 s | 0.07 s |
-| 200 | 644 | 2111 | 0.04 s | 0.06 s | 0.04 s | 0.05 s | 9.5 s | 0.15 s | 2.8 s | 0.36 s |
-| 400 | 1286 | 4288 | 0.04 s | 0.09 s | 0.07 s | 0.09 s | 35 s | 0.33 s | 13 s | 0.99 s |
-| 800 | 2611 | 8745 | 0.09 s | 0.18 s | 0.17 s | 0.29 s | 146 s | 0.76 s | 174 s | 1.9 s |
-| 1600 | 5267 | 17565 | 0.27 s | 0.56 s | 0.65 s | 0.30 s | — | 1.7 s | — | 2.7 s |
-| 3200 | 10500 | 35173 | 0.62 s | 1.5 s | 0.89 s | 1.0 s | — | 3.2 s | — | 3.5 s |
+| 10 | 35 | 124 | 0.00 s | 0.01 s | 0.00 s | 0.00 s | 0.04 s | 0.01 s | 0.03 s | 0.01 s |
+| 50 | 162 | 542 | 0.00 s | 0.02 s | 0.01 s | 0.01 s | 0.66 s | 0.04 s | 0.31 s | 0.09 s |
+| 200 | 644 | 2111 | 0.02 s | 0.05 s | 0.04 s | 0.04 s | 10 s | 0.21 s | 3.6 s | 0.43 s |
+| 400 | 1286 | 4288 | 0.03 s | 0.16 s | 0.10 s | 0.08 s | 43 s | 0.44 s | 17 s | 0.91 s |
+| 800 | 2611 | 8745 | 0.09 s | 0.27 s | 0.16 s | 0.23 s | 171 s (1) | 0.89 s | 225 s (1) | 2.0 s |
+| 1600 | 5267 | 17565 | 0.36 s | 0.75 s | 0.54 s | 0.61 s | — | 2.2 s | — | 3.3 s |
+| 3200 | 10500 | 35173 | 1.2 s | 1.9 s | 0.71 s | 1.6 s | — | 3.5 s | — | 4.8 s |
 
-Rule attempts, and e-graph or memo size:
+Rule attempts and memo sizes:
 
-| defs | nodes before | A2 attempts | A2 nodes after | e-graph attempts | e-graph e-nodes | Cascades applications | Cascades nodes after |
+| defs | nodes before | A2 attempts per node | A2 nodes after | e-graph attempts per node | e-graph e-nodes | Cascades nodes after | CSE nodes after |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 50 | 542 | 7.9k | 130 | 20k | 845 | 3.6k | 123 |
-| 200 | 2111 | 31k | 157 | 121k | 3.4k | 15k | 151 |
-| 800 | 8745 | 117k | 147 | 993k | 23k | 40k (budget) | 5669 |
-| 3200 | 35173 | 425k | 238 | — | — | budget | 22226 |
+| 10 | 124 | 19 | 89 | 21 | 180 | 86 | 114 |
+| 50 | 542 | 18 | 132 | 43 | 918 | 124 | 435 |
+| 200 | 2111 | 17 | 158 | 64 | 3.7k | 152 | 1586 |
+| 400 | 4288 | 17 | 169 | 82 | 8.3k | 1094 (budget on 1 of 3) | 3042 |
+| 800 | 8745 | 16 | 149 | 124 | 24k | 5702 (budget) | 5980 |
+| 3200 | 35173 | 14 | 239 | — | — | 22226 (budget) | 22228 |
 
-- Normalizing constructors are linear: about 12 rule attempts per node, at any
+- Normalizing constructors are linear: 14–19 rule attempts per node at every
   size.
 - The worklist driver is quadratic, because each rewrite rebuilds everything
   above it.
 - Saturation is superlinear: naive re-matching of every class every iteration,
-  and an e-graph that grows to 2.6 e-nodes per original node.
-- Cascades is fast until its budget, then useless: at 800 definitions and above
-  it stopped before reaching the selection, and its plans kept most dead views.
+  and an e-graph that grows to 2.7 e-nodes per original node.
+- Cascades stops on its budget from 400 definitions on. Its plans are then
+  about what CSE alone gives (22,226 against 22,228 nodes at 3200 definitions),
+  because exploration ends before it reaches the selection at the root.
 
-On these chains every engine that finishes produces 130–240 nodes from up to
-35,000: the final projection reads five views, the field shortcut replaces the
-access by the view's node, and everything else is unreachable. CTE-heavy
-queries are dominated by dead-view elimination, which falls out of the shortcut
-rule and DAG reachability, with no separate pass.
+On these chains every engine that finishes produces 90–240 nodes from up to
+35,000: the final projection reads five definitions, the field shortcut
+replaces each access by the definition's node, and everything else is
+unreachable. CTE-heavy queries are dominated by dead-definition elimination,
+which falls out of the shortcut rule and DAG reachability, with no separate
+pass.
 
 ### Which rewrites matter on the complex workload
 
-| workload | engine | nodes | work |
-| --- | --- | ---: | ---: |
-| TPC-H (22) | A2 | +1.1% | −4.0% |
-| TPC-H (22) | e-graph | −2.0% | −4.0% |
-| nested (4) | A2 | −4.5% | +2.0% |
-| nested (4) | e-graph | −11.6% | −11.6% |
-| dashboard | A2 | −17.0% | −4.3% |
-| dashboard | e-graph | −20.6% | −4.3% |
+Work summed over the catalogs each query ran on:
 
-Per TPC-H query (A2):
+| workload | builder | CSE | A2 | e-graph |
+| --- | ---: | ---: | ---: | ---: |
+| TPC-H (22) | 139.8M | 132.6M | 14.1M | 12.7M |
+| nested (4) | 171k | 151k | 174k | 151k |
+| dashboard | 140.0M | 132.3M | 12.7M | 11.2M |
+| CTE chains (27) | 127.1M | 68.9M | 1.75M | — |
 
-- most queries change by less than 5% in work;
-- Q7 −35%: the shared `window` view and its lifts are computed once;
-- Q1 −15%; Q19 −7%; Q4 −8%;
-- Q21 +54%: filter pushdown restricts each column of a renamed self-join
-  separately, filtering three columns where the original filtered one row;
-- Q8, the most expensive query (20 million values), is unchanged.
+Per TPC-H query (`spike/workload/tpch_work.py`, five catalogs), the lift
+reassociation rules of finding 14 account for nearly all of it:
 
-What dominates TPC-H is joins written as correlated filters. A correlated
-filter inside a projection is evaluated over a lift of the whole inner table to
-every outer row (`Lift(lineitem, orders, 0)`), and the equality predicate is
-computed for every pair. No rule here changes that: the lift rules move
-computation out of lifts, but the predicate reads both sides, so it cannot
-move. The rewrite that would help, recognizing `inner[k = outer_k]` as an
-equi-join and evaluating it by grouping or indexing the inner table once, needs
-a node the LQP does not have. That is a question about the LQP, not the
-optimizer ([Question 7](#open-questions)).
+| query | builder | CSE | A2 without reassociation | A2 |
+| --- | ---: | ---: | ---: | ---: |
+| Q2 | 1,248,509 | 1,248,134 | 1,248,374 | 17,708 |
+| Q7 | 12,443,074 | 8,033,681 | 8,034,311 | 121,754 |
+| Q8 | 108,543,990 | 108,543,990 | 108,544,996 | 344,248 |
+| Q11 | 97,052 | 96,977 | 97,163 | 12,643 |
+| Q16 | 88,030 | 88,030 | 88,281 | 23,471 |
+| Q5 | 5,270,842 | 5,270,842 | 5,272,675 | 5,658,967 |
+| Q10 | 3,874,893 | 3,874,893 | 3,876,772 | 3,197,696 |
+| Q20 | 4,515,569 | 2,335,474 | 2,332,732 | 1,489,114 |
+| Q21 | 1,433,872 | 843,286 | 789,719 | 1,235,532 |
+| all 26 | 139,965,409 | 132,734,695 | 132,683,449 | 14,323,178 |
 
-The dashboard gains 17–21% in nodes from CSE across queries (shared scans,
-lifts and views), but its work barely moves, for the same reason.
+Without reassociation the rules add nothing to CSE on TPC-H. With it, work
+falls 90%, but some queries get worse: Q5 by 7%, and Q21 from 0.84M (CSE) to
+1.24M. A hoisted computation runs for every inner row even where no outer row
+needs it, and the work metric counts every value a lift materializes. An
+executor that broadcast lazily would not pay that.
+
+On the nested queries the rules make work 2% *worse* than the builder's plan,
+and 15% worse than CSE alone; N1 goes from 29k (CSE) to 52k. Filter pushdown
+restricts each column of a projection separately where the original filtered
+its rows once; choosing by cost (the e-graph) avoids it.
+
+What remains on TPC-H after reassociation (Q5, Q10, Q20, Q21) is genuine
+pairwise equality between outer and inner rows: a join. Finding 15 measures
+what evaluating it by lookup would buy.
 
 ## Findings
 
@@ -603,9 +634,9 @@ invariants:
 
 The corpus found only the `outermost` problem. Generated queries on reshaped
 catalogs found most of the rest, and each review found shapes the generator
-then gained. Per-firing verification (`verify_rules.py`: 17586 firings, both
+then gained. Per-firing verification (`verify_rules.py`: 19,071 firings, both
 rule sets, five catalogs, none failing) names the guilty rule. A planted bug,
-dropping the totality guard of `aggregate_out_of_lift`, was caught at 33
+dropping the totality guard of `aggregate_out_of_lift`, was caught at 31
 firings. One was on the corpus query `students[cohort = max(students.cohort)]`
 with `students` empty; on the test catalog alone it was caught once.
 
@@ -664,15 +695,17 @@ The rewriting engines (A, B) bake in heuristics: compute before broadcasting,
 read fields early, filter early. The e-graph has to state them as a cost. Tree
 size cannot see the main gain: `Lift(count(students), courses)` has as many
 nodes as `count(Lift(students, courses))` but does |courses| times less work.
-Tree-size extraction therefore loses most of the work saving (−8.8% vs −26.4%
+Tree-size extraction therefore loses most of the work saving (−9.0% vs −26.4%
 on the corpus). The depth-weighted cost recovers most of it. It assumes every
 axis has a constant fan-out, and filter pushdown would need a second assumption
 (a filtered axis is smaller) to be chosen at all. With tree size the e-graph
 actually undoes a pushdown (finding 11).
 
 For the rewrites tried here, the e-graph found slightly smaller plans: on
-generated queries, tree size −20.1% nodes and depth-weighted −19.5%, against
-A2's −19.0%. Both saved less work (−19.3% and −22.1% against −23.4%). On the
+generated queries, tree size −19.9% nodes and depth-weighted −19.2%, against
+A2's −18.5%. Both saved less work (−20.4% and −24.2% against −25.1%). On TPC-H
+and the dashboard the e-graph saved slightly more (finding 15 shows where a
+choice by cost matters most). On the
 nested queries the e-graph did better on both (−11.6% nodes and work, against
 A2's −4.5% and +2.0%). Pushdown can cost work, and choosing by cost avoids it
 there. Tree costs count a shared class once per use, and exact DAG-aware
@@ -701,8 +734,8 @@ at 8.7k original nodes it needed a million rule attempts and three minutes.
 ### 9. Cascades vs saturation
 
 On the same rules and data structure, Cascades gave the same plans as the
-e-graph on the generated set, with fewer rule attempts and in less time (1.8 vs
-3.1 ms per query). Counted the same way, one attempt per rule whose root kind
+e-graph on the generated set, with fewer rule attempts and in less time (2.3 vs
+4.0 ms per query). Counted the same way, one attempt per rule whose root kind
 matches an expression, the earlier generated set took 265k attempts against
 saturation's 411k.
 
@@ -717,8 +750,8 @@ Its weaknesses showed elsewhere:
 - **Without congruence closure the memo grows with duplicates:** 89k against
   46k e-nodes on the earlier set.
 - **On large plans the budget ends exploration before it reaches the plan's
-  root.** The plans it then extracts are nearly unoptimized: 22k of 35k nodes
-  kept, against A2's 238.
+  root.** From 400 CTE definitions on, its plans are about what CSE alone
+  gives: 22,226 nodes at 3200 definitions, against CSE's 22,228 and A2's 239.
 
 The saturation here is naive, re-matching every class every iteration rather
 than incrementally as egg does, so its numbers overstate saturation's inherent
@@ -754,7 +787,7 @@ cost.
   2423 queries. Two independently written rule sets agree on every shape the
   queries contain, which is evidence for the translation but not proof (finding
   10).
-- The e-graph's plan differs from A2's on 17% (depth-weighted) to 32% (tree size)
+- The e-graph's plan differs from A2's on 18% (depth-weighted) to 32% (tree size)
   of queries, smaller in some, larger in others: choices by cost. With tree
   size, the e-graph undoes a pushdown. `students.{n: name, c: cohort}[c >= 2024]`
   keeps the filter above the projection (8 nodes) rather than below it (9
@@ -776,8 +809,8 @@ elements, and the group input's projection loses its non-key fields. Nodes no
 longer demanded must not be rebuilt at all: they can read a field the pass just
 dropped. Generated queries found that crash.
 
-Normalize, prune, normalize: generated −20.4% nodes, −25.4% work, against −19.0%
-and −23.4% without the pass. The corpus barely changes (2 fields). An optimizer
+Normalize, prune, normalize: generated −19.8% nodes, −27.1% work, against −18.5%
+and −25.1% without the pass. The corpus barely changes (2 fields). An optimizer
 is therefore at least two passes in opposite directions, bottom-up
 normalization and top-down demand, repeated if either enables the other. On CTE
 chains the shortcut already removes the dead views, and pruning adds little.
@@ -808,17 +841,114 @@ generated queries, where the old and new `value` meet in one projection. It is
 therefore not in the default rules. It would need a group that inherits its
 `value` alignment through rebuilds, an exception to structural minting.
 
+### 14. Hoisting what does not depend on the outer row
+
+A correlated subquery nested in another is evaluated for every combination of
+the rows around it. In `lineitem[any(orders.(o_orderkey = l_orderkey and
+any(customer.(c_custkey = o_custkey and c_acctbal > 0.0))))]`, the inner
+`any(customer.(...))` depends only on the order. Yet it is computed at
+cardinality (line items, orders, customers): once per (line item, order) pair.
+Its operands are lifts whose donors are themselves lifts, `Lift(customer,
+Lift(orders, lineitem, 0), 0)`. So `binary_out_of_lift` never sees two lifts of
+one donor, and `aggregate_out_of_lift` never sees an aggregate at its donor's
+cardinality.
+
+Three rules expose the repetition. With them, the existing lift rules compute
+the subquery once per order and lift the result:
+
+- `lift_reassociate`: `Lift(x, Lift(q, d, 0), 0) → Lift(Lift(x, q, 0), d, 0)`.
+  Repeating x over (d's rows, q's rows) is repeating x over q's rows, then the
+  result over d's. The broadcast over the outermost rows moves to the top.
+- `lift_common_broadcast`: `Lift(Lift(a, D, 0), Lift(Q, D', 0), z) →
+  Lift(Lift(a, Q, z − len(D)), D, 0)`, when D and D' are at one cardinality and
+  z covers D's axes. Producer and donor are both repeated over D, so lift a
+  onto Q first and repeat the result.
+- `aggregate_out_of_lift`, generalized: an aggregate of `Lift(p, d, z)` that
+  keeps at least d's axes folds only p's own axes. So fold p (keeping `z +
+  k − len(d)` axes) and lift the result.
+
+On the example, work falls from 467k values to 40k. On TPC-H, summed over five
+catalogs, from 132.7M to 14.3M (−90%): Q8 315×, Q2 70×, Q7 66×. All results
+are the same, and the rules pass per-firing verification (19,071 firings,
+none failing). The rule set stays confluent in practice (one normal form under
+9 rule orders for all 2423 queries). On generated queries work improves from
+−23.4% to −25.1%.
+
+The price is the price of loop-invariant code motion: hoisted work runs for
+every inner row, needed or not. Q21 has no qualifying supplier on the first
+catalog, so its original plan computes almost nothing there, and the hoisted
+plan computes the invariant part for every order: 951 values become 219k on
+that catalog. Without statistics a rule cannot know whether the outer rows are
+few. A review found the opportunity by hand-rewriting Q8 (84× less work); the
+rules recover it without the rewrite.
+
+### 15. Equi-joins and phase ordering
+
+What remains after hoisting is genuine pairwise equality: `lineitem[l_orderkey
+= o_orderkey]` inside a projection over `orders` compares every (order, line
+item) pair. The experiment `rules_join.py` measures what a join would buy,
+without adding one to the LQP:
+
+- `LookupNode(y, key, probe)`, optimizer-only: for each outer row, the elements
+  of `y` whose `key` equals `probe`, found by indexing `key` once. It equals
+  `Filter(Lift(y, d, 0), key = probe)` and mints the alignment that filter
+  mints, so the conditions of finding 3 hold.
+- `split_key_conjunction`: a filter by `eq and rest`, where `eq` is a key
+  equality, is a filter by `eq` followed by a filter by `rest` restricted to
+  the rows `eq` keeps.
+- `semi_join`: `any(c)`, where a conjunct of `c` is a key equality, is `any` of
+  `c` restricted to the rows the equality keeps. The rows it drops have `c`
+  false and do not change `any`.
+- `lookup_by_key`: a filter, at the first axis of a repeated inner value, by a
+  key equality, is a lookup.
+- Recognizing a key equality needs an analysis: `peel` unwraps a chain of
+  broadcasting lifts, and `strip_axis` decides whether a value only repeats
+  along an axis and returns it without that axis. The analysis is decorrelation
+  in miniature.
+
+Every result was the same, on five catalogs. But whether the joins are found
+depends on the order the rules run in. Under normalize-on-construction, a
+parent's rule sees its children's normal form. The reassociation rules of
+finding 14 reshape the key equality before the join rules see it, and the
+patterns match only some of the reassociated shapes. Two pipelines (work over
+five catalogs, `spike/workload/phases.py`):
+
+| query | builder | join rules with reassociation | join rules first, then reassociation |
+| --- | ---: | ---: | ---: |
+| Q2 | 1,248,509 | 4,680 | 265,761 |
+| Q5 | 5,270,842 | 6,299,160 | 634,030 |
+| Q7 | 12,443,074 | 20,648 | 729,270 |
+| Q8 | 108,543,990 | 31,475 | 20,155,149 |
+| Q10 | 3,874,893 | 2,601,576 | 207,791 |
+| Q20 | 4,515,569 | 1,468,230 | 241,918 |
+| all 26 | 139,965,409 | 11,024,429 | 22,782,672 |
+
+Taking the better pipeline per query gives 1,655,121 values: 85× less than the
+builder's plan, and 6.7× less than either pipeline alone. A stats-free cost
+cannot make that choice. The depth-weighted cost (4ⁿ per node at depth n) chose
+the first pipeline for every query, because a lookup sits at the same depth as
+the filter it replaces and looks no cheaper.
+
+So the next cost after hoisting is joins, and finding them is a phase-ordering
+problem: rules that decorrelate and rules that recognize joins rewrite the same
+nodes in incompatible ways. The standard answer is to keep both forms and
+choose by cost, which is what an e-graph does. That needs the join rules
+written for the e-graph, and a cost that knows a lookup indexes once. The
+alternative is join patterns robust to every reassociated shape, which
+`strip_axis` only partly achieves.
+
 ## Comparison
 
 | | A2 normalizing constructors | A1/A3 sweeps, worklist | B strategies | C e-graph | D Cascades |
 | --- | --- | --- | --- | --- | --- |
-| Invariant failures | none, with the rule conditions of finding 3 | 1–3% of generated queries | `innermost` none; `outermost` 34% | none | none |
+| Invariant failures | none, with the rule conditions of finding 3 | 1–3% of generated queries | `innermost` none; `outermost` 35% | none | none |
 | Copes with the DAG | by construction (hash-consing) | per-node memo | memo per (strategy, node) | natively | natively |
 | Cardinality invariants | checked at each construction | checked; transient states fail them | as A2 for `innermost` | need canonical types and invariant-aware extraction | as C |
 | Rule ordering / termination | rule list order (irrelevant here: confluent); oriented rules terminate | same, plus sweep order | explicit in the strategy | saturation or a limit | needs budgets |
-| Scaling (35k nodes) | linear, 0.9 s | A3 quadratic | linear, 3.2 s | superlinear | budget-bound |
+| Scaling (35k nodes) | linear: 14–19 attempts per node, 0.7 s | A1 linear; A3 quadratic | linear, 3.5 s | superlinear: 21 to 124 attempts per node | budget-bound, then about CSE |
 | Explaining a result | trace of firings | trace | trace with bindings | needs proof explanations | merge log |
 | Chooses by cost | no | no | no | yes | yes |
+| Phase ordering (finding 15) | fixed by construction order | fixed by sweep order | explicit in the strategy | keeps both forms | keeps both forms, within budget |
 | Demand-driven rewrites | need a separate pass | same | a top-down strategy can carry demand | same as A2 | same as A2 |
 
 ## Recommendations for the eventual design
@@ -836,14 +966,17 @@ therefore not in the default rules. It would need a group that inherits its
    second engine; until then a second copy of the rules is a liability.
 4. **A separate top-down demand pass** for dead fields.
 5. **Land rewrites in order of value and risk:** field shortcut (which also
-   removes dead views); donor and projection-input simplification; constant
-   folding; lift rules with totality guards; then filter pushdown, which needs
-   the outer-axis filter ([Question 2](#open-questions)) and the
-   equal-cardinality assumption settled ([Question 4](#open-questions)).
+   removes dead definitions); donor and projection-input simplification; the
+   lift rules with totality guards, including the reassociation rules of
+   finding 14 (on TPC-H-shaped queries they matter more than everything else
+   together); constant folding; then filter pushdown, which needs the
+   outer-axis filter ([Question 2](#open-questions)) and the equal-cardinality
+   assumption settled ([Question 4](#open-questions)).
 6. **Decide how NQL evaluates a correlated equality filter**
-   ([Question 7](#open-questions)) before investing in more rewrites. On
-   TPC-H-shaped queries that is where the cost is, and no rule here can reach
-   it.
+   ([Question 7](#open-questions)) next. After hoisting, joins are where the
+   cost is: the lookup experiment cuts TPC-H's remaining work up to 6.7×
+   (finding 15), but only with a choice between rule orders that a
+   stats-free cost cannot make.
 7. **Make differential testing a standing test** of the optimizer:
    - generated queries, executed on several reshaped catalogs, compared exactly
      (types with catalog alignments fixed);
@@ -853,10 +986,12 @@ therefore not in the default rules. It would need a group that inherits its
 
    The corpus alone would have missed nearly everything this spike found, and
    each review found shapes the generator lacked.
-8. **Defer the e-graph** until a rewrite has to be chosen by cost (pushing a
-   filter or not, the order of relationship traversals). By then it will need
-   the additions of finding 8, incremental matching, and a cost model that can
-   say a filtered axis is smaller.
+8. **Defer the e-graph** until rewrites have to be chosen by cost. Finding 15
+   is the first such case: decorrelation and join recognition rewrite the same
+   nodes in incompatible ways, and the better plan per query is 6.7× cheaper
+   than either fixed order. By then the e-graph will need the additions of
+   finding 8, incremental matching, the join rules written for it, and a cost
+   model that can say a lookup indexes once and a filtered axis is smaller.
 
 ## Decisions
 
@@ -937,10 +1072,15 @@ depend on it.
    *Options:* node count; work measured on data; a cost formula; execution time.
    *Chosen:* node count (shared nodes once), and work measured by executing on
    the test catalog without scans. Node count is the plan's own size; work shows
-   what a rewrite saves on real values. Work is measured on one catalog only, so
-   the numbers are comparable across engines, although 543 generated queries
-   return `[]` there and save little. Execution time was not measured: the
-   executor is a reference interpreter. *Depends:* every table.
+   what a rewrite saves on real values. For the corpus and generated queries,
+   work is measured on the test catalog only, so the numbers are comparable
+   across engines, although 543 generated queries return `[]` there and save
+   little. For the complex workload it is summed over every catalog a query ran
+   on, because several TPC-H queries are vacuous on the first. Work counts
+   every value a lift materializes, which an executor that broadcast lazily
+   would not; it overstates the cost of hoisting (finding 14). Execution time
+   was not measured: the executor is a reference interpreter. *Depends:* every
+   table.
 9. **The generated query set and the catalogs.** *Undecided:* how to test beyond
    the corpus. *Options:* a grammar-only generator; a scope-directed one;
    hand-written queries; more catalog data. *Chosen:*
@@ -995,12 +1135,17 @@ depend on it.
       workload and their joins and nesting cover what NQL lacks;
     - a CTE-chain generator, because no benchmark reaches thousands of lines.
 
-    The queries are written from the published business questions, not copied
-    from the specification's SQL text. The data is generated here, not by TPC's
-    `dbgen`, because the TPC end-user licence covers its tools and
-    specification text. This is the spike's reading of the licence, which the
-    owner should confirm before anything is published. *Depends:* every
-    complex-workload result.
+    The data is generated here, at toy scale, because the executor is a
+    reference interpreter and the catalog must be small enough to run every
+    query on five catalogs per engine; TPC's `dbgen` was not needed. The
+    queries follow the business questions; the schema, column names and many
+    constants are the specification's, and the notes describe them in SQL
+    terms, so they are a derived work of TPC-H rather than independent of it.
+    TPC's fair-use policy asks that results from a modified, unaudited
+    workload be labelled as derived from TPC-H and not compared with published
+    TPC-H results. Nothing here is a TPC-H result. The owner should check the
+    policy before anything is published. *Depends:* every complex-workload
+    result.
 
 ## Open questions
 
@@ -1026,16 +1171,22 @@ depend on it.
    separate table in the optimizer?
 7. **How should a correlated equality filter be evaluated?** NQL writes joins as
    `inner[k = outer_k]` inside a projection over the outer table, which today
-   lifts the whole inner table to every outer row. A join, lookup or group-index
-   node in the LQP would let a rule turn that into a single pass. It is the
-   largest remaining cost on TPC-H-shaped queries; is that a language question
-   (relationships, `.rel`) or an LQP one?
+   lifts the whole inner table to every outer row. After the hoisting of
+   finding 14, that is the largest remaining cost on TPC-H-shaped queries. A
+   node that indexes the inner table once (finding 15's `LookupNode`, or a join
+   node) would let a rule replace the pairwise comparison. Is that a language
+   question (relationships, `.rel`), an LQP one, or both?
 
 ## Leftover ideas
 
-- **Equi-join recognition** (Question 7): find `Filter(Lift(inner, outer, z),
-  BinaryExpr(=, FieldAccess(…, k), Lift(outer_k …)))` and replace it by a node
-  that groups the inner table by `k` once.
+- **Join rules in the e-graph**, with a cost that knows a lookup indexes once,
+  to resolve finding 15's phase ordering by choice instead of by pipeline.
+- **Robust join patterns:** extend `strip_axis` until join recognition matches
+  every shape the reassociation rules produce, which would fix the phase order
+  without an e-graph.
+- **Hoisting only where outer rows exist:** guard finding 14's rules, or make
+  lifts lazy in the executor, so that hoisting cannot make Q21-like queries
+  slower.
 - **Alignment inheritance**, so that filter-through-group and inner restrictions
   can keep the alignment of the node they rebuild.
 - **Row-independent predicates.** `Filter(x, Lift(b, x, 0))` keeps all or nothing.
@@ -1064,6 +1215,8 @@ uv run python -m spike.run_prune          # demand pass
 uv run python -m spike.run_group          # filter through group
 uv run python -m spike.stats              # what the generated set exercises
 uv run python -m spike.workload.check     # the TPC-H queries plan and run
+uv run python -m spike.workload.tpch_work # TPC-H work per query, with and without reassociation
+uv run python -m spike.workload.phases    # join rules and phase ordering
 uv run python -m spike.workload.scale out.jsonl   # the complex workload, every engine
 uv run python -m spike.explain 'courses[count(students) > 2].{title}'
 uv run python -m spike.gen 2000 > spike/generated.txt   # regenerate the query set
