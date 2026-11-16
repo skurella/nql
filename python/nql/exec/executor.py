@@ -81,14 +81,18 @@ def _frozen(value: Value) -> Hashable:
     return value
 
 
-def _group_by(value: Value, key: Value, dropped: frozenset[str], depth: int) -> Value:
-    """Groups the rows of each list on the last axis of `value` (past the
-    first `depth` axes) by `key`, the key struct of each row (same nesting
-    as `value`). Groups appear in order of first occurrence."""
+def _group_by(
+    value: Value, key: Value, dropped: frozenset[str], context_depth: int, input_depth: int
+) -> Value:
+    """Groups the rows of `value` by `key`, the key struct of each row (same
+    nesting as `value`), once per row of the first `context_depth` axes: the
+    remaining `input_depth - context_depth` axes of `value` and `key` are
+    concatenated into one list of rows each. Groups appear in order of first
+    occurrence."""
 
-    def group_rows(rows: Value, row_keys: Value) -> Value:
-        assert isinstance(rows, list)
-        assert isinstance(row_keys, list)
+    def group_rows(nested_rows: Value, nested_row_keys: Value) -> Value:
+        rows = _concatenate_axes(nested_rows, input_depth - context_depth)
+        row_keys = _concatenate_axes(nested_row_keys, input_depth - context_depth)
         groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
         for row, row_key in zip(rows, row_keys, strict=True):
             assert isinstance(row, dict)
@@ -97,7 +101,7 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], depth: int) -> 
             groups.setdefault(_frozen(row_key), (row_key, []))[1].append(value_row)
         return [{**group_key, "value": members} for group_key, members in groups.values()]
 
-    return _apply_per_row(depth, group_rows, value, key)
+    return _apply_per_row(context_depth, group_rows, value, key)
 
 
 def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozenset[str]:
@@ -192,7 +196,8 @@ class Executor:
                     input_value,
                     self.execute(key_node),
                     _group_dropped_fields(input_node.output_type, output_type),
-                    len(input_node.output_type.cardinality) - 1,
+                    len(output_type.cardinality) - 1,
+                    len(input_node.output_type.cardinality),
                 )
             case lqp.BinaryExprNode(op=operator, left=left, right=right):
                 return operator.apply(self.execute(left), self.execute(right))

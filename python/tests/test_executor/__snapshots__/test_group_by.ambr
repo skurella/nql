@@ -1,4 +1,61 @@
 # serializer version: 1
+# name: test_group_by_queries[courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}]
+  '''
+  [
+    {
+      "g": [
+        {
+          "n": 3,
+          "week": 1
+        },
+        {
+          "n": 3,
+          "week": 2
+        },
+        {
+          "n": 3,
+          "week": 3
+        }
+      ],
+      "title": "Signals and Systems"
+    },
+    {
+      "g": [
+        {
+          "n": 3,
+          "week": 1
+        },
+        {
+          "n": 3,
+          "week": 2
+        },
+        {
+          "n": 3,
+          "week": 3
+        }
+      ],
+      "title": "Information Theory"
+    },
+    {
+      "g": [
+        {
+          "n": 3,
+          "week": 1
+        },
+        {
+          "n": 3,
+          "week": 2
+        },
+        {
+          "n": 3,
+          "week": 3
+        }
+      ],
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[courses.{x: group(lectures, by: {l: labs.week})}]
   '''
   [
@@ -370,6 +427,82 @@
           "w": 3
         }
       ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[degrees.{name, g: group(years.modules, by: {credits}).{credits, n: count(value)}}]
+  '''
+  [
+    {
+      "g": [
+        {
+          "credits": 15,
+          "n": 1
+        },
+        {
+          "credits": 30,
+          "n": 1
+        },
+        {
+          "credits": 20,
+          "n": 1
+        }
+      ],
+      "name": "MEng Electronic Engineering"
+    },
+    {
+      "g": [
+        {
+          "credits": 15,
+          "n": 1
+        }
+      ],
+      "name": "BEng Electrical Engineering"
+    },
+    {
+      "g": [],
+      "name": "MSc Communications"
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[degrees.{name, g: group(years.modules, by: {d: name, credits}).{d, credits, n: count(value)}}]
+  '''
+  [
+    {
+      "g": [
+        {
+          "credits": 15,
+          "d": "MEng Electronic Engineering",
+          "n": 1
+        },
+        {
+          "credits": 30,
+          "d": "MEng Electronic Engineering",
+          "n": 1
+        },
+        {
+          "credits": 20,
+          "d": "MEng Electronic Engineering",
+          "n": 1
+        }
+      ],
+      "name": "MEng Electronic Engineering"
+    },
+    {
+      "g": [
+        {
+          "credits": 15,
+          "d": "BEng Electrical Engineering",
+          "n": 1
+        }
+      ],
+      "name": "BEng Electrical Engineering"
+    },
+    {
+      "g": [],
+      "name": "MSc Communications"
     }
   ]
   '''
@@ -1124,165 +1257,133 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(courses.(lectures.{week, staff_name}), by: {week}).{week, s: value.staff_name}]
+  '''
+  [
+    {
+      "s": [
+        "Nyquist",
+        "Shannon",
+        "Mead"
+      ],
+      "week": 1
+    },
+    {
+      "s": [
+        "Nyquist",
+        "Shannon",
+        "Mead"
+      ],
+      "week": 2
+    },
+    {
+      "s": [
+        "Nyquist",
+        "Shannon",
+        "Mead"
+      ],
+      "week": 3
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(courses.lectures, by: {late: week > 1})]
   '''
   [
-    [
-      {
-        "late": false,
-        "value": [
-          {
-            "title": "Continuous-Time Signals",
-            "week": 1
-          }
-        ]
-      },
-      {
-        "late": true,
-        "value": [
-          {
-            "title": "Fourier Series",
-            "week": 2
-          },
-          {
-            "title": "Laplace Transforms",
-            "week": 3
-          }
-        ]
-      }
-    ],
-    [
-      {
-        "late": false,
-        "value": [
-          {
-            "title": "Entropy",
-            "week": 1
-          }
-        ]
-      },
-      {
-        "late": true,
-        "value": [
-          {
-            "title": "Mutual Information",
-            "week": 2
-          },
-          {
-            "title": "Channel Capacity",
-            "week": 3
-          }
-        ]
-      }
-    ],
-    [
-      {
-        "late": false,
-        "value": [
-          {
-            "title": "CMOS Logic",
-            "week": 1
-          }
-        ]
-      },
-      {
-        "late": true,
-        "value": [
-          {
-            "title": "Layout",
-            "week": 2
-          },
-          {
-            "title": "Timing",
-            "week": 3
-          }
-        ]
-      }
-    ]
+    {
+      "late": false,
+      "value": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        }
+      ]
+    },
+    {
+      "late": true,
+      "value": [
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ]
+    }
   ]
   '''
 # ---
 # name: test_group_by_queries[group(courses.lectures, by: {week})]
   '''
   [
-    [
-      {
-        "value": [
-          {
-            "title": "Continuous-Time Signals"
-          }
-        ],
-        "week": 1
-      },
-      {
-        "value": [
-          {
-            "title": "Fourier Series"
-          }
-        ],
-        "week": 2
-      },
-      {
-        "value": [
-          {
-            "title": "Laplace Transforms"
-          }
-        ],
-        "week": 3
-      }
-    ],
-    [
-      {
-        "value": [
-          {
-            "title": "Entropy"
-          }
-        ],
-        "week": 1
-      },
-      {
-        "value": [
-          {
-            "title": "Mutual Information"
-          }
-        ],
-        "week": 2
-      },
-      {
-        "value": [
-          {
-            "title": "Channel Capacity"
-          }
-        ],
-        "week": 3
-      }
-    ],
-    [
-      {
-        "value": [
-          {
-            "title": "CMOS Logic"
-          }
-        ],
-        "week": 1
-      },
-      {
-        "value": [
-          {
-            "title": "Layout"
-          }
-        ],
-        "week": 2
-      },
-      {
-        "value": [
-          {
-            "title": "Timing"
-          }
-        ],
-        "week": 3
-      }
-    ]
+    {
+      "value": [
+        {
+          "title": "Continuous-Time Signals"
+        },
+        {
+          "title": "Entropy"
+        },
+        {
+          "title": "CMOS Logic"
+        }
+      ],
+      "week": 1
+    },
+    {
+      "value": [
+        {
+          "title": "Fourier Series"
+        },
+        {
+          "title": "Mutual Information"
+        },
+        {
+          "title": "Layout"
+        }
+      ],
+      "week": 2
+    },
+    {
+      "value": [
+        {
+          "title": "Laplace Transforms"
+        },
+        {
+          "title": "Channel Capacity"
+        },
+        {
+          "title": "Timing"
+        }
+      ],
+      "week": 3
+    }
   ]
   '''
 # ---
@@ -1296,6 +1397,24 @@
         2,
         3
       ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(degrees.years.modules, by: {credits}).{credits, n: count(value)}]
+  '''
+  [
+    {
+      "credits": 15,
+      "n": 2
+    },
+    {
+      "credits": 30,
+      "n": 1
+    },
+    {
+      "credits": 20,
+      "n": 1
     }
   ]
   '''

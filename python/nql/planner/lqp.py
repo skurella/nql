@@ -129,13 +129,32 @@ class GroupByNode(AbstractLQPNode):
     key struct per row. The output contains the key fields
     plus `value`, a nested table of each group's rows. The node's
     `output_type` is load-bearing: `value` rows keep exactly the input fields
-    listed by `value`'s type, which the annotator decides."""
+    listed by `value`'s type, which the annotator decides.
+
+    The groups are formed once per row of the enclosing context `K`, the
+    output's cardinality without its last axis: every axis of `input` past
+    `K` is concatenated into one list of rows first. The output mints a fresh
+    alignment for its groups."""
 
     input: LQPNode
     key: LQPNode
 
     def __post_init__(self) -> None:
-        _check_mints_last_level(self, "key", self.key)
+        input_cardinality = self.input.output_type.cardinality
+        key_cardinality = self.key.output_type.cardinality
+        output_cardinality = self.output_type.cardinality
+        assert key_cardinality == input_cardinality, (
+            f"GroupByNode key at {key_cardinality} differs from input {input_cardinality}"
+        )
+        assert output_cardinality, "GroupByNode output has empty cardinality"
+        context = output_cardinality[:-1]
+        assert (
+            len(input_cardinality) > len(context) and input_cardinality[: len(context)] == context
+        ), f"GroupByNode input {input_cardinality} does not extend its context {context}"
+        assert output_cardinality[-1] not in input_cardinality, (
+            f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
+            f"for its groups (input {input_cardinality})"
+        )
 
 
 @dataclass(eq=False)
@@ -182,9 +201,7 @@ class AggregateNode(AbstractLQPNode):
     """Reduces `operand` along every axis past the aggregate's enclosing
     context `K`. `output_type.cardinality` is `K`, and the operand's
     cardinality starts with `K` and is longer; all axes past it fold into
-    one reduction (no separate merge node). This is the only LQP operator
-    that lowers cardinality depth — `LiftNode` raises it, `FilterNode` and
-    `ProjectionNode` preserve it."""
+    one reduction (no separate merge node)."""
 
     function: AggregateFunction
     operand: LQPNode
@@ -201,12 +218,10 @@ class AggregateNode(AbstractLQPNode):
         )
 
 
-def _check_mints_last_level(
-    node: FilterNode | GroupByNode, per_row_name: str, per_row: LQPNode
-) -> None:
-    """`per_row` (the filter's predicate or the group's key) is at the
-    input's cardinality; the output keeps the input's outer levels and
-    mints a fresh alignment for the last one."""
+def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNode) -> None:
+    """`per_row` (the filter's predicate) is at the input's cardinality; the
+    output keeps the input's outer levels and mints a fresh alignment for the
+    last one."""
     kind = type(node).__name__
     input_cardinality = node.input.output_type.cardinality
     per_row_cardinality = per_row.output_type.cardinality

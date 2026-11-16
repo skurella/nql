@@ -171,10 +171,11 @@ struct constructors, projections, scans, filters and lifts
   with equal keys form a group. The output is a new table whose
   fields are the key fields plus `value`, a nested table of the non-key
   input fields in each group. Which input fields `value` keeps is read from
-  the node's `output_type`, so that type is load-bearing. Grouping replaces
-  the innermost input alignment with a fresh grouped alignment and gives
+  the node's `output_type`, so that type is load-bearing. Grouping
+  concatenates every input axis past its enclosing context `K` into one list
+  of rows, replaces them with one fresh grouped alignment and gives
   `value` its own fresh nested alignment, because the row set changes.
-- **`AggregateNode` is the only depth-reducing operator.** It carries a
+- **`AggregateNode` folds every axis past `K`.** It carries a
   single `operand` edge — the value being folded — and a `function`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   aggregate's enclosing context `K`

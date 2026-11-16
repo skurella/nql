@@ -114,8 +114,16 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "does not mint a fresh alignment",
     ),
     "group_singleton_input": (
-        lambda: lqp.GroupByNode(group_type(()), rows(), key_at()),
-        "GroupByNode input has empty cardinality",
+        lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
+        "does not extend its context",
+    ),
+    "group_singleton_output": (
+        lambda: lqp.GroupByNode(group_type(()), rows(a), key_at(a)),
+        "GroupByNode output has empty cardinality",
+    ),
+    "group_changes_context": (
+        lambda: lqp.GroupByNode(group_type((b, Alignment())), rows(a, a), key_at(a, a)),
+        "does not extend its context",
     ),
     "group_key_differs": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(a), key_at()),
