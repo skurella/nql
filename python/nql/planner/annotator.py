@@ -2,7 +2,8 @@ from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
-from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
+from nql.functions.catalog import FunctionCatalog, builtin_functions
+from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
@@ -46,8 +47,9 @@ class Annotator:
     while an input-frame reference records the input expression plus the
     field name so the LQP builder can wrap it in a FieldAccessNode."""
 
-    def __init__(self, catalog: SchemaCatalog) -> None:
+    def __init__(self, catalog: SchemaCatalog, functions: FunctionCatalog | None = None) -> None:
         self._catalog = catalog
+        self._functions = functions if functions is not None else builtin_functions()
 
         # Inferred output type per AST node. Inside a context `K`, every
         # type's cardinality starts with `K` (docs/scope.md).
@@ -69,6 +71,10 @@ class Annotator:
         # For each `group` call, its `by:` struct literal (a synthesized
         # `{*}` when omitted), so the builder builds what was annotated.
         self.group_bodies: dict[int, ast.StructLiteral] = {}
+        # For each operator and aggregate call, the function or operator it
+        # resolved to in the FunctionCatalog, so the LQP builder does not look
+        # it up again.
+        self.function_resolutions: dict[int, BinaryOp | UnaryOp | AggregateFunction] = {}
 
     def type_of(self, node: ast.Node) -> NqlType:
         return self.types[id(node)]
@@ -84,6 +90,21 @@ class Annotator:
 
     def group_body_of(self, node: ast.Call) -> ast.StructLiteral:
         return self.group_bodies[id(node)]
+
+    def binary_operator_of(self, node: ast.BinaryExpr) -> BinaryOp:
+        resolved = self.function_resolutions[id(node)]
+        assert isinstance(resolved, BinaryOp)
+        return resolved
+
+    def unary_operator_of(self, node: ast.UnaryExpr) -> UnaryOp:
+        resolved = self.function_resolutions[id(node)]
+        assert isinstance(resolved, UnaryOp)
+        return resolved
+
+    def aggregate_of(self, node: ast.Call) -> AggregateFunction:
+        resolved = self.function_resolutions[id(node)]
+        assert isinstance(resolved, AggregateFunction)
+        return resolved
 
     def annotate(self, node: ast.Expression) -> NqlType:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -153,8 +174,8 @@ class Annotator:
         their elements pair is not decided by their cardinalities."""
         left_type = self.visit(node.left, scope)
         right_type = self.visit(node.right, scope)
-        operator = BINARY_OPS.get(node.op)
-        assert operator is not None
+        operator = self._functions.binary_operator(node.op)
+        self.function_resolutions[id(node)] = operator
         element_type = operator.resolve(left_type.element, right_type.element)
         if element_type is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
@@ -174,8 +195,8 @@ class Annotator:
 
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> NqlType:
         operand_type = self.visit(node.operand, scope)
-        operator = UNARY_OPS.get(node.op)
-        assert operator is not None
+        operator = self._functions.unary_operator(node.op)
+        self.function_resolutions[id(node)] = operator
         element_type = operator.resolve(operand_type.element)
         if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
@@ -268,8 +289,8 @@ class Annotator:
         - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
         """
         # Resolve the function.
-        operator = AGGREGATE_OPS.get(node.name)
-        if operator is None and node.name != "group":
+        function = None if node.name == "group" else self._functions.function(node.name)
+        if function is None and node.name != "group":
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
 
         # Reject duplicate named arguments.
@@ -280,7 +301,7 @@ class Annotator:
             seen.add(named_arg.name)
 
         # `group` checks its own arguments.
-        if operator is None:
+        if function is None:
             return self._visit_group(node, scope)
 
         # Check the arguments against the signature: aggregates take exactly
@@ -295,21 +316,23 @@ class Annotator:
                 f"function {node.name!r} takes 1 argument, got {len(node.args)}", node.span
             )
 
+        self.function_resolutions[id(node)] = function
+
         # Fold the operand's axes past the enclosing context.
         operand_type = self.visit(node.args[0], scope)
         cardinality = context_cardinality(scope)
         if len(operand_type.cardinality) <= len(cardinality):
             raise AnnotationError(
-                f"aggregate '{operator.name}' operand has nothing to fold"
+                f"aggregate '{function.name}' operand has nothing to fold"
                 " beneath the enclosing context",
                 node.span,
             )
 
-        # Type one element through the operator.
-        element_type = operator.resolve(operand_type.element)
+        # Type one element through the function.
+        element_type = function.resolve(operand_type.element)
         if element_type is None:
             raise AnnotationError(
-                f"aggregate '{operator.name}' not supported for this type",
+                f"aggregate '{function.name}' not supported for this type",
                 node.span,
             )
         return NqlType(element_type, cardinality)

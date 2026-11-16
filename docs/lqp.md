@@ -175,7 +175,7 @@ struct constructors, projections, scans, filters and lifts
   the innermost input alignment with a fresh grouped alignment and gives
   `value` its own fresh nested alignment, because the row set changes.
 - **`AggregateNode` is the only depth-reducing operator.** It carries a
-  single `operand` edge — the value being folded — and an `op`
+  single `operand` edge — the value being folded — and a `function`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   aggregate's enclosing context `K`
   (the row cardinality of the innermost projection, value projection,

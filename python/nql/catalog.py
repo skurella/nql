@@ -1,5 +1,5 @@
-from nql.exec.values import Value
 from nql.types import NqlType
+from nql.values import Value
 
 
 class SchemaCatalog:

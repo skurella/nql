@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import NamedTuple, assert_never
 
-from nql.exec.ops import AggregateOp, BinaryOp, UnaryOp
+from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
 from nql.types import NqlType
 
 
@@ -186,7 +186,7 @@ class AggregateNode(AbstractLQPNode):
     that lowers cardinality depth — `LiftNode` raises it, `FilterNode` and
     `ProjectionNode` preserve it."""
 
-    op: AggregateOp
+    function: AggregateFunction
     operand: LQPNode
 
     def __post_init__(self) -> None:

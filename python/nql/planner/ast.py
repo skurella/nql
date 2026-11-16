@@ -65,7 +65,7 @@ class FieldAccess(Node):
 @dataclass(eq=False)
 class BinaryExpr(Node):
     """An infix arithmetic expression. `op` is the source operator symbol;
-    the annotator looks it up in `BINARY_OPS` to find the typing rule."""
+    the annotator looks it up in the `FunctionCatalog` to find the typing rule."""
 
     op: str  # "+", "-", "*", "/", "%"
     left: Expression

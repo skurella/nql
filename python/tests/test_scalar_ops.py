@@ -1,6 +1,6 @@
 import pytest
 
-from nql.exec.ops import BINARY_OPS, UNARY_OPS
+from nql.functions.builtins import BINARY_OPS, UNARY_OPS
 from nql.types import (
     BoolType,
     ElementType,

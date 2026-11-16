@@ -1,52 +1,11 @@
+"""The built-in functions and operators."""
+
 from collections.abc import Callable
-from dataclasses import dataclass
 
 from nql.errors import ExecutionError
-from nql.exec.values import Value
+from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
-
-
-@dataclass(frozen=True)
-class BinaryOp:
-    """`resolve` types one pair of elements: it takes the operands' element
-    types and returns the result's element type, or None if the operator
-    does not apply. The result cardinality is decided separately, by the
-    annotator."""
-
-    symbol: str
-    resolve: Callable[[ElementType, ElementType], ElementType | None]
-    apply: Callable[[Value, Value], Value]
-
-
-@dataclass(frozen=True)
-class UnaryOp:
-    """`resolve` types one element: it takes the operand's element type and
-    returns the result's element type, or None if the operator does not
-    apply. The result has the operand's cardinality, which the annotator
-    applies."""
-
-    symbol: str
-    resolve: Callable[[ElementType], ElementType | None]
-    apply: Callable[[Value], Value]
-
-
-@dataclass(frozen=True)
-class AggregateOp:
-    """A unary-shaped reducer. `resolve` types one element: it takes the
-    operand's element type and returns the result's element type, or None
-    if the aggregate does not apply. The result cardinality is decided
-    separately, by the annotator. `apply` folds a flat list of element
-    values to one result value — no broadcasting wrapper, since the
-    executor handles the outer-list recursion and the flattening of the
-    folded axes.
-
-    Folding several axes into one flat list is order-independent only
-    because all implemented aggregates are commutative; an order-sensitive
-    aggregate would see values outermost axis first."""
-
-    name: str
-    resolve: Callable[[ElementType], ElementType | None]
-    apply: Callable[[list[Value]], Value]
+from nql.values import Value
 
 
 def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
@@ -232,12 +191,12 @@ def _apply_all(values: list[Value]) -> Value:
     return all(values)
 
 
-AGGREGATE_OPS: dict[str, AggregateOp] = {
-    "count": AggregateOp("count", _count_resolve, _apply_count),
-    "sum": AggregateOp("sum", _sum_min_max_resolve, _apply_sum),
-    "min": AggregateOp("min", _sum_min_max_resolve, _apply_min),
-    "max": AggregateOp("max", _sum_min_max_resolve, _apply_max),
-    "avg": AggregateOp("avg", _avg_resolve, _apply_avg),
-    "any": AggregateOp("any", _bool_resolve, _apply_any),
-    "all": AggregateOp("all", _bool_resolve, _apply_all),
+AGGREGATE_FUNCTIONS: dict[str, AggregateFunction] = {
+    "count": AggregateFunction("count", _count_resolve, _apply_count),
+    "sum": AggregateFunction("sum", _sum_min_max_resolve, _apply_sum),
+    "min": AggregateFunction("min", _sum_min_max_resolve, _apply_min),
+    "max": AggregateFunction("max", _sum_min_max_resolve, _apply_max),
+    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg),
+    "any": AggregateFunction("any", _bool_resolve, _apply_any),
+    "all": AggregateFunction("all", _bool_resolve, _apply_all),
 }

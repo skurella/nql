@@ -1,7 +1,6 @@
 import functools
 from typing import assert_never
 
-from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
 from nql.planner.scope import (
@@ -144,14 +143,14 @@ class Builder:
                 right = self._lift_operand(right, left, node.right.span)
                 return lqp.BinaryExprNode(
                     output_type=output_type,
-                    op=BINARY_OPS[node.op],
+                    op=self._annotator.binary_operator_of(node),
                     left=left,
                     right=right,
                 )
             case ast.UnaryExpr():
                 return lqp.UnaryExprNode(
                     output_type=self._type_of(node),
-                    op=UNARY_OPS[node.op],
+                    op=self._annotator.unary_operator_of(node),
                     operand=self._build(node.operand, parent_lqp),
                 )
             case ast.Filter():
@@ -161,7 +160,7 @@ class Builder:
             case ast.Call():
                 return lqp.AggregateNode(
                     output_type=self._type_of(node),
-                    op=AGGREGATE_OPS[node.name],
+                    function=self._annotator.aggregate_of(node),
                     operand=self._build(node.args[0], parent_lqp),
                 )
             case ast.NameRef():
