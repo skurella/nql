@@ -85,7 +85,9 @@ These apply to every agent that prepares a PR:
   and the PR description verbatim as the body. Do not write a shorter
   or different message by hand.
 - **Refactors go first, in their own PR.** A behaviour change does
-  not carry the restructuring that prepares for it.
+  not carry the restructuring that prepares for it. A refactor that
+  rewrites executor code compares old against new on generated
+  inputs, including empty lists and every depth combination.
 - **A semantic change reports a before/after comparison.** When a PR
   changes what existing queries mean, run every query in
   `python/tests/queries.py` on `main` and on the branch, and account
@@ -150,6 +152,9 @@ orchestrator session:
   cost time, and the rule that would have prevented it); and whether
   it is still handling other work, such as another PR or an open
   discussion. The orchestrator then archives the session if it is not.
+- **Moves land first.** A PR that moves or renames a module goes
+  first, or the orchestrator holds other edits to that module until
+  it lands: a move conflicts with every change to the moved file.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.
