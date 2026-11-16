@@ -18,6 +18,7 @@ from nql.planner.scope import (
     context_input,
     innermost_bound_name,
     resolve,
+    resolve_bound_name,
 )
 from nql.span import Span
 from nql.types import (
@@ -399,6 +400,9 @@ class Builder:
             def function_span(self, name: str, field: str) -> Span:
                 return function_spans[name][field]
 
+            def is_bound_name(self, name: str) -> bool:
+                return name != ast.IT and resolve_bound_name(scope, name) is not None
+
         # Every node built before the call has a span, except those that an
         # enclosing call is still building, which reach this call only through
         # `apply_argument`'s `to` and `it`.
@@ -443,11 +447,13 @@ class Builder:
         bound name (`it` or the binder's) in the body is a direct edge to the
         input's LQP."""
         input_lqp = self.visit(node.input, scope)
+        self._check_binder(node.binder, scope)
         pipe_frame = PipeFrame(input_lqp, bound_name=bound_name(node.binder))
         return self.visit(node.body, [*scope, pipe_frame])
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> lqp.LQPNode:
         input_lqp = self.visit(node.obj, scope)
+        self._check_binder(node.struct.binder, scope)
         input_frame = InputFrame(input_lqp, bound_name=bound_name(node.struct.binder))
         projection, _ = self._visit_struct(node.struct.fields, [*scope, input_frame], input_frame)
         return projection
@@ -461,15 +467,43 @@ class Builder:
         element_scope = self._element_scope(input_lqp, scope, node.binder)
         return self.visit(node.expr, element_scope)
 
-    @staticmethod
+    @classmethod
     def _element_scope(
-        input_lqp: lqp.LQPNode, scope: Scope, binder: ast.Binder | None = None
+        cls, input_lqp: lqp.LQPNode, scope: Scope, binder: ast.Binder | None = None
     ) -> Scope:
         """The scope of a body evaluated once per element of `input_lqp`: a
         value projection's body or a filter predicate. It is `scope` plus an
         input frame for the element, which binds the binder's name (`it`
         without one) and resolves the element's fields (docs/scope.md)."""
+        cls._check_binder(binder, scope)
         return [*scope, InputFrame(input_lqp, bound_name=bound_name(binder))]
+
+    @staticmethod
+    def _check_binder(binder: ast.Binder | None, scope: Scope) -> None:
+        """A binder cannot reuse the name of an enclosing binder; `it =>` is
+        the same as no binder, and the innermost `it` wins."""
+        if binder is None or binder.name == ast.IT:
+            return
+        if resolve_bound_name(scope, binder.name) is not None:
+            raise AnnotationError(
+                f"{binder.name!r} is already bound by an enclosing binder; choose another name",
+                binder.span,
+            )
+
+    @staticmethod
+    def _check_item_name(item: ast.StructItem, scope: Scope) -> None:
+        """Inside a binder's body its bound name always means the bound value,
+        so a field of that name could not be read back by name. Such an item
+        is an error unless its value is the bound value itself (`{c}`)."""
+        if resolve_bound_name(scope, item.name) is None:
+            return
+        if isinstance(item.expr, ast.NameRef) and item.expr.name == item.name:
+            return
+        raise AnnotationError(
+            f"item {item.name!r} is named like the binder, which inside its body always means"
+            " the binder's value; give the item another name",
+            item.span,
+        )
 
     def _visit_struct(
         self, fields: list[ast.BodyItem], scope: Scope, it_frame: InputFrame | None
@@ -529,6 +563,7 @@ class Builder:
                             "duplicate field" if it_frame is None else "duplicate output field"
                         )
                         raise AnnotationError(f"{duplicate} {name!r}", field.span)
+                    self._check_item_name(field, scope)
                     add(name, self.visit(expr, field_scope), field.span)
 
         output_type = NqlType(StructType(fields=tuple(out_fields)), input_cardinality)

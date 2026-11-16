@@ -63,7 +63,8 @@ These apply uniformly to building the LQP and to execution.
   whose phase has completed on them (built at build time, materialized
   at execution), so a forward-referenced sibling is simply not in the
   frame yet.
-- Resolution walks innermost to outermost. The policy is isolated;
+- Resolution walks innermost to outermost, after looking for a binder's
+  name. The policy is isolated;
   changing it does not touch scope construction.
 - A name denotes the whole value it resolves to. **A name is paired with
   the rows of the context of the frame it resolves in**, and with nothing
@@ -115,11 +116,13 @@ These apply uniformly to building the LQP and to execution.
   a filter predicate or a pipe's body (`courses.{c => …}`,
   `courses.(c => …)`, `results[r => …]`, `x | xs => …`).
   A binder still lets the element's fields resolve by name.
-  - A bound name is looked up as part of its frame, before the element's
-    fields. A binder's name is found from a nested step too, like any name
-    of an outer frame: `courses.(c => lectures.{t: c.title})` reads each
-    course's title, paired with its lectures. A name of an inner frame (an
-    inner binder, a field of the inner element, a sibling) hides it.
+  - A binder's name is found from a nested step too:
+    `courses.(c => lectures.{t: c.title})` reads each course's title,
+    paired with its lectures. It is looked up before every other name, so
+    a sibling, a field (`*` entries included) or a catalog entry of that
+    name never hides it. A binder cannot reuse the name of an enclosing
+    binder, and an item written inside its body cannot take its name
+    unless the item's value is the bound value (`{c}`).
   - `it` is a reserved word — it cannot name a field or a function.
     `it =>` is the same as no binder. `it` names nothing when the innermost
     input or pipe frame has a binder with another name: in
@@ -241,7 +244,7 @@ def visit(node, scope: Scope) -> Result:
             return ... # uses scope, contributes nothing
 
         case NameRef(name):
-            return resolve(scope, name)              # bound names included; `it` only innermost
+            return resolve(scope, name)              # a binder's name first; `it` only innermost
 
         case StructLiteral(fields):
             frame = Frame()

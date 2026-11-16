@@ -130,10 +130,10 @@ type Scope = list[Frame]
 def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
     """Resolve `name` in `scope` (docs/scope.md).
 
-    Walks the frames innermost → outermost and takes the first frame whose
-    `lookup` finds the name. An input or pipe frame finds its bound name
-    before its fields, so a nested step reaches an enclosing element by its
-    binder's name, and a name of an inner frame hides it.
+    A written bound name (a binder's `c`) is looked up first, so a sibling,
+    a field or a catalog entry named `c` never hides it; a nested step
+    reaches an enclosing element by it. Any other name walks the frames
+    innermost → outermost and takes the first frame whose `lookup` finds it.
 
     `it` is the exception: it names the bound value of the innermost input
     or pipe frame only, and nothing when that frame's bound name is written
@@ -141,6 +141,9 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
 
     Returns the LQP node the name resolves to and the context of the frame
     it resolved in: the rows the name is paired with."""
+    # A binder's name first; `it` is not a written name, see the walk below.
+    if name != ast.IT and (bound := resolve_bound_name(scope, name)) is not None:
+        return bound
     for subscope in subscopes(scope):
         frame = subscope[-1]
         match frame.lookup(name):
@@ -152,6 +155,18 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
                 continue
             case result:
                 return result, context_cardinality(subscope)
+    return None
+
+
+def resolve_bound_name(scope: Scope, bound_name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
+    """The value of the innermost input or pipe frame binding the written
+    name `bound_name` (a binder's, never `it`), and the frame's context, or
+    None when no frame binds it."""
+    assert bound_name != ast.IT, "`it` is resolved by `resolve` itself"
+    for subscope in subscopes(scope):
+        frame = subscope[-1]
+        if isinstance(frame, InputFrame | PipeFrame) and frame.bound_name == bound_name:
+            return frame.input_lqp, context_cardinality(subscope)
     return None
 
 

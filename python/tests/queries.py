@@ -756,13 +756,25 @@ BINDER_QUERIES = [
     "results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})",
     "courses | cs => students.(count(cs))",
     "courses.(c => lectures | ls => c.title)",
-    # Lookup is innermost first: an inner binder, a field of the inner
-    # element or a sibling hides an outer bound name, which in turn hides
-    # its element's field of the same name.
-    "courses.(c => lectures.(c => c.week))",
+    # A bound name wins over every other name: a sibling, a field of the
+    # element or of an inner element (`*` entries included), a catalog entry.
+    "courses.{c: it, x: lectures.(c => c.week)}",
     "courses.(title => lectures.{t: title})",
-    "courses.(c => {c: 1, d: c})",
     "courses.(staff_name => lectures.{t: staff_name})",
+    "courses.(students => count(students.lectures))",
+    "courses.(week => lectures.{*, w: week.title})",
+    "courses.{title => *, t: title.title}",
+    "courses.(week => group(lectures))",
+    # A name can be bound again once the first binder's body has ended.
+    "results.(r => r.grade).(r => r + 1)",
+    "results | r => count(r) | r => r + 1",
+    # `it =>` is not a written name: nested `it =>` binders are fine.
+    "courses.(it => lectures.(it => it.week))",
+    # An item may take the bound name when its value is the bound value.
+    "results.(r => {r, g: r.grade})",
+    "courses.(c => lectures.{c})",
+    "courses | cs => {cs}",
+    "courses.(c => {n: count(lectures)}.({c, n}))",
     "courses.(c => group(lectures, by: {week}).{week, n: count(value)})",
     # An inner step without a binder binds `it` again.
     "courses.(c => lectures.{w: it.week})",

@@ -115,6 +115,11 @@ class Call(ABC):
         """The span of the item of the `FUNCTION` argument `name`, already
         applied, that produced its output field `field`."""
 
+    @abstractmethod
+    def is_bound_name(self, name: str) -> bool:
+        """Whether `name` is a binder's name at the call, which then always
+        means the bound value (docs/scope.md)."""
+
 
 @dataclass(frozen=True)
 class ListFunction(ABC):
@@ -251,11 +256,20 @@ class GroupFunction(ListFunction):
 
         for name, key_field in key_lqp.fields:
             if input_struct.has_field(name) and not is_element_field(name, key_field):
-                raise AnnotationError(
-                    f"group key {name!r} is not a pure field reference; give the key"
-                    " another name, e.g. {k: ...}",
-                    call.function_span("by", name),
-                )
+                # Under a binder `week`, the only key `week` an item may write
+                # is `{week}`, which reads the binder: renaming the key would
+                # hide that, so the message names the binder.
+                if call.is_bound_name(name):
+                    message = (
+                        f"group key {name!r} reads the binder {name!r}, not the element's"
+                        " field; rename the binder"
+                    )
+                else:
+                    message = (
+                        f"group key {name!r} is not a pure field reference; give the key"
+                        " another name, e.g. {k: ...}"
+                    )
+                raise AnnotationError(message, call.function_span("by", name))
 
         # The group node keeps the key whole, next to `value`, whose rows drop
         # the fields the key carries.

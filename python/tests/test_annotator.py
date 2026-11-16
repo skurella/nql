@@ -273,6 +273,30 @@ BINDER_ANNOTATION_ERROR_QUERIES = [
     "results[r => it.grade > 90]",
     "courses.{x: lectures.(l => it.week)}",
     "courses.{c => t: it.title}",
+    # A binder cannot reuse an enclosing binder's name.
+    "courses.(c => lectures.(c => c.week))",
+    "results | r => r.(r => grade)",
+    "courses.(c => lectures[c => c.week > 1])",
+    "courses.(c => lectures | c => count(c))",
+    # Inside a binder's body, an item cannot take the bound name.
+    "results.(r => {r: r.grade})",
+    "courses.(c => {c: 1, x: lectures.{t: c}})",
+    "courses.(c => {c: 1, d: c})",
+    "courses.{c => c: 1, t: c}",
+    "courses.(c => {c: title}.(1))",
+    "courses.(c => {x: {c: 1}})",
+    "courses.(c => lectures.(l => {l: c}))",
+    "courses.(c => lectures.{c: week})",
+    "courses.(c => group(lectures, by: {c: week}))",
+    "results | r => {r: count(r)}",
+    # A `by:` key named like an element field must read that field; under a
+    # binder of that name it reads the binder.
+    "courses.(week => group(lectures, by: {week}))",
+    "courses.lectures | week => group(week, by: {week})",
+    "courses.(week => group(lectures, by: {week: week}))",
+    # A key reading another bound value gets the rename-the-key message.
+    "courses.(c => group(lectures, by: {week: c}))",
+    "courses.(group(lectures, by: {week: it}))",
     # Names bound inside a body do not leak out of it.
     "courses.(c => title).(c)",
     "(results | rs => count(rs)) + count(rs)",

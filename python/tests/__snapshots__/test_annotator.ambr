@@ -1613,12 +1613,68 @@
     |                                     ^^
   '''
 # ---
+# name: test_binder_annotation_error[courses.(c => group(lectures, by: {c: week}))]
+  '''
+  item 'c' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | courses.(c => group(lectures, by: {c: week}))
+    |                                    ^^^^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => group(lectures, by: {week: c}))]
+  '''
+  group key 'week' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+  1 | courses.(c => group(lectures, by: {week: c}))
+    |                                    ^^^^^^^
+  '''
+# ---
 # name: test_binder_annotation_error[courses.(c => it.title)]
   '''
   'it' is not bound here: the binder names this value 'c'; write 'c'
   
   1 | courses.(c => it.title)
     |               ^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => lectures | c => count(c))]
+  '''
+  'c' is already bound by an enclosing binder; choose another name
+  
+  1 | courses.(c => lectures | c => count(c))
+    |                          ^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => lectures.(c => c.week))]
+  '''
+  'c' is already bound by an enclosing binder; choose another name
+  
+  1 | courses.(c => lectures.(c => c.week))
+    |                         ^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => lectures.(l => {l: c}))]
+  '''
+  item 'l' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | courses.(c => lectures.(l => {l: c}))
+    |                               ^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => lectures.{c: week})]
+  '''
+  item 'c' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | courses.(c => lectures.{c: week})
+    |                         ^^^^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => lectures[c => c.week > 1])]
+  '''
+  'c' is already bound by an enclosing binder; choose another name
+  
+  1 | courses.(c => lectures[c => c.week > 1])
+    |                        ^
   '''
 # ---
 # name: test_binder_annotation_error[courses.(c => lectures[l => it.week > 1])]
@@ -1637,12 +1693,84 @@
     |                       ^
   '''
 # ---
+# name: test_binder_annotation_error[courses.(c => {c: 1, d: c})]
+  '''
+  item 'c' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | courses.(c => {c: 1, d: c})
+    |                ^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => {c: 1, x: lectures.{t: c}})]
+  '''
+  item 'c' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | courses.(c => {c: 1, x: lectures.{t: c}})
+    |                ^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => {c: title}.(1))]
+  '''
+  item 'c' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | courses.(c => {c: title}.(1))
+    |                ^^^^^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(c => {x: {c: 1}})]
+  '''
+  item 'c' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | courses.(c => {x: {c: 1}})
+    |                    ^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(group(lectures, by: {week: it}))]
+  '''
+  group key 'week' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+  1 | courses.(group(lectures, by: {week: it}))
+    |                               ^^^^^^^^
+  '''
+# ---
 # name: test_binder_annotation_error[courses.(lectures | ls => {c: it, n: count(ls)})]
   '''
   'it' is not bound here: the binder names this value 'ls'; write 'ls'
   
   1 | courses.(lectures | ls => {c: it, n: count(ls)})
     |                               ^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(week => group(lectures, by: {week: week}))]
+  '''
+  group key 'week' reads the binder 'week', not the element's field; rename the binder
+  
+  1 | courses.(week => group(lectures, by: {week: week}))
+    |                                       ^^^^^^^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.(week => group(lectures, by: {week}))]
+  '''
+  group key 'week' reads the binder 'week', not the element's field; rename the binder
+  
+  1 | courses.(week => group(lectures, by: {week}))
+    |                                       ^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.lectures | week => group(week, by: {week})]
+  '''
+  group key 'week' reads the binder 'week', not the element's field; rename the binder
+  
+  1 | courses.lectures | week => group(week, by: {week})
+    |                                             ^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.{c => c: 1, t: c}]
+  '''
+  item 'c' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | courses.{c => c: 1, t: c}
+    |               ^^^^
   '''
 # ---
 # name: test_binder_annotation_error[courses.{c => t: it.title}]
@@ -1661,12 +1789,36 @@
     |                            ^^
   '''
 # ---
+# name: test_binder_annotation_error[results | r => r.(r => grade)]
+  '''
+  'r' is already bound by an enclosing binder; choose another name
+  
+  1 | results | r => r.(r => grade)
+    |                   ^
+  '''
+# ---
+# name: test_binder_annotation_error[results | r => {r: count(r)}]
+  '''
+  item 'r' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | results | r => {r: count(r)}
+    |                 ^^^^^^^^^^^
+  '''
+# ---
 # name: test_binder_annotation_error[results | rs => count(rs) | n => n + count(rs)]
   '''
   name 'rs' not in scope
   
   1 | results | rs => count(rs) | n => n + count(rs)
     |                                            ^^
+  '''
+# ---
+# name: test_binder_annotation_error[results.(r => {r: r.grade})]
+  '''
+  item 'r' is named like the binder, which inside its body always means the binder's value; give the item another name
+  
+  1 | results.(r => {r: r.grade})
+    |                ^^^^^^^^^^
   '''
 # ---
 # name: test_binder_annotation_error[results[r => it.grade > 90]]
@@ -1683,6 +1835,9 @@
 # name: test_binder_annotations[courses | cs => students.(count(cs))]
   'int @ (A,)'
 # ---
+# name: test_binder_annotations[courses | cs => {cs}]
+  '{cs: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)}'
+# ---
 # name: test_binder_annotations[courses.(c => count(c.lectures))]
   'int @ (A,)'
 # ---
@@ -1698,11 +1853,11 @@
 # name: test_binder_annotations[courses.(c => lectures | ls => c.title)]
   'text @ (A,)'
 # ---
-# name: test_binder_annotations[courses.(c => lectures.(c => c.week))]
-  'int @ (A, B)'
-# ---
 # name: test_binder_annotations[courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))]
   '{course: text, week: int, room: text} @ (A, B, C)'
+# ---
+# name: test_binder_annotations[courses.(c => lectures.{c})]
+  '{c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)'
 # ---
 # name: test_binder_annotations[courses.(c => lectures.{title, staff_name: c.staff_name})]
   '{title: text, staff_name: text} @ (A, B)'
@@ -1719,11 +1874,14 @@
 # name: test_binder_annotations[courses.(c => lectures[it.week > 1].title)]
   'text @ (A, B)'
 # ---
-# name: test_binder_annotations[courses.(c => {c: 1, d: c})]
-  '{c: int, d: int} @ (A,)'
+# name: test_binder_annotations[courses.(c => {n: count(lectures)}.({c, n}))]
+  '{c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, n: int} @ (A,)'
 # ---
 # name: test_binder_annotations[courses.(it => count(it.lectures))]
   'int @ (A,)'
+# ---
+# name: test_binder_annotations[courses.(it => lectures.(it => it.week))]
+  'int @ (A, B)'
 # ---
 # name: test_binder_annotations[courses.(it => lectures.{w: it.week})]
   '{w: int} @ (A, B)'
@@ -1737,11 +1895,20 @@
 # name: test_binder_annotations[courses.(staff_name => lectures.{t: staff_name})]
   '{t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)'
 # ---
+# name: test_binder_annotations[courses.(students => count(students.lectures))]
+  'int @ (A,)'
+# ---
 # name: test_binder_annotations[courses.(title => lectures.{t: title})]
-  '{t: text} @ (A, B)'
+  '{t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)'
 # ---
 # name: test_binder_annotations[courses.(title => title.staff_name)]
   'text @ (A,)'
+# ---
+# name: test_binder_annotations[courses.(week => group(lectures))]
+  '{week: int, title: text, value: {} @ (C,)} @ (A, B)'
+# ---
+# name: test_binder_annotations[courses.(week => lectures.{*, w: week.title})]
+  '{week: int, title: text, w: text} @ (A, B)'
 # ---
 # name: test_binder_annotations[courses.lectures.(l => l.week * 2)]
   'int @ (A, B)'
@@ -1758,13 +1925,22 @@
 # name: test_binder_annotations[courses.{c => x: lectures.{t: c.title}}]
   '{x: {t: text} @ (B,)} @ (A,)'
 # ---
+# name: test_binder_annotations[courses.{c: it, x: lectures.(c => c.week)}]
+  '{c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: int @ (B,)} @ (A,)'
+# ---
 # name: test_binder_annotations[courses.{it => *, n: count(it.lectures)}]
   '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)'
 # ---
 # name: test_binder_annotations[courses.{title => *, n: count(lectures)}]
   '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)'
 # ---
+# name: test_binder_annotations[courses.{title => *, t: title.title}]
+  '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), t: text} @ (A,)'
+# ---
 # name: test_binder_annotations[results | it => count(it)]
+  'int'
+# ---
+# name: test_binder_annotations[results | r => count(r) | r => r + 1]
   'int'
 # ---
 # name: test_binder_annotations[results | rs => count(rs) | n => n + 1]
@@ -1772,6 +1948,12 @@
 # ---
 # name: test_binder_annotations[results | rs => count(rs)]
   'int'
+# ---
+# name: test_binder_annotations[results.(r => r.grade).(r => r + 1)]
+  'int @ (A,)'
+# ---
+# name: test_binder_annotations[results.(r => {r, g: r.grade})]
+  '{r: {student_name: text, course_title: text, grade: int}, g: int} @ (A,)'
 # ---
 # name: test_binder_annotations[results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})]
   '{row: {student_name: text, course_title: text, grade: int}, rank: int} @ (A,)'
