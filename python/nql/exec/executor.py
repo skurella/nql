@@ -125,6 +125,17 @@ def _concatenate_axes(value: Value, depth: int) -> list[Value]:
     return [element for item in value for element in _concatenate_axes(item, depth - 1)]
 
 
+def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
+    """Once per row of the first `context_depth` axes, the remaining
+    `input_depth - context_depth` axes of `value` concatenated into one list,
+    as `group` concatenates its rows."""
+
+    def concatenate(nested: Value) -> Value:
+        return _concatenate_axes(nested, input_depth - context_depth)
+
+    return _apply_per_row(context_depth, concatenate, value)
+
+
 def _aggregate(
     value: Value, function: AggregateFunction, result_depth: int, operand_depth: int
 ) -> Value:
@@ -196,6 +207,12 @@ class Executor:
                     input_value,
                     self.execute(key_node),
                     _group_dropped_fields(input_node.output_type, output_type),
+                    len(output_type.cardinality) - 1,
+                    len(input_node.output_type.cardinality),
+                )
+            case lqp.FlattenNode(input=input_node, output_type=output_type):
+                return _flatten(
+                    self.execute(input_node),
                     len(output_type.cardinality) - 1,
                     len(input_node.output_type.cardinality),
                 )

@@ -184,6 +184,30 @@ GROUP_BY_QUERIES = [
     "courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}",
 ]
 
+FLATTEN_QUERIES = [
+    # `flatten` concatenates every axis of its input past the enclosing
+    # context into one list, with a fresh alignment.
+    "flatten(courses.lectures)",
+    "flatten(courses.lectures)[week = 1].title",
+    "flatten(degrees.years.modules).code",
+    "flatten(degrees.years).year",
+    # Inside a row, each row's input is flattened; a list read whole in the
+    # row is flattened whole.
+    "degrees.{name, codes: flatten(years.modules).code}",
+    "degrees.(flatten(years.modules).code)",
+    "courses.{title, n: count(flatten(courses.lectures))}",
+    # Lateral unnest: carry the enclosing row's fields into the nested rows,
+    # then flatten.
+    "flatten(courses.(lectures.{title, staff_name}))",
+    "flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))",
+    # Fewer levels: flatten part of a path.
+    "flatten(degrees.years).(modules.code)",
+    "group(flatten(courses.lectures), by: {week}).{week, n: count(value)}",
+    # Empty lists contribute no elements.
+    "flatten(degrees[false].years.modules)",
+    "flatten(degrees.years.modules[false])",
+]
+
 AGGREGATE_QUERIES = [
     "count(students)",
     "count(students.cohort)",

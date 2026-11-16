@@ -1,0 +1,242 @@
+# serializer version: 1
+# name: test_flatten_queries[courses.{title, n: count(flatten(courses.lectures))}]
+  '''
+  [
+    {
+      "n": 9,
+      "title": "Signals and Systems"
+    },
+    {
+      "n": 9,
+      "title": "Information Theory"
+    },
+    {
+      "n": 9,
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_flatten_queries[degrees.(flatten(years.modules).code)]
+  '''
+  [
+    [
+      "EE101",
+      "EE102",
+      "EE201"
+    ],
+    [
+      "EE103"
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_flatten_queries[degrees.{name, codes: flatten(years.modules).code}]
+  '''
+  [
+    {
+      "codes": [
+        "EE101",
+        "EE102",
+        "EE201"
+      ],
+      "name": "MEng Electronic Engineering"
+    },
+    {
+      "codes": [
+        "EE103"
+      ],
+      "name": "BEng Electrical Engineering"
+    },
+    {
+      "codes": [],
+      "name": "MSc Communications"
+    }
+  ]
+  '''
+# ---
+# name: test_flatten_queries[flatten(courses.(lectures.{title, staff_name}))]
+  '''
+  [
+    {
+      "staff_name": "Nyquist",
+      "title": "Continuous-Time Signals"
+    },
+    {
+      "staff_name": "Nyquist",
+      "title": "Fourier Series"
+    },
+    {
+      "staff_name": "Nyquist",
+      "title": "Laplace Transforms"
+    },
+    {
+      "staff_name": "Shannon",
+      "title": "Entropy"
+    },
+    {
+      "staff_name": "Shannon",
+      "title": "Mutual Information"
+    },
+    {
+      "staff_name": "Shannon",
+      "title": "Channel Capacity"
+    },
+    {
+      "staff_name": "Mead",
+      "title": "CMOS Logic"
+    },
+    {
+      "staff_name": "Mead",
+      "title": "Layout"
+    },
+    {
+      "staff_name": "Mead",
+      "title": "Timing"
+    }
+  ]
+  '''
+# ---
+# name: test_flatten_queries[flatten(courses.lectures)[week = 1].title]
+  '''
+  [
+    "Continuous-Time Signals",
+    "Entropy",
+    "CMOS Logic"
+  ]
+  '''
+# ---
+# name: test_flatten_queries[flatten(courses.lectures)]
+  '''
+  [
+    {
+      "title": "Continuous-Time Signals",
+      "week": 1
+    },
+    {
+      "title": "Fourier Series",
+      "week": 2
+    },
+    {
+      "title": "Laplace Transforms",
+      "week": 3
+    },
+    {
+      "title": "Entropy",
+      "week": 1
+    },
+    {
+      "title": "Mutual Information",
+      "week": 2
+    },
+    {
+      "title": "Channel Capacity",
+      "week": 3
+    },
+    {
+      "title": "CMOS Logic",
+      "week": 1
+    },
+    {
+      "title": "Layout",
+      "week": 2
+    },
+    {
+      "title": "Timing",
+      "week": 3
+    }
+  ]
+  '''
+# ---
+# name: test_flatten_queries[flatten(degrees.years).(modules.code)]
+  '''
+  [
+    [
+      "EE101",
+      "EE102"
+    ],
+    [
+      "EE201"
+    ],
+    [
+      "EE103"
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_flatten_queries[flatten(degrees.years).year]
+  '''
+  [
+    1,
+    2,
+    1,
+    2
+  ]
+  '''
+# ---
+# name: test_flatten_queries[flatten(degrees.years.modules).code]
+  '''
+  [
+    "EE101",
+    "EE102",
+    "EE201",
+    "EE103"
+  ]
+  '''
+# ---
+# name: test_flatten_queries[flatten(degrees.years.modules[false])]
+  '[]'
+# ---
+# name: test_flatten_queries[flatten(degrees[false].years.modules)]
+  '[]'
+# ---
+# name: test_flatten_queries[flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))]
+  '''
+  [
+    {
+      "course_title": "Signals and Systems",
+      "grade": 91,
+      "n": 1,
+      "student_name": "Ada"
+    },
+    {
+      "course_title": "Information Theory",
+      "grade": 88,
+      "n": 2,
+      "student_name": "Grace"
+    },
+    {
+      "course_title": "Information Theory",
+      "grade": 89,
+      "n": 2,
+      "student_name": "Ada"
+    },
+    {
+      "course_title": "VLSI Design",
+      "grade": 94,
+      "n": 1,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_flatten_queries[group(flatten(courses.lectures), by: {week}).{week, n: count(value)}]
+  '''
+  [
+    {
+      "n": 3,
+      "week": 1
+    },
+    {
+      "n": 3,
+      "week": 2
+    },
+    {
+      "n": 3,
+      "week": 3
+    }
+  ]
+  '''
+# ---

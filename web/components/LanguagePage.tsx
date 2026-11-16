@@ -85,9 +85,9 @@ export default function LanguagePage() {
 
               <FeatureBlock name="Flatten (lateral unnest)">
                 <p className="prose">
-                  <code>flatten(x, nested_table)</code> laterally unnests a nested table, propagating
-                  outer fields into each inner row. Enables the window function pattern without
-                  frame clause syntax.
+                  <code>flatten(x)</code> concatenates every list level of <code>x</code> into one
+                  list. Carrying outer fields into each inner row first unnests laterally, which
+                  enables the window function pattern without frame clause syntax.
                 </p>
               </FeatureBlock>
 

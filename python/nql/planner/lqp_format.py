@@ -91,6 +91,8 @@ def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None
                 expr = f"filter {ref(input_node)} by {ref(predicate)} : {type_formatter.format(t)}"
             case lqp.GroupByNode(input=input_node, key=key_node, output_type=t):
                 expr = f"group {ref(input_node)} by {ref(key_node)} : {type_formatter.format(t)}"
+            case lqp.FlattenNode(input=input_node, output_type=t):
+                expr = f"flatten {ref(input_node)} : {type_formatter.format(t)}"
             case lqp.BinaryExprNode(op=operator, left=left, right=right, output_type=t):
                 expr = (
                     f"binary_expr {operator.symbol}"

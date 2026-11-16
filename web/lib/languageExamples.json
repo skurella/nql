@@ -26,8 +26,16 @@
       "name": "Flatten (lateral unnest)",
       "examples": [
         {
-          "query": "customers.orders.{\n    items: group(items, by: {cheap: price < 50})\n        .{cheap, category_count: count(value), value}\n        | flatten(it, value)\n}",
-          "comment": "every item row carries its category's count"
+          "query": "flatten(customers.orders.items).name",
+          "comment": "every item of every order of every customer, in one list"
+        },
+        {
+          "query": "flatten(customers.(orders.(items.{name, price, country})))",
+          "comment": "lateral unnest: each item row carries its customer's country"
+        },
+        {
+          "query": "flatten(\n    group(customers.orders.items, by: {cheap: price < 50})\n        .(value.{cheap, n: count(value), *})\n)",
+          "comment": "every item row carries the size of its price band"
         }
       ]
     },

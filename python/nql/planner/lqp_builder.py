@@ -1,7 +1,7 @@
 import functools
 from typing import assert_never
 
-from nql.functions.declarations import AggregateFunction, GroupFunction
+from nql.functions.declarations import AggregateFunction, FlattenFunction, GroupFunction
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
 from nql.planner.scope import (
@@ -167,6 +167,11 @@ class Builder:
                         )
                     case GroupFunction():
                         return self._build_group(node, call.arguments, parent_lqp)
+                    case FlattenFunction():
+                        return lqp.FlattenNode(
+                            output_type=self._type_of(node),
+                            input=self._build(call.arguments["input"], parent_lqp),
+                        )
                     case _:
                         raise AssertionError(f"no LQP for function {call.function.name!r}")
             case ast.NameRef():

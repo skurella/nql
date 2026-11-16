@@ -158,6 +158,37 @@ class GroupByNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class FlattenNode(AbstractLQPNode):
+    """Concatenates every axis of `input` past the enclosing context `K` into
+    one list, once per row of `K`. `K` is the output's cardinality without
+    its last axis; the input has at least two axes past it, and the output
+    mints a fresh alignment for the concatenated list."""
+
+    input: LQPNode
+
+    def __post_init__(self) -> None:
+        input_type = self.input.output_type
+        output_cardinality = self.output_type.cardinality
+        assert self.output_type.element == input_type.element, (
+            f"FlattenNode output element {self.output_type.element} "
+            f"differs from input element {input_type.element}"
+        )
+        assert output_cardinality, "FlattenNode output has empty cardinality"
+        context = output_cardinality[:-1]
+        assert (
+            len(input_type.cardinality) >= len(context) + 2
+            and input_type.cardinality[: len(context)] == context
+        ), (
+            f"FlattenNode input {input_type.cardinality} does not have two axes "
+            f"past its context {context}"
+        )
+        assert output_cardinality[-1] not in input_type.cardinality, (
+            f"FlattenNode output {output_cardinality} does not mint a fresh alignment "
+            f"(input {input_type.cardinality})"
+        )
+
+
+@dataclass(eq=False)
 class ScanNode(AbstractLQPNode):
     """Leaf node representing a named catalog lookup. The value is resolved at
     execution time, keeping the LQP data-independent. For singleton entries
@@ -250,6 +281,7 @@ type LQPNode = (
     | LiftNode
     | FilterNode
     | GroupByNode
+    | FlattenNode
     | BinaryExprNode
     | UnaryExprNode
     | AggregateNode
@@ -284,6 +316,8 @@ def slots(node: LQPNode) -> list[Slot]:
             return [Slot("input", input_node, False), Slot("predicate", predicate, False)]
         case GroupByNode(input=input_node, key=key_node):
             return [Slot("input", input_node, False), Slot("key", key_node, False)]
+        case FlattenNode(input=input_node):
+            return [Slot("input", input_node, False)]
         case BinaryExprNode(left=left, right=right):
             return [Slot("left", left, False), Slot("right", right, False)]
         case UnaryExprNode(operand=operand) | AggregateNode(operand=operand):

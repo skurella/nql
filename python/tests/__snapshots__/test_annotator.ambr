@@ -1558,6 +1558,85 @@
 # name: test_filter_annotations[{students[cohort >= 2024]}]
   '{students: {name: text, cohort: int} @ (A,)}'
 # ---
+# name: test_flatten_annotation_error[courses.{x: flatten(lectures)}]
+  '''
+  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  
+  1 | courses.{x: flatten(lectures)}
+    |             ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten_annotation_error[flatten(courses.lectures, by: {week})]
+  '''
+  function 'flatten' has no parameter 'by'
+  
+  1 | flatten(courses.lectures, by: {week})
+    |                           ^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten_annotation_error[flatten(courses.lectures, degrees.years)]
+  '''
+  function 'flatten' takes 1 argument, got 2
+  
+  1 | flatten(courses.lectures, degrees.years)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten_annotation_error[flatten(department)]
+  '''
+  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  
+  1 | flatten(department)
+    | ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten_annotation_error[flatten(students)]
+  '''
+  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  
+  1 | flatten(students)
+    | ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten_annotations[courses.{title, n: count(flatten(courses.lectures))}]
+  '{title: text, n: int} @ (A,)'
+# ---
+# name: test_flatten_annotations[degrees.(flatten(years.modules).code)]
+  'text @ (A, B)'
+# ---
+# name: test_flatten_annotations[degrees.{name, codes: flatten(years.modules).code}]
+  '{name: text, codes: text @ (B,)} @ (A,)'
+# ---
+# name: test_flatten_annotations[flatten(courses.(lectures.{title, staff_name}))]
+  '{title: text, staff_name: text} @ (A,)'
+# ---
+# name: test_flatten_annotations[flatten(courses.lectures)[week = 1].title]
+  'text @ (A,)'
+# ---
+# name: test_flatten_annotations[flatten(courses.lectures)]
+  '{week: int, title: text} @ (A,)'
+# ---
+# name: test_flatten_annotations[flatten(degrees.years).(modules.code)]
+  'text @ (A, B)'
+# ---
+# name: test_flatten_annotations[flatten(degrees.years).year]
+  'int @ (A,)'
+# ---
+# name: test_flatten_annotations[flatten(degrees.years.modules).code]
+  'text @ (A,)'
+# ---
+# name: test_flatten_annotations[flatten(degrees.years.modules[false])]
+  '{code: text, credits: int} @ (A,)'
+# ---
+# name: test_flatten_annotations[flatten(degrees[false].years.modules)]
+  '{code: text, credits: int} @ (A,)'
+# ---
+# name: test_flatten_annotations[flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))]
+  '{course_title: text, n: int, student_name: text, grade: int} @ (A,)'
+# ---
+# name: test_flatten_annotations[group(flatten(courses.lectures), by: {week}).{week, n: count(value)}]
+  '{week: int, n: int} @ (A,)'
+# ---
 # name: test_group_by_annotations[courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}]
   '{title: text, g: {week: int, n: int} @ (B,)} @ (A,)'
 # ---

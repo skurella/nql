@@ -6,6 +6,7 @@ from nql.errors import ExecutionError
 from nql.functions.declarations import (
     AggregateFunction,
     BinaryOp,
+    FlattenFunction,
     GroupFunction,
     ListFunction,
     UnaryOp,
@@ -206,4 +207,5 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     "any": AggregateFunction("any", _bool_resolve, _apply_any),
     "all": AggregateFunction("all", _bool_resolve, _apply_all),
     "group": GroupFunction("group"),
+    "flatten": FlattenFunction("flatten"),
 }
