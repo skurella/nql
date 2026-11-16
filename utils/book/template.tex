@@ -129,6 +129,25 @@ $endif$
 \RecustomVerbatimEnvironment{Highlighting}{Verbatim}{%
   commandchars=\\\{\},fontsize=\codesize,breaklines=true,breakanywhere=false,
   breaksymbolleft={\color{muted}\tiny\ensuremath{\hookrightarrow}},breakindent=1.5em}
+% Widow and orphan control inside listings: fancyvrb puts a penalty before
+% each line; forbid breaks that would leave fewer than 3 lines on either
+% side. \booklistinglines (set by book.lua) is the listing's line count.
+\newcount\bookvline
+\def\booklistinglines{0}
+\makeatletter
+\def\FV@ListProcessLine@iii#1{%
+  \global\bookvline=2 \penalty\@M
+  \box\@tempboxa
+  \setbox\@tempboxa=\FV@ListProcessLine{#1}%
+  \let\FV@ProcessLine\FV@ListProcessLine@iv}
+\def\FV@ListProcessLine@iv#1{%
+  \global\advance\bookvline\@ne
+  \ifnum\bookvline<4 \penalty\@M
+  \else\ifnum\bookvline>\numexpr\booklistinglines-2\relax \penalty\@M
+  \else\penalty\interlinepenalty\fi\fi
+  \box\@tempboxa
+  \setbox\@tempboxa=\FV@ListProcessLine{#1}}
+\makeatother
 \newtcolorbox{bookcodebox}{%
   enhanced,breakable,colback=codebg,colframe=codebg,boxrule=0pt,
   borderline west={1.2pt}{0pt}{accent!55},

@@ -209,6 +209,7 @@ local function handle_code(cb, d)
   if d and d.caption then
     -- Short listings move whole to the next page rather than split.
     local _, nlines = cb.text:gsub('\n', '')
+    nlines = nlines + 1
     local keep = nlines <= 14 and nlines + 1 or 8
     out[#out + 1] = latex(('\\booklisting{%s}{%s}{%d}'):format(
       to_latex_inlines(md_inlines(d.caption)), d.label or '', keep))
@@ -217,6 +218,8 @@ local function handle_code(cb, d)
     warn('code block without caption: ' .. (cb.text:sub(1, 50):gsub('\n', ' ')))
     out[#out + 1] = latex('\\booklistingnocap')
   end
+  local _, total = cb.text:gsub('\n', '')
+  out[1].text = ('\\def\\booklistinglines{%d}'):format(total + 1) .. out[1].text
   out[#out + 1] = cb
   return out
 end
@@ -450,7 +453,7 @@ local function keep_leadins(blocks)
   for i, b in ipairs(blocks) do
     local nxt = blocks[i + 1]
     local intro = nxt and nxt.t == 'RawBlock'
-      and nxt.text:match('^\\booklisting')
+      and nxt.text:match('\\booklisting[{n]')
       -- Not before tables: a page break that is still pending when a
       -- longtable starts is taken by longtable, which then repeats its
       -- header at the top of the new page.
@@ -460,7 +463,14 @@ local function keep_leadins(blocks)
       local lines = math.ceil(#pandoc.utils.stringify(b) / 68) + 1
       local keep = tonumber(nxt.text:match('}{(%d+)}$')) or 8
       local need = lines + math.ceil(keep * 10.1 / 12.4) + 5
-      out:insert(latex(('\\Needspace{%d\\baselineskip}'):format(need)))
+      -- If a heading introduces the paragraph, keep the heading too.
+      local at = #out + 1
+      while at > 1 and (out[at - 1].t == 'Header'
+          or (out[at - 1].t == 'RawBlock' and out[at - 1].text:match('^\\Needspace'))) do
+        at = at - 1
+      end
+      if at <= #out then need = need + 3 end
+      out:insert(at, latex(('\\Needspace{%d\\baselineskip}'):format(need)))
     end
     out:insert(b)
   end
@@ -468,7 +478,7 @@ local function keep_leadins(blocks)
 end
 
 -- Write a table as LaTeX and forbid page breaks after some rows (longtable's
--- \\*): a short table never splits, a long one keeps at least two rows on
+-- \\*): a table of up to 8 rows never splits, a long one keeps at least two rows on
 -- each side of a break.
 local function table_latex(tbl)
   local tex = pandoc.write(pandoc.Pandoc({ tbl }), 'latex')
@@ -477,12 +487,16 @@ local function table_latex(tbl)
   local rows = {}
   for row in body:gmatch('(.-\\\\)\n') do rows[#rows + 1] = row end
   local n = #rows
-  for i = 1, n - 1 do
-    if n <= 12 or i <= 2 or i >= n - 2 then
+  for i = 1, n do                      -- also the last row: no break before the foot
+    if n <= 8 or i <= 2 or i >= n - 2 then
       rows[i] = rows[i]:gsub('\\\\$', '\\\\*')
     end
   end
-  return latex(head .. table.concat(rows, '\n') .. '\n' .. tail)
+  -- The closing rule goes after the last row rather than in the last foot:
+  -- longtable can break before a foot, leaving it (and a repeated header)
+  -- alone on the next page.
+  head = head:gsub('\\bottomrule\\noalign{}\n\\endlastfoot', '\\endlastfoot')
+  return latex(head .. table.concat(rows, '\n') .. '\n\\bottomrule\\noalign{}\n' .. tail)
 end
 
 function Pandoc(doc)
