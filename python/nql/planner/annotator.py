@@ -32,12 +32,14 @@ from nql.types import (
     Alignment,
     BoolType,
     Cardinality,
+    ElementType,
     FieldDef,
     FloatType,
     IntType,
     NqlType,
     StructType,
     TextType,
+    TimestampType,
     effective_field_type,
     relative_field_type,
 )
@@ -412,34 +414,39 @@ class Annotator:
         input_type = self.visit(node.obj, scope)
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(context_cardinality(scope)):
-            raise AnnotationError(self._singleton_message("bracket", scope), node.obj.span)
+            raise AnnotationError(
+                self._singleton_message("filter or index requires a list", scope), node.obj.span
+            )
 
         element_scope = self._element_scope(node.obj, input_type, scope)
         reads_before = len(self._reads)
         expr_type = self.visit(node.expr, element_scope)
-        match expr_type.element:
-            case BoolType():
-                construct = "filter predicate"
-            case IntType():
-                construct = "index"
-            case _:
-                raise AnnotationError(
-                    "a bracket takes a bool predicate or an int index", node.expr.span
-                )
         # `e` starts with the input's cardinality; it must be one value per
         # element, not a list per element.
-        if len(expr_type.cardinality) != len(input_cardinality):
-            raise AnnotationError(f"{construct} has incompatible cardinality", node.expr.span)
-        if isinstance(expr_type.element, BoolType):
-            # Output cardinality contract is documented on lqp.FilterNode.
-            return NqlType(input_type.element, (*input_cardinality[:-1], Alignment()))
-
-        if any(_reads_element(read, node.obj) for read in self._reads[reads_before:]):
-            raise AnnotationError(
-                "an index cannot depend on the element being indexed", node.expr.span
-            )
-        # Output cardinality contract is documented on lqp.IndexNode.
-        return NqlType(input_type.element, input_cardinality[:-1])
+        is_one_per_element = len(expr_type.cardinality) == len(input_cardinality)
+        match expr_type.element:
+            case BoolType():
+                if not is_one_per_element:
+                    raise AnnotationError(
+                        "filter predicate has incompatible cardinality", node.expr.span
+                    )
+                # Output cardinality contract is documented on lqp.FilterNode.
+                return NqlType(input_type.element, (*input_cardinality[:-1], Alignment()))
+            case IntType():
+                if not is_one_per_element:
+                    raise AnnotationError("index has incompatible cardinality", node.expr.span)
+                if any(_reads_element(read, node.obj) for read in self._reads[reads_before:]):
+                    raise AnnotationError(
+                        "an index cannot depend on the element being indexed", node.expr.span
+                    )
+                # Output cardinality contract is documented on lqp.IndexNode.
+                return NqlType(input_type.element, input_cardinality[:-1])
+            case _:
+                raise AnnotationError(
+                    "expected a bool to filter by or an int to index with,"
+                    f" got {_element_name(expr_type.element)}",
+                    node.expr.span,
+                )
 
     def _visit_group(
         self, node: ast.Call, arguments: dict[str, ast.Expression], scope: Scope
@@ -470,7 +477,9 @@ class Annotator:
         input_struct = input_type.element
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(context_cardinality(scope)):
-            raise AnnotationError(self._singleton_message("group", scope), node.span)
+            raise AnnotationError(
+                self._singleton_message("group requires a non-singleton input", scope), node.span
+            )
         if not isinstance(by, ast.StructLiteral):
             raise AnnotationError("'by:' must be a struct literal, e.g. by: {status}", by.span)
 
@@ -530,11 +539,10 @@ class Annotator:
         return self.visit(node.body, [*scope, PipeFrame(node.input)])
 
     @staticmethod
-    def _singleton_message(construct: str, scope: Scope) -> str:
-        """A bracket or `group` needs an input longer than the enclosing
-        context; inside a row, a value at exactly the context is one value
-        per row."""
-        message = f"{construct} requires a non-singleton input"
+    def _singleton_message(message: str, scope: Scope) -> str:
+        """`message`, for a bracket or `group` whose input is not longer than
+        the enclosing context; inside a row, a value at exactly the context
+        is one value per row, which the message then says."""
         if context_cardinality(scope):
             message += "; this is a single value per enclosing row"
         return message
@@ -619,3 +627,20 @@ def _reads_element(resolution: Resolution, input_expr: ast.Expression) -> bool:
             return read is input_expr
         case SiblingResolution() | SchemaResolution():
             return False
+
+
+def _element_name(element: ElementType) -> str:
+    """How an error message names an element type."""
+    match element:
+        case IntType():
+            return "int"
+        case FloatType():
+            return "float"
+        case TextType():
+            return "text"
+        case BoolType():
+            return "bool"
+        case TimestampType():
+            return "timestamp"
+        case StructType():
+            return "a struct"

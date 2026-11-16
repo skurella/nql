@@ -685,7 +685,7 @@
 # ---
 # name: test_annotation_error[courses.{x: lectures.{y: it[week > 1]}}]
   '''
-  bracket requires a non-singleton input; this is a single value per enclosing row
+  filter or index requires a list; this is a single value per enclosing row
   
   1 | courses.{x: lectures.{y: it[week > 1]}}
     |                          ^^
@@ -693,7 +693,7 @@
 # ---
 # name: test_annotation_error[courses.{x: title[title = "VLSI Design"]}]
   '''
-  bracket requires a non-singleton input; this is a single value per enclosing row
+  filter or index requires a list; this is a single value per enclosing row
   
   1 | courses.{x: title[title = "VLSI Design"]}
     |             ^^^^^
@@ -1479,7 +1479,7 @@
 # ---
 # name: test_annotation_error[{x: 1}[x = 1]]
   '''
-  bracket requires a non-singleton input
+  filter or index requires a list
   
   1 | {x: 1}[x = 1]
     | ^^^^^^
@@ -1756,7 +1756,7 @@
 # ---
 # name: test_index_annotation_error[students.(cohort[0])]
   '''
-  bracket requires a non-singleton input; this is a single value per enclosing row
+  filter or index requires a list; this is a single value per enclosing row
   
   1 | students.(cohort[0])
     |           ^^^^^^
@@ -1772,7 +1772,7 @@
 # ---
 # name: test_index_annotation_error[students["a"]]
   '''
-  a bracket takes a bool predicate or an int index
+  expected a bool to filter by or an int to index with, got text
   
   1 | students["a"]
     |          ^^^
@@ -1788,7 +1788,7 @@
 # ---
 # name: test_index_annotation_error[students[1.0]]
   '''
-  a bracket takes a bool predicate or an int index
+  expected a bool to filter by or an int to index with, got float
   
   1 | students[1.0]
     |          ^^^
@@ -1796,7 +1796,7 @@
 # ---
 # name: test_index_annotation_error[term[0]]
   '''
-  bracket requires a non-singleton input
+  filter or index requires a list
   
   1 | term[0]
     | ^^^^
@@ -1866,7 +1866,7 @@
 # ---
 # name: test_it_annotation_error[(42)[it > 1]]
   '''
-  bracket requires a non-singleton input
+  filter or index requires a list
   
   1 | (42)[it > 1]
     |  ^^

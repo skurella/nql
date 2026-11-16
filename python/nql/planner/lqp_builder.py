@@ -276,18 +276,21 @@ class Builder:
         # item; its type says whether it is a predicate or an index.
         input_lqp = self._build(node.obj, parent_lqp)
         expr_lqp = self._build(node.expr, input_lqp)
-        if isinstance(expr_lqp.output_type.element, BoolType):
-            return lqp.FilterNode(
-                output_type=self._type_of(node),
-                input=input_lqp,
-                predicate=expr_lqp,
-            )
-        assert isinstance(expr_lqp.output_type.element, IntType)
-        return lqp.IndexNode(
-            output_type=self._type_of(node),
-            input=input_lqp,
-            index=expr_lqp,
-        )
+        match expr_lqp.output_type.element:
+            case BoolType():
+                return lqp.FilterNode(
+                    output_type=self._type_of(node),
+                    input=input_lqp,
+                    predicate=expr_lqp,
+                )
+            case IntType():
+                return lqp.IndexNode(
+                    output_type=self._type_of(node),
+                    input=input_lqp,
+                    index=expr_lqp,
+                )
+            case _:
+                raise AssertionError("the annotator accepts only a bool or an int in a bracket")
 
     def _build_group(
         self,
