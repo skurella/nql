@@ -24,9 +24,9 @@
     \node[tlab] at (\a*\sc+2.5*\sc,8) {open};
   }
   % watermark
-  \draw[wmline] (17*\sc,-1.2) -- (17*\sc,22);
-  \fill[fig2] (17*\sc,22) -- (17*\sc,18.5) -- (17*\sc+3.5,20.25) -- cycle;
-  \node[anchor=south west, text=fig2] at (17*\sc-9,23) {\scriptsize\ttfamily wm(clicks)};
+  \draw[wmline] (16*\sc,-1.2) -- (16*\sc,22);
+  \fill[fig2] (16*\sc,22) -- (16*\sc,18.5) -- (16*\sc+3.5,20.25) -- cycle;
+  \node[anchor=south west, text=fig2] at (16*\sc-9,23) {\scriptsize\ttfamily wm(clicks)};
   % closing condition of the closed window [10:10,10:15)
   \draw[decorate, decoration={brace, amplitude=3pt}, line width=0.5pt, muted] (10*\sc+0.4,12.5) -- (15*\sc-0.4,12.5);
   \node[anchor=south east, align=right, font=\sffamily\scriptsize] at (15*\sc,17) {window \texttt{w}, \texttt{w.end} = 10:15\\[1pt]\texttt{wm(clicks) >= w.end}};
