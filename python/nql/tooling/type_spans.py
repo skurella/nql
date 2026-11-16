@@ -39,9 +39,9 @@ def typed_spans(root: ast.Expression, annotator: Annotator) -> list[tuple[Span, 
             case ast.BinaryExpr(left=left, right=right):
                 walk(left)
                 walk(right)
-            case ast.Filter(obj=obj, predicate=predicate):
+            case ast.Bracket(obj=obj, expr=expr):
                 walk(obj)
-                walk(predicate)
+                walk(expr)
             case ast.Call(args=args, named_args=named_args):
                 for arg in [*args, *named_args]:
                     walk(arg)

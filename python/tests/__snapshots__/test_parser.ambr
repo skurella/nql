@@ -59,10 +59,10 @@
 # ---
 # name: test_parse_aggregate[customers[count(orders) > 5]]
   '''
-  filter @0:28
+  bracket @0:28
     obj:
       name_ref "customers" @0:9
-    predicate:
+    expr:
       binary_expr > @10:27
         call "count" @10:23
           name_ref "orders" @16:22
@@ -956,11 +956,11 @@
 # ---
 # name: test_parse_filter[courses.lectures[week > 1]]
   '''
-  filter @0:26
+  bracket @0:26
     obj:
       field_access "lectures" @0:16
         name_ref "courses" @0:7
-    predicate:
+    expr:
       binary_expr > @17:25
         name_ref "week" @17:21
         literal 1 @24:25
@@ -970,10 +970,10 @@
 # name: test_parse_filter[students[cohort >= 2024].name]
   '''
   field_access "name" @0:29
-    filter @0:24
+    bracket @0:24
       obj:
         name_ref "students" @0:8
-      predicate:
+      expr:
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
@@ -983,10 +983,10 @@
 # name: test_parse_filter[students[cohort >= 2024].{name}]
   '''
   projection @0:31
-    filter @0:24
+    bracket @0:24
       obj:
         name_ref "students" @0:8
-      predicate:
+      expr:
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
@@ -997,16 +997,16 @@
 # ---
 # name: test_parse_filter[students[cohort >= 2024][name = "Ada"]]
   '''
-  filter @0:38
+  bracket @0:38
     obj:
-      filter @0:24
+      bracket @0:24
         obj:
           name_ref "students" @0:8
-        predicate:
+        expr:
           binary_expr >= @9:23
             name_ref "cohort" @9:15
             literal 2024 @19:23
-    predicate:
+    expr:
       binary_expr = @25:37
         name_ref "name" @25:29
         literal 'Ada' @32:37
@@ -1015,10 +1015,10 @@
 # ---
 # name: test_parse_filter[students[cohort >= 2024]]
   '''
-  filter @0:24
+  bracket @0:24
     obj:
       name_ref "students" @0:8
-    predicate:
+    expr:
       binary_expr >= @9:23
         name_ref "cohort" @9:15
         literal 2024 @19:23
@@ -1028,10 +1028,10 @@
 # name: test_parse_filter[students[true] + 1]
   '''
   binary_expr + @0:18
-    filter @0:14
+    bracket @0:14
       obj:
         name_ref "students" @0:8
-      predicate:
+      expr:
         literal True @9:13
     literal 1 @17:18
   
@@ -1063,11 +1063,11 @@
 # ---
 # name: test_parse_function_name_as_name[t.count[x > 1]]
   '''
-  filter @0:14
+  bracket @0:14
     obj:
       field_access "count" @0:7
         name_ref "t" @0:1
-    predicate:
+    expr:
       binary_expr > @8:13
         name_ref "x" @8:9
         literal 1 @12:13
@@ -1399,13 +1399,13 @@
   '''
   struct @0:10
     struct_item "a" @1:9
-      filter @1:9
+      bracket @1:9
         obj:
           projection @1:6
             name_ref "a" @1:2
             struct_item "y" @4:5
               name_ref "y" @4:5
-        predicate:
+        expr:
           name_ref "x" @7:8
   
   '''
@@ -1415,10 +1415,10 @@
   struct @0:10
     struct_item "a" @1:9
       projection @1:9
-        filter @1:5
+        bracket @1:5
           obj:
             name_ref "a" @1:2
-          predicate:
+          expr:
             name_ref "x" @3:4
         struct_item "y" @7:8
           name_ref "y" @7:8
@@ -1429,10 +1429,10 @@
   '''
   struct @0:6
     struct_item "a" @1:5
-      filter @1:5
+      bracket @1:5
         obj:
           name_ref "a" @1:2
-        predicate:
+        expr:
           name_ref "x" @3:4
   
   '''
@@ -1631,10 +1631,10 @@
 # ---
 # name: test_parse_pipe[t[a | it]]
   '''
-  filter @0:9
+  bracket @0:9
     obj:
       name_ref "t" @0:1
-    predicate:
+    expr:
       pipe @2:8
         input:
           name_ref "a" @2:3
@@ -1846,10 +1846,10 @@
   '''
   value_projection @0:8
     obj:
-      filter @0:4
+      bracket @0:4
         obj:
           name_ref "x" @0:1
-        predicate:
+        expr:
           name_ref "p" @2:3
     expr:
       name_ref "e" @6:7

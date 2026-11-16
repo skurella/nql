@@ -123,7 +123,7 @@ class Annotator:
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
                 result = self._visit_unary_expr(node, scope)
-            case ast.Filter():
+            case ast.Bracket():
                 result = self._visit_filter(node, scope)
             case ast.Call():
                 result = self._visit_call(node, scope)
@@ -337,22 +337,20 @@ class Annotator:
             )
         return NqlType(element_type, cardinality)
 
-    def _visit_filter(self, node: ast.Filter, scope: Scope) -> NqlType:
+    def _visit_filter(self, node: ast.Bracket, scope: Scope) -> NqlType:
         input_type = self.visit(node.obj, scope)
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(context_cardinality(scope)):
             raise AnnotationError(self._singleton_message("filter", scope), node.obj.span)
 
         predicate_scope = self._element_scope(node.obj, input_type, scope)
-        predicate_type = self.visit(node.predicate, predicate_scope)
+        predicate_type = self.visit(node.expr, predicate_scope)
         # The predicate starts with the input's cardinality; it must be one
         # bool per element, not a list per element.
         if len(predicate_type.cardinality) != len(input_cardinality):
-            raise AnnotationError(
-                "filter predicate has incompatible cardinality", node.predicate.span
-            )
+            raise AnnotationError("filter predicate has incompatible cardinality", node.expr.span)
         if not isinstance(predicate_type.element, BoolType):
-            raise AnnotationError("filter predicate must be bool", node.predicate.span)
+            raise AnnotationError("filter predicate must be bool", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return NqlType(input_type.element, (*input_cardinality[:-1], Alignment()))
 

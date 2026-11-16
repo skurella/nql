@@ -20,10 +20,10 @@ from nql.planner.ast import (
     IT,
     BinaryExpr,
     BodyItem,
+    Bracket,
     Call,
     Expression,
     FieldAccess,
-    Filter,
     Literal,
     NamedArgument,
     NameRef,
@@ -194,15 +194,15 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return ValueProjection(span=self._meta_span(meta), obj=obj, expr=expr)
 
     @v_args(meta=True)
-    def filter_expr(self, meta: Meta, children: list[object]) -> Filter:
+    def bracket(self, meta: Meta, children: list[object]) -> Bracket:
         obj = cast(Expression, children[0])
-        bracket = cast(Token, children[1])
-        predicate = cast(Expression, children[2])
-        return Filter(
+        open_bracket = cast(Token, children[1])
+        expr = cast(Expression, children[2])
+        return Bracket(
             span=self._meta_span(meta),
             obj=obj,
-            predicate=predicate,
-            suffix_span=self._operator_span(bracket, meta),
+            expr=expr,
+            suffix_span=self._operator_span(open_bracket, meta),
         )
 
     @v_args(meta=True)

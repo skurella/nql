@@ -66,9 +66,9 @@ class Builder:
         result = self._build_node(node, parent_lqp)
         # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
         # keeps the inner span, and a sibling ref keeps its definition's.
-        # A filter or projection is its own `[...]` / `.{...}`, not its input.
+        # A bracket or projection is its own `[...]` / `.{...}`, not its input.
         match node:
-            case ast.Filter(suffix_span=span) | ast.Projection(suffix_span=span):
+            case ast.Bracket(suffix_span=span) | ast.Projection(suffix_span=span):
                 pass
             case _:
                 span = node.span
@@ -153,7 +153,7 @@ class Builder:
                     op=self._annotator.unary_operator_of(node),
                     operand=self._build(node.operand, parent_lqp),
                 )
-            case ast.Filter():
+            case ast.Bracket():
                 return self._build_filter(node, parent_lqp)
             case ast.Call(name="group"):
                 return self._build_group(node, parent_lqp)
@@ -263,9 +263,9 @@ class Builder:
         input_lqp = self._build(node.obj, parent_lqp)
         return self._build(node.expr, input_lqp)
 
-    def _build_filter(self, node: ast.Filter, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
+    def _build_filter(self, node: ast.Bracket, parent_lqp: lqp.LQPNode | None) -> lqp.FilterNode:
         input_lqp = self._build(node.obj, parent_lqp)
-        predicate_lqp = self._build(node.predicate, input_lqp)
+        predicate_lqp = self._build(node.expr, input_lqp)
         return lqp.FilterNode(
             output_type=self._type_of(node),
             input=input_lqp,
