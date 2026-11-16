@@ -36,6 +36,14 @@ Terms used beyond `docs/cardinality.md`'s:
   `zip_depth` follow them.
 - A *table projection* is a `ProjectionNode` with non-empty cardinality (it has
   an input).
+- The *enclosing row* of a correlated filter `inner[k = outer_k]` is the
+  row of the projection around it (an order, for `lineitem[l_orderkey =
+  o_orderkey]` inside `orders.{...}`); the *inner rows* are the filtered
+  table's. A *subquery* is such a filter, or an aggregate over one, nested in
+  a projection or another filter.
+- To *hoist* a computation is to compute it at a shorter cardinality and lift
+  the result: once per inner row instead of once per (enclosing row, inner
+  row) pair. (Compilers call this loop-invariant code motion.)
 - An engine *fails an invariant* when a node it builds fails its
   `__post_init__` check; nothing is executed. That is what "unsafe" means
   below: no unsafe engine returned a wrong value.
@@ -70,7 +78,7 @@ Terms used beyond `docs/cardinality.md`'s:
   construction. Bugs that got past the invariants were found by the harness,
   by hand-written queries and by reading the code: `-0.0` merged with `0.0`, an
   unsound case in a rule, lost or renamed alignments. After the fixes, no
-  engine returns a wrong value on the 2423 test queries, 28 regression queries
+  engine returns a wrong value on the 2423 test queries, 29 regression queries
   and 54 complex-workload queries; that is the claim, not more.
 - **Measured effect** (normalizing constructors), nodes and work (values the
   executor computes, scans excluded):
@@ -82,17 +90,17 @@ Terms used beyond `docs/cardinality.md`'s:
   | TPC-H, summed over 5 catalogs | +2% | −90% |
   | CTE chains, summed over 2–5 catalogs | −98% | −99% |
 
-  On TPC-H the gain comes almost entirely from three rules added after a
-  review: they let the lift rules see that a subquery depends only on the inner
-  row, and compute it once per inner row instead of once per (outer, inner)
-  pair (finding 14). Without them, the rules saved under 0.1% on TPC-H beyond
-  CSE's 5%. CTE chains collapse to the few views the final selection reads.
-- **Joins are the next cost, and rule order decides who gets them.** An
-  experimental lookup node evaluates a correlated equality filter
-  (`inner[k = outer_k]`) by indexing the inner table once. With it, the better
-  of two rule orders per query takes TPC-H from 140M to 1.7M values. Each order
-  wins on different queries, and a stats-free cost picks the wrong one every
-  time (finding 15).
+  On TPC-H the gain comes almost entirely from two rules added after a review,
+  plus a generalization of a third: they let the lift rules see that a
+  subquery depends only on the inner row, and hoist it (finding 14). Without
+  them, the rules saved under 0.1% on TPC-H beyond CSE's 5%. CTE chains collapse to the few views the final selection reads.
+- **Joins are the next cost, and which rules run first decides who gets
+  them.** An experimental lookup node evaluates a correlated equality filter
+  (`inner[k = outer_k]`) by indexing the inner table once. Two pipelines (join
+  rules with the hoisting rules, or join rules in a first pass without them)
+  each win on different queries; the better one per query takes TPC-H from
+  140M to 1.7M values. A stats-free cost chose the better pipeline on 10
+  queries and the worse on 7 (finding 15).
 - **Scaling** (CTE chains up to 10,500 lines, 35k LQP nodes): normalizing
   constructors make 14–19 rule attempts per node at every size (0.7 s at 35k
   nodes). The worklist driver is quadratic (171 s at 8.7k nodes). Saturation's
@@ -103,9 +111,8 @@ Terms used beyond `docs/cardinality.md`'s:
   written as Python `match` functions, plus a separate top-down pass for
   demand. Include the lift reassociation rules: on TPC-H they matter more than
   everything else together. Settle how a correlated equality filter is
-  evaluated (a join or lookup node) before investing in more rewrites, and
-  expect it to need a choice by cost: the case for an e-graph, once a cost
-  model can see what a lookup saves.
+  evaluated (a join or lookup node) next; finding 15 suggests that join rules
+  will either need more coverage or a choice between plans by cost.
 
 ## Setup
 
@@ -219,7 +226,8 @@ filter both.
   filters had constant predicates, which inflated the filter-pushdown gain and
   the unsafe drivers' failure rates. Each review found shapes the generator
   lacked, and each was added.
-- `regressions.txt` holds every query that exposed a bug in this spike (28);
+- `regressions.txt` holds every query that exposed a bug in this spike (29;
+  the last needs the TPC-H catalog and the join rules, and is checked by hand);
   `run_regressions.py` runs every engine on it.
 - `verify_rules.py` checks each rule firing on its own, for both rule sets and
   on all five catalogs: the matched node and its replacement evaluate the same,
@@ -860,15 +868,17 @@ the subquery once per order and lift the result:
   Repeating x over (d's rows, q's rows) is repeating x over q's rows, then the
   result over d's. The broadcast over the outermost rows moves to the top.
 - `lift_common_broadcast`: `Lift(Lift(a, D, 0), Lift(Q, D', 0), z) →
-  Lift(Lift(a, Q, z − len(D)), D, 0)`, when D and D' are at one cardinality and
-  z covers D's axes. Producer and donor are both repeated over D, so lift a
+  Lift(Lift(a, Q, z − len(D)), D, 0)`, when D and D' have the same cardinality
+  and the outer lift zips all of D's axes. Producer and donor are both repeated over D, so lift a
   onto Q first and repeat the result.
-- `aggregate_out_of_lift`, generalized: an aggregate of `Lift(p, d, z)` that
-  keeps at least d's axes folds only p's own axes. So fold p (keeping `z +
-  k − len(d)` axes) and lift the result.
+- `aggregate_out_of_lift`, generalized: when an aggregate of `Lift(p, d, z)`
+  has an enclosing context K at least as long as d's cardinality, it folds only
+  axes of p. So fold p, with context the first `z + len(K) − len(d)` axes of p,
+  and lift the result.
 
-On the example, work falls from 467k values to 40k. On TPC-H, summed over five
-catalogs, from 132.7M to 14.3M (−90%): Q8 315×, Q2 70×, Q7 66×. All results
+On the example, work falls from 467k values to 40k. On the 26 TPC-H and nested
+queries, summed over five catalogs, from 132.7M (CSE) to 14.3M, −89% (−90%
+from the builder's 140.0M): Q8 315×, Q2 70×, Q7 66×. All results
 are the same, and the rules pass per-firing verification (19,071 firings,
 none failing). The rule set stays confluent in practice (one normal form under
 9 rule orders for all 2423 queries). On generated queries work improves from
@@ -889,10 +899,14 @@ What remains after hoisting is genuine pairwise equality: `lineitem[l_orderkey
 item) pair. The experiment `rules_join.py` measures what a join would buy,
 without adding one to the LQP:
 
-- `LookupNode(y, key, probe)`, optimizer-only: for each outer row, the elements
-  of `y` whose `key` equals `probe`, found by indexing `key` once. It equals
-  `Filter(Lift(y, d, 0), key = probe)` and mints the alignment that filter
-  mints, so the conditions of finding 3 hold.
+- `LookupNode(y, key, probe, predicate)`, optimizer-only: for each enclosing
+  row, the elements of `y` whose `key` equals `probe` (the enclosing row's key
+  value), found by indexing `key` once. It equals `Filter(Lift(y, d, 0),
+  predicate)` with `predicate` the equality `key = probe`, and mints the
+  alignment that filter mints, so the conditions of finding 3 hold. The
+  predicate is a child only for minting; it is never evaluated, but node
+  counts include it, and work counts neither the index nor the probing, so
+  work understates a lookup's cost.
 - `split_key_conjunction`: a filter by `eq and rest`, where `eq` is a key
   equality, is a filter by `eq` followed by a filter by `rest` restricted to
   the rows `eq` keeps.
@@ -902,16 +916,16 @@ without adding one to the LQP:
 - `lookup_by_key`: a filter, at the first axis of a repeated inner value, by a
   key equality, is a lookup.
 - Recognizing a key equality needs an analysis: `peel` unwraps a chain of
-  broadcasting lifts, and `strip_axis` decides whether a value only repeats
-  along an axis and returns it without that axis. The analysis is decorrelation
-  in miniature.
+  broadcasting lifts, and `strip_axis` decides whether a value is only
+  broadcast along an axis and returns it without that axis.
 
-Every result was the same, on five catalogs. But whether the joins are found
-depends on the order the rules run in. Under normalize-on-construction, a
-parent's rule sees its children's normal form. The reassociation rules of
-finding 14 reshape the key equality before the join rules see it, and the
-patterns match only some of the reassociated shapes. Two pipelines (work over
-five catalogs, `spike/workload/phases.py`):
+Every result was the same, on five catalogs (and, in a review, on about 95
+hand-written queries and 12 further catalogs with empty tables and duplicate
+keys). But which joins are found depends on which rules run first. Under
+normalize-on-construction, a parent's rule sees its children's normal form.
+Two pipelines (work over five catalogs, `spike/workload/phases.py`): the join
+rules together with the hoisting rules of finding 14, or the join rules in a
+first pass without the hoisting rules, then everything.
 
 | query | builder | join rules with reassociation | join rules first, then reassociation |
 | --- | ---: | ---: | ---: |
@@ -924,18 +938,26 @@ five catalogs, `spike/workload/phases.py`):
 | all 26 | 139,965,409 | 11,024,429 | 22,782,672 |
 
 Taking the better pipeline per query gives 1,655,121 values: 85× less than the
-builder's plan, and 6.7× less than either pipeline alone. A stats-free cost
-cannot make that choice. The depth-weighted cost (4ⁿ per node at depth n) chose
-the first pipeline for every query, because a lookup sits at the same depth as
-the filter it replaces and looks no cheaper.
+builder's plan, 8.7× less than A2 without join rules (14.3M), and 6.7× and
+13.8× less than the two pipelines. The depth-weighted cost (4ⁿ per node at
+depth n) chose the first pipeline whenever the costs differed: rightly on 10
+queries, wrongly on 7, with 9 exact ties.
 
-So the next cost after hoisting is joins, and finding them is a phase-ordering
-problem: rules that decorrelate and rules that recognize joins rewrite the same
-nodes in incompatible ways. The standard answer is to keep both forms and
-choose by cost, which is what an e-graph does. That needs the join rules
-written for the e-graph, and a cost that knows a lookup indexes once. The
-alternative is join patterns robust to every reassociated shape, which
-`strip_axis` only partly achieves.
+Each pipeline loses for a different reason:
+
+- The first pipeline (Q5, Q10, Q20) hoists first, and the join patterns match
+  only some of the shapes hoisting produces, so pairwise lifts remain.
+- The second (Q2, Q8) finds the lookups, but then no rule moves a
+  `LookupNode` out of a lift, so lookups stay at depth 3–5 (Q8 has 2.45M values
+  in one lookup).
+
+Both are gaps in rule coverage, found by a review; neither was fixed, so whether
+better rules remove the need for a choice is open. This is *phase ordering*:
+which rules run first decides which rewrites later rules can see. The standard
+answers are complete rules (patterns robust to every shape other rules produce,
+and lift rules that also move lookups), or keeping both forms and choosing by
+cost, which is what an e-graph does, with a cost that knows a lookup indexes
+once.
 
 ## Comparison
 
@@ -948,7 +970,7 @@ alternative is join patterns robust to every reassociated shape, which
 | Scaling (35k nodes) | linear: 14–19 attempts per node, 0.7 s | A1 linear; A3 quadratic | linear, 3.5 s | superlinear: 21 to 124 attempts per node | budget-bound, then about CSE |
 | Explaining a result | trace of firings | trace | trace with bindings | needs proof explanations | merge log |
 | Chooses by cost | no | no | no | yes | yes |
-| Phase ordering (finding 15) | fixed by construction order | fixed by sweep order | explicit in the strategy | keeps both forms | keeps both forms, within budget |
+| Which rules run first (finding 15) | decided by construction order | decided by sweep order | explicit in the strategy | keeps both forms | keeps both forms, within budget |
 | Demand-driven rewrites | need a separate pass | same | a top-down strategy can carry demand | same as A2 | same as A2 |
 
 ## Recommendations for the eventual design
@@ -974,9 +996,9 @@ alternative is join patterns robust to every reassociated shape, which
    assumption settled ([Question 4](#open-questions)).
 6. **Decide how NQL evaluates a correlated equality filter**
    ([Question 7](#open-questions)) next. After hoisting, joins are where the
-   cost is: the lookup experiment cuts TPC-H's remaining work up to 6.7×
-   (finding 15), but only with a choice between rule orders that a
-   stats-free cost cannot make.
+   cost is: the lookup experiment cuts TPC-H's remaining work 8.7× when the
+   better of two pipelines is taken per query, but only 1.3× with one fixed
+   pipeline (finding 15).
 7. **Make differential testing a standing test** of the optimizer:
    - generated queries, executed on several reshaped catalogs, compared exactly
      (types with catalog alignments fixed);
@@ -987,11 +1009,11 @@ alternative is join patterns robust to every reassociated shape, which
    The corpus alone would have missed nearly everything this spike found, and
    each review found shapes the generator lacked.
 8. **Defer the e-graph** until rewrites have to be chosen by cost. Finding 15
-   is the first such case: decorrelation and join recognition rewrite the same
-   nodes in incompatible ways, and the better plan per query is 6.7× cheaper
-   than either fixed order. By then the e-graph will need the additions of
-   finding 8, incremental matching, the join rules written for it, and a cost
-   model that can say a lookup indexes once and a filtered axis is smaller.
+   may be the first such case: hoisting and join recognition rewrite the same
+   nodes in conflicting ways. First try to close the rule-coverage gaps it
+   names. If a choice remains, the e-graph will need the additions of finding
+   8, incremental matching, the join rules written for it, and a cost model
+   that can say a lookup indexes once and a filtered axis is smaller.
 
 ## Decisions
 
@@ -1078,7 +1100,9 @@ depend on it.
    little. For the complex workload it is summed over every catalog a query ran
    on, because several TPC-H queries are vacuous on the first. Work counts
    every value a lift materializes, which an executor that broadcast lazily
-   would not; it overstates the cost of hoisting (finding 14). Execution time
+   would not, so it overstates the cost of hoisting (finding 14); it counts
+   neither a lookup's index nor its probing, so it understates a lookup's cost
+   (finding 15). Execution time
    was not measured: the executor is a reference interpreter. *Depends:* every
    table.
 9. **The generated query set and the catalogs.** *Undecided:* how to test beyond
@@ -1179,11 +1203,11 @@ depend on it.
 
 ## Leftover ideas
 
+- **Lift rules for `LookupNode`** (moving a lookup out of a lift, as the lift
+  rules move operators) and **join patterns robust to every hoisted shape**:
+  the two rule-coverage gaps of finding 15.
 - **Join rules in the e-graph**, with a cost that knows a lookup indexes once,
-  to resolve finding 15's phase ordering by choice instead of by pipeline.
-- **Robust join patterns:** extend `strip_axis` until join recognition matches
-  every shape the reassociation rules produce, which would fix the phase order
-  without an e-graph.
+  to resolve finding 15 by choice instead of by pipeline.
 - **Hoisting only where outer rows exist:** guard finding 14's rules, or make
   lifts lazy in the executor, so that hoisting cannot make Q21-like queries
   slower.
