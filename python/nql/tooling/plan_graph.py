@@ -11,35 +11,6 @@ from nql.planner.lqp_format import TypeFormatter
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
 
-type _Slot = tuple[str, lqp.LQPNode, bool]
-
-
-def _slots(n: lqp.LQPNode) -> list[_Slot]:
-    """The node's input slots as (role, child, shape), in `format_lqp` walk
-    order. `shape` marks slots that give the consumer its shape rather than
-    data it computes with: a table projection's `input` and a lift's `donor`
-    (docs/lqp.md)."""
-    match n:
-        case lqp.LiteralNode() | lqp.ScanNode():
-            return []
-        case lqp.ProjectionNode(fields=fields, input=input_node):
-            head = [("input", input_node, True)] if input_node is not None else []
-            return head + [(name, child, False) for name, child in fields]
-        case lqp.FieldAccessNode(producer=producer):
-            return [("producer", producer, False)]
-        case lqp.LiftNode(producer=producer, donor=donor):
-            return [("producer", producer, False), ("donor", donor, True)]
-        case lqp.FilterNode(input=input_node, predicate=predicate):
-            return [("input", input_node, False), ("predicate", predicate, False)]
-        case lqp.GroupByNode(input=input_node, key=key_node):
-            return [("input", input_node, False), ("key", key_node, False)]
-        case lqp.BinaryExprNode(left=left, right=right):
-            return [("left", left, False), ("right", right, False)]
-        case lqp.UnaryExprNode(operand=operand) | lqp.AggregateNode(operand=operand):
-            return [("operand", operand, False)]
-        case _:
-            assert_never(n)
-
 
 def _nql_literal(value: int | float | str | bool) -> str:
     """The literal as NQL source writes it: double-quoted text, lowercase bools."""
@@ -102,9 +73,9 @@ def lqp_graph(
     def walk(n: lqp.LQPNode) -> None:
         if id(n) in ids:
             return
-        slots = _slots(n)
-        for _, child, _ in slots:
-            walk(child)
+        slots = lqp.slots(n)
+        for slot in slots:
+            walk(slot.child)
         idx = len(ids)
         ids[id(n)] = idx
         kind, detail = _kind_and_detail(n)
