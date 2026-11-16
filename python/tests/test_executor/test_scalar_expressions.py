@@ -1,6 +1,7 @@
 import pytest
 
 from nql.catalog import SchemaCatalog
+from nql.errors import ExecutionError
 from nql.exec.executor import Executor
 from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
@@ -16,11 +17,22 @@ def test_scalar_expression_queries(
     assert executor_matches_snapshot(source, catalog)
 
 
-@pytest.mark.parametrize("source", ["7 % 0", "7.0 % 0", "7 % 0.0"])
-def test_modulo_by_zero_raises(source: str, parser: Parser, catalog: SchemaCatalog) -> None:
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("7 / 0", "division by zero"),
+        ("7.0 / 0", "division by zero"),
+        ("7 / 0.0", "division by zero"),
+        ("7 % 0", "modulo by zero"),
+        ("7.0 % 0", "modulo by zero"),
+        ("7 % 0.0", "modulo by zero"),
+        ("students.(cohort / 0)", "division by zero"),
+    ],
+)
+def test_by_zero_raises(source: str, message: str, parser: Parser, catalog: SchemaCatalog) -> None:
     node = parser.parse(source)
     annotator = Annotator(catalog)
     annotator.annotate(node)
     plan = Builder(annotator).build(node)
-    with pytest.raises(ZeroDivisionError):
+    with pytest.raises(ExecutionError, match=message):
         Executor(catalog).execute(plan)

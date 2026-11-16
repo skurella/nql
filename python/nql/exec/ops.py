@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from nql.errors import ExecutionError
 from nql.exec.values import Value
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
 
@@ -90,9 +91,17 @@ def _bool(left_element_type: ElementType, right_element_type: ElementType) -> El
 
 
 def _apply_div(a: Value, b: Value) -> Value:
+    if b == 0:
+        raise ExecutionError("division by zero")
     if isinstance(a, int) and isinstance(b, int):
         return a // b
     return a / b  # type: ignore[operator]
+
+
+def _apply_mod(a: Value, b: Value) -> Value:
+    if b == 0:
+        raise ExecutionError("modulo by zero")
+    return a % b  # type: ignore[operator]
 
 
 def _neg(element_type: ElementType) -> ElementType | None:
@@ -134,7 +143,7 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "*": BinaryOp("*", _numeric, _binary(lambda a, b: a * b)),  # type: ignore[operator]
     "/": BinaryOp("/", _numeric, _binary(_apply_div)),
     # Floored, like `/` on two ints, so `a = (a / b) * b + a % b` holds for ints.
-    "%": BinaryOp("%", _numeric, _binary(lambda a, b: a % b)),  # type: ignore[operator]
+    "%": BinaryOp("%", _numeric, _binary(_apply_mod)),
     "=": BinaryOp("=", _equality, _binary(lambda a, b: a == b)),
     "!=": BinaryOp("!=", _equality, _binary(lambda a, b: a != b)),
     "<": BinaryOp("<", _numeric_comparison, _binary(lambda a, b: a < b)),  # type: ignore[operator]
@@ -186,21 +195,24 @@ def _apply_sum(values: list[Value]) -> Value:
 
 
 def _apply_min(values: list[Value]) -> Value:
-    assert values, "min of empty input"
+    if not values:
+        raise ExecutionError("min of an empty input")
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
     return min(values)  # type: ignore[type-var]
 
 
 def _apply_max(values: list[Value]) -> Value:
-    assert values, "max of empty input"
+    if not values:
+        raise ExecutionError("max of an empty input")
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
     return max(values)  # type: ignore[type-var]
 
 
 def _apply_avg(values: list[Value]) -> Value:
-    assert values, "avg of empty input"
+    if not values:
+        raise ExecutionError("avg of an empty input")
     total: float = 0.0
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
