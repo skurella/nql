@@ -35,7 +35,9 @@ These apply to every agent that prepares a PR:
   reviewer gets the plan or diff and the relevant spec, not the
   author's conclusions, plus the decisions already settled so it does
   not re-argue them. Iterate until a round has no substantive
-  findings; record any rejected finding and why.
+  findings; record any rejected finding and why. After each revision,
+  re-check every example in the plan against the rules as now
+  written before the next round.
 - **PR descriptions do not restate CI.** No "Verification" section
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
