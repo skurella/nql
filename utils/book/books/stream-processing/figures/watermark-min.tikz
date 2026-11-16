@@ -1,0 +1,39 @@
+\begin{tikzpicture}[book, x=1mm, y=1mm,
+  rowdot/.style={circle, fill=fig1, inner sep=0pt, minimum size=4.5pt},
+  latedot/.style={rectangle, rotate=45, fill=fig2, inner sep=0pt, minimum size=4.2pt},
+  axis/.style={draw=muted, line width=0.5pt, ->},
+  tick/.style={draw=muted, line width=0.4pt},
+  tlab/.style={font=\sffamily\scriptsize, text=muted},
+  wmline/.style={draw=fig2, line width=0.7pt, dash pattern=on 3pt off 2pt},
+  win/.style={draw=fig1, fill=accentsoft, line width=0.5pt, rounded corners=1pt},
+  guide/.style={draw=figgrid, line width=0.4pt},
+  opbox/.style={draw=fig1, fill=accentsoft, line width=0.6pt, rounded corners=1.5pt}]
+  \foreach \y/\n/\w in {28/P1/10:07, 14/P2/10:05, 0/P3/10:02}{
+    \node[tlab, anchor=east] at (-1,\y) {\n};
+  }
+  % lanes
+  \draw[axis, line width=0.6pt, draw=fig1] (0,28) -- (53,28);
+  \draw[axis, line width=0.6pt, draw=fig1] (0,14) -- (53,14);
+  \draw[axis, line width=0.6pt, draw=muted, dash pattern=on 3pt off 3pt] (0,0) -- (53,0);
+  \foreach \x in {6,14,22,30} {\node[rowdot] at (\x,28) {};}
+  \foreach \x in {10,22,38} {\node[rowdot] at (\x,14) {};}
+  \node[rowdot, fill=muted] at (8,0) {};
+  % watermark flags on lanes
+  \foreach \y/\x/\t in {28/40/10:07, 14/46/10:05, 0/24/10:02}{
+    \draw[fig2, line width=0.7pt] (\x,\y-3.5) -- (\x,\y+4);
+    \fill[fig2] (\x,\y+4) -- (\x,\y+1.2) -- (\x+3,\y+2.6) -- cycle;
+    \node[anchor=north, text=fig2] at (\x,\y-4) {\scriptsize\ttfamily \t};
+  }
+  \node[tlab, anchor=west, fill=white, inner sep=1pt, align=left] at (33,0) {idle: no rows,\\watermark stuck};
+  % operator
+  \node[opbox, minimum width=22mm, minimum height=38mm, anchor=west] (op) at (58,14) {};
+  \node[font=\sffamily\footnotesize, anchor=north] at (69,31) {\textbf{operator}};
+  \foreach \y in {28,14,0}{\draw[->, line width=0.5pt, draw=muted] (53,\y) -- (58,\y);}
+  \draw[axis, line width=0.6pt] (80,14) -- (94,14);
+  \node[anchor=north, text=fig2, align=center] at (69,23) {\scriptsize min of inputs};
+  \draw[fig2, line width=0.7pt] (87,10.5) -- (87,18);
+  \fill[fig2] (87,18) -- (87,15.2) -- (90,16.6) -- cycle;
+  \node[anchor=north, text=fig2] at (87,10) {\scriptsize\ttfamily 10:02};
+  \node[tlab, anchor=north, align=center] at (87,5.5) {operator\\watermark};
+  \node[tlab, anchor=north, align=center] at (47,-10) {if P3 is marked idle, it is excluded:\\the operator watermark becomes min(10:07, 10:05) = 10:05};
+\end{tikzpicture}

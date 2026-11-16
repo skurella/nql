@@ -1,0 +1,40 @@
+\begin{tikzpicture}[book, x=1mm, y=1mm,
+  rowdot/.style={circle, fill=fig1, inner sep=0pt, minimum size=4.5pt},
+  latedot/.style={rectangle, rotate=45, fill=fig2, inner sep=0pt, minimum size=4.2pt},
+  axis/.style={draw=muted, line width=0.5pt, ->},
+  tick/.style={draw=muted, line width=0.4pt},
+  tlab/.style={font=\sffamily\scriptsize, text=muted},
+  wmline/.style={draw=fig2, line width=0.7pt, dash pattern=on 3pt off 2pt},
+  win/.style={draw=fig1, fill=accentsoft, line width=0.5pt, rounded corners=1pt},
+  guide/.style={draw=figgrid, line width=0.4pt},]
+  \def\sc{10}
+  \def\ye{26}\def\yp{0}
+  \draw[axis] (-2,\ye) -- (46,\ye);
+  \draw[axis] (-2,\yp) -- (45,\yp);
+  \draw[axis] (53,\yp) -- (82,\yp);
+  \foreach \dx in {0,2}{\draw[muted, line width=0.5pt] (46.5+\dx,-2.2) -- (48+\dx,2.2);}
+  \node[tlab, anchor=east, align=right] at (-4,\ye) {event\\time};
+  \node[tlab, anchor=east, align=right] at (-4,\yp) {processing\\time};
+  % connecting lines
+  \draw[line width=0.5pt, draw=muted] (0,\ye) -- (0.2,\yp);
+  \draw[line width=0.5pt, draw=muted] (10,\ye) -- (10.2,\yp);
+  \draw[line width=0.5pt, draw=muted] (30,\ye) -- (31.7,\yp);
+  \draw[line width=0.9pt, draw=fig2] (20,\ye) -- (35,\yp);
+  \draw[line width=0.9pt, draw=fig2, dash pattern=on 4pt off 2pt] (40,\ye) -- (70,\yp);
+  \foreach \n/\em/\el in {a/0/10:00, b/1/10:01, c/2/10:02, d/3/10:03, e/4/10:04}{
+    \node[rowdot] at (\em*\sc,\ye) {};
+    \node[anchor=south] at (\em*\sc,\ye+2) {\textbf{\n}\,\scriptsize\color{muted}\el};
+  }
+  \node[rowdot] at (0.2,\yp) {};
+  \node[rowdot] at (10.2,\yp) {};
+  \node[rowdot] at (31.7,\yp) {};
+  \node[latedot] at (35,\yp) {};
+  \node[latedot] at (70,\yp) {};
+  \node[anchor=north, align=center] at (0.2,\yp-2.5) {\textbf{a}\\[-1pt]\scriptsize\color{muted}10:00:01};
+  \node[anchor=north, align=center] at (10.2,\yp-2.5) {\textbf{b}\\[-1pt]\scriptsize\color{muted}10:01:02};
+  \node[anchor=north east, text width=11mm, align=right] at (32.5,\yp-2.5) {\textbf{d}\\[-1pt]\scriptsize\color{muted}10:03:10};
+  \node[anchor=north west, text width=11mm, align=left] at (34.2,\yp-2.5) {\textbf{c}\\[-1pt]\scriptsize\color{muted}10:03:30};
+  \node[anchor=north, align=center] at (70,\yp-2.5) {\textbf{e}\\[-1pt]\scriptsize\color{muted}10:21:00};
+  \node[tlab, text=fig2, anchor=south, align=center] at (46,4) {c and d cross:\\out of order};
+  \node[tlab, text=fig2, anchor=south west, align=left] at (66,10) {e: phone in\\a tunnel, very late};
+\end{tikzpicture}

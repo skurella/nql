@@ -1,0 +1,50 @@
+\begin{tikzpicture}[book, x=1mm, y=1mm,
+  rowdot/.style={circle, fill=fig1, inner sep=0pt, minimum size=4.5pt},
+  latedot/.style={rectangle, rotate=45, fill=fig2, inner sep=0pt, minimum size=4.2pt},
+  axis/.style={draw=muted, line width=0.5pt, ->},
+  tick/.style={draw=muted, line width=0.4pt},
+  tlab/.style={font=\sffamily\scriptsize, text=muted},
+  wmline/.style={draw=fig2, line width=0.7pt, dash pattern=on 3pt off 2pt},
+  win/.style={draw=fig1, fill=accentsoft, line width=0.5pt, rounded corners=1pt},
+  guide/.style={draw=figgrid, line width=0.4pt},
+  prov/.style={fill=accentsoft, draw=fig1, line width=0.4pt},
+  sess/.style={fill=accentsoft, draw=fig1, line width=0.6pt, rounded corners=1pt}]
+  \def\sc{0.72}
+  \draw[axis] (-2,0) -- (93,0);
+  \foreach \t/\l in {0/10:00, 60/11:00, 120/12:00}{
+    \draw[tick] (\t*\sc,-1.2) -- (\t*\sc,1.2);
+    \node[tlab, anchor=north] at (\t*\sc,-2) {\l};
+  }
+  \foreach \t/\l in {30/10:30, 90/11:30}{
+    \draw[tick] (\t*\sc,-0.8) -- (\t*\sc,0.8);
+    \node[tlab, anchor=north] at (\t*\sc,-2) {\l};
+  }
+  % ---- user1: gap 30 min
+  \node[tlab, anchor=east] at (-3,38) {user1};
+  \draw[muted, line width=0.4pt] (-1,38) -- (93,38);
+  \foreach \s/\e/\lab in {0/55/session 1, 90/125/session 2}{
+    \draw[sess] (\s*\sc,42) rectangle (\e*\sc,48);
+    \node at ({(\s+\e)/2*\sc},45) {\scriptsize\textbf{\lab}};
+  }
+  \foreach \t/\y in {0/34.6, 10/32.8, 25/31, 90/34.6, 95/32.8}{
+    \draw[prov] (\t*\sc,\y-0.6) rectangle ({(\t+30)*\sc},\y+0.6);
+  }
+  \foreach \t in {0,10,25,90,95}{\node[rowdot] at (\t*\sc,38) {};}
+  \draw[muted, line width=0.5pt, dash pattern=on 2pt off 2pt] (55*\sc,29) -- (55*\sc,42);
+  \node[tlab, anchor=north east, align=right] at (55*\sc-0.5,29.5) {ends 10:55 =\\last click + 30 min};
+  \node[tlab, anchor=north east, align=right] at (90,29.5) {each click opens a\\window [ts, ts + 30 min)};
+  % ---- user2: late row bridges two sessions
+  \node[tlab, anchor=east] at (-3,18) {user2};
+  \draw[muted, line width=0.4pt] (-1,18) -- (93,18);
+  \foreach \s in {0,40}{
+    \draw[prov] (\s*\sc,13.4) rectangle ({(\s+30)*\sc},14.6);
+  }
+  \draw[fig2, fill=white, line width=0.6pt, dash pattern=on 2pt off 1.5pt] (20*\sc,11.6) rectangle (50*\sc,12.8);
+  \node[rowdot] at (0,18) {};
+  \node[rowdot] at (40*\sc,18) {};
+  \node[latedot] at (20*\sc,18) {};
+  \node[tlab, text=fig2, anchor=south] at (20*\sc,19.5) {late row 10:20};
+  \draw[sess] (0,4) rectangle (70*\sc,9.2);
+  \node at (35*\sc,6.6) {\scriptsize\textbf{one session}};
+  \node[tlab, anchor=west, align=left] at (73*\sc,10) {rows 10:00 and 10:40 are\\two sessions until 10:20\\arrives and merges them};
+\end{tikzpicture}

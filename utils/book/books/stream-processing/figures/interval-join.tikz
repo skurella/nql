@@ -1,0 +1,33 @@
+\begin{tikzpicture}[book, x=1mm, y=1mm,
+  rowdot/.style={circle, fill=fig1, inner sep=0pt, minimum size=4.5pt},
+  latedot/.style={rectangle, rotate=45, fill=fig2, inner sep=0pt, minimum size=4.2pt},
+  axis/.style={draw=muted, line width=0.5pt, ->},
+  tick/.style={draw=muted, line width=0.4pt},
+  tlab/.style={font=\sffamily\scriptsize, text=muted},
+  wmline/.style={draw=fig2, line width=0.7pt, dash pattern=on 3pt off 2pt},
+  win/.style={draw=fig1, fill=accentsoft, line width=0.5pt, rounded corners=1pt},
+  guide/.style={draw=figgrid, line width=0.4pt},]
+  \draw[axis] (-2,38) -- (97,38);
+  \draw[axis] (-2,0) -- (97,0);
+  \node[tlab, anchor=south east] at (97,39) {orders};
+  \node[tlab, anchor=north east] at (97,-9) {shipments};
+  % order
+  \node[rowdot] at (12,38) {};
+  \node[anchor=south, align=center] at (12,40) {\textbf{order}\,{\scriptsize\ttfamily o.ts}};
+  \draw[guide] (12,38) -- (12,-6);
+  % matching interval on shipments
+  \draw[win] (12,-6) rectangle (64,-1);
+  \node[font=\sffamily\scriptsize, anchor=west] at (13.5,-3.5) {matching interval\,{\ttfamily [o.ts, o.ts + 24h)}};
+  \node[anchor=north, font=\ttfamily\scriptsize, text=muted] at (12,-7.5) {o.ts};
+  \node[anchor=north, font=\ttfamily\scriptsize, text=muted] at (64,-7.5) {o.ts + 24h};
+  % shipments
+  \node[rowdot] at (36,0) {};
+  \node[circle, draw=fig1, fill=white, line width=0.7pt, inner sep=0pt, minimum size=4.5pt] at (82,0) {};
+  \node[anchor=south, align=center] at (36,2) {\textbf{s1}\\[-1pt]{\scriptsize\color{muted}matches}};
+  \node[anchor=south, align=center] at (82,2) {\textbf{s2}\\[-1pt]{\scriptsize\color{muted}no match}};
+  % watermark
+  \draw[fig2, line width=0.7pt] (64,-6) -- (64,30);
+  \fill[fig2] (64,30) -- (64,27) -- (67.5,28.5) -- cycle;
+  \node[anchor=south, text=fig2, align=center] at (64,30.8) {\scriptsize\ttfamily wm(shipments)\\[-1pt]\scriptsize\ttfamily >= o.ts + 24h};
+  \node[anchor=north west, text=fig2, align=left, font=\sffamily\scriptsize] at (68,26) {order can be evicted;\\outer join emits\\(o, null) if nothing\\matched};
+\end{tikzpicture}

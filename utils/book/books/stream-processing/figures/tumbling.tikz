@@ -1,0 +1,25 @@
+\begin{tikzpicture}[book, x=1mm, y=1mm,
+  rowdot/.style={circle, fill=fig1, inner sep=0pt, minimum size=4.5pt},
+  latedot/.style={rectangle, rotate=45, fill=fig2, inner sep=0pt, minimum size=4.2pt},
+  axis/.style={draw=muted, line width=0.5pt, ->},
+  tick/.style={draw=muted, line width=0.4pt},
+  tlab/.style={font=\sffamily\scriptsize, text=muted},
+  wmline/.style={draw=fig2, line width=0.7pt, dash pattern=on 3pt off 2pt},
+  win/.style={draw=fig1, fill=accentsoft, line width=0.5pt, rounded corners=1pt},
+  guide/.style={draw=figgrid, line width=0.4pt},]
+  \def\sc{6.2}
+  \draw[axis] (-2,0) -- (95,0);
+  \foreach \t/\l in {0/10:00, 5/10:05, 10/10:10, 15/10:15}{
+    \draw[tick] (\t*\sc,-1.2) -- (\t*\sc,1.2);
+    \draw[guide] (\t*\sc,1.2) -- (\t*\sc,16);
+    \node[tlab, anchor=north] at (\t*\sc,-2) {\l};
+  }
+  \foreach \i/\a/\b in {1/0/5, 2/5/10, 3/10/15}{
+    \draw[win] (\a*\sc+0.4,9) rectangle (\b*\sc-0.4,15);
+    \node at ({(\a+\b)/2*\sc},12) {\textbf{w\i}\,\scriptsize\color{muted}[\ifcase\i\or 10:00, 10:05\or 10:05, 10:10\or 10:10, 10:15\fi)};
+  }
+  \foreach \n/\m in {a/1, b/2.2, c/4, d/6.3, e/11, f/13.3}{
+    \node[rowdot] at (\m*\sc,0) {};
+    \node[anchor=south] at (\m*\sc,2) {\textbf{\n}};
+  }
+\end{tikzpicture}

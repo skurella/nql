@@ -1,0 +1,39 @@
+\begin{tikzpicture}[book, x=1mm, y=1mm,
+  rowdot/.style={circle, fill=fig1, inner sep=0pt, minimum size=4.5pt},
+  latedot/.style={rectangle, rotate=45, fill=fig2, inner sep=0pt, minimum size=4.2pt},
+  axis/.style={draw=muted, line width=0.5pt, ->},
+  tick/.style={draw=muted, line width=0.4pt},
+  tlab/.style={font=\sffamily\scriptsize, text=muted},
+  wmline/.style={draw=fig2, line width=0.7pt, dash pattern=on 3pt off 2pt},
+  win/.style={draw=fig1, fill=accentsoft, line width=0.5pt, rounded corners=1pt},
+  guide/.style={draw=figgrid, line width=0.4pt},
+  row/.style={draw=fig1, fill=accentsoft, line width=0.5pt, minimum size=5mm, inner sep=0pt},
+  held/.style={draw=muted, fill=white, line width=0.5pt, dash pattern=on 2pt off 1.5pt, minimum size=5mm, inner sep=0pt},
+  src/.style={draw=ink, line width=0.5pt, rounded corners=1pt, minimum width=14mm, minimum height=8mm, align=center},
+  barrier/.style={draw=fig3, fill=fig3, line width=0.5pt, minimum width=1.6mm, minimum height=9mm, inner sep=0pt}]
+  % sources
+  \node[src] (s1) at (7,24) {source 1};
+  \node[src] (s2) at (7,4) {source 2};
+  % lanes
+  \draw[->, line width=0.5pt, draw=muted] (14,24) -- (58,24);
+  \draw[->, line width=0.5pt, draw=muted] (14,4) -- (58,4);
+  % operator
+  \node[draw=fig1, fill=accentsoft, line width=0.6pt, rounded corners=1.5pt, minimum width=26mm, minimum height=30mm, anchor=west] (op) at (58,14) {};
+  \node[anchor=north] at (71,28) {\textbf{operator}};
+  \node[draw=fig1, fill=white, line width=0.5pt, minimum width=14mm, minimum height=7mm, font=\sffamily\scriptsize] (st) at (71,14) {state};
+  % input 1: barrier arrived, later rows held back
+  \node[barrier] at (53,24) {};
+  \node[anchor=south, text=fig3, font=\sffamily\scriptsize] at (53,29) {\textbf{n}};
+  \node[held] at (45,24) {};  \node[held] at (37,24) {};
+  \node[tlab, anchor=south, align=center] at (41,28) {after barrier:\\held back};
+  % input 2: rows before the barrier still arriving, barrier on its way
+  \node[row] at (54,4) {};  \node[row] at (46,4) {};
+  \node[barrier] at (35,4) {};
+  \node[anchor=south, text=fig3, font=\sffamily\scriptsize] at (35,9) {\textbf{n}};
+  \node[held] at (27,4) {};
+  \node[tlab, anchor=north, align=center] at (30,-2.5) {waiting for barrier on input 2};
+  % storage
+  \node[draw=ink, fill=codebg, line width=0.5pt, rounded corners=1pt, minimum width=26mm, minimum height=8mm, align=center, font=\sffamily\scriptsize] (ds) at (71,-12) {durable storage};
+  \draw[->, line width=0.6pt, draw=fig3] (st.south) -- node[right, tlab, text=fig3] {snapshot} (71,-8);
+  \draw[->, line width=0.5pt, draw=muted] (84,14) -- (95,14);
+\end{tikzpicture}

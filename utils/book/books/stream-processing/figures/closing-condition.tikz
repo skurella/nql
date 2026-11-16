@@ -1,0 +1,33 @@
+\begin{tikzpicture}[book, x=1mm, y=1mm,
+  rowdot/.style={circle, fill=fig1, inner sep=0pt, minimum size=4.5pt},
+  latedot/.style={rectangle, rotate=45, fill=fig2, inner sep=0pt, minimum size=4.2pt},
+  axis/.style={draw=muted, line width=0.5pt, ->},
+  tick/.style={draw=muted, line width=0.4pt},
+  tlab/.style={font=\sffamily\scriptsize, text=muted},
+  wmline/.style={draw=fig2, line width=0.7pt, dash pattern=on 3pt off 2pt},
+  win/.style={draw=fig1, fill=accentsoft, line width=0.5pt, rounded corners=1pt},
+  guide/.style={draw=figgrid, line width=0.4pt},
+  closed/.style={draw=fig1, fill=accentsoft, line width=0.6pt},
+  open/.style={draw=muted, fill=white, line width=0.5pt, dash pattern=on 3pt off 2pt}]
+  \def\sc{3.1}
+  \draw[axis] (-2,0) -- (97,0);
+  \foreach \t/\l in {0/10:00, 5/10:05, 10/10:10, 15/10:15, 20/10:20, 25/10:25, 30/10:30}{
+    \draw[tick] (\t*\sc,-1.2) -- (\t*\sc,1.2);
+    \node[tlab, anchor=north] at (\t*\sc,-2) {\l};
+  }
+  \foreach \i/\a in {0/0, 1/5, 2/10}{
+    \draw[closed] (\a*\sc+0.4,4) rectangle (\a*\sc+5*\sc-0.4,12);
+    \node[font=\sffamily\scriptsize] at (\a*\sc+2.5*\sc,8) {closed};
+  }
+  \foreach \a in {15,20,25}{
+    \draw[open] (\a*\sc+0.4,4) rectangle (\a*\sc+5*\sc-0.4,12);
+    \node[tlab] at (\a*\sc+2.5*\sc,8) {open};
+  }
+  % watermark
+  \draw[wmline] (17*\sc,-1.2) -- (17*\sc,22);
+  \fill[fig2] (17*\sc,22) -- (17*\sc,18.5) -- (17*\sc+3.5,20.25) -- cycle;
+  \node[anchor=south west, text=fig2] at (17*\sc-9,23) {\scriptsize\ttfamily wm(clicks)};
+  % closing condition of the closed window [10:10,10:15)
+  \draw[decorate, decoration={brace, amplitude=3pt}, line width=0.5pt, muted] (10*\sc+0.4,12.5) -- (15*\sc-0.4,12.5);
+  \node[anchor=south east, align=right, font=\sffamily\scriptsize] at (15*\sc,17) {window \texttt{w}, \texttt{w.end} = 10:15\\[1pt]\texttt{wm(clicks) >= w.end}};
+\end{tikzpicture}

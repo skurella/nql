@@ -1,0 +1,29 @@
+\begin{tikzpicture}[book, x=1mm, y=1mm,
+  rowdot/.style={circle, fill=fig1, inner sep=0pt, minimum size=4.5pt},
+  latedot/.style={rectangle, rotate=45, fill=fig2, inner sep=0pt, minimum size=4.2pt},
+  axis/.style={draw=muted, line width=0.5pt, ->},
+  tick/.style={draw=muted, line width=0.4pt},
+  tlab/.style={font=\sffamily\scriptsize, text=muted},
+  wmline/.style={draw=fig2, line width=0.7pt, dash pattern=on 3pt off 2pt},
+  win/.style={draw=fig1, fill=accentsoft, line width=0.5pt, rounded corners=1pt},
+  guide/.style={draw=figgrid, line width=0.4pt},]
+  \def\sc{4.8}
+  \draw[axis] (-2,0) -- (98,0);
+  \foreach \t/\l in {0/10:00, 5/10:05, 10/10:10, 15/10:15, 20/10:20}{
+    \draw[tick] (\t*\sc,-1.2) -- (\t*\sc,1.2);
+    \draw[guide] (\t*\sc,1.2) -- (\t*\sc,28);
+    \node[tlab, anchor=north] at (\t*\sc,-2) {\l};
+  }
+  % windows: h1 [0,10) h2 [5,15) h3 [10,20)
+  \foreach \i/\a/\y in {1/0/10, 2/5/16, 3/10/22}{
+    \draw[win] (\a*\sc+0.4,\y) rectangle (\a*\sc+10*\sc-0.4,\y+4.5);
+    \node[anchor=west, inner sep=1.5pt] at (\a*\sc+0.8,\y+2.25) {\textbf{h\i}};
+  }
+  % rows and memberships
+  \foreach \n/\m/\ys/\col/\lw in {a/2/{12.25}/muted/0.4, b/7/{12.25,18.25}/fig2/0.8, c/12/{18.25,24.25}/muted/0.4}{
+    \draw[\col, line width=\lw pt, dash pattern=on 1.5pt off 1.5pt] (\m*\sc,5.8) -- (\m*\sc,{max(\ys)});
+    \foreach \yy in \ys {\node[circle, draw=\col, fill=white, line width=0.6pt, inner sep=0pt, minimum size=3pt] at (\m*\sc,\yy) {};}
+    \node[rowdot] at (\m*\sc,0) {};
+    \node[anchor=south] at (\m*\sc,2) {\textbf{\n}};
+  }
+\end{tikzpicture}
