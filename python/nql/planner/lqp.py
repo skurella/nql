@@ -254,8 +254,7 @@ class Slot(NamedTuple):
 
 
 def slots(node: LQPNode) -> list[Slot]:
-    """The node's inputs, in the order its consumers walk them: the text
-    plan numbers children in this order."""
+    """The node's inputs, in the order the text plan numbers them."""
     match node:
         case LiteralNode() | ScanNode():
             return []

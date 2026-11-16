@@ -92,9 +92,13 @@ def lqp_graph(
         if span is not None:
             node["span"] = {"start": span.start, "end": span.end}
         nodes.append(node)
-        for role, child, shape in slots:
-            edge: dict[str, Any] = {"source": ids[id(child)], "target": idx, "role": role}
-            if shape:
+        for slot in slots:
+            edge: dict[str, Any] = {
+                "source": ids[id(slot.child)],
+                "target": idx,
+                "role": slot.role,
+            }
+            if slot.shape:
                 edge["shape"] = True
             edges.append(edge)
 
