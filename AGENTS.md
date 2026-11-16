@@ -38,6 +38,8 @@ These apply to every agent that prepares a PR:
   findings; record any rejected finding and why. After each revision,
   re-check every example in the plan against the rules as now
   written before the next round.
+  Ask the reviewer to look for siblings of the changed case, not only
+  the case itself: other failures or inputs of the same kind.
 - **PR descriptions do not restate CI.** No "Verification" section
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
