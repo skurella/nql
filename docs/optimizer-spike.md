@@ -227,7 +227,8 @@ filter both.
   the unsafe drivers' failure rates. Each review found shapes the generator
   lacked, and each was added.
 - `regressions.txt` holds every query on the test catalog that exposed a bug
-  in this spike (28); `workload/regressions_tpch.txt` one on the TPC-H catalog.
+  in this spike (28); `run_regressions.py` runs every engine on it.
+  `workload/regressions_tpch.txt` holds one on the TPC-H catalog.
 - `verify_rules.py` checks each rule firing on its own, for both rule sets and
   on all five catalogs: the matched node and its replacement evaluate the same,
   or the replacement fails only where the original does.
