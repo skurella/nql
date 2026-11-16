@@ -1,4 +1,5 @@
 import ast as _ast
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -261,7 +262,8 @@ class Parser:
             return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
             span = _error_span(e, source)
-            message = f"{_unexpected_input_summary(e)} at {_line_column(source, span.start)}"
+            message = _misplaced_binder_message(e, source) or _unexpected_input_summary(e)
+            message = f"{message} at {_line_column(source, span.start)}"
             raise ParseError(message, span) from e
         except VisitError as e:
             if isinstance(e.orig_exc, ParseError):
@@ -289,6 +291,34 @@ def _error_span(error: UnexpectedInput, source: str) -> Span:
     if isinstance(error, UnexpectedCharacters):
         return Span(position, position + 1)
     return Span(position, position)
+
+
+# The grammar's keyword terminals (grammar.lark).
+_KEYWORDS = frozenset({"true", "false", "and", "or", "not"})
+
+
+def _misplaced_binder_message(error: UnexpectedInput, source: str) -> str | None:
+    """The message for `name =>` where no binder is allowed, or None. There
+    the lexer reads `=>` as `=` then `>`, so the parser stops at a `>` that
+    directly follows `=`. A name (not a keyword, not a field after `.`)
+    must come before the `=`. With no space after the `>` either, the text
+    may be a mistyped `>=`."""
+    if not isinstance(error, UnexpectedToken):
+        return None
+    token = cast(Token, cast(Any, error).token)
+    position = token.start_pos
+    if str(token) != ">" or position is None or position < 2 or source[position - 1] != "=":
+        return None
+    name = re.search(r"(?<!\w)([A-Za-z_]\w*)\s*$", source[: position - 1])
+    if name is None or name.group(1) in _KEYWORDS:
+        return None
+    if source[: name.start()].rstrip().endswith("."):
+        return None  # a field, `a.b =>`
+    message = "a binder (`name =>`) is not allowed here"
+    after = source[position + 1 : position + 2]
+    if after and not after.isspace() and after not in ")]},|":
+        message += "; did you mean '>='?"
+    return message
 
 
 def _line_column(source: str, offset: int) -> str:

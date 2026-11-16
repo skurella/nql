@@ -426,7 +426,7 @@
 # ---
 # name: test_parse_binder_error[a => 1]
   '''
-  unexpected token '>' at line 1, column 4
+  a binder (`name =>`) is not allowed here at line 1, column 4
   
   1 | a => 1
     |    ^
@@ -434,7 +434,7 @@
 # ---
 # name: test_parse_binder_error[a.(b => c => 1)]
   '''
-  unexpected token '>' at line 1, column 12
+  a binder (`name =>`) is not allowed here at line 1, column 12
   
   1 | a.(b => c => 1)
     |            ^
@@ -442,7 +442,7 @@
 # ---
 # name: test_parse_binder_error[f(x => 1)]
   '''
-  unexpected token '>' at line 1, column 6
+  a binder (`name =>`) is not allowed here at line 1, column 6
   
   1 | f(x => 1)
     |      ^
@@ -450,7 +450,7 @@
 # ---
 # name: test_parse_binder_error[group(x, by: {k => a})]
   '''
-  unexpected token '>' at line 1, column 18
+  a binder (`name =>`) is not allowed here at line 1, column 18
   
   1 | group(x, by: {k => a})
     |                  ^
@@ -458,7 +458,7 @@
 # ---
 # name: test_parse_binder_error[x | (a => 1)]
   '''
-  unexpected token '>' at line 1, column 9
+  a binder (`name =>`) is not allowed here at line 1, column 9
   
   1 | x | (a => 1)
     |         ^
@@ -466,7 +466,7 @@
 # ---
 # name: test_parse_binder_error[x.{a, c => b}]
   '''
-  unexpected token '>' at line 1, column 10
+  a binder (`name =>`) is not allowed here at line 1, column 10
   
   1 | x.{a, c => b}
     |          ^
@@ -474,10 +474,92 @@
 # ---
 # name: test_parse_binder_error[{f: x => x}]
   '''
-  unexpected token '>' at line 1, column 8
+  a binder (`name =>`) is not allowed here at line 1, column 8
   
   1 | {f: x => x}
     |        ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: 1=>grade}]
+  '''
+  unexpected token '>' at line 1, column 7
+  
+  1 | {x: 1=>grade}
+    |       ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: a . b => 1}]
+  '''
+  unexpected token '>' at line 1, column 12
+  
+  1 | {x: a . b => 1}
+    |            ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: a = > 1}]
+  '''
+  unexpected token '>' at line 1, column 9
+  
+  1 | {x: a = > 1}
+    |         ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: a =>\n1}]
+  '''
+  a binder (`name =>`) is not allowed here at line 1, column 8
+  
+  1 | {x: a =>
+    |        ^
+  2 | 1}
+  '''
+# ---
+# name: test_parse_binder_error[{x: a =>}]
+  '''
+  a binder (`name =>`) is not allowed here at line 1, column 8
+  
+  1 | {x: a =>}
+    |        ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: a.b => 1}]
+  '''
+  unexpected token '>' at line 1, column 10
+  
+  1 | {x: a.b => 1}
+    |          ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: a\n=> 1}]
+  '''
+  a binder (`name =>`) is not allowed here at line 2, column 2
+  
+  1 | {x: a
+  2 | => 1}
+    |  ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: cohort=>2024}]
+  '''
+  a binder (`name =>`) is not allowed here; did you mean '>='? at line 1, column 12
+  
+  1 | {x: cohort=>2024}
+    |            ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: grade*2=>90}]
+  '''
+  unexpected token '>' at line 1, column 13
+  
+  1 | {x: grade*2=>90}
+    |             ^
+  '''
+# ---
+# name: test_parse_binder_error[{x: true => true}]
+  '''
+  unexpected token '>' at line 1, column 11
+  
+  1 | {x: true => true}
+    |           ^
   '''
 # ---
 # name: test_parse_boolean_expression[1 + 2 < 3 * 4]
@@ -821,7 +903,7 @@
 # ---
 # name: test_parse_error[group(results, by: {student_name}, into: {g => n: count(g)})]
   '''
-  unexpected token '>' at line 1, column 46
+  a binder (`name =>`) is not allowed here at line 1, column 46
   
   1 | group(results, by: {student_name}, into: {g => n: count(g)})
     |                                              ^

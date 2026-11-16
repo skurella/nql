@@ -315,6 +315,19 @@ def test_parse_binder(ast_matches_snapshot: Callable[[str], bool], source: str) 
         "f(x => 1)",
         "x.{a, c => b}",
         "group(x, by: {k => a})",
+        # With no space after `>`, the text may be a mistyped `>=`.
+        "{x: cohort=>2024}",
+        # Only after a name: otherwise the generic message.
+        "{x: grade*2=>90}",
+        "{x: 1=>grade}",
+        "{x: true => true}",
+        "{x: a.b => 1}",
+        "{x: a = > 1}",
+        "{x: a . b => 1}",
+        # Whitespace or a closer after `>`: no `>=` hint.
+        "{x: a\n=> 1}",
+        "{x: a =>\n1}",
+        "{x: a =>}",
     ],
 )
 def test_parse_binder_error(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:
