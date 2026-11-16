@@ -6,9 +6,9 @@ from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast
 from nql.planner.scope import (
     BodyFrame,
+    BoundResolution,
     InputFrame,
     InputResolution,
-    ItResolution,
     PipeFrame,
     Resolution,
     SchemaFrame,
@@ -230,7 +230,7 @@ class Annotator:
                 stored_type = field_type
             case SchemaResolution(nql_type=nql_type):
                 stored_type = nql_type
-            case ItResolution(input_expr=input_expr):
+            case BoundResolution(input_expr=input_expr):
                 stored_type = self.types[id(input_expr)]
         context = context_cardinality(scope)
         zip_depth = len(resolution_context)
@@ -320,8 +320,7 @@ class Annotator:
         if len(input_cardinality) <= len(context_cardinality(scope)):
             raise AnnotationError(self._singleton_message("filter", scope), node.obj.span)
 
-        input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
-        predicate_scope: Scope = [*scope, input_frame]
+        predicate_scope = self._element_scope(node.obj, input_type, scope)
         predicate_type = self.visit(node.predicate, predicate_scope)
         # The predicate starts with the input's cardinality; it must be one
         # bool per element, not a list per element.
@@ -443,8 +442,15 @@ class Annotator:
         `expr` is visited per element of the input, so its type starts with
         the input's cardinality."""
         input_type = self.visit(node.obj, scope)
-        input_frame = InputFrame(input_expr=node.obj, input_type=input_type)
-        return self.visit(node.expr, [*scope, input_frame])
+        return self.visit(node.expr, self._element_scope(node.obj, input_type, scope))
+
+    @staticmethod
+    def _element_scope(input_expr: ast.Expression, input_type: NqlType, scope: Scope) -> Scope:
+        """The scope of a body evaluated once per element of `input_expr`: a
+        projection or value projection body, a filter predicate or `group`'s
+        `by:`. It is `scope` plus an input frame for the element, which binds
+        `it` and resolves the element's fields (docs/scope.md)."""
+        return [*scope, InputFrame(input_expr=input_expr, input_type=input_type)]
 
     def _visit_projection_body(
         self,
@@ -457,10 +463,12 @@ class Annotator:
         an input frame for the element plus a growing output frame. Also
         the `by:` body of `group`. Returns the body's element type and, per
         output field, the span of the item that produced it."""
-        input_frame = InputFrame(input_expr=input_expr, input_type=input_type)
+        element_scope = self._element_scope(input_expr, input_type, scope)
+        input_frame = element_scope[-1]
+        assert isinstance(input_frame, InputFrame)
 
         output_frame = BodyFrame()
-        item_scope: Scope = [*scope, input_frame, output_frame]
+        item_scope: Scope = [*element_scope, output_frame]
         out_fields: list[FieldDef] = []
         seen: set[str] = set()
         spans: dict[str, Span] = {}

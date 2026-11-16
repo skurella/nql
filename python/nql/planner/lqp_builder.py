@@ -5,8 +5,8 @@ from nql.exec.ops import AGGREGATE_OPS, BINARY_OPS, UNARY_OPS
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
 from nql.planner.scope import (
+    BoundResolution,
     InputResolution,
-    ItResolution,
     Resolution,
     SchemaResolution,
     SiblingResolution,
@@ -181,7 +181,7 @@ class Builder:
 
     def _lower_resolution(self, resolution: Resolution) -> lqp.LQPNode:
         match resolution:
-            case SiblingResolution(producer=producer) | ItResolution(input_expr=producer):
+            case SiblingResolution(producer=producer) | BoundResolution(input_expr=producer):
                 return self._built_lqp(producer)
             case InputResolution():
                 return self._field_access(resolution)
