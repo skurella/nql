@@ -101,6 +101,9 @@ These apply to every agent that prepares a PR:
   displayed.
 - **One name for one fact.** A fact keeps the same name in every
   layer it appears in: the node, the text plan, the tooling export.
+- **Name a side table for what it records about each node**, not
+  for the kind of object it holds, consistently with the existing
+  tables: `types`, `resolutions`, `function_resolutions`.
 - **Keep named intermediates.** Don't inline a well-named
   intermediate variable to save a line.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
