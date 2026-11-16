@@ -9,6 +9,24 @@
   
   '''
 # ---
+# name: test_typed_spans[courses.(c => lectures[l => l.week > 1].{w: week})]
+  '''
+  [0:50] courses.(c => lectures[l => l.week > 1].{w: week}): {w: int} @ (A, B)
+  [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (A,)
+  [9:10] c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (A,)
+  [14:49] lectures[l => l.week > 1].{w: week}: {w: int} @ (A, B)
+  [14:39] lectures[l => l.week > 1]: {week: int, title: text} @ (A, B)
+  [14:22] lectures: {week: int, title: text} @ (A, C)
+  [23:24] l: {week: int, title: text} @ (A, C)
+  [28:38] l.week > 1: bool @ (A, C)
+  [28:34] l.week: int @ (A, C)
+  [28:29] l: {week: int, title: text} @ (A, C)
+  [37:38] 1: int @ (A, C)
+  [41:48] w: week: int @ (A, B)
+  [44:48] week: int @ (A, B)
+  
+  '''
+# ---
 # name: test_typed_spans[courses.lectures.{week, course_titles: courses.title}]
   '''
   [0:53] courses.lectures.{week, course_titles: courses.title}: {week: int, course_titles: text @ (A,)} @ (A, B)
@@ -52,6 +70,16 @@
   
   '''
 # ---
+# name: test_typed_spans[results | rs => count(rs)]
+  '''
+  [0:25] results | rs => count(rs): int
+  [0:7] results: {student_name: text, course_title: text, grade: int} @ (A,)
+  [10:12] rs: {student_name: text, course_title: text, grade: int} @ (A,)
+  [16:25] count(rs): int
+  [22:24] rs: {student_name: text, course_title: text, grade: int} @ (A,)
+  
+  '''
+# ---
 # name: test_typed_spans[students | count(it)]
   '''
   [0:20] students | count(it): int
@@ -68,6 +96,17 @@
   [10:20] cohort + 1: int @ (A,)
   [10:16] cohort: int @ (A,)
   [19:20] 1: int @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[students.cohort.{c => v: c}]
+  '''
+  [0:27] students.cohort.{c => v: c}: {v: int} @ (A,)
+  [0:15] students.cohort: int @ (A,)
+  [0:8] students: {name: text, cohort: int} @ (A,)
+  [17:18] c: int @ (A,)
+  [22:26] v: c: int @ (A,)
+  [25:26] c: int @ (A,)
   
   '''
 # ---

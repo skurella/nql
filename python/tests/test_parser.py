@@ -273,6 +273,52 @@ def test_parse_value_projection(ast_matches_snapshot: Callable[[str], bool], sou
     assert ast_matches_snapshot(source)
 
 
+# --- Binders -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "courses.(c => count(c.lectures))",
+        "results[r => r.grade > 90]",
+        "results | rs => count(rs)",
+        "x.(it => it)",
+        "x.{it => *}",
+        # `=>` lexes as one token only where a binder may stand.
+        "results[r=>r.grade>=90]",
+        "a = b",
+        "a >= b",
+        # A pipe binder's body ends at the next `|`.
+        "x | a => f(a) | b => g(b)",
+        "x | a => f(a) | g(it)",
+        "x.(c => y) | d => d",
+        "{n: x | xs => count(xs)}",
+        "x.{c => a, b: c.b}",
+        "x.{c => *}",
+        "x.{c => }",
+    ],
+)
+def test_parse_binder(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# A binder stands only at the start of `.{`, `.(` or `[`, or after a `|`.
+@pytest.mark.parametrize(
+    "source",
+    [
+        "a => 1",
+        "x | (a => 1)",
+        "{f: x => x}",
+        "a.(b => c => 1)",
+        "f(x => 1)",
+        "x.{a, c => b}",
+        "group(x, by: {k => a})",
+    ],
+)
+def test_parse_binder_error(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:
+    assert parse_error_matches_snapshot(source)
+
+
 # --- Group by ----------------------------------------------------------------
 
 

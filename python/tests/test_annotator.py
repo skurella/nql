@@ -10,6 +10,7 @@ from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     AGGREGATE_QUERIES,
+    BINDER_QUERIES,
     FILTER_QUERIES,
     GROUP_BY_QUERIES,
     IT_QUERIES,
@@ -234,6 +235,20 @@ PIPE_ANNOTATION_ERROR_QUERIES = [
     "students.cohort | it + it",
 ]
 
+BINDER_ANNOTATION_ERROR_QUERIES = [
+    # `it` written directly in a named binder's body names nothing.
+    "courses.(c => it.title)",
+    "courses.(c => lectures[l => it.week > 1])",
+    "courses.(lectures | ls => {c: it, n: count(ls)})",
+    "results[r => it.grade > 90]",
+    "courses.{x: lectures.(l => it.week)}",
+    "courses.{c => t: it.title}",
+    # Names bound inside a body do not leak out of it.
+    "courses.(c => title).(c)",
+    "(results | rs => count(rs)) + count(rs)",
+    "results | rs => count(rs) | n => n + count(rs)",
+]
+
 VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
     # A struct's list fields are still two lists inside a value projection.
     "{a: students.cohort, b: students.cohort}.(a + b)",
@@ -331,6 +346,22 @@ def test_value_projection_annotations(
 
 @pytest.mark.parametrize("source", PIPE_ANNOTATION_ERROR_QUERIES)
 def test_pipe_annotation_error(
+    source: str,
+    catalog: SchemaCatalog,
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", BINDER_QUERIES)
+def test_binder_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", BINDER_ANNOTATION_ERROR_QUERIES)
+def test_binder_annotation_error(
     source: str,
     catalog: SchemaCatalog,
     annotation_error_matches_snapshot: AnnotationErrorChecker,

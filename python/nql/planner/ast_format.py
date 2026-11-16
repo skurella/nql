@@ -13,6 +13,10 @@ def format_ast(root: ast.Expression) -> str:
     def span(node: ast.Node) -> str:
         return f"@{node.span.start}:{node.span.end}"
 
+    def write_binder(binder: ast.Binder | None, indent: int) -> None:
+        if binder is not None:
+            lines.append(f'{" " * indent}  binder "{binder.name}" {span(binder)}')
+
     def walk(
         node: ast.Expression | ast.BodyItem | ast.NamedArgument,
         indent: int,
@@ -38,8 +42,9 @@ def format_ast(root: ast.Expression) -> str:
             case ast.UnaryExpr(op=operator, operand=operand):
                 lines.append(f"{prefix}unary_expr {operator} {span(node)}")
                 walk(operand, indent + 2)
-            case ast.Bracket(obj=obj, expr=expr):
+            case ast.Bracket(obj=obj, expr=expr, binder=binder):
                 lines.append(f"{prefix}bracket {span(node)}")
+                write_binder(binder, indent)
                 lines.append(f"{prefix}  obj:")
                 walk(obj, indent + 4)
                 lines.append(f"{prefix}  expr:")
@@ -55,19 +60,22 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f'{prefix}name_ref "{name}" {span(node)}')
             case ast.Star():
                 lines.append(f"{prefix}star {span(node)}")
-            case ast.Projection(obj=obj, items=items):
+            case ast.Projection(obj=obj, items=items, binder=binder):
                 lines.append(f"{prefix}projection {span(node)}")
+                write_binder(binder, indent)
                 walk(obj, indent + 2)
                 for item in items:
                     walk(item, indent + 2)
-            case ast.Pipe(input=input, body=body):
+            case ast.Pipe(input=input, body=body, binder=binder):
                 lines.append(f"{prefix}pipe {span(node)}")
+                write_binder(binder, indent)
                 lines.append(f"{prefix}  input:")
                 walk(input, indent + 4)
                 lines.append(f"{prefix}  body:")
                 walk(body, indent + 4)
-            case ast.ValueProjection(obj=obj, expr=expr):
+            case ast.ValueProjection(obj=obj, expr=expr, binder=binder):
                 lines.append(f"{prefix}value_projection {span(node)}")
+                write_binder(binder, indent)
                 lines.append(f"{prefix}  obj:")
                 walk(obj, indent + 4)
                 lines.append(f"{prefix}  expr:")
