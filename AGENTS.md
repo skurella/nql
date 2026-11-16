@@ -231,7 +231,8 @@ Pipeline: **parse → annotate → build LQP → execute.**
 - `nql/planner/parser.py` (+ `grammar.lark`) — Lark grammar to AST in `ast.py`.
 - `nql/planner/annotator.py` — type-checks the AST. `visit(node, scope) -> NqlType`. Records side-tables keyed by `id(node)`: `types` (every node's inferred type), `resolutions` (a tagged resolution per name reference, see `nql/planner/scope.py`), `star_expansions` (the names a `*` expands to).
 - `nql/planner/lqp_builder.py` — converts the annotated AST into the LQP (`lqp.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, name references that cross a projection's input frame lower to a `FieldAccessNode` over the LQP of the frame that resolved the name (possibly an enclosing one). Each AST node is built once (`_built`); references reuse that LQP and `_field_access` is memoized; producing the *literal AST-built form* with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder.
-- `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` and operator dispatch live in `nql/exec/values.py` and `nql/exec/ops.py`.
+- `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` lives in `nql/values.py`.
+- `nql/functions/` — operator, aggregate and function declarations, and the `FunctionCatalog` the annotator resolves calls and operators through; the executor applies the declaration an LQP node holds.
 - `nql/tooling/` — presentation helpers for the playground and other tools (e.g. the schema panel's type trees). Not part of the pipeline, which never imports it.
 
 ### Scope model (load-bearing — see `docs/scope.md`)
