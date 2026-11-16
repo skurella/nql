@@ -1,8 +1,8 @@
 """The catalog of functions and operators the annotator resolves names and
 symbols in."""
 
-from nql.functions.builtins import AGGREGATE_FUNCTIONS, BINARY_OPS, UNARY_OPS
-from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
+from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
+from nql.functions.declarations import BinaryOp, ListFunction, UnaryOp
 
 
 class FunctionCatalog:
@@ -12,7 +12,7 @@ class FunctionCatalog:
 
     def __init__(
         self,
-        functions: dict[str, AggregateFunction],
+        functions: dict[str, ListFunction],
         binary_operators: dict[str, BinaryOp],
         unary_operators: dict[str, UnaryOp],
     ) -> None:
@@ -20,7 +20,7 @@ class FunctionCatalog:
         self._binary_operators = dict(binary_operators)
         self._unary_operators = dict(unary_operators)
 
-    def function(self, name: str) -> AggregateFunction | None:
+    def function(self, name: str) -> ListFunction | None:
         """The function called `name`, or None: a query may name any function."""
         return self._functions.get(name)
 
@@ -35,4 +35,4 @@ class FunctionCatalog:
 
 def builtin_functions() -> FunctionCatalog:
     """The catalog of the built-in functions and operators."""
-    return FunctionCatalog(AGGREGATE_FUNCTIONS, BINARY_OPS, UNARY_OPS)
+    return FunctionCatalog(LIST_FUNCTIONS, BINARY_OPS, UNARY_OPS)

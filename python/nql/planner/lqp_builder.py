@@ -1,6 +1,7 @@
 import functools
 from typing import assert_never
 
+from nql.functions.declarations import AggregateFunction, GroupFunction
 from nql.planner import ast, lqp
 from nql.planner.annotator import Annotator
 from nql.planner.scope import (
@@ -155,14 +156,19 @@ class Builder:
                 )
             case ast.Bracket():
                 return self._build_filter(node, parent_lqp)
-            case ast.Call(name="group"):
-                return self._build_group(node, parent_lqp)
             case ast.Call():
-                return lqp.AggregateNode(
-                    output_type=self._type_of(node),
-                    function=self._annotator.aggregate_of(node),
-                    operand=self._build(node.args[0], parent_lqp),
-                )
+                call = self._annotator.call_resolution_of(node)
+                match call.function:
+                    case AggregateFunction():
+                        return lqp.AggregateNode(
+                            output_type=self._type_of(node),
+                            function=call.function,
+                            operand=self._build(call.arguments["operand"], parent_lqp),
+                        )
+                    case GroupFunction():
+                        return self._build_group(node, call.arguments, parent_lqp)
+                    case _:
+                        raise AssertionError(f"no LQP for function {call.function.name!r}")
             case ast.NameRef():
                 # The value where it is stored; `_build` lifts it to its context.
                 return self._lower_resolution(self._annotator.resolution_of(node))
@@ -272,11 +278,18 @@ class Builder:
             predicate=predicate_lqp,
         )
 
-    def _build_group(self, node: ast.Call, parent_lqp: lqp.LQPNode | None) -> lqp.GroupByNode:
+    def _build_group(
+        self,
+        node: ast.Call,
+        arguments: dict[str, ast.Expression],
+        parent_lqp: lqp.LQPNode | None,
+    ) -> lqp.GroupByNode:
         # The `by:` body is built like a projection body over the input,
         # giving one key struct per element.
-        input_lqp = self._build(node.args[0], parent_lqp)
-        by = self._annotator.group_body_of(node)
+        input_lqp = self._build(arguments["input"], parent_lqp)
+        by = arguments["by"]
+        # The annotator rejects a `by:` that is not a struct literal.
+        assert isinstance(by, ast.StructLiteral)
         key_lqp = self._build_projection_body(by.fields, input_lqp, self._type_of(by))
         self._spans.setdefault(id(key_lqp), by.span)
         output_type = self._type_of(node)

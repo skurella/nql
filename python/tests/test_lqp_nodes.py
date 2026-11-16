@@ -4,9 +4,17 @@ from collections.abc import Callable
 
 import pytest
 
-from nql.functions.builtins import AGGREGATE_FUNCTIONS, BINARY_OPS, UNARY_OPS
+from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
+from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
 from nql.types import Alignment, BoolType, Cardinality, FieldDef, IntType, NqlType, StructType
+
+
+def _sum() -> AggregateFunction:
+    function = LIST_FUNCTIONS["sum"]
+    assert isinstance(function, AggregateFunction)
+    return function
+
 
 a = Alignment()
 b = Alignment()
@@ -134,15 +142,11 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "does not mint a fresh alignment",
     ),
     "aggregate_keeps_operand_cardinality": (
-        lambda: lqp.AggregateNode(
-            NqlType(IntType(), cardinality=(a,)), AGGREGATE_FUNCTIONS["sum"], ints(a)
-        ),
+        lambda: lqp.AggregateNode(NqlType(IntType(), cardinality=(a,)), _sum(), ints(a)),
         "AggregateNode output",
     ),
     "aggregate_output_not_operand_prefix": (
-        lambda: lqp.AggregateNode(
-            NqlType(IntType(), cardinality=(b,)), AGGREGATE_FUNCTIONS["sum"], ints(a, a)
-        ),
+        lambda: lqp.AggregateNode(NqlType(IntType(), cardinality=(b,)), _sum(), ints(a, a)),
         "AggregateNode output",
     ),
 }
