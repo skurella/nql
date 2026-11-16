@@ -1205,14 +1205,19 @@ depend on it.
 
 - **Lift rules for `LookupNode`** (moving a lookup out of a lift, as the lift
   rules move operators) and **join patterns robust to every hoisted shape**:
-  the two rule-coverage gaps of finding 15.
+  the two rule-coverage gaps of finding 15. The first rebuilds a minted node
+  from different inputs (a lookup over the unlifted probe), which finding 3's
+  second condition forbids under structural minting; like filter through
+  group, it needs alignment inheritance.
 - **Join rules in the e-graph**, with a cost that knows a lookup indexes once,
   to resolve finding 15 by choice instead of by pipeline.
 - **Hoisting only where outer rows exist:** guard finding 14's rules, or make
   lifts lazy in the executor, so that hoisting cannot make Q21-like queries
   slower.
-- **Alignment inheritance**, so that filter-through-group and inner restrictions
-  can keep the alignment of the node they rebuild.
+- **Alignment inheritance**, so that filter-through-group, inner restrictions
+  and lookups moved out of lifts can keep the alignment of the node they
+  rebuild. Three of the rewrites this spike wanted are blocked on it; it is the
+  most valuable change to structural minting ([Question 1](#open-questions)).
 - **Row-independent predicates.** `Filter(x, Lift(b, x, 0))` keeps all or nothing.
   It cannot be expressed without a conditional node.
 - **Incremental e-matching** (egg's) and an exact DAG extraction (ILP), to tell
