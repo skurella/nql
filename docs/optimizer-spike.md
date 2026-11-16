@@ -78,7 +78,7 @@ Terms used beyond `docs/cardinality.md`'s:
   construction. Bugs that got past the invariants were found by the harness,
   by hand-written queries and by reading the code: `-0.0` merged with `0.0`, an
   unsound case in a rule, lost or renamed alignments. After the fixes, no
-  engine returns a wrong value on the 2423 test queries, 29 regression queries
+  engine returns a wrong value on the 2423 test queries, 28 regression queries
   and 54 complex-workload queries; that is the claim, not more.
 - **Measured effect** (normalizing constructors), nodes and work (values the
   executor computes, scans excluded):
@@ -226,9 +226,8 @@ filter both.
   filters had constant predicates, which inflated the filter-pushdown gain and
   the unsafe drivers' failure rates. Each review found shapes the generator
   lacked, and each was added.
-- `regressions.txt` holds every query that exposed a bug in this spike (29;
-  the last needs the TPC-H catalog and the join rules, and is checked by hand);
-  `run_regressions.py` runs every engine on it.
+- `regressions.txt` holds every query on the test catalog that exposed a bug
+  in this spike (28); `workload/regressions_tpch.txt` one on the TPC-H catalog.
 - `verify_rules.py` checks each rule firing on its own, for both rule sets and
   on all five catalogs: the matched node and its replacement evaluate the same,
   or the replacement fails only where the original does.
