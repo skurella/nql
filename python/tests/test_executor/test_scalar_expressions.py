@@ -26,7 +26,10 @@ def test_scalar_expression_queries(
         ("7 % 0", "modulo by zero"),
         ("7.0 % 0", "modulo by zero"),
         ("7 % 0.0", "modulo by zero"),
+        ("7 / -0.0", "division by zero"),
         ("students.(cohort / 0)", "division by zero"),
+        ("students.(cohort % 0)", "modulo by zero"),
+        ("courses.{x: lectures.(week / 0)}", "division by zero"),
     ],
 )
 def test_by_zero_raises(source: str, message: str, parser: Parser, catalog: SchemaCatalog) -> None:

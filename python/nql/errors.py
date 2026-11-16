@@ -16,5 +16,6 @@ class AnnotationError(NqlError):
 
 
 class ExecutionError(Exception):
-    """A query that annotated fails at run time, e.g. division by zero. The
-    executor walks the LQP, not the query text, so the error carries no span."""
+    """A query that annotated fails at run time, e.g. division by zero. It
+    carries no span: the executor does not yet know which query text an LQP
+    node came from."""
