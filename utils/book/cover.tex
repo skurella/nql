@@ -34,6 +34,10 @@
 \colorlet{coverink}{white}
 \usepackage{tikz}
 \pagestyle{empty}
+% Cap height of the spine title, measured here: TikZ pictures use
+% \nullfont, so measuring inside the picture gives zero.
+\newlength{\CvCap}
+\settoheight{\CvCap}{\geist\bfseries\fontsize{10}{10}\selectfont H}
 \begin{document}
 \noindent
 \begin{tikzpicture}[x=1mm,y=1mm,inner sep=0]
@@ -43,10 +47,13 @@
     \coordinate (F) at (\CvBL,\CvBL);
   \else
     \coordinate (F) at (\CvBL+\CvTW+\CvSP,\CvBL);
-    % spine: the title, reading top to bottom
+    % spine: the title, reading top to bottom. Rotated clockwise, the tops
+    % of the letters face the front cover; centring the node's box would
+    % include room for descenders, so instead the capitals are centred:
+    % the baseline sits half a cap height to the left of the spine's middle.
     \ifdim\CvSP>6mm
-      \node[rotate=-90, anchor=center, text=coverink]
-        at (\CvBL+\CvTW+0.5\CvSP,\CvBL+0.5\CvTH)
+      \node[rotate=-90, anchor=base, text=coverink]
+        at (\CvBL+\CvTW+0.5\CvSP-0.5\CvCap,\CvBL+0.5\CvTH)
         {\geist\bfseries\fontsize{10}{10}\selectfont\spinetitle};
     \fi
   \fi
