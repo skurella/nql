@@ -79,10 +79,32 @@ def compile_cover(defs: dict[str, str], part: str, dst: Path) -> None:
             (TOOL_DIR / f"cover.{ext}").unlink(missing_ok=True)
 
 
+DEFAULT_COLOR = "cmyk:1,0.72,0,0.04"
+
+
+def cover_defs(book_yaml: Path, spine: float, bleed: float,
+               color: str = DEFAULT_COLOR, trim: str = "148x210") -> dict[str, str]:
+    """The macros cover.tex reads, from book.yaml and the given sizes."""
+    meta = metadata(book_yaml)
+    name = book_yaml.parent.name
+    w, h = (float(x) for x in trim.lower().split("x"))
+    return {
+        # The front title: `cover-title` with " | " marking line breaks, or
+        # the title; each word in an \\mbox, so it never hyphenates.
+        "covertitle": "\\\\".join(
+            " ".join(f"\\mbox{{{w}}}" for w in tex_escape(line).split())
+            for line in meta.get("cover-title", meta.get("title", name)).split("|")),
+        "spinetitle": tex_escape(meta.get("title", name)),
+        "covercolor": color if color.startswith("cmyk:") else color.lstrip("#").upper(),
+        "trimw": f"{w}mm", "trimh": f"{h}mm",
+        "spine": f"{spine}mm", "bleed": f"{bleed}mm",
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("book")
-    ap.add_argument("--color", default="cmyk:1,0.72,0,0.04")
+    ap.add_argument("--color", default=DEFAULT_COLOR)
     ap.add_argument("--spine", type=float)
     ap.add_argument("--caliper", type=float, default=0.154)
     ap.add_argument("--bleed", type=float, default=2.5)
@@ -94,8 +116,6 @@ def main() -> None:
     name = book_yaml.parent.name
     out_dir = TOOL_DIR / "out" / name
     out_dir.mkdir(parents=True, exist_ok=True)
-    meta = metadata(book_yaml)
-    w, h = (float(x) for x in args.trim.lower().split("x"))
 
     spine = args.spine
     if spine is None:
@@ -108,17 +128,8 @@ def main() -> None:
         spine = round(pages / 2 * args.caliper, 1)
         print(f"spine: {spine} mm ({pages} pages x {args.caliper} mm per sheet / 2)")
 
-    defs = {
-        # The front title: `cover-title` with " | " marking line breaks, or
-        # the title; each word in an \\mbox, so it never hyphenates.
-        "covertitle": "\\\\".join(
-            " ".join(f"\\mbox{{{w}}}" for w in tex_escape(line).split())
-            for line in meta.get("cover-title", meta.get("title", name)).split("|")),
-        "spinetitle": tex_escape(meta.get("title", name)),
-        "covercolor": args.color if args.color.startswith("cmyk:") else args.color.lstrip("#").upper(),
-        "trimw": f"{w}mm", "trimh": f"{h}mm",
-        "spine": f"{spine}mm", "bleed": f"{args.bleed}mm",
-    }
+    defs = cover_defs(book_yaml, spine=spine, bleed=args.bleed,
+                      color=args.color, trim=args.trim)
     for part in ("wrap", "front"):
         dst = out_dir / f"{name}-cover-{part}.pdf"
         compile_cover(defs, part, dst)

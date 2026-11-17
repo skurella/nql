@@ -109,5 +109,7 @@ It writes two CMYK files with 2.5 mm bleed: `<name>-cover-wrap.pdf`, the back, s
 - The title is set on the spine only if the spine is wider than 6 mm.
 
 The files sent to the printer are checked in under `books/<name>/print/`: the interior (`--print`), and both cover files.
+
+The version for reading on screen is checked in as `books/<name>/<name>.pdf`. It is built with `--with-cover`: the front cover at trim size, a blank inside cover, then the book.
 - `--color` takes HTML hex or `cmyk:c,m,y,k`.
 - `cover-title` in `book.yaml` sets the front title's line breaks.

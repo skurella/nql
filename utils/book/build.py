@@ -11,6 +11,9 @@ Options:
     --dpi N          preview resolution (default 70)
     --spreads        also render facing-page spreads (left|right) as PNG
     --tex-only       stop after writing the .tex file
+    --with-cover     also write <name>-with-cover.pdf: the front cover
+                     (at trim size, see cover.py), a blank inside cover,
+                     then the book, for reading on screen
     --print          build the print variant: the trim size plus bleed
                      on every side (--bleed, default 2.5mm), converted to
                      CMYK with Ghostscript, as <name>-print.pdf
@@ -99,6 +102,28 @@ def to_cmyk(src: Path, dst: Path) -> Path:
     return dst
 
 
+def with_cover(book_yaml: Path, pdf: Path, dst: Path) -> Path:
+    """Prepend the front cover (no bleed) and a blank inside cover."""
+    sys.path.insert(0, str(TOOL_DIR))
+    import cover  # noqa: PLC0415
+
+    front = pdf.parent / "front-cover-screen.pdf"
+    cover.compile_cover(cover.cover_defs(book_yaml, spine=0, bleed=0), "front", front)
+    info = run(["pdfinfo", str(pdf)], pdf.parent).stdout
+    m = re.search(r"Page size:\s+([\d.]+) x ([\d.]+)", info)
+    w, h = (m.group(1), m.group(2)) if m else ("419.53", "595.28")
+    blank = pdf.parent / "blank.pdf"
+    run(["gs", "-q", "-o", str(blank), "-sDEVICE=pdfwrite",
+         f"-dDEVICEWIDTHPOINTS={w}", f"-dDEVICEHEIGHTPOINTS={h}",
+         "-dFIXEDMEDIA", "-c", "showpage"], pdf.parent)
+    res = run(["pdfunite", str(front), str(blank), str(pdf), str(dst)], pdf.parent)
+    if res.returncode != 0:
+        sys.exit(f"pdfunite failed: {res.stderr}")
+    front.unlink()
+    blank.unlink()
+    return dst
+
+
 def report(log_path: Path) -> None:
     log = log_path.read_text(errors="replace")
     overfull = re.findall(r"Overfull \\hbox \(([\d.]+)pt too wide\) (.*?lines? [\d-]+)", log)
@@ -171,6 +196,7 @@ def main() -> None:
     ap.add_argument("--spreads", action="store_true")
     ap.add_argument("--tex-only", action="store_true")
     ap.add_argument("--print", action="store_true", dest="for_print")
+    ap.add_argument("--with-cover", action="store_true")
     ap.add_argument("--bleed", default="2.5mm")
     args = ap.parse_args()
 
@@ -190,6 +216,8 @@ def main() -> None:
     if args.for_print:
         pdf = to_cmyk(pdf, out_dir / f"{name}-print.pdf")
     print(f"pdf: {pdf}")
+    if args.with_cover and not args.for_print:
+        print(f"with cover: {with_cover(book_yaml, pdf, out_dir / f'{name}-with-cover.pdf')}")
     if args.preview:
         preview(pdf, args.preview, args.dpi, args.spreads)
 
