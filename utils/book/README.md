@@ -84,11 +84,14 @@ These are described in full in `filters/book.lua`.
 
 ## Printing
 
-The PDF has its fonts embedded and is in RGB color. Before sending it, ask the print shop for its specifications:
+`--print` builds `<name>-print.pdf` for the press, next to the screen PDF:
 
-- trim size and bleed
-- the PDF standard it requires (PDF/X-1a or PDF/X-4)
-- page-count rules
-- its cover template
+- The page is the trim size plus bleed on every side. The default bleed is 2.5 mm, which is what expresta.eu asks for: an A5 page becomes 153 × 215 mm. Change it with `--bleed 3mm`. The design stays at trim size, centred, and nothing runs into the bleed.
+- Colors are CMYK. Every color is defined in CMYK, so gray and black text uses black ink only, and Ghostscript converts the result to DeviceCMYK with fonts embedded.
+- There are no trim marks, since that shop does not want them.
 
-If it needs PDF/X, convert the PDF with Ghostscript, or add the `pdfx` package to the template.
+```sh
+python3 utils/book/build.py utils/book/books/stream-processing/book.yaml --print
+```
+
+The cover is a separate file and is not built here yet. Its spine width depends on the page count and the paper, so take it from the shop's calculator or template.

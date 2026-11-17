@@ -11,6 +11,9 @@ Options:
     --dpi N          preview resolution (default 70)
     --spreads        also render facing-page spreads (left|right) as PNG
     --tex-only       stop after writing the .tex file
+    --print          build the print variant: the trim size plus bleed
+                     on every side (--bleed, default 2.5mm), converted to
+                     CMYK with Ghostscript, as <name>-print.pdf
 
 Requirements: pandoc (3.x), LuaLaTeX with the packages in template.tex,
 poppler-utils (pdftoppm) for previews. No Python packages.
@@ -42,7 +45,7 @@ def git_commit(cwd: Path) -> str:
     return res.stdout.strip() if res.returncode == 0 else ""
 
 
-def pandoc(book_yaml: Path, out_tex: Path) -> None:
+def pandoc(book_yaml: Path, out_tex: Path, extra: list[str]) -> None:
     book_dir = book_yaml.parent
     cmd = [
         "pandoc",
@@ -58,6 +61,7 @@ def pandoc(book_yaml: Path, out_tex: Path) -> None:
         "--syntax-definition", str(TOOL_DIR / "syntax" / "plaintext.xml"),
         "--metadata", f"commit={git_commit(book_dir)}",
         "--output", str(out_tex),
+        *extra,
     ]
     res = run(cmd, book_dir)
     if res.stderr:
@@ -80,6 +84,19 @@ def lualatex(out_tex: Path, book_dir: Path) -> Path:
         if not re.search(r"Rerun to get|Label\(s\) may have changed|rerunfilecheck", log):
             break
     return out_tex.with_suffix(".pdf")
+
+
+def to_cmyk(src: Path, dst: Path) -> Path:
+    """Convert to CMYK for offset/digital print, keeping fonts embedded."""
+    cmd = ["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=pdfwrite",
+           "-dPDFSETTINGS=/prepress", "-dCompatibilityLevel=1.6",
+           "-sColorConversionStrategy=CMYK", "-sProcessColorModel=DeviceCMYK",
+           "-dEmbedAllFonts=true", "-dSubsetFonts=true",
+           f"-sOutputFile={dst}", str(src)]
+    res = run(cmd, src.parent)
+    if res.returncode != 0:
+        sys.exit(f"ghostscript failed: {res.stderr[-2000:]}")
+    return dst
 
 
 def report(log_path: Path) -> None:
@@ -153,20 +170,25 @@ def main() -> None:
     ap.add_argument("--dpi", type=int, default=70)
     ap.add_argument("--spreads", action="store_true")
     ap.add_argument("--tex-only", action="store_true")
+    ap.add_argument("--print", action="store_true", dest="for_print")
+    ap.add_argument("--bleed", default="2.5mm")
     args = ap.parse_args()
 
     book_yaml = Path(args.book).resolve()
     name = book_yaml.parent.name
     out_dir = Path(args.out).resolve() if args.out else TOOL_DIR / "out" / name
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_tex = out_dir / f"{name}.tex"
+    out_tex = out_dir / (f"{name}-print-rgb.tex" if args.for_print else f"{name}.tex")
+    extra = ["--variable", f"bleed={args.bleed}"] if args.for_print else []
 
-    pandoc(book_yaml, out_tex)
+    pandoc(book_yaml, out_tex, extra)
     if args.tex_only:
         print(out_tex)
         return
     pdf = lualatex(out_tex, book_yaml.parent)
     report(out_tex.with_suffix(".log"))
+    if args.for_print:
+        pdf = to_cmyk(pdf, out_dir / f"{name}-print.pdf")
     print(f"pdf: {pdf}")
     if args.preview:
         preview(pdf, args.preview, args.dpi, args.spreads)

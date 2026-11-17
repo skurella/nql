@@ -17,6 +17,17 @@
 \usepackage[
   $if(geometry)$$for(geometry)$$geometry$$sep$,$endfor$$else$inner=19mm,outer=15mm,top=19mm,bottom=21mm,headsep=6mm,footskip=10mm$endif$
 ]{geometry}
+$if(bleed)$
+% Print variant: the paper is the trim size plus bleed on every side; the
+% page design (layout) stays at trim size, centred on the paper.
+\newlength{\bookbleed}\setlength{\bookbleed}{$bleed$}
+\geometry{
+  paperwidth=\dimexpr $if(trim-width)$$trim-width$$else$148mm$endif$+2\bookbleed\relax,
+  paperheight=\dimexpr $if(trim-height)$$trim-height$$else$210mm$endif$+2\bookbleed\relax,
+  layoutwidth=$if(trim-width)$$trim-width$$else$148mm$endif$,
+  layoutheight=$if(trim-height)$$trim-height$$else$210mm$endif$,
+  layouthoffset=\bookbleed, layoutvoffset=\bookbleed}
+$endif$
 
 % ---------------------------------------------------------------- language and fonts
 \usepackage[american]{babel}
@@ -33,6 +44,11 @@
 \usepackage{microtype}
 \frenchspacing
 
+$if(bleed)$
+% Print variant: define every color in CMYK, so that grays and black
+% become black ink only instead of a mix of four inks.
+\PassOptionsToPackage{cmyk}{xcolor}
+$endif$
 % Colors and TikZ styles shared with figure previews.
 \input{figure-preamble.tex}
 
