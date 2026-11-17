@@ -1,6 +1,6 @@
-% Book cover: a solid colour with the title, set in the website's fonts
-% (Geist and DM Mono). Compiled by cover.py, which defines before \input:
-%   \covertitle \spinetitle \coversubtitle \coverauthor   text
+% Book cover: a solid colour with the title only, set in the website's
+% font (Geist). Compiled by cover.py, which defines before \input:
+%   \covertitle \spinetitle                    text
 %   \covercolor                               background: HTML hex, or
 %                                             cmyk:c,m,y,k (fractions)
 %   \trimw \trimh \spine \bleed               lengths
@@ -25,8 +25,6 @@
 \newfontfamily\geist{Geist}[
   Path=fonts/, Extension=.ttf,
   UprightFont=*-Regular, BoldFont=*-Bold, FontFace={sb}{n}{*-SemiBold}]
-\newfontfamily\dmmono{DMMono}[
-  Path=fonts/, Extension=.ttf, UprightFont=*-Regular, BoldFont=*-Medium]
 \usepackage[cmyk]{xcolor}
 \usepackage{xstring}
 \def\parsecovercolor#1:#2\relax{\definecolor{cover}{cmyk}{#2}}
@@ -34,7 +32,6 @@
   {\expandafter\parsecovercolor\covercolor\relax}
   {\definecolor{cover}{HTML}{\covercolor}}
 \colorlet{coverink}{white}
-\colorlet{coversoft}{white!78!cover}
 \usepackage{tikz}
 \pagestyle{empty}
 \begin{document}
@@ -46,12 +43,11 @@
     \coordinate (F) at (\CvBL,\CvBL);
   \else
     \coordinate (F) at (\CvBL+\CvTW+\CvSP,\CvBL);
-    % spine: title and author, reading top to bottom
+    % spine: the title, reading top to bottom
     \ifdim\CvSP>6mm
       \node[rotate=-90, anchor=center, text=coverink]
         at (\CvBL+\CvTW+0.5\CvSP,\CvBL+0.5\CvTH)
-        {\geist\bfseries\fontsize{10}{10}\selectfont\spinetitle
-         \hspace{8mm}{\dmmono\mdseries\fontsize{8}{8}\selectfont\coverauthor}};
+        {\geist\bfseries\fontsize{10}{10}\selectfont\spinetitle};
     \fi
   \fi
   % front cover
@@ -60,12 +56,6 @@
           font={\geist\bfseries\fontsize{36}{42}\selectfont}]
       at (18mm,\CvTH-34mm)
       {\spaceskip=0.28em plus 0.1em\relax\covertitle};
-    \node[anchor=north west, text width=\CvTW-36mm, align=left, text=coversoft,
-          font={\geist\fontsize{12}{16}\selectfont}]
-      at (18mm,\CvTH-112mm)
-      {\coversubtitle};
-    \node[anchor=south west, text=coverink] at (18mm,20mm)
-      {\dmmono\fontsize{11}{11}\selectfont\coverauthor};
   \end{scope}
 \end{tikzpicture}
 \end{document}

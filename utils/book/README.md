@@ -97,7 +97,7 @@ python3 utils/book/build.py utils/book/books/stream-processing/book.yaml --print
 
 ## Cover
 
-`cover.py` builds the cover as a separate file: a solid colour with the title, set in the website's fonts (Geist and DM Mono, in `fonts/`).
+`cover.py` builds the cover as a separate file: a solid colour with the title only, set in the website's font (Geist, in `fonts/`).
 
 ```sh
 python3 utils/book/cover.py utils/book/books/stream-processing/book.yaml --preview
@@ -107,5 +107,7 @@ It writes two CMYK files with 2.5 mm bleed: `<name>-cover-wrap.pdf`, the back, s
 
 - The spine width is computed from the page count of the built book and the paper's thickness per sheet (`--caliper`, default 0.154 mm). Use `--spine` for the shop's exact figure.
 - The title is set on the spine only if the spine is wider than 6 mm.
+
+The files sent to the printer are checked in under `books/<name>/print/`: the interior (`--print`), and both cover files.
 - `--color` takes HTML hex or `cmyk:c,m,y,k`.
 - `cover-title` in `book.yaml` sets the front title's line breaks.

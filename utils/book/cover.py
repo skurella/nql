@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a book cover: a solid colour with the title (cover.tex).
+"""Build a book cover: a solid colour with the title only (cover.tex).
 
 Usage:
     python3 utils/book/cover.py utils/book/books/<name>/book.yaml [options]
@@ -18,7 +18,7 @@ Options:
 
 Writes <name>-cover-wrap.pdf (back + spine + front on one sheet) and
 <name>-cover-front.pdf (front alone), both CMYK, to utils/book/out/<name>/.
-Title, subtitle and author come from the `metadata` of book.yaml;
+The title comes from the `metadata` of book.yaml;
 `cover-title` (optional) sets the front title's lines, separated by "|".
 """
 
@@ -115,8 +115,6 @@ def main() -> None:
             " ".join(f"\\mbox{{{w}}}" for w in tex_escape(line).split())
             for line in meta.get("cover-title", meta.get("title", name)).split("|")),
         "spinetitle": tex_escape(meta.get("title", name)),
-        "coversubtitle": tex_escape(meta.get("subtitle", "")),
-        "coverauthor": tex_escape(meta.get("author", "")),
         "covercolor": args.color if args.color.startswith("cmyk:") else args.color.lstrip("#").upper(),
         "trimw": f"{w}mm", "trimh": f"{h}mm",
         "spine": f"{spine}mm", "bleed": f"{args.bleed}mm",
