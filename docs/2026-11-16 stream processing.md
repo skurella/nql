@@ -180,12 +180,11 @@ Here `c` (event time 10:02) arrives after `d` (event time 10:03): the
 stream is *out of order* with respect to event time. `e` is very late.
 
 There is a third time, **ingestion time**: when the event entered the
-messaging system (such as a Kafka broker's append timestamp). It is
-nearly monotonic per partition (it is a broker's wall clock, which
-can step back, for example after a leader change), so it behaves like
-processing time but is
-assigned once and stored with the row, which makes reprocessing
-reproducible.
+messaging system (such as a Kafka broker's append timestamp). It
+behaves like processing time, but it is assigned once and stored with
+the row, so reprocessing sees the same values. It is nearly monotonic
+per partition: it comes from the broker's wall clock, which can step
+back, for example after a leader change.
 
 ### 2.2 Why event time is usually right
 
@@ -333,7 +332,7 @@ functions.)
 If the per-window computation is an *incremental aggregate* (count, sum, min,
 max, average as sum and count), the processor never stores the rows;
 it keeps one *accumulator* per window and updates it as each row
-arrives. If the function needs all rows (median, top-N with ties, "the
+arrives. If the computation needs all rows (median, top-N with ties, "the
 list of pages visited in order"), the processor must buffer every row
 of the window until it fires (computes and emits its result;
 Chapter 5). That difference is often a factor of
@@ -362,10 +361,9 @@ data and only moves forward. When the watermark passes the end of a
 window, the window is considered complete, and its result can be
 computed and emitted.
 
-The watermarks in the next figure are illustrative. They are not
-produced by a bounded-out-of-orderness strategy (Chapter 4.2); they
-are what a source that knows its data would emit, like the
-punctuated or perfect watermarks of Chapter 4.2.
+The watermarks in the next figure are illustrative: they are placed
+by hand to show the idea, not computed by any particular strategy.
+How real sources compute watermarks is the subject of 4.2.
 
 <!-- book: figure="figures/watermark-arrival.tikz" caption="Rows in arrival order with watermarks: a window is complete when the watermark passes its end" label="fig:watermark-arrival" -->
 ```
@@ -1057,8 +1055,8 @@ identify its lists by itself, and a list can travel: `g.{vals: value}`
 drops `w` from the row that holds the list, and a lift with
 `zip_depth` 0 puts the same list into rows that never had a `w`. So
 the values a condition reads (such as `w.end`) travel with the list,
-as part of its identity key (Chapter 13.1), and the condition stays
-evaluable wherever the list goes.
+as part of the key path of the row it belongs to (Chapter 13.1), and
+the condition stays evaluable wherever the list goes.
 
 `docs/cardinality.md` already reserves alignment metadata for facts
 such as ordering flags and row-count estimates. A closing condition
@@ -1095,8 +1093,8 @@ orders.{o: it, id,
                      and ts < o.ts + 24h]}
 ```
 
-The filter mints a fresh alignment `S'` for each order's `shipped`
-list. `shipments` is append-only, so a shipment never changes once it
+The filter mints a fresh alignment `S'` for the `shipped` lists, one
+list per order. `shipments` is append-only, so a shipment never changes once it
 arrives, and every conjunct of the predicate is a final function of
 the shipment and the order. The predicate bounds the shipment's event
 time `ts` from above by `o.ts + 24h`, a final field of the order. So:
@@ -1147,8 +1145,11 @@ none of the conditions below can be derived.
 list of one group of `group(xs, by: k)`, is closed when all of these
 hold:
 
-1. Every row of `xs` has final membership and final fields, as rows of
-   an append-only source do.
+1. Every row of `xs` has final membership, and the fields that the
+   bound, the key and the other conjuncts read are final, as all
+   fields of an append-only source's rows are. (Other fields may still
+   change: in the shipping report of Chapter 15.4, each order's
+   `on_time` does, but the day group closes anyway.)
 2. The list's rows have a final upper bound `c` on their event time.
    For a filter, one conjunct of `p` gives it (`ts < o.ts + 24h`); for a
    group, the key does (`w.end` for a `tumble` window).
@@ -1422,9 +1423,9 @@ on each axis from the outside in, written here as
 
 The node that mints an alignment decides the identity key of the rows
 on the new axis, as it decides their lists' closing condition
-(Chapter 11.3). The identity key of a list also carries the values its
-closing condition reads, such as `w.end`, so the condition stays
-evaluable wherever the list is moved.
+(Chapter 11.3). The key path of the row a list belongs to also
+carries the values the list's closing condition reads, such as
+`w.end`, so the condition stays evaluable wherever the list is moved.
 
 A key path changes when a row moves. If order 42 is reassigned from
 customer 7 to customer 8, its path changes from
@@ -2119,6 +2120,13 @@ class ShippingSla
 }
 ```
 
+One simplification remains: when the timer of an early shipment
+fires before its order has arrived, the function forgets every early
+shipment of that order, including later ones whose own timers are
+still pending. That only matters for an order that arrives more than
+24 hours after a shipment for it; a production job would expire early
+shipments one by one.
+
 Every subtle case (shipment first, shipment just outside the bound,
 state cleanup when the order never comes) is hand-written. It is easy
 to get wrong and hard to test.
@@ -2165,9 +2173,9 @@ the time bound. (Spark requires the watermark on the right side,
 `shipments`, for a left outer join; on the left side it is optional
 but bounds the left side's state.) The watermark advances only when
 new data arrives, and the global watermark is the minimum over the
-inputs, so a quiet `shipments` stream holds back every alert. Spark's
-micro-batches without new data only apply a watermark that has
-already advanced.
+inputs, so a quiet `shipments` stream holds back every alert. Spark
+does run micro-batches with no new data, but they can only act on a
+watermark that has already moved; they do not move it.
 
 **NQL.**
 
@@ -2437,6 +2445,8 @@ for example with `applyInPandasWithState`:
 
 <!-- book: caption="Spark Structured Streaming: account takeover with `applyInPandasWithState`" label="lst:spark-takeover" -->
 ```python
+from pyspark.sql.streaming.state import GroupStateTimeout
+
 def detect(key, batches, state):
     # recent logins
     buffered = state.get[0] if state.exists else []
@@ -2647,7 +2657,8 @@ customers.{c: it, id, name, email,
 
 Inside the customer projection, `orders` in `sum(orders.total)` is the
 sibling item just defined (this customer's orders), which shadows the
-catalog table of the same name; likewise `items` in `total`. The two
+catalog table of the same name; `items` in `total` is likewise the
+sibling defined just before it. The two
 trailing projections drop `c` and `o`: they are ordinary fields, and
 until NQL has hidden fields (punted in the evolution doc) a captured
 `it` stays in the output unless it is projected away.
@@ -3136,12 +3147,11 @@ recommendation.
 8. **Windows and patterns.** Which of `tumble`, `hop`, `sessions`,
    `match` are library functions, and do they need anything from the
    language beyond whole-list functions (Chapter 15)?
-   *Recommendation:* make the window-assignment functions (`tumble`,
-   `hop`) and the whole-list functions library functions. Decide
-   `sessions` and `match` together with the lambda / per-row-argument
-   design, since both take per-row arguments.
-   The language should need nothing new beyond whole-list functions
-   and duration literals.
+   *Recommendation:* all four are library functions. `tumble` and
+   `hop` are scalar functions of a timestamp and can be added now.
+   `sessions` and `match` are whole-list functions that take per-row
+   arguments, so decide their signatures together with the lambda
+   design. Beyond that, the language needs only duration literals.
 
 <!-- book: backmatter -->
 ## Glossary
