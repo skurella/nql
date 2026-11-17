@@ -5,7 +5,7 @@ discussion, not a spec. Nothing in it is agreed. Every NQL function it
 uses that does not exist in `docs/query-language.md` or
 `docs/2026-11-10 language evolution.md` is marked *hypothetical* where
 it first appears, and the decisions it raises are collected in
-[Chapter 19](#19-open-decisions).
+[Chapter 19](#open-decisions).
 
 ## How to read this
 

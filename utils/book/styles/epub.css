@@ -1,0 +1,101 @@
+/* EPUB styles. Follows the printed book's design loosely: serif body,
+   sans-serif headings in teal, code in light boxes, callout boxes.
+   Readers may override fonts and sizes; nothing here fixes a size in px. */
+
+@font-face { font-family: "Source Serif"; font-weight: normal; font-style: normal; src: url("../fonts/SourceSerifPro-Regular.otf"); }
+@font-face { font-family: "Source Serif"; font-weight: normal; font-style: italic; src: url("../fonts/SourceSerifPro-RegularIt.otf"); }
+@font-face { font-family: "Source Serif"; font-weight: bold; font-style: normal; src: url("../fonts/SourceSerifPro-Bold.otf"); }
+@font-face { font-family: "Source Sans"; font-weight: normal; font-style: normal; src: url("../fonts/SourceSansPro-Regular.otf"); }
+@font-face { font-family: "Source Sans"; font-weight: bold; font-style: normal; src: url("../fonts/SourceSansPro-Bold.otf"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: normal; font-style: normal; src: url("../fonts/JetBrainsMono-Regular.ttf"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: bold; font-style: normal; src: url("../fonts/JetBrainsMono-Bold.ttf"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: normal; font-style: italic; src: url("../fonts/JetBrainsMono-Italic.ttf"); }
+
+body {
+  font-family: "Source Serif", Georgia, serif;
+  line-height: 1.45;
+  margin: 0 3%;
+  orphans: 2;
+  widows: 2;
+}
+p { margin: 0 0 0.6em 0; text-align: left; hyphens: auto; -webkit-hyphens: auto; }
+
+h1, h2, h3, h4 {
+  font-family: "Source Sans", "Helvetica Neue", Arial, sans-serif;
+  color: #0B5563;
+  line-height: 1.2;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+h1 { font-size: 1.8em; margin: 2.5em 0 1em; }
+h2 { font-size: 1.5em; margin: 1.5em 0 0.8em; }
+h3 { font-size: 1.15em; margin: 1.4em 0 0.5em; }
+h1.title { margin-top: 30%; }
+p.subtitle { font-family: "Source Sans", sans-serif; color: #5F6670; font-size: 1.1em; }
+p.author { font-family: "Source Sans", sans-serif; margin-top: 3em; }
+
+a { color: #0B5563; text-decoration: none; }
+
+code {
+  font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  hyphens: none;
+  -webkit-hyphens: none;
+}
+pre, div.sourceCode {
+  background: #F5F7F8;
+  border-left: 3px solid #7BA7AE;
+  margin: 0.3em 0 1em;
+  padding: 0.5em 0.6em;
+  overflow-x: auto;
+}
+pre { white-space: pre-wrap; word-wrap: break-word; }
+div.sourceCode pre { margin: 0; padding: 0; border: 0; background: transparent; }
+pre code { font-size: 0.78em; line-height: 1.35; }
+
+.listing-caption p, .table-caption p, .figure-caption p, table caption {
+  font-family: "Source Sans", sans-serif;
+  font-size: 0.9em;
+  margin: 1em 0 0.2em;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+.listing-caption strong, .figure-caption strong, table caption strong { color: #0B5563; }
+
+div.figure { margin: 1em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
+div.figure img { max-width: 100%; height: auto; }
+div.figure-caption p { text-align: left; margin-top: 0.4em; }
+
+table { border-collapse: collapse; margin: 0.5em 0 1.2em; width: 100%; font-size: 0.85em; }
+table caption { caption-side: top; text-align: left; }
+th, td { text-align: left; vertical-align: top; padding: 0.3em 0.4em; }
+thead tr { border-top: 1.5px solid #333; border-bottom: 1px solid #333; }
+tbody tr:last-child { border-bottom: 1.5px solid #333; }
+
+div.note, div.definition, blockquote {
+  margin: 0.8em 0 1em;
+  padding: 0.5em 0.8em;
+}
+div.note { background: #EEF5F6; border-left: 4px solid #0B5563; }
+div.definition { background: #FBF4EA; border-left: 4px solid #8A4B08; }
+blockquote { border-left: 3px solid #C9D3D6; margin-left: 0; }
+div.box-title p { font-family: "Source Sans", sans-serif; margin-bottom: 0.3em; }
+div.note div.box-title strong { color: #0B5563; }
+div.definition div.box-title strong { color: #8A4B08; }
+div.note p:last-child, div.definition p:last-child { margin-bottom: 0; }
+
+ul, ol { margin: 0.4em 0 0.8em; padding-left: 1.4em; }
+li { margin-bottom: 0.25em; }
+li p { margin-bottom: 0.25em; }
+
+/* Wrap long code lines instead of cutting them off: e-readers do not
+   scroll horizontally. Overrides pandoc's highlighting CSS. */
+pre, pre > code, pre > code.sourceCode {
+  white-space: pre-wrap !important;
+  word-wrap: break-word !important;
+  overflow-wrap: anywhere;
+}
+pre > code.sourceCode > span {
+  display: inline !important;
+}
+div.sourceCode { overflow-x: visible !important; }

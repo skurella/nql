@@ -95,6 +95,21 @@ These are described in full in `filters/book.lua`.
 python3 utils/book/build.py utils/book/books/stream-processing/book.yaml --print
 ```
 
+## EPUB
+
+`epub.py` builds `<name>.epub` from the same sources, for phones and e-readers, where the text reflows to the screen:
+
+```sh
+python3 utils/book/epub.py utils/book/books/stream-processing/book.yaml --check
+```
+
+- It honours the same directives as the PDF, through `filters/epub.lua`: captions numbered per chapter, figures converted from TikZ to SVG, note and definition boxes.
+- The front cover becomes the cover image.
+- The fonts are embedded, and `styles/epub.css` sets the look. Long code lines wrap rather than being cut off.
+- `--check` validates the result with epubcheck (`apt-get install epubcheck`).
+
+The EPUB is checked in next to the screen PDF.
+
 ## Cover
 
 `cover.py` builds the cover as a separate file: a solid colour with the title only, set in the website's font (Geist, in `fonts/`).
