@@ -71,7 +71,8 @@ def compile_cover(defs: dict[str, str], part: str, dst: Path) -> None:
             log = (TOOL_DIR / "cover.log").read_text(errors="replace")
             sys.exit("cover failed:\n" + "\n".join(log.splitlines()[-30:]))
         gs = ["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=pdfwrite",
-              "-dPDFSETTINGS=/prepress", "-sColorConversionStrategy=CMYK",
+              "-dPDFSETTINGS=/prepress", "-dCompatibilityLevel=1.4",
+              "-sColorConversionStrategy=CMYK",
               "-sProcessColorModel=DeviceCMYK", "-dEmbedAllFonts=true",
               f"-sOutputFile={dst}", str(built)]
         subprocess.run(gs, check=True)
