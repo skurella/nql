@@ -83,14 +83,6 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Flatten (lateral unnest)">
-                <p className="prose">
-                  <code>flatten(x)</code> concatenates every list level of <code>x</code> into one
-                  list. Carrying outer fields into each inner row first unnests laterally, which
-                  enables the window function pattern without frame clause syntax.
-                </p>
-              </FeatureBlock>
-
               <FeatureBlock name="Prefix and running totals">
                 <p className="prose">
                   <code>prefix(x, of: v, into: {"{"}&hellip;{"}"})</code> collects <code>v</code> from

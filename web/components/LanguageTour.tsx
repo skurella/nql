@@ -66,6 +66,14 @@ const PROSE: Record<string, ReactNode> = {
       The grouping key can be an arbitrary projection.
     </p>
   ),
+  flatten: (
+    <p className="prose">
+      <code>flatten(x)</code> concatenates every level of nesting in <code>x</code> into one
+      list. Carrying an outer field into the inner rows first, as <code>country</code> here,
+      unnests laterally. After a <code>group</code>, flattening gives every row a value of its
+      group, like a window function.
+    </p>
+  ),
   pipe: (
     <p className="prose">
       In <code>x | e</code>, <code>e</code> can reference the result of <code>x</code>. It&rsquo;s

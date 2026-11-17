@@ -103,6 +103,21 @@
       ]
     },
     {
+      "id": "flatten",
+      "title": "Flattening",
+      "examples": [
+        {
+          "query": "flatten(customers.orders.items).name"
+        },
+        {
+          "query": "flatten(customers.(orders.items.{name, country}))"
+        },
+        {
+          "query": "customers.orders.items\n  | group(it, by: {cheap: price < 50})\n      .(value.{cheap, n: count(value), *})\n  | flatten(it)"
+        }
+      ]
+    },
+    {
       "id": "together",
       "title": "Putting it together",
       "examples": [
