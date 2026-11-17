@@ -24,9 +24,9 @@
     \node[anchor=south, text=fig2] at (\i*\p+5,19.8) {\scriptsize\ttfamily W(\t)};
   }
   % annotations
-  \node[tlab, anchor=north, text=fig2, align=center] at (3*\p+5,4.6) {nothing closes};
+  \node[tlab, anchor=north, text=fig2, align=center] at (3*\p+5,4.6) {nothing complete yet};
   \draw[decorate, decoration={brace, mirror, amplitude=3pt}, muted, line width=0.5pt] (-0.5,-1) -- (6*\p+5,-1);
-  \node[anchor=north, align=center, font=\sffamily\scriptsize] at (3*\p+5,-5.5) {W(10:05): window [10:00, 10:05) closes,\\counts \textbf{a, b, c, e}  (e arrived after d, still on time)};
+  \node[anchor=north, align=center, font=\sffamily\scriptsize] at (3*\p+5,-5.5) {W(10:05): window [10:00, 10:05) is complete,\\counts \textbf{a, b, c, e}  (e arrived after d, still on time)};
   \node[rowbox, minimum width=5mm, minimum height=3.2mm] (l1) at (22,-17) {};
   \node[tlab, anchor=west] at (25,-17) {event time before 10:05};
   \node[nextbox, minimum width=5mm, minimum height=3.2mm] (l2) at (62,-17) {};
