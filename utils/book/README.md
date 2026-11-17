@@ -55,6 +55,7 @@ The PDF and the previews go to `utils/book/out/<book>/`, which git ignores. The 
 | `filters/book.lua` | Maps the document's structure to the book's and applies directives. Its header comment is the reference for the source conventions. |
 | `syntax/*.xml` | Syntax definitions for pandoc (KDE format): NQL, and `plaintext` for uncolored listings. |
 | `styles/book.theme` | Colors for syntax highlighting. |
+| `cover.py`, `cover.tex` | The cover (see below). |
 | `preview_figure.py` | Renders one TikZ figure on its own, with the book's fonts, and checks its width. |
 | `books/<name>/book.yaml` | One book: its sources (pandoc `input-files`), metadata and variables. |
 | `books/<name>/figures/*.tikz` | That book's figures: bare `tikzpicture`s using the styles `book` and `booksmall`. |
@@ -94,4 +95,17 @@ These are described in full in `filters/book.lua`.
 python3 utils/book/build.py utils/book/books/stream-processing/book.yaml --print
 ```
 
-The cover is a separate file and is not built here yet. Its spine width depends on the page count and the paper, so take it from the shop's calculator or template.
+## Cover
+
+`cover.py` builds the cover as a separate file: a solid colour with the title, set in the website's fonts (Geist and DM Mono, in `fonts/`).
+
+```sh
+python3 utils/book/cover.py utils/book/books/stream-processing/book.yaml --preview
+```
+
+It writes two CMYK files with 2.5 mm bleed: `<name>-cover-wrap.pdf`, the back, spine and front on one sheet, and `<name>-cover-front.pdf`, the front alone.
+
+- The spine width is computed from the page count of the built book and the paper's thickness per sheet (`--caliper`, default 0.154 mm). Use `--spine` for the shop's exact figure.
+- The title is set on the spine only if the spine is wider than 6 mm.
+- `--color` takes HTML hex or `cmyk:c,m,y,k`.
+- `cover-title` in `book.yaml` sets the front title's line breaks.

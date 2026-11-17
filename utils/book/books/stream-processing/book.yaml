@@ -4,6 +4,7 @@ input-files:
 
 metadata:
   title: Stream Processing and NQL
+  cover-title: Stream | Processing | and NQL
   subtitle: A primer on streaming, and a design study for a nested query language
   author: Seb Kurella
   date: November 2026

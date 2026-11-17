@@ -1,0 +1,71 @@
+% Book cover: a solid colour with the title, set in the website's fonts
+% (Geist and DM Mono). Compiled by cover.py, which defines before \input:
+%   \covertitle \spinetitle \coversubtitle \coverauthor   text
+%   \covercolor                               background: HTML hex, or
+%                                             cmyk:c,m,y,k (fractions)
+%   \trimw \trimh \spine \bleed               lengths
+%   \coverfront                               1 for the front alone, 0 for the wrap
+% "wrap" is back + spine + front as one sheet; "front" is the front alone.
+% Both include the bleed on every outer edge.
+\documentclass{article}
+\usepackage{calc}
+\newlength{\CvTW}\setlength{\CvTW}{\trimw}
+\newlength{\CvTH}\setlength{\CvTH}{\trimh}
+\newlength{\CvSP}\setlength{\CvSP}{\spine}
+\newlength{\CvBL}\setlength{\CvBL}{\bleed}
+\newlength{\CvPW}
+\ifnum\coverfront=1
+  \setlength{\CvPW}{\CvTW+2\CvBL}
+\else
+  \setlength{\CvPW}{2\CvTW+\CvSP+2\CvBL}
+\fi
+\newlength{\CvPH}\setlength{\CvPH}{\CvTH+2\CvBL}
+\usepackage[paperwidth=\CvPW,paperheight=\CvPH,margin=0mm]{geometry}
+\usepackage{fontspec}
+\newfontfamily\geist{Geist}[
+  Path=fonts/, Extension=.ttf,
+  UprightFont=*-Regular, BoldFont=*-Bold, FontFace={sb}{n}{*-SemiBold}]
+\newfontfamily\dmmono{DMMono}[
+  Path=fonts/, Extension=.ttf, UprightFont=*-Regular, BoldFont=*-Medium]
+\usepackage[cmyk]{xcolor}
+\usepackage{xstring}
+\def\parsecovercolor#1:#2\relax{\definecolor{cover}{cmyk}{#2}}
+\IfSubStr{\covercolor}{cmyk:}
+  {\expandafter\parsecovercolor\covercolor\relax}
+  {\definecolor{cover}{HTML}{\covercolor}}
+\colorlet{coverink}{white}
+\colorlet{coversoft}{white!78!cover}
+\usepackage{tikz}
+\pagestyle{empty}
+\begin{document}
+\noindent
+\begin{tikzpicture}[x=1mm,y=1mm,inner sep=0]
+  \fill[cover] (0,0) rectangle (\CvPW,\CvPH);
+  % origin of the front cover's trim box
+  \ifnum\coverfront=1
+    \coordinate (F) at (\CvBL,\CvBL);
+  \else
+    \coordinate (F) at (\CvBL+\CvTW+\CvSP,\CvBL);
+    % spine: title and author, reading top to bottom
+    \ifdim\CvSP>6mm
+      \node[rotate=-90, anchor=center, text=coverink]
+        at (\CvBL+\CvTW+0.5\CvSP,\CvBL+0.5\CvTH)
+        {\geist\bfseries\fontsize{10}{10}\selectfont\spinetitle
+         \hspace{8mm}{\dmmono\mdseries\fontsize{8}{8}\selectfont\coverauthor}};
+    \fi
+  \fi
+  % front cover
+  \begin{scope}[shift={(F)}]
+    \node[anchor=north west, text width=\CvTW-36mm, align=left, text=coverink,
+          font={\geist\bfseries\fontsize{36}{42}\selectfont}]
+      at (18mm,\CvTH-34mm)
+      {\spaceskip=0.28em plus 0.1em\relax\covertitle};
+    \node[anchor=north west, text width=\CvTW-36mm, align=left, text=coversoft,
+          font={\geist\fontsize{12}{16}\selectfont}]
+      at (18mm,\CvTH-112mm)
+      {\coversubtitle};
+    \node[anchor=south west, text=coverink] at (18mm,20mm)
+      {\dmmono\fontsize{11}{11}\selectfont\coverauthor};
+  \end{scope}
+\end{tikzpicture}
+\end{document}
