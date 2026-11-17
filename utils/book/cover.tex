@@ -21,6 +21,15 @@
 \fi
 \newlength{\CvPH}\setlength{\CvPH}{\CvTH+2\CvBL}
 \usepackage[paperwidth=\CvPW,paperheight=\CvPH,margin=0mm]{geometry}
+% Tell the printer's software where to cut: TrimBox is the page minus the
+% bleed, BleedBox the whole page. Without them a RIP has to guess.
+\AtBeginDocument{\directlua{
+  local function bp(sp) return tostring(math.floor(sp / 65536 * 72 / 72.27 * 1000 + 0.5) / 1000) end
+  local b = tex.skip.CvBL.width
+  local w, h = tex.skip.CvPW.width, tex.skip.CvPH.width
+  pdf.setpageattributes("/TrimBox [" .. bp(b) .. " " .. bp(b) .. " " .. bp(w - b) .. " " .. bp(h - b) .. "]"
+    .. " /BleedBox [0 0 " .. bp(w) .. " " .. bp(h) .. "]")
+}}
 \usepackage{fontspec}
 \newfontfamily\geist{Geist}[
   Path=fonts/, Extension=.ttf,

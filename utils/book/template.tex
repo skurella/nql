@@ -27,6 +27,14 @@ $if(bleed)$
   layoutwidth=$if(trim-width)$$trim-width$$else$148mm$endif$,
   layoutheight=$if(trim-height)$$trim-height$$else$210mm$endif$,
   layouthoffset=\bookbleed, layoutvoffset=\bookbleed}
+% Trim and bleed boxes, so the printer's software knows where to cut.
+\AtBeginDocument{\directlua{
+  local function bp(sp) return tostring(math.floor(sp / 65536 * 72 / 72.27 * 1000 + 0.5) / 1000) end
+  local b = tex.skip.bookbleed.width
+  local w, h = tex.dimen.paperwidth, tex.dimen.paperheight
+  pdf.setpageattributes("/TrimBox [" .. bp(b) .. " " .. bp(b) .. " " .. bp(w - b) .. " " .. bp(h - b) .. "]"
+    .. " /BleedBox [0 0 " .. bp(w) .. " " .. bp(h) .. "]")
+}}
 $endif$
 
 % ---------------------------------------------------------------- language and fonts
