@@ -23,15 +23,6 @@
       ]
     },
     {
-      "name": "Flatten (lateral unnest)",
-      "examples": [
-        {
-          "query": "customers.orders.{\n    items: group(items, by: {cheap: price < 50})\n        .{cheap, category_count: count(value), value}\n        | flatten(it, value)\n}",
-          "comment": "every item row carries its category's count"
-        }
-      ]
-    },
-    {
       "name": "Prefix and running totals",
       "examples": [
         {

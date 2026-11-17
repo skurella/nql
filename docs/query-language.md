@@ -391,9 +391,9 @@ group(T).{*}
 
 ---
 
-#### Flatten `.flatten()`
+#### Flatten `flatten(x)`
 
-Unnests a named field that contains a nested `table` or `ordered_table`, producing a flat `table`. Each inner row is combined with the non-field columns of its outer row (lateral join semantics). Always produces an unordered `table` — both outer and inner orderings are discarded.
+Concatenates every list level of its argument beneath the enclosing context into one flat `table`. An argument with only one list level there has nothing to flatten and is an error. Always produces an unordered `table` — both outer and inner orderings are discarded.
 
 | Input           | Output  |
 |-----------------|---------|
@@ -401,15 +401,7 @@ Unnests a named field that contains a nested `table` or `ordered_table`, produci
 | `ordered_table` | `table` |
 
 ```
-T.flatten(field)
-```
-
-`.flatten()` also accepts a relationship expression directly as its argument. This is syntactic sugar — the relationship is first projected into a named field, then flattened:
-
-```
-T.flatten(.rel)
--- equivalent to:
-T.{*, _rel: .rel}.flatten(_rel)
+flatten(T.field)
 ```
 
 ---
@@ -426,7 +418,7 @@ The structure of each output row depends on what the step yields:
 | `table`         | `ordered_table` where each row has `value: table(...)`        |
 | `ordered_table` | `ordered_table` where each row has `value: ordered_table(...)`|
 
-Use `.flatten(value)` after the second and third forms to produce a flat `table` of all nodes.
+Use `flatten(R.value)` on the result `R` of the second and third forms to produce a flat `table` of all nodes.
 
 **Arguments:**
 
@@ -549,7 +541,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Union     | `T union S`, `T union all S` | same schema required; produces `table`   |
 | Distinct  | `T.distinct(fields)`       | sugar for `group` + drop `value`           |
 | Group     | `group(T, by: {key})`      | output has key fields + `value: table(...)`|
-| Flatten   | `T.flatten(field)`         | unnests a nested table field; produces `table`                 |
+| Flatten   | `flatten(T.field)`         | concatenates every list level beneath the context; produces `table` |
 | Recurse   | `T.recurse({.rel})`        | always `ordered_table`; row structure follows step output type |
 | Relationship | `T.{ name: .rel.{ fields } }` | dot-operator; correlated sub-scan |
 | Named relationship | `T.{ name: .rel(name).{ fields } }` | disambiguation via argument |
@@ -791,18 +783,16 @@ group(order.{date: created::date}, by: {date}).{
 
 ### 10. Flatten
 
-`.flatten(field)` unnests a named nested-table field, producing a flat unordered `table`. Each inner row inherits the outer row's remaining fields — lateral join semantics.
+`flatten(x)` concatenates the nested tables of `x` into one flat unordered `table`. Carrying the outer row's fields into each inner row first gives lateral join semantics.
 
 Annotate each row with a group-level aggregate, then flatten back to a flat table:
 
 ```
 order.{
-    products: group(.product.{name, price, cheap: price < 10}, by: {cheap}).{
-            cheap,
-            group_count: count(value),
-            value
-        }
-        .flatten(value)
+    products: flatten(
+        group(.product.{name, price, cheap: price < 10}, by: {cheap})
+            .(value.{cheap, group_count: count(value), *})
+    )
 }
 -- table(cheap: bool, group_count: int, name: text, price: float)
 -- every product row carries its group's count
@@ -810,7 +800,7 @@ order.{
 
 This is the `group` equivalent of a SQL window function — annotate rows with group-level values without collapsing them.
 
-`group(...).flatten(value)` without a projection in between is a no-op: it groups rows and immediately ungroups them, returning the original rows as a plain unordered `table`. This can be useful deliberately — for example, to strip ordering from an `ordered_table`.
+`flatten(group(T, by: {k}).(value.{k, *}))` groups rows and immediately ungroups them, returning the original rows as a plain unordered `table`. This can be useful deliberately — for example, to strip ordering from an `ordered_table`.
 
 ---
 
@@ -823,10 +813,10 @@ product[name = "v1"][0].recurse({.successor})
 -- ordered_table(name: text, price: float, ...)
 ```
 
-If the relationship were one-to-many (step yields `table`), the result has a `value` field per epoch; use `.flatten()` to get a flat unordered list:
+If the relationship were one-to-many (step yields `table`), the result has a `value` field per epoch; use `flatten` to get a flat unordered list:
 
 ```
-product[name = "v1"][0].recurse({.successors}).flatten(value)
+flatten(product[name = "v1"][0].recurse({.successors}).value)
 -- table(name: text, price: float, ...)
 ```
 
@@ -925,7 +915,7 @@ Each relationship is a separate correlated sub-scan. `.order.order_item` and `.o
 
 `.order.order_item.price` is nested two levels beneath the customer row (customer → order → item). `sum` reads every level beneath the row it is evaluated in, so it produces one total per customer across all of that customer's orders' items.
 
-The argument to `sum` does not need to be flattened first. Passing the flattened table instead — `sum(.order.flatten(.order_item).{v: price * quantity}.v)`, where `.order.flatten(.order_item)` is one flat table of the customer's order items — gives the same per-customer total.
+The argument to `sum` does not need to be flattened first. Passing the flattened table instead — `sum(flatten(.order.order_item).{v: price * quantity}.v)`, where `flatten(.order.order_item)` is one flat table of the customer's order items — gives the same per-customer total.
 
 **SQL — naive (wrong):**
 

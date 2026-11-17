@@ -125,6 +125,26 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
         "does not extend its context",
     ),
+    "flatten_one_axis_past_context": (
+        lambda: lqp.FlattenNode(row_type((Alignment(),)), rows(a)),
+        "does not have two axes past its context",
+    ),
+    "flatten_changes_context": (
+        lambda: lqp.FlattenNode(row_type((b, Alignment())), rows(a, a, a)),
+        "does not have two axes past its context",
+    ),
+    "flatten_reuses_alignment": (
+        lambda: lqp.FlattenNode(row_type((a,)), rows(a, b)),
+        "does not mint a fresh alignment",
+    ),
+    "flatten_changes_element": (
+        lambda: lqp.FlattenNode(NqlType(IntType(), (Alignment(),)), rows(a, b)),
+        "differs from input element",
+    ),
+    "flatten_singleton_output": (
+        lambda: lqp.FlattenNode(row_type(()), rows(a, b)),
+        "FlattenNode output has empty cardinality",
+    ),
     "group_singleton_output": (
         lambda: lqp.GroupByNode(group_type(()), rows(a), key_at(a)),
         "GroupByNode output has empty cardinality",

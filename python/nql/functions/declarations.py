@@ -93,3 +93,10 @@ class GroupFunction(ListFunction):
 
     positional_parameters = ("input",)
     named_parameters = (NamedParameter("by", Default.ALL_FIELDS),)
+
+
+@dataclass(frozen=True)
+class FlattenFunction(ListFunction):
+    """Concatenates every axis of its input past K into one list, `flatten`."""
+
+    positional_parameters = ("input",)

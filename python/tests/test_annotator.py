@@ -11,6 +11,7 @@ from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     AGGREGATE_QUERIES,
     FILTER_QUERIES,
+    FLATTEN_QUERIES,
     GROUP_BY_QUERIES,
     IT_QUERIES,
     NESTED_CARDINALITY_QUERIES,
@@ -234,6 +235,18 @@ PIPE_ANNOTATION_ERROR_QUERIES = [
     "students.cohort | it + it",
 ]
 
+FLATTEN_ANNOTATION_ERROR_QUERIES = [
+    # One list level past the enclosing context: nothing to flatten.
+    "flatten(students)",
+    "courses.{x: flatten(lectures)}",
+    "flatten(department)",
+    "flatten(courses.lectures, by: {week})",
+    "flatten(courses.lectures, degrees.years)",
+    # The inner flatten leaves one list: nothing left to flatten.
+    "flatten(flatten(degrees.years.modules))",
+    "flatten(group(courses.lectures, by: {week}))",
+]
+
 VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
     # A struct's list fields are still two lists inside a value projection.
     "{a: students.cohort, b: students.cohort}.(a + b)",
@@ -338,6 +351,15 @@ def test_pipe_annotation_error(
     assert annotation_error_matches_snapshot(source, catalog)
 
 
+@pytest.mark.parametrize("source", FLATTEN_ANNOTATION_ERROR_QUERIES)
+def test_flatten_annotation_error(
+    source: str,
+    catalog: SchemaCatalog,
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot(source, catalog)
+
+
 @pytest.mark.parametrize("source", VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES)
 def test_value_projection_annotation_error(
     source: str,
@@ -349,6 +371,13 @@ def test_value_projection_annotation_error(
 
 @pytest.mark.parametrize("source", GROUP_BY_QUERIES)
 def test_group_by_annotations(
+    source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
+) -> None:
+    assert annotation_matches_snapshot(source, catalog)
+
+
+@pytest.mark.parametrize("source", FLATTEN_QUERIES)
+def test_flatten_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker
 ) -> None:
     assert annotation_matches_snapshot(source, catalog)

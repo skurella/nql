@@ -8,6 +8,7 @@ from nql.functions.declarations import (
     AggregateFunction,
     BinaryOp,
     Default,
+    FlattenFunction,
     GroupFunction,
     ListFunction,
     UnaryOp,
@@ -287,9 +288,10 @@ class Annotator:
         """
         A call resolves its name before its arguments, so the first unknown
         function in source order is reported. The functions today are the
-        aggregates, which take one positional argument, and `group` (see
-        `_visit_group`). The arguments are checked against the function's
-        parameters (`_bind_arguments`) before any is visited.
+        aggregates, which take one positional argument, `group` (see
+        `_visit_group`) and `flatten` (see `_visit_flatten`). The arguments
+        are checked against the function's parameters (`_bind_arguments`)
+        before any is visited.
         """
         # Resolve the function.
         function = self._functions.function(node.name)
@@ -303,6 +305,8 @@ class Annotator:
                 return self._visit_aggregate(node, function, arguments, scope)
             case GroupFunction():
                 return self._visit_group(node, arguments, scope)
+            case FlattenFunction():
+                return self._visit_flatten(node, arguments, scope)
             case _:
                 raise AssertionError(f"no annotation for function {function.name!r}")
 
@@ -491,6 +495,28 @@ class Annotator:
             StructType(fields=(*key_struct.fields, FieldDef(name="value", field_type=value_type))),
             cardinality=output_cardinality,
         )
+
+    def _visit_flatten(
+        self, node: ast.Call, arguments: dict[str, ast.Expression], scope: Scope
+    ) -> NqlType:
+        """`flatten(x)` concatenates every axis of `x` past the enclosing
+        context K into one list, with a fresh alignment, once per row of K.
+        `x` needs at least two axes past K: with one it is already a list per
+        row of K, and there is nothing to flatten.
+
+        - top level, `flatten(degrees.years.modules)`: `(D, Y, M)` → `(F,)`
+        - `degrees.{m: flatten(years.modules)}`: K = `(D,)`, `(D, Y, M)` → `(D, F)`
+        - error: `flatten(students)`, one axis past K
+        """
+        input_type = self.visit(arguments["input"], scope)
+        context = context_cardinality(scope)
+        if len(input_type.cardinality) - len(context) < 2:
+            raise AnnotationError(
+                "flatten input has nothing to flatten beneath the enclosing context;"
+                " it needs a nested list",
+                node.span,
+            )
+        return NqlType(input_type.element, (*context, Alignment()))
 
     def _visit_pipe(self, node: ast.Pipe, scope: Scope) -> NqlType:
         """`x | e` (docs/scope.md). Both sides are visited in the pipe's own

@@ -135,8 +135,8 @@ These apply uniformly to annotation and execution.
   (projection, value projection, filter predicate or `by:` body; `()`
   when there is none): the aggregate folds every axis of its operand
   past `K`, and there must be at least one.
-- Literals, arithmetic, unary, aggregate, field access, and field
-  reference expressions pass scope to their children unchanged.
+- Literals, arithmetic, unary, aggregate, `flatten`, field access, and
+  field reference expressions pass scope to their children unchanged.
 - Names visible *across* a projection or value projection boundary are
   bounded by the input expression's result — there is no automatic walk-through to
   grandparent frames. If you want such a name to remain visible, plumb

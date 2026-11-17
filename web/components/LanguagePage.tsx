@@ -83,14 +83,6 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Flatten (lateral unnest)">
-                <p className="prose">
-                  <code>flatten(x, nested_table)</code> laterally unnests a nested table, propagating
-                  outer fields into each inner row. Enables the window function pattern without
-                  frame clause syntax.
-                </p>
-              </FeatureBlock>
-
               <FeatureBlock name="Prefix and running totals">
                 <p className="prose">
                   <code>prefix(x, of: v, into: {"{"}&hellip;{"}"})</code> collects <code>v</code> from

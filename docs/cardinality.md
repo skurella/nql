@@ -525,7 +525,7 @@ operators. Not all operators exist yet.
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `order_by` | preserves stack | Ordered flag on the innermost alignment. |
 | Relationship traversal | `C -> C ++ (B,)` | Fresh inner B under each outer row. |
-| Flatten | `(..., A, B) -> (..., C)` | Merges the two innermost axes into fresh C. |
+| Flatten | `K ++ C -> K ++ (F,)`, `C` at least two axes | Concatenates every axis in `C` into one list with a fresh alignment F, once per row of `K`: `flatten(degrees.years.modules)` is every module. |
 | Union `T @ (..., A), T @ (..., B)` | both inputs' innermost replaced by a fresh shared alignment C; outer prefixes must match | Mints a fresh innermost alignment from two inputs whose innermost alignments are typically unrelated. The outer prefixes must be alignment-equal; the innermost are not (combining them is union's job). |
 
 `group` doesn't fit a single-row entry in this table — its output is

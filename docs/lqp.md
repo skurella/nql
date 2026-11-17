@@ -25,7 +25,7 @@ discussion that motivated this doc) to an **operator graph** model:
 - A consumer that wants the whole produced value holds a direct
   reference to the producer node. That works regardless of type:
   scalar consumers read scalars, and consumers that operate on a
-  struct or table as a unit (e.g. a future `sort`, `flatten`, or
+  struct or table as a unit (e.g. `flatten`, a future `sort`, or
   table-to-struct conversion) read it as a unit.
 - A consumer that wants to *destructure* a complex value — pull
   out one field of a struct, one column of a table — does so via
@@ -175,6 +175,10 @@ struct constructors, projections, scans, filters and lifts
   concatenates every input axis past its enclosing context `K` into one list
   of rows, replaces them with one fresh grouped alignment and gives
   `value` its own fresh nested alignment, because the row set changes.
+- **`FlattenNode` carries one `input` edge.** For `flatten(x)` it
+  concatenates every axis of `x` past its enclosing context `K` into one
+  list with a fresh alignment, once per row of `K`: `flatten(courses.lectures)`
+  takes `(A, B)` to `(C,)`. The input needs at least two axes past `K`.
 - **`AggregateNode` folds every axis past `K`.** It carries a
   single `operand` edge — the value being folded — and a `function`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
@@ -256,10 +260,10 @@ struct constructors, projections, scans, filters and lifts
   annotations on scalar nodes).
 - **Concrete nested-table queries.** Flat tables have landed
   (scan + projection + field access). Once nested-table primitives
-  follow (`.rel` traversal, `.flatten`, aggregates), work through a
+  follow (`.rel` traversal, `flatten`, aggregates), work through a
   handful of realistic nested queries (per-user stats over nested
   `orders`, then aggregate; see `docs/query-language.md`
-  §`.flatten` and §relationships) to see what genuinely bends in
+  §Flatten and §relationships) to see what genuinely bends in
   single-tier.
 
 The remainder of this document records the design space we
@@ -359,7 +363,7 @@ Properties of this design:
   and table column reads, dispatched at execution by the
   producer's `output_type.cardinality`. Whole-value reads — a
   scalar consumer reading a scalar, or an operator that consumes
-  a struct/table as a unit (e.g. a future `sort`, `flatten`, or
+  a struct/table as a unit (e.g. `flatten`, a future `sort`, or
   table↔struct conversion) — reference the producer directly
   with no wrapper. This makes "what does this consumer read?" a
   single uniform answer: look at its slots; if the slot points at
@@ -473,8 +477,8 @@ input) and the indirect sibling-ref cases above (a ref to a
 `*`-expanded name, or to a bare item, whose built expression *is*
 the access node). It does *not* appear when the consumer is reading
 the whole value (a scalar consumer reading a scalar; `it`, which
-lowers to a direct edge to the input's built LQP; a future
-`sort` / `flatten` / table↔struct conversion taking a struct or
+lowers to a direct edge to the input's built LQP; `flatten`, a future
+`sort` or a table↔struct conversion taking a struct or
 table as a unit); a sibling ref to a StructItem adds no access
 node of its own — it reuses whatever the field's expression built.
 
@@ -671,8 +675,8 @@ users.{name, doubled_age: age * 2}
   in the operator DAG that has both tables in scope — to know
   which iteration the scalar runs in. NQL doesn't put us in that
   position because it has no raw join: correlation always goes
-  through `.rel` traversal or `.flatten` (see
-  `docs/query-language.md` §relationships, §`.flatten`). Worked
+  through `.rel` traversal or `flatten` (see
+  `docs/query-language.md` §relationships, §Flatten). Worked
   example — lifetime spend per customer:
 
   ```nql
