@@ -910,11 +910,10 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanAlignment.alignment6, .pgPlanSvg.alignment6, .pgPlanAlignmentName.alignment6, .pgPlanChip.alignment6 { --alignment: #db2777; }
 .pgPlanAlignment.alignment7, .pgPlanSvg.alignment7, .pgPlanAlignmentName.alignment7, .pgPlanChip.alignment7 { --alignment: #78350f; }
 /* Node colour by kind: light green for plumbing, blue for sources, green for
-   computation, orange and purple for the nodes that do the heaviest work, and
-   a denser fuchsia for flatten, which increases the volume of data. */
+   computation, orange and purple for the nodes that do the heaviest work. */
 .pgPlanNode                   { --plan-hue: #7cb342; }
-.pgPlanNode.kind-group        { --plan-hue: #7c3aed; }
-.pgPlanNode.kind-flatten      { --plan-hue: #c026d3; --plan-fill: 28%; }
+.pgPlanNode.kind-group,
+.pgPlanNode.kind-flatten      { --plan-hue: #7c3aed; }
 .pgPlanNode.kind-aggregate    { --plan-hue: #ea580c; }
 .pgPlanNode.kind-binary_expr,
 .pgPlanNode.kind-unary_expr,
@@ -932,8 +931,8 @@ span.pgSchemaTwisty { cursor: default; }
   .pgPlanAlignment.alignment6, .pgPlanSvg.alignment6, .pgPlanAlignmentName.alignment6, .pgPlanChip.alignment6 { --alignment: #f472b6; }
   .pgPlanAlignment.alignment7, .pgPlanSvg.alignment7, .pgPlanAlignmentName.alignment7, .pgPlanChip.alignment7 { --alignment: #d6a77a; }
   .pgPlanNode                   { --plan-hue: #a3d977; }
-  .pgPlanNode.kind-group        { --plan-hue: #a78bfa; }
-  .pgPlanNode.kind-flatten      { --plan-hue: #e879f9; }
+  .pgPlanNode.kind-group,
+  .pgPlanNode.kind-flatten      { --plan-hue: #a78bfa; }
   .pgPlanNode.kind-aggregate    { --plan-hue: #fb923c; }
   .pgPlanNode.kind-binary_expr,
   .pgPlanNode.kind-unary_expr,
@@ -942,7 +941,7 @@ span.pgSchemaTwisty { cursor: default; }
   .pgPlanNode.kind-literal      { --plan-hue: #60a5fa; }
 }
 .pgPlanNode rect {
-  fill: color-mix(in srgb, var(--plan-hue) var(--plan-fill, 16%), var(--surface));
+  fill: color-mix(in srgb, var(--plan-hue) 16%, var(--surface));
   stroke: color-mix(in srgb, var(--plan-hue) 60%, var(--surface));
   stroke-width: 1;
 }
