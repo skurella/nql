@@ -242,6 +242,9 @@ FLATTEN_ANNOTATION_ERROR_QUERIES = [
     "flatten(department)",
     "flatten(courses.lectures, by: {week})",
     "flatten(courses.lectures, degrees.years)",
+    # The inner flatten leaves one list: nothing left to flatten.
+    "flatten(flatten(degrees.years.modules))",
+    "flatten(group(courses.lectures, by: {week}))",
 ]
 
 VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [

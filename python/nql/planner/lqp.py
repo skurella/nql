@@ -167,24 +167,25 @@ class FlattenNode(AbstractLQPNode):
     input: LQPNode
 
     def __post_init__(self) -> None:
-        input_type = self.input.output_type
-        output_cardinality = self.output_type.cardinality
-        assert self.output_type.element == input_type.element, (
+        # The element type is kept.
+        assert self.output_type.element == self.input.output_type.element, (
             f"FlattenNode output element {self.output_type.element} "
-            f"differs from input element {input_type.element}"
+            f"differs from input element {self.input.output_type.element}"
         )
-        assert output_cardinality, "FlattenNode output has empty cardinality"
-        context = output_cardinality[:-1]
+        # The input extends K by at least two axes.
+        assert self.output_type.cardinality, "FlattenNode output has empty cardinality"
+        context = self.output_type.cardinality[:-1]
         assert (
-            len(input_type.cardinality) >= len(context) + 2
-            and input_type.cardinality[: len(context)] == context
+            len(self.input.output_type.cardinality) >= len(context) + 2
+            and self.input.output_type.cardinality[: len(context)] == context
         ), (
-            f"FlattenNode input {input_type.cardinality} does not have two axes "
+            f"FlattenNode input {self.input.output_type.cardinality} does not have two axes "
             f"past its context {context}"
         )
-        assert output_cardinality[-1] not in input_type.cardinality, (
-            f"FlattenNode output {output_cardinality} does not mint a fresh alignment "
-            f"(input {input_type.cardinality})"
+        # The concatenated list has a fresh alignment.
+        assert self.output_type.cardinality[-1] not in self.input.output_type.cardinality, (
+            f"FlattenNode output {self.output_type.cardinality} does not mint a fresh "
+            f"alignment (input {self.input.output_type.cardinality})"
         )
 
 

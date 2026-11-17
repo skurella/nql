@@ -1590,6 +1590,22 @@
     | ^^^^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_flatten_annotation_error[flatten(flatten(degrees.years.modules))]
+  '''
+  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  
+  1 | flatten(flatten(degrees.years.modules))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten_annotation_error[flatten(group(courses.lectures, by: {week}))]
+  '''
+  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  
+  1 | flatten(group(courses.lectures, by: {week}))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_flatten_annotation_error[flatten(students)]
   '''
   flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
@@ -1604,8 +1620,17 @@
 # name: test_flatten_annotations[degrees.(flatten(years.modules).code)]
   'text @ (A, B)'
 # ---
+# name: test_flatten_annotations[degrees.years.modules | flatten(it).code]
+  'text @ (A,)'
+# ---
 # name: test_flatten_annotations[degrees.{name, codes: flatten(years.modules).code}]
   '{name: text, codes: text @ (B,)} @ (A,)'
+# ---
+# name: test_flatten_annotations[degrees.{y: years.{m: flatten(degrees.years.modules).code}}]
+  '{y: {m: text @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_flatten_annotations[degrees[count(flatten(years.modules)) > 2].name]
+  'text @ (A,)'
 # ---
 # name: test_flatten_annotations[flatten(courses.(lectures.{title, staff_name}))]
   '{title: text, staff_name: text} @ (A,)'
@@ -1631,8 +1656,14 @@
 # name: test_flatten_annotations[flatten(degrees[false].years.modules)]
   '{code: text, credits: int} @ (A,)'
 # ---
+# name: test_flatten_annotations[flatten(flatten(degrees.years).modules)]
+  '{code: text, credits: int} @ (A,)'
+# ---
 # name: test_flatten_annotations[flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))]
   '{course_title: text, n: int, student_name: text, grade: int} @ (A,)'
+# ---
+# name: test_flatten_annotations[group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}]
+  '{n: int, d: text @ (B,)} @ (A,)'
 # ---
 # name: test_flatten_annotations[group(flatten(courses.lectures), by: {week}).{week, n: count(value)}]
   '{week: int, n: int} @ (A,)'

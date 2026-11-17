@@ -108,7 +108,7 @@ class Call(Node):
     `group(orders, by: {status})`. Any name followed by `(` is a call, even
     when a field of that name is in scope; the parser does not know which
     functions exist or what arguments they take. The annotator resolves
-    `name` to an aggregate or `group`, checks the arguments, and rejects
+    `name` to a function in the `FunctionCatalog`, checks the arguments, and rejects
     unknown functions."""
 
     name: str

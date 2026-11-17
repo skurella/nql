@@ -22,6 +22,16 @@
   
   '''
 # ---
+# name: test_flatten_queries[degrees.years.modules | flatten(it).code]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = flatten %2 : {code: text, credits: int} @ (D,)
+  %4 = field_access %3 "code" : text @ (D,)
+  
+  '''
+# ---
 # name: test_flatten_queries[degrees.{name, codes: flatten(years.modules).code}]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -31,6 +41,36 @@
   %4 = flatten %3 : {code: text, credits: int} @ (A, D)
   %5 = field_access %4 "code" : text @ (A, D)
   %6 = projection from %0 {name: %1, codes: %5} : {name: text, codes: text @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_flatten_queries[degrees.{y: years.{m: flatten(degrees.years.modules).code}}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %3 = lift %2 to %1 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, B, A)
+  %4 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B, A, B)
+  %5 = field_access %4 "modules" : {code: text, credits: int} @ (A, B, A, B, C)
+  %6 = flatten %5 : {code: text, credits: int} @ (A, B, D)
+  %7 = field_access %6 "code" : text @ (A, B, D)
+  %8 = projection from %1 {m: %7} : {m: text @ (D,)} @ (A, B)
+  %9 = projection from %0 {y: %8} : {y: {m: text @ (D,)} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_flatten_queries[degrees[count(flatten(years.modules)) > 2].name]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = flatten %2 : {code: text, credits: int} @ (A, D)
+  %4 = aggregate count %3 : int @ (A,)
+  %5 = literal 2 : int
+  %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
+  %7 = binary_expr > %4 %6 : bool @ (A,)
+  %8 = filter %0 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E,)
+  %9 = field_access %8 "name" : text @ (E,)
   
   '''
 # ---
@@ -121,6 +161,16 @@
   
   '''
 # ---
+# name: test_flatten_queries[flatten(flatten(degrees.years).modules)]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+  %4 = flatten %3 : {code: text, credits: int} @ (E,)
+  
+  '''
+# ---
 # name: test_flatten_queries[flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))]
   '''
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -136,6 +186,22 @@
   %10 = field_access %4 "grade" : int @ (B, C)
   %11 = projection from %4 {course_title: %6, n: %8, student_name: %9, grade: %10} : {course_title: text, n: int, student_name: text, grade: int} @ (B, C)
   %12 = flatten %11 : {course_title: text, n: int, student_name: text, grade: int} @ (D,)
+  
+  '''
+# ---
+# name: test_flatten_queries[group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = flatten %2 : {code: text, credits: int} @ (A, D)
+  %4 = aggregate count %3 : int @ (A,)
+  %5 = projection from %0 {n: %4} : {n: int} @ (A,)
+  %6 = group %0 by %5 : {n: int, value: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)} @ (E,)
+  %7 = field_access %6 "n" : int @ (E,)
+  %8 = field_access %6 "value" : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E, F)
+  %9 = field_access %8 "name" : text @ (E, F)
+  %10 = projection from %6 {n: %7, d: %9} : {n: int, d: text @ (F,)} @ (E,)
   
   '''
 # ---

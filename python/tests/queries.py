@@ -206,6 +206,13 @@ FLATTEN_QUERIES = [
     # Empty lists contribute no elements.
     "flatten(degrees[false].years.modules)",
     "flatten(degrees.years.modules[false])",
+    # Flatten of flatten, and flatten in a filter predicate, a pipe, a `by:`
+    # body and a context two axes deep.
+    "flatten(flatten(degrees.years).modules)",
+    "degrees[count(flatten(years.modules)) > 2].name",
+    "degrees.years.modules | flatten(it).code",
+    "group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}",
+    "degrees.{y: years.{m: flatten(degrees.years.modules).code}}",
 ]
 
 AGGREGATE_QUERIES = [

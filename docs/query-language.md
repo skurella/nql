@@ -425,7 +425,7 @@ The structure of each output row depends on what the step yields:
 | `table`         | `ordered_table` where each row has `value: table(...)`        |
 | `ordered_table` | `ordered_table` where each row has `value: ordered_table(...)`|
 
-Use `flatten(R.(value))` on the result `R` of the second and third forms to produce a flat `table` of all nodes.
+Use `flatten(R.value)` on the result `R` of the second and third forms to produce a flat `table` of all nodes.
 
 **Arguments:**
 
@@ -823,7 +823,7 @@ product[name = "v1"][0].recurse({.successor})
 If the relationship were one-to-many (step yields `table`), the result has a `value` field per epoch; use `flatten()` to get a flat unordered list:
 
 ```
-flatten(product[name = "v1"][0].recurse({.successors}).(value))
+flatten(product[name = "v1"][0].recurse({.successors}).value)
 -- table(name: text, price: float, ...)
 ```
 
@@ -922,7 +922,7 @@ Each relationship is a separate correlated sub-scan. `.order.order_item` and `.o
 
 `.order.order_item.price` is nested two levels beneath the customer row (customer → order → item). `sum` reads every level beneath the row it is evaluated in, so it produces one total per customer across all of that customer's orders' items.
 
-The argument to `sum` does not need to be flattened first. Passing the flattened table instead — `sum(flatten(.order.(.order_item)).{v: price * quantity}.v)`, where `flatten(.order.(.order_item))` is one flat table of the customer's order items — gives the same per-customer total.
+The argument to `sum` does not need to be flattened first. Passing the flattened table instead — `sum(flatten(.order.order_item).{v: price * quantity}.v)`, where `flatten(.order.order_item)` is one flat table of the customer's order items — gives the same per-customer total.
 
 **SQL — naive (wrong):**
 

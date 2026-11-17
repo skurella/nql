@@ -32,6 +32,16 @@
   ]
   '''
 # ---
+# name: test_flatten_queries[degrees.years.modules | flatten(it).code]
+  '''
+  [
+    "EE101",
+    "EE102",
+    "EE201",
+    "EE103"
+  ]
+  '''
+# ---
 # name: test_flatten_queries[degrees.{name, codes: flatten(years.modules).code}]
   '''
   [
@@ -53,6 +63,62 @@
       "codes": [],
       "name": "MSc Communications"
     }
+  ]
+  '''
+# ---
+# name: test_flatten_queries[degrees.{y: years.{m: flatten(degrees.years.modules).code}}]
+  '''
+  [
+    {
+      "y": [
+        {
+          "m": [
+            "EE101",
+            "EE102",
+            "EE201",
+            "EE103"
+          ]
+        },
+        {
+          "m": [
+            "EE101",
+            "EE102",
+            "EE201",
+            "EE103"
+          ]
+        }
+      ]
+    },
+    {
+      "y": [
+        {
+          "m": [
+            "EE101",
+            "EE102",
+            "EE201",
+            "EE103"
+          ]
+        },
+        {
+          "m": [
+            "EE101",
+            "EE102",
+            "EE201",
+            "EE103"
+          ]
+        }
+      ]
+    },
+    {
+      "y": []
+    }
+  ]
+  '''
+# ---
+# name: test_flatten_queries[degrees[count(flatten(years.modules)) > 2].name]
+  '''
+  [
+    "MEng Electronic Engineering"
   ]
   '''
 # ---
@@ -192,6 +258,28 @@
 # name: test_flatten_queries[flatten(degrees[false].years.modules)]
   '[]'
 # ---
+# name: test_flatten_queries[flatten(flatten(degrees.years).modules)]
+  '''
+  [
+    {
+      "code": "EE101",
+      "credits": 15
+    },
+    {
+      "code": "EE102",
+      "credits": 30
+    },
+    {
+      "code": "EE201",
+      "credits": 20
+    },
+    {
+      "code": "EE103",
+      "credits": 15
+    }
+  ]
+  '''
+# ---
 # name: test_flatten_queries[flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))]
   '''
   [
@@ -218,6 +306,30 @@
       "grade": 94,
       "n": 1,
       "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_flatten_queries[group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}]
+  '''
+  [
+    {
+      "d": [
+        "MEng Electronic Engineering"
+      ],
+      "n": 3
+    },
+    {
+      "d": [
+        "BEng Electrical Engineering"
+      ],
+      "n": 1
+    },
+    {
+      "d": [
+        "MSc Communications"
+      ],
+      "n": 0
     }
   ]
   '''
