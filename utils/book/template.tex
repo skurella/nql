@@ -41,7 +41,14 @@ $endif$
 \setmainfont{$if(mainfont)$$mainfont$$else$Source Serif Pro$endif$}[RawFeature={fallback=bookfallback}]
 \setsansfont{$if(sansfont)$$sansfont$$else$Source Sans Pro$endif$}[RawFeature={fallback=bookfallback}]
 \setmonofont{$if(monofont)$$monofont$$else$JetBrains Mono$endif$}[Scale=MatchLowercase,RawFeature={fallback=bookfallback}]
+% Font expansion (stretching glyphs by up to 2% to even out word spacing)
+% is kept for print only. On screen, many PDF viewers, phones especially,
+% render horizontally scaled text without hinting, which looks blurry.
+$if(bleed)$
 \usepackage{microtype}
+$else$
+\usepackage[expansion=false]{microtype}
+$endif$
 \frenchspacing
 
 $if(bleed)$
