@@ -68,10 +68,9 @@ const PROSE: Record<string, ReactNode> = {
   ),
   flatten: (
     <p className="prose">
-      <code>flatten(x)</code> concatenates every level of nesting in <code>x</code> into one
-      list. Carrying an outer field into the inner rows first, as <code>country</code> here,
-      unnests laterally. After a <code>group</code>, flattening gives every row a value of its
-      group, like a window function.
+      <code>flatten(x)</code> turns a nested list into one flat list, however deep the nesting.
+      To keep a field of an outer row, such as each customer&rsquo;s <code>country</code>, pick
+      it up in the inner rows before flattening.
     </p>
   ),
   pipe: (

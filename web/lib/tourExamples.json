@@ -110,10 +110,7 @@
           "query": "flatten(customers.orders.items).name"
         },
         {
-          "query": "flatten(customers.(orders.items.{name, country}))"
-        },
-        {
-          "query": "customers.orders.items\n  | group(it, by: {cheap: price < 50})\n      .(value.{cheap, n: count(value), *})\n  | flatten(it)"
+          "query": "customers.(orders.items.{name, country}) | flatten(it)"
         }
       ]
     },
