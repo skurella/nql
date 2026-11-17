@@ -263,7 +263,7 @@ struct constructors, projections, scans, filters and lifts
   follow (`.rel` traversal, `flatten`, aggregates), work through a
   handful of realistic nested queries (per-user stats over nested
   `orders`, then aggregate; see `docs/query-language.md`
-  §`flatten()` and §relationships) to see what genuinely bends in
+  §Flatten and §relationships) to see what genuinely bends in
   single-tier.
 
 The remainder of this document records the design space we
@@ -676,7 +676,7 @@ users.{name, doubled_age: age * 2}
   which iteration the scalar runs in. NQL doesn't put us in that
   position because it has no raw join: correlation always goes
   through `.rel` traversal or `flatten` (see
-  `docs/query-language.md` §relationships, §`flatten()`). Worked
+  `docs/query-language.md` §relationships, §Flatten). Worked
   example — lifetime spend per customer:
 
   ```nql

@@ -1560,7 +1560,7 @@
 # ---
 # name: test_flatten_annotation_error[courses.{x: flatten(lectures)}]
   '''
-  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
   1 | courses.{x: flatten(lectures)}
     |             ^^^^^^^^^^^^^^^^^
@@ -1584,7 +1584,7 @@
 # ---
 # name: test_flatten_annotation_error[flatten(department)]
   '''
-  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
   1 | flatten(department)
     | ^^^^^^^^^^^^^^^^^^^
@@ -1592,7 +1592,7 @@
 # ---
 # name: test_flatten_annotation_error[flatten(flatten(degrees.years.modules))]
   '''
-  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
   1 | flatten(flatten(degrees.years.modules))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1600,7 +1600,7 @@
 # ---
 # name: test_flatten_annotation_error[flatten(group(courses.lectures, by: {week}))]
   '''
-  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
   1 | flatten(group(courses.lectures, by: {week}))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1608,7 +1608,7 @@
 # ---
 # name: test_flatten_annotation_error[flatten(students)]
   '''
-  flatten input has nothing to flatten beneath the enclosing context; it needs a list of lists
+  flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
   1 | flatten(students)
     | ^^^^^^^^^^^^^^^^^

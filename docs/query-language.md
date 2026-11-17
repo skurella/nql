@@ -391,7 +391,7 @@ group(T).{*}
 
 ---
 
-#### Flatten `flatten()`
+#### Flatten `flatten(x)`
 
 Concatenates every list level of its argument beneath the enclosing context into one flat `table`. An argument with only one list level there has nothing to flatten and is an error. Always produces an unordered `table` — both outer and inner orderings are discarded.
 
@@ -402,13 +402,6 @@ Concatenates every list level of its argument beneath the enclosing context into
 
 ```
 flatten(T.field)
-```
-
-To unnest a nested table field and keep its outer row's fields next to each inner row (lateral join semantics), carry them into the inner rows first, then flatten:
-
-```
-flatten(T.(field.{outer_field, *}))
-flatten(T.(.rel.{outer_field, *}))
 ```
 
 ---
@@ -820,7 +813,7 @@ product[name = "v1"][0].recurse({.successor})
 -- ordered_table(name: text, price: float, ...)
 ```
 
-If the relationship were one-to-many (step yields `table`), the result has a `value` field per epoch; use `flatten()` to get a flat unordered list:
+If the relationship were one-to-many (step yields `table`), the result has a `value` field per epoch; use `flatten` to get a flat unordered list:
 
 ```
 flatten(product[name = "v1"][0].recurse({.successors}).value)

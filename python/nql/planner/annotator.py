@@ -513,7 +513,7 @@ class Annotator:
         if len(input_type.cardinality) - len(context) < 2:
             raise AnnotationError(
                 "flatten input has nothing to flatten beneath the enclosing context;"
-                " it needs a list of lists",
+                " it needs a nested list",
                 node.span,
             )
         return NqlType(input_type.element, (*context, Alignment()))
