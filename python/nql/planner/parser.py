@@ -19,6 +19,7 @@ from nql.errors import ParseError
 from nql.planner.ast import (
     IT,
     BinaryExpr,
+    Binder,
     BodyItem,
     Bracket,
     Call,
@@ -145,11 +146,16 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def or_expr(self, meta: Meta, children: list[object]) -> BinaryExpr:
         return self._binary("or", meta, [children[0], children[2]])
 
+    def binder(self, children: list[Token]) -> Binder:
+        name_tok = children[0]
+        return Binder(span=self._to_span(name_tok), name=str(name_tok))
+
     @v_args(meta=True)
     def pipe(self, meta: Meta, children: list[object]) -> Pipe:
         piped = cast(Expression, children[0])
-        body = cast(Expression, children[1])
-        return Pipe(span=self._meta_span(meta), input=piped, body=body)
+        binder = cast(Binder | None, children[1])
+        body = cast(Expression, children[2])
+        return Pipe(span=self._meta_span(meta), input=piped, body=body, binder=binder)
 
     @v_args(meta=True)
     def neg(self, meta: Meta, children: list[object]) -> UnaryExpr:
@@ -179,30 +185,35 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def projection(self, meta: Meta, children: list[object]) -> Projection:
         obj = cast(Expression, children[0])
         dot = cast(Token, children[1])
-        items = cast("list[BodyItem]", children[2])
+        binder = cast(Binder | None, children[2])
+        items = cast("list[BodyItem]", children[3])
         return Projection(
             span=self._meta_span(meta),
             obj=obj,
             items=items,
             suffix_span=self._operator_span(dot, meta),
+            binder=binder,
         )
 
     @v_args(meta=True)
     def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
         obj = cast(Expression, children[0])
-        expr = cast(Expression, children[1])
-        return ValueProjection(span=self._meta_span(meta), obj=obj, expr=expr)
+        binder = cast(Binder | None, children[1])
+        expr = cast(Expression, children[2])
+        return ValueProjection(span=self._meta_span(meta), obj=obj, expr=expr, binder=binder)
 
     @v_args(meta=True)
     def bracket(self, meta: Meta, children: list[object]) -> Bracket:
         obj = cast(Expression, children[0])
         open_bracket = cast(Token, children[1])
-        expr = cast(Expression, children[2])
+        binder = cast(Binder | None, children[2])
+        expr = cast(Expression, children[3])
         return Bracket(
             span=self._meta_span(meta),
             obj=obj,
             expr=expr,
             suffix_span=self._operator_span(open_bracket, meta),
+            binder=binder,
         )
 
     @v_args(meta=True)
@@ -233,6 +244,8 @@ class Parser:
             (Path(__file__).parent / "grammar.lark").read_text(),
             parser="lalr",
             propagate_positions=True,
+            # An absent `[binder]` is a None child, so transformers read fixed positions.
+            maybe_placeholders=True,
         )
         self._transformer = _Transformer()
 

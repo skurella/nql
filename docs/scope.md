@@ -20,7 +20,7 @@ to a field definition) and execution (resolving a name to a value).
 - **Frame** — an ordered list of entries contributed by a single construct
   (a struct literal body, a projection's output / input, or the input
   of a value projection or a filter). A pipe's frame is the exception:
-  it holds only `it`.
+  it holds only its bound name.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -101,24 +101,40 @@ These apply uniformly to annotation and execution.
   (the value itself when `x` is not a list): a row-independent value is
   repeated per row and a nested list stays nested, so `courses.(lectures)`
   is a list of lists.
-- `it` is bound by the innermost projection, value projection, filter or
-  pipe: inside a projection body (a `group` `by:` body included) or a
+- An input frame and a pipe frame bind a **bound name** to their bound
+  value: inside a projection body (a `group` `by:` body included) or a
   value projection, the current element of the input (the whole input
-  when it is not a list); inside a filter predicate, the element being tested; inside a
-  pipe's body as below. It is bound
-  whether or not the element is a struct (`students.cohort[it >= 2024]`),
-  and the innermost binding wins; a struct literal does not
-  rebind it. `it` is a reserved word — it cannot name a field or a
-  function — and using it outside any projection body, value projection,
-  filter predicate or pipe body is an annotation error. To reach an outer `it` from a nested body, bind it to
-  a sibling first: `courses.{c: it, x: lectures.{t: c.title}}`.
+  when it is not a list); inside a filter predicate, the element being
+  tested; inside a pipe's body as below. It is bound whether or not the
+  element is a struct (`students.cohort[it >= 2024]`); a struct literal
+  binds nothing. The bound name is `it`, or `c` when a **binder** `c =>`
+  is written at the start of a projection's or a value projection's body,
+  a filter predicate or a pipe's body (`courses.{c => …}`,
+  `courses.(c => …)`, `results[r => …]`, `x | xs => …`).
+  A binder still lets the element's fields resolve by name.
+  - A bound name is looked up as part of its frame, before the element's
+    fields. A binder's name is found from a nested step too, like any name
+    of an outer frame: `courses.(c => lectures.{t: c.title})` reads each
+    course's title, paired with its lectures. A name of an inner frame (an
+    inner binder, a field of the inner element, a sibling) hides it.
+  - `it` is a reserved word — it cannot name a field or a function.
+    `it =>` is the same as no binder. `it` names nothing when the innermost
+    input or pipe frame has a binder with another name: in
+    `courses.(c => it.title)` it is an annotation error, while an inner
+    step without a binder binds it again
+    (`courses.(c => lectures.{w: it.week})`). Using it outside any
+    projection body, value projection, filter predicate or pipe body is
+    an annotation error.
+  - Without a binder, an outer element is reached through a sibling:
+    `courses.{c: it, x: lectures.{t: c.title}}`.
 - A pipe `x | e` visits `x` in the current scope, then evaluates `e` once
-  with one extra frame that binds only `it`, to `x` as a whole: all its
-  list levels, not an element. The frame contributes no names and no
+  with one extra frame that binds only its bound name (`it`, or `xs` in
+  `x | xs => e`), to `x` as a whole: all its list levels, not an element.
+  A pipe binder's body ends at the next `|`. The frame contributes no names and no
   rows, so names in `e` resolve and aggregates fold exactly as they would
   without the pipe: `courses.{n: lectures | count(it)}` is
   `courses.{n: count(lectures)}`. The pipe's result is `e`'s; at
-  execution `x` is evaluated only when `e` reads `it`.
+  execution `x` is evaluated only when `e` reads the bound name.
 - `group(x, by: {…})` derives a new struct-typed table from `x`. Its `by:`
   body is scoped exactly like the body of `x.{…}`: an input frame for the
   grouped element plus a growing output frame. The result's fields are the key
@@ -210,8 +226,8 @@ def visit(node, scope: Scope) -> Result:
         case Literal | Arithmetic | FieldAccess | FieldRef:
             return ... # uses scope, contributes nothing
 
-        case NameRef("it"):
-            return innermost_it_binding(scope)       # error when there is none
+        case NameRef(name):
+            return resolve(scope, name)              # bound names included; `it` only innermost
 
         case StructLiteral(fields):
             frame = Frame()
@@ -221,9 +237,9 @@ def visit(node, scope: Scope) -> Result:
                 frame.append(Entry(f.name, child_result))   # mutated in place
             return frame_to_result(frame)                   # struct type / value
 
-        case Projection(input, items):
+        case Projection(input, items, binder):
             input_result = visit(input, scope)
-            input_frame = frame_of(input_result)            # pure function; also binds `it`
+            input_frame = frame_of(input_result, binder)    # pure function; binds the binder's name, or `it`
             output_frame = Frame()
             inner = [*scope, input_frame, output_frame]
             for item in items:
@@ -231,21 +247,21 @@ def visit(node, scope: Scope) -> Result:
                 output_frame.append(Entry(item.name, child_result))
             return frame_to_result(output_frame)            # struct type / value
 
-        case ValueProjection(input, expr):
+        case ValueProjection(input, expr, binder):
             input_result = visit(input, scope)
-            input_frame = frame_of(input_result)            # as in Projection
+            input_frame = frame_of(input_result, binder)    # binds the binder's name, or `it`
             return visit(expr, [*scope, input_frame])       # value per element
 
-        case Filter(input, predicate):
+        case Filter(input, predicate, binder):
             input_result = visit(input, scope)
-            predicate_frame = frame_of(input_result)        # also binds `it`
+            predicate_frame = frame_of(input_result, binder)  # binds the binder's name, or `it`
             predicate_scope = [*scope, predicate_frame]
             visit(predicate, predicate_scope)
             return filter_result(input_result)
 
-        case Pipe(input, body):
-            input_result = visit(input, scope)              # at execution, only if `it` is read
-            return visit(body, [*scope, PipeFrame(it=input_result)])  # binds only `it`
+        case Pipe(input, body, binder):
+            input_result = visit(input, scope)              # at execution, only if its name is read
+            return visit(body, [*scope, PipeFrame(bound_name, input_result)])  # binds only that
 
         case Call("group", [input], by=keys):
             input_result = visit(input, scope)

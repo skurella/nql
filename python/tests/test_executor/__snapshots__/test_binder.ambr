@@ -1,0 +1,1438 @@
+# serializer version: 1
+# name: test_binder_queries[courses | cs => count(cs) | cs => cs + 1]
+  '4'
+# ---
+# name: test_binder_queries[courses | cs => students.(count(cs))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => count(c.lectures))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => count(lectures))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => group(lectures, by: {week}).{week, n: count(value)})]
+  '''
+  [
+    [
+      {
+        "n": 1,
+        "week": 1
+      },
+      {
+        "n": 1,
+        "week": 2
+      },
+      {
+        "n": 1,
+        "week": 3
+      }
+    ],
+    [
+      {
+        "n": 1,
+        "week": 1
+      },
+      {
+        "n": 1,
+        "week": 2
+      },
+      {
+        "n": 1,
+        "week": 3
+      }
+    ],
+    [
+      {
+        "n": 1,
+        "week": 1
+      },
+      {
+        "n": 1,
+        "week": 2
+      },
+      {
+        "n": 1,
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => group(lectures, by: {week}).{week, t: c.title})]
+  '''
+  [
+    [
+      {
+        "t": "Signals and Systems",
+        "week": 1
+      },
+      {
+        "t": "Signals and Systems",
+        "week": 2
+      },
+      {
+        "t": "Signals and Systems",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "t": "Information Theory",
+        "week": 1
+      },
+      {
+        "t": "Information Theory",
+        "week": 2
+      },
+      {
+        "t": "Information Theory",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "t": "VLSI Design",
+        "week": 1
+      },
+      {
+        "t": "VLSI Design",
+        "week": 2
+      },
+      {
+        "t": "VLSI Design",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => lectures | ls => c.title)]
+  '''
+  [
+    "Signals and Systems",
+    "Information Theory",
+    "VLSI Design"
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => lectures.(c => c.week))]
+  '''
+  [
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))]
+  '''
+  [
+    [
+      [
+        {
+          "course": "Signals and Systems",
+          "room": "Analog Lab",
+          "week": 1
+        },
+        {
+          "course": "Signals and Systems",
+          "room": "Signals Lab",
+          "week": 1
+        }
+      ],
+      [
+        {
+          "course": "Signals and Systems",
+          "room": "Analog Lab",
+          "week": 2
+        },
+        {
+          "course": "Signals and Systems",
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ],
+      [
+        {
+          "course": "Signals and Systems",
+          "room": "Analog Lab",
+          "week": 3
+        },
+        {
+          "course": "Signals and Systems",
+          "room": "Signals Lab",
+          "week": 3
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "course": "Information Theory",
+          "room": "Comms Lab",
+          "week": 1
+        },
+        {
+          "course": "Information Theory",
+          "room": "Networks Lab",
+          "week": 1
+        }
+      ],
+      [
+        {
+          "course": "Information Theory",
+          "room": "Comms Lab",
+          "week": 2
+        },
+        {
+          "course": "Information Theory",
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ],
+      [
+        {
+          "course": "Information Theory",
+          "room": "Comms Lab",
+          "week": 3
+        },
+        {
+          "course": "Information Theory",
+          "room": "Networks Lab",
+          "week": 3
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "course": "VLSI Design",
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "course": "VLSI Design",
+          "room": "CAD Lab",
+          "week": 1
+        }
+      ],
+      [
+        {
+          "course": "VLSI Design",
+          "room": "Clean Room",
+          "week": 2
+        },
+        {
+          "course": "VLSI Design",
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ],
+      [
+        {
+          "course": "VLSI Design",
+          "room": "Clean Room",
+          "week": 3
+        },
+        {
+          "course": "VLSI Design",
+          "room": "CAD Lab",
+          "week": 3
+        }
+      ]
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => lectures.{title, staff_name: c.staff_name})]
+  '''
+  [
+    [
+      {
+        "staff_name": "Nyquist",
+        "title": "Continuous-Time Signals"
+      },
+      {
+        "staff_name": "Nyquist",
+        "title": "Fourier Series"
+      },
+      {
+        "staff_name": "Nyquist",
+        "title": "Laplace Transforms"
+      }
+    ],
+    [
+      {
+        "staff_name": "Shannon",
+        "title": "Entropy"
+      },
+      {
+        "staff_name": "Shannon",
+        "title": "Mutual Information"
+      },
+      {
+        "staff_name": "Shannon",
+        "title": "Channel Capacity"
+      }
+    ],
+    [
+      {
+        "staff_name": "Mead",
+        "title": "CMOS Logic"
+      },
+      {
+        "staff_name": "Mead",
+        "title": "Layout"
+      },
+      {
+        "staff_name": "Mead",
+        "title": "Timing"
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => lectures.{title, staff_name})]
+  '''
+  [
+    [
+      {
+        "staff_name": "Nyquist",
+        "title": "Continuous-Time Signals"
+      },
+      {
+        "staff_name": "Nyquist",
+        "title": "Fourier Series"
+      },
+      {
+        "staff_name": "Nyquist",
+        "title": "Laplace Transforms"
+      }
+    ],
+    [
+      {
+        "staff_name": "Shannon",
+        "title": "Entropy"
+      },
+      {
+        "staff_name": "Shannon",
+        "title": "Mutual Information"
+      },
+      {
+        "staff_name": "Shannon",
+        "title": "Channel Capacity"
+      }
+    ],
+    [
+      {
+        "staff_name": "Mead",
+        "title": "CMOS Logic"
+      },
+      {
+        "staff_name": "Mead",
+        "title": "Layout"
+      },
+      {
+        "staff_name": "Mead",
+        "title": "Timing"
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => lectures.{w: it.week, t: c.title})]
+  '''
+  [
+    [
+      {
+        "t": "Signals and Systems",
+        "w": 1
+      },
+      {
+        "t": "Signals and Systems",
+        "w": 2
+      },
+      {
+        "t": "Signals and Systems",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "Information Theory",
+        "w": 1
+      },
+      {
+        "t": "Information Theory",
+        "w": 2
+      },
+      {
+        "t": "Information Theory",
+        "w": 3
+      }
+    ],
+    [
+      {
+        "t": "VLSI Design",
+        "w": 1
+      },
+      {
+        "t": "VLSI Design",
+        "w": 2
+      },
+      {
+        "t": "VLSI Design",
+        "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => lectures.{w: it.week})]
+  '''
+  [
+    [
+      {
+        "w": 1
+      },
+      {
+        "w": 2
+      },
+      {
+        "w": 3
+      }
+    ],
+    [
+      {
+        "w": 1
+      },
+      {
+        "w": 2
+      },
+      {
+        "w": 3
+      }
+    ],
+    [
+      {
+        "w": 1
+      },
+      {
+        "w": 2
+      },
+      {
+        "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => lectures[it.week > 1].title)]
+  '''
+  [
+    [
+      "Fourier Series",
+      "Laplace Transforms"
+    ],
+    [
+      "Mutual Information",
+      "Channel Capacity"
+    ],
+    [
+      "Layout",
+      "Timing"
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(c => {c: 1, d: c})]
+  '''
+  [
+    {
+      "c": 1,
+      "d": 1
+    },
+    {
+      "c": 1,
+      "d": 1
+    },
+    {
+      "c": 1,
+      "d": 1
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(it => count(it.lectures))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(it => lectures.{w: it.week})]
+  '''
+  [
+    [
+      {
+        "w": 1
+      },
+      {
+        "w": 2
+      },
+      {
+        "w": 3
+      }
+    ],
+    [
+      {
+        "w": 1
+      },
+      {
+        "w": 2
+      },
+      {
+        "w": 3
+      }
+    ],
+    [
+      {
+        "w": 1
+      },
+      {
+        "w": 2
+      },
+      {
+        "w": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(lectures | ls => count(ls))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(lectures | ls => labs.(count(ls)))]
+  '''
+  [
+    [
+      3,
+      3
+    ],
+    [
+      3,
+      3
+    ],
+    [
+      3,
+      3
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(staff_name => lectures.{t: staff_name})]
+  '''
+  [
+    [
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Analog Lab",
+              "week": 1
+            },
+            {
+              "room": "Signals Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Continuous-Time Signals",
+              "week": 1
+            },
+            {
+              "title": "Fourier Series",
+              "week": 2
+            },
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ],
+          "staff_name": "Nyquist",
+          "title": "Signals and Systems"
+        }
+      },
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Analog Lab",
+              "week": 1
+            },
+            {
+              "room": "Signals Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Continuous-Time Signals",
+              "week": 1
+            },
+            {
+              "title": "Fourier Series",
+              "week": 2
+            },
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ],
+          "staff_name": "Nyquist",
+          "title": "Signals and Systems"
+        }
+      },
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Analog Lab",
+              "week": 1
+            },
+            {
+              "room": "Signals Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Continuous-Time Signals",
+              "week": 1
+            },
+            {
+              "title": "Fourier Series",
+              "week": 2
+            },
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ],
+          "staff_name": "Nyquist",
+          "title": "Signals and Systems"
+        }
+      }
+    ],
+    [
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Comms Lab",
+              "week": 1
+            },
+            {
+              "room": "Networks Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Entropy",
+              "week": 1
+            },
+            {
+              "title": "Mutual Information",
+              "week": 2
+            },
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ],
+          "staff_name": "Shannon",
+          "title": "Information Theory"
+        }
+      },
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Comms Lab",
+              "week": 1
+            },
+            {
+              "room": "Networks Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Entropy",
+              "week": 1
+            },
+            {
+              "title": "Mutual Information",
+              "week": 2
+            },
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ],
+          "staff_name": "Shannon",
+          "title": "Information Theory"
+        }
+      },
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Comms Lab",
+              "week": 1
+            },
+            {
+              "room": "Networks Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Entropy",
+              "week": 1
+            },
+            {
+              "title": "Mutual Information",
+              "week": 2
+            },
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ],
+          "staff_name": "Shannon",
+          "title": "Information Theory"
+        }
+      }
+    ],
+    [
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Clean Room",
+              "week": 1
+            },
+            {
+              "room": "CAD Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "CMOS Logic",
+              "week": 1
+            },
+            {
+              "title": "Layout",
+              "week": 2
+            },
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ],
+          "staff_name": "Mead",
+          "title": "VLSI Design"
+        }
+      },
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Clean Room",
+              "week": 1
+            },
+            {
+              "room": "CAD Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "CMOS Logic",
+              "week": 1
+            },
+            {
+              "title": "Layout",
+              "week": 2
+            },
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ],
+          "staff_name": "Mead",
+          "title": "VLSI Design"
+        }
+      },
+      {
+        "t": {
+          "labs": [
+            {
+              "room": "Clean Room",
+              "week": 1
+            },
+            {
+              "room": "CAD Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "CMOS Logic",
+              "week": 1
+            },
+            {
+              "title": "Layout",
+              "week": 2
+            },
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ],
+          "staff_name": "Mead",
+          "title": "VLSI Design"
+        }
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(title => lectures.{t: title})]
+  '''
+  [
+    [
+      {
+        "t": "Continuous-Time Signals"
+      },
+      {
+        "t": "Fourier Series"
+      },
+      {
+        "t": "Laplace Transforms"
+      }
+    ],
+    [
+      {
+        "t": "Entropy"
+      },
+      {
+        "t": "Mutual Information"
+      },
+      {
+        "t": "Channel Capacity"
+      }
+    ],
+    [
+      {
+        "t": "CMOS Logic"
+      },
+      {
+        "t": "Layout"
+      },
+      {
+        "t": "Timing"
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(title => title.staff_name)]
+  '''
+  [
+    "Nyquist",
+    "Shannon",
+    "Mead"
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.lectures.(l => l.week * 2)]
+  '''
+  [
+    [
+      2,
+      4,
+      6
+    ],
+    [
+      2,
+      4,
+      6
+    ],
+    [
+      2,
+      4,
+      6
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.lectures[l => l.week > 1].title]
+  '''
+  [
+    [
+      "Fourier Series",
+      "Laplace Transforms"
+    ],
+    [
+      "Mutual Information",
+      "Channel Capacity"
+    ],
+    [
+      "Layout",
+      "Timing"
+    ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{c => *, n: count(c.lectures)}]
+  '''
+  [
+    {
+      "labs": [
+        {
+          "room": "Analog Lab",
+          "week": 1
+        },
+        {
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Nyquist",
+      "title": "Signals and Systems"
+    },
+    {
+      "labs": [
+        {
+          "room": "Comms Lab",
+          "week": 1
+        },
+        {
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Shannon",
+      "title": "Information Theory"
+    },
+    {
+      "labs": [
+        {
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Mead",
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}]
+  '''
+  [
+    {
+      "l": [
+        {
+          "week": 1
+        },
+        {
+          "week": 2
+        },
+        {
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "title": "Signals and Systems"
+    },
+    {
+      "l": [
+        {
+          "week": 1
+        },
+        {
+          "week": 2
+        },
+        {
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "title": "Information Theory"
+    },
+    {
+      "l": [
+        {
+          "week": 1
+        },
+        {
+          "week": 2
+        },
+        {
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{c => x: lectures.{t: c.title}}]
+  '''
+  [
+    {
+      "x": [
+        {
+          "t": "Signals and Systems"
+        },
+        {
+          "t": "Signals and Systems"
+        },
+        {
+          "t": "Signals and Systems"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": "Information Theory"
+        },
+        {
+          "t": "Information Theory"
+        },
+        {
+          "t": "Information Theory"
+        }
+      ]
+    },
+    {
+      "x": [
+        {
+          "t": "VLSI Design"
+        },
+        {
+          "t": "VLSI Design"
+        },
+        {
+          "t": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{it => *, n: count(it.lectures)}]
+  '''
+  [
+    {
+      "labs": [
+        {
+          "room": "Analog Lab",
+          "week": 1
+        },
+        {
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Nyquist",
+      "title": "Signals and Systems"
+    },
+    {
+      "labs": [
+        {
+          "room": "Comms Lab",
+          "week": 1
+        },
+        {
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Shannon",
+      "title": "Information Theory"
+    },
+    {
+      "labs": [
+        {
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Mead",
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{title => *, n: count(lectures)}]
+  '''
+  [
+    {
+      "labs": [
+        {
+          "room": "Analog Lab",
+          "week": 1
+        },
+        {
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Nyquist",
+      "title": "Signals and Systems"
+    },
+    {
+      "labs": [
+        {
+          "room": "Comms Lab",
+          "week": 1
+        },
+        {
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Shannon",
+      "title": "Information Theory"
+    },
+    {
+      "labs": [
+        {
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "n": 3,
+      "staff_name": "Mead",
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[results | it => count(it)]
+  '4'
+# ---
+# name: test_binder_queries[results | rs => count(rs) | n => n + 1]
+  '5'
+# ---
+# name: test_binder_queries[results | rs => count(rs)]
+  '4'
+# ---
+# name: test_binder_queries[results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})]
+  '''
+  [
+    {
+      "rank": 2,
+      "row": {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "student_name": "Ada"
+      }
+    },
+    {
+      "rank": 4,
+      "row": {
+        "course_title": "Information Theory",
+        "grade": 88,
+        "student_name": "Grace"
+      }
+    },
+    {
+      "rank": 1,
+      "row": {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine"
+      }
+    },
+    {
+      "rank": 3,
+      "row": {
+        "course_title": "Information Theory",
+        "grade": 89,
+        "student_name": "Ada"
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[results[it => it.grade > 90]]
+  '''
+  [
+    {
+      "course_title": "Signals and Systems",
+      "grade": 91,
+      "student_name": "Ada"
+    },
+    {
+      "course_title": "VLSI Design",
+      "grade": 94,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[results[r => grade > 90].student_name]
+  '''
+  [
+    "Ada",
+    "Katherine"
+  ]
+  '''
+# ---
+# name: test_binder_queries[results[r => grade > 90][r => r.grade > 93]]
+  '''
+  [
+    {
+      "course_title": "VLSI Design",
+      "grade": 94,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[results[r => r.grade > 90]]
+  '''
+  [
+    {
+      "course_title": "Signals and Systems",
+      "grade": 91,
+      "student_name": "Ada"
+    },
+    {
+      "course_title": "VLSI Design",
+      "grade": 94,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[students.(s => {name, best: results[r => r.student_name = s.name].grade})]
+  '''
+  [
+    {
+      "best": [
+        91,
+        89
+      ],
+      "name": "Ada"
+    },
+    {
+      "best": [
+        88
+      ],
+      "name": "Grace"
+    },
+    {
+      "best": [
+        94
+      ],
+      "name": "Katherine"
+    }
+  ]
+  '''
+# ---

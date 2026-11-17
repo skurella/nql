@@ -617,3 +617,60 @@ VALUE_PROJECTION_QUERIES = [
     "students.(it | it.name)",
     "courses.(lectures | count(it))",
 ]
+
+BINDER_QUERIES = [
+    # `name =>` names the element of a `.( )` body or a bracket's
+    # expression, or a pipe's left side, in place of `it`; the element's
+    # fields stay open.
+    "courses.(c => count(c.lectures))",
+    "courses.(c => count(lectures))",
+    "results[r => r.grade > 90]",
+    "results[r => grade > 90].student_name",
+    "courses.lectures[l => l.week > 1].title",
+    "courses.lectures.(l => l.week * 2)",
+    "results | rs => count(rs)",
+    # `it =>` is the same as no binder.
+    "courses.(it => count(it.lectures))",
+    "results[it => it.grade > 90]",
+    "results | it => count(it)",
+    "courses.(it => lectures.{w: it.week})",
+    # Within its own frame the bound name comes before the element's fields.
+    "courses.(title => title.staff_name)",
+    # An enclosing element's fields still resolve by name.
+    "courses.(c => lectures.{title, staff_name})",
+    # A nested step reaches an enclosing element by its bound name.
+    "courses.(c => lectures.{title, staff_name: c.staff_name})",
+    "courses.(c => lectures.{w: it.week, t: c.title})",
+    "courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))",
+    "courses.(lectures | ls => labs.(count(ls)))",
+    "courses.(c => group(lectures, by: {week}).{week, t: c.title})",
+    "students.(s => {name, best: results[r => r.student_name = s.name].grade})",
+    "results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})",
+    "courses | cs => students.(count(cs))",
+    "courses.(c => lectures | ls => c.title)",
+    # Lookup is innermost first: an inner binder, a field of the inner
+    # element or a sibling hides an outer bound name, which in turn hides
+    # its element's field of the same name.
+    "courses.(c => lectures.(c => c.week))",
+    "courses.(title => lectures.{t: title})",
+    "courses.(c => {c: 1, d: c})",
+    "courses.(staff_name => lectures.{t: staff_name})",
+    "courses.(c => group(lectures, by: {week}).{week, n: count(value)})",
+    # An inner step without a binder binds `it` again.
+    "courses.(c => lectures.{w: it.week})",
+    "courses.(c => lectures[it.week > 1].title)",
+    # A pipe binder names one stage: its body ends at the next `|`, and the
+    # name can then be bound again.
+    "results | rs => count(rs) | n => n + 1",
+    "courses | cs => count(cs) | cs => cs + 1",
+    "courses.(lectures | ls => count(ls))",
+    "results[r => grade > 90][r => r.grade > 93]",
+    # A binder inside the braces of a projection; `*` still expands the
+    # element.
+    "courses.{c => *, n: count(c.lectures)}",
+    "courses.{it => *, n: count(it.lectures)}",
+    "courses.{c => x: lectures.{t: c.title}}",
+    # `*` expands the element's fields, a field named like the binder too.
+    "courses.{title => *, n: count(lectures)}",
+    "courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}",
+]

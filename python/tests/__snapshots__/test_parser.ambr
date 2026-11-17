@@ -240,6 +240,246 @@
   
   '''
 # ---
+# name: test_parse_binder[a = b]
+  '''
+  binary_expr = @0:5
+    name_ref "a" @0:1
+    name_ref "b" @4:5
+  
+  '''
+# ---
+# name: test_parse_binder[a >= b]
+  '''
+  binary_expr >= @0:6
+    name_ref "a" @0:1
+    name_ref "b" @5:6
+  
+  '''
+# ---
+# name: test_parse_binder[courses.(c => count(c.lectures))]
+  '''
+  value_projection @0:32
+    binder "c" @9:10
+    obj:
+      name_ref "courses" @0:7
+    expr:
+      call "count" @14:31
+        field_access "lectures" @20:30
+          name_ref "c" @20:21
+  
+  '''
+# ---
+# name: test_parse_binder[results | rs => count(rs)]
+  '''
+  pipe @0:25
+    binder "rs" @10:12
+    input:
+      name_ref "results" @0:7
+    body:
+      call "count" @16:25
+        name_ref "rs" @22:24
+  
+  '''
+# ---
+# name: test_parse_binder[results[r => r.grade > 90]]
+  '''
+  bracket @0:26
+    binder "r" @8:9
+    obj:
+      name_ref "results" @0:7
+    expr:
+      binary_expr > @13:25
+        field_access "grade" @13:20
+          name_ref "r" @13:14
+        literal 90 @23:25
+  
+  '''
+# ---
+# name: test_parse_binder[results[r=>r.grade>=90]]
+  '''
+  bracket @0:23
+    binder "r" @8:9
+    obj:
+      name_ref "results" @0:7
+    expr:
+      binary_expr >= @11:22
+        field_access "grade" @11:18
+          name_ref "r" @11:12
+        literal 90 @20:22
+  
+  '''
+# ---
+# name: test_parse_binder[x | a => f(a) | b => g(b)]
+  '''
+  pipe @0:25
+    binder "b" @16:17
+    input:
+      pipe @0:13
+        binder "a" @4:5
+        input:
+          name_ref "x" @0:1
+        body:
+          call "f" @9:13
+            name_ref "a" @11:12
+    body:
+      call "g" @21:25
+        name_ref "b" @23:24
+  
+  '''
+# ---
+# name: test_parse_binder[x | a => f(a) | g(it)]
+  '''
+  pipe @0:21
+    input:
+      pipe @0:13
+        binder "a" @4:5
+        input:
+          name_ref "x" @0:1
+        body:
+          call "f" @9:13
+            name_ref "a" @11:12
+    body:
+      call "g" @16:21
+        name_ref "it" @18:20
+  
+  '''
+# ---
+# name: test_parse_binder[x.(c => y) | d => d]
+  '''
+  pipe @0:19
+    binder "d" @13:14
+    input:
+      value_projection @0:10
+        binder "c" @3:4
+        obj:
+          name_ref "x" @0:1
+        expr:
+          name_ref "y" @8:9
+    body:
+      name_ref "d" @18:19
+  
+  '''
+# ---
+# name: test_parse_binder[x.(it => it)]
+  '''
+  value_projection @0:12
+    binder "it" @3:5
+    obj:
+      name_ref "x" @0:1
+    expr:
+      name_ref "it" @9:11
+  
+  '''
+# ---
+# name: test_parse_binder[x.{c => *}]
+  '''
+  projection @0:10
+    binder "c" @3:4
+    name_ref "x" @0:1
+    star @8:9
+  
+  '''
+# ---
+# name: test_parse_binder[x.{c => a, b: c.b}]
+  '''
+  projection @0:18
+    binder "c" @3:4
+    name_ref "x" @0:1
+    struct_item "a" @8:9
+      name_ref "a" @8:9
+    struct_item "b" @11:17
+      field_access "b" @14:17
+        name_ref "c" @14:15
+  
+  '''
+# ---
+# name: test_parse_binder[x.{c => }]
+  '''
+  projection @0:9
+    binder "c" @3:4
+    name_ref "x" @0:1
+  
+  '''
+# ---
+# name: test_parse_binder[x.{it => *}]
+  '''
+  projection @0:11
+    binder "it" @3:5
+    name_ref "x" @0:1
+    star @9:10
+  
+  '''
+# ---
+# name: test_parse_binder[{n: x | xs => count(xs)}]
+  '''
+  struct @0:24
+    struct_item "n" @1:23
+      pipe @4:23
+        binder "xs" @8:10
+        input:
+          name_ref "x" @4:5
+        body:
+          call "count" @14:23
+            name_ref "xs" @20:22
+  
+  '''
+# ---
+# name: test_parse_binder_error[a => 1]
+  '''
+  unexpected token '>' at line 1, column 4
+  
+  1 | a => 1
+    |    ^
+  '''
+# ---
+# name: test_parse_binder_error[a.(b => c => 1)]
+  '''
+  unexpected token '>' at line 1, column 12
+  
+  1 | a.(b => c => 1)
+    |            ^
+  '''
+# ---
+# name: test_parse_binder_error[f(x => 1)]
+  '''
+  unexpected token '>' at line 1, column 6
+  
+  1 | f(x => 1)
+    |      ^
+  '''
+# ---
+# name: test_parse_binder_error[group(x, by: {k => a})]
+  '''
+  unexpected token '>' at line 1, column 18
+  
+  1 | group(x, by: {k => a})
+    |                  ^
+  '''
+# ---
+# name: test_parse_binder_error[x | (a => 1)]
+  '''
+  unexpected token '>' at line 1, column 9
+  
+  1 | x | (a => 1)
+    |         ^
+  '''
+# ---
+# name: test_parse_binder_error[x.{a, c => b}]
+  '''
+  unexpected token '>' at line 1, column 10
+  
+  1 | x.{a, c => b}
+    |          ^
+  '''
+# ---
+# name: test_parse_binder_error[{f: x => x}]
+  '''
+  unexpected token '>' at line 1, column 8
+  
+  1 | {f: x => x}
+    |        ^
+  '''
+# ---
 # name: test_parse_boolean_expression[1 + 2 < 3 * 4]
   '''
   binary_expr < @0:13
