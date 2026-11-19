@@ -5,18 +5,18 @@ from nql.errors import AnnotationError
 from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import (
     AggregateFunction,
-    Default,
     FlattenFunction,
     GroupFunction,
-    ListFunction,
 )
 from nql.planner import ast, lqp
+from nql.planner.arguments import bind_arguments
 from nql.planner.scope import (
     BodyFrame,
     InputFrame,
     PipeFrame,
     SchemaFrame,
     Scope,
+    bound_name,
     context_cardinality,
     context_input,
     innermost_bound_name,
@@ -155,7 +155,8 @@ class Builder:
             case _ as unreachable:
                 raise AnnotationError(f"unexpected literal type: {type(unreachable)}", node.span)
         literal = lqp.LiteralNode(output_type=NqlType(element_type), value=node.value)
-        return self._lift_to_context(literal, node, 0, scope)
+        self._spans.setdefault(id(literal), node.span)
+        return self._lift_to_context(literal, 0, scope, node.span)
 
     def _visit_field_access(self, node: ast.FieldAccess, scope: Scope) -> lqp.LQPNode:
         obj = self.visit(node.obj, scope)
@@ -272,11 +273,11 @@ class Builder:
                     # frame, and only when that frame binds `it`. If such a
                     # frame encloses the name, its binder has another name:
                     # point the user at that name.
-                    bound_name = innermost_bound_name(scope)
-                    if bound_name is not None:
+                    binder_name = innermost_bound_name(scope)
+                    if binder_name is not None:
                         raise AnnotationError(
                             f"'it' is not bound here: the binder names this value"
-                            f" {bound_name!r}; write {bound_name!r}",
+                            f" {binder_name!r}; write {binder_name!r}",
                             node.span,
                         )
                 case _:
@@ -287,21 +288,22 @@ class Builder:
         zip_depth = len(resolution_context)
         assert zip_depth <= len(context_cardinality(scope))
         assert zip_depth <= len(stored.output_type.cardinality)
-        return self._lift_to_context(stored, node, zip_depth, scope)
+        self._spans.setdefault(id(stored), node.span)
+        return self._lift_to_context(stored, zip_depth, scope, node.span)
 
     def _lift_to_context(
-        self, stored: lqp.LQPNode, node: ast.Expression, zip_depth: int, scope: Scope
+        self, stored: lqp.LQPNode, zip_depth: int, scope: Scope, span: Span
     ) -> lqp.LQPNode:
         """`stored`, the value of a name or literal, read in the context of
         `scope`: zipped with the first `zip_depth` axes of the context and
-        broadcast over the rest. When `zip_depth` is the whole context, the
-        value is already at the context and is returned unchanged."""
-        self._spans.setdefault(id(stored), node.span)
+        broadcast over the rest; the lift's source is `span`. When
+        `zip_depth` is the whole context, the value is already at the context
+        and is returned unchanged."""
         if zip_depth == len(context_cardinality(scope)):
             return stored
         donor = context_input(scope)
         assert donor is not None
-        return self._lift(stored, donor, zip_depth, node.span)
+        return self._lift(stored, donor, zip_depth, span)
 
     def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
         """`operand` lifted to `other` when it is shorter: it is one value per
@@ -333,14 +335,14 @@ class Builder:
         function in source order is reported. The functions today are the
         aggregates, which take one positional argument, `group` (see
         `_visit_group`) and `flatten` (see `_visit_flatten`). The arguments
-        are checked against the function's parameters (`_bind_arguments`)
+        are checked against the function's parameters (`bind_arguments`)
         before any is visited.
         """
         # Resolve the function.
         function = self._functions.function(node.name)
         if function is None:
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
-        arguments = self._bind_arguments(node, function)
+        arguments = bind_arguments(node, function)
 
         match function:
             case AggregateFunction():
@@ -393,56 +395,6 @@ class Builder:
             function=function,
             operand=operand,
         )
-
-    def _bind_arguments(self, node: ast.Call, function: ListFunction) -> dict[str, ast.Expression]:
-        """The call's argument for each of `function`'s parameters: positional
-        arguments in order, named ones by name, and a synthesized argument for
-        a named parameter the call leaves out. Checks, in this order, for a
-        duplicate named argument, a named argument the function does not
-        have, and the number of positional arguments."""
-        # Check for duplicate named arguments.
-        seen: set[str] = set()
-        for named_arg in node.named_args:
-            if named_arg.name in seen:
-                raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
-            seen.add(named_arg.name)
-
-        # Check that each named argument names a named parameter.
-        named_parameter_names = {parameter.name for parameter in function.named_parameters}
-        for named_arg in node.named_args:
-            if named_arg.name not in named_parameter_names:
-                raise AnnotationError(
-                    f"function {node.name!r} has no parameter {named_arg.name!r}", named_arg.span
-                )
-
-        # Check the number of positional arguments; the text says "positional"
-        # only where the function also takes named arguments.
-        if len(node.args) != len(function.positional_parameters):
-            kind = "positional argument" if function.named_parameters else "argument"
-            plural = "" if len(function.positional_parameters) == 1 else "s"
-            raise AnnotationError(
-                f"function {node.name!r} takes {len(function.positional_parameters)}"
-                f" {kind}{plural}, got {len(node.args)}",
-                node.span,
-            )
-
-        # Bind the positional arguments in order and the named ones by name,
-        # synthesizing the default of a named parameter the call leaves out.
-        arguments = dict(zip(function.positional_parameters, node.args, strict=True))
-        given = {named_arg.name: named_arg.expr for named_arg in node.named_args}
-        for parameter in function.named_parameters:
-            if parameter.name in given:
-                arguments[parameter.name] = given[parameter.name]
-            else:
-                arguments[parameter.name] = self._default_argument(parameter.default, node.span)
-        return arguments
-
-    @staticmethod
-    def _default_argument(default: Default, span: Span) -> ast.Expression:
-        """The argument a call that leaves out a parameter gets, at the call's span."""
-        match default:
-            case Default.ALL_FIELDS:
-                return ast.StructLiteral(span=span, fields=[ast.Star(span=span)])
 
     def _visit_filter(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
         input_lqp = self.visit(node.obj, scope)
@@ -588,7 +540,7 @@ class Builder:
         bound name (`it` or the binder's) in the body is a direct edge to the
         input's LQP."""
         input_lqp = self.visit(node.input, scope)
-        pipe_frame = PipeFrame(input_lqp, bound_name=self._bound_name(node.binder))
+        pipe_frame = PipeFrame(input_lqp, bound_name=bound_name(node.binder))
         return self.visit(node.body, [*scope, pipe_frame])
 
     @staticmethod
@@ -615,21 +567,16 @@ class Builder:
         element_scope = self._element_scope(input_lqp, scope, node.binder)
         return self.visit(node.expr, element_scope)
 
-    @classmethod
+    @staticmethod
     def _element_scope(
-        cls, input_lqp: lqp.LQPNode, scope: Scope, binder: ast.Binder | None = None
+        input_lqp: lqp.LQPNode, scope: Scope, binder: ast.Binder | None = None
     ) -> Scope:
         """The scope of a body evaluated once per element of `input_lqp`: a
         projection or value projection body, a filter predicate or `group`'s
         `by:`. It is `scope` plus an input frame for the element, which binds
         the binder's name (`it` without one) and resolves the element's
         fields (docs/scope.md)."""
-        return [*scope, InputFrame(input_lqp, bound_name=cls._bound_name(binder))]
-
-    @staticmethod
-    def _bound_name(binder: ast.Binder | None) -> str:
-        """The name a frame binds: the binder's, or `it` without one."""
-        return ast.IT if binder is None else binder.name
+        return [*scope, InputFrame(input_lqp, bound_name=bound_name(binder))]
 
     def _visit_projection_body(
         self,

@@ -134,6 +134,12 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
     return None
 
 
+def bound_name(binder: ast.Binder | None) -> str:
+    """The name an input or pipe frame binds: the binder's, or `it` without
+    one."""
+    return ast.IT if binder is None else binder.name
+
+
 def innermost_bound_name(scope: Scope) -> str | None:
     """The bound name of the innermost input or pipe frame: what `it` would
     have to be to resolve there. None outside any such frame."""
