@@ -294,11 +294,26 @@ class Annotator:
         in `context`: zipped with the first `zip_depth` axes of `context` and
         broadcast over the rest. When `zip_depth` is shorter than `context`,
         records it so the LQP builder lifts the node (`_lift_to_context`
-        there); otherwise the value is already at `context`."""
+        there); otherwise the value is already at `context`.
+
+        When `0 < zip_depth` and the value has an axis at `zip_depth`, that
+        axis holds one list per row of axis `zip_depth - 1`, not per row of
+        the last axis of `context` it now follows: the lifted type mints a
+        fresh alignment for it (see lqp.LiftNode)."""
         if zip_depth == len(context):
             return stored_type
         self.zip_depths[id(node)] = zip_depth
-        return NqlType(stored_type.element, context + stored_type.cardinality[zip_depth:])
+        stored_cardinality = stored_type.cardinality
+        if 0 < zip_depth < len(stored_cardinality):
+            regrouped_axis = Alignment()
+            lifted_cardinality = (
+                *context,
+                regrouped_axis,
+                *stored_cardinality[zip_depth + 1 :],
+            )
+        else:
+            lifted_cardinality = context + stored_cardinality[zip_depth:]
+        return NqlType(stored_type.element, lifted_cardinality)
 
     def _visit_call(self, node: ast.Call, scope: Scope) -> NqlType:
         """

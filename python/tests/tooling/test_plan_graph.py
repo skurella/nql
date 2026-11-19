@@ -10,37 +10,7 @@ from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
 from nql.types import Alignment, IntType, NqlType
-from tests.queries import (
-    ACCESS_AND_PROJECTION_QUERIES,
-    AGGREGATE_QUERIES,
-    BINDER_QUERIES,
-    FILTER_QUERIES,
-    FLATTEN_QUERIES,
-    GROUP_BY_QUERIES,
-    IT_QUERIES,
-    NESTED_CARDINALITY_QUERIES,
-    PIPE_QUERIES,
-    SCALAR_EXPRESSION_QUERIES,
-    SCOPE_QUERIES,
-    VALUE_CONSTRUCTION_QUERIES,
-    VALUE_PROJECTION_QUERIES,
-)
-
-ALL_QUERIES = [
-    *VALUE_CONSTRUCTION_QUERIES,
-    *SCALAR_EXPRESSION_QUERIES,
-    *FILTER_QUERIES,
-    *GROUP_BY_QUERIES,
-    *FLATTEN_QUERIES,
-    *AGGREGATE_QUERIES,
-    *ACCESS_AND_PROJECTION_QUERIES,
-    *SCOPE_QUERIES,
-    *NESTED_CARDINALITY_QUERIES,
-    *IT_QUERIES,
-    *PIPE_QUERIES,
-    *VALUE_PROJECTION_QUERIES,
-    *BINDER_QUERIES,
-]
+from tests.queries import ALL_QUERIES
 
 
 def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:

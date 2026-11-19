@@ -100,7 +100,9 @@ class Builder:
         if zip_depth is None:
             return result
         assert parent_lqp is not None
-        return self._lift(result, parent_lqp, zip_depth, span)
+        # The annotated type, which may mint a fresh alignment (see
+        # lqp.LiftNode): the builder mints none of its own.
+        return self._lift(result, parent_lqp, zip_depth, self._type_of(node), span)
 
     def _built_lqp(self, node: ast.Expression) -> lqp.LQPNode:
         # Scope only exposes entries whose producer is lexically earlier
@@ -218,17 +220,21 @@ class Builder:
         operand_depth = len(operand.output_type.cardinality)
         if operand_depth >= len(other.output_type.cardinality):
             return operand
-        return self._lift(operand, other, operand_depth, span)
+        output_type = NqlType(operand.output_type.element, other.output_type.cardinality)
+        return self._lift(operand, other, operand_depth, output_type, span)
 
     def _lift(
-        self, producer: lqp.LQPNode, donor: lqp.LQPNode, zip_depth: int, span: Span
+        self,
+        producer: lqp.LQPNode,
+        donor: lqp.LQPNode,
+        zip_depth: int,
+        output_type: NqlType,
+        span: Span,
     ) -> lqp.LiftNode:
         """`producer` zipped with the first `zip_depth` axes of `donor` and
-        broadcast over the rest; its source is `span`."""
-        producer_type = producer.output_type
-        output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]
+        broadcast over the rest, at `output_type`; its source is `span`."""
         lift = lqp.LiftNode(
-            output_type=NqlType(producer_type.element, output_cardinality),
+            output_type=output_type,
             producer=producer,
             donor=donor,
             zip_depth=zip_depth,

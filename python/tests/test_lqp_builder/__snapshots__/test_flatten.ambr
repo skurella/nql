@@ -180,12 +180,12 @@
   %4 = field_access %3 "value" : {student_name: text, grade: int} @ (B, C)
   %5 = field_access %3 "course_title" : text @ (B,)
   %6 = lift %5 to %4 zip_depth 1 : text @ (B, C)
-  %7 = lift %4 to %4 zip_depth 1 : {student_name: text, grade: int} @ (B, C, C)
+  %7 = lift %4 to %4 zip_depth 1 : {student_name: text, grade: int} @ (B, C, D)
   %8 = aggregate count %7 : int @ (B, C)
   %9 = field_access %4 "student_name" : text @ (B, C)
   %10 = field_access %4 "grade" : int @ (B, C)
   %11 = projection from %4 {course_title: %6, n: %8, student_name: %9, grade: %10} : {course_title: text, n: int, student_name: text, grade: int} @ (B, C)
-  %12 = flatten %11 : {course_title: text, n: int, student_name: text, grade: int} @ (D,)
+  %12 = flatten %11 : {course_title: text, n: int, student_name: text, grade: int} @ (E,)
   
   '''
 # ---

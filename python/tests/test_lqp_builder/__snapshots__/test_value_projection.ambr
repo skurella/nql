@@ -147,8 +147,8 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, C)
-  %4 = projection from %0 {x: %3} : {x: {week: int, room: text} @ (B, C)} @ (A,)
+  %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, D)
+  %4 = projection from %0 {x: %3} : {x: {week: int, room: text} @ (B, D)} @ (A,)
   
   '''
 # ---

@@ -22,11 +22,11 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
-  %4 = field_access %3 "week" : int @ (A, B, C)
-  %5 = projection from %1 {l: %4} : {l: int @ (C,)} @ (A, B)
-  %6 = group %1 by %5 : {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (A, D)
-  %7 = projection from %0 {x: %6} : {x: {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)
+  %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, D)
+  %4 = field_access %3 "week" : int @ (A, B, D)
+  %5 = projection from %1 {l: %4} : {l: int @ (D,)} @ (A, B)
+  %6 = group %1 by %5 : {l: int @ (D,), value: {week: int, title: text} @ (F,)} @ (A, E)
+  %7 = projection from %0 {x: %6} : {x: {l: int @ (D,), value: {week: int, title: text} @ (F,)} @ (E,)} @ (A,)
   
   '''
 # ---

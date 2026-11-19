@@ -84,6 +84,11 @@ class LiftNode(AbstractLQPNode):
     the producer is repeated (broadcast) over the donor's remaining levels.
     The executor reads only the donor value's lengths; the donor's data is
     otherwise irrelevant to the lifted result.
+
+    When `0 < zip_depth` and the producer has a level at `zip_depth`, that
+    level's lists belong to rows of level `zip_depth - 1`, not to rows of the
+    donor's last level they now follow: the output mints a fresh alignment
+    for it, so values at one cardinality keep one shape (docs/cardinality.md).
     """
 
     producer: LQPNode
@@ -100,11 +105,25 @@ class LiftNode(AbstractLQPNode):
             f"producer {producer_cardinality} and donor {donor_cardinality} "
             f"differ in their first {self.zip_depth} levels"
         )
-        assert (
-            self.output_type.cardinality
-            == donor_cardinality + producer_cardinality[self.zip_depth :]
-        ), (
-            f"LiftNode output {self.output_type.cardinality} inconsistent with producer "
+        output_cardinality = self.output_type.cardinality
+        expected = donor_cardinality + producer_cardinality[self.zip_depth :]
+        # The producer's level at `zip_depth`, if any, now follows the donor's
+        # levels; past the first level, its lists belong to other rows.
+        regroups = 0 < self.zip_depth < len(producer_cardinality)
+        if regroups and len(output_cardinality) == len(expected):
+            regrouped_level = len(donor_cardinality)
+            regrouped = output_cardinality[regrouped_level]
+            assert regrouped not in producer_cardinality and regrouped not in donor_cardinality, (
+                f"LiftNode output {output_cardinality} does not mint a fresh alignment "
+                f"for producer {producer_cardinality}'s level {self.zip_depth}"
+            )
+            expected = (
+                *expected[:regrouped_level],
+                regrouped,
+                *expected[regrouped_level + 1 :],
+            )
+        assert output_cardinality == expected, (
+            f"LiftNode output {output_cardinality} inconsistent with producer "
             f"{producer_cardinality}, donor {donor_cardinality} and zip_depth {self.zip_depth}"
         )
 

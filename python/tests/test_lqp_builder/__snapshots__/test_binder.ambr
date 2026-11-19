@@ -81,13 +81,13 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, C)
-  %4 = lift %0 to %3 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B, C)
-  %5 = field_access %4 "title" : text @ (A, B, C)
-  %6 = lift %2 to %3 zip_depth 2 : {week: int, title: text} @ (A, B, C)
-  %7 = field_access %6 "week" : int @ (A, B, C)
-  %8 = field_access %3 "room" : text @ (A, B, C)
-  %9 = projection from %3 {course: %5, week: %7, room: %8} : {course: text, week: int, room: text} @ (A, B, C)
+  %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, D)
+  %4 = lift %0 to %3 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B, D)
+  %5 = field_access %4 "title" : text @ (A, B, D)
+  %6 = lift %2 to %3 zip_depth 2 : {week: int, title: text} @ (A, B, D)
+  %7 = field_access %6 "week" : int @ (A, B, D)
+  %8 = field_access %3 "room" : text @ (A, B, D)
+  %9 = projection from %3 {course: %5, week: %7, room: %8} : {course: text, week: int, room: text} @ (A, B, D)
   
   '''
 # ---
@@ -185,7 +185,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = lift %1 to %2 zip_depth 1 : {week: int, title: text} @ (A, C, B)
+  %3 = lift %1 to %2 zip_depth 1 : {week: int, title: text} @ (A, C, D)
   %4 = aggregate count %3 : int @ (A, C)
   
   '''

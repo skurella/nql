@@ -55,9 +55,10 @@ about which rows a list holds. Alignments come from two places:
   alignment is shared by that field's list in every parent row.
 - An operator that changes a row set mints a fresh one for its output:
   a filter over `customer @ (A,)` gives `customer @ (A',)`, and `group`
-  mints one for its groups and one for `value`.
+  mints one for its groups and one for `value`. A lift that moves a list
+  under rows it does not belong to mints one for that list (see "Lifts").
 
-A reference mints nothing, so an alignment may repeat in a cardinality:
+A reference mints nothing beyond such a lift, so an alignment may repeat:
 in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
 never compared to decide which rows two values pair by; the scope
 decides that (see "Pairing by Position").
@@ -83,6 +84,10 @@ An *axis* is one position in a cardinality: one level of list nesting,
 with one list per row of the axes before it. An axis is read together
 with the axes before it; its alignment alone does not identify its
 lists. `(C, L)` has two axes: courses, then each course's lectures.
+
+Two values at the same cardinality have the same shape: the same number
+of elements at each axis, under each row of the axes before it. So an
+element-wise operation between them is well defined.
 
 The last axis is the innermost. The *enclosing context* `K` of an
 expression is the cardinality of the innermost input frame around it,
@@ -287,7 +292,8 @@ alignments are never compared:
   resolves in, and broadcast over the rest of `K`. If that context has
   length `d` and the stored value is at `c`, the reference is at
   `K ++ c[d:]`, through a `LiftNode` with `zip_depth = d` when
-  `d < len(K)`. A table read inside a row (`d = 0`) is the whole
+  `d < len(K)` (when `0 < d < len(c)`, the axis `c[d]` gets a fresh
+  alignment; see "Lifts"). A table read inside a row (`d = 0`) is the whole
   table; a field of an outer current element is that element's field.
 - **A literal** is lifted to `K` with `zip_depth` 0.
 - **A binary operator** needs at least one operand at exactly `K`, one
@@ -437,7 +443,10 @@ For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,
 `(A, B)`, so `zip_depth` is 1. Evaluation zips the first axis. For each
 customer, it keeps that customer's full `(C,)` list of returns and
 attaches it to every `(B,)` order row for that customer, yielding
-cardinality `(A, B, C)`.
+cardinality `(A, B, C')`. The returns axis gets a fresh alignment `C'`:
+its lists now hang under order rows, while `C`'s hang under customer
+rows, so a value at `(A, B, C)` could differ in shape. A lift mints so
+whenever `0 < zip_depth` and the producer has an axis at `zip_depth`.
 
 The exact-input invariant gives runtime evaluation a simpler contract:
 binary operators zip or map over operands at the same cardinality.
@@ -515,7 +524,7 @@ operators. Not all operators exist yet.
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
 | Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | Composes producer and relative field cardinality. |
 | Projection | preserves the input's cardinality | Bindings are relativized into output fields. Carries an explicit `input` edge when its cardinality is non-empty. |
-| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
+| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])`, with a fresh alignment for `C[zip_depth]` when `zip_depth > 0` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |

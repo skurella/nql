@@ -161,6 +161,18 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.GroupByNode(group_type((a,)), rows(a), key_at(a)),
         "does not mint a fresh alignment",
     ),
+    "lift_output_differs": (
+        lambda: lqp.LiftNode(NqlType(IntType(), cardinality=(a, b, b)), ints(a), ints(a, b), 1),
+        "LiftNode output .* inconsistent",
+    ),
+    "lift_keeps_regrouped_producer_alignment": (
+        lambda: lqp.LiftNode(NqlType(IntType(), cardinality=(a, a, b)), ints(a, b), ints(a, a), 1),
+        "does not mint a fresh alignment",
+    ),
+    "lift_regroups_to_donor_alignment": (
+        lambda: lqp.LiftNode(NqlType(IntType(), cardinality=(a, a, a)), ints(a, b), ints(a, a), 1),
+        "does not mint a fresh alignment",
+    ),
     "aggregate_keeps_operand_cardinality": (
         lambda: lqp.AggregateNode(NqlType(IntType(), cardinality=(a,)), _sum(), ints(a)),
         "AggregateNode output",

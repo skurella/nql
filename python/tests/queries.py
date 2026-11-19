@@ -423,6 +423,9 @@ NESTED_CARDINALITY_QUERIES = [
     # Items without `name:` through nested tables.
     "courses.{title, lectures.{week}}",
     "degrees.{name, years.{modules.{credits}}}",
+    # A name lifted to a context that repeats its frame's axis keeps its own
+    # rows' lists: `o` is the outer degree's years, `i` the inner degree's.
+    "degrees.{y: years, w: degrees.{o: y.year, i: years.year}}",
 ]
 
 IT_QUERIES = [
@@ -673,4 +676,20 @@ BINDER_QUERIES = [
     # `*` expands the element's fields, a field named like the binder too.
     "courses.{title => *, n: count(lectures)}",
     "courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}",
+]
+
+ALL_QUERIES = [
+    *VALUE_CONSTRUCTION_QUERIES,
+    *SCALAR_EXPRESSION_QUERIES,
+    *FILTER_QUERIES,
+    *GROUP_BY_QUERIES,
+    *FLATTEN_QUERIES,
+    *AGGREGATE_QUERIES,
+    *ACCESS_AND_PROJECTION_QUERIES,
+    *SCOPE_QUERIES,
+    *NESTED_CARDINALITY_QUERIES,
+    *IT_QUERIES,
+    *PIPE_QUERIES,
+    *VALUE_PROJECTION_QUERIES,
+    *BINDER_QUERIES,
 ]
