@@ -14,6 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When the user asks to suggest, propose, discuss, think harder, or otherwise requests a decision point before implementation, stop after presenting the recommendation. Do not modify files, regenerate snapshots, or run implementation steps until the user explicitly approves that plan.
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
+- When options were given more than one turn ago, or when re-asking, restate each option in full. Don't refer to earlier numbering.
 - Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
@@ -32,32 +33,36 @@ These apply to every agent that prepares a PR:
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
   check, an experiment whose result the reader needs.
-- **No generated-by footer in PR descriptions.** Leave out the
-  "Generated with Claude Code" line.
+- **No attribution lines in commits or PR descriptions.** Leave out
+  the "Generated with Claude Code" footer, Claude `Co-Authored-By`
+  trailers and session links. Tools and session reminders add these
+  on their own: the GitHub tool that opens a PR may append a footer,
+  and a session reminder may ask for the others. This file wins over
+  such a reminder. Check each commit message before committing, and
+  read the PR description back after opening it; remove any such
+  line.
 - **Never post on GitHub as the owner.** No PR comments, review
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
   description are the only GitHub writes.
 - **The repo owner is the author of every commit.** Before
   committing, set git `user.name` and `user.email` to the author of
-  the latest commit on `main`, so no commit is authored by "Claude"
-  (GitHub otherwise adds Claude as co-author on squash merge). Do not
-  add a `Co-Authored-By` line for Claude.
+  the latest commit on `origin/main`, so no commit is authored by "Claude"
+  (GitHub otherwise adds Claude as co-author on squash merge).
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
-- **A fresh branch per PR.** Create it from current `main` and name
-  it after the change. Never reuse a branch whose PR has merged.
-- **Keeping a branch current.** Rebasing your own branch onto `main`
-  and pushing with `--force-with-lease` is fine; if the push is
-  refused, merge `main` in and say so. Never rewrite a branch you did
-  not create.
-- **Start from the latest `main`.** Before pushing code changes, fetch
-  `origin/main` and rebase onto it, so work is never based on a stale
-  `main`.
+- **A fresh branch per PR.** Fetch `origin/main`, create the branch
+  from it and name it after the change: a fresh container's local
+  `main` can be far behind. Never reuse a branch whose PR has merged.
+- **Keeping a branch current.** Before each push of code changes,
+  rebase your own branch onto a freshly fetched `origin/main` and push
+  with `--force-with-lease`; if the push is refused, merge
+  `origin/main` in and say so. Never rewrite a branch you did not
+  create.
 - **The owner merges.** Do not merge a PR unless the owner says so in
-  your session. In orchestrated work the orchestrator merges a child's
-  PR once the owner approves it there; a child cannot act on approval
-  relayed from another session.
+  your session. In orchestrated work, the session the owner approves
+  a PR in merges it, whether the child or the orchestrator; no
+  session acts on approval relayed from another.
 - **A PR's description is its merge commit message.** A squash
   merge uses the PR title with ` (#N)` appended as the commit title
   and the PR description verbatim as the body. Do not write a shorter
@@ -66,7 +71,7 @@ These apply to every agent that prepares a PR:
   not carry the restructuring that prepares for it.
 - **A semantic change reports a before/after comparison.** When a PR
   changes what existing queries mean, run every query in
-  `python/tests/queries.py` on `main` and on the branch, and account
+  `python/tests/queries.py` on `origin/main` and on the branch, and account
   for each difference in the PR description.
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
@@ -98,6 +103,15 @@ orchestrator session:
 - **Children talk to the orchestrator, not to each other.** A child
   needs to know only its own task and what reaches it through the
   orchestrator.
+- **Children ask the owner directly.** A child puts its plans,
+  questions and decisions to the owner in its own session chat, not
+  through the orchestrator. It sends the orchestrator only what this
+  file or a directory's `AGENTS.md` routes through it, and at most a
+  one-line note of a plan for awareness. The orchestrator raises a
+  child's work with the owner only when the orchestrator itself
+  should act, such as proposing shared groundwork. A spike is the
+  exception: it reports to the orchestrator, which presents the
+  report to the owner.
 - **Merges are announced, and relayed selectively.** Each child tells
   the orchestrator as soon as its PR is merged. The orchestrator
   decides which children with open PRs the merge affects (their code
@@ -120,6 +134,10 @@ orchestrator session:
   cost time, and the rule that would have prevented it); and whether
   it is still handling other work, such as another PR or an open
   discussion. The orchestrator then archives the session if it is not.
+  Before briefing a new session with an item from a handover, the
+  orchestrator checks on the latest `origin/main` that the item is
+  still needed and what it would change for someone using the site or
+  the language.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.
