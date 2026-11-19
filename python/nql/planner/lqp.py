@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import NamedTuple, assert_never
+from typing import TYPE_CHECKING, NamedTuple, assert_never
 
-from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
 from nql.types import NqlType
+
+if TYPE_CHECKING:
+    # Nodes hold declarations, and declarations build nodes.
+    from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
 
 
 @dataclass(eq=False)
@@ -129,7 +132,7 @@ class GroupByNode(AbstractLQPNode):
     key struct per row. The output contains the key fields
     plus `value`, a nested table of each group's rows. The node's
     `output_type` is load-bearing: `value` rows keep exactly the input fields
-    listed by `value`'s type, which the LQP builder decides.
+    listed by `value`'s type, which `group`'s declaration decides.
 
     The groups are formed once per row of the enclosing context `K`, the
     output's cardinality without its last axis: every axis of `input` past
