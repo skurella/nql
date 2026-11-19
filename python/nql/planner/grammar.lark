@@ -48,13 +48,13 @@
      | IDENT          -> name_ref
 
 // Positional arguments come before named ones. Which functions exist and
-// which arguments they take is the annotator's business.
+// which arguments they take is the LQP builder's business.
 call_args: (expression ("," expression)* ("," named_arg)* ","?
            | named_arg ("," named_arg)* ","?)?
 named_arg: IDENT ":" expression
 
 // The body of a struct literal or a projection. `*` parses anywhere; the
-// annotator rejects it where there is no input to expand it against.
+// LQP builder rejects it where there is no input to expand it against.
 body_items: (body_item ("," body_item)* ","?)?
 ?body_item: star | struct_item
 // An item without `name:` parses as any expression; the parser names it.

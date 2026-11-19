@@ -19,7 +19,7 @@ requirements:
    table operator.
 
 This document chooses a cardinality stack attached to every LQP type.
-That stack is the local information an annotator, builder, or executor
+That stack is the local information the LQP builder or executor
 needs to decide whether a node runs once, pointwise over rows, or
 pointwise inside nested rows.
 
@@ -34,8 +34,8 @@ Three earlier design choices shape the model:
   pointwise addition. If one operand starts at a shorter cardinality, the
   builder inserts a `LiftNode` before the binary node; the binary node
   itself receives exact-cardinality inputs.
-- **Scope symmetry.** Per [scope.md](scope.md), annotation and execution
-  both use `visit(node, scope) -> result`. Tables cannot require a
+- **Scope symmetry.** Per [scope.md](scope.md), building the LQP and
+  execution both use `visit(node, scope) -> result`. Tables cannot require a
   second hidden row-context scope that only one phase understands.
 - **NQL nests.** A struct field can itself be many-shaped. A table is not
   a separate island in the planner; it is a struct value whose
@@ -127,8 +127,7 @@ ScanNode(customer)  : struct{name: text, age: int} @ (A,)
 
 A bare identifier like `customer` resolves through the ordinary
 scope mechanism: a root `SchemaFrame` sits at the bottom of every
-scope and lookups against it produce a `SchemaResolution(key, nql_type)`
-that the LQP builder lowers to a `ScanNode`. This makes "what is
+scope and lookups against it produce a `ScanNode`. This makes "what is
 `customer`?" a scope question, not a parser question — and gives
 `as` a natural place to attach an alias.
 

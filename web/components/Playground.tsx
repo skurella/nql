@@ -123,8 +123,8 @@ export default function Playground({ examples, linkable = false }: Props) {
   }, [linkable]);
 
   // The query is checked shortly after each change, without a run: only
-  // parse and annotate, nothing executes or is logged. The editor uses a
-  // check only while its text is the query that was checked.
+  // parse and build the LQP, nothing executes or is logged. The editor uses
+  // a check only while its text is the query that was checked.
   useEffect(() => {
     if (compilerStatus !== "ready" || !query.trim()) return;
     let cancelled = false;

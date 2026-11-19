@@ -100,7 +100,7 @@ def test_parse_literals(ast_matches_snapshot: Callable[[str], bool], source: str
         '{name: "Alice", age: 42,}',
         "{outer: {inner: 1}}",
         "{x: 1}",
-        # `*` parses in any brace body; the annotator decides where it is allowed.
+        # `*` parses in any brace body; the LQP builder decides where it is allowed.
         "{*}",
         "{a: 1, *}",
         # An item spans its parenthesised value whole.

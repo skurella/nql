@@ -32,7 +32,6 @@ import sys
 sys.path.insert(0, "/home/pyodide/staged-python")
 
 from nql.exec.executor import Executor
-from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import TypeFormatter
 from nql.planner.parser import Parser
@@ -46,9 +45,7 @@ catalog = make_catalog()
 
 def run_query(query):
     ast = parser.parse(query)
-    ann = Annotator(catalog)
-    ann.annotate(ast)
-    return Executor(catalog).execute(Builder(ann).build(ast))
+    return Executor(catalog).execute(Builder(catalog).build(ast))
 
 
 def describe_query(query):
@@ -56,13 +53,14 @@ def describe_query(query):
     # the editor's hover types: keep in step with run_nql, describe_result_type
     # and nql_check in lib/nqlCompilerClient.ts.
     ast = parser.parse(query)
-    ann = Annotator(catalog)
-    result_type = ann.annotate(ast)
-    result = Executor(catalog).execute(Builder(ann).build(ast))
+    builder = Builder(catalog)
+    lqp_node = builder.build(ast)
+    result_type = lqp_node.output_type
+    result = Executor(catalog).execute(lqp_node)
     formatter = TypeFormatter()
     spans = [
         {"start": span.start, "end": span.end, "type_tree": describe_type("", t, formatter)}
-        for span, t in typed_spans(ast, ann)
+        for span, t in typed_spans(ast, builder)
     ]
     return json.dumps({"result": result, "type": describe_type("", result_type, formatter), "spans": spans})
 

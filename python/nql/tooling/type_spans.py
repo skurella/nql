@@ -3,13 +3,13 @@ from __future__ import annotations
 from typing import assert_never
 
 from nql.planner import ast
-from nql.planner.annotator import Annotator
+from nql.planner.lqp_builder import Builder
 from nql.span import Span
 from nql.types import NqlType
 
 
-def typed_spans(root: ast.Expression, annotator: Annotator) -> list[tuple[Span, NqlType]]:
-    """Every expression node of an annotated AST with its source span and
+def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlType]]:
+    """Every expression node of a built AST with its source span and
     inferred type, in pre-order. A body item (`name: value`) and a named
     argument (`by: {...}`) also get an entry, spanning name and value, with
     the value's type. A shorthand item spans only its value, which already
@@ -20,20 +20,20 @@ def typed_spans(root: ast.Expression, annotator: Annotator) -> list[tuple[Span, 
 
     def walk_binder(binder: ast.Binder | None, bound: ast.Expression) -> None:
         if binder is not None:
-            entries.append((binder.span, annotator.type_of(bound)))
+            entries.append((binder.span, builder.type_of(bound)))
 
     def walk(node: ast.Expression | ast.BodyItem | ast.NamedArgument) -> None:
         match node:
             case ast.StructItem(expr=expr) | ast.NamedArgument(expr=expr):
                 if node.span != expr.span:
-                    entries.append((node.span, annotator.type_of(expr)))
+                    entries.append((node.span, builder.type_of(expr)))
                 walk(expr)
                 return
             case ast.Star():
                 return
             case _:
                 pass
-        entries.append((node.span, annotator.type_of(node)))
+        entries.append((node.span, builder.type_of(node)))
         match node:
             case ast.Literal() | ast.NameRef():
                 pass

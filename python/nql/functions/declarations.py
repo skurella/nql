@@ -13,7 +13,7 @@ from nql.values import Value
 
 
 class Default(Enum):
-    """An argument the annotator supplies when a call leaves out a
+    """An argument the LQP builder supplies when a call leaves out a
     parameter."""
 
     # The whole element, the `{*}` body: group's `by:` key.
@@ -34,7 +34,7 @@ class BinaryOp:
     """`resolve` types one pair of elements: it takes the operands' element
     types and returns the result's element type, or None if the operator
     does not apply. The result cardinality is decided separately, by the
-    annotator."""
+    LQP builder."""
 
     symbol: str
     resolve: Callable[[ElementType, ElementType], ElementType | None]
@@ -45,7 +45,7 @@ class BinaryOp:
 class UnaryOp:
     """`resolve` types one element: it takes the operand's element type and
     returns the result's element type, or None if the operator does not
-    apply. The result has the operand's cardinality, which the annotator
+    apply. The result has the operand's cardinality, which the LQP builder
     applies."""
 
     symbol: str

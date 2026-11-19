@@ -37,7 +37,7 @@ class Star(Node):
     """The `*` item of a brace body. In a projection or a `by:` key list it
     expands to every input field the body has not already emitted
     (skip-already-seen); a struct literal elsewhere has no input, so the
-    annotator rejects it there."""
+    LQP builder rejects it there."""
 
     pass
 
@@ -65,7 +65,8 @@ class FieldAccess(Node):
 @dataclass(eq=False)
 class BinaryExpr(Node):
     """An infix arithmetic expression. `op` is the source operator symbol;
-    the annotator looks it up in the `FunctionCatalog` to find the typing rule."""
+    the LQP builder looks it up in the `FunctionCatalog` to find the typing
+    rule."""
 
     op: str  # "+", "-", "*", "/", "%"
     left: Expression
@@ -94,7 +95,7 @@ class Bracket(Node):
     """A postfix bracket `<input>[<expr>]`, e.g. `customers[age >= 18]`.
     `expr` is evaluated per element of the input; a bool `expr` makes the
     bracket a filter, keeping the elements for which it is true. The parser
-    does not know `expr`'s type, so the annotator decides what the bracket
+    does not know `expr`'s type, so the LQP builder decides what the bracket
     does."""
 
     obj: Expression
@@ -117,7 +118,7 @@ class Call(Node):
     """A prefix function call, e.g. `count(customers)` or
     `group(orders, by: {status})`. Any name followed by `(` is a call, even
     when a field of that name is in scope; the parser does not know which
-    functions exist or what arguments they take. The annotator resolves
+    functions exist or what arguments they take. The LQP builder resolves
     `name` to a function in the `FunctionCatalog`, checks the arguments, and rejects
     unknown functions."""
 
