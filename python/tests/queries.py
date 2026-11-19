@@ -141,6 +141,9 @@ GROUP_BY_QUERIES = [
     "group(results, by: {passed: grade >= 90}).{passed, n: count(value)}",
     "group(staff, by: {t: title})",
     "group(results, by: {g: grade, h: g + 1})",
+    # A key named like an element field is that field however it reads it.
+    "group(results, by: {grade: it.grade})",
+    "group(results, by: {g: grade, grade: g})",
     "group(results, by: {half: grade / 2.0})",
     "group(results, by: {passed: grade >= 90, *})",
     "group(courses.lectures, by: {late: week > 1})",
