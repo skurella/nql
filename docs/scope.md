@@ -2,8 +2,9 @@
 
 How identifiers in an NQL expression resolve to the entries declared by
 surrounding constructs (struct literals, projections, value projections,
-filters, pipes). The same model governs both annotation (resolving a name
-to a field definition) and execution (resolving a name to a value).
+filters, pipes). The same model governs both building the LQP (resolving
+a name to the LQP node that computes it) and execution (resolving a name
+to a value).
 
 > **Scope of this document.** Tables, `ordered_table`, relationships
 > and per-row scope (`.rel`), wildcard projection (`*`) semantics
@@ -14,9 +15,9 @@ to a field definition) and execution (resolving a name to a value).
 
 ## Terminology
 
-- **Entry** — a named item contributed by a construct. At annotation time
-  an entry is a field definition (name + type); at execution time an entry
-  is a value (name + value).
+- **Entry** — a named item contributed by a construct. At build time an
+  entry is an LQP node (name + node, whose output type is the entry's
+  type); at execution time an entry is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
   (a struct literal body, a projection's output / input, or the input
   of a value projection or a filter). A pipe's frame is the exception:
@@ -33,15 +34,15 @@ to a field definition) and execution (resolving a name to a value).
 A node does **not** return a scope to its caller. It returns a single
 **phase-specific result**:
 
-- At annotation, the result is the node's type: an `NqlType`, whose
-  element is a `StructType` for a struct literal or projection and a
-  scalar type otherwise.
+- At build time, the result is the node's LQP. Its output type is the
+  node's type: an `NqlType`, whose element is a `StructType` for a struct
+  literal or projection and a scalar type otherwise.
 - At execution, the result is the node's value.
 
 Anything in the caller that needs to know "what does this node make
 available" reads that result. In particular, a projection derives its
-input frame purely from the result of visiting its input — at annotation
-that means walking the struct type's fields, at execution it means
+input frame purely from the result of visiting its input — at build time
+that means walking the fields of the input LQP's type, at execution it means
 walking the produced dict's entries. The shape of the recursion is
 identical in both phases.
 
@@ -52,13 +53,13 @@ body mutates a shared frame in the scope it passes to each sibling.
 
 ## Invariants
 
-These apply uniformly to annotation and execution.
+These apply uniformly to building the LQP and to execution.
 
 - Within a single body, an item sees only the items lexically before
   it. `{a: 1, b: a + 1}` is fine; `{b: a + 1, a: 1}` is a compile-time
   error — `a` is not yet declared when `b` is checked. Mechanically,
   this falls out of the frame discipline: a frame contains only entries
-  whose phase has completed on them (annotated at annotation, materialized
+  whose phase has completed on them (built at build time, materialized
   at execution), so a forward-referenced sibling is simply not in the
   frame yet.
 - Resolution walks innermost to outermost. The policy is isolated;
@@ -160,15 +161,15 @@ These apply uniformly to annotation and execution.
 
 ## The two phases
 
-Annotation and execution apply the same primitives; they differ only in
-*what* populates a frame.
+Building the LQP and execution apply the same primitives; they differ
+only in *what* populates a frame.
 
-- **Annotation** — `visit` returns the node's type; may push frames onto
-  scope when descending into a body. Failure modes: name not in scope,
-  type error.
+- **Build** — `visit` returns the node's LQP, which carries its type; may
+  push frames onto scope when descending into a body. Failure modes (an
+  annotation error): name not in scope, type error.
 - **Execution** — `visit` returns the node's value; may push frames onto
   scope when descending into a body. Failure modes: runtime errors
-  (division by zero, etc.). By construction, a name that annotated
+  (division by zero, etc.). By construction, a name that was built
   cannot be missing at runtime — both phases push and walk the same
   frames.
 
@@ -176,9 +177,9 @@ Annotation and execution apply the same primitives; they differ only in
 
 Worked example: `{x: 1, y: 2}.{a: x + y}.{b: a * 2}`. Scope at the top
 level is `P = []`. Solid arrows are scopes flowing down.
-Nothing flows back up — each node simply attaches its type (annotation)
+Nothing flows back up — each node simply returns its LQP (build)
 or yields its value (execution). The shape is identical at both phases;
-only the contents of each frame differ (`FieldDef`s vs. values).
+only the contents of each frame differ (LQP nodes vs. values).
 
 ```mermaid
 flowchart TD
@@ -203,13 +204,13 @@ flowchart TD
 Note that the outer projection's scope contains only its input
 frame (`F_a_input` from the middle projection's type) and its own
 growing output frame. `F_xy_input` is not present — it does not leak
-across the middle projection. So `{x:1}.{a: x+1}.{b: x}` would error at
-annotation: `x` is not in scope inside the outer projection.
+across the middle projection. So `{x:1}.{a: x+1}.{b: x}` is an
+annotation error: `x` is not in scope inside the outer projection.
 
 ## Core primitives (pseudocode)
 
 ```python
-type Frame = list[Entry]   # FieldDef at annotation; (name, value) at execution
+type Frame = list[Entry]   # (name, LQP node) at build; (name, value) at execution
 type Scope = list[Frame]
 
 def resolve(scope: Scope, name: str) -> Entry | None:
@@ -220,7 +221,7 @@ def resolve(scope: Scope, name: str) -> Entry | None:
     return None
 
 def visit(node, scope: Scope) -> Result:
-    # Returns the phase-specific result (type at annotation, value at
+    # Returns the phase-specific result (LQP at build, value at
     # execution). Scope is not returned.
     match node:
         case Literal | Arithmetic | FieldAccess | FieldRef:
@@ -275,8 +276,8 @@ def visit(node, scope: Scope) -> Result:
 ```
 
 `frame_of` and `frame_to_result` are phase-specific projections of the
-shared `Result` type — at annotation they go through `StructType.fields`,
-at execution they go through dict entries. `filter_result` keeps the
+shared `Result` type — at build time they go through the fields of the
+LQP's `StructType`, at execution they go through dict entries. `filter_result` keeps the
 input's value shape but mints a fresh alignment for its last axis
 because the row set changes. `group_result` similarly mints a fresh
 grouped alignment and a fresh nested `value` alignment. The recursion shape itself is identical.

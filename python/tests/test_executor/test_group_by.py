@@ -2,7 +2,6 @@ import pytest
 
 from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
-from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
 from nql.types import Alignment, FieldDef, FloatType, IntType, NqlType, StructType, TextType
@@ -33,9 +32,7 @@ def test_group_by_empty_input_executes(parser: Parser) -> None:
         [],
     )
     node = parser.parse("group(empty_results, by: {student_name})")
-    annotator = Annotator(catalog)
-    annotator.annotate(node)
-    lqp_root = Builder(annotator).build(node)
+    lqp_root = Builder(catalog).build(node)
     assert Executor(catalog).execute(lqp_root) == []
 
 
@@ -73,9 +70,7 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
         ],
     )
     node = parser.parse("group(rows, by: {m, tags}).{m, tags, ids: value.id}")
-    annotator = Annotator(catalog)
-    annotator.annotate(node)
-    lqp_root = Builder(annotator).build(node)
+    lqp_root = Builder(catalog).build(node)
     assert Executor(catalog).execute(lqp_root) == [
         {"m": {"a": 1, "b": 2.0}, "tags": [1, 2], "ids": [1, 2]},
         {"m": {"a": 1, "b": 3.0}, "tags": [2, 1], "ids": [3]},

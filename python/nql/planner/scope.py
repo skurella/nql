@@ -4,107 +4,68 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
-from nql.planner import ast
+from nql.planner import ast, lqp
 from nql.types import Cardinality, NqlType, StructType, effective_field_type
-
-
-@dataclass
-class SiblingResolution:
-    """A name resolved to a sibling in the same struct or projection body.
-    The bound LQP node is the producer's already-built LQP — no access
-    wrapper needed."""
-
-    producer: ast.Expression
-
-
-@dataclass(frozen=True)
-class InputResolution:
-    """A name resolved through an input frame. Names a field of the input
-    expression of a projection, value projection or filter; the LQP
-    builder lowers it to a FieldAccessNode wrapping the input. `field_type` is the field's
-    *effective* type (the input's cardinality followed by the field's) — precomputed
-    here so the builder doesn't need cardinality logic. It's excluded
-    from equality/hashing because it's a derived function of
-    `(input_expr, field_name)`; two InputResolutions for the same
-    logical access dedupe to one cached FieldAccessNode."""
-
-    input_expr: ast.Expression
-    field_name: str
-    field_type: NqlType = field(compare=False)
-
-
-@dataclass(frozen=True)
-class SchemaResolution:
-    """A name resolved to a catalog entry. Carries the type directly so the
-    annotator does not need to reach back into the catalog."""
-
-    key: str
-    nql_type: NqlType
-
-
-@dataclass(frozen=True)
-class BoundResolution:
-    """A frame's bound name, resolved to the input expression of the frame
-    that binds it: an input frame's current element or a pipe's left side
-    (docs/scope.md). Its type is that expression's type."""
-
-    input_expr: ast.Expression
-
-
-type Resolution = SiblingResolution | InputResolution | SchemaResolution | BoundResolution
 
 
 @dataclass
 class BodyFrame:
     """A frame contributed by a struct literal body or a projection's
-    growing output. Each entry maps a name to a Resolution describing
-    how the bound value was determined."""
+    growing output. Each entry maps a name to the LQP node built for it."""
 
-    entries: list[tuple[str, Resolution]] = field(default_factory=list[tuple[str, Resolution]])
+    entries: list[tuple[str, lqp.LQPNode]] = field(default_factory=list[tuple[str, lqp.LQPNode]])
 
-    def lookup(self, name: str) -> Resolution | None:
+    def lookup(self, name: str) -> lqp.LQPNode | None:
         if name == ast.IT:
             # `it` is never a sibling, even when `*` copies a field named `it`.
             return None
-        for entry_name, resolution in self.entries:
+        for entry_name, node in self.entries:
             if entry_name == name:
-                return resolution
+                return node
         return None
 
 
 @dataclass
 class InputFrame:
-    """A frame contributed by the input expression of a projection, a
-    value projection, a filter or `group`'s `by:`. It binds `bound_name` to
-    the current element, found before the element's fields. Lookups of the
-    fields produce InputResolution values pinned to the input expression so
-    the LQP builder can wrap them in FieldAccessNodes.
-    The full input type is held so resolutions can carry the field's
-    effective type — the builder reads that and never touches cardinality."""
+    """A frame contributed by the input of a projection, a value projection,
+    a filter or `group`'s `by:`. It binds `bound_name` to the current
+    element, `input_lqp`, found before the element's fields. A field
+    resolves to a `FieldAccessNode` over `input_lqp`, made on its first read
+    and kept in `field_accesses`, so every read of a field through this
+    frame shares one."""
 
-    input_expr: ast.Expression
-    input_type: NqlType
+    input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
+    field_accesses: dict[str, lqp.FieldAccessNode] = field(
+        default_factory=dict[str, lqp.FieldAccessNode]
+    )
 
-    def lookup(self, name: str) -> Resolution | None:
+    def lookup(self, name: str) -> lqp.LQPNode | None:
         if name == self.bound_name:
-            return BoundResolution(input_expr=self.input_expr)
+            return self.input_lqp
         if name == ast.IT:
             # `it` is never a field: a binder with another name hides it.
             return None
-        return self.field_resolution(name)
+        return self.field_access(name)
 
-    def field_resolution(self, name: str) -> InputResolution | None:
-        """The element's field `name`, or None; the bound name is not a field."""
-        match self.input_type:
+    def field_access(self, name: str) -> lqp.FieldAccessNode | None:
+        """The access of the element's field `name`, with the field's effective
+        type (the input's cardinality followed by the field's), or None; the
+        bound name is not a field."""
+        if name in self.field_accesses:
+            return self.field_accesses[name]
+        input_type = self.input_lqp.output_type
+        match input_type:
             case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
-                return InputResolution(
-                    input_expr=self.input_expr,
-                    field_name=name,
-                    field_type=effective_field_type(
-                        input_struct.get_field(name).field_type, self.input_type.cardinality
+                access = lqp.FieldAccessNode(
+                    output_type=effective_field_type(
+                        input_struct.get_field(name).field_type, input_type.cardinality
                     ),
+                    producer=self.input_lqp,
+                    field_name=name,
                 )
+                self.field_accesses[name] = access
+                return access
             case _:
                 return None
 
@@ -112,30 +73,32 @@ class InputFrame:
 @dataclass
 class PipeFrame:
     """The frame a pipe `x | e` pushes for `e`. It binds `bound_name` to `x`
-    as a whole and contributes no other names (docs/scope.md)."""
+    as a whole, `input_lqp`, and contributes no other names
+    (docs/scope.md)."""
 
-    input_expr: ast.Expression
+    input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
 
-    def lookup(self, name: str) -> Resolution | None:
+    def lookup(self, name: str) -> lqp.LQPNode | None:
         if name == self.bound_name:
-            return BoundResolution(input_expr=self.input_expr)
+            return self.input_lqp
         return None
 
 
 @dataclass
 class SchemaFrame:
     """Root frame backed by a SchemaCatalog. Sits at the bottom of the initial
-    scope and is checked last, so local bindings always shadow catalog names."""
+    scope and is checked last, so local bindings always shadow catalog names.
+    A catalog name resolves to a `ScanNode`, a fresh one per lookup."""
 
     _catalog: SchemaCatalog
 
-    def lookup(self, name: str) -> SchemaResolution | None:
+    def lookup(self, name: str) -> lqp.LQPNode | None:
         if name == ast.IT:
             # `it` is never a catalog entry.
             return None
         if name in self._catalog:
-            return SchemaResolution(key=name, nql_type=self._catalog.get_type(name))
+            return lqp.ScanNode(output_type=self._catalog.get_type(name), key=name)
         return None
 
 
@@ -143,7 +106,7 @@ type Frame = BodyFrame | InputFrame | PipeFrame | SchemaFrame
 type Scope = list[Frame]
 
 
-def resolve(scope: Scope, name: str) -> tuple[Resolution, Cardinality] | None:
+def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
     """Resolve `name` in `scope` (docs/scope.md).
 
     Walks the frames innermost → outermost and takes the first frame whose
@@ -155,8 +118,8 @@ def resolve(scope: Scope, name: str) -> tuple[Resolution, Cardinality] | None:
     or pipe frame only, and nothing when that frame's bound name is written
     (`innermost_bound_name` tells which).
 
-    Returns the resolution and the context of the frame it resolved in: the
-    rows the name is paired with."""
+    Returns the LQP node the name resolves to and the context of the frame
+    it resolved in: the rows the name is paired with."""
     for subscope in subscopes(scope):
         frame = subscope[-1]
         match frame.lookup(name):
@@ -169,6 +132,12 @@ def resolve(scope: Scope, name: str) -> tuple[Resolution, Cardinality] | None:
             case result:
                 return result, context_cardinality(subscope)
     return None
+
+
+def bound_name(binder: ast.Binder | None) -> str:
+    """The name an input or pipe frame binds: the binder's, or `it` without
+    one."""
+    return ast.IT if binder is None else binder.name
 
 
 def innermost_bound_name(scope: Scope) -> str | None:
@@ -197,5 +166,14 @@ def context_cardinality(scope: Scope) -> Cardinality:
     and a projection's output has its input's rows."""
     for frame in reversed(scope):
         if isinstance(frame, InputFrame):
-            return frame.input_type.cardinality
+            return frame.input_lqp.output_type.cardinality
     return ()
+
+
+def context_input(scope: Scope) -> lqp.LQPNode | None:
+    """The input whose rows are the enclosing context `K`: that of the
+    innermost input frame, or None outside any (`context_cardinality`)."""
+    for frame in reversed(scope):
+        if isinstance(frame, InputFrame):
+            return frame.input_lqp
+    return None

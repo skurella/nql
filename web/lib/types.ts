@@ -18,7 +18,7 @@ export interface QueryError {
   snippet: string | null;
 }
 
-/** What the check while typing finds: parse and annotate, nothing runs. */
+/** What the check while typing finds: parse and build the LQP, nothing runs. */
 export interface QueryCheck {
   /** The query's parse or annotation error, as a run reports it; null if it has none. */
   error: (QueryError & { kind: "parse" | "annotation" }) | null;

@@ -20,7 +20,7 @@ interface PyodideProxy {
 
 interface CompilerRuntime {
   runQuery(query: string): RunResponse;
-  /** Parses and annotates the query without running it. */
+  /** Parses the query and builds its LQP without running it. */
   checkQuery(query: string): QueryCheck;
   /** The sample catalog's schema; null if it could not be described. */
   schema: SchemaDisplayNode[] | null;
@@ -185,7 +185,6 @@ sys.path.insert(0, "/home/pyodide/staged-python")
 from nql.error_format import format_snippet
 from nql.errors import AnnotationError, ParseError
 from nql.exec.executor import Executor
-from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
@@ -241,7 +240,7 @@ def error_to_json(kind, error, query):
     }
 
 
-def describe_spans(ast_node, annotator):
+def describe_spans(ast_node, builder):
     # Hover is optional like the schema and plan graph: None on any failure.
     # Spans count code points, as error spans do.
     try:
@@ -255,15 +254,15 @@ def describe_spans(ast_node, annotator):
                 "end": span.end,
                 "type_tree": describe_type("", nql_type, formatter),
             }
-            for span, nql_type in typed_spans(ast_node, annotator)
+            for span, nql_type in typed_spans(ast_node, builder)
         ]
     except Exception:
         return None
 
 
 def nql_check(query):
-    # The check while typing: parse and annotate only, so nothing runs or is
-    # logged. The query's error as run_nql reports it, or its hover types.
+    # The check while typing: parse and build the LQP only, so nothing runs
+    # or is logged. The query's error as run_nql reports it, or its hover types.
     # Any other failure is a bug: it is printed to the console, not shown.
     try:
         ast_node = parser.parse(query)
@@ -272,15 +271,15 @@ def nql_check(query):
     except Exception:
         traceback.print_exc()
         return {"error": None, "spans": None}
-    annotator = Annotator(catalog)
+    builder = Builder(catalog)
     try:
-        annotator.annotate(ast_node)
+        builder.build(ast_node)
     except AnnotationError as error:
         return {"error": error_to_json("annotation", error, query), "spans": None}
     except Exception:
         traceback.print_exc()
         return {"error": None, "spans": None}
-    return {"error": None, "spans": describe_spans(ast_node, annotator)}
+    return {"error": None, "spans": describe_spans(ast_node, builder)}
 
 
 def run_nql(query):
@@ -289,14 +288,12 @@ def run_nql(query):
     except ParseError as error:
         return {"ok": False, "error": error_to_json("parse", error, query)}
 
-    annotator = Annotator(catalog)
+    builder = Builder(catalog)
     try:
-        result_type = annotator.annotate(ast_node)
+        lqp_node = builder.build(ast_node)
     except AnnotationError as error:
         return {"ok": False, "error": error_to_json("annotation", error, query)}
-
-    builder = Builder(annotator)
-    lqp_node = builder.build(ast_node)
+    result_type = lqp_node.output_type
     # One formatter per run names each alignment the same in every view. The
     # text plan formats first, so its names match format_lqp's on their own.
     formatter = TypeFormatter()

@@ -3,7 +3,6 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.exec.executor import Executor
-from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
 from tests.conftest import ExecutorChecker
@@ -34,8 +33,6 @@ def test_scalar_expression_queries(
 )
 def test_by_zero_raises(source: str, message: str, parser: Parser, catalog: SchemaCatalog) -> None:
     node = parser.parse(source)
-    annotator = Annotator(catalog)
-    annotator.annotate(node)
-    plan = Builder(annotator).build(node)
+    plan = Builder(catalog).build(node)
     with pytest.raises(ExecutionError, match=message):
         Executor(catalog).execute(plan)

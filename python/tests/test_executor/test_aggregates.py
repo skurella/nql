@@ -3,7 +3,6 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.exec.executor import Executor
-from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
 from tests.conftest import ExecutorChecker
@@ -30,8 +29,6 @@ def test_aggregate_on_empty_raises(
     op: str, template: str, parser: Parser, catalog: SchemaCatalog
 ) -> None:
     node = parser.parse(template.format(op=op))
-    annotator = Annotator(catalog)
-    annotator.annotate(node)
-    plan = Builder(annotator).build(node)
+    plan = Builder(catalog).build(node)
     with pytest.raises(ExecutionError, match="empty"):
         Executor(catalog).execute(plan)

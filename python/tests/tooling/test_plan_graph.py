@@ -4,7 +4,6 @@ from typing import Any
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
@@ -45,9 +44,7 @@ ALL_QUERIES = [
 
 def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
     node = Parser().parse(source)
-    annotator = Annotator(catalog)
-    annotator.annotate(node)
-    builder = Builder(annotator)
+    builder = Builder(catalog)
     root = builder.build(node)
     return format_lqp(root), lqp_graph(root, source_span=builder.source_span)
 
@@ -161,9 +158,7 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     """A formatter passed to both keeps the names it already gave out, and
     the graph and the text plan continue from them identically."""
     node = Parser().parse("students[cohort >= 2023].{name}")
-    annotator = Annotator(catalog)
-    annotator.annotate(node)
-    root = Builder(annotator).build(node)
+    root = Builder(catalog).build(node)
     formatter = TypeFormatter()
     seed = Alignment()
     assert formatter.format(NqlType(IntType(), cardinality=(seed,))) == "int @ (A,)"

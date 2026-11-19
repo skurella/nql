@@ -2,7 +2,6 @@ import pytest
 
 from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
-from nql.planner.annotator import Annotator
 from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
@@ -19,9 +18,8 @@ def test_pipe_queries(
 
 def _compile(parser: Parser, source: str, catalog: SchemaCatalog) -> tuple[str, str, object]:
     node = parser.parse(source)
-    annotator = Annotator(catalog)
-    nql_type = annotator.annotate(node)
-    lqp_root = Builder(annotator).build(node)
+    lqp_root = Builder(catalog).build(node)
+    nql_type = lqp_root.output_type
     return (
         TypeFormatter().format(nql_type),
         format_lqp(lqp_root),

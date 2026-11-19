@@ -1,10 +1,9 @@
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.planner import ast
-from nql.planner.annotator import Annotator
+from nql.planner import ast, lqp
+from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
-from nql.planner.scope import SchemaResolution, SiblingResolution
 from nql.types import Alignment, FieldDef, IntType, NqlType, StructType, TextType
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
@@ -132,7 +131,7 @@ ANNOTATION_ERROR_QUERIES = [
     # `by:` is a projection body: forward references fail.
     "group(results, by: {h: g + 1, g: grade})",
     "group(staff, by: title)",
-    # Arguments are checked by the annotator, not the parser.
+    # Arguments are checked by the LQP builder, not the parser.
     "group(staff, by: {title}, by: {name})",
     "group(staff, staff, by: {title})",
     "group(by: {title})",
@@ -192,7 +191,7 @@ ANNOTATION_ERROR_QUERIES = [
     "foo(bar(1))",
     "{a: foo(1), b: bar(2)}",
     "baz(1) + count(foo(2))",
-    # Arguments are checked by the annotator, not the parser.
+    # Arguments are checked by the LQP builder, not the parser.
     "count()",
     "sum()",
     "foo()",
@@ -439,8 +438,8 @@ def test_filter_mints_fresh_alignment_for_filtered_axis(
     parser: Parser, catalog: SchemaCatalog
 ) -> None:
     node = parser.parse("students[cohort >= 2024]")
-    annotator = Annotator(catalog)
-    result_type = annotator.annotate(node)
+    builder = Builder(catalog)
+    result_type = builder.build(node).output_type
     input_type = catalog.get_type("students")
     assert result_type.cardinality[0] is not input_type.cardinality[0]
 
@@ -449,10 +448,10 @@ def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
     parser: Parser, catalog: SchemaCatalog
 ) -> None:
     node = parser.parse("courses.lectures[week > 1]")
-    annotator = Annotator(catalog)
-    result_type = annotator.annotate(node)
+    builder = Builder(catalog)
+    result_type = builder.build(node).output_type
     assert isinstance(node, ast.Bracket)
-    input_type = annotator.type_of(node.obj)
+    input_type = builder.type_of(node.obj)
     assert result_type.cardinality[0] is input_type.cardinality[0]
     assert result_type.cardinality[1] is not input_type.cardinality[1]
 
@@ -461,13 +460,13 @@ def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
     parser: Parser, catalog: SchemaCatalog
 ) -> None:
     node = parser.parse('courses.lectures[week > 1][title = "Layout"]')
-    annotator = Annotator(catalog)
-    outer_result = annotator.annotate(node)
+    builder = Builder(catalog)
+    outer_result = builder.build(node).output_type
     assert isinstance(node, ast.Bracket)
     inner_filter = node.obj
-    inner_result = annotator.type_of(inner_filter)
+    inner_result = builder.type_of(inner_filter)
     assert isinstance(inner_filter, ast.Bracket)
-    pre_filter = annotator.type_of(inner_filter.obj)
+    pre_filter = builder.type_of(inner_filter.obj)
     assert pre_filter.cardinality[0] is inner_result.cardinality[0]
     assert inner_result.cardinality[0] is outer_result.cardinality[0]
     inner_axes = {
@@ -480,24 +479,23 @@ def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
 
 def test_catalog_name_resolves_to_registered_type(parser: Parser, catalog: SchemaCatalog) -> None:
     node = parser.parse("department")
-    ann = Annotator(catalog)
-    ann.annotate(node)
-    assert ann.type_of(node) == NqlType(TextType())
-    assert ann.resolution_of(node) == SchemaResolution(
-        key="department", nql_type=NqlType(TextType())
-    )
+    root = Builder(catalog).build(node)
+    assert isinstance(root, lqp.ScanNode)
+    assert root.key == "department"
+    assert root.output_type == NqlType(TextType())
 
 
 def test_catalog_local_binding_shadows_catalog(parser: Parser, catalog: SchemaCatalog) -> None:
     node = parser.parse('{department: "Local Lab", y: department}.y')
-    ann = Annotator(catalog)
-    ann.annotate(node)
-    assert ann.type_of(node) == NqlType(TextType())
+    builder = Builder(catalog)
+    builder.build(node)
+    assert builder.type_of(node) == NqlType(TextType())
     assert isinstance(node, ast.FieldAccess)
     assert isinstance(node.obj, ast.StructLiteral)
     local_department = _struct_field_value(node.obj, "department")
     y_value = _struct_field_value(node.obj, "y")
-    assert ann.resolution_of(y_value) == SiblingResolution(local_department)
+    # `y` is a direct edge to the LQP built for the local `department`.
+    assert builder.lqp_of(y_value) is builder.lqp_of(local_department)
 
 
 @pytest.mark.parametrize("source", ANNOTATION_ERROR_QUERIES)

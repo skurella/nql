@@ -1,4 +1,4 @@
-"""The catalog of functions and operators the annotator resolves names and
+"""The catalog of functions and operators the LQP builder resolves names and
 symbols in."""
 
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
