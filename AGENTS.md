@@ -29,9 +29,11 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 
 These apply to every agent that prepares a PR:
 
-- **Fable subagents review, and only review.** A fresh Fable subagent
-  (Opus when Fable is unavailable) reviews the plan before
-  implementation, and the implementation before the PR is opened. The
+- **Subagents review, and only review.** A fresh Fable subagent
+  (Opus when Fable is unavailable) reviews plans and complex changes;
+  a fresh Opus subagent is enough for small or mechanical changes. A
+  plan is reviewed before implementation, and the implementation
+  before the PR is opened. The
   reviewer gets the plan or diff and the relevant spec, not the
   author's conclusions, plus the decisions already settled so it does
   not re-argue them. Iterate until a round has no substantive
