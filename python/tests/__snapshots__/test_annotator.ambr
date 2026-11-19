@@ -835,6 +835,14 @@
     |                        ^^^^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[group(results, by: {g: grade + 1, grade: g})]
+  '''
+  group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+  1 | group(results, by: {g: grade + 1, grade: g})
+    |                                   ^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[group(results, by: {grade: grade + 1})]
   '''
   group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
@@ -1929,8 +1937,14 @@
 # name: test_group_by_annotations[group(results, by: {e: {}})]
   '{e: {}, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(results, by: {g: grade, grade: g})]
+  '{g: int, grade: int, value: {student_name: text, course_title: text} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(results, by: {g: grade, h: g + 1})]
   '{g: int, h: int, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {grade: it.grade})]
+  '{grade: int, value: {student_name: text, course_title: text} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results, by: {half: grade / 2.0})]
   '{half: float, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'

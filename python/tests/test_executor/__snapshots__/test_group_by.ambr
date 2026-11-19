@@ -1613,6 +1613,52 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(results, by: {g: grade, grade: g})]
+  '''
+  [
+    {
+      "g": 91,
+      "grade": 91,
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "g": 88,
+      "grade": 88,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "g": 94,
+      "grade": 94,
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "g": 89,
+      "grade": 89,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(results, by: {g: grade, h: g + 1})]
   '''
   [
@@ -1656,6 +1702,48 @@
         {
           "course_title": "Information Theory",
           "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {grade: it.grade})]
+  '''
+  [
+    {
+      "grade": 91,
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "grade": 88,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "grade": 94,
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "grade": 89,
+      "value": [
+        {
+          "course_title": "Information Theory",
           "student_name": "Ada"
         }
       ]

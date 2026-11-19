@@ -473,22 +473,22 @@ class Builder:
         # field is dropped from `value` rows. This is not a limit of the
         # language: such a key could be computed fine. It guards against a
         # key that silently replaces the element field the user meant to keep.
-        def renames_element_field(item: ast.BodyItem) -> bool:
-            match item:
-                case ast.StructItem(name=name, expr=ast.NameRef(name=read)):
-                    return input_struct.has_field(name) and read != name
-                case ast.StructItem(name=name):
-                    return input_struct.has_field(name)
-                case ast.Star():
+        # The key's plan decides, however it is spelled: `grade`,
+        # `it.grade`, or a sibling that reads it.
+        def is_element_field(name: str, key_field: lqp.LQPNode) -> bool:
+            match key_field:
+                case lqp.FieldAccessNode(producer=producer, field_name=field_name):
+                    return producer is input_lqp and field_name == name
+                case _:
                     return False
 
-        if renamed := next((item for item in by.fields if renames_element_field(item)), None):
-            assert isinstance(renamed, ast.StructItem)
-            raise AnnotationError(
-                f"group key {renamed.name!r} is not a pure field reference; give the key"
-                " another name, e.g. {k: ...}",
-                renamed.span,
-            )
+        for name, key_field in key_lqp.fields:
+            if input_struct.has_field(name) and not is_element_field(name, key_field):
+                raise AnnotationError(
+                    f"group key {name!r} is not a pure field reference; give the key"
+                    " another name, e.g. {k: ...}",
+                    key_spans[name],
+                )
 
         # Splice the key next to `value`, which drops the fields the key carries.
         key_names = {key_field.name for key_field in key_struct.fields}
