@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 ## Repo layout
 
 - `docs/query-language.md` — language specification (working doc; aspirational, ahead of impl).
-- `docs/scope.md` — **authoritative spec** for the scope / name-resolution model. Both `annotate` and `execute` follow it. Read this before touching either.
+- `docs/scope.md` — **authoritative spec** for the scope / name-resolution model. Both the LQP builder and the executor follow it. Read this before touching either.
 - `docs/lqp.md` — **authoritative spec** for the LQP shape (single-tier DAG with access nodes for destructuring). Read this before touching `lqp.py`, `lqp_builder.py`, or `executor.py`.
 - `python/` — the only implementation. All commands run from there.
 
@@ -257,24 +257,24 @@ cd python && uv run ruff check . ../web/python && uv run ruff format --check . .
 
 ## Architecture
 
-Pipeline: **parse → annotate → build LQP → execute.**
+Pipeline: **parse → build LQP → execute.**
 
 - `nql/planner/parser.py` (+ `grammar.lark`) — Lark grammar to AST in `ast.py`.
-- `nql/planner/annotator.py` — type-checks the AST. `visit(node, scope) -> NqlType`. Records side-tables keyed by `id(node)`: `types` (every node's inferred type), `resolutions` (a tagged resolution per name reference, see `nql/planner/scope.py`), `star_expansions` (the names a `*` expands to).
-- `nql/planner/lqp_builder.py` — converts the annotated AST into the LQP (`lqp.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, name references that cross a projection's input frame lower to a `FieldAccessNode` over the LQP of the frame that resolved the name (possibly an enclosing one). Each AST node is built once (`_built`); references reuse that LQP and `_field_access` is memoized; producing the *literal AST-built form* with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder.
+- `nql/planner/lqp_builder.py` — builds the LQP (`lqp.py`) in one walk over the AST, resolving names and checking types as it goes; an ill-typed query raises `AnnotationError`. `visit(node, scope) -> LQPNode`, whose `output_type` is the node's type. Frames hold LQP nodes (`nql/planner/scope.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, and a name that resolves to a field of an input frame's element lowers to a `FieldAccessNode` over that frame's input LQP (possibly an enclosing frame's), one per frame and field. It produces the *literal AST-built form*, with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder. Side tables for tooling: the LQP per AST node (`type_of`) and the source span per LQP node (`source_span`).
+- `nql/planner/arguments.py` — binds a call's arguments to the parameters of the function it calls, filling in defaults.
 - `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` lives in `nql/values.py`.
-- `nql/functions/` — operator, aggregate and function declarations, and the `FunctionCatalog` the annotator resolves calls and operators through; the executor applies the declaration an LQP node holds.
+- `nql/functions/` — operator, aggregate and function declarations, and the `FunctionCatalog` the LQP builder resolves calls and operators through; the executor applies the declaration an LQP node holds.
 - `nql/tooling/` — presentation helpers for the playground and other tools (e.g. the schema panel's type trees). Not part of the pipeline, which never imports it.
 
 ### Scope model (load-bearing — see `docs/scope.md`)
 
-- **Scope is a stack of frames; it flows down only.** `visit` returns a phase-specific result (type at annotation, value at execution); it never returns scope.
-- A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input expression's result (`StructType.fields` at annotation; the produced dict at execution), plus a growing `output_frame`.
-- Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced at annotation, not at runtime.
+- **Scope is a stack of frames; it flows down only.** `visit` returns a phase-specific result (LQP node at build, value at execution); it never returns scope.
+- A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input expression's result (the input LQP's struct fields at build; the produced dict at execution), plus a growing `output_frame`.
+- Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced when the LQP is built, not at runtime.
 - Forward references inside a body fail by construction: a frame contains only entries whose phase has completed, and siblings see each other via in-place mutation of a shared frame reference.
 - `Star` resolves only against the projection's `input_frame` (structural lookup); the `by:` body of `group(x, by: {…})` is scoped like a projection body over the grouped element. A bare projection item `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `StructItem` body / `NameRef`.
 
-The annotator and executor are intentionally structurally identical — when changing one, mirror it in the other or you'll re-introduce the runtime/annotation skew that `docs/scope.md` exists to prevent.
+The LQP builder and executor are intentionally structurally identical — when changing one, mirror it in the other or you'll re-introduce the runtime/annotation skew that `docs/scope.md` exists to prevent.
 
 ### Out of scope today
 
