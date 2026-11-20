@@ -1,0 +1,14 @@
+{
+  "examples": [
+    {
+      "id": "siblings",
+      "title": "A struct literal",
+      "query": "{price: 79.0, qty: 2, total: price * qty}"
+    },
+    {
+      "id": "nested",
+      "title": "A nested projection",
+      "query": "customers.{name, orders: orders.{status, customer: name}}"
+    }
+  ]
+}

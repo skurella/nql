@@ -1,8 +1,8 @@
 /**
  * The NQL interpreter in Node, through Pyodide, over the sample catalog: the
  * same staged Python runtime the playground runs (from stage-assets).
- * Used by tests/examples.test.mjs, tests/result-json.test.mjs and
- * scripts/tour-results.mjs.
+ * Used by tests/examples.test.mjs, tests/result-json.test.mjs,
+ * scripts/tour-results.mjs and scripts/explainer-traces.mjs.
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -35,6 +35,7 @@ from nql.exec.executor import Executor
 from nql.planner.lqp_builder import Builder
 from nql.planner.lqp_format import TypeFormatter
 from nql.planner.parser import Parser
+from nql.tooling.build_trace import build_trace
 from nql.tooling.schema_display import describe_schema, describe_type
 from nql.tooling.type_spans import typed_spans
 from sample_catalog import make_catalog
@@ -65,6 +66,10 @@ def describe_query(query):
     return json.dumps({"result": result, "type": describe_type("", result_type, formatter), "spans": spans})
 
 
+def trace_query(query):
+    return json.dumps(build_trace(parser.parse(query), catalog))
+
+
 def describe_sample_schema():
     return json.dumps(describe_schema(catalog))
 `;
@@ -89,6 +94,8 @@ export async function loadNql() {
     run: (query) => void call("run_query", query),
     /** A query's result, result type and hover spans. */
     describe: (query) => JSON.parse(call("describe_query", query)),
+    /** The steps the builder takes to build a query, and the plan they build. */
+    trace: (query) => JSON.parse(call("trace_query", query)),
     /** The sample catalog as the schema panel shows it. */
     schema: () => JSON.parse(pyodide.runPython("describe_sample_schema()")),
   };

@@ -1449,3 +1449,94 @@ span.pgSchemaTwisty { cursor: default; }
   /* The result runs the full height beside the query and its link. */
   .tourResult { grid-column: 2; grid-row: 2 / span 2; }
 }
+
+/* ── Plan while it is built (explainer) ─────────────────────────── */
+/* Hidden also from pointers, the tab order and screen readers; the tracing
+   rules set opacity, which cannot override this. */
+.pgPlanSvg .unbuilt { visibility: hidden; }
+.pgPlanNode.current > rect { stroke: var(--green); stroke-width: 3; }
+
+/* ── Explainer ──────────────────────────────────────────────────── */
+.wrap.exWrap { max-width: 1320px; }
+.explainer {
+  margin-top: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--surface);
+}
+.explainer > .tabBar { background: var(--surface-2); padding: 0 0.5rem; border-bottom: 1px solid var(--line); display: flex; overflow-x: auto; }
+.exWalkthrough { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) {
+  .exWalkthrough { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+  .exRight { border-left: 1px solid var(--line); }
+}
+.exLeft, .exRight { padding: 1rem; min-width: 0; }
+.exSource {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ink);
+}
+.exSpan { background: var(--blue-md); color: inherit; border-radius: 2px; }
+.exControls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.9rem; }
+.exControls button {
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.exControls button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+.exControls button:disabled { color: var(--ink-4); cursor: default; }
+.exCounter { font-size: 0.78rem; color: var(--ink-3); margin-left: auto; }
+.exCaption {
+  margin-top: 0.9rem;
+  padding: 0.6rem 0.8rem;
+  min-height: 3.6rem;
+  background: var(--surface-2);
+  border-radius: 6px;
+  font-size: 0.88rem;
+  color: var(--ink-2);
+}
+.exCaption p { margin: 0; }
+.exCaption code { font-family: var(--mono); font-size: 0.82rem; color: var(--ink); }
+.exCaption .exLift { margin-top: 0.35rem; color: var(--ink-3); }
+.exPaneTitle {
+  margin: 1.1rem 0 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.exRight .exPaneTitle { margin-top: 0; }
+.exScope { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.exFrame {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  background: var(--surface);
+  transition: border-color 0.15s, background 0.15s;
+}
+.exFrame.matched { border-color: var(--green); background: var(--green-lt); }
+.exFrame .matched { font-weight: 600; color: var(--green); }
+.exFrameHead { display: flex; justify-content: space-between; gap: 0.5rem; }
+.exFrameKind { font-family: var(--sans); font-weight: 600; color: var(--ink-3); }
+.exEntries { list-style: none; margin: 0.25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
+.exEntries .unread { color: var(--ink-4); }
+.exNode { color: var(--blue); }
+.exNode.none { color: var(--ink-4); font-family: var(--sans); font-style: italic; }
+
+@media (prefers-reduced-motion: reduce) {
+  .exFrame { transition: none; }
+}
