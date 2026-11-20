@@ -4,6 +4,7 @@ from typing import assert_never
 
 from nql import types
 from nql.planner import lqp
+from nql.planner.lqp_visitor import LQPVisitor, Slot
 
 
 class TypeFormatter:
@@ -60,7 +61,7 @@ def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None
     return "\n".join(formatter.lines) + "\n"
 
 
-class _FormatVisitor(lqp.LQPVisitor[str]):
+class _FormatVisitor(LQPVisitor[str]):
     """Appends each node's line to `lines`; a node's result is its `%N`."""
 
     def __init__(self, type_formatter: TypeFormatter) -> None:
@@ -68,7 +69,7 @@ class _FormatVisitor(lqp.LQPVisitor[str]):
         self._type_formatter = type_formatter
         self.lines: list[str] = []
 
-    def visit_node(self, node: lqp.LQPNode) -> str:
+    def visit_node(self, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> str:
         match node:
             case lqp.LiteralNode(value=v):
                 expr = f"literal {v!r}"

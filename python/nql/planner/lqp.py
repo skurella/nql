@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import assert_never
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import NqlType, StructType
@@ -310,55 +308,3 @@ type LQPNode = (
     | AggregateNode
     | ScanNode
 )
-
-
-class LQPVisitor[R](ABC):
-    """Visits an LQP bottom-up, each node once. `visit` visits a node's
-    slots in the order the text plan numbers them, then calls `visit_node`.
-    A node read by several slots is visited once; `visit` returns the cached
-    result, so `visit_node` gets the result of the node a slot points to by
-    calling `visit` on it."""
-
-    def __init__(self) -> None:
-        self._results: dict[LQPNode, R] = {}
-
-    def visit(self, node: LQPNode) -> R:
-        if node in self._results:
-            return self._results[node]
-        for slot_node in _slot_nodes(node):
-            self.visit(slot_node)
-        result = self.visit_node(node)
-        self._results[node] = result
-        return result
-
-    @abstractmethod
-    def visit_node(self, node: LQPNode) -> R:
-        """The result for `node`. The nodes in its slots have been visited;
-        read their results with `self.visit`."""
-
-
-def _slot_nodes(node: LQPNode) -> tuple[LQPNode, ...]:
-    """The nodes `node`'s slots point to, in the order the text plan numbers
-    them."""
-    match node:
-        case LiteralNode() | ScanNode():
-            return ()
-        case ProjectionNode(fields=fields, input=input_node):
-            input_nodes = (input_node,) if input_node is not None else ()
-            return input_nodes + tuple(child for _, child in fields)
-        case FieldAccessNode(producer=producer):
-            return (producer,)
-        case LiftNode(producer=producer, donor=donor):
-            return (producer, donor)
-        case FilterNode(input=input_node, predicate=predicate):
-            return (input_node, predicate)
-        case GroupByNode(input=input_node, key=key_node):
-            return (input_node, key_node)
-        case FlattenNode(input=input_node):
-            return (input_node,)
-        case BinaryExprNode(left=left, right=right):
-            return (left, right)
-        case UnaryExprNode(operand=operand) | AggregateNode(operand=operand):
-            return (operand,)
-        case _:
-            assert_never(node)

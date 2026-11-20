@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any, NamedTuple, assert_never
+from typing import Any, assert_never
 
 from nql.planner import lqp
 from nql.planner.lqp_format import TypeFormatter
+from nql.planner.lqp_visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
 
@@ -44,18 +45,19 @@ def lqp_graph(
     return {"root": root_id, "nodes": graph.nodes, "edges": graph.edges}
 
 
-class _Slot(NamedTuple):
-    """One slot of an LQP node: its `role`, the `child` node in it, and
-    whether it is a `shape` slot, giving the node its shape rather than data
-    it computes with: a table projection's `input` and a lift's `donor`
-    (docs/lqp.md)."""
+def _is_shape_slot(node: lqp.LQPNode, slot: Slot) -> bool:
+    """Whether `slot` gives `node` its shape rather than data it computes
+    with: a table projection's `input` and a lift's `donor` (docs/lqp.md)."""
+    match node:
+        case lqp.ProjectionNode():
+            return slot.attribute == "input"
+        case lqp.LiftNode():
+            return slot.attribute == "donor"
+        case _:
+            return False
 
-    role: str
-    child: lqp.LQPNode
-    shape: bool
 
-
-class _PlanGraphVisitor(lqp.LQPVisitor[int]):
+class _PlanGraphVisitor(LQPVisitor[int]):
     """Appends each node to `nodes` and an edge from each of its slots to
     `edges`; a node's result is its id."""
 
@@ -70,44 +72,36 @@ class _PlanGraphVisitor(lqp.LQPVisitor[int]):
         self.nodes: list[dict[str, Any]] = []
         self.edges: list[dict[str, Any]] = []
 
-    def visit_node(self, node: lqp.LQPNode) -> int:
-        # In the order the text plan numbers them, which is the edge order.
-        slots: list[_Slot]
+    def visit_node(self, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> int:
+        # The node's kind, and the detail some kinds show beside it.
         detail: str | None = None
         match node:
             case lqp.LiteralNode(value=v):
-                kind, detail, slots = "literal", _nql_literal(v), []
+                kind, detail = "literal", _nql_literal(v)
             case lqp.ScanNode(key=key):
-                kind, detail, slots = "scan", key, []
-            case lqp.ProjectionNode(fields=fields, input=input_node):
+                kind, detail = "scan", key
+            case lqp.ProjectionNode():
                 kind = "projection"
-                slots = [_Slot("input", input_node, True)] if input_node is not None else []
-                slots += [_Slot(name, child, False) for name, child in fields]
-            case lqp.FieldAccessNode(producer=producer, field_name=name):
-                kind, detail, slots = "field_access", name, [_Slot("producer", producer, False)]
-            case lqp.LiftNode(producer=producer, donor=donor):
+            case lqp.FieldAccessNode(field_name=name):
+                kind, detail = "field_access", name
+            case lqp.LiftNode():
                 kind = "lift"
-                slots = [_Slot("producer", producer, False), _Slot("donor", donor, True)]
-            case lqp.FilterNode(input=input_node, predicate=predicate):
+            case lqp.FilterNode():
                 kind = "filter"
-                slots = [_Slot("input", input_node, False), _Slot("predicate", predicate, False)]
-            case lqp.GroupByNode(input=input_node, key=key_node):
+            case lqp.GroupByNode():
                 kind = "group"
-                slots = [_Slot("input", input_node, False), _Slot("key", key_node, False)]
-            case lqp.FlattenNode(input=input_node):
-                kind, slots = "flatten", [_Slot("input", input_node, False)]
-            case lqp.BinaryExprNode(op=operator, left=left, right=right):
+            case lqp.FlattenNode():
+                kind = "flatten"
+            case lqp.BinaryExprNode(op=operator):
                 kind, detail = "binary_expr", operator.symbol
-                slots = [_Slot("left", left, False), _Slot("right", right, False)]
-            case lqp.UnaryExprNode(op=operator, operand=operand):
+            case lqp.UnaryExprNode(op=operator):
                 kind, detail = "unary_expr", operator.symbol
-                slots = [_Slot("operand", operand, False)]
-            case lqp.AggregateNode(function=function, operand=operand):
+            case lqp.AggregateNode(function=function):
                 kind, detail = "aggregate", function.name
-                slots = [_Slot("operand", operand, False)]
             case _:
                 assert_never(node)
 
+        # The node, then an edge from each of its slots.
         idx = len(self.nodes)
         entry: dict[str, Any] = {"id": idx, "kind": kind}
         if detail is not None:
@@ -128,7 +122,7 @@ class _PlanGraphVisitor(lqp.LQPVisitor[int]):
                 "target": idx,
                 "role": slot.role,
             }
-            if slot.shape:
+            if _is_shape_slot(node, slot):
                 edge["shape"] = True
             self.edges.append(edge)
         return idx

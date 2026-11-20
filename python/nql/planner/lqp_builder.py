@@ -6,6 +6,7 @@ from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
+from nql.planner.lqp_visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BodyFrame,
     InputFrame,
@@ -585,13 +586,14 @@ class _NodeSpans:
         return {node for node, _ in self._entries.values()}
 
 
-class _CallSpanVisitor(lqp.LQPVisitor[None]):
+class _CallSpanVisitor(LQPVisitor[None]):
     """Gives a call's span to the nodes its function built that have none. It
-    walks down from the call's result through each node's slots and stops at
-    `built_before_call`: nodes that had a span before the call's function
-    ran, and nodes an enclosing call's function is still building, which get
-    that call's span when it returns. Nodes given a span during the call,
-    such as its arguments' projections, are walked through."""
+    visits the call's result and, through slots, the nodes it reads, but
+    neither visits nor goes through the nodes in `built_before_call`: nodes
+    that had a span before the call's function ran, and nodes an enclosing
+    call's function is still building, which get that call's span when it
+    returns. Nodes given a span during the call, such as its arguments'
+    projections, are still visited."""
 
     def __init__(self, spans: _NodeSpans, span: Span, built_before_call: set[lqp.LQPNode]) -> None:
         super().__init__()
@@ -603,5 +605,5 @@ class _CallSpanVisitor(lqp.LQPVisitor[None]):
         if node not in self._built_before_call:
             super().visit(node)
 
-    def visit_node(self, node: lqp.LQPNode) -> None:
+    def visit_node(self, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> None:
         self._spans.setdefault(node, self._span)
