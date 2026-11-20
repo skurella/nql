@@ -819,6 +819,14 @@
     |     ^
   '''
 # ---
+# name: test_parse_error[group(results, by: {student_name}, into: {g => n: count(g)})]
+  '''
+  unexpected token '>' at line 1, column 46
+  
+  1 | group(results, by: {student_name}, into: {g => n: count(g)})
+    |                                              ^
+  '''
+# ---
 # name: test_parse_error[staff.group_by(title)]
   '''
   unexpected token '(' at line 1, column 15

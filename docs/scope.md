@@ -20,8 +20,9 @@ to a value).
   type); at execution time an entry is a value (name + value).
 - **Frame** — an ordered list of entries contributed by a single construct
   (a struct literal body, a projection's output / input, or the input
-  of a value projection or a filter). A pipe's frame is the exception:
-  it holds only its bound name.
+  of a value projection or a filter; also the keys of a `group`, for its
+  `into:` body). A pipe's frame is the exception: it holds only its bound
+  name.
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -106,7 +107,8 @@ These apply uniformly to building the LQP and to execution.
   value: inside a projection body (a `group` `by:` body included) or a
   value projection, the current element of the input (the whole input
   when it is not a list); inside a filter predicate, the element being
-  tested; inside a pipe's body as below. It is bound whether or not the
+  tested; inside a pipe's body as below; inside a `group` `into:` body,
+  the group's elements (below). It is bound whether or not the
   element is a struct (`students.cohort[it >= 2024]`); a struct literal
   binds nothing. The bound name is `it`, or `c` when a **binder** `c =>`
   is written at the start of a projection's or a value projection's body,
@@ -141,6 +143,17 @@ These apply uniformly to building the LQP and to execution.
   grouped element plus a growing output frame. The result's fields are the key
   fields plus `value`, so later projections see only those names; non-key
   input fields are available only under `value`.
+- `group(x, by: {…}, into: {…})` replaces `value` with the fields of
+  `into:`. The `into:` body is scoped like the body of a projection over
+  the group's elements, `value`, except that its input frame takes its
+  rows from the group rows: `it` is the group's elements and each of
+  their fields is a list. A frame holding the key fields sits between the
+  input frame and the output frame. So it is evaluated once per group: the key
+  fields are in scope by name and kept in the output before `into:`'s,
+  `it` is the group's elements, the elements' fields are lists by name,
+  `*` expands them, and aggregates fold the group
+  (`into: {n: count(it), total: sum(amount)}`). Leaving `into:` out is
+  `into: {value: it}`.
 - An aggregate (`count(x)`, `sum(x)`, `min(x)`, `max(x)`, `avg(x)`,
   `any(x)`, `all(x)`) does
   **not** push any scope frame. Its operand is visited in the current
@@ -148,8 +161,8 @@ These apply uniformly to building the LQP and to execution.
   `courses.{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The aggregate's result is at
-  the enclosing context `K`, the cardinality of the innermost input frame
-  (projection, value projection, filter predicate or `by:` body; `()`
+  the enclosing context `K`, the cardinality of the innermost input
+  frame's rows (projection, value projection, filter predicate, `by:` or `into:` body; `()`
   when there is none): the aggregate folds every axis of its operand
   past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, `flatten`, field access, and
@@ -264,7 +277,7 @@ def visit(node, scope: Scope) -> Result:
             input_result = visit(input, scope)              # at execution, only if its name is read
             return visit(body, [*scope, PipeFrame(bound_name, input_result)])  # binds only that
 
-        case Call("group", [input], by=keys):
+        case Call("group", [input], by=keys, into=into):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # as in Projection
             output_frame = Frame()
@@ -272,7 +285,16 @@ def visit(node, scope: Scope) -> Result:
             for it in keys:
                 child_result = visit(it.expr, inner)
                 output_frame.append(Entry(it.name, child_result))
-            return group_result(input_result, frame_to_result(output_frame))
+            rows = group_result(input_result, frame_to_result(output_frame))
+            if into is None:                                # into: {value: it}
+                return rows
+            elements_frame = frame_of(rows.value, donor=rows) # `it`, fields as lists
+            key_frame = Frame(frame_of(rows).without("value").entries)
+            into_frame = Frame()
+            inner = [*scope, elements_frame, key_frame, into_frame]
+            for item in into:
+                into_frame.append(Entry(item.name, visit(item.expr, inner)))
+            return frame_to_result(Frame(key_frame.entries + into_frame.entries))
 ```
 
 `frame_of` and `frame_to_result` are phase-specific projections of the

@@ -70,6 +70,21 @@
   
   '''
 # ---
+# name: test_typed_spans[group(results, by: {student_name}, into: {n: count(it)})]
+  '''
+  [0:56] group(results, by: {student_name}, into: {n: count(it)}): {student_name: text, n: int} @ (A,)
+  [6:13] results: {student_name: text, course_title: text, grade: int} @ (B,)
+  [15:33] by: {student_name}: {student_name: text} @ (B,)
+  [19:33] {student_name}: {student_name: text} @ (B,)
+  [20:32] student_name: text @ (B,)
+  [35:55] into: {n: count(it)}: {n: int} @ (A,)
+  [41:55] {n: count(it)}: {n: int} @ (A,)
+  [42:54] n: count(it): int @ (A,)
+  [45:54] count(it): int @ (A,)
+  [51:53] it: {course_title: text, grade: int} @ (A, C)
+  
+  '''
+# ---
 # name: test_typed_spans[results | rs => count(rs)]
   '''
   [0:25] results | rs => count(rs): int

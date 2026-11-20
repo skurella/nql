@@ -64,6 +64,8 @@ const PROSE: Record<string, ReactNode> = {
       key&rsquo;s fields, and <code>value</code>, a nested table with the input data belonging
       to each key.
       The grouping key can be an arbitrary projection.
+      Passing <code>into: {"{"}&hellip;{"}"}</code> applies a projection on each
+      group&rsquo;s <code>value</code>, with the key&rsquo;s fields in scope.
     </p>
   ),
   flatten: (

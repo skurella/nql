@@ -28,17 +28,38 @@ class BodyFrame:
 @dataclass
 class InputFrame:
     """A frame contributed by the input of a projection, a value projection,
-    a filter or `group`'s `by:`. It binds `bound_name` to the current
-    element, `input_lqp`, found before the element's fields. A field
-    resolves to a `FieldAccessNode` over `input_lqp`, made on its first read
-    and kept in `field_accesses`, so every read of a field through this
-    frame shares one."""
+    a filter or a function argument such as `group`'s `by:` or `into:`. It
+    binds `bound_name` to the current element, `input_lqp`, found before the
+    element's fields. A field resolves to a `FieldAccessNode` over
+    `input_lqp`, made on its first read and kept in `field_accesses`, so
+    every read of a field through this frame shares one.
+
+    Its rows, the context `K` of the body inside it, are the input's. Given
+    a `donor`, a node whose cardinality the input's starts with, they are
+    the donor's instead: the body is evaluated once per row of the donor,
+    `bound_name` is the input's elements in that row, and each field is a
+    list of theirs (`group`'s `into:`)."""
 
     input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
+    donor: lqp.LQPNode | None = None
     field_accesses: dict[str, lqp.FieldAccessNode] = field(
         default_factory=dict[str, lqp.FieldAccessNode]
     )
+
+    def __post_init__(self) -> None:
+        if self.donor is not None:
+            donor_cardinality = self.donor.output_type.cardinality
+            assert (
+                self.input_lqp.output_type.cardinality[: len(donor_cardinality)]
+                == donor_cardinality
+            ), "an input frame's input must start with its donor's cardinality"
+
+    @property
+    def effective_donor(self) -> lqp.LQPNode:
+        """The node whose rows this frame introduces: the donor, or without
+        one the input."""
+        return self.input_lqp if self.donor is None else self.donor
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         if name == self.bound_name:
@@ -159,14 +180,15 @@ def subscopes(scope: Scope) -> Iterator[Scope]:
 
 
 def context_cardinality(scope: Scope) -> Cardinality:
-    """The enclosing context `K`: the cardinality of the innermost projection,
-    value projection, filter or `group` input frame, or `()` when no such
+    """The enclosing context `K`: the cardinality of the rows of the innermost
+    projection, value projection, filter or `group` input frame (its donor's,
+    when it has one), or `()` when no such
     frame encloses the current position. Only input frames introduce rows:
     a struct literal's body and a pipe's body take their enclosing context,
     and a projection's output has its input's rows."""
     for frame in reversed(scope):
         if isinstance(frame, InputFrame):
-            return frame.input_lqp.output_type.cardinality
+            return frame.effective_donor.output_type.cardinality
     return ()
 
 
@@ -175,5 +197,5 @@ def context_input(scope: Scope) -> lqp.LQPNode | None:
     innermost input frame, or None outside any (`context_cardinality`)."""
     for frame in reversed(scope):
         if isinstance(frame, InputFrame):
-            return frame.input_lqp
+            return frame.effective_donor
     return None

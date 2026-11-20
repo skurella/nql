@@ -72,10 +72,10 @@ class Builder:
         # LQP for every AST node visited so far, keyed by `id(node)`, and for
         # a given function argument (`group`'s `by:`) its projection.
         self._built: dict[int, lqp.LQPNode] = {}
-        # Source span for each LQP node, keyed by `id(lqp_node)`: the first
-        # AST node that produced it, or for nodes the builder adds itself
-        # (lifts, group keys, `*` reads) the source they stand for.
-        self._spans: dict[int, Span] = {}
+        # Source span for each LQP node: the first AST node that produced
+        # it, or for nodes the builder adds itself (lifts, group keys, `*`
+        # reads) the source they stand for.
+        self._spans = _NodeSpans()
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -90,7 +90,7 @@ class Builder:
 
     def source_span(self, node: lqp.LQPNode) -> Span | None:
         """The query text an LQP node came from, if this builder built it."""
-        return self._spans.get(id(node))
+        return self._spans.get(node)
 
     def visit(self, node: ast.Expression, scope: Scope) -> lqp.LQPNode:
         """The LQP of `node`, evaluated once per row of the context `K`."""
@@ -122,7 +122,7 @@ class Builder:
                 assert_never(node)
         # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
         # keeps the inner span, and a sibling ref keeps its definition's.
-        self._spans.setdefault(id(result), self._own_span(node))
+        self._spans.setdefault(result, self._own_span(node))
         self._built[id(node)] = result
         return result
 
@@ -151,7 +151,7 @@ class Builder:
             case _ as unreachable:
                 raise AnnotationError(f"unexpected literal type: {type(unreachable)}", node.span)
         literal = lqp.LiteralNode(output_type=NqlType(element_type), value=node.value)
-        self._spans.setdefault(id(literal), node.span)
+        self._spans.setdefault(literal, node.span)
         return self._lift_to_context(literal, 0, scope, node.span)
 
     def _visit_field_access(self, node: ast.FieldAccess, scope: Scope) -> lqp.LQPNode:
@@ -284,7 +284,7 @@ class Builder:
         zip_depth = len(resolution_context)
         assert zip_depth <= len(context_cardinality(scope))
         assert zip_depth <= len(stored.output_type.cardinality)
-        self._spans.setdefault(id(stored), node.span)
+        self._spans.setdefault(stored, node.span)
         return self._lift_to_context(stored, zip_depth, scope, node.span)
 
     def _lift_to_context(
@@ -322,7 +322,7 @@ class Builder:
             donor=donor,
             zip_depth=zip_depth,
         )
-        self._spans[id(lift)] = span
+        self._spans[lift] = span
         return lift
 
     def _visit_call(self, node: ast.Call, scope: Scope) -> lqp.LQPNode:
@@ -370,7 +370,17 @@ class Builder:
                 assert parameters[name].scoping is Scoping.VALUE
                 return builder.visit(arguments[name], scope)
 
-            def apply_argument(self, name: str, to: lqp.LQPNode) -> lqp.ProjectionNode:
+            def uses_default_argument(self, name: str) -> bool:
+                return name not in given_parameters
+
+            def apply_argument(
+                self,
+                name: str,
+                to: lqp.LQPNode,
+                *,
+                donor: lqp.LQPNode | None = None,
+                kept: tuple[tuple[str, lqp.LQPNode], ...] = (),
+            ) -> lqp.ProjectionNode:
                 parameter = parameters[name]
                 assert parameter.scoping is Scoping.FUNCTION
                 body = arguments[name]
@@ -379,10 +389,20 @@ class Builder:
                         f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
                         body.span,
                     )
+                # Kept fields the function gave no span span the call, which
+                # writes them nowhere, even when the body reads them.
+                for _, kept_node in kept:
+                    builder._spans.setdefault(kept_node, node.span)
                 # Not visited as a struct literal: built as the body of a
-                # projection over `to`, once per element.
-                projection, spans = builder._visit_projection_body(body.fields, to, scope)
-                builder._spans.setdefault(id(projection), body.span)
+                # projection over `to`, once per element, or once per row of
+                # the donor.
+                projection, spans = builder._visit_projection_body(
+                    body.fields, to, scope, donor=donor, kept=kept
+                )
+                builder._spans.setdefault(projection, body.span)
+                # Over a donor, `to` is what `it` names: it spans its first
+                # read and, when the body does not read it, the body.
+                builder._spans.setdefault(to, body.span)
                 if name in given_parameters:
                     # A given argument has a type to show. A default is built
                     # from an AST that lives only during this call, so its
@@ -391,10 +411,24 @@ class Builder:
                 function_spans[name] = spans
                 return projection
 
+            def set_span(self, node: lqp.LQPNode, span: Span) -> None:
+                builder._spans[node] = span
+
             def function_span(self, name: str, field: str) -> Span:
                 return function_spans[name][field]
 
         result = function.build(_Call())
+        # The nodes the function built that no query text produced, such as
+        # its own node, span the call. They are the nodes beneath the result
+        # without a span yet: every node built from query text has one, so
+        # the walk stops there.
+        self._spans.setdefault(result, node.span)
+        pending: list[lqp.LQPNode] = [slot.child for slot in lqp.slots(result)]
+        while pending:
+            lqp_node = pending.pop()
+            if lqp_node not in self._spans:
+                self._spans[lqp_node] = node.span
+                pending.extend(slot.child for slot in lqp.slots(lqp_node))
         # Every given argument is built, so its errors are reported and it has
         # a type to show.
         assert all(id(arguments[name]) in self._built for name in given_parameters)
@@ -453,10 +487,9 @@ class Builder:
         input_lqp: lqp.LQPNode, scope: Scope, binder: ast.Binder | None = None
     ) -> Scope:
         """The scope of a body evaluated once per element of `input_lqp`: a
-        projection or value projection body, a filter predicate or `group`'s
-        `by:`. It is `scope` plus an input frame for the element, which binds
-        the binder's name (`it` without one) and resolves the element's
-        fields (docs/scope.md)."""
+        value projection's body or a filter predicate. It is `scope` plus an
+        input frame for the element, which binds the binder's name (`it`
+        without one) and resolves the element's fields (docs/scope.md)."""
         return [*scope, InputFrame(input_lqp, bound_name=bound_name(binder))]
 
     def _visit_projection_body(
@@ -465,54 +498,86 @@ class Builder:
         input_lqp: lqp.LQPNode,
         scope: Scope,
         binder: ast.Binder | None = None,
+        *,
+        donor: lqp.LQPNode | None = None,
+        kept: tuple[tuple[str, lqp.LQPNode], ...] = (),
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
         """The body of `input.{items}`, evaluated per element of the input:
-        an input frame for the element plus a growing output frame. Also
-        the `by:` body of `group`. Returns the body's projection and, per
-        output field, the span of the item that produced it."""
+        an input frame for the element plus a growing output frame. Also a
+        function argument's body, such as `group`'s `by:` and `into:`:
+        - Given a `donor`, the body is evaluated once per row of the donor,
+          as the input frame describes, and the projection has its rows.
+        - The `kept` fields, which the caller puts before the body's output,
+          are in scope by name between the input frame and the output
+          frame, and the body cannot write them again.
+        Returns the body's projection and, per output field, the span of the
+        item that produced it."""
         input_type = input_lqp.output_type
-        element_scope = self._element_scope(input_lqp, scope, binder)
-        input_frame = element_scope[-1]
-        assert isinstance(input_frame, InputFrame)
+        input_frame = InputFrame(input_lqp, bound_name=bound_name(binder), donor=donor)
+        donor_type = input_frame.effective_donor.output_type
+        element_scope: Scope = [*scope, input_frame]
+        if kept:
+            element_scope.append(BodyFrame(list(kept)))
 
         output_frame = BodyFrame()
         item_scope: Scope = [*element_scope, output_frame]
         out_fields: list[FieldDef] = []
-        seen: set[str] = set()
+        seen: set[str] = {name for name, _ in kept}
         spans: dict[str, Span] = {}
+
+        def add(name: str, node: lqp.LQPNode, span: Span) -> None:
+            out_fields.append(
+                FieldDef(
+                    name=name,
+                    field_type=relative_field_type(node.output_type, donor_type.cardinality),
+                )
+            )
+            seen.add(name)
+            spans[name] = span
+            output_frame.entries.append((name, node))
 
         for item in items:
             match item:
                 case ast.Star():
                     if not isinstance(input_type.element, StructType):
                         raise AnnotationError("'*' needs a struct input to expand", item.span)
-                    input_struct = input_type.element
-                    for field_def in input_struct.fields:
+                    for field_def in input_type.element.fields:
                         if field_def.name in seen:
                             continue
                         access = input_frame.field_access(field_def.name)
                         assert access is not None
-                        self._spans.setdefault(id(access), item.span)
-                        out_fields.append(field_def)
-                        seen.add(field_def.name)
-                        spans[field_def.name] = item.span
-                        output_frame.entries.append((field_def.name, access))
+                        self._spans.setdefault(access, item.span)
+                        add(field_def.name, access, item.span)
                 case ast.StructItem(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
-                    item_lqp = self.visit(expr, item_scope)
-                    relative_type = relative_field_type(
-                        item_lqp.output_type, input_type.cardinality
-                    )
-                    out_fields.append(FieldDef(name=name, field_type=relative_type))
-                    seen.add(name)
-                    spans[name] = item.span
-                    output_frame.entries.append((name, item_lqp))
+                    add(name, self.visit(expr, item_scope), item.span)
 
-        output_type = NqlType(StructType(fields=tuple(out_fields)), input_type.cardinality)
+        output_type = NqlType(StructType(fields=tuple(out_fields)), donor_type.cardinality)
         projection = lqp.ProjectionNode(
             output_type=output_type,
             fields=tuple(output_frame.entries),
-            input=input_lqp if output_type.cardinality else None,
+            input=input_frame.effective_donor if output_type.cardinality else None,
         )
         return projection, spans
+
+
+class _NodeSpans:
+    """A span per LQP node, keyed by `id`. It holds each node it has a span
+    for, so that no later node reuses the `id` of one the plan dropped."""
+
+    def __init__(self) -> None:
+        self._entries: dict[int, tuple[lqp.LQPNode, Span]] = {}
+
+    def __contains__(self, node: lqp.LQPNode) -> bool:
+        return id(node) in self._entries
+
+    def __setitem__(self, node: lqp.LQPNode, span: Span) -> None:
+        self._entries[id(node)] = (node, span)
+
+    def setdefault(self, node: lqp.LQPNode, span: Span) -> None:
+        self._entries.setdefault(id(node), (node, span))
+
+    def get(self, node: lqp.LQPNode) -> Span | None:
+        entry = self._entries.get(id(node))
+        return None if entry is None else entry[1]

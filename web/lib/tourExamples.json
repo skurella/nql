@@ -90,6 +90,9 @@
       "examples": [
         {
           "query": "group(customers, by: {country}).{country, n: count(value)}"
+        },
+        {
+          "query": "group(customers, by: {country}, into: {n: count(it), names: name})"
         }
       ]
     },
