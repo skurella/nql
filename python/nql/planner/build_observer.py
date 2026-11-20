@@ -16,9 +16,10 @@ class BuildObserver:
     def exit(self, node: ast.Node, span: Span, scope: Scope, result: lqp.LQPNode) -> None:
         """The walk has built `node` in `scope`; its LQP is `result`."""
 
-    def bind(self, scope: Scope, name: str, value: lqp.LQPNode) -> None:
+    def bind(self, scope: Scope, name: str, span: Span, value: lqp.LQPNode) -> None:
         """The innermost frame of `scope`, a struct literal's body or a
-        projection's output frame, has bound `name` to `value`."""
+        projection's output frame, has bound `name` to `value`, for the item
+        whose query text is `span`."""
 
     def lookup(
         self,

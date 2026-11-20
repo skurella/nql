@@ -256,7 +256,7 @@ class Builder:
             seen.add(item.name)
             item_lqp = self.visit(item.expr, inner_scope)
             frame.entries.append((item.name, item_lqp))
-            self._observer.bind(inner_scope, item.name, item_lqp)
+            self._observer.bind(inner_scope, item.name, item.span, item_lqp)
             relative_type = relative_field_type(item_lqp.output_type, context)
             out_fields.append(FieldDef(name=item.name, field_type=relative_type))
         # One struct per row of the context; every field already starts with it.
@@ -520,7 +520,7 @@ class Builder:
                         seen.add(field_def.name)
                         spans[field_def.name] = item.span
                         output_frame.entries.append((field_def.name, access))
-                        self._observer.bind(item_scope, field_def.name, access)
+                        self._observer.bind(item_scope, field_def.name, item.span, access)
                 case ast.StructItem(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
@@ -532,7 +532,7 @@ class Builder:
                     seen.add(name)
                     spans[name] = item.span
                     output_frame.entries.append((name, item_lqp))
-                    self._observer.bind(item_scope, name, item_lqp)
+                    self._observer.bind(item_scope, name, item.span, item_lqp)
 
         output_type = NqlType(StructType(fields=tuple(out_fields)), input_type.cardinality)
         projection = lqp.ProjectionNode(

@@ -57,7 +57,8 @@ def _describe(source: str, trace: dict[str, Any]) -> str:
             names = ", ".join(f"{entry['name']}=%{entry['node']}" for entry in bound)
             binder = f" {frame['bound_name']}=%{frame['input']}" if "bound_name" in frame else ""
             # A node the plan does not reach prints as `%None`.
-            frames.append(f"{frame['kind']}#{frame['id']}{binder}{{{names}}}")
+            kind = "output" if frame.get("output") else frame["kind"]
+            frames.append(f"{kind}#{frame['id']}{binder}{{{names}}}")
         lines.append(f"{head}  [{' | '.join(frames)}]")
     return "\n".join(lines) + "\n"
 
@@ -77,6 +78,8 @@ def _describe(source: str, trace: dict[str, Any]) -> str:
         "students | 1",
         "courses.{x: lectures | title}",
         "{x: 1}.{a: x}",
+        # A struct literal's body right above a value projection's input frame.
+        "courses.({t: title})",
     ],
 )
 def test_trace(source: str, parser: Parser, catalog: SchemaCatalog, snapshot: Any) -> None:
