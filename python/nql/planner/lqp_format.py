@@ -4,6 +4,7 @@ from typing import assert_never
 
 from nql import types
 from nql.planner import lqp
+from nql.planner.lqp_visitor import LQPVisitor, Slot
 
 
 class TypeFormatter:
@@ -55,57 +56,47 @@ def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None
     """Serialize an LQP to SSA-style text: one node per line, post-order DFS,
     shared nodes emitted once and referenced by %N elsewhere. Pass a
     `type_formatter` to share its alignment names with other output."""
-    type_formatter = type_formatter or TypeFormatter()
-    ids: dict[int, int] = {}
-    lines: list[str] = []
+    formatter = _FormatVisitor(type_formatter or TypeFormatter())
+    formatter.visit(root)
+    return "\n".join(formatter.lines) + "\n"
 
-    def walk(n: lqp.LQPNode) -> None:
-        if id(n) in ids:
-            return
-        for slot in lqp.slots(n):
-            walk(slot.child)
 
-        idx = len(ids)
-        ids[id(n)] = idx
+class _FormatVisitor(LQPVisitor[str]):
+    """Appends each node's line to `lines`; a node's result is its `%N`."""
 
-        def ref(child: lqp.LQPNode) -> str:
-            return f"%{ids[id(child)]}"
+    def __init__(self, type_formatter: TypeFormatter) -> None:
+        super().__init__()
+        self._type_formatter = type_formatter
+        self.lines: list[str] = []
 
-        match n:
-            case lqp.LiteralNode(value=v, output_type=t):
-                expr = f"literal {repr(v)} : {type_formatter.format(t)}"
-            case lqp.ScanNode(key=key, output_type=t):
-                expr = f"scan {key!r} : {type_formatter.format(t)}"
-            case lqp.ProjectionNode(fields=fields, input=input_node, output_type=t):
-                fields_str = ", ".join(f"{name}: {ref(child)}" for name, child in fields)
-                input_str = f" from {ref(input_node)}" if input_node is not None else ""
-                expr = f"projection{input_str} {{{fields_str}}} : {type_formatter.format(t)}"
-            case lqp.FieldAccessNode(producer=producer, field_name=name, output_type=t):
-                expr = f'field_access {ref(producer)} "{name}" : {type_formatter.format(t)}'
-            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, output_type=t):
-                expr = (
-                    f"lift {ref(producer)} to {ref(donor)} zip_depth {zip_depth}"
-                    f" : {type_formatter.format(t)}"
-                )
-            case lqp.FilterNode(input=input_node, predicate=predicate, output_type=t):
-                expr = f"filter {ref(input_node)} by {ref(predicate)} : {type_formatter.format(t)}"
-            case lqp.GroupByNode(input=input_node, key=key_node, output_type=t):
-                expr = f"group {ref(input_node)} by {ref(key_node)} : {type_formatter.format(t)}"
-            case lqp.FlattenNode(input=input_node, output_type=t):
-                expr = f"flatten {ref(input_node)} : {type_formatter.format(t)}"
-            case lqp.BinaryExprNode(op=operator, left=left, right=right, output_type=t):
-                expr = (
-                    f"binary_expr {operator.symbol}"
-                    f" {ref(left)} {ref(right)} : {type_formatter.format(t)}"
-                )
-            case lqp.UnaryExprNode(op=operator, operand=operand, output_type=t):
-                expr = f"unary_expr {operator.symbol} {ref(operand)} : {type_formatter.format(t)}"
-            case lqp.AggregateNode(function=function, operand=operand, output_type=t):
-                expr = f"aggregate {function.name} {ref(operand)} : {type_formatter.format(t)}"
+    def visit_node(self, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> str:
+        match node:
+            case lqp.LiteralNode(value=v):
+                expr = f"literal {v!r}"
+            case lqp.ScanNode(key=key):
+                expr = f"scan {key!r}"
+            case lqp.ProjectionNode(fields=fields, input=input_node):
+                fields_str = ", ".join(f"{name}: {self.visit(child)}" for name, child in fields)
+                input_str = f" from {self.visit(input_node)}" if input_node is not None else ""
+                expr = f"projection{input_str} {{{fields_str}}}"
+            case lqp.FieldAccessNode(producer=producer, field_name=name):
+                expr = f'field_access {self.visit(producer)} "{name}"'
+            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):
+                expr = f"lift {self.visit(producer)} to {self.visit(donor)} zip_depth {zip_depth}"
+            case lqp.FilterNode(input=input_node, predicate=predicate):
+                expr = f"filter {self.visit(input_node)} by {self.visit(predicate)}"
+            case lqp.GroupByNode(input=input_node, key=key_node):
+                expr = f"group {self.visit(input_node)} by {self.visit(key_node)}"
+            case lqp.FlattenNode(input=input_node):
+                expr = f"flatten {self.visit(input_node)}"
+            case lqp.BinaryExprNode(op=operator, left=left, right=right):
+                expr = f"binary_expr {operator.symbol} {self.visit(left)} {self.visit(right)}"
+            case lqp.UnaryExprNode(op=operator, operand=operand):
+                expr = f"unary_expr {operator.symbol} {self.visit(operand)}"
+            case lqp.AggregateNode(function=function, operand=operand):
+                expr = f"aggregate {function.name} {self.visit(operand)}"
             case _:
-                assert_never(n)
-
-        lines.append(f"%{idx} = {expr}")
-
-    walk(root)
-    return "\n".join(lines) + "\n"
+                assert_never(node)
+        node_ref = f"%{len(self.lines)}"
+        self.lines.append(f"{node_ref} = {expr} : {self._type_formatter.format(node.output_type)}")
+        return node_ref

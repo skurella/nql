@@ -6,6 +6,7 @@ from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
+from nql.planner.lqp_visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BodyFrame,
     InputFrame,
@@ -76,6 +77,12 @@ class Builder:
         # it, or for nodes the builder adds itself (lifts, group keys, `*`
         # reads) the source they stand for.
         self._spans = _NodeSpans()
+        # The nodes a function passed to `apply_argument` as `to` and `it`.
+        # The builder gives a function's nodes the call's span only after its
+        # `build` returns, so while the argument is applied these nodes may have no
+        # span yet. A call nested in the argument must not give them its own
+        # span.
+        self._argument_inputs: set[lqp.LQPNode] = set()
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -382,6 +389,9 @@ class Builder:
             ) -> lqp.ProjectionNode:
                 parameter = parameters[name]
                 assert parameter.scoping is Scoping.FUNCTION
+                builder._argument_inputs.add(to)
+                if it is not None:
+                    builder._argument_inputs.add(it)
                 body = arguments[name]
                 if not isinstance(body, ast.StructLiteral):
                     raise AnnotationError(
@@ -410,18 +420,14 @@ class Builder:
             def function_span(self, name: str, field: str) -> Span:
                 return function_spans[name][field]
 
+        # Every node built before the call has a span, except those that an
+        # enclosing call is still building, which reach this call only through
+        # `apply_argument`'s `to` and `it`.
+        built_before_call = self._spans.nodes() | self._argument_inputs
         result = function.build(_Call())
         # The nodes the function built that no query text produced, such as
-        # its own node, span the call. They are the nodes beneath the result
-        # without a span yet: every node built from query text has one, so
-        # the walk stops there.
-        self._spans.setdefault(result, node.span)
-        pending: list[lqp.LQPNode] = [slot.child for slot in lqp.slots(result)]
-        while pending:
-            lqp_node = pending.pop()
-            if lqp_node not in self._spans:
-                self._spans[lqp_node] = node.span
-                pending.extend(slot.child for slot in lqp.slots(lqp_node))
+        # its own node, span the call.
+        _CallSpanVisitor(self._spans, node.span, built_before_call).visit(result)
         # Every given argument is built, so its errors are reported and it has
         # a type to show.
         assert all(id(arguments[name]) in self._built for name in given_parameters)
@@ -574,3 +580,30 @@ class _NodeSpans:
     def get(self, node: lqp.LQPNode) -> Span | None:
         entry = self._entries.get(id(node))
         return None if entry is None else entry[1]
+
+    def nodes(self) -> set[lqp.LQPNode]:
+        """The nodes that have a span now."""
+        return {node for node, _ in self._entries.values()}
+
+
+class _CallSpanVisitor(LQPVisitor[None]):
+    """Gives a call's span to the nodes its function built that have none. It
+    visits the call's result and, through slots, the nodes it reads, but
+    neither visits nor goes through the nodes in `built_before_call`: nodes
+    that had a span before the call's function ran, and nodes an enclosing
+    call's function is still building, which get that call's span when it
+    returns. Nodes given a span during the call, such as its arguments'
+    projections, are still visited."""
+
+    def __init__(self, spans: _NodeSpans, span: Span, built_before_call: set[lqp.LQPNode]) -> None:
+        super().__init__()
+        self._spans = spans
+        self._span = span
+        self._built_before_call = built_before_call
+
+    def visit(self, node: lqp.LQPNode) -> None:
+        if node not in self._built_before_call:
+            super().visit(node)
+
+    def visit_node(self, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> None:
+        self._spans.setdefault(node, self._span)

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import NamedTuple, assert_never
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import NqlType, StructType
@@ -309,40 +308,3 @@ type LQPNode = (
     | AggregateNode
     | ScanNode
 )
-
-
-class Slot(NamedTuple):
-    """One input of an LQP node: the slot's `role`, the `child` node in it,
-    and whether it is a `shape` slot, giving the consumer its shape rather
-    than data it computes with: a table projection's `input` and a lift's
-    `donor` (docs/lqp.md)."""
-
-    role: str
-    child: LQPNode
-    shape: bool
-
-
-def slots(node: LQPNode) -> list[Slot]:
-    """The node's inputs, in the order the text plan numbers them."""
-    match node:
-        case LiteralNode() | ScanNode():
-            return []
-        case ProjectionNode(fields=fields, input=input_node):
-            head = [Slot("input", input_node, True)] if input_node is not None else []
-            return head + [Slot(name, child, False) for name, child in fields]
-        case FieldAccessNode(producer=producer):
-            return [Slot("producer", producer, False)]
-        case LiftNode(producer=producer, donor=donor):
-            return [Slot("producer", producer, False), Slot("donor", donor, True)]
-        case FilterNode(input=input_node, predicate=predicate):
-            return [Slot("input", input_node, False), Slot("predicate", predicate, False)]
-        case GroupByNode(input=input_node, key=key_node):
-            return [Slot("input", input_node, False), Slot("key", key_node, False)]
-        case FlattenNode(input=input_node):
-            return [Slot("input", input_node, False)]
-        case BinaryExprNode(left=left, right=right):
-            return [Slot("left", left, False), Slot("right", right, False)]
-        case UnaryExprNode(operand=operand) | AggregateNode(operand=operand):
-            return [Slot("operand", operand, False)]
-        case _:
-            assert_never(node)
