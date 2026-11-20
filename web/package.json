@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "stage-assets": "node scripts/stage-assets.mjs && node scripts/tour-results.mjs",
+    "stage-assets": "node scripts/stage-assets.mjs && node scripts/tour-results.mjs && node scripts/explainer-traces.mjs",
     "predev": "npm run stage-assets",
     "dev": "next dev",
     "prebuild": "npm run stage-assets",

@@ -41,10 +41,10 @@ function isOwnRequest(url: string, origin: string): boolean {
 }
 
 // Every page is behind the login gate.
-test("landing and language pages render", async ({ page }) => {
+test("landing, language and explain pages render", async ({ page }) => {
   const login = await page.request.post("/api/auth", { data: { password: SMOKE_PASSWORD } });
   expect(login.ok()).toBe(true);
-  for (const path of ["/", "/language"]) {
+  for (const path of ["/", "/language", "/explain"]) {
     const response = await page.goto(path);
     expect(response?.ok(), path).toBe(true);
     await expect(page.locator("main")).toBeVisible();

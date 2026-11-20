@@ -321,6 +321,8 @@ function splinePath(points: Point[]): string {
 }
 
 interface AlignmentChipsProps {
+  /** Not built yet: hidden. */
+  unbuilt?: boolean;
   names: string[];
   /** The tooltip; defaults to the cardinality the chips spell. */
   title?: string;
@@ -334,11 +336,11 @@ interface AlignmentChipsProps {
   onPin: (name: string) => void;
 }
 
-function AlignmentChips({ names, title, at, on, pinned, tabStops, onHover, onPin }: AlignmentChipsProps) {
+function AlignmentChips({ names, title, at, on, pinned, tabStops, onHover, onPin, unbuilt }: AlignmentChipsProps) {
   const left = at.x - (names.length * CHIP) / 2;
   const top = at.y - CHIP / 2;
   return (
-    <g className={"pgPlanAlignmentChips" + (on ? " on" : "")}>
+    <g className={"pgPlanAlignmentChips" + (on ? " on" : "") + (unbuilt ? " unbuilt" : "")}>
       <title>{title ?? `@ (${names.join(", ")}${names.length === 1 ? "," : ""})`}</title>
       {names.map((name, i) => (
         <g
@@ -386,12 +388,17 @@ interface PlanGraphProps {
   /** The graph's height as the reader set it; null for its own (capped) height. */
   height: number | null;
   onHeightChange: (height: number | null) => void;
+  /** The nodes built so far, for a plan shown while it is built; the rest are
+   * hidden in their final places. Undefined shows the whole plan. */
+  built?: ReadonlySet<number>;
+  /** The node the build is at, outlined; null for none. */
+  current?: number | null;
 }
 
 /** The smallest height a reader can give the plan. */
 export const PLAN_MIN_HEIGHT = 120;
 
-export default function PlanGraph({ graph, onHighlight, height, onHeightChange }: PlanGraphProps) {
+export default function PlanGraph({ graph, onHighlight, height, onHeightChange, built, current = null }: PlanGraphProps) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -432,12 +439,36 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
     setZoom(z);
     const scroller = scrollerRef.current;
     if (!scroller) return;
+    // A plan shown while it is built follows the node being built instead.
+    if (built !== undefined) return;
     const frame = requestAnimationFrame(() => {
       scroller.scrollTop = scroller.scrollHeight;
       scroller.scrollLeft = layout.result.x * z - scroller.clientWidth / 2;
     });
     return () => cancelAnimationFrame(frame);
   }, [layout]);
+
+  // Bring the node being built into view when it is outside.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const placed = layout?.nodes.find(({ node }) => node.id === current);
+    if (!scroller || !placed) return;
+    const x = placed.x * zoom;
+    const y = placed.y * zoom;
+    const margin = NODE_H * zoom;
+    const outside =
+      x < scroller.scrollLeft + margin ||
+      x > scroller.scrollLeft + scroller.clientWidth - margin ||
+      y < scroller.scrollTop + margin ||
+      y > scroller.scrollTop + scroller.clientHeight - margin;
+    if (!outside) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scroller.scrollTo({
+      left: x - scroller.clientWidth / 2,
+      top: y - scroller.clientHeight / 2,
+      behavior: reduce ? "auto" : "smooth",
+    });
+  }, [current, layout, zoom]);
 
   // The node in focus marks its source in the editor; leaving the graph clears it.
   const focusNode = hoverNode ?? selected;
@@ -453,15 +484,37 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
   if (error) return <div className="pgPlanGraphLoading">Could not lay out the plan: {error}</div>;
   if (!layout) return <div className="pgPlanGraphLoading">Laying out plan&hellip;</div>;
 
-  const selectedNode = graph.nodes.find((n) => n.id === selected);
+  const isBuilt = (id: number) => built === undefined || built.has(id);
+  // A node is built after its producers, so an edge is built with its consumer;
+  // the edge into the result, with the root.
+  const edgeBuilt = (to: number | null) => isBuilt(to ?? graph.root);
+  // What a trace or selection names is limited to the nodes built so far.
+  const builtFocus = (f: AlignmentFocus): AlignmentFocus =>
+    built === undefined
+      ? f
+      : {
+          ...f,
+          carriers: new Set([...f.carriers].filter(isBuilt)),
+          origins: new Set([...f.origins].filter(isBuilt)),
+          folds: new Set([...f.folds].filter(isBuilt)),
+        };
+  const selectedNode = selected !== null && isBuilt(selected) ? graph.nodes.find((n) => n.id === selected) : undefined;
   const activeAlignment = hoverAlignment ?? pinnedAlignment;
-  const focus = activeAlignment ? alignmentFocus(graph, activeAlignment) : null;
+  // An alignment no built node carries yet has nothing to trace.
+  const traced = (name: string | null): AlignmentFocus | null => {
+    if (name === null) return null;
+    const f = builtFocus(alignmentFocus(graph, name));
+    return f.carriers.size > 0 ? f : null;
+  };
+  const focus = traced(activeAlignment);
+  const pinnedFocus = traced(pinnedAlignment);
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const pinAlignment = (name: string) => setPinnedAlignment((p) => (p === name ? null : name));
   // One tab stop per alignment, on its first chip, so a large plan is not dozens of identical stops.
   const seenAlignments = new Set<string>();
-  const chipTabStops = layout.edges.map(({ alignments }) => {
+  const chipTabStops = layout.edges.map(({ alignments, to }) => {
     const stops = new Set<number>();
+    if (!edgeBuilt(to)) return stops;
     alignments?.names.forEach((name, i) => {
       if (!seenAlignments.has(name)) {
         seenAlignments.add(name);
@@ -528,7 +581,10 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
             <path
               key={i}
               className={
-                "pgPlanEdge" + (shape ? " shape" : "") + (edgeOn(focus, from, to, graph.root) ? " on" : "")
+                "pgPlanEdge" +
+                (shape ? " shape" : "") +
+                (edgeOn(focus, from, to, graph.root) ? " on" : "") +
+                (edgeBuilt(to) ? "" : " unbuilt")
               }
               d={splinePath(points)}
               markerEnd="url(#pgPlanArrow)"
@@ -536,7 +592,12 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
           ))}
           {layout.edges.map(({ role, from, to }, i) =>
             role ? (
-              <g key={i} className={"pgPlanRole" + (edgeOn(focus, from, to, graph.root) ? " on" : "")}>
+              <g
+                key={i}
+                className={
+                  "pgPlanRole" + (edgeOn(focus, from, to, graph.root) ? " on" : "") + (edgeBuilt(to) ? "" : " unbuilt")
+                }
+              >
                 <rect
                   x={role.anchor === "start" ? role.at.x - 1 : role.at.x - role.text.length * ROLE_CHAR - 1}
                   y={role.at.y - ROLE_FONT / 2 - 1}
@@ -562,7 +623,9 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
                   (selected === node.id ? " selected" : "") +
                   (focus?.carriers.has(node.id) ? " on" : "") +
                   (focus?.origins.has(node.id) ? " origin" : "") +
-                  (focus?.folds.has(node.id) ? " fold" : "")
+                  (focus?.folds.has(node.id) ? " fold" : "") +
+                  (isBuilt(node.id) ? "" : " unbuilt") +
+                  (current === node.id ? " current" : "")
                 }
                 tabIndex={0}
                 role="button"
@@ -617,6 +680,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
                 tabStops={chipTabStops[i]}
                 onHover={setHoverAlignment}
                 onPin={pinAlignment}
+                unbuilt={!edgeBuilt(to)}
               />
             ) : null,
           )}
@@ -635,6 +699,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
                 on={focus?.carriers.has(node.id) ?? false}
                 pinned={pinnedAlignment}
                 tabStops={new Set()}
+                unbuilt={!isBuilt(node.id)}
                 onHover={(name) => {
                   // The chips sit on the node: keep it hovered while the pointer is over them.
                   setHoverAlignment(name);
@@ -644,7 +709,11 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
               />
             );
           })}
-          <g className={"pgPlanResult" + (focus?.carriers.has(graph.root) ? " on" : "")}>
+          <g
+            className={
+              "pgPlanResult" + (focus?.carriers.has(graph.root) ? " on" : "") + (isBuilt(graph.root) ? "" : " unbuilt")
+            }
+          >
             <rect
               x={layout.result.x - RESULT_W / 2}
               y={layout.result.y - RESULT_H / 2}
@@ -669,7 +738,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
       />
       {/* Always mounted, so screen readers announce changes; pins only, not hovers. */}
       <div className="pgSrOnly" aria-live="polite">
-        {pinnedAlignment ? traceSummary(alignmentFocus(graph, pinnedAlignment), byId) : ""}
+        {pinnedFocus ? traceSummary(pinnedFocus, byId) : ""}
       </div>
       {focus ? (
         <div className="pgPlanSelected">
