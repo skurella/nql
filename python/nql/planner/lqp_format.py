@@ -69,32 +69,31 @@ class _FormatVisitor(lqp.LQPVisitor[str]):
         self.lines: list[str] = []
 
     def visit_node(self, node: lqp.LQPNode) -> str:
-        ref = self.visit
         match node:
             case lqp.LiteralNode(value=v):
                 expr = f"literal {v!r}"
             case lqp.ScanNode(key=key):
                 expr = f"scan {key!r}"
             case lqp.ProjectionNode(fields=fields, input=input_node):
-                fields_str = ", ".join(f"{name}: {ref(child)}" for name, child in fields)
-                input_str = f" from {ref(input_node)}" if input_node is not None else ""
+                fields_str = ", ".join(f"{name}: {self.visit(child)}" for name, child in fields)
+                input_str = f" from {self.visit(input_node)}" if input_node is not None else ""
                 expr = f"projection{input_str} {{{fields_str}}}"
             case lqp.FieldAccessNode(producer=producer, field_name=name):
-                expr = f'field_access {ref(producer)} "{name}"'
+                expr = f'field_access {self.visit(producer)} "{name}"'
             case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):
-                expr = f"lift {ref(producer)} to {ref(donor)} zip_depth {zip_depth}"
+                expr = f"lift {self.visit(producer)} to {self.visit(donor)} zip_depth {zip_depth}"
             case lqp.FilterNode(input=input_node, predicate=predicate):
-                expr = f"filter {ref(input_node)} by {ref(predicate)}"
+                expr = f"filter {self.visit(input_node)} by {self.visit(predicate)}"
             case lqp.GroupByNode(input=input_node, key=key_node):
-                expr = f"group {ref(input_node)} by {ref(key_node)}"
+                expr = f"group {self.visit(input_node)} by {self.visit(key_node)}"
             case lqp.FlattenNode(input=input_node):
-                expr = f"flatten {ref(input_node)}"
+                expr = f"flatten {self.visit(input_node)}"
             case lqp.BinaryExprNode(op=operator, left=left, right=right):
-                expr = f"binary_expr {operator.symbol} {ref(left)} {ref(right)}"
+                expr = f"binary_expr {operator.symbol} {self.visit(left)} {self.visit(right)}"
             case lqp.UnaryExprNode(op=operator, operand=operand):
-                expr = f"unary_expr {operator.symbol} {ref(operand)}"
+                expr = f"unary_expr {operator.symbol} {self.visit(operand)}"
             case lqp.AggregateNode(function=function, operand=operand):
-                expr = f"aggregate {function.name} {ref(operand)}"
+                expr = f"aggregate {function.name} {self.visit(operand)}"
             case _:
                 assert_never(node)
         node_ref = f"%{len(self.lines)}"
