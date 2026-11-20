@@ -164,6 +164,73 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.GroupByNode(group_type((a,)), rows(a), key_at(a)),
         "does not mint a fresh alignment",
     ),
+    "group_output_spliced": (
+        lambda: lqp.GroupByNode(
+            NqlType(
+                StructType(
+                    fields=(
+                        FieldDef("x", NqlType(IntType())),
+                        FieldDef("value", row_type((Alignment(),))),
+                    )
+                ),
+                cardinality=(b,),
+            ),
+            rows(a),
+            key_at(a),
+        ),
+        "are not \\['key', 'value'\\]",
+    ),
+    "group_key_differs_from_key_element": (
+        lambda: lqp.GroupByNode(
+            NqlType(
+                StructType(
+                    fields=(
+                        FieldDef("key", NqlType(IntType())),
+                        FieldDef("value", row_type((Alignment(),))),
+                    )
+                ),
+                cardinality=(b,),
+            ),
+            rows(a),
+            key_at(a),
+        ),
+        "is not its key's element",
+    ),
+    "group_value_not_a_list": (
+        lambda: lqp.GroupByNode(
+            NqlType(
+                StructType(
+                    fields=(FieldDef("key", row_type(())), FieldDef("value", row_type(()))),
+                ),
+                cardinality=(b,),
+            ),
+            rows(a),
+            key_at(a),
+        ),
+        "is not a list of structs",
+    ),
+    "group_value_field_not_in_input": (
+        lambda: lqp.GroupByNode(
+            NqlType(
+                StructType(
+                    fields=(
+                        FieldDef("key", row_type(())),
+                        FieldDef(
+                            "value",
+                            NqlType(
+                                StructType(fields=(FieldDef("y", NqlType(IntType())),)),
+                                (Alignment(),),
+                            ),
+                        ),
+                    ),
+                ),
+                cardinality=(b,),
+            ),
+            rows(a),
+            key_at(a),
+        ),
+        "has fields its input does not",
+    ),
     "aggregate_keeps_operand_cardinality": (
         lambda: lqp.AggregateNode(NqlType(IntType(), cardinality=(a,)), _sum(), ints(a)),
         "AggregateNode output",
