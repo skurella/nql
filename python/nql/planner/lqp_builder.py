@@ -3,7 +3,7 @@ from typing import assert_never
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, singleton_message
 from nql.functions.catalog import FunctionCatalog, builtin_functions
-from nql.functions.declarations import CallSite, ListFunction, Scoping
+from nql.functions.declarations import CallSite, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
 from nql.planner.scope import (
@@ -340,8 +340,53 @@ class Builder:
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
         arguments = bind_arguments(node, function)
         written = {*function.positional_parameters, *(arg.name for arg in node.named_args)}
+        parameters = {parameter.name: parameter for parameter in function.named_parameters}
+        # Per per-element argument built so far, the span of the item that
+        # produced each output field.
+        field_spans: dict[str, dict[str, Span]] = {}
+        builder = self
 
-        result = function.build(_CallSite(self, node, scope, function, arguments, written))
+        class _CallSite(CallSite):
+            """The call as `function.build` sees it; `self` is the call site
+            and `builder` the LQP builder."""
+
+            @property
+            def span(self) -> Span:
+                return node.span
+
+            @property
+            def context(self) -> Cardinality:
+                return context_cardinality(scope)
+
+            def value(self, name: str) -> lqp.LQPNode:
+                assert name not in parameters or parameters[name].scoping is Scoping.VALUE
+                return builder.visit(arguments[name], scope)
+
+            def per_element(self, name: str, of: lqp.LQPNode) -> lqp.ProjectionNode:
+                parameter = parameters[name]
+                assert parameter.scoping is Scoping.PER_ELEMENT
+                body = arguments[name]
+                if not isinstance(body, ast.StructLiteral):
+                    raise AnnotationError(
+                        f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
+                        body.span,
+                    )
+                # Not visited as a struct literal: built as the body of a
+                # projection over `of`, once per element.
+                projection, spans = builder._visit_projection_body(body.fields, of, scope)
+                builder._spans.setdefault(id(projection), body.span)
+                if name in written:
+                    # A written argument has a type to show. A left-out one is
+                    # built from an AST that lives only during this call, so
+                    # its `id` is not kept.
+                    builder._built[id(body)] = projection
+                field_spans[name] = spans
+                return projection
+
+            def field_span(self, name: str, field_name: str) -> Span:
+                return field_spans[name][field_name]
+
+        result = function.build(_CallSite())
         # Every written argument is built, so its errors are reported and it
         # has a type to show.
         assert all(id(arguments[name]) in self._built for name in written)
@@ -406,20 +451,6 @@ class Builder:
         fields (docs/scope.md)."""
         return [*scope, InputFrame(input_lqp, bound_name=bound_name(binder))]
 
-    def build_body(
-        self, body: ast.StructLiteral, input_lqp: lqp.LQPNode, scope: Scope, written: bool
-    ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
-        """A struct literal argument built as the body of a projection over
-        `input_lqp`, evaluated once per element; also returns, per output
-        field, the span of the item that produced it. A `written` body has a
-        type to show; a left-out one is built from an AST that lives only
-        during its call, so its `id` is not kept."""
-        projection, spans = self._visit_projection_body(body.fields, input_lqp, scope)
-        self._spans.setdefault(id(projection), body.span)
-        if written:
-            self._built[id(body)] = projection
-        return projection, spans
-
     def _visit_projection_body(
         self,
         items: list[ast.BodyItem],
@@ -477,56 +508,3 @@ class Builder:
             input=input_lqp if output_type.cardinality else None,
         )
         return projection, spans
-
-
-class _CallSite(CallSite):
-    """The `CallSite` the builder gives a list function's `build`: a call
-    in `scope`, with its bound `arguments`, those the call wrote, and the
-    output field spans of each per-element argument built so far."""
-
-    def __init__(
-        self,
-        builder: Builder,
-        node: ast.Call,
-        scope: Scope,
-        function: ListFunction,
-        arguments: dict[str, ast.Expression],
-        written: set[str],
-    ) -> None:
-        self._builder = builder
-        self._node = node
-        self._scope = scope
-        self._arguments = arguments
-        self._written = written
-        self._parameters = {parameter.name: parameter for parameter in function.named_parameters}
-        self._field_spans: dict[str, dict[str, Span]] = {}
-
-    @property
-    def span(self) -> Span:
-        return self._node.span
-
-    @property
-    def context(self) -> Cardinality:
-        return context_cardinality(self._scope)
-
-    def value(self, name: str) -> lqp.LQPNode:
-        assert name not in self._parameters or self._parameters[name].scoping is Scoping.VALUE
-        return self._builder.visit(self._arguments[name], self._scope)
-
-    def per_element(self, name: str, of: lqp.LQPNode) -> lqp.ProjectionNode:
-        parameter = self._parameters[name]
-        assert parameter.scoping is Scoping.PER_ELEMENT
-        body = self._arguments[name]
-        if not isinstance(body, ast.StructLiteral):
-            raise AnnotationError(
-                f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
-                body.span,
-            )
-        projection, spans = self._builder.build_body(
-            body, of, self._scope, written=name in self._written
-        )
-        self._field_spans[name] = spans
-        return projection
-
-    def field_span(self, name: str, field_name: str) -> Span:
-        return self._field_spans[name][field_name]
