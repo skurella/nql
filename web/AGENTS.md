@@ -139,8 +139,9 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
   fractional ones leave a 1px misalignment between sticky and
   non-sticky cells.
 - **Changes to the language pipeline are announced first.** If web
-  work needs a change under `python/nql/planner/` or
-  `python/nql/exec/`, announce it to the language side before the PR
+  work needs a change under `python/nql/planner/`,
+  `python/nql/exec/`, `python/nql/functions/` or `python/nql/values.py`,
+  announce it to the language side before the PR
   merges, since open language branches build on that code. A child
   session raises it with its orchestrator, which tells the language
   orchestrator; without an orchestrator, tell the owner.

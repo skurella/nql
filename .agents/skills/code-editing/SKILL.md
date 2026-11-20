@@ -22,4 +22,4 @@ description: Conventions to follow when writing or editing code in this repo.
 
 ## Debuggable lines
 
-- **Split nontrivial pipelines across named locals.** Avoid packing several meaningful operations into one expression such as `Executor(catalog).execute(Builder(annotator).build(node))`; bind the intermediate values (`builder`, `lqp_root`, `executor`, `result`) so failures and debugger stops have useful names. Fluent APIs are fine when the chain is the API's idiom, but ordinary construction/parsing/building/execution steps should be one responsibility per line.
+- **Split nontrivial pipelines across named locals.** Avoid packing several meaningful operations into one expression such as `Executor(catalog).execute(Builder(catalog).build(node))`; bind the intermediate values (`builder`, `lqp_root`, `executor`, `result`) so failures and debugger stops have useful names. Fluent APIs are fine when the chain is the API's idiom, but ordinary construction/parsing/building/execution steps should be one responsibility per line.

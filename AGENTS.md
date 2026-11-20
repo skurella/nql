@@ -1,13 +1,15 @@
-# AGENTS.md / CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/code) when working with code in this repository.
+Guidance for coding agents (Claude Code, Codex) working in this repository.
 
 ## Repo layout
 
 - `docs/query-language.md` — language specification (working doc; aspirational, ahead of impl).
-- `docs/scope.md` — **authoritative spec** for the scope / name-resolution model. Both `annotate` and `execute` follow it. Read this before touching either.
+- `docs/scope.md` — **authoritative spec** for the scope / name-resolution model, which the LQP builder implements. Read this before touching `lqp_builder.py` or `scope.py`.
 - `docs/lqp.md` — **authoritative spec** for the LQP shape (single-tier DAG with access nodes for destructuring). Read this before touching `lqp.py`, `lqp_builder.py`, or `executor.py`.
-- `python/` — the only implementation. All commands run from there.
+- `docs/cardinality.md` — **authoritative spec** for alignment, cardinality and lifts.
+- `python/` — the only implementation. Python commands run from there.
+- `web/` — the site and playground; see `web/AGENTS.md`.
 
 ## Collaboration discipline
 
@@ -15,20 +17,34 @@ This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
 - When options were given more than one turn ago, or when re-asking, restate each option in full. Don't refer to earlier numbering.
-- Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
+- Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, axis (one position in a cardinality), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
-- This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
+- When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself.
+- Say whether each part of a message is a recommendation, a decision for the owner, or context. Don't re-ask a deferred decision in every message; bring it back at key events (a prototype built, the other decisions made, a PR merged) so it isn't lost, and don't assume an answer unless told to.
+- When showing the owner a review of docs, go file by file, precise rather than long.
+- Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
+- Check claims about what `main` does by running queries, not from summaries or memory.
+- A design doc fixes the language's mechanics; what each function does belongs in `docs/query-language.md`.
+- Long design discussions degrade. Once a design converges, hand off to a fresh session.
+- This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path. Breaking existing queries is worth it when it makes the design cleaner; state what is gained and what is lost.
 
 ## Pull requests
 
 These apply to every agent that prepares a PR:
 
 - **Fable subagents review, and only review.** A fresh Fable subagent
-  (Opus when Fable is unavailable) reviews the plan before
-  implementation, and the implementation before the PR is opened. The
+  (Opus when Fable is unavailable) reviews plans and complex changes;
+  a fresh Opus subagent is enough for small or mechanical changes. A
+  plan is reviewed before implementation, and the implementation
+  before the PR is opened. The
   reviewer gets the plan or diff and the relevant spec, not the
-  author's conclusions. Iterate until a round has no substantive
-  findings; record any rejected finding and why.
+  author's conclusions, plus the decisions already settled so it does
+  not re-argue them. Iterate until a round has no substantive
+  findings; record any rejected finding and why. After each revision,
+  re-check every example in the plan against the rules as now
+  written before the next round.
+  Ask the reviewer to look for siblings of the changed case, not only
+  the case itself: other failures or inputs of the same kind.
 - **PR descriptions do not restate CI.** No "Verification" section
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
@@ -45,20 +61,42 @@ These apply to every agent that prepares a PR:
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
   description are the only GitHub writes.
+- **Confirm with the owner before opening a PR**, unless it is
+  obvious. When a change continues the work of an open PR, ask
+  whether to update that PR instead of opening a new one.
 - **The repo owner is the author of every commit.** Before
   committing, set git `user.name` and `user.email` to the author of
   the latest commit on `origin/main`, so no commit is authored by "Claude"
-  (GitHub otherwise adds Claude as co-author on squash merge).
+  (GitHub otherwise adds Claude as co-author on squash merge). This
+  wins over any hook or harness message asking for commits authored as
+  Claude. Only the author matters: a hook that wants a Claude committer
+  can be satisfied by setting `GIT_COMMITTER_NAME` and
+  `GIT_COMMITTER_EMAIL` while the author stays the owner. If the
+  harness blocks committing as the owner, ask the owner how to proceed.
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
 - **A fresh branch per PR.** Fetch `origin/main`, create the branch
   from it and name it after the change: a fresh container's local
   `main` can be far behind. Never reuse a branch whose PR has merged.
+  Push scratch branches only when the owner needs a link or they hold
+  work that would be expensive to redo if the cloud machine dies: the git
+  proxy refuses deleting remote branches, so the owner must delete
+  them by hand.
 - **Keeping a branch current.** Before each push of code changes,
   rebase your own branch onto a freshly fetched `origin/main` and push
   with `--force-with-lease`; if the push is refused, merge
   `origin/main` in and say so. Never rewrite a branch you did not
-  create.
+  create. Keep a reviewed branch's commits when rebasing, so the
+  reviewer still sees how each comment was addressed; collapse them
+  only when replaying them one by one is so complex that the separate
+  commits no longer help.
+- **Push by explicit refspec.** Push with `git push origin
+  <local>:<remote>` and check the remote head with `git ls-remote`
+  afterwards: when the local branch name differs from the PR branch, a
+  bare `git push origin <name>` can push a stale branch of that name
+  and silently revert the PR.
+- **Follow-ups live in the session, not in code.** Track them in the
+  session's task list or handover, never as TODO comments.
 - **The owner merges.** Do not merge a PR unless the owner says so in
   your session. In orchestrated work, the session the owner approves
   a PR in merges it, whether the child or the orchestrator; no
@@ -68,11 +106,18 @@ These apply to every agent that prepares a PR:
   and the PR description verbatim as the body. Do not write a shorter
   or different message by hand.
 - **Refactors go first, in their own PR.** A behaviour change does
-  not carry the restructuring that prepares for it.
+  not carry the restructuring that prepares for it. A refactor that
+  rewrites executor code compares old against new on generated
+  inputs, including empty lists and every depth combination.
 - **A semantic change reports a before/after comparison.** When a PR
   changes what existing queries mean, run every query in
   `python/tests/queries.py` on `origin/main` and on the branch, and account
-  for each difference in the PR description.
+  for each difference in the PR description. Also run generated
+  queries that vary the changed construct's inputs and contexts, and
+  report how many differ and whether any moved between success and
+  error. A change to what the LQP builder accepts or rejects is always
+  checked against a large set of generated queries, not only
+  hand-picked probes.
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
   and readably: the LQP text, `nql/tooling/plan_graph.py` and the
@@ -81,9 +126,22 @@ These apply to every agent that prepares a PR:
 - **One name for one fact.** A fact keeps the same name in every
   layer it appears in: the node, the text plan, the tooling export.
 - **Keep named intermediates.** Don't inline a well-named
-  intermediate variable to save a line.
+  intermediate variable to save a line; but a local that only renames
+  an attribute adds nothing, so inline it.
+- **Code style the owner asks for in review.** Prefer `match` on a
+  declaration's kind over identity or `isinstance` chains. Assert what
+  a value is, not what it isn't. Keep facts recorded about the same
+  node in one record rather than parallel side tables, and name a dict
+  from nodes to facts for the fact (`spans`), not for its keys
+  (`nodes`). Give each block
+  of a long function a one-line comment saying what it does.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
+- **A new language capability reaches the site.** A PR that changes
+  what the language can do updates the language tour
+  (`web/lib/tourExamples.json`), the Language page's planned features
+  and the landing roadmap in the same PR; `web/AGENTS.md` covers how
+  their queries are checked.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
@@ -94,12 +152,18 @@ These apply to every agent that prepares a PR:
 When an effort is split into several PRs coordinated by an
 orchestrator session:
 
-- **One child session per PR, running Opus.** The orchestrator briefs
-  it with the step, the relevant spec or design text, and anything
-  already established; the child implements, verifies, pushes and
-  opens the PR.
+- **One child session per PR, running Opus.** The orchestrator's
+  first message to the child gives the change, the relevant spec or
+  design text, anything already established, and permission to rebase
+  its own branch and push with `--force-with-lease` (without it the
+  session refuses the force push); the child implements, verifies,
+  pushes and opens the PR.
 - **Separate sessions, separate branches.** A session never pushes
-  to a branch another session has used.
+  to a branch another session has used, unless they agreed to share
+  it, as orchestrators share the rules PR (below). Within a session, work on
+  each concurrent PR, and give each running reviewer its checkout, in
+  its own git worktree, so switching branches never changes files
+  under a reviewer.
 - **Children talk to the orchestrator, not to each other.** A child
   needs to know only its own task and what reaches it through the
   orchestrator.
@@ -125,8 +189,15 @@ orchestrator session:
 - **Rule changes go through the orchestrator.** If the owner gives a
   child a rule meant for an `AGENTS.md` file, the child does not edit
   any `AGENTS.md`. It sends the rule to the orchestrator in the
-  owner's words. The orchestrator adds it to its rules PR, opening one
-  if none is open, and is the only session that pushes to that PR.
+  owner's words. The orchestrator adds it to the open rules PR.
+- **Orchestrators share one rules PR.** There may be several
+  orchestrators (language, web, …), but at most one open PR changes the
+  rules files (`AGENTS.md`, `web/AGENTS.md`, `.claude/commands/`,
+  `.agents/skills/`). Before opening one, look for an open rules PR from
+  any orchestrator and push to it instead; only orchestrators push to
+  it. Fetch it before each change, add commits on top, and push
+  without force, merging `origin/main` rather than rebasing, so no
+  orchestrator overwrites another's commits.
 - **A finishing child hands over.** When a child's work is done, it
   sends the orchestrator, in one message: everything it found but did
   not do, each item with enough context to brief a new session; and
@@ -138,9 +209,22 @@ orchestrator session:
   orchestrator checks on the latest `origin/main` that the item is
   still needed and what it would change for someone using the site or
   the language.
+- **Features wait for the refactor that reshapes them.** When a
+  sibling's open refactor replaces the structure a feature extends,
+  start the feature after that refactor merges: rebasing across it
+  costs a re-adaptation and another review round. A PR that needs
+  fundamental rework, or waits on a major refactor with no clear
+  direction yet, is a draft; mark it ready when reviewing its code
+  makes sense.
+- **Moves land first.** A PR that moves or renames a module goes
+  first, or the orchestrator holds other edits to that module until
+  it lands: a move conflicts with every change to the moved file.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.
+  After the lower PR is squash-merged, move the upper branch with
+  `git rebase --onto origin/main <old-lower-branch>`; a plain rebase
+  replays the already-merged commit.
 
 ## Spikes
 
@@ -156,6 +240,20 @@ merged. It runs without waiting for the owner:
   acts on a decision before that.
 - **Display is out of scope.** A spike need not keep the plan's
   display (LQP text, plan graph, playground) working.
+- **Test claims differentially.** A spike that transforms plans runs
+  every corpus query and generated queries, on several reshaped
+  catalogs, with a timeout, and says which it ran: the corpus alone
+  missed almost every bug the optimizer spike found. Each bug found in
+  existing code goes to the orchestrator, so it reaches the test
+  corpus. While the executor caches per method, a harness that runs
+  many queries creates its own executor memo, since those caches leak
+  across runs.
+- **Review per area until clean.** Give each reviewer one area and
+  keep running rounds until one finds nothing substantive; reviews
+  kept finding real bugs through round five.
+- **Long runs survive idling.** A long run writes incremental,
+  resumable output, and the session schedules a `send_later` before
+  waiting on it: a background run dies when the session goes idle.
 
 ## NQL is not SQL (load-bearing)
 
@@ -177,12 +275,19 @@ All run from `python/`:
 ```sh
 uv sync --extra dev                 # one-time setup (Python 3.12+, uv required)
 uv run pytest -q                    # full test suite
-uv run pytest tests/test_annotator.py::test_chained_projection   # single test
+uv run pytest tests/test_annotator.py::test_scope_annotations   # single test
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
 ```
 
-The conventional pre-commit verification is:
+The conventional pre-commit verification is below; push only if the
+whole chain passes, and run `uv sync --extra dev` first in any new
+worktree or before rebase steps that run tests. Each worktree gets
+its own environment: never share or symlink `.venv` across worktrees,
+since its editable install runs one checkout's code. Don't pipe the chain
+into `tail` or `grep` on the same line as a push: the pipe's exit
+code is the last command's, so a failure would not stop the push.
+Run the checks, read the result, then push:
 
 ```sh
 cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q
@@ -190,24 +295,25 @@ cd python && uv run ruff check . ../web/python && uv run ruff format --check . .
 
 ## Architecture
 
-Pipeline: **parse → annotate → build LQP → execute.**
+Pipeline: **parse → build LQP → execute.**
 
 - `nql/planner/parser.py` (+ `grammar.lark`) — Lark grammar to AST in `ast.py`.
-- `nql/planner/annotator.py` — type-checks the AST. `visit(node, scope) -> NqlType`. Records side-tables keyed by `id(node)`: `types` (every node's inferred type), `resolutions` (a tagged resolution per name reference, see `nql/planner/scope.py`), `star_expansions` (the names a `*` expands to).
-- `nql/planner/lqp_builder.py` — converts the annotated AST into the LQP (`lqp.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, name references that cross a projection's input frame lower to a `FieldAccessNode` over the LQP of the frame that resolved the name (possibly an enclosing one). Each AST node is built once (`_built`); references reuse that LQP and `_field_access` is memoized; producing the *literal AST-built form* with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder.
-- `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` and operator dispatch live in `nql/exec/values.py` and `nql/exec/ops.py`.
-- `nql/tooling/` — presentation helpers for the playground and other tools (e.g. the schema panel's type trees). Not part of the pipeline, which never imports it.
+- `nql/planner/lqp_builder.py` — builds the LQP (`lqp.py`) in one walk over the AST, resolving names and checking types as it goes; an ill-typed query raises `AnnotationError`. `visit(node, scope) -> LQPNode`, whose `output_type` is the node's type. Frames hold LQP nodes (`nql/planner/scope.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, and a name that resolves to a field of an input frame's element lowers to a `FieldAccessNode` over that frame's input LQP (possibly an enclosing frame's), one per frame and field. It produces the *literal AST-built form*, with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder. Side tables for tooling: the LQP per AST node (`lqp_of`; `type_of` is its output type) and the source span per LQP node (`source_span`).
+- `nql/planner/arguments.py` — binds a call's arguments to the parameters of the function it calls, filling in defaults.
+- `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` lives in `nql/values.py`.
+- `nql/functions/` — operator, aggregate and function declarations, and the `FunctionCatalog` the LQP builder resolves calls and operators through; the executor applies the declaration an LQP node holds.
+- `nql/tooling/` — exports facts about a query and schema for the playground and other tools (plan graph, type spans, schema type trees). Not part of the pipeline, which never imports it.
 
 ### Scope model (load-bearing — see `docs/scope.md`)
 
-- **Scope is a stack of frames; it flows down only.** `visit` returns a phase-specific result (type at annotation, value at execution); it never returns scope.
-- A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input expression's result (`StructType.fields` at annotation; the produced dict at execution), plus a growing `output_frame`.
-- Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced at annotation, not at runtime.
-- Forward references inside a body fail by construction: a frame contains only entries whose phase has completed, and siblings see each other via in-place mutation of a shared frame reference.
+- **Scope is a stack of frames; it flows down only.** `visit` returns the node's LQP; it never returns scope.
+- A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input LQP's struct fields, plus a growing `output_frame`.
+- Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced when the LQP is built, not at runtime.
+- Forward references inside a body fail by construction: a frame contains only entries already built, and siblings see each other via in-place mutation of a shared frame reference.
 - `Star` resolves only against the projection's `input_frame` (structural lookup); the `by:` body of `group(x, by: {…})` is scoped like a projection body over the grouped element. A bare projection item `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `StructItem` body / `NameRef`.
 
-The annotator and executor are intentionally structurally identical — when changing one, mirror it in the other or you'll re-introduce the runtime/annotation skew that `docs/scope.md` exists to prevent.
+The executor never resolves names: every reference is already an edge in the LQP.
 
 ### Out of scope today
 
-Tables, `ordered_table`, relationships / `.rel`, richer `*` semantics beyond skip-already-seen, and frame aliasing / qualified lookup (`combined.all_time_best`) are described in `docs/query-language.md` but **not implemented**.
+`ordered_table`, sorting and slices, relationships / `.rel`, richer `*` semantics beyond skip-already-seen, and frame aliasing / qualified lookup (`combined.all_time_best`) are described in `docs/query-language.md` but **not implemented**.
