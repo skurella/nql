@@ -140,8 +140,9 @@ These apply to every agent that prepares a PR:
 - **A new language capability reaches the site.** A PR that changes
   what the language can do updates the language tour
   (`web/lib/tourExamples.json`), the Language page's planned features
-  and the landing roadmap in the same PR; `web/AGENTS.md` covers how
-  their queries are checked.
+  and the landing roadmap in the same PR, following `web/AGENTS.md`:
+  it says how their queries are checked, and that any change a
+  visitor sees comes with before and after screenshots.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
