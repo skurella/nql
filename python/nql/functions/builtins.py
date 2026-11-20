@@ -5,12 +5,11 @@ from collections.abc import Callable
 from nql.errors import ExecutionError
 from nql.functions.declarations import (
     AggregateFunction,
-    BinaryOp,
     FlattenFunction,
     GroupFunction,
     ListFunction,
-    UnaryOp,
 )
+from nql.functions.kernels import BinaryOp, UnaryOp
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
 from nql.values import Value
 

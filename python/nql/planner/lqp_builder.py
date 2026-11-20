@@ -1,13 +1,9 @@
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError
+from nql.errors import AnnotationError, singleton_message
 from nql.functions.catalog import FunctionCatalog, builtin_functions
-from nql.functions.declarations import (
-    AggregateFunction,
-    FlattenFunction,
-    GroupFunction,
-)
+from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
 from nql.planner.scope import (
@@ -26,6 +22,7 @@ from nql.span import Span
 from nql.types import (
     Alignment,
     BoolType,
+    Cardinality,
     FieldDef,
     FloatType,
     IntType,
@@ -34,7 +31,6 @@ from nql.types import (
     TextType,
     effective_field_type,
     relative_field_type,
-    struct_element,
 )
 
 
@@ -58,11 +54,11 @@ class Builder:
       operator lifts an operand that is one value per row to the other
       operand. No other node lifts.
 
-    Each visit checks what the query could get wrong about a node before it
-    builds that node, so an LQP node's own invariants (`__post_init__`) never
-    report a user's error. (`group` builds its key before checking the key's
-    names: the key's errors come first, and its node does not depend on
-    them.)
+    Each visit, and each list function's `build`, checks what the query
+    could get wrong about a node before it builds that node, so an LQP
+    node's own invariants (`__post_init__`) never report a user's error.
+    (`group` builds its key before checking the key's names: the key's
+    errors come first, and its node does not depend on them.)
 
     No optimization passes run here; this is the literal AST-built form
     described in the design doc. Static-shortcut and CSE passes belong
@@ -74,7 +70,7 @@ class Builder:
         self._catalog = catalog
         self._functions = functions if functions is not None else builtin_functions()
         # LQP for every AST node visited so far, keyed by `id(node)`, and for
-        # a written `by:` its key projection.
+        # a given function argument (`group`'s `by:`) its projection.
         self._built: dict[int, lqp.LQPNode] = {}
         # Source span for each LQP node, keyed by `id(lqp_node)`: the first
         # AST node that produced it, or for nodes the builder adds itself
@@ -332,76 +328,86 @@ class Builder:
     def _visit_call(self, node: ast.Call, scope: Scope) -> lqp.LQPNode:
         """
         A call resolves its name before its arguments, so the first unknown
-        function in source order is reported. The functions today are the
-        aggregates, which take one positional argument, `group` (see
-        `_visit_group`) and `flatten` (see `_visit_flatten`). The arguments
-        are checked against the function's parameters (`bind_arguments`)
-        before any is visited.
+        function in source order is reported. The arguments are checked
+        against the function's parameters (`bind_arguments`) before any is
+        visited. The function then types the call and builds its node
+        (`ListFunction.build`), asking for each argument when it needs it;
+        the builder builds it in the scoping its parameter declares.
         """
         # Resolve the function.
         function = self._functions.function(node.name)
         if function is None:
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
-        arguments = bind_arguments(node, function)
+        arguments: dict[str, ast.Expression] = bind_arguments(node, function)
+        parameters: dict[str, Parameter] = {
+            parameter.name: parameter
+            for parameter in (*function.positional_parameters, *function.named_parameters)
+        }
+        # The parameters the call gives an argument for: the positional ones
+        # and the named ones it writes. Every other argument is a default.
+        given_parameters: set[str] = {
+            *(parameter.name for parameter in function.positional_parameters),
+            *(named_arg.name for named_arg in node.named_args),
+        }
+        # Per function argument applied so far, the span of the item that
+        # produced each output field.
+        function_spans: dict[str, dict[str, Span]] = {}
+        builder = self
 
-        match function:
-            case AggregateFunction():
-                return self._visit_aggregate(node, function, arguments, scope)
-            case GroupFunction():
-                return self._visit_group(node, arguments, scope)
-            case FlattenFunction():
-                return self._visit_flatten(node, arguments, scope)
-            case _:
-                raise AssertionError(f"no LQP for function {function.name!r}")
+        class _Call(Call):
+            """The call as `function.build` sees it; `self` is the call and
+            `builder` the LQP builder."""
 
-    def _visit_aggregate(
-        self,
-        node: ast.Call,
-        function: AggregateFunction,
-        arguments: dict[str, ast.Expression],
-        scope: Scope,
-    ) -> lqp.LQPNode:
-        """
-        An aggregate's result is at its context K: the cardinality of the
-        innermost enclosing projection, value projection, filter predicate or
-        `group` `by:` body (`()` at top level). Its operand starts with K, and
-        it folds every axis of the operand past K; there must be at least one.
+            @property
+            def span(self) -> Span:
+                return node.span
 
-        - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
-        - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
-        - `courses.{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
-        - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
-        """
-        # Fold the operand's axes past the enclosing context.
-        operand = self.visit(arguments["operand"], scope)
-        operand_type = operand.output_type
-        cardinality = context_cardinality(scope)
-        if len(operand_type.cardinality) <= len(cardinality):
-            raise AnnotationError(
-                f"aggregate '{function.name}' operand has nothing to fold"
-                " beneath the enclosing context",
-                node.span,
-            )
+            @property
+            def context(self) -> Cardinality:
+                return context_cardinality(scope)
 
-        # Type one element through the function.
-        element_type = function.resolve(operand_type.element)
-        if element_type is None:
-            raise AnnotationError(
-                f"aggregate '{function.name}' not supported for this type",
-                node.span,
-            )
-        return lqp.AggregateNode(
-            output_type=NqlType(element_type, cardinality),
-            function=function,
-            operand=operand,
-        )
+            def argument(self, name: str) -> lqp.LQPNode:
+                assert parameters[name].scoping is Scoping.VALUE
+                return builder.visit(arguments[name], scope)
+
+            def apply_argument(self, name: str, to: lqp.LQPNode) -> lqp.ProjectionNode:
+                parameter = parameters[name]
+                assert parameter.scoping is Scoping.FUNCTION
+                body = arguments[name]
+                if not isinstance(body, ast.StructLiteral):
+                    raise AnnotationError(
+                        f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
+                        body.span,
+                    )
+                # Not visited as a struct literal: built as the body of a
+                # projection over `to`, once per element.
+                projection, spans = builder._visit_projection_body(body.fields, to, scope)
+                builder._spans.setdefault(id(projection), body.span)
+                if name in given_parameters:
+                    # A given argument has a type to show. A default is built
+                    # from an AST that lives only during this call, so its
+                    # `id` is not kept.
+                    builder._built[id(body)] = projection
+                function_spans[name] = spans
+                return projection
+
+            def function_span(self, name: str, field: str) -> Span:
+                return function_spans[name][field]
+
+        result = function.build(_Call())
+        # Every given argument is built, so its errors are reported and it has
+        # a type to show.
+        assert all(id(arguments[name]) in self._built for name in given_parameters)
+        return result
 
     def _visit_filter(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
         input_lqp = self.visit(node.obj, scope)
         input_type = input_lqp.output_type
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(context_cardinality(scope)):
-            raise AnnotationError(self._singleton_message("filter", scope), node.obj.span)
+            raise AnnotationError(
+                singleton_message("filter", context_cardinality(scope)), node.obj.span
+            )
 
         predicate_scope = self._element_scope(input_lqp, scope, node.binder)
         predicate = self.visit(node.expr, predicate_scope)
@@ -419,121 +425,6 @@ class Builder:
             predicate=predicate,
         )
 
-    def _visit_group(
-        self, node: ast.Call, arguments: dict[str, ast.Expression], scope: Scope
-    ) -> lqp.LQPNode:
-        """`group(x, by: {k1, k2})`. The `by:` struct literal is the key: it
-        is evaluated per element of `x` like the body of `x.{...}`, and
-        elements with equal keys form a group. Each output row is the key's
-        fields spliced next to `value`. Without `by:` the key is the whole
-        element, as with `by: {*}`: `group` finds distinct elements and
-        `value` holds each one's occurrences.
-
-        `group` takes its input as it is at the enclosing context K: every
-        axis of `x` past K is concatenated into one list of elements, which
-        the groups partition, once per row of K. At top level
-        `group(courses.lectures, by: {week})` groups all lectures by week, not
-        each course's; inside `courses.{...}`, `group(lectures, by: {week})`
-        groups each course's.
-
-        `value` rows are the elements without the fields the key carries:
-        an element field is dropped when `by:` has a field of that name
-        (docs/query-language.md, Group)."""
-        by = arguments["by"]
-        input_expr = arguments["input"]
-
-        input_lqp = self.visit(input_expr, scope)
-        input_type = input_lqp.output_type
-        if not isinstance(input_type.element, StructType):
-            raise AnnotationError("group requires a struct", node.span)
-        input_struct = input_type.element
-        input_cardinality = input_type.cardinality
-        if len(input_cardinality) <= len(context_cardinality(scope)):
-            raise AnnotationError(self._singleton_message("group", scope), node.span)
-        if not isinstance(by, ast.StructLiteral):
-            raise AnnotationError("'by:' must be a struct literal, e.g. by: {status}", by.span)
-
-        # Evaluate the key per element. `by` is not visited as a struct
-        # literal; it is built as a body over the element.
-        key_lqp, key_spans = self._visit_projection_body(by.fields, input_lqp, scope)
-        self._spans.setdefault(id(key_lqp), by.span)
-        if any(named_arg.expr is by for named_arg in node.named_args):
-            # A written `by:` has a type to show. A left-out one is built from
-            # an AST that lives only during this call, so its `id` is not kept.
-            self._built[id(by)] = key_lqp
-        key_struct = struct_element(key_lqp.output_type)
-
-        # A key cannot be named `value`, whether written out or expanded by `*`.
-        if key_struct.has_field("value"):
-            raise AnnotationError(
-                "group key 'value' conflicts with group value field", key_spans["value"]
-            )
-
-        # A key named like an element field must be that field, because the
-        # field is dropped from `value` rows. This is not a limit of the
-        # language: such a key could be computed fine. It guards against a
-        # key that silently replaces the element field the user meant to keep.
-        def renames_element_field(item: ast.BodyItem) -> bool:
-            match item:
-                case ast.StructItem(name=name, expr=ast.NameRef(name=read)):
-                    return input_struct.has_field(name) and read != name
-                case ast.StructItem(name=name):
-                    return input_struct.has_field(name)
-                case ast.Star():
-                    return False
-
-        if renamed := next((item for item in by.fields if renames_element_field(item)), None):
-            assert isinstance(renamed, ast.StructItem)
-            raise AnnotationError(
-                f"group key {renamed.name!r} is not a pure field reference; give the key"
-                " another name, e.g. {k: ...}",
-                renamed.span,
-            )
-
-        # Splice the key next to `value`, which drops the fields the key carries.
-        key_names = {key_field.name for key_field in key_struct.fields}
-        value_type = NqlType(
-            StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
-            cardinality=(Alignment(),),
-        )
-        # Every axis of the input past the context is concatenated into one
-        # list of rows, which the groups partition.
-        output_cardinality = (*context_cardinality(scope), Alignment())
-        output_struct = StructType(
-            fields=(*key_struct.fields, FieldDef(name="value", field_type=value_type))
-        )
-        return lqp.GroupByNode(
-            output_type=NqlType(output_struct, cardinality=output_cardinality),
-            input=input_lqp,
-            key=key_lqp,
-        )
-
-    def _visit_flatten(
-        self, node: ast.Call, arguments: dict[str, ast.Expression], scope: Scope
-    ) -> lqp.LQPNode:
-        """`flatten(x)` concatenates every axis of `x` past the enclosing
-        context K into one list, with a fresh alignment, once per row of K.
-        `x` needs at least two axes past K: with one it is already a list per
-        row of K, and there is nothing to flatten.
-
-        - top level, `flatten(degrees.years.modules)`: `(D, Y, M)` → `(F,)`
-        - `degrees.{m: flatten(years.modules)}`: K = `(D,)`, `(D, Y, M)` → `(D, F)`
-        - error: `flatten(students)`, one axis past K
-        """
-        input_lqp = self.visit(arguments["input"], scope)
-        input_type = input_lqp.output_type
-        context = context_cardinality(scope)
-        if len(input_type.cardinality) - len(context) < 2:
-            raise AnnotationError(
-                "flatten input has nothing to flatten beneath the enclosing context;"
-                " it needs a nested list",
-                node.span,
-            )
-        return lqp.FlattenNode(
-            output_type=NqlType(input_type.element, (*context, Alignment())),
-            input=input_lqp,
-        )
-
     def _visit_pipe(self, node: ast.Pipe, scope: Scope) -> lqp.LQPNode:
         """`x | e` (docs/scope.md). Both sides are visited in the pipe's own
         context, so `x | it` types as `x`. A pipe has no node of its own: the
@@ -542,16 +433,6 @@ class Builder:
         input_lqp = self.visit(node.input, scope)
         pipe_frame = PipeFrame(input_lqp, bound_name=bound_name(node.binder))
         return self.visit(node.body, [*scope, pipe_frame])
-
-    @staticmethod
-    def _singleton_message(construct: str, scope: Scope) -> str:
-        """A filter or `group` needs an input longer than the enclosing
-        context; inside a row, a value at exactly the context is one value
-        per row."""
-        message = f"{construct} requires a non-singleton input"
-        if context_cardinality(scope):
-            message += "; this is a single value per enclosing row"
-        return message
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> lqp.LQPNode:
         input_lqp = self.visit(node.obj, scope)

@@ -346,7 +346,7 @@ T union all S
 
 #### Group `group()`
 
-Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group, without the fields the key already carries. A row field is left out of `value` when the `by:` struct has a field of the same name; such a key field must be that row field (`k` or `k: k`), otherwise give the key another name. Destroys ordering — output is always a plain `table`.
+Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group, without the fields the key already carries. A row field is left out of `value` when the `by:` struct has a field of the same name; such a key field must be that row field (`k`, `k: k`, `k: it.k`, or a sibling key that is it, as in `{g: k, k: g}`), otherwise give the key another name. Destroys ordering — output is always a plain `table`.
 
 | Input   | Output  |
 |---------|---------|

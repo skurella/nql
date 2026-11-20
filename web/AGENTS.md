@@ -15,14 +15,38 @@ npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI doe
 
 The smoke test (`smoke/`, `playwright.config.ts`) serves the built worker with a fresh
 local D1 and test-only secrets passed as `--var` flags; it needs no `.dev.vars`. First
-time locally: `npx playwright install chromium`.
+time locally: `npx playwright install chromium`. Every smoke test fails on a failed request
+or a 4xx/5xx response from the site's own origin, except aborted ones; to simulate a failing
+API, use `route.abort("aborted")`, not a 4xx/5xx `route.fulfill`.
+
+In a Claude Code cloud session, where that browser download is not available, run
+`uv sync --extra dev` in `python/`, then `npm ci` and `npm run cf-typegen` in
+`web/`, then `npm run test:smoke -- --config <throwaway config>`. The throwaway config lives
+in `web/`, uncommitted, since `playwright.config.ts` resolves its paths from there; it
+spreads `playwright.config.ts`, and its `use`, and sets `use.launchOptions.executablePath`
+to `/opt/pw-browsers/chromium`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
 queries and records their results in `lib/.generated/tourResults.json` (a failing tour
-query fails it; rerun it after editing `lib/tourExamples.json`). It runs automatically as a
-`prebuild` hook when `next build` is called, so `npm run dev`, `npm run preview`, and
-`npm run deploy` all trigger it. You rarely need to call it manually.
+query fails it). It runs automatically before `npm run dev` and `npm test` (`predev`,
+`pretest`) and before `next build` (`prebuild`, so `preview` and `deploy` too). After
+editing `lib/tourExamples.json` or a file under `python/nql/` or `web/python/`, rerun it or
+restart `npm run dev`; the browser does not see the change until then.
+
+Before running the playground locally, do the one-time setup in `web/README.md`, including
+applying `schema.sql` to the local D1: without it the password login fails, runs are not
+logged and feedback stays disabled. Open `next dev` as `localhost`, not `127.0.0.1`: it
+blocks `127.0.0.1` as a cross-origin dev origin, so the page never hydrates.
+
+To look at open PRs from another device on the same network, such as a phone, run
+`scripts/preview-prs.sh <pr>...` (macOS; `--status` lists the previews, `--stop` removes
+them). It checks each PR out into its own worktree, serves it on port 3000 plus the PR number
+and prints the URLs; the password is `SPEC_PASSWORD` in the main checkout's `.dev.vars`,
+created as `nql` if missing. A background loop keeps each preview on its PR's head and drops
+it once the PR is merged or closed. Use it instead of starting `next dev` by hand, which would
+skip the asset staging and the LAN-origin settings the script applies. The script header
+explains the details.
 
 ## Environment / secrets
 
@@ -44,7 +68,7 @@ This file is gitignored (it's generated from `wrangler.jsonc`). It must exist be
 building or typechecking, or TypeScript will not see Cloudflare bindings like `DB`.
 
 ```sh
-npm run cf-typegen   # regenerate cloudflare-env.d.ts; requires CLOUDFLARE_API_TOKEN
+npm run cf-typegen   # regenerate cloudflare-env.d.ts; needs no API token
 ```
 
 CI runs this before `next build`. If you see `Property 'DB' does not exist on type
@@ -99,7 +123,21 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
 - **A visible change comes with screenshots.** When a PR changes how
   the site looks or behaves, show the owner before and after
   screenshots of each affected view in the session chat: before from
-  `main`, after from the branch, at the same viewport and state.
+  `origin/main`, after from the branch, at the same viewport and
+  state. A second worktree with a symlinked `node_modules` can run
+  neither `next dev` nor `cf-build`; take the "before" shot in the
+  main checkout instead: stash any uncommitted changes there, check
+  out `origin/main` detached, (re)start `npm run dev`, take the
+  shot, then check out the previous branch and pop the stash.
+- **UI options put to the owner come with screenshots.** Show a
+  screenshot of each option; uncommitted prototypes built only for
+  these screenshots are fine before the owner approves a plan. When an option depends on the text the
+  user types, first check it against the playground editor's input
+  behaviour, such as auto-closed brackets.
+- **Sticky cells need whole-pixel sizes.** Give rows and headers
+  that stay stuck on scroll whole-pixel heights and offsets;
+  fractional ones leave a 1px misalignment between sticky and
+  non-sticky cells.
 - **Changes to the language pipeline are announced first.** If web
   work needs a change under `python/nql/planner/`,
   `python/nql/exec/`, `python/nql/functions/` or `python/nql/values.py`,

@@ -2,7 +2,8 @@
 symbols in."""
 
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
-from nql.functions.declarations import BinaryOp, ListFunction, UnaryOp
+from nql.functions.declarations import ListFunction
+from nql.functions.kernels import BinaryOp, UnaryOp
 
 
 class FunctionCatalog:
