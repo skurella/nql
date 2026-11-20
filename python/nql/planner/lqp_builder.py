@@ -76,9 +76,11 @@ class Builder:
         # it, or for nodes the builder adds itself (lifts, group keys, `*`
         # reads) the source they stand for.
         self._spans = _NodeSpans()
-        # The nodes a function applied an argument to (`apply_argument`'s
-        # `to` and `it`). A call nested in the argument meets them before the
-        # function that built them gives them spans.
+        # The nodes a function passed to `apply_argument` as `to` and `it`.
+        # The builder gives a function's nodes the call's span only after its
+        # `build` returns, so while the argument is applied these nodes may have no
+        # span yet. A call nested in the argument must not give them its own
+        # span.
         self._argument_inputs: set[lqp.LQPNode] = set()
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
@@ -418,13 +420,13 @@ class Builder:
                 return function_spans[name][field]
 
         # Every node built before the call has a span, except those that an
-        # enclosing call is still building, which reach this call only as
-        # inputs of its arguments.
+        # enclosing call is still building, which reach this call only through
+        # `apply_argument`'s `to` and `it`.
         built_before_call = self._spans.nodes() | self._argument_inputs
         result = function.build(_Call())
         # The nodes the function built that no query text produced, such as
         # its own node, span the call.
-        _CallSpans(self._spans, node.span, built_before_call).visit(result)
+        _CallSpanVisitor(self._spans, node.span, built_before_call).visit(result)
         # Every given argument is built, so its errors are reported and it has
         # a type to show.
         assert all(id(arguments[name]) in self._built for name in given_parameters)
@@ -583,10 +585,13 @@ class _NodeSpans:
         return {node for node, _ in self._entries.values()}
 
 
-class _CallSpans(lqp.LQPVisitor[None]):
-    """Gives `span`, a call's, to each node the call built that has no span:
-    it visits the nodes beneath the call's result, and stops at those in
-    `built_before_call`."""
+class _CallSpanVisitor(lqp.LQPVisitor[None]):
+    """Gives a call's span to the nodes its function built that have none. It
+    walks down from the call's result through each node's slots and stops at
+    `built_before_call`: nodes that had a span before the call's function
+    ran, and nodes an enclosing call's function is still building, which get
+    that call's span when it returns. Nodes given a span during the call,
+    such as its arguments' projections, are walked through."""
 
     def __init__(self, spans: _NodeSpans, span: Span, built_before_call: set[lqp.LQPNode]) -> None:
         super().__init__()
@@ -597,42 +602,6 @@ class _CallSpans(lqp.LQPVisitor[None]):
     def visit(self, node: lqp.LQPNode) -> None:
         if node not in self._built_before_call:
             super().visit(node)
-            self._spans.setdefault(node, self._span)
 
-    def visit_literal(self, node: lqp.LiteralNode) -> None:
-        pass
-
-    def visit_scan(self, node: lqp.ScanNode) -> None:
-        pass
-
-    def visit_projection(
-        self,
-        node: lqp.ProjectionNode,
-        input: None,
-        fields: tuple[tuple[str, None], ...],
-    ) -> None:
-        pass
-
-    def visit_field_access(self, node: lqp.FieldAccessNode, producer: None) -> None:
-        pass
-
-    def visit_lift(self, node: lqp.LiftNode, producer: None, donor: None) -> None:
-        pass
-
-    def visit_filter(self, node: lqp.FilterNode, input: None, predicate: None) -> None:
-        pass
-
-    def visit_group_by(self, node: lqp.GroupByNode, input: None, key: None) -> None:
-        pass
-
-    def visit_flatten(self, node: lqp.FlattenNode, input: None) -> None:
-        pass
-
-    def visit_binary_expr(self, node: lqp.BinaryExprNode, left: None, right: None) -> None:
-        pass
-
-    def visit_unary_expr(self, node: lqp.UnaryExprNode, operand: None) -> None:
-        pass
-
-    def visit_aggregate(self, node: lqp.AggregateNode, operand: None) -> None:
-        pass
+    def visit_node(self, node: lqp.LQPNode) -> None:
+        self._spans.setdefault(node, self._span)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import ClassVar, assert_never
+from typing import assert_never
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import NqlType, StructType
@@ -11,10 +11,6 @@ from nql.types import NqlType, StructType
 @dataclass(eq=False)
 class AbstractLQPNode:
     output_type: NqlType
-
-    # The node's slots that give it its shape rather than data it computes
-    # with, by attribute name (docs/lqp.md).
-    shape_slots: ClassVar[frozenset[str]] = frozenset()
 
 
 @dataclass(eq=False)
@@ -36,8 +32,6 @@ class ProjectionNode(AbstractLQPNode):
 
     fields: tuple[tuple[str, LQPNode], ...]
     input: LQPNode | None
-
-    shape_slots: ClassVar[frozenset[str]] = frozenset({"input"})
 
     def __post_init__(self) -> None:
         output_cardinality = self.output_type.cardinality
@@ -96,8 +90,6 @@ class LiftNode(AbstractLQPNode):
     producer: LQPNode
     donor: LQPNode
     zip_depth: int
-
-    shape_slots: ClassVar[frozenset[str]] = frozenset({"donor"})
 
     def __post_init__(self) -> None:
         producer_cardinality = self.producer.output_type.cardinality
@@ -322,10 +314,10 @@ type LQPNode = (
 
 class LQPVisitor[R](ABC):
     """Visits an LQP bottom-up, each node once. `visit` visits a node's
-    slots in the order the text plan numbers them, then calls the node
-    kind's `visit_*` method with the node and the results of its slots. A
-    node read by several slots is visited once; `visit` returns its first
-    result again."""
+    slots in the order the text plan numbers them, then calls `visit_node`.
+    A node read by several slots is visited once; `visit` returns the cached
+    result, so `visit_node` gets the result of the node a slot points to by
+    calling `visit` on it."""
 
     def __init__(self) -> None:
         self._results: dict[LQPNode, R] = {}
@@ -333,75 +325,40 @@ class LQPVisitor[R](ABC):
     def visit(self, node: LQPNode) -> R:
         if node in self._results:
             return self._results[node]
-        match node:
-            case LiteralNode():
-                result = self.visit_literal(node)
-            case ScanNode():
-                result = self.visit_scan(node)
-            case ProjectionNode(fields=fields, input=input_node):
-                input_result = self.visit(input_node) if input_node is not None else None
-                field_results = tuple((name, self.visit(child)) for name, child in fields)
-                result = self.visit_projection(node, input_result, field_results)
-            case FieldAccessNode(producer=producer):
-                result = self.visit_field_access(node, self.visit(producer))
-            case LiftNode(producer=producer, donor=donor):
-                producer_result = self.visit(producer)
-                donor_result = self.visit(donor)
-                result = self.visit_lift(node, producer_result, donor_result)
-            case FilterNode(input=input_node, predicate=predicate):
-                input_result = self.visit(input_node)
-                predicate_result = self.visit(predicate)
-                result = self.visit_filter(node, input_result, predicate_result)
-            case GroupByNode(input=input_node, key=key_node):
-                input_result = self.visit(input_node)
-                key_result = self.visit(key_node)
-                result = self.visit_group_by(node, input_result, key_result)
-            case FlattenNode(input=input_node):
-                result = self.visit_flatten(node, self.visit(input_node))
-            case BinaryExprNode(left=left, right=right):
-                left_result = self.visit(left)
-                right_result = self.visit(right)
-                result = self.visit_binary_expr(node, left_result, right_result)
-            case UnaryExprNode(operand=operand):
-                result = self.visit_unary_expr(node, self.visit(operand))
-            case AggregateNode(operand=operand):
-                result = self.visit_aggregate(node, self.visit(operand))
-            case _:
-                assert_never(node)
+        for slot_node in _slot_nodes(node):
+            self.visit(slot_node)
+        result = self.visit_node(node)
         self._results[node] = result
         return result
 
     @abstractmethod
-    def visit_literal(self, node: LiteralNode) -> R: ...
+    def visit_node(self, node: LQPNode) -> R:
+        """The result for `node`. The nodes in its slots have been visited;
+        read their results with `self.visit`."""
 
-    @abstractmethod
-    def visit_scan(self, node: ScanNode) -> R: ...
 
-    @abstractmethod
-    def visit_projection(
-        self, node: ProjectionNode, input: R | None, fields: tuple[tuple[str, R], ...]
-    ) -> R: ...
-
-    @abstractmethod
-    def visit_field_access(self, node: FieldAccessNode, producer: R) -> R: ...
-
-    @abstractmethod
-    def visit_lift(self, node: LiftNode, producer: R, donor: R) -> R: ...
-
-    @abstractmethod
-    def visit_filter(self, node: FilterNode, input: R, predicate: R) -> R: ...
-
-    @abstractmethod
-    def visit_group_by(self, node: GroupByNode, input: R, key: R) -> R: ...
-
-    @abstractmethod
-    def visit_flatten(self, node: FlattenNode, input: R) -> R: ...
-
-    @abstractmethod
-    def visit_binary_expr(self, node: BinaryExprNode, left: R, right: R) -> R: ...
-
-    @abstractmethod
-    def visit_unary_expr(self, node: UnaryExprNode, operand: R) -> R: ...
-
-    @abstractmethod
-    def visit_aggregate(self, node: AggregateNode, operand: R) -> R: ...
+def _slot_nodes(node: LQPNode) -> tuple[LQPNode, ...]:
+    """The nodes `node`'s slots point to, in the order the text plan numbers
+    them."""
+    match node:
+        case LiteralNode() | ScanNode():
+            return ()
+        case ProjectionNode(fields=fields, input=input_node):
+            input_nodes = (input_node,) if input_node is not None else ()
+            return input_nodes + tuple(child for _, child in fields)
+        case FieldAccessNode(producer=producer):
+            return (producer,)
+        case LiftNode(producer=producer, donor=donor):
+            return (producer, donor)
+        case FilterNode(input=input_node, predicate=predicate):
+            return (input_node, predicate)
+        case GroupByNode(input=input_node, key=key_node):
+            return (input_node, key_node)
+        case FlattenNode(input=input_node):
+            return (input_node,)
+        case BinaryExprNode(left=left, right=right):
+            return (left, right)
+        case UnaryExprNode(operand=operand) | AggregateNode(operand=operand):
+            return (operand,)
+        case _:
+            assert_never(node)
