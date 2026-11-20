@@ -707,6 +707,14 @@
     |              ^
   '''
 # ---
+# name: test_annotation_error[courses.{x: {a: 1, a: 2}}]
+  '''
+  duplicate field 'a'
+  
+  1 | courses.{x: {a: 1, a: 2}}
+    |                    ^^^^
+  '''
+# ---
 # name: test_annotation_error[courses[any(lectures.week > 1 and lectures.week < 3)]]
   '''
   operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
@@ -867,6 +875,14 @@
     |                        ^
   '''
 # ---
+# name: test_annotation_error[group(results, by: {k: {*}})]
+  '''
+  '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  
+  1 | group(results, by: {k: {*}})
+    |                         ^
+  '''
+# ---
 # name: test_annotation_error[group(results, by: {student_name}).value.{student_name}]
   '''
   name 'student_name' not in scope
@@ -907,6 +923,14 @@
     |                                          ^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[group(results, by: {student_name}, into: {n: 1, n: 2})]
+  '''
+  duplicate output field 'n'
+  
+  1 | group(results, by: {student_name}, into: {n: 1, n: 2})
+    |                                                 ^^^^
+  '''
+# ---
 # name: test_annotation_error[group(results, by: {student_name}, into: {n: 1}, into: {m: 2})]
   '''
   duplicate argument 'into'
@@ -945,6 +969,22 @@
   
   1 | group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})
     |                                                             ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[group(results, by: {student_name}, into: {x: {*}})]
+  '''
+  '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  
+  1 | group(results, by: {student_name}, into: {x: {*}})
+    |                                               ^
+  '''
+# ---
+# name: test_annotation_error[group(results, by: {student_name}, into: {x: {a: 1, a: 2}})]
+  '''
+  duplicate field 'a'
+  
+  1 | group(results, by: {student_name}, into: {x: {a: 1, a: 2}})
+    |                                                     ^^^^
   '''
 # ---
 # name: test_annotation_error[group(staff, by: title)]
@@ -2023,6 +2063,9 @@
 # name: test_group_by_annotations[group(results, by: {e: {}})]
   '{e: {}, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(results, by: {g: grade, *})]
+  '{g: int, student_name: text, course_title: text, grade: int, value: {} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(results, by: {g: grade, grade: g})]
   '{g: int, grade: int, value: {student_name: text, course_title: text} @ (B,)} @ (A,)'
 # ---
@@ -2088,6 +2131,9 @@
 # ---
 # name: test_group_by_annotations[group(results, by: {student_name}, into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})]
   '{student_name: text, all: {course_title: text, grade: int} @ (B,), x: {g: int, d: float} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {grade: count(it), *})]
+  '{student_name: text, grade: int, course_title: text @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results, by: {student_name}, into: {gs: it.(r => r.grade * 2)})]
   '{student_name: text, gs: int @ (B,)} @ (A,)'

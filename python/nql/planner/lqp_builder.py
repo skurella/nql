@@ -9,7 +9,6 @@ from nql.planner.arguments import bind_arguments
 from nql.planner.lqp_visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BodyFrame,
-    Frame,
     InputFrame,
     PipeFrame,
     SchemaFrame,
@@ -374,13 +373,12 @@ class Builder:
                 # Applied to each element of `to`: an input frame for the
                 # element, then, given `it`, one over `it` that takes its
                 # rows from `to`. `*` expands the last.
-                element_frame = InputFrame(to)
-                frames: list[Frame] = [element_frame]
-                it_frame = element_frame
-                if it is not None:
-                    it_frame = InputFrame(it, donor=to)
-                    frames.append(it_frame)
-                projection, spans = builder._visit_struct(body.fields, [*scope, *frames], it_frame)
+                frames: list[InputFrame] = (
+                    [InputFrame(to)] if it is None else [InputFrame(to), InputFrame(it, donor=to)]
+                )
+                projection, spans = builder._visit_struct(
+                    body.fields, [*scope, *frames], frames[-1]
+                )
                 builder._spans.setdefault(projection, body.span)
                 if it is not None:
                     # `it` spans its first read and, when the body does not

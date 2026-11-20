@@ -650,6 +650,24 @@
   
   '''
 # ---
+# name: test_group_by_queries[group(results, by: {g: grade, *})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "grade" : int @ (A,)
+  %2 = field_access %0 "student_name" : text @ (A,)
+  %3 = field_access %0 "course_title" : text @ (A,)
+  %4 = projection from %0 {g: %1, student_name: %2, course_title: %3, grade: %1} : {g: int, student_name: text, course_title: text, grade: int} @ (A,)
+  %5 = group %0 by %4 : {key: {g: int, student_name: text, course_title: text, grade: int}, value: {} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {g: int, student_name: text, course_title: text, grade: int} @ (B,)
+  %7 = field_access %6 "g" : int @ (B,)
+  %8 = field_access %6 "student_name" : text @ (B,)
+  %9 = field_access %6 "course_title" : text @ (B,)
+  %10 = field_access %6 "grade" : int @ (B,)
+  %11 = field_access %5 "value" : {} @ (B, C)
+  %12 = projection from %5 {g: %7, student_name: %8, course_title: %9, grade: %10, value: %11} : {g: int, student_name: text, course_title: text, grade: int, value: {} @ (C,)} @ (B,)
+  
+  '''
+# ---
 # name: test_group_by_queries[group(results, by: {g: grade, grade: g})]
   '''
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -1055,6 +1073,24 @@
   %14 = field_access %13 "all" : {course_title: text, grade: int} @ (B, C)
   %15 = field_access %13 "x" : {g: int, d: float} @ (B, C)
   %16 = projection from %3 {student_name: %5, all: %14, x: %15} : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {grade: count(it), *})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = field_access %6 "course_title" : text @ (B, C)
+  %9 = projection from %4 {grade: %7, course_title: %8} : {grade: int, course_title: text @ (C,)} @ (B,)
+  %10 = field_access %9 "grade" : int @ (B,)
+  %11 = field_access %9 "course_title" : text @ (B, C)
+  %12 = projection from %3 {student_name: %5, grade: %10, course_title: %11} : {student_name: text, grade: int, course_title: text @ (C,)} @ (B,)
   
   '''
 # ---
