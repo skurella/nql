@@ -1,13 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple, assert_never
+from typing import NamedTuple, assert_never
 
+from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import NqlType
-
-if TYPE_CHECKING:
-    # Nodes hold declarations, and declarations build nodes.
-    from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
 
 
 @dataclass(eq=False)
@@ -238,7 +235,7 @@ class AggregateNode(AbstractLQPNode):
     cardinality starts with `K` and is longer; all axes past it fold into
     one reduction (no separate merge node)."""
 
-    function: AggregateFunction
+    function: Aggregate
     operand: LQPNode
 
     def __post_init__(self) -> None:

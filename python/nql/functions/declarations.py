@@ -1,28 +1,24 @@
-"""The declarations of functions and operators: their parameters, how
-each is typed and, for operators and aggregates, how each is applied. The
-LQP builder types calls and operators through them, and a list function
-builds its own LQP node; LQP nodes hold them, so the executor applies them
-without a catalog."""
+"""The declarations of list functions: their parameters, and how each is
+typed and builds its LQP node. The LQP builder types a call through them;
+what a node holds for the executor is in `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
-from typing import ClassVar, Protocol
+from typing import ClassVar
 
 from nql.errors import AnnotationError, singleton_message
+from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
 from nql.types import (
     Alignment,
     Cardinality,
-    ElementType,
     FieldDef,
     NqlType,
     StructType,
     struct_element,
 )
-from nql.values import Value
 
 
 class Default(Enum):
@@ -40,16 +36,16 @@ class Scoping(Enum):
 
     # In the call's own scope: one value per row of the call's context K.
     VALUE = "value"
-    # A struct literal, evaluated once per element of a list the function
-    # names, like the body of a projection over that list.
-    ELEMENT_BODY = "element_body"
+    # Once per element of a list the function names, like the body of a
+    # projection over that list.
+    PER_ELEMENT = "per_element"
 
 
 @dataclass(frozen=True)
 class NamedParameter:
     """A parameter passed by name, the argument a call that leaves it out
-    takes, and where its argument is evaluated. A body's `example` is shown
-    when the argument is not a struct literal."""
+    takes, and where its argument is evaluated. A `PER_ELEMENT` argument is
+    a struct literal; its `example` is shown when it is not."""
 
     name: str
     default: Default
@@ -57,57 +53,37 @@ class NamedParameter:
     example: str = ""
 
     def __post_init__(self) -> None:
-        if self.scoping is Scoping.ELEMENT_BODY:
-            assert self.example, f"body parameter {self.name!r} needs an example"
+        if self.scoping is Scoping.PER_ELEMENT:
+            assert self.example, f"per-element parameter {self.name!r} needs an example"
 
 
-class CallSite(Protocol):
+class CallSite(ABC):
     """A call of a list function, as the function's `build` sees it: the
     call's span and context K, and its arguments, each built when the
     function asks for it, in the scoping its parameter declares. A function
     asks for each written argument exactly once."""
 
     @property
+    @abstractmethod
     def span(self) -> Span: ...
 
     @property
+    @abstractmethod
     def context(self) -> Cardinality: ...
 
+    @abstractmethod
     def value(self, name: str) -> lqp.LQPNode:
         """The LQP of a `VALUE` argument."""
-        ...
 
-    def element_body(
-        self, name: str, input_lqp: lqp.LQPNode
-    ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
-        """The projection of an `ELEMENT_BODY` argument evaluated once per
-        element of `input_lqp`, and per output field the span of the item that
-        produced it."""
-        ...
+    @abstractmethod
+    def per_element(self, name: str, of: lqp.LQPNode) -> lqp.ProjectionNode:
+        """The projection of a `PER_ELEMENT` argument, evaluated once per
+        element of `of`."""
 
-
-@dataclass(frozen=True)
-class BinaryOp:
-    """`resolve` types one pair of elements: it takes the operands' element
-    types and returns the result's element type, or None if the operator
-    does not apply. The result cardinality is decided separately, by the
-    LQP builder."""
-
-    symbol: str
-    resolve: Callable[[ElementType, ElementType], ElementType | None]
-    apply: Callable[[Value, Value], Value]
-
-
-@dataclass(frozen=True)
-class UnaryOp:
-    """`resolve` types one element: it takes the operand's element type and
-    returns the result's element type, or None if the operator does not
-    apply. The result has the operand's cardinality, which the LQP builder
-    applies."""
-
-    symbol: str
-    resolve: Callable[[ElementType], ElementType | None]
-    apply: Callable[[Value], Value]
+    @abstractmethod
+    def field_span(self, name: str, field_name: str) -> Span:
+        """The span of the item of the `PER_ELEMENT` argument `name`, already
+        built, that produced its output field `field_name`."""
 
 
 @dataclass(frozen=True)
@@ -131,24 +107,13 @@ class ListFunction(ABC):
 
 
 @dataclass(frozen=True)
-class AggregateFunction(ListFunction):
-    """Folds every axis of its operand past K into one value per row of K.
-    The aggregates differ only in the data below; the planner and executor
-    handle all of them with the same code.
-
-    `resolve` types one element: it takes the operand's element type and
-    returns the result's element type, or None if the aggregate does not
-    apply. `apply` folds a flat list of element values to one result value;
-    the executor walks K and concatenates the folded axes.
-
-    Folding several axes into one flat list is order-independent only
-    because all implemented aggregates are commutative; an order-sensitive
-    aggregate would see values outermost axis first."""
+class AggregateFunction(ListFunction, Aggregate):
+    """An aggregate called as a list function: it folds every axis of its
+    operand past K into one value per row of K. The aggregates differ only
+    in their kernel (`Aggregate`); the planner and executor handle all of
+    them with the same code."""
 
     positional_parameters = ("operand",)
-
-    resolve: Callable[[ElementType], ElementType | None]
-    apply: Callable[[list[Value]], Value]
 
     def build(self, call: CallSite) -> lqp.LQPNode:
         """
@@ -193,7 +158,7 @@ class GroupFunction(ListFunction):
 
     positional_parameters = ("input",)
     named_parameters = (
-        NamedParameter("by", Default.ALL_FIELDS, Scoping.ELEMENT_BODY, example="{status}"),
+        NamedParameter("by", Default.ALL_FIELDS, Scoping.PER_ELEMENT, example="{status}"),
     )
 
     def build(self, call: CallSite) -> lqp.LQPNode:
@@ -224,13 +189,14 @@ class GroupFunction(ListFunction):
             raise AnnotationError(singleton_message("group", call.context), call.span)
 
         # Evaluate the key per element.
-        key_lqp, key_spans = call.element_body("by", input_lqp=input_lqp)
+        key_lqp = call.per_element("by", of=input_lqp)
         key_struct = struct_element(key_lqp.output_type)
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
         if key_struct.has_field("value"):
             raise AnnotationError(
-                "group key 'value' conflicts with group value field", key_spans["value"]
+                "group key 'value' conflicts with group value field",
+                call.field_span("by", "value"),
             )
 
         # A key named like an element field must be that field, because the
@@ -251,7 +217,7 @@ class GroupFunction(ListFunction):
                 raise AnnotationError(
                     f"group key {name!r} is not a pure field reference; give the key"
                     " another name, e.g. {k: ...}",
-                    key_spans[name],
+                    call.field_span("by", name),
                 )
 
         # Splice the key next to `value`, which drops the fields the key carries.
