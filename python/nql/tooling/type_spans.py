@@ -52,11 +52,11 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
             case ast.Call(args=args, named_args=named_args):
                 for arg in [*args, *named_args]:
                     walk(arg)
-            case ast.Projection(obj=obj, items=items, binder=binder):
+            case ast.Projection(obj=obj, struct=struct):
                 walk(obj)
-                walk_binder(binder, obj)
-                for item in items:
-                    walk(item)
+                walk_binder(struct.binder, obj)
+                for field in struct.fields:
+                    walk(field)
             case ast.Pipe(input=input_expr, body=body, binder=binder):
                 walk(input_expr)
                 walk_binder(binder, input_expr)

@@ -9,6 +9,7 @@ from nql.planner.arguments import bind_arguments
 from nql.planner.lqp_visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BodyFrame,
+    Frame,
     InputFrame,
     PipeFrame,
     SchemaFrame,
@@ -227,40 +228,11 @@ class Builder:
         )
 
     def _visit_struct_literal(self, node: ast.StructLiteral, scope: Scope) -> lqp.LQPNode:
-        """
-        A struct literal is one struct per row of its context K (`()` outside
-        any). Its fields are visited in the same context, so their types start
-        with K, and are stored relative to K by dropping its axes:
-
-        - field `name: text @ K` stores as `text @ ()`
-        - nested field `orders: {...} @ (K, B)` stores as `{...} @ (B,)`
-        """
-        context = context_cardinality(scope)
-
-        frame = BodyFrame()
-        inner_scope: Scope = [*scope, frame]
-        out_fields: list[FieldDef] = []
-        seen: set[str] = set()
-        for item in node.fields:
-            if isinstance(item, ast.Star):
-                raise AnnotationError(
-                    "'*' needs an input to expand; it is allowed only in a projection"
-                    " or a 'by:' key list",
-                    item.span,
-                )
-            if item.name in seen:
-                raise AnnotationError(f"duplicate field {item.name!r}", item.span)
-            seen.add(item.name)
-            item_lqp = self.visit(item.expr, inner_scope)
-            frame.entries.append((item.name, item_lqp))
-            relative_type = relative_field_type(item_lqp.output_type, context)
-            out_fields.append(FieldDef(name=item.name, field_type=relative_type))
-        # One struct per row of the context; every field already starts with it.
-        return lqp.ProjectionNode(
-            output_type=NqlType(StructType(fields=tuple(out_fields)), cardinality=context),
-            fields=tuple(frame.entries),
-            input=context_input(scope) if context else None,
-        )
+        """A struct literal is a struct applied once per row of its context K
+        (`()` outside any), with no input of its own."""
+        assert node.binder is None, "only a projection's struct has a binder"
+        projection, _ = self._visit_struct(node.fields, scope, None)
+        return projection
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
         """A name is paired with the rows of the context of the frame it
@@ -398,9 +370,17 @@ class Builder:
                         f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
                         body.span,
                     )
-                # Not visited as a struct literal: built as the body of a
-                # projection over `to`, once per element.
-                projection, spans = builder._visit_projection_body(body.fields, to, scope, it=it)
+                assert body.binder is None, "only a projection's struct has a binder"
+                # Applied to each element of `to`: an input frame for the
+                # element, then, given `it`, one over `it` that takes its
+                # rows from `to`. `*` expands the last.
+                element_frame = InputFrame(to)
+                frames: list[Frame] = [element_frame]
+                it_frame = element_frame
+                if it is not None:
+                    it_frame = InputFrame(it, donor=to)
+                    frames.append(it_frame)
+                projection, spans = builder._visit_struct(body.fields, [*scope, *frames], it_frame)
                 builder._spans.setdefault(projection, body.span)
                 if it is not None:
                     # `it` spans its first read and, when the body does not
@@ -469,7 +449,8 @@ class Builder:
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> lqp.LQPNode:
         input_lqp = self.visit(node.obj, scope)
-        projection, _ = self._visit_projection_body(node.items, input_lqp, scope, node.binder)
+        input_frame = InputFrame(input_lqp, bound_name=bound_name(node.struct.binder))
+        projection, _ = self._visit_struct(node.struct.fields, [*scope, input_frame], input_frame)
         return projection
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> lqp.LQPNode:
@@ -491,72 +472,73 @@ class Builder:
         without one) and resolves the element's fields (docs/scope.md)."""
         return [*scope, InputFrame(input_lqp, bound_name=bound_name(binder))]
 
-    def _visit_projection_body(
-        self,
-        items: list[ast.BodyItem],
-        input_lqp: lqp.LQPNode,
-        scope: Scope,
-        binder: ast.Binder | None = None,
-        *,
-        it: lqp.LQPNode | None = None,
+    def _visit_struct(
+        self, fields: list[ast.BodyItem], scope: Scope, it_frame: InputFrame | None
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
-        """The body of `input.{items}`, evaluated per element of the input:
-        an input frame for the element plus a growing output frame. Also a
-        function argument's body, such as `group`'s `by:` and `into:`. Given
-        `it`, a node whose cardinality starts with the input's, the body
-        binds `it` to it instead of the element, and its elements' fields are
-        in scope by name, as lists when `it` is longer than the input; `*`
-        expands them. Returns the body's projection and, per output field,
-        the span of the item that produced it."""
-        input_type = input_lqp.output_type
-        input_frame = InputFrame(input_lqp, bound_name=bound_name(binder))
-        element_scope: Scope = [*scope, input_frame]
-        it_frame = input_frame
-        if it is not None:
-            # An input frame over `it` that takes its rows from the input.
-            it_frame = InputFrame(it, donor=input_lqp)
-            element_scope.append(it_frame)
+        """A struct, of a struct literal, a projection or a function argument
+        (`group`'s `by:` and `into:`): one struct per row of the context `K`
+        of `scope`, with a growing output frame in which each field sees the
+        fields before it. The caller pushes the frames of what the struct is
+        applied to: an input frame for a projection's element, input frames
+        for a function argument, none for a struct literal. `*` expands the
+        fields of `it_frame`'s input; without one (a struct literal) `*` is an
+        error.
+
+        Fields are stored relative to the context by dropping its axes: in
+        context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
+        a nested field `orders: {...} @ (K, B)` as `{...} @ (B,)`.
+
+        Returns the struct's projection and, per output field, the span of
+        the field that produced it."""
+        input_cardinality = context_cardinality(scope)
+        projection_input = context_input(scope) if input_cardinality else None
 
         output_frame = BodyFrame()
-        item_scope: Scope = [*element_scope, output_frame]
+        field_scope: Scope = [*scope, output_frame]
         out_fields: list[FieldDef] = []
         seen: set[str] = set()
         spans: dict[str, Span] = {}
 
         def add(name: str, node: lqp.LQPNode, span: Span) -> None:
-            out_fields.append(
-                FieldDef(
-                    name=name,
-                    field_type=relative_field_type(node.output_type, input_type.cardinality),
-                )
-            )
+            field_type = relative_field_type(node.output_type, input_cardinality)
+            out_fields.append(FieldDef(name=name, field_type=field_type))
             seen.add(name)
             spans[name] = span
             output_frame.entries.append((name, node))
 
-        for item in items:
-            match item:
+        for field in fields:
+            match field:
                 case ast.Star():
+                    if it_frame is None:
+                        raise AnnotationError(
+                            "'*' needs an input to expand; it is allowed only in a projection"
+                            " or a 'by:' key list",
+                            field.span,
+                        )
                     star_type = it_frame.input_lqp.output_type
                     if not isinstance(star_type.element, StructType):
-                        raise AnnotationError("'*' needs a struct input to expand", item.span)
+                        raise AnnotationError("'*' needs a struct input to expand", field.span)
                     for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
                         access = it_frame.field_access(field_def.name)
                         assert access is not None
-                        self._spans.setdefault(access, item.span)
-                        add(field_def.name, access, item.span)
+                        self._spans.setdefault(access, field.span)
+                        add(field_def.name, access, field.span)
                 case ast.StructItem(name=name, expr=expr):
                     if name in seen:
-                        raise AnnotationError(f"duplicate output field {name!r}", item.span)
-                    add(name, self.visit(expr, item_scope), item.span)
+                        # Only a struct literal has no input.
+                        duplicate = (
+                            "duplicate field" if it_frame is None else "duplicate output field"
+                        )
+                        raise AnnotationError(f"{duplicate} {name!r}", field.span)
+                    add(name, self.visit(expr, field_scope), field.span)
 
-        output_type = NqlType(StructType(fields=tuple(out_fields)), input_type.cardinality)
+        output_type = NqlType(StructType(fields=tuple(out_fields)), input_cardinality)
         projection = lqp.ProjectionNode(
             output_type=output_type,
             fields=tuple(output_frame.entries),
-            input=input_lqp if output_type.cardinality else None,
+            input=projection_input,
         )
         return projection, spans
 
