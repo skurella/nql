@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import assert_never
 
 from nql.planner import ast
-from nql.planner.lqp_builder import Builder
+from nql.planner.lqp.builder import Builder
 from nql.span import Span
 from nql.types import NqlType
 

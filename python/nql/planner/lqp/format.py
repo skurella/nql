@@ -4,7 +4,7 @@ from typing import assert_never
 
 from nql import types
 from nql.planner import lqp
-from nql.planner.lqp_visitor import LQPVisitor, Slot
+from nql.planner.lqp.visitor import LQPVisitor, Slot
 
 
 class TypeFormatter:

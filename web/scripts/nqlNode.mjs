@@ -32,8 +32,8 @@ import sys
 sys.path.insert(0, "/home/pyodide/staged-python")
 
 from nql.exec.executor import Executor
-from nql.planner.lqp_builder import Builder
-from nql.planner.lqp_format import TypeFormatter
+from nql.planner.lqp.builder import Builder
+from nql.planner.lqp.format import TypeFormatter
 from nql.planner.parser import Parser
 from nql.tooling.schema_display import describe_schema, describe_type
 from nql.tooling.type_spans import typed_spans

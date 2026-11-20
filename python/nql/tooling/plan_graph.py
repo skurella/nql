@@ -7,8 +7,8 @@ from collections.abc import Callable
 from typing import Any, assert_never
 
 from nql.planner import lqp
-from nql.planner.lqp_format import TypeFormatter
-from nql.planner.lqp_visitor import LQPVisitor, Slot
+from nql.planner.lqp.format import TypeFormatter
+from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
 

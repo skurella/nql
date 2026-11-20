@@ -185,8 +185,8 @@ sys.path.insert(0, "/home/pyodide/staged-python")
 from nql.error_format import format_snippet
 from nql.errors import AnnotationError, ParseError
 from nql.exec.executor import Executor
-from nql.planner.lqp_builder import Builder
-from nql.planner.lqp_format import TypeFormatter, format_lqp
+from nql.planner.lqp.builder import Builder
+from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from sample_catalog import make_catalog
 

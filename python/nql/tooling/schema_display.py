@@ -3,7 +3,7 @@
 from typing import NotRequired, TypedDict, assert_never
 
 from nql.catalog import SchemaCatalog
-from nql.planner.lqp_format import TypeFormatter
+from nql.planner.lqp.format import TypeFormatter
 from nql.types import (
     BoolType,
     FloatType,

@@ -2,7 +2,7 @@ import pytest
 
 from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
-from nql.planner.lqp_builder import Builder
+from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types import Alignment, FieldDef, FloatType, IntType, NqlType, StructType, TextType
 from tests.conftest import ExecutorChecker, compile_query
