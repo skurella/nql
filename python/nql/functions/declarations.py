@@ -285,6 +285,9 @@ class GroupFunction(ListFunction):
             producer=group_lqp,
             field_name="key",
         )
+        # Only nodes with spans of their own read it, so the call's span does
+        # not reach it by default.
+        call.set_span(group_key_lqp, call.span)
         group_value_lqp = lqp.FieldAccessNode(
             output_type=effective_field_type(value_type, output_cardinality),
             producer=group_lqp,

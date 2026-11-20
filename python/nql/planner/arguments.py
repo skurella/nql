@@ -59,8 +59,8 @@ def _default_argument(default: Default, span: Span) -> ast.Expression:
         case Default.ALL_FIELDS:
             return ast.StructLiteral(span=span, fields=[ast.Star(span=span)])
         case Default.IT_AS_VALUE:
-            # Built for binding only: `group` lowers a left-out `into:` to its
-            # group node, whose rows already are `{value: it}`.
+            # Built for binding only: `group` lowers a left-out `into:` itself,
+            # to its group node's `value` field.
             it = ast.NameRef(span=span, name=ast.IT)
             return ast.StructLiteral(
                 span=span, fields=[ast.StructItem(span=span, name="value", expr=it)]

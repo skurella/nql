@@ -146,9 +146,9 @@ These apply uniformly to building the LQP and to execution.
 - `group(x, by: {…}, into: {…})` replaces `value` with the fields of
   `into:`. The `into:` body is scoped like the body of a projection over
   the group's elements, `value`, except that its input frame takes its
-  rows from the group's key: `it` is the group's elements, each of their
-  fields is a list, and the key's fields resolve after theirs. So it is
-  evaluated once per group: the key
+  rows from the group's key: `it` is the group's elements and each of
+  their fields is a list. An input frame over the key sits beneath it. So
+  it is evaluated once per group: the key
   fields are in scope by name and kept in the output before `into:`'s,
   `it` is the group's elements, the elements' fields are lists by name,
   `*` expands them, and aggregates fold the group
@@ -289,10 +289,10 @@ def visit(node, scope: Scope) -> Result:
             key_entries = frame_of(groups.key).entries
             if into is None:                                # into: {value: it}
                 return frame_to_result(Frame(key_entries + [Entry("value", groups.value)]))
-            # `it` and the elements' fields as lists, then the key's fields
-            elements_frame = frame_of(groups.value, donor=groups.key)
+            key_frame = frame_of(groups.key)
+            elements_frame = frame_of(groups.value, donor=groups.key)  # `it`, fields as lists
             into_frame = Frame()
-            inner = [*scope, elements_frame, into_frame]
+            inner = [*scope, key_frame, elements_frame, into_frame]
             for item in into:
                 into_frame.append(Entry(item.name, visit(item.expr, inner)))
             return frame_to_result(Frame(key_entries + into_frame.entries))
