@@ -108,7 +108,12 @@ These apply to every agent that prepares a PR:
 - **Refactors go first, in their own PR.** A behaviour change does
   not carry the restructuring that prepares for it. A refactor that
   rewrites executor code compares old against new on generated
-  inputs, including empty lists and every depth combination.
+  inputs, including empty lists and every depth combination. A
+  refactor that claims no output change compares the playground's
+  outputs (plan text, plan graph, hover types, results, errors) on
+  `origin/main` and the branch for every query in `python/tests` and
+  the web example files: in #99 this caught a span bug a plan review
+  had ruled out.
 - **A semantic change reports a before/after comparison.** When a PR
   changes what existing queries mean, run every query in
   `python/tests/queries.py` on `origin/main` and on the branch, and account
