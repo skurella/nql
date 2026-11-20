@@ -2,7 +2,7 @@ from nql.exec.executor import Executor
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import AggregateFunction
-from nql.planner.lqp_builder import Builder
+from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types import ElementType, IntType
 from nql.values import Value

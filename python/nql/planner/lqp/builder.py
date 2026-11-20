@@ -6,7 +6,7 @@ from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
-from nql.planner.lqp_visitor import LQPVisitor, Slot
+from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BodyFrame,
     InputFrame,
