@@ -32,7 +32,7 @@
        | postfix
 
 ?postfix: postfix "." IDENT -> field_access
-        | postfix DOT "{" [binder] body_items "}" -> projection
+        | postfix DOT struct -> projection
         | postfix "." "(" [binder] expression ")" -> value_projection
         | postfix LSQB [binder] expression "]" -> bracket
         | atom
@@ -53,8 +53,11 @@ call_args: (expression ("," expression)* ("," named_arg)* ","?
            | named_arg ("," named_arg)* ","?)?
 named_arg: IDENT ":" expression
 
-// The body of a struct literal or a projection. `*` parses anywhere; the
-// LQP builder rejects it where there is no input to expand it against.
+// The struct of a projection, which may start with a binder. A struct
+// literal (`atom`) is written the same way without one.
+struct: "{" [binder] body_items "}"
+// The fields of a struct. `*` parses anywhere; the LQP builder rejects it
+// where there is no input to expand it against.
 body_items: (body_item ("," body_item)* ","?)?
 ?body_item: star | struct_item
 // An item without `name:` parses as any expression; the parser names it.

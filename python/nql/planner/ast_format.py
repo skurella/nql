@@ -60,12 +60,12 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f'{prefix}name_ref "{name}" {span(node)}')
             case ast.Star():
                 lines.append(f"{prefix}star {span(node)}")
-            case ast.Projection(obj=obj, items=items, binder=binder):
+            case ast.Projection(obj=obj, struct=struct):
                 lines.append(f"{prefix}projection {span(node)}")
-                write_binder(binder, indent)
+                write_binder(struct.binder, indent)
                 walk(obj, indent + 2)
-                for item in items:
-                    walk(item, indent + 2)
+                for field in struct.fields:
+                    walk(field, indent + 2)
             case ast.Pipe(input=input, body=body, binder=binder):
                 lines.append(f"{prefix}pipe {span(node)}")
                 write_binder(binder, indent)

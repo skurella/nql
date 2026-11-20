@@ -229,6 +229,9 @@ GROUP_BY_QUERIES = [
     "group(results, by: {student_name}, into: {total: sum(grade)})",
     "group(results, by: {student_name}, into: {*})",
     "group(results, by: {student_name}, into: {n: count(it), *})",
+    # `*` skips a field written before it, in `into:` and in `by:`.
+    "group(results, by: {student_name}, into: {grade: count(it), *})",
+    "group(results, by: {g: grade, *})",
     "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
     # An element field named `value` is a group field like any other, by
     # name and through `*`; the group row's own `value` is not in scope.

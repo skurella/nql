@@ -4,8 +4,8 @@ from typing import Any
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.planner.lqp_builder import Builder
-from nql.planner.lqp_format import TypeFormatter, format_lqp
+from nql.planner.lqp.builder import Builder
+from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
 from nql.types import Alignment, IntType, NqlType

@@ -95,6 +95,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def struct_literal(self, meta: Meta, children: list[list[BodyItem]]) -> StructLiteral:
         return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children[0]))
 
+    @v_args(meta=True)
+    def struct(self, meta: Meta, children: list[object]) -> StructLiteral:
+        binder = cast(Binder | None, children[0])
+        fields = cast("list[BodyItem]", children[1])
+        return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=fields, binder=binder)
+
     # Composite nodes span their rule's whole match (`meta`), not their
     # operands' spans: parentheses make no AST node, so `(1 + 2) * 3` must
     # take its start from the rule to include the opening parenthesis.
@@ -185,14 +191,12 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def projection(self, meta: Meta, children: list[object]) -> Projection:
         obj = cast(Expression, children[0])
         dot = cast(Token, children[1])
-        binder = cast(Binder | None, children[2])
-        items = cast("list[BodyItem]", children[3])
+        struct = cast(StructLiteral, children[2])
         return Projection(
             span=self._meta_span(meta),
             obj=obj,
-            items=items,
+            struct=struct,
             suffix_span=self._operator_span(dot, meta),
-            binder=binder,
         )
 
     @v_args(meta=True)
