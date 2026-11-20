@@ -373,9 +373,10 @@ class Builder:
                 # Applied to each element of `to`: an input frame for the
                 # element, then, given `it`, one over `it` that takes its
                 # rows from `to`. `*` expands the last.
-                frames: list[InputFrame] = (
-                    [InputFrame(to)] if it is None else [InputFrame(to), InputFrame(it, donor=to)]
-                )
+                frames = [
+                    InputFrame(to),
+                    *([] if it is None else [InputFrame(it, donor=to)]),
+                ]
                 projection, spans = builder._visit_struct(
                     body.fields, [*scope, *frames], frames[-1]
                 )
@@ -473,14 +474,13 @@ class Builder:
     def _visit_struct(
         self, fields: list[ast.BodyItem], scope: Scope, it_frame: InputFrame | None
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
-        """A struct, of a struct literal, a projection or a function argument
-        (`group`'s `by:` and `into:`): one struct per row of the context `K`
-        of `scope`, with a growing output frame in which each field sees the
-        fields before it. The caller pushes the frames of what the struct is
-        applied to: an input frame for a projection's element, input frames
-        for a function argument, none for a struct literal. `*` expands the
-        fields of `it_frame`'s input; without one (a struct literal) `*` is an
-        error.
+        """A struct, of a struct literal, a projection or a function argument:
+        one struct per row of the context `K` of `scope`, with a growing
+        output frame in which each field sees the fields before it. The
+        caller pushes the frames of what the struct is applied to: an input
+        frame for a projection's element, input frames for a function
+        argument, none for a struct literal. `*` expands the fields of
+        `it_frame`'s input; without one (a struct literal) `*` is an error.
 
         Fields are stored relative to the context by dropping its axes: in
         context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
@@ -509,8 +509,7 @@ class Builder:
                 case ast.Star():
                     if it_frame is None:
                         raise AnnotationError(
-                            "'*' needs an input to expand; it is allowed only in a projection"
-                            " or a 'by:' key list",
+                            "'*' needs an input to expand; it is allowed only in a projection",
                             field.span,
                         )
                     star_type = it_frame.input_lqp.output_type

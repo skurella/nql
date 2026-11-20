@@ -701,7 +701,7 @@
 # ---
 # name: test_annotation_error[courses.{x: {*}}]
   '''
-  '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  '*' needs an input to expand; it is allowed only in a projection
   
   1 | courses.{x: {*}}
     |              ^
@@ -877,7 +877,7 @@
 # ---
 # name: test_annotation_error[group(results, by: {k: {*}})]
   '''
-  '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  '*' needs an input to expand; it is allowed only in a projection
   
   1 | group(results, by: {k: {*}})
     |                         ^
@@ -973,7 +973,7 @@
 # ---
 # name: test_annotation_error[group(results, by: {student_name}, into: {x: {*}})]
   '''
-  '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  '*' needs an input to expand; it is allowed only in a projection
   
   1 | group(results, by: {student_name}, into: {x: {*}})
     |                                               ^
@@ -1397,7 +1397,7 @@
 # ---
 # name: test_annotation_error[{*}]
   '''
-  '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  '*' needs an input to expand; it is allowed only in a projection
   
   1 | {*}
     |  ^
@@ -1405,7 +1405,7 @@
 # ---
 # name: test_annotation_error[{a: 1, *}]
   '''
-  '*' needs an input to expand; it is allowed only in a projection or a 'by:' key list
+  '*' needs an input to expand; it is allowed only in a projection
   
   1 | {a: 1, *}
     |        ^
