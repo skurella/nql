@@ -108,7 +108,9 @@ class Call(ABC):
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
         """Shows `node`, which the function built, as coming from `span` of
         the query. A node the function built and leaves without a span
-        shows the call's."""
+        shows the call's, unless only nodes that have spans read it: the
+        builder reaches the function's nodes from its result, and stops at
+        a node with a span."""
 
     @abstractmethod
     def function_span(self, name: str, field: str) -> Span:
@@ -283,8 +285,8 @@ class GroupFunction(ListFunction):
             producer=group_lqp,
             field_name="key",
         )
-        # Only nodes with spans of their own read it, so the call's span does
-        # not reach it by default.
+        # Only nodes with spans read the key access, so the builder does not
+        # reach it to give it the call's span.
         call.set_span(group_key_lqp, call.span)
         group_value_lqp = lqp.FieldAccessNode(
             output_type=effective_field_type(value_type, output_cardinality),

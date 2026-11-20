@@ -286,16 +286,15 @@ def visit(node, scope: Scope) -> Result:
                 child_result = visit(it.expr, inner)
                 output_frame.append(Entry(it.name, child_result))
             groups = group_result(input_result, frame_to_result(output_frame))  # {key, value}
-            key_entries = frame_of(groups.key).entries
-            if into is None:                                # into: {value: it}
-                return frame_to_result(Frame(key_entries + [Entry("value", groups.value)]))
             key_frame = frame_of(groups.key)
+            if into is None:                                # into: {value: it}
+                return frame_to_result(Frame(key_frame.entries + [Entry("value", groups.value)]))
             elements_frame = frame_of(groups.value, donor=groups.key)  # `it`, fields as lists
             into_frame = Frame()
             inner = [*scope, key_frame, elements_frame, into_frame]
             for item in into:
                 into_frame.append(Entry(item.name, visit(item.expr, inner)))
-            return frame_to_result(Frame(key_entries + into_frame.entries))
+            return frame_to_result(Frame(key_frame.entries + into_frame.entries))
 ```
 
 `frame_of` and `frame_to_result` are phase-specific projections of the
