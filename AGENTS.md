@@ -89,6 +89,13 @@ These apply to every agent that prepares a PR:
   reviewer still sees how each comment was addressed; collapse them
   only when replaying them one by one is so complex that the separate
   commits no longer help.
+- **Push by explicit refspec.** Push with `git push origin
+  <local>:<remote>` and check the remote head with `git ls-remote`
+  afterwards: when the local branch name differs from the PR branch, a
+  bare `git push origin <name>` can push a stale branch of that name
+  and silently revert the PR.
+- **Follow-ups live in the session, not in code.** Track them in the
+  session's task list or handover, never as TODO comments.
 - **The owner merges.** Do not merge a PR unless the owner says so in
   your session. In orchestrated work, the session the owner approves
   a PR in merges it, whether the child or the orchestrator; no
