@@ -40,8 +40,7 @@ class Scoping(Enum):
     # In the call's own scope: one value per row of the call's context K.
     VALUE = "value"
     # A function of an element, which the callee applies to each element of
-    # a list it names, like the body of a projection over that list, or
-    # once per row of a donor to the list in that row (`group`'s `into:`).
+    # a list it names, like the body of a projection over that list.
     FUNCTION = "function"
 
 
@@ -96,15 +95,14 @@ class Call(ABC):
         name: str,
         to: lqp.LQPNode,
         *,
-        donor: lqp.LQPNode | None = None,
+        it: lqp.LQPNode | None = None,
     ) -> lqp.ProjectionNode:
         """The projection of a `FUNCTION` argument applied to each element of
-        `to`, whose fields are in scope by name. Given a `donor`, a node whose
-        cardinality `to`'s starts with, it is applied once per row of the
-        donor instead: `it` is `to`'s elements in that row, and each field a
-        list of theirs. The donor's fields are in scope by name after
-        those, and the argument cannot write them: the function keeps them
-        (`group`'s key)."""
+        `to`, whose fields are in scope by name. Given `it`, a list per
+        element of `to`, the argument binds `it` to that list instead, and
+        its elements' fields are in scope by name as lists, which `*`
+        expands; the argument cannot write `to`'s fields, which the function
+        keeps (`group`'s `into:`, applied to the key)."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -314,10 +312,10 @@ class GroupFunction(ListFunction):
             into_struct = StructType(fields=(FieldDef(name="value", field_type=value_type),))
             into_fields: tuple[tuple[str, lqp.LQPNode], ...] = (("value", group_value_lqp),)
         else:
-            # `into:` is applied to the group's elements once per group, the
-            # key its donor: `it` is each group's elements, their fields are
-            # lists, and the key's fields are in scope.
-            into_lqp = call.apply_argument("into", to=group_value_lqp, donor=group_key_lqp)
+            # `into:` is applied to the key, once per group: the key's fields
+            # are in scope, `it` is the group's elements, and their fields
+            # are lists.
+            into_lqp = call.apply_argument("into", to=group_key_lqp, it=group_value_lqp)
             into_struct = struct_element(into_lqp.output_type)
             into_fields = tuple(
                 (

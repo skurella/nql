@@ -145,10 +145,10 @@ These apply uniformly to building the LQP and to execution.
   input fields are available only under `value`.
 - `group(x, by: {…}, into: {…})` replaces `value` with the fields of
   `into:`. The `into:` body is scoped like the body of a projection over
-  the group's elements, `value`, except that its input frame takes its
-  rows from the group's key: `it` is the group's elements and each of
-  their fields is a list. An input frame over the key sits beneath it. So
-  it is evaluated once per group: the key
+  the group's key, with a second input frame inside the key's: one over
+  the group's elements, `value`, that takes its rows from the key, so `it`
+  is the group's elements and each of their fields is a list. So it is
+  evaluated once per group: the key
   fields are in scope by name and kept in the output before `into:`'s,
   `it` is the group's elements, the elements' fields are lists by name,
   `*` expands them, and aggregates fold the group
