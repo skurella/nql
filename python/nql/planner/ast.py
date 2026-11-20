@@ -47,10 +47,14 @@ BodyItem = StructItem | Star
 
 @dataclass(eq=False)
 class StructLiteral(Node):
-    """A struct literal, e.g. `{name: "Alice", age: 42}`. Fields are ordered
-    and each may reference earlier siblings by name."""
+    """A struct `{[binder =>] fields}`: a struct literal such as
+    `{name: "Alice", age: 42}`, the struct of a projection `x.{...}`, or a
+    function argument such as `group`'s `by:`. Fields are ordered and each
+    may reference earlier siblings by name. Only a projection's struct
+    takes a binder for now."""
 
     fields: list[BodyItem]
+    binder: Binder | None = None
 
 
 @dataclass(eq=False)
@@ -138,15 +142,14 @@ class NameRef(Node):
 
 @dataclass(eq=False)
 class Projection(Node):
-    """A `<input>.{<items>}` expression. Each item produces an output field;
-    the input frame and the growing output frame are both visible to
-    item expressions, but names do not walk past this boundary."""
+    """A `<input>.{<fields>}` expression: `struct` applied to each element of
+    `obj`. The input frame and the growing output frame are both visible to
+    field expressions, but names do not walk past this boundary."""
 
     obj: Expression
-    items: list[BodyItem]
+    struct: StructLiteral
     # The projection's own text, `.{...}`, without its input.
     suffix_span: Span
-    binder: Binder | None = None
 
 
 @dataclass(eq=False)

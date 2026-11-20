@@ -215,6 +215,13 @@ ANNOTATION_ERROR_QUERIES = [
     "{*}",
     "{a: 1, *}",
     "courses.{x: {*}}",
+    # A struct literal inside a function argument has no input of its own.
+    "group(results, by: {k: {*}})",
+    "group(results, by: {student_name}, into: {x: {*}})",
+    # Duplicates in every kind of struct.
+    "courses.{x: {a: 1, a: 2}}",
+    "group(results, by: {student_name}, into: {n: 1, n: 2})",
+    "group(results, by: {student_name}, into: {x: {a: 1, a: 2}})",
 ]
 
 IT_ANNOTATION_ERROR_QUERIES = [
