@@ -3,7 +3,7 @@ from typing import assert_never
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, singleton_message
 from nql.functions.catalog import FunctionCatalog, builtin_functions
-from nql.functions.declarations import CallSite, Scoping
+from nql.functions.declarations import Call, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
 from nql.planner.scope import (
@@ -70,7 +70,7 @@ class Builder:
         self._catalog = catalog
         self._functions = functions if functions is not None else builtin_functions()
         # LQP for every AST node visited so far, keyed by `id(node)`, and for
-        # a written per-element argument (`group`'s `by:`) its projection.
+        # a written function argument (`group`'s `by:`) its projection.
         self._built: dict[int, lqp.LQPNode] = {}
         # Source span for each LQP node, keyed by `id(lqp_node)`: the first
         # AST node that produced it, or for nodes the builder adds itself
@@ -341,14 +341,14 @@ class Builder:
         arguments = bind_arguments(node, function)
         written = {*function.positional_parameters, *(arg.name for arg in node.named_args)}
         parameters = {parameter.name: parameter for parameter in function.named_parameters}
-        # Per per-element argument built so far, the span of the item that
+        # Per function argument applied so far, the span of the item that
         # produced each output field.
-        field_spans: dict[str, dict[str, Span]] = {}
+        function_spans: dict[str, dict[str, Span]] = {}
         builder = self
 
-        class _CallSite(CallSite):
-            """The call as `function.build` sees it; `self` is the call site
-            and `builder` the LQP builder."""
+        class _Call(Call):
+            """The call as `function.build` sees it; `self` is the call and
+            `builder` the LQP builder."""
 
             @property
             def span(self) -> Span:
@@ -358,13 +358,13 @@ class Builder:
             def context(self) -> Cardinality:
                 return context_cardinality(scope)
 
-            def value(self, name: str) -> lqp.LQPNode:
+            def argument(self, name: str) -> lqp.LQPNode:
                 assert name not in parameters or parameters[name].scoping is Scoping.VALUE
                 return builder.visit(arguments[name], scope)
 
-            def per_element(self, name: str, of: lqp.LQPNode) -> lqp.ProjectionNode:
+            def apply_argument(self, name: str, to: lqp.LQPNode) -> lqp.ProjectionNode:
                 parameter = parameters[name]
-                assert parameter.scoping is Scoping.PER_ELEMENT
+                assert parameter.scoping is Scoping.FUNCTION
                 body = arguments[name]
                 if not isinstance(body, ast.StructLiteral):
                     raise AnnotationError(
@@ -372,21 +372,21 @@ class Builder:
                         body.span,
                     )
                 # Not visited as a struct literal: built as the body of a
-                # projection over `of`, once per element.
-                projection, spans = builder._visit_projection_body(body.fields, of, scope)
+                # projection over `to`, once per element.
+                projection, spans = builder._visit_projection_body(body.fields, to, scope)
                 builder._spans.setdefault(id(projection), body.span)
                 if name in written:
                     # A written argument has a type to show. A left-out one is
                     # built from an AST that lives only during this call, so
                     # its `id` is not kept.
                     builder._built[id(body)] = projection
-                field_spans[name] = spans
+                function_spans[name] = spans
                 return projection
 
-            def field_span(self, name: str, field_name: str) -> Span:
-                return field_spans[name][field_name]
+            def function_span(self, name: str, field: str) -> Span:
+                return function_spans[name][field]
 
-        result = function.build(_CallSite())
+        result = function.build(_Call())
         # Every written argument is built, so its errors are reported and it
         # has a type to show.
         assert all(id(arguments[name]) in self._built for name in written)

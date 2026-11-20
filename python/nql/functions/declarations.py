@@ -31,21 +31,21 @@ class Default(Enum):
 
 class Scoping(Enum):
     """Where a parameter's argument is evaluated. A function asks for each
-    argument through the `CallSite` method of its scoping, and the builder
+    argument through the `Call` method of its scoping, and the builder
     checks the two agree."""
 
     # In the call's own scope: one value per row of the call's context K.
     VALUE = "value"
-    # Once per element of a list the function names, like the body of a
-    # projection over that list.
-    PER_ELEMENT = "per_element"
+    # A function of an element, which the callee applies to each element of
+    # a list it names, like the body of a projection over that list.
+    FUNCTION = "function"
 
 
 @dataclass(frozen=True)
 class NamedParameter:
     """A parameter passed by name, the argument a call that leaves it out
-    takes, and where its argument is evaluated. A `PER_ELEMENT` argument is
-    a struct literal; its `example` is shown when it is not."""
+    takes, and where its argument is evaluated. A `FUNCTION` argument is a
+    struct literal; its `example` is shown when it is not."""
 
     name: str
     default: Default
@@ -53,11 +53,11 @@ class NamedParameter:
     example: str = ""
 
     def __post_init__(self) -> None:
-        if self.scoping is Scoping.PER_ELEMENT:
-            assert self.example, f"per-element parameter {self.name!r} needs an example"
+        if self.scoping is Scoping.FUNCTION:
+            assert self.example, f"function parameter {self.name!r} needs an example"
 
 
-class CallSite(ABC):
+class Call(ABC):
     """A call of a list function, as the function's `build` sees it: the
     call's span and context K, and its arguments, each built when the
     function asks for it, in the scoping its parameter declares. A function
@@ -72,18 +72,18 @@ class CallSite(ABC):
     def context(self) -> Cardinality: ...
 
     @abstractmethod
-    def value(self, name: str) -> lqp.LQPNode:
+    def argument(self, name: str) -> lqp.LQPNode:
         """The LQP of a `VALUE` argument."""
 
     @abstractmethod
-    def per_element(self, name: str, of: lqp.LQPNode) -> lqp.ProjectionNode:
-        """The projection of a `PER_ELEMENT` argument, evaluated once per
-        element of `of`."""
+    def apply_argument(self, name: str, to: lqp.LQPNode) -> lqp.ProjectionNode:
+        """The projection of a `FUNCTION` argument applied to each element of
+        `to`."""
 
     @abstractmethod
-    def field_span(self, name: str, field_name: str) -> Span:
-        """The span of the item of the `PER_ELEMENT` argument `name`, already
-        built, that produced its output field `field_name`."""
+    def function_span(self, name: str, field: str) -> Span:
+        """The span of the item of the `FUNCTION` argument `name`, already
+        applied, that produced its output field `field`."""
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ class ListFunction(ABC):
     named_parameters: ClassVar[tuple[NamedParameter, ...]] = ()
 
     @abstractmethod
-    def build(self, call: CallSite) -> lqp.LQPNode: ...
+    def build(self, call: Call) -> lqp.LQPNode: ...
 
 
 @dataclass(frozen=True)
@@ -115,7 +115,7 @@ class AggregateFunction(ListFunction, Aggregate):
 
     positional_parameters = ("operand",)
 
-    def build(self, call: CallSite) -> lqp.LQPNode:
+    def build(self, call: Call) -> lqp.LQPNode:
         """
         An aggregate's result is at its context K: the cardinality of the
         innermost enclosing projection, value projection, filter predicate or
@@ -128,7 +128,7 @@ class AggregateFunction(ListFunction, Aggregate):
         - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
         """
         # Fold the operand's axes past the enclosing context.
-        operand = call.value("operand")
+        operand = call.argument("operand")
         operand_type = operand.output_type
         cardinality = call.context
         if len(operand_type.cardinality) <= len(cardinality):
@@ -158,10 +158,10 @@ class GroupFunction(ListFunction):
 
     positional_parameters = ("input",)
     named_parameters = (
-        NamedParameter("by", Default.ALL_FIELDS, Scoping.PER_ELEMENT, example="{status}"),
+        NamedParameter("by", Default.ALL_FIELDS, Scoping.FUNCTION, example="{status}"),
     )
 
-    def build(self, call: CallSite) -> lqp.LQPNode:
+    def build(self, call: Call) -> lqp.LQPNode:
         """`group(x, by: {k1, k2})`. The `by:` struct literal is the key: it
         is evaluated per element of `x` like the body of `x.{...}`, and
         elements with equal keys form a group. Each output row is the key's
@@ -179,7 +179,7 @@ class GroupFunction(ListFunction):
         `value` rows are the elements without the fields the key carries:
         an element field is dropped when `by:` has a field of that name
         (docs/query-language.md, Group)."""
-        input_lqp = call.value("input")
+        input_lqp = call.argument("input")
         input_type = input_lqp.output_type
         if not isinstance(input_type.element, StructType):
             raise AnnotationError("group requires a struct", call.span)
@@ -189,14 +189,14 @@ class GroupFunction(ListFunction):
             raise AnnotationError(singleton_message("group", call.context), call.span)
 
         # Evaluate the key per element.
-        key_lqp = call.per_element("by", of=input_lqp)
+        key_lqp = call.apply_argument("by", to=input_lqp)
         key_struct = struct_element(key_lqp.output_type)
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
         if key_struct.has_field("value"):
             raise AnnotationError(
                 "group key 'value' conflicts with group value field",
-                call.field_span("by", "value"),
+                call.function_span("by", "value"),
             )
 
         # A key named like an element field must be that field, because the
@@ -217,7 +217,7 @@ class GroupFunction(ListFunction):
                 raise AnnotationError(
                     f"group key {name!r} is not a pure field reference; give the key"
                     " another name, e.g. {k: ...}",
-                    call.field_span("by", name),
+                    call.function_span("by", name),
                 )
 
         # Splice the key next to `value`, which drops the fields the key carries.
@@ -245,7 +245,7 @@ class FlattenFunction(ListFunction):
 
     positional_parameters = ("input",)
 
-    def build(self, call: CallSite) -> lqp.LQPNode:
+    def build(self, call: Call) -> lqp.LQPNode:
         """`flatten(x)` concatenates every axis of `x` past the enclosing
         context K into one list, with a fresh alignment, once per row of K.
         `x` needs at least two axes past K: with one it is already a list per
@@ -255,7 +255,7 @@ class FlattenFunction(ListFunction):
         - `degrees.{m: flatten(years.modules)}`: K = `(D,)`, `(D, Y, M)` → `(D, F)`
         - error: `flatten(students)`, one axis past K
         """
-        input_lqp = call.value("input")
+        input_lqp = call.argument("input")
         input_type = input_lqp.output_type
         context = call.context
         if len(input_type.cardinality) - len(context) < 2:
