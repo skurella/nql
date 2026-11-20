@@ -217,9 +217,9 @@ orchestrator session:
   fundamental rework, or waits on a major refactor with no clear
   direction yet, is a draft; mark it ready when reviewing its code
   makes sense.
-- **Moves land first.** A PR that moves or renames a module goes
-  first, or the orchestrator holds other edits to that module until
-  it lands: a move conflicts with every change to the moved file.
+- **Moves land first.** A PR that moves or renames a module merges
+  before other PRs that edit the moved files, which rebase after it.
+  Other work does not stall for a move.
 - **No cross-session stacking.** If PRs ever need to stack, one
   session handles the whole stack rather than several sessions
   coordinating branches.
