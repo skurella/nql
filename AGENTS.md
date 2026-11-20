@@ -1,13 +1,15 @@
-# AGENTS.md / CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) and Codex (Codex.ai/code) when working with code in this repository.
+Guidance for coding agents (Claude Code, Codex) working in this repository.
 
 ## Repo layout
 
 - `docs/query-language.md` — language specification (working doc; aspirational, ahead of impl).
-- `docs/scope.md` — **authoritative spec** for the scope / name-resolution model. Both the LQP builder and the executor follow it. Read this before touching either.
+- `docs/scope.md` — **authoritative spec** for the scope / name-resolution model, which the LQP builder implements. Read this before touching `lqp_builder.py` or `scope.py`.
 - `docs/lqp.md` — **authoritative spec** for the LQP shape (single-tier DAG with access nodes for destructuring). Read this before touching `lqp.py`, `lqp_builder.py`, or `executor.py`.
-- `python/` — the only implementation. All commands run from there.
+- `docs/cardinality.md` — **authoritative spec** for alignment, cardinality and lifts.
+- `python/` — the only implementation. Python commands run from there.
+- `web/` — the site and playground; see `web/AGENTS.md`.
 
 ## Collaboration discipline
 
@@ -105,9 +107,9 @@ These apply to every agent that prepares a PR:
   for each difference in the PR description. Also run generated
   queries that vary the changed construct's inputs and contexts, and
   report how many differ and whether any moved between success and
-  error. A change to an annotator rule (what is accepted or rejected)
-  is always checked against a large set of generated queries, not
-  only hand-picked probes.
+  error. A change to what the LQP builder accepts or rejects is always
+  checked against a large set of generated queries, not only
+  hand-picked probes.
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
   and readably: the LQP text, `nql/tooling/plan_graph.py` and the
@@ -117,7 +119,7 @@ These apply to every agent that prepares a PR:
   layer it appears in: the node, the text plan, the tooling export.
 - **Name a side table for what it records about each node**, not
   for the kind of object it holds, consistently with the existing
-  tables: `types`, `resolutions`, `function_resolutions`.
+  accessors: `lqp_of`, `type_of`, `source_span`.
 - **Keep named intermediates.** Don't inline a well-named
   intermediate variable to save a line; but a local that only renames
   an attribute adds nothing, so inline it.
@@ -261,7 +263,7 @@ All run from `python/`:
 ```sh
 uv sync --extra dev                 # one-time setup (Python 3.12+, uv required)
 uv run pytest -q                    # full test suite
-uv run pytest tests/test_annotator.py::test_chained_projection   # single test
+uv run pytest tests/test_annotator.py::test_scope_annotations   # single test
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
 ```
@@ -284,22 +286,22 @@ cd python && uv run ruff check . ../web/python && uv run ruff format --check . .
 Pipeline: **parse → build LQP → execute.**
 
 - `nql/planner/parser.py` (+ `grammar.lark`) — Lark grammar to AST in `ast.py`.
-- `nql/planner/lqp_builder.py` — builds the LQP (`lqp.py`) in one walk over the AST, resolving names and checking types as it goes; an ill-typed query raises `AnnotationError`. `visit(node, scope) -> LQPNode`, whose `output_type` is the node's type. Frames hold LQP nodes (`nql/planner/scope.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, and a name that resolves to a field of an input frame's element lowers to a `FieldAccessNode` over that frame's input LQP (possibly an enclosing frame's), one per frame and field. It produces the *literal AST-built form*, with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder. Side tables for tooling: the LQP per AST node (`type_of`) and the source span per LQP node (`source_span`).
+- `nql/planner/lqp_builder.py` — builds the LQP (`lqp.py`) in one walk over the AST, resolving names and checking types as it goes; an ill-typed query raises `AnnotationError`. `visit(node, scope) -> LQPNode`, whose `output_type` is the node's type. Frames hold LQP nodes (`nql/planner/scope.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, and a name that resolves to a field of an input frame's element lowers to a `FieldAccessNode` over that frame's input LQP (possibly an enclosing frame's), one per frame and field. It produces the *literal AST-built form*, with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder. Side tables for tooling: the LQP per AST node (`lqp_of`; `type_of` is its output type) and the source span per LQP node (`source_span`).
 - `nql/planner/arguments.py` — binds a call's arguments to the parameters of the function it calls, filling in defaults.
 - `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` lives in `nql/values.py`.
 - `nql/functions/` — operator, aggregate and function declarations, and the `FunctionCatalog` the LQP builder resolves calls and operators through; the executor applies the declaration an LQP node holds.
-- `nql/tooling/` — presentation helpers for the playground and other tools (e.g. the schema panel's type trees). Not part of the pipeline, which never imports it.
+- `nql/tooling/` — exports facts about a query and schema for the playground and other tools (plan graph, type spans, schema type trees). Not part of the pipeline, which never imports it.
 
 ### Scope model (load-bearing — see `docs/scope.md`)
 
-- **Scope is a stack of frames; it flows down only.** `visit` returns a phase-specific result (LQP node at build, value at execution); it never returns scope.
-- A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input expression's result (the input LQP's struct fields at build; the produced dict at execution), plus a growing `output_frame`.
+- **Scope is a stack of frames; it flows down only.** `visit` returns the node's LQP; it never returns scope.
+- A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input LQP's struct fields, plus a growing `output_frame`.
 - Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced when the LQP is built, not at runtime.
-- Forward references inside a body fail by construction: a frame contains only entries whose phase has completed, and siblings see each other via in-place mutation of a shared frame reference.
+- Forward references inside a body fail by construction: a frame contains only entries already built, and siblings see each other via in-place mutation of a shared frame reference.
 - `Star` resolves only against the projection's `input_frame` (structural lookup); the `by:` body of `group(x, by: {…})` is scoped like a projection body over the grouped element. A bare projection item `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `StructItem` body / `NameRef`.
 
-The LQP builder and executor are intentionally structurally identical — when changing one, mirror it in the other or you'll re-introduce the runtime/annotation skew that `docs/scope.md` exists to prevent.
+The executor never resolves names: every reference is already an edge in the LQP.
 
 ### Out of scope today
 
-Tables, `ordered_table`, relationships / `.rel`, richer `*` semantics beyond skip-already-seen, and frame aliasing / qualified lookup (`combined.all_time_best`) are described in `docs/query-language.md` but **not implemented**.
+`ordered_table`, sorting and slices, relationships / `.rel`, richer `*` semantics beyond skip-already-seen, and frame aliasing / qualified lookup (`combined.all_time_best`) are described in `docs/query-language.md` but **not implemented**.
