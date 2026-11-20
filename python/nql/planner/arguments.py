@@ -40,7 +40,10 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
 
     # Bind the positional arguments in order and the named ones by name,
     # synthesizing the default of a named parameter the call leaves out.
-    arguments = dict(zip(function.positional_parameters, node.args, strict=True))
+    arguments = {
+        parameter.name: argument
+        for parameter, argument in zip(function.positional_parameters, node.args, strict=True)
+    }
     given = {named_arg.name: named_arg.expr for named_arg in node.named_args}
     for parameter in function.named_parameters:
         if parameter.name in given:

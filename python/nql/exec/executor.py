@@ -3,7 +3,7 @@ from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
-from nql.functions.declarations import AggregateFunction
+from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.types import NqlType, struct_element
 from nql.values import Value
@@ -136,9 +136,7 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(
-    value: Value, function: AggregateFunction, result_depth: int, operand_depth: int
-) -> Value:
+def _aggregate(value: Value, function: Aggregate, result_depth: int, operand_depth: int) -> Value:
     """Folds every cardinality axis of `value` past the aggregate's result
     cardinality.
 

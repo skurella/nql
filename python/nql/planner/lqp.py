@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import NamedTuple, assert_never
 
-from nql.functions.declarations import AggregateFunction, BinaryOp, UnaryOp
+from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import NqlType
 
 
@@ -129,7 +129,7 @@ class GroupByNode(AbstractLQPNode):
     key struct per row. The output contains the key fields
     plus `value`, a nested table of each group's rows. The node's
     `output_type` is load-bearing: `value` rows keep exactly the input fields
-    listed by `value`'s type, which the LQP builder decides.
+    listed by `value`'s type, which `group`'s declaration decides.
 
     The groups are formed once per row of the enclosing context `K`, the
     output's cardinality without its last axis: every axis of `input` past
@@ -235,7 +235,7 @@ class AggregateNode(AbstractLQPNode):
     cardinality starts with `K` and is longer; all axes past it fold into
     one reduction (no separate merge node)."""
 
-    function: AggregateFunction
+    function: Aggregate
     operand: LQPNode
 
     def __post_init__(self) -> None:
