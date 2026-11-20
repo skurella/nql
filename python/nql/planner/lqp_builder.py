@@ -31,7 +31,6 @@ from nql.types import (
     TextType,
     effective_field_type,
     relative_field_type,
-    struct_element,
 )
 
 
@@ -498,25 +497,24 @@ class Builder:
         """The body of `input.{items}`, evaluated per element of the input:
         an input frame for the element plus a growing output frame. Also a
         function argument's body, such as `group`'s `by:` and `into:`. Given
-        `it`, a list per element of the input, the body binds `it` to that
-        list and its elements' fields are in scope by name as lists, which
-        `*` expands; the body cannot write the input's fields, which the
-        caller keeps. Returns the body's projection and, per output field,
+        `it`, a node whose cardinality starts with the input's, the body
+        binds `it` to it instead of the element, and its elements' fields are
+        in scope by name, as lists when `it` is longer than the input; `*`
+        expands them. Returns the body's projection and, per output field,
         the span of the item that produced it."""
         input_type = input_lqp.output_type
         input_frame = InputFrame(input_lqp, bound_name=bound_name(binder))
         element_scope: Scope = [*scope, input_frame]
-        star_frame = input_frame
-        seen: set[str] = set()
+        it_frame = input_frame
         if it is not None:
             # An input frame over `it` that takes its rows from the input.
-            star_frame = InputFrame(it, donor=input_lqp)
-            element_scope.append(star_frame)
-            seen = {field_def.name for field_def in struct_element(input_type).fields}
+            it_frame = InputFrame(it, donor=input_lqp)
+            element_scope.append(it_frame)
 
         output_frame = BodyFrame()
         item_scope: Scope = [*element_scope, output_frame]
         out_fields: list[FieldDef] = []
+        seen: set[str] = set()
         spans: dict[str, Span] = {}
 
         def add(name: str, node: lqp.LQPNode, span: Span) -> None:
@@ -533,13 +531,13 @@ class Builder:
         for item in items:
             match item:
                 case ast.Star():
-                    star_type = star_frame.input_lqp.output_type
+                    star_type = it_frame.input_lqp.output_type
                     if not isinstance(star_type.element, StructType):
                         raise AnnotationError("'*' needs a struct input to expand", item.span)
                     for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
-                        access = star_frame.field_access(field_def.name)
+                        access = it_frame.field_access(field_def.name)
                         assert access is not None
                         self._spans.setdefault(access, item.span)
                         add(field_def.name, access, item.span)

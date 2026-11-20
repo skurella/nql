@@ -98,11 +98,11 @@ class Call(ABC):
         it: lqp.LQPNode | None = None,
     ) -> lqp.ProjectionNode:
         """The projection of a `FUNCTION` argument applied to each element of
-        `to`, whose fields are in scope by name. Given `it`, a list per
-        element of `to`, the argument binds `it` to that list instead, and
-        its elements' fields are in scope by name as lists, which `*`
-        expands; the argument cannot write `to`'s fields, which the function
-        keeps (`group`'s `into:`, applied to the key)."""
+        `to`, whose fields are in scope by name. Given `it`, a node whose
+        cardinality starts with `to`'s, the argument binds `it` to it instead
+        of the element, and its elements' fields are in scope by name, as
+        lists when `it` is longer than `to`; `*` expands them (`group`'s
+        `into:`, applied to the key)."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -293,7 +293,7 @@ class GroupFunction(ListFunction):
         )
 
         # Each output row is the key's fields, then `into:`'s.
-        key_fields = tuple(
+        key_field_lqps = tuple(
             (
                 key_field.name,
                 lqp.FieldAccessNode(
@@ -304,20 +304,20 @@ class GroupFunction(ListFunction):
             )
             for key_field in key_struct.fields
         )
-        for key_name, key_access in key_fields:
+        for key_name, key_access in key_field_lqps:
             call.set_span(key_access, call.function_span("by", key_name))
 
         # A left-out `into:` is `{value: it}`: the group's elements.
         if call.uses_default_argument("into"):
             into_struct = StructType(fields=(FieldDef(name="value", field_type=value_type),))
-            into_fields: tuple[tuple[str, lqp.LQPNode], ...] = (("value", group_value_lqp),)
+            into_field_lqps: tuple[tuple[str, lqp.LQPNode], ...] = (("value", group_value_lqp),)
         else:
             # `into:` is applied to the key, once per group: the key's fields
             # are in scope, `it` is the group's elements, and their fields
             # are lists.
             into_lqp = call.apply_argument("into", to=group_key_lqp, it=group_value_lqp)
             into_struct = struct_element(into_lqp.output_type)
-            into_fields = tuple(
+            into_field_lqps = tuple(
                 (
                     into_field.name,
                     lqp.FieldAccessNode(
@@ -328,13 +328,20 @@ class GroupFunction(ListFunction):
                 )
                 for into_field in into_struct.fields
             )
-            for into_name, into_access in into_fields:
+            for into_name, into_access in into_field_lqps:
+                # The key's fields come first in the output row: `into:`
+                # cannot write them again.
+                if into_name in key_names:
+                    raise AnnotationError(
+                        f"duplicate output field {into_name!r}",
+                        call.function_span("into", into_name),
+                    )
                 call.set_span(into_access, call.function_span("into", into_name))
         return lqp.ProjectionNode(
             output_type=NqlType(
                 StructType(fields=(*key_struct.fields, *into_struct.fields)), output_cardinality
             ),
-            fields=(*key_fields, *into_fields),
+            fields=(*key_field_lqps, *into_field_lqps),
             input=group_lqp,
         )
 
