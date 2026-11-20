@@ -3,7 +3,7 @@ typed and builds its LQP node. The LQP builder types a call through them;
 what a node holds for the executor is in `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar
 
@@ -42,26 +42,32 @@ class Scoping(Enum):
 
 
 @dataclass(frozen=True)
-class NamedParameter:
-    """A parameter passed by name, the argument a call that leaves it out
-    takes, and where its argument is evaluated. A `FUNCTION` argument is a
-    struct literal; its `example` is shown when it is not."""
+class Parameter:
+    """A parameter, and where its argument is evaluated. A `FUNCTION`
+    argument is a struct literal; its `example` is shown when it is not."""
 
     name: str
-    default: Default
-    scoping: Scoping = Scoping.VALUE
-    example: str = ""
+    scoping: Scoping = field(default=Scoping.VALUE, kw_only=True)
+    example: str = field(default="", kw_only=True)
 
     def __post_init__(self) -> None:
         if self.scoping is Scoping.FUNCTION:
             assert self.example, f"function parameter {self.name!r} needs an example"
 
 
+@dataclass(frozen=True)
+class NamedParameter(Parameter):
+    """A parameter passed by name, and the argument a call that leaves it
+    out takes."""
+
+    default: Default
+
+
 class Call(ABC):
     """A call of a list function, as the function's `build` sees it: the
     call's span and context K, and its arguments, each built when the
     function asks for it, in the scoping its parameter declares. A function
-    asks for each written argument exactly once."""
+    asks for each argument the call gives exactly once."""
 
     @property
     @abstractmethod
@@ -91,15 +97,14 @@ class ListFunction(ABC):
     """A function that takes its input whole at its enclosing context K. Each
     subclass is one way the planner and executor handle such a function, and
     declares the parameters all its instances share: positional ones, passed
-    by position only, then named ones. Positional parameters are values
-    (`Scoping.VALUE`).
+    by position only, then named ones.
 
     `build` types a call and builds its LQP node. It asks the call for each
     argument when it needs it, so it decides the order of its checks."""
 
     name: str
 
-    positional_parameters: ClassVar[tuple[str, ...]]
+    positional_parameters: ClassVar[tuple[Parameter, ...]]
     named_parameters: ClassVar[tuple[NamedParameter, ...]] = ()
 
     @abstractmethod
@@ -113,7 +118,7 @@ class AggregateFunction(ListFunction, Aggregate):
     in their kernel (`Aggregate`); the planner and executor handle all of
     them with the same code."""
 
-    positional_parameters = ("operand",)
+    positional_parameters = (Parameter("operand"),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """
@@ -156,9 +161,9 @@ class AggregateFunction(ListFunction, Aggregate):
 class GroupFunction(ListFunction):
     """Partitions the rows of its input past K by a key, `group`."""
 
-    positional_parameters = ("input",)
+    positional_parameters = (Parameter("input"),)
     named_parameters = (
-        NamedParameter("by", Default.ALL_FIELDS, Scoping.FUNCTION, example="{status}"),
+        NamedParameter("by", Default.ALL_FIELDS, scoping=Scoping.FUNCTION, example="{status}"),
     )
 
     def build(self, call: Call) -> lqp.LQPNode:
@@ -243,7 +248,7 @@ class GroupFunction(ListFunction):
 class FlattenFunction(ListFunction):
     """Concatenates every axis of its input past K into one list, `flatten`."""
 
-    positional_parameters = ("input",)
+    positional_parameters = (Parameter("input"),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`flatten(x)` concatenates every axis of `x` past the enclosing
