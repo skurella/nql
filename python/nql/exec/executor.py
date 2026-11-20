@@ -99,7 +99,7 @@ def _group_by(
             assert isinstance(row_key, dict)
             value_row = {name: field for name, field in row.items() if name not in dropped}
             groups.setdefault(_frozen(row_key), (row_key, []))[1].append(value_row)
-        return [{**group_key, "value": members} for group_key, members in groups.values()]
+        return [{"key": group_key, "value": members} for group_key, members in groups.values()]
 
     return _apply_per_row(context_depth, group_rows, value, key)
 

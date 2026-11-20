@@ -208,16 +208,17 @@ def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatal
 
 
 def test_group_into_spans(catalog: SchemaCatalog) -> None:
-    # Under `into:`, the group node and the projection that puts the key
-    # before `into:`'s fields span the call. The key spans its `by:` item,
-    # and each of `into:`'s fields its `into:` item. `it` spans its first
-    # use, and the `into:` projection its body.
+    # Under `into:`, the group node, its key and the projection that puts
+    # the key's fields before `into:`'s span the call. A key field spans its
+    # `by:` item, and each of `into:`'s fields its `into:` item. `it` spans
+    # its first use, and the `into:` projection its body.
     source = "group(students, by: {cohort}, into: {n: count(it)})"
     assert spans_by_kind(source, catalog) == [
         ("scan", "students"),
         ("field_access", "cohort"),
         ("projection", "{cohort}"),
         ("group", source),
+        ("field_access", source),
         ("field_access", "cohort"),
         ("field_access", "it"),
         ("aggregate", "count(it)"),

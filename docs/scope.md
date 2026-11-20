@@ -145,10 +145,10 @@ These apply uniformly to building the LQP and to execution.
   input fields are available only under `value`.
 - `group(x, by: {…}, into: {…})` replaces `value` with the fields of
   `into:`. The `into:` body is scoped like the body of a projection over
-  the group's elements, `value`, except that its input frame takes its
-  rows from the group rows: `it` is the group's elements and each of
-  their fields is a list. A frame holding the key fields sits between the
-  input frame and the output frame. So it is evaluated once per group: the key
+  the group's key, with a second input frame inside the key's: one over
+  the group's elements, `value`, that takes its rows from the key, so `it`
+  is the group's elements and each of their fields is a list. So it is
+  evaluated once per group: the key
   fields are in scope by name and kept in the output before `into:`'s,
   `it` is the group's elements, the elements' fields are lists by name,
   `*` expands them, and aggregates fold the group
@@ -285,16 +285,17 @@ def visit(node, scope: Scope) -> Result:
             for it in keys:
                 child_result = visit(it.expr, inner)
                 output_frame.append(Entry(it.name, child_result))
-            rows = group_result(input_result, frame_to_result(output_frame))
+            groups = group_result(input_result, frame_to_result(output_frame))  # {key, value}
+            key_entries = frame_of(groups.key).entries
             if into is None:                                # into: {value: it}
-                return rows
-            elements_frame = frame_of(rows.value, donor=rows) # `it`, fields as lists
-            key_frame = Frame(frame_of(rows).without("value").entries)
+                return frame_to_result(Frame(key_entries + [Entry("value", groups.value)]))
+            key_frame = frame_of(groups.key)
+            elements_frame = frame_of(groups.value, donor=groups.key)  # `it`, fields as lists
             into_frame = Frame()
-            inner = [*scope, elements_frame, key_frame, into_frame]
+            inner = [*scope, key_frame, elements_frame, into_frame]
             for item in into:
                 into_frame.append(Entry(item.name, visit(item.expr, inner)))
-            return frame_to_result(Frame(key_frame.entries + into_frame.entries))
+            return frame_to_result(Frame(key_entries + into_frame.entries))
 ```
 
 `frame_of` and `frame_to_result` are phase-specific projections of the

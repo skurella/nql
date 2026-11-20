@@ -240,12 +240,16 @@
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = projection from %1 {week: %2} : {week: int} @ (A, B)
-  %4 = group %1 by %3 : {week: int, value: {title: text} @ (E,)} @ (A, D)
-  %5 = field_access %4 "week" : int @ (A, D)
-  %6 = field_access %4 "value" : {title: text} @ (A, D, E)
-  %7 = aggregate count %6 : int @ (A, D)
-  %8 = projection from %4 {week: %5, n: %7} : {week: int, n: int} @ (A, D)
-  %9 = projection from %0 {g: %8} : {g: {week: int, n: int} @ (D,)} @ (A,)
+  %4 = group %1 by %3 : {key: {week: int}, value: {title: text} @ (E,)} @ (A, D)
+  %5 = field_access %4 "key" : {week: int} @ (A, D)
+  %6 = field_access %5 "week" : int @ (A, D)
+  %7 = field_access %4 "value" : {title: text} @ (A, D, E)
+  %8 = projection from %4 {week: %6, value: %7} : {week: int, value: {title: text} @ (E,)} @ (A, D)
+  %9 = field_access %8 "week" : int @ (A, D)
+  %10 = field_access %8 "value" : {title: text} @ (A, D, E)
+  %11 = aggregate count %10 : int @ (A, D)
+  %12 = projection from %8 {week: %9, n: %11} : {week: int, n: int} @ (A, D)
+  %13 = projection from %0 {g: %12} : {g: {week: int, n: int} @ (D,)} @ (A,)
   
   '''
 # ---

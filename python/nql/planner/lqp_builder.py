@@ -378,8 +378,7 @@ class Builder:
                 name: str,
                 to: lqp.LQPNode,
                 *,
-                donor: lqp.LQPNode | None = None,
-                kept: tuple[tuple[str, lqp.LQPNode], ...] = (),
+                it: lqp.LQPNode | None = None,
             ) -> lqp.ProjectionNode:
                 parameter = parameters[name]
                 assert parameter.scoping is Scoping.FUNCTION
@@ -389,20 +388,14 @@ class Builder:
                         f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
                         body.span,
                     )
-                # Kept fields the function gave no span span the call, which
-                # writes them nowhere, even when the body reads them.
-                for _, kept_node in kept:
-                    builder._spans.setdefault(kept_node, node.span)
                 # Not visited as a struct literal: built as the body of a
-                # projection over `to`, once per element, or once per row of
-                # the donor.
-                projection, spans = builder._visit_projection_body(
-                    body.fields, to, scope, donor=donor, kept=kept
-                )
+                # projection over `to`, once per element.
+                projection, spans = builder._visit_projection_body(body.fields, to, scope, it=it)
                 builder._spans.setdefault(projection, body.span)
-                # Over a donor, `to` is what `it` names: it spans its first
-                # read and, when the body does not read it, the body.
-                builder._spans.setdefault(to, body.span)
+                if it is not None:
+                    # `it` spans its first read and, when the body does not
+                    # read it, the body.
+                    builder._spans.setdefault(it, body.span)
                 if name in given_parameters:
                     # A given argument has a type to show. A default is built
                     # from an AST that lives only during this call, so its
@@ -499,37 +492,36 @@ class Builder:
         scope: Scope,
         binder: ast.Binder | None = None,
         *,
-        donor: lqp.LQPNode | None = None,
-        kept: tuple[tuple[str, lqp.LQPNode], ...] = (),
+        it: lqp.LQPNode | None = None,
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
         """The body of `input.{items}`, evaluated per element of the input:
         an input frame for the element plus a growing output frame. Also a
-        function argument's body, such as `group`'s `by:` and `into:`:
-        - Given a `donor`, the body is evaluated once per row of the donor,
-          as the input frame describes, and the projection has its rows.
-        - The `kept` fields, which the caller puts before the body's output,
-          are in scope by name between the input frame and the output
-          frame, and the body cannot write them again.
-        Returns the body's projection and, per output field, the span of the
-        item that produced it."""
+        function argument's body, such as `group`'s `by:` and `into:`. Given
+        `it`, a node whose cardinality starts with the input's, the body
+        binds `it` to it instead of the element, and its elements' fields are
+        in scope by name, as lists when `it` is longer than the input; `*`
+        expands them. Returns the body's projection and, per output field,
+        the span of the item that produced it."""
         input_type = input_lqp.output_type
-        input_frame = InputFrame(input_lqp, bound_name=bound_name(binder), donor=donor)
-        donor_type = input_frame.effective_donor.output_type
+        input_frame = InputFrame(input_lqp, bound_name=bound_name(binder))
         element_scope: Scope = [*scope, input_frame]
-        if kept:
-            element_scope.append(BodyFrame(list(kept)))
+        it_frame = input_frame
+        if it is not None:
+            # An input frame over `it` that takes its rows from the input.
+            it_frame = InputFrame(it, donor=input_lqp)
+            element_scope.append(it_frame)
 
         output_frame = BodyFrame()
         item_scope: Scope = [*element_scope, output_frame]
         out_fields: list[FieldDef] = []
-        seen: set[str] = {name for name, _ in kept}
+        seen: set[str] = set()
         spans: dict[str, Span] = {}
 
         def add(name: str, node: lqp.LQPNode, span: Span) -> None:
             out_fields.append(
                 FieldDef(
                     name=name,
-                    field_type=relative_field_type(node.output_type, donor_type.cardinality),
+                    field_type=relative_field_type(node.output_type, input_type.cardinality),
                 )
             )
             seen.add(name)
@@ -539,12 +531,13 @@ class Builder:
         for item in items:
             match item:
                 case ast.Star():
-                    if not isinstance(input_type.element, StructType):
+                    star_type = it_frame.input_lqp.output_type
+                    if not isinstance(star_type.element, StructType):
                         raise AnnotationError("'*' needs a struct input to expand", item.span)
-                    for field_def in input_type.element.fields:
+                    for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
-                        access = input_frame.field_access(field_def.name)
+                        access = it_frame.field_access(field_def.name)
                         assert access is not None
                         self._spans.setdefault(access, item.span)
                         add(field_def.name, access, item.span)
@@ -553,11 +546,11 @@ class Builder:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
                     add(name, self.visit(expr, item_scope), item.span)
 
-        output_type = NqlType(StructType(fields=tuple(out_fields)), donor_type.cardinality)
+        output_type = NqlType(StructType(fields=tuple(out_fields)), input_type.cardinality)
         projection = lqp.ProjectionNode(
             output_type=output_type,
             fields=tuple(output_frame.entries),
-            input=input_frame.effective_donor if output_type.cardinality else None,
+            input=input_lqp if output_type.cardinality else None,
         )
         return projection, spans
 
