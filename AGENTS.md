@@ -190,11 +190,14 @@ orchestrator session:
 - **Rule changes go through the orchestrator.** If the owner gives a
   child a rule meant for an `AGENTS.md` file, the child does not edit
   any `AGENTS.md`. It sends the rule to the orchestrator in the
-  owner's words. The orchestrator adds it to the open rules PR.
+  owner's words. The orchestrator adds it to the open rules PR. Only
+  rules go through the orchestrator: a PR that makes a fact in a rules
+  file false (a path, a module name, the architecture) fixes that file
+  itself.
 - **Orchestrators share one rules PR.** There may be several
   orchestrators (language, web, …), but at most one open PR changes the
-  rules files (`AGENTS.md`, `web/AGENTS.md`, `.claude/commands/`,
-  `.agents/skills/`). Before opening one, look for an open rules PR from
+  rules in the rules files (`AGENTS.md`, `web/AGENTS.md`,
+  `.claude/commands/`, `.agents/skills/`). Before opening one, look for an open rules PR from
   any orchestrator and push to it instead; only orchestrators push to
   it. Fetch it before each change, add commits on top, and push
   without force, merging `origin/main` rather than rebasing, so no
