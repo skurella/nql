@@ -56,6 +56,7 @@ def lqp_graph(
     *,
     source_span: Callable[[lqp.LQPNode], Span | None] | None = None,
     type_formatter: TypeFormatter | None = None,
+    node_ids: dict[int, int] | None = None,
 ) -> dict[str, Any]:
     """Describe an LQP as JSON-ready nodes and producer-to-consumer edges.
 
@@ -66,9 +67,11 @@ def lqp_graph(
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
-    alignment names."""
+    alignment names. Pass an empty `node_ids` to get each node's id, keyed by
+    the node's `id()`; it is kept out of the returned JSON."""
     type_formatter = type_formatter or TypeFormatter()
-    ids: dict[int, int] = {}
+    ids: dict[int, int] = node_ids if node_ids is not None else {}
+    assert not ids, "node_ids must start empty"
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
 

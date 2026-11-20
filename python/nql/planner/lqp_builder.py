@@ -6,6 +6,7 @@ from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
+from nql.planner.build_observer import BuildObserver
 from nql.planner.scope import (
     BodyFrame,
     InputFrame,
@@ -66,9 +67,15 @@ class Builder:
 
     A Builder builds one query once: construct a fresh Builder per query."""
 
-    def __init__(self, catalog: SchemaCatalog, functions: FunctionCatalog | None = None) -> None:
+    def __init__(
+        self,
+        catalog: SchemaCatalog,
+        functions: FunctionCatalog | None = None,
+        observer: BuildObserver | None = None,
+    ) -> None:
         self._catalog = catalog
         self._functions = functions if functions is not None else builtin_functions()
+        self._observer = observer if observer is not None else BuildObserver()
         # LQP for every AST node visited so far, keyed by `id(node)`, and for
         # a given function argument (`group`'s `by:`) its projection.
         self._built: dict[int, lqp.LQPNode] = {}
@@ -95,6 +102,8 @@ class Builder:
     def visit(self, node: ast.Expression, scope: Scope) -> lqp.LQPNode:
         """The LQP of `node`, evaluated once per row of the context `K`."""
         assert id(node) not in self._built, "AST node built twice"
+        own_span = self._own_span(node)
+        self._observer.enter(node, own_span, scope)
         match node:
             case ast.Literal():
                 result = self._visit_literal(node, scope)
@@ -122,8 +131,9 @@ class Builder:
                 assert_never(node)
         # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
         # keeps the inner span, and a sibling ref keeps its definition's.
-        self._spans.setdefault(id(result), self._own_span(node))
+        self._spans.setdefault(id(result), own_span)
         self._built[id(node)] = result
+        self._observer.exit(node, own_span, scope, result)
         return result
 
     @staticmethod
@@ -246,6 +256,7 @@ class Builder:
             seen.add(item.name)
             item_lqp = self.visit(item.expr, inner_scope)
             frame.entries.append((item.name, item_lqp))
+            self._observer.bind(inner_scope, item.name, item.span, item_lqp)
             relative_type = relative_field_type(item_lqp.output_type, context)
             out_fields.append(FieldDef(name=item.name, field_type=relative_type))
         # One struct per row of the context; every field already starts with it.
@@ -263,6 +274,7 @@ class Builder:
         is shorter than `K` it is lifted with zip depth `d`."""
         resolved = resolve(scope, node.name)
         if resolved is None:
+            self._observer.lookup(node, scope, None, None)
             match node.name:
                 case ast.IT:
                     # `resolve` finds `it` only in the innermost input or pipe
@@ -279,9 +291,10 @@ class Builder:
                 case _:
                     pass
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
+        self._observer.lookup(node, scope, resolved.frame_index, resolved.stored)
         # The value where it is stored, lifted to the current context.
-        stored, resolution_context = resolved
-        zip_depth = len(resolution_context)
+        stored = resolved.stored
+        zip_depth = len(resolved.context)
         assert zip_depth <= len(context_cardinality(scope))
         assert zip_depth <= len(stored.output_type.cardinality)
         self._spans.setdefault(id(stored), node.span)
@@ -380,14 +393,24 @@ class Builder:
                         body.span,
                     )
                 # Not visited as a struct literal: built as the body of a
-                # projection over `to`, once per element.
-                projection, spans = builder._visit_projection_body(body.fields, to, scope)
+                # projection over `to`, once per element. A default is built
+                # from an AST that lives only during this call: its `id` is
+                # not kept and the observer is told nothing of it.
+                given = name in given_parameters
+                observer = builder._observer
+                if given:
+                    observer.enter(body, body.span, scope)
+                else:
+                    builder._observer = BuildObserver()
+                try:
+                    projection, spans = builder._visit_projection_body(body.fields, to, scope)
+                finally:
+                    builder._observer = observer
                 builder._spans.setdefault(id(projection), body.span)
-                if name in given_parameters:
-                    # A given argument has a type to show. A default is built
-                    # from an AST that lives only during this call, so its
-                    # `id` is not kept.
+                if given:
+                    # A given argument has a type to show.
                     builder._built[id(body)] = projection
+                    observer.exit(body, body.span, scope, projection)
                 function_spans[name] = spans
                 return projection
 
@@ -497,6 +520,7 @@ class Builder:
                         seen.add(field_def.name)
                         spans[field_def.name] = item.span
                         output_frame.entries.append((field_def.name, access))
+                        self._observer.bind(item_scope, field_def.name, item.span, access)
                 case ast.StructItem(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate output field {name!r}", item.span)
@@ -508,6 +532,7 @@ class Builder:
                     seen.add(name)
                     spans[name] = item.span
                     output_frame.entries.append((name, item_lqp))
+                    self._observer.bind(item_scope, name, item.span, item_lqp)
 
         output_type = NqlType(StructType(fields=tuple(out_fields)), input_type.cardinality)
         projection = lqp.ProjectionNode(

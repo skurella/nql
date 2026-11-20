@@ -106,7 +106,18 @@ type Frame = BodyFrame | InputFrame | PipeFrame | SchemaFrame
 type Scope = list[Frame]
 
 
-def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
+@dataclass(frozen=True)
+class Resolution:
+    """What a name resolved to: the LQP node `stored` in the frame at
+    `frame_index` of the scope, and that frame's `context`, the rows the name
+    is paired with."""
+
+    stored: lqp.LQPNode
+    context: Cardinality
+    frame_index: int
+
+
+def resolve(scope: Scope, name: str) -> Resolution | None:
     """Resolve `name` in `scope` (docs/scope.md).
 
     Walks the frames innermost → outermost and takes the first frame whose
@@ -118,8 +129,8 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
     or pipe frame only, and nothing when that frame's bound name is written
     (`innermost_bound_name` tells which).
 
-    Returns the LQP node the name resolves to and the context of the frame
-    it resolved in: the rows the name is paired with."""
+    Returns the LQP node the name resolves to, the context of the frame it
+    resolved in and that frame's index in `scope`."""
     for subscope in subscopes(scope):
         frame = subscope[-1]
         match frame.lookup(name):
@@ -129,8 +140,8 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
                 return None
             case None:
                 continue
-            case result:
-                return result, context_cardinality(subscope)
+            case stored:
+                return Resolution(stored, context_cardinality(subscope), len(subscope) - 1)
     return None
 
 
