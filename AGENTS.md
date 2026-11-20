@@ -19,20 +19,20 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When options were given more than one turn ago, or when re-asking, restate each option in full. Don't refer to earlier numbering.
 - Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, axis (one position in a cardinality), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
-- When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Don't favour an option because its rule is tidier if it breaks a basic query such as `customers.orders.{id}`.
-- Say whether each part of a message is a recommendation, a decision for the owner, or context. Don't re-ask a decision the owner has deferred.
+- When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself.
+- Say whether each part of a message is a recommendation, a decision for the owner, or context. Don't re-ask a deferred decision in every message; bring it back at key events (a prototype built, the other decisions made, a PR merged) so it isn't lost, and don't assume an answer unless told to.
 - When showing the owner a review of docs, go file by file, precise rather than long.
 - Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
 - Check claims about what `main` does by running queries, not from summaries or memory.
 - A design doc fixes the language's mechanics; what each function does belongs in `docs/query-language.md`.
 - Long design discussions degrade. Once a design converges, hand off to a fresh session.
-- This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
+- This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path. Breaking existing queries is worth it when it makes the design cleaner; state what is gained and what is lost.
 
 ## Pull requests
 
 These apply to every agent that prepares a PR:
 
-- **Subagents review, and only review.** A fresh Fable subagent
+- **Fable subagents review, and only review.** A fresh Fable subagent
   (Opus when Fable is unavailable) reviews plans and complex changes;
   a fresh Opus subagent is enough for small or mechanical changes. A
   plan is reviewed before implementation, and the implementation
@@ -78,7 +78,8 @@ These apply to every agent that prepares a PR:
 - **A fresh branch per PR.** Fetch `origin/main`, create the branch
   from it and name it after the change: a fresh container's local
   `main` can be far behind. Never reuse a branch whose PR has merged.
-  Push scratch branches only when the owner needs a link: the git
+  Push scratch branches only when the owner needs a link or they hold
+  work that would be expensive to redo if the cloud machine dies: the git
   proxy refuses deleting remote branches, so the owner must delete
   them by hand.
 - **Keeping a branch current.** Before each push of code changes,
@@ -124,16 +125,15 @@ These apply to every agent that prepares a PR:
   displayed.
 - **One name for one fact.** A fact keeps the same name in every
   layer it appears in: the node, the text plan, the tooling export.
-- **Name a side table for what it records about each node**, not
-  for the kind of object it holds, consistently with the existing
-  accessors: `lqp_of`, `type_of`, `source_span`.
 - **Keep named intermediates.** Don't inline a well-named
   intermediate variable to save a line; but a local that only renames
   an attribute adds nothing, so inline it.
 - **Code style the owner asks for in review.** Prefer `match` on a
   declaration's kind over identity or `isinstance` chains. Assert what
   a value is, not what it isn't. Keep facts recorded about the same
-  node in one record rather than parallel side tables. Give each block
+  node in one record rather than parallel side tables, and name a dict
+  from nodes to facts for the fact (`spans`), not for its keys
+  (`nodes`). Give each block
   of a long function a one-line comment saying what it does.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
@@ -152,15 +152,15 @@ These apply to every agent that prepares a PR:
 When an effort is split into several PRs coordinated by an
 orchestrator session:
 
-- **One child session per PR, running Opus.** The orchestrator briefs
-  it with the step, the relevant spec or design text, and anything
-  already established; the child implements, verifies, pushes and
-  opens the PR.
-- **Briefs grant rebasing up front.** A child brief states that the
-  child may rebase its own branch and push with `--force-with-lease`,
-  so the push is not refused for lack of a grant in the session.
+- **One child session per PR, running Opus.** The orchestrator's
+  first message to the child gives the change, the relevant spec or
+  design text, anything already established, and permission to rebase
+  its own branch and push with `--force-with-lease` (without it the
+  session refuses the force push); the child implements, verifies,
+  pushes and opens the PR.
 - **Separate sessions, separate branches.** A session never pushes
-  to a branch another session has used. Within a session, work on
+  to a branch another session has used, unless they agreed to share
+  it, as orchestrators share the rules PR (below). Within a session, work on
   each concurrent PR, and give each running reviewer its checkout, in
   its own git worktree, so switching branches never changes files
   under a reviewer.
@@ -195,9 +195,9 @@ orchestrator session:
   rules files (`AGENTS.md`, `web/AGENTS.md`, `.claude/commands/`,
   `.agents/skills/`). Before opening one, look for an open rules PR from
   any orchestrator and push to it instead; only orchestrators push to
-  it, which is the one exception to "separate sessions, separate
-  branches". Fetch it before each change, add commits on top, and push
-  without force, so no orchestrator overwrites another's commits.
+  it. Fetch it before each change, add commits on top, and push
+  without force, merging `origin/main` rather than rebasing, so no
+  orchestrator overwrites another's commits.
 - **A finishing child hands over.** When a child's work is done, it
   sends the orchestrator, in one message: everything it found but did
   not do, each item with enough context to brief a new session; and
@@ -212,7 +212,10 @@ orchestrator session:
 - **Features wait for the refactor that reshapes them.** When a
   sibling's open refactor replaces the structure a feature extends,
   start the feature after that refactor merges: rebasing across it
-  costs a re-adaptation and another review round.
+  costs a re-adaptation and another review round. A PR that needs
+  fundamental rework, or waits on a major refactor with no clear
+  direction yet, is a draft; mark it ready when reviewing its code
+  makes sense.
 - **Moves land first.** A PR that moves or renames a module goes
   first, or the orchestrator holds other edits to that module until
   it lands: a move conflicts with every change to the moved file.
@@ -240,9 +243,11 @@ merged. It runs without waiting for the owner:
 - **Test claims differentially.** A spike that transforms plans runs
   every corpus query and generated queries, on several reshaped
   catalogs, with a timeout, and says which it ran: the corpus alone
-  missed almost every bug the optimizer spike found. A harness that
-  runs many queries creates its own executor memo rather than relying
-  on method-level caches, which leak across runs.
+  missed almost every bug the optimizer spike found. Each bug found in
+  existing code goes to the orchestrator, so it reaches the test
+  corpus. While the executor caches per method, a harness that runs
+  many queries creates its own executor memo, since those caches leak
+  across runs.
 - **Review per area until clean.** Give each reviewer one area and
   keep running rounds until one finds nothing substantive; reviews
   kept finding real bugs through round five.
