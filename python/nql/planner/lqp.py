@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import NamedTuple, assert_never
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
-from nql.types import NqlType
+from nql.types import NqlType, StructType
 
 
 @dataclass(eq=False)
@@ -126,8 +126,8 @@ class FilterNode(AbstractLQPNode):
 @dataclass(eq=False)
 class GroupByNode(AbstractLQPNode):
     """Partitions `input` rows by `key`, a projection over `input` giving one
-    key struct per row. The output contains the key fields
-    plus `value`, a nested table of each group's rows. The node's
+    key struct per row. Each output row is `{key, value}`: the group's key
+    struct, and `value`, a nested table of the group's rows. The node's
     `output_type` is load-bearing: `value` rows keep exactly the input fields
     listed by `value`'s type, which `group`'s declaration decides.
 
@@ -155,6 +155,27 @@ class GroupByNode(AbstractLQPNode):
             f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
             f"for its groups (input {input_cardinality})"
         )
+        # Each output row is `{key, value}`: the group's key struct, and its
+        # rows with input fields only, in input order.
+        input_struct = self.input.output_type.element
+        output_struct = self.output_type.element
+        assert isinstance(input_struct, StructType), "GroupByNode input is not a struct"
+        assert isinstance(output_struct, StructType), "GroupByNode output is not a struct"
+        output_names = [field_def.name for field_def in output_struct.fields]
+        assert output_names == ["key", "value"], (
+            f"GroupByNode output fields {output_names} are not ['key', 'value']"
+        )
+        assert output_struct.get_field("key").field_type == NqlType(self.key.output_type.element), (
+            "GroupByNode output key is not its key's element"
+        )
+        value_type = output_struct.get_field("value").field_type
+        value_struct = value_type.element
+        assert isinstance(value_struct, StructType) and len(value_type.cardinality) == 1, (
+            "GroupByNode output value is not a list of structs"
+        )
+        assert value_struct.fields == tuple(
+            field_def for field_def in input_struct.fields if field_def in value_struct.fields
+        ), "GroupByNode output value has fields its input does not, or in another order"
 
 
 @dataclass(eq=False)

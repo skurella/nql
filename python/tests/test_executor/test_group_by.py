@@ -5,8 +5,12 @@ from nql.exec.executor import Executor
 from nql.planner.lqp_builder import Builder
 from nql.planner.parser import Parser
 from nql.types import Alignment, FieldDef, FloatType, IntType, NqlType, StructType, TextType
-from tests.conftest import ExecutorChecker
-from tests.queries import GROUP_BY_QUERIES
+from tests.conftest import ExecutorChecker, compile_query
+from tests.queries import (
+    GROUP_BY_QUERIES,
+    GROUP_INTO_EQUIVALENCES,
+    GROUP_INTO_RESULT_EQUIVALENCES,
+)
 
 
 @pytest.mark.parametrize("source", GROUP_BY_QUERIES)
@@ -16,7 +20,32 @@ def test_group_by_queries(
     assert executor_matches_snapshot(source, catalog)
 
 
-def test_group_by_empty_input_executes(parser: Parser) -> None:
+@pytest.mark.parametrize(("into", "projection"), GROUP_INTO_EQUIVALENCES)
+def test_group_into_matches_projection_form(
+    into: str, projection: str, parser: Parser, catalog: SchemaCatalog
+) -> None:
+    into_type, _, into_result = compile_query(parser, into, catalog)
+    projection_type, _, projection_result = compile_query(parser, projection, catalog)
+    assert (into_type, into_result) == (projection_type, projection_result)
+
+
+@pytest.mark.parametrize(("written", "left_out"), GROUP_INTO_RESULT_EQUIVALENCES)
+def test_group_into_default_matches_left_out(
+    written: str, left_out: str, parser: Parser, catalog: SchemaCatalog
+) -> None:
+    written_type, _, written_result = compile_query(parser, written, catalog)
+    left_out_type, _, left_out_result = compile_query(parser, left_out, catalog)
+    assert (written_type, written_result) == (left_out_type, left_out_result)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "group(empty_results, by: {student_name})",
+        "group(empty_results, by: {student_name}, into: {n: count(it)})",
+    ],
+)
+def test_group_by_empty_input_executes(source: str, parser: Parser) -> None:
     catalog = SchemaCatalog()
     catalog.register(
         "empty_results",
@@ -31,7 +60,7 @@ def test_group_by_empty_input_executes(parser: Parser) -> None:
         ),
         [],
     )
-    node = parser.parse("group(empty_results, by: {student_name})")
+    node = parser.parse(source)
     lqp_root = Builder(catalog).build(node)
     assert Executor(catalog).execute(lqp_root) == []
 

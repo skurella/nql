@@ -1,11 +1,8 @@
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.exec.executor import Executor
-from nql.planner.lqp_builder import Builder
-from nql.planner.lqp_format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
-from tests.conftest import ExecutorChecker
+from tests.conftest import ExecutorChecker, compile_query
 from tests.queries import PIPE_EQUIVALENCES, PIPE_QUERIES, PIPE_RESULT_EQUIVALENCES
 
 
@@ -16,28 +13,17 @@ def test_pipe_queries(
     assert executor_matches_snapshot(source, catalog)
 
 
-def _compile(parser: Parser, source: str, catalog: SchemaCatalog) -> tuple[str, str, object]:
-    node = parser.parse(source)
-    lqp_root = Builder(catalog).build(node)
-    nql_type = lqp_root.output_type
-    return (
-        TypeFormatter().format(nql_type),
-        format_lqp(lqp_root),
-        Executor(catalog).execute(lqp_root),
-    )
-
-
 @pytest.mark.parametrize(("piped", "prefix"), PIPE_EQUIVALENCES)
 def test_pipe_matches_prefix_form(
     piped: str, prefix: str, parser: Parser, catalog: SchemaCatalog
 ) -> None:
-    assert _compile(parser, piped, catalog) == _compile(parser, prefix, catalog)
+    assert compile_query(parser, piped, catalog) == compile_query(parser, prefix, catalog)
 
 
 @pytest.mark.parametrize(("piped", "prefix"), PIPE_RESULT_EQUIVALENCES)
 def test_pipe_matches_prefix_form_result(
     piped: str, prefix: str, parser: Parser, catalog: SchemaCatalog
 ) -> None:
-    piped_type, _, piped_result = _compile(parser, piped, catalog)
-    prefix_type, _, prefix_result = _compile(parser, prefix, catalog)
+    piped_type, _, piped_result = compile_query(parser, piped, catalog)
+    prefix_type, _, prefix_result = compile_query(parser, prefix, catalog)
     assert (piped_type, piped_result) == (prefix_type, prefix_result)

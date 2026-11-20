@@ -22,6 +22,18 @@ type ParseErrorChecker = Callable[[str], bool]
 type AnnotationErrorChecker = Callable[[str, SchemaCatalog], bool]
 
 
+def compile_query(parser: Parser, source: str, catalog: SchemaCatalog) -> tuple[str, str, object]:
+    """The query's type, text plan and result, for comparing two queries."""
+    node = parser.parse(source)
+    lqp_root = Builder(catalog).build(node)
+    nql_type = lqp_root.output_type
+    return (
+        TypeFormatter().format(nql_type),
+        format_lqp(lqp_root),
+        Executor(catalog).execute(lqp_root),
+    )
+
+
 @pytest.fixture(scope="session")
 def parser() -> Parser:
     return Parser()

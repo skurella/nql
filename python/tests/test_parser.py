@@ -5,6 +5,8 @@ import pytest
 from tests.conftest import ParseErrorChecker
 
 PARSE_ERROR_QUERIES = [
+    # A struct literal takes no binder, so neither does `into:`.
+    "group(results, by: {student_name}, into: {g => n: count(g)})",
     "",
     "   ",
     "1 2",

@@ -899,6 +899,54 @@
     |                                                          ^^^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[group(results, by: {student_name}, into: count(it))]
+  '''
+  'into:' must be a struct literal, e.g. into: {n: count(it)}
+  
+  1 | group(results, by: {student_name}, into: count(it))
+    |                                          ^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[group(results, by: {student_name}, into: {n: 1}, into: {m: 2})]
+  '''
+  duplicate argument 'into'
+  
+  1 | group(results, by: {student_name}, into: {n: 1}, into: {m: 2})
+    |                                                  ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[group(results, by: {student_name}, into: {student_name: count(it)})]
+  '''
+  duplicate output field 'student_name'
+  
+  1 | group(results, by: {student_name}, into: {student_name: count(it)})
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[group(results, by: {student_name}, into: {v: value})]
+  '''
+  name 'value' not in scope
+  
+  1 | group(results, by: {student_name}, into: {v: value})
+    |                                              ^^^^^
+  '''
+# ---
+# name: test_annotation_error[group(results, by: {student_name}, into: {x: it.(r => it)})]
+  '''
+  'it' is not bound here: the binder names this value 'r'; write 'r'
+  
+  1 | group(results, by: {student_name}, into: {x: it.(r => it)})
+    |                                                       ^^
+  '''
+# ---
+# name: test_annotation_error[group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})]
+  '''
+  aggregate 'avg' operand has nothing to fold beneath the enclosing context
+  
+  1 | group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})
+    |                                                             ^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[group(staff, by: title)]
   '''
   'by:' must be a struct literal, e.g. by: {status}
@@ -960,6 +1008,14 @@
   group key 'value' conflicts with group value field
   
   1 | group(staff, by: {value: title})
+    |                   ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[group(staff, by: {value: title}, into: {n: count(it)})]
+  '''
+  group key 'value' conflicts with group value field
+  
+  1 | group(staff, by: {value: title}, into: {n: count(it)})
     |                   ^^^^^^^^^^^^
   '''
 # ---
@@ -1862,8 +1918,20 @@
 # name: test_flatten_annotations[group(flatten(courses.lectures), by: {week}).{week, n: count(value)}]
   '{week: int, n: int} @ (A,)'
 # ---
+# name: test_group_by_annotations[courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))]
+  '{late: bool, n: int} @ (A, B)'
+# ---
+# name: test_group_by_annotations[courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), t: c.title})}]
+  '{weeks: {late: bool, n: int, t: text} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}]
   '{title: text, g: {week: int, n: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[courses.{title, weeks: group(lectures, by: {late: week > 1}, into: {n: count(it)})}]
+  '{title: text, weeks: {late: bool, n: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}]
+  '{weeks: {late: bool, t: text @ (C,)} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[courses.{x: group(lectures, by: {l: labs.week})}]
   '{x: {l: int @ (C,), value: {week: int, title: text} @ (D,)} @ (B,)} @ (A,)'
@@ -1879,6 +1947,15 @@
 # ---
 # name: test_group_by_annotations[courses.{x: group(lectures[week > 1], by: {w: week})}]
   '{x: {w: int, value: {week: int, title: text} @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[courses[count(group(lectures, by: {w: week + count(labs)}, into: {n: count(it)})) > 2]]
+  '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[degrees.{name, by_n: group(years, by: {n: count(modules)}, into: {years: it.year})}]
+  '{name: text, by_n: {n: int, years: int @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[degrees.{name, g: group(years.modules, by: {big: credits >= 20}, into: {n: count(it)})}]
+  '{name: text, g: {big: bool, n: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[degrees.{name, g: group(years.modules, by: {credits}).{credits, n: count(value)}}]
   '{name: text, g: {credits: int, n: int} @ (B,)} @ (A,)'
@@ -1907,8 +1984,14 @@
 # name: test_group_by_annotations[group(courses, by: {lectures})]
   '{lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (D,)} @ (C,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(courses, by: {lectures}, into: {n: count(lectures)})]
+  '{lectures: {week: int, title: text} @ (B,), n: int} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(courses, by: {n: count(lectures)})]
   '{n: int, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {staff_name}, into: {a: count(it), b: it.{title, n: a}})]
+  '{staff_name: text, a: int, b: {title: text, n: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(courses, by: {title})]
   '{title: text, value: {staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)} @ (A,)'
@@ -1921,6 +2004,9 @@
 # ---
 # name: test_group_by_annotations[group(courses.lectures, by: {week})]
   '{week: int, value: {title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses.lectures, by: {week}, into: {n: count(it), titles: it.title})]
+  '{week: int, n: int, titles: text @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(courses.{w: lectures.week}).{w, n: count(value)}]
   '{w: int @ (B,), n: int} @ (A,)'
@@ -1964,6 +2050,9 @@
 # name: test_group_by_annotations[group(results, by: {passed: grade >= 90})]
   '{passed: bool, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(results, by: {passed: grade >= 90}, into: {who: it.student_name})]
+  '{passed: bool, who: text @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(results, by: {student_name, *})]
   '{student_name: text, course_title: text, grade: int, value: {} @ (B,)} @ (A,)'
 # ---
@@ -1985,14 +2074,80 @@
 # name: test_group_by_annotations[group(results, by: {student_name}).{v: value.{*}}]
   '{v: {course_title: text, grade: int} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(results, by: {student_name}).{y: group(value, by: {p: grade >= 90}, into: {v: count(value)})}]
+  '{y: {p: bool, v: int} @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(results, by: {student_name})]
   '{student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {*})]
+  '{student_name: text, course_title: text @ (B,), grade: int @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {a: group(it, by: {p: grade >= 90}, into: {n: count(it), s: student_name})})]
+  '{student_name: text, a: {p: bool, n: int, s: text} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})]
+  '{student_name: text, all: {course_title: text, grade: int} @ (B,), x: {g: int, d: float} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {gs: it.(r => r.grade * 2)})]
+  '{student_name: text, gs: int @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {n: count(it), *})]
+  '{student_name: text, n: int, course_title: text @ (B,), grade: int @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {n: count(it), m: n + 1, k: student_name})]
+  '{student_name: text, n: int, m: int, k: text} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})]
+  '{student_name: text, n: int, total: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {n: count(it)}).{student_name, n}]
+  '{student_name: text, n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {n: count(it)})[n > 1]]
+  '{student_name: text, n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {n: it | count(it)})]
+  '{student_name: text, n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {n: it | xs => count(xs)})]
+  '{student_name: text, n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {top: max(it.grade), n: count(it[grade >= 90])})]
+  '{student_name: text, top: int, n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {total: sum(grade)})]
+  '{student_name: text, total: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {value: count(it)})]
+  '{student_name: text, value: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {value: it})]
+  '{student_name: text, value: {course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {who: it.{s: student_name}})]
+  '{student_name: text, who: {s: text} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, by: {student_name}, into: {})]
+  '{student_name: text} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, into: {n: 1})]
+  '{student_name: text, course_title: text, grade: int, n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results, into: {n: count(it)}, by: {student_name})]
+  '{student_name: text, n: int} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results.{count: grade, student_name}, by: {count}).{count, n: count(value)}]
   '{count: int, n: int} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results.{count: grade, student_name}, by: {count})]
   '{count: int, value: {student_name: text} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results.{student_name, value: grade}, by: {student_name}, into: {*})]
+  '{student_name: text, value: int @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(results.{student_name, value: grade}, by: {student_name}, into: {v: value})]
+  '{student_name: text, v: int @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(staff)]
   '{name: text, title: text, value: {} @ (B,)} @ (A,)'
@@ -2009,6 +2164,12 @@
 # name: test_group_by_annotations[group(staff, by: {})]
   '{value: {name: text, title: text} @ (B,)} @ (A,)'
 # ---
+# name: test_group_by_annotations[group(staff, by: {}, into: {n: count(it)})]
+  '{n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(students, by: {cohort}, into: {names: it.name})]
+  '{cohort: int, names: text @ (B,)} @ (A,)'
+# ---
 # name: test_group_by_annotations[group(students.{cohort}).{cohort, n: count(value)}]
   '{cohort: int, n: int} @ (A,)'
 # ---
@@ -2017,6 +2178,12 @@
 # ---
 # name: test_group_by_annotations[group(students.{cohort}, by: {*})]
   '{cohort: int, value: {} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(students.{cohort}, into: {n: count(it)})]
+  '{cohort: int, n: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[students | group(it, by: {cohort}, into: {n: count(it)})]
+  '{cohort: int, n: int} @ (A,)'
 # ---
 # name: test_group_by_annotations[students.{x: group(results, by: {name})}]
   '{x: {name: text, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)} @ (A,)'

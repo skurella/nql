@@ -1,4 +1,48 @@
 # serializer version: 1
+# name: test_group_by_queries[courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = projection from %1 {late: %5} : {late: bool} @ (A, B)
+  %7 = group %1 by %6 : {key: {late: bool}, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %8 = field_access %7 "key" : {late: bool} @ (A, D)
+  %9 = field_access %8 "late" : bool @ (A, D)
+  %10 = field_access %7 "value" : {week: int, title: text} @ (A, D, E)
+  %11 = aggregate count %10 : int @ (A, D)
+  %12 = projection from %8 {n: %11} : {n: int} @ (A, D)
+  %13 = field_access %12 "n" : int @ (A, D)
+  %14 = projection from %7 {late: %9, n: %13} : {late: bool, n: int} @ (A, D)
+  
+  '''
+# ---
+# name: test_group_by_queries[courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), t: c.title})}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = projection from %1 {late: %5} : {late: bool} @ (A, B)
+  %7 = group %1 by %6 : {key: {late: bool}, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %8 = field_access %7 "key" : {late: bool} @ (A, D)
+  %9 = field_access %8 "late" : bool @ (A, D)
+  %10 = field_access %7 "value" : {week: int, title: text} @ (A, D, E)
+  %11 = aggregate count %10 : int @ (A, D)
+  %12 = lift %0 to %8 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+  %13 = field_access %12 "title" : text @ (A, D)
+  %14 = projection from %8 {n: %11, t: %13} : {n: int, t: text} @ (A, D)
+  %15 = field_access %14 "n" : int @ (A, D)
+  %16 = field_access %14 "t" : text @ (A, D)
+  %17 = projection from %7 {late: %9, n: %15, t: %16} : {late: bool, n: int, t: text} @ (A, D)
+  %18 = projection from %0 {weeks: %17} : {weeks: {late: bool, n: int, t: text} @ (D,)} @ (A,)
+  
+  '''
+# ---
 # name: test_group_by_queries[courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -8,12 +52,59 @@
   %4 = field_access %3 "lectures" : {week: int, title: text} @ (A, A, B)
   %5 = field_access %4 "week" : int @ (A, A, B)
   %6 = projection from %4 {week: %5} : {week: int} @ (A, A, B)
-  %7 = group %4 by %6 : {week: int, value: {title: text} @ (E,)} @ (A, D)
-  %8 = field_access %7 "week" : int @ (A, D)
-  %9 = field_access %7 "value" : {title: text} @ (A, D, E)
-  %10 = aggregate count %9 : int @ (A, D)
-  %11 = projection from %7 {week: %8, n: %10} : {week: int, n: int} @ (A, D)
-  %12 = projection from %0 {title: %1, g: %11} : {title: text, g: {week: int, n: int} @ (D,)} @ (A,)
+  %7 = group %4 by %6 : {key: {week: int}, value: {title: text} @ (E,)} @ (A, D)
+  %8 = field_access %7 "key" : {week: int} @ (A, D)
+  %9 = field_access %8 "week" : int @ (A, D)
+  %10 = field_access %7 "value" : {title: text} @ (A, D, E)
+  %11 = projection from %7 {week: %9, value: %10} : {week: int, value: {title: text} @ (E,)} @ (A, D)
+  %12 = field_access %11 "week" : int @ (A, D)
+  %13 = field_access %11 "value" : {title: text} @ (A, D, E)
+  %14 = aggregate count %13 : int @ (A, D)
+  %15 = projection from %11 {week: %12, n: %14} : {week: int, n: int} @ (A, D)
+  %16 = projection from %0 {title: %1, g: %15} : {title: text, g: {week: int, n: int} @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_group_by_queries[courses.{title, weeks: group(lectures, by: {late: week > 1}, into: {n: count(it)})}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %3 = field_access %2 "week" : int @ (A, B)
+  %4 = literal 1 : int
+  %5 = lift %4 to %2 zip_depth 0 : int @ (A, B)
+  %6 = binary_expr > %3 %5 : bool @ (A, B)
+  %7 = projection from %2 {late: %6} : {late: bool} @ (A, B)
+  %8 = group %2 by %7 : {key: {late: bool}, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %9 = field_access %8 "key" : {late: bool} @ (A, D)
+  %10 = field_access %9 "late" : bool @ (A, D)
+  %11 = field_access %8 "value" : {week: int, title: text} @ (A, D, E)
+  %12 = aggregate count %11 : int @ (A, D)
+  %13 = projection from %9 {n: %12} : {n: int} @ (A, D)
+  %14 = field_access %13 "n" : int @ (A, D)
+  %15 = projection from %8 {late: %10, n: %14} : {late: bool, n: int} @ (A, D)
+  %16 = projection from %0 {title: %1, weeks: %15} : {title: text, weeks: {late: bool, n: int} @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_group_by_queries[courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = projection from %1 {late: %5} : {late: bool} @ (A, B)
+  %7 = group %1 by %6 : {key: {late: bool}, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %8 = field_access %7 "key" : {late: bool} @ (A, D)
+  %9 = field_access %8 "late" : bool @ (A, D)
+  %10 = field_access %7 "value" : {week: int, title: text} @ (A, D, E)
+  %11 = field_access %10 "title" : text @ (A, D, E)
+  %12 = projection from %8 {t: %11} : {t: text @ (E,)} @ (A, D)
+  %13 = field_access %12 "t" : text @ (A, D, E)
+  %14 = projection from %7 {late: %9, t: %13} : {late: bool, t: text @ (E,)} @ (A, D)
+  %15 = projection from %0 {weeks: %14} : {weeks: {late: bool, t: text @ (E,)} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -25,8 +116,12 @@
   %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
   %4 = field_access %3 "week" : int @ (A, B, C)
   %5 = projection from %1 {l: %4} : {l: int @ (C,)} @ (A, B)
-  %6 = group %1 by %5 : {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (A, D)
-  %7 = projection from %0 {x: %6} : {x: {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)
+  %6 = group %1 by %5 : {key: {l: int @ (C,)}, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %7 = field_access %6 "key" : {l: int @ (C,)} @ (A, D)
+  %8 = field_access %7 "l" : int @ (A, D, C)
+  %9 = field_access %6 "value" : {week: int, title: text} @ (A, D, E)
+  %10 = projection from %6 {l: %8, value: %9} : {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (A, D)
+  %11 = projection from %0 {x: %10} : {x: {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -37,8 +132,12 @@
   %2 = field_access %0 "staff_name" : text @ (A,)
   %3 = lift %2 to %1 zip_depth 1 : text @ (A, B)
   %4 = projection from %1 {staff_name: %3} : {staff_name: text} @ (A, B)
-  %5 = group %1 by %4 : {staff_name: text, value: {week: int, title: text} @ (E,)} @ (A, D)
-  %6 = projection from %0 {x: %5} : {x: {staff_name: text, value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)
+  %5 = group %1 by %4 : {key: {staff_name: text}, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %6 = field_access %5 "key" : {staff_name: text} @ (A, D)
+  %7 = field_access %6 "staff_name" : text @ (A, D)
+  %8 = field_access %5 "value" : {week: int, title: text} @ (A, D, E)
+  %9 = projection from %5 {staff_name: %7, value: %8} : {staff_name: text, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %10 = projection from %0 {x: %9} : {x: {staff_name: text, value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -48,8 +147,12 @@
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "title" : text @ (A, B)
   %3 = projection from %1 {title: %2} : {title: text} @ (A, B)
-  %4 = group %1 by %3 : {title: text, value: {week: int} @ (E,)} @ (A, D)
-  %5 = projection from %0 {x: %4} : {x: {title: text, value: {week: int} @ (E,)} @ (D,)} @ (A,)
+  %4 = group %1 by %3 : {key: {title: text}, value: {week: int} @ (E,)} @ (A, D)
+  %5 = field_access %4 "key" : {title: text} @ (A, D)
+  %6 = field_access %5 "title" : text @ (A, D)
+  %7 = field_access %4 "value" : {week: int} @ (A, D, E)
+  %8 = projection from %4 {title: %6, value: %7} : {title: text, value: {week: int} @ (E,)} @ (A, D)
+  %9 = projection from %0 {x: %8} : {x: {title: text, value: {week: int} @ (E,)} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -58,8 +161,10 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = projection from %1 {} : {} @ (A, B)
-  %3 = group %1 by %2 : {value: {week: int, title: text} @ (E,)} @ (A, D)
-  %4 = projection from %0 {x: %3} : {x: {value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)
+  %3 = group %1 by %2 : {key: {}, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %4 = field_access %3 "value" : {week: int, title: text} @ (A, D, E)
+  %5 = projection from %3 {value: %4} : {value: {week: int, title: text} @ (E,)} @ (A, D)
+  %6 = projection from %0 {x: %5} : {x: {value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -74,8 +179,81 @@
   %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
   %7 = field_access %6 "week" : int @ (A, D)
   %8 = projection from %6 {w: %7} : {w: int} @ (A, D)
-  %9 = group %6 by %8 : {w: int, value: {week: int, title: text} @ (F,)} @ (A, E)
-  %10 = projection from %0 {x: %9} : {x: {w: int, value: {week: int, title: text} @ (F,)} @ (E,)} @ (A,)
+  %9 = group %6 by %8 : {key: {w: int}, value: {week: int, title: text} @ (F,)} @ (A, E)
+  %10 = field_access %9 "key" : {w: int} @ (A, E)
+  %11 = field_access %10 "w" : int @ (A, E)
+  %12 = field_access %9 "value" : {week: int, title: text} @ (A, E, F)
+  %13 = projection from %9 {w: %11, value: %12} : {w: int, value: {week: int, title: text} @ (F,)} @ (A, E)
+  %14 = projection from %0 {x: %13} : {x: {w: int, value: {week: int, title: text} @ (F,)} @ (E,)} @ (A,)
+  
+  '''
+# ---
+# name: test_group_by_queries[courses[count(group(lectures, by: {w: week + count(labs)}, into: {n: count(it)})) > 2]]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+  %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+  %5 = aggregate count %4 : int @ (A, B)
+  %6 = binary_expr + %2 %5 : int @ (A, B)
+  %7 = projection from %1 {w: %6} : {w: int} @ (A, B)
+  %8 = group %1 by %7 : {key: {w: int}, value: {week: int, title: text} @ (E,)} @ (A, D)
+  %9 = field_access %8 "key" : {w: int} @ (A, D)
+  %10 = field_access %9 "w" : int @ (A, D)
+  %11 = field_access %8 "value" : {week: int, title: text} @ (A, D, E)
+  %12 = aggregate count %11 : int @ (A, D)
+  %13 = projection from %9 {n: %12} : {n: int} @ (A, D)
+  %14 = field_access %13 "n" : int @ (A, D)
+  %15 = projection from %8 {w: %10, n: %14} : {w: int, n: int} @ (A, D)
+  %16 = aggregate count %15 : int @ (A,)
+  %17 = literal 2 : int
+  %18 = lift %17 to %0 zip_depth 0 : int @ (A,)
+  %19 = binary_expr > %16 %18 : bool @ (A,)
+  %20 = filter %0 by %19 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)
+  
+  '''
+# ---
+# name: test_group_by_queries[degrees.{name, by_n: group(years, by: {n: count(modules)}, into: {years: it.year})}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
+  %4 = aggregate count %3 : int @ (A, B)
+  %5 = projection from %2 {n: %4} : {n: int} @ (A, B)
+  %6 = group %2 by %5 : {key: {n: int}, value: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (A, D)
+  %7 = field_access %6 "key" : {n: int} @ (A, D)
+  %8 = field_access %7 "n" : int @ (A, D)
+  %9 = field_access %6 "value" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D, E)
+  %10 = field_access %9 "year" : int @ (A, D, E)
+  %11 = projection from %7 {years: %10} : {years: int @ (E,)} @ (A, D)
+  %12 = field_access %11 "years" : int @ (A, D, E)
+  %13 = projection from %6 {n: %8, years: %12} : {n: int, years: int @ (E,)} @ (A, D)
+  %14 = projection from %0 {name: %1, by_n: %13} : {name: text, by_n: {n: int, years: int @ (E,)} @ (D,)} @ (A,)
+  
+  '''
+# ---
+# name: test_group_by_queries[degrees.{name, g: group(years.modules, by: {big: credits >= 20}, into: {n: count(it)})}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
+  %4 = field_access %3 "credits" : int @ (A, B, C)
+  %5 = literal 20 : int
+  %6 = lift %5 to %3 zip_depth 0 : int @ (A, B, C)
+  %7 = binary_expr >= %4 %6 : bool @ (A, B, C)
+  %8 = projection from %3 {big: %7} : {big: bool} @ (A, B, C)
+  %9 = group %3 by %8 : {key: {big: bool}, value: {code: text, credits: int} @ (E,)} @ (A, D)
+  %10 = field_access %9 "key" : {big: bool} @ (A, D)
+  %11 = field_access %10 "big" : bool @ (A, D)
+  %12 = field_access %9 "value" : {code: text, credits: int} @ (A, D, E)
+  %13 = aggregate count %12 : int @ (A, D)
+  %14 = projection from %10 {n: %13} : {n: int} @ (A, D)
+  %15 = field_access %14 "n" : int @ (A, D)
+  %16 = projection from %9 {big: %11, n: %15} : {big: bool, n: int} @ (A, D)
+  %17 = projection from %0 {name: %1, g: %16} : {name: text, g: {big: bool, n: int} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -87,12 +265,16 @@
   %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
   %4 = field_access %3 "credits" : int @ (A, B, C)
   %5 = projection from %3 {credits: %4} : {credits: int} @ (A, B, C)
-  %6 = group %3 by %5 : {credits: int, value: {code: text} @ (E,)} @ (A, D)
-  %7 = field_access %6 "credits" : int @ (A, D)
-  %8 = field_access %6 "value" : {code: text} @ (A, D, E)
-  %9 = aggregate count %8 : int @ (A, D)
-  %10 = projection from %6 {credits: %7, n: %9} : {credits: int, n: int} @ (A, D)
-  %11 = projection from %0 {name: %1, g: %10} : {name: text, g: {credits: int, n: int} @ (D,)} @ (A,)
+  %6 = group %3 by %5 : {key: {credits: int}, value: {code: text} @ (E,)} @ (A, D)
+  %7 = field_access %6 "key" : {credits: int} @ (A, D)
+  %8 = field_access %7 "credits" : int @ (A, D)
+  %9 = field_access %6 "value" : {code: text} @ (A, D, E)
+  %10 = projection from %6 {credits: %8, value: %9} : {credits: int, value: {code: text} @ (E,)} @ (A, D)
+  %11 = field_access %10 "credits" : int @ (A, D)
+  %12 = field_access %10 "value" : {code: text} @ (A, D, E)
+  %13 = aggregate count %12 : int @ (A, D)
+  %14 = projection from %10 {credits: %11, n: %13} : {credits: int, n: int} @ (A, D)
+  %15 = projection from %0 {name: %1, g: %14} : {name: text, g: {credits: int, n: int} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -105,13 +287,18 @@
   %4 = lift %1 to %3 zip_depth 1 : text @ (A, B, C)
   %5 = field_access %3 "credits" : int @ (A, B, C)
   %6 = projection from %3 {d: %4, credits: %5} : {d: text, credits: int} @ (A, B, C)
-  %7 = group %3 by %6 : {d: text, credits: int, value: {code: text} @ (E,)} @ (A, D)
-  %8 = field_access %7 "d" : text @ (A, D)
-  %9 = field_access %7 "credits" : int @ (A, D)
-  %10 = field_access %7 "value" : {code: text} @ (A, D, E)
-  %11 = aggregate count %10 : int @ (A, D)
-  %12 = projection from %7 {d: %8, credits: %9, n: %11} : {d: text, credits: int, n: int} @ (A, D)
-  %13 = projection from %0 {name: %1, g: %12} : {name: text, g: {d: text, credits: int, n: int} @ (D,)} @ (A,)
+  %7 = group %3 by %6 : {key: {d: text, credits: int}, value: {code: text} @ (E,)} @ (A, D)
+  %8 = field_access %7 "key" : {d: text, credits: int} @ (A, D)
+  %9 = field_access %8 "d" : text @ (A, D)
+  %10 = field_access %8 "credits" : int @ (A, D)
+  %11 = field_access %7 "value" : {code: text} @ (A, D, E)
+  %12 = projection from %7 {d: %9, credits: %10, value: %11} : {d: text, credits: int, value: {code: text} @ (E,)} @ (A, D)
+  %13 = field_access %12 "d" : text @ (A, D)
+  %14 = field_access %12 "credits" : int @ (A, D)
+  %15 = field_access %12 "value" : {code: text} @ (A, D, E)
+  %16 = aggregate count %15 : int @ (A, D)
+  %17 = projection from %12 {d: %13, credits: %14, n: %16} : {d: text, credits: int, n: int} @ (A, D)
+  %18 = projection from %0 {name: %1, g: %17} : {name: text, g: {d: text, credits: int, n: int} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -122,8 +309,12 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = aggregate count %2 : int @ (A, B)
   %4 = projection from %1 {n: %3} : {n: int} @ (A, B)
-  %5 = group %1 by %4 : {n: int, value: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (A, D)
-  %6 = projection from %0 {x: %5} : {x: {n: int, value: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (D,)} @ (A,)
+  %5 = group %1 by %4 : {key: {n: int}, value: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (A, D)
+  %6 = field_access %5 "key" : {n: int} @ (A, D)
+  %7 = field_access %6 "n" : int @ (A, D)
+  %8 = field_access %5 "value" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D, E)
+  %9 = projection from %5 {n: %7, value: %8} : {n: int, value: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (A, D)
+  %10 = projection from %0 {x: %9} : {x: {n: int, value: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -135,7 +326,14 @@
   %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %5 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %6 = group %0 by %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), value: {} @ (E,)} @ (D,)
+  %6 = group %0 by %5 : {key: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, value: {} @ (E,)} @ (D,)
+  %7 = field_access %6 "key" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  %8 = field_access %7 "title" : text @ (D,)
+  %9 = field_access %7 "staff_name" : text @ (D,)
+  %10 = field_access %7 "lectures" : {week: int, title: text} @ (D, B)
+  %11 = field_access %7 "labs" : {week: int, room: text} @ (D, C)
+  %12 = field_access %6 "value" : {} @ (D, E)
+  %13 = projection from %6 {title: %8, staff_name: %9, lectures: %10, labs: %11, value: %12} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), value: {} @ (E,)} @ (D,)
   
   '''
 # ---
@@ -146,7 +344,11 @@
   %2 = field_access %0 "title" : text @ (A,)
   %3 = projection from %0 {l: %1, t: %2} : {l: {week: int, title: text} @ (B,), t: text} @ (A,)
   %4 = projection from %0 {k: %3} : {k: {l: {week: int, title: text} @ (B,), t: text}} @ (A,)
-  %5 = group %0 by %4 : {k: {l: {week: int, title: text} @ (B,), t: text}, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %5 = group %0 by %4 : {key: {k: {l: {week: int, title: text} @ (B,), t: text}}, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %6 = field_access %5 "key" : {k: {l: {week: int, title: text} @ (B,), t: text}} @ (D,)
+  %7 = field_access %6 "k" : {l: {week: int, title: text} @ (B,), t: text} @ (D,)
+  %8 = field_access %5 "value" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %9 = projection from %5 {k: %7, value: %8} : {k: {l: {week: int, title: text} @ (B,), t: text}, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
   
   '''
 # ---
@@ -160,12 +362,16 @@
   %5 = binary_expr > %2 %4 : bool @ (A, B)
   %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
   %7 = projection from %0 {l: %6} : {l: {week: int, title: text} @ (D,)} @ (A,)
-  %8 = group %0 by %7 : {l: {week: int, title: text} @ (D,), value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)} @ (E,)
-  %9 = field_access %8 "l" : {week: int, title: text} @ (E, D)
-  %10 = aggregate count %9 : int @ (E,)
+  %8 = group %0 by %7 : {key: {l: {week: int, title: text} @ (D,)}, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)} @ (E,)
+  %9 = field_access %8 "key" : {l: {week: int, title: text} @ (D,)} @ (E,)
+  %10 = field_access %9 "l" : {week: int, title: text} @ (E, D)
   %11 = field_access %8 "value" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E, F)
-  %12 = aggregate count %11 : int @ (E,)
-  %13 = projection from %8 {n: %10, m: %12} : {n: int, m: int} @ (E,)
+  %12 = projection from %8 {l: %10, value: %11} : {l: {week: int, title: text} @ (D,), value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)} @ (E,)
+  %13 = field_access %12 "l" : {week: int, title: text} @ (E, D)
+  %14 = aggregate count %13 : int @ (E,)
+  %15 = field_access %12 "value" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E, F)
+  %16 = aggregate count %15 : int @ (E,)
+  %17 = projection from %12 {n: %14, m: %16} : {n: int, m: int} @ (E,)
   
   '''
 # ---
@@ -174,10 +380,14 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = projection from %0 {lectures: %1} : {lectures: {week: int, title: text} @ (B,)} @ (A,)
-  %3 = group %0 by %2 : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
-  %4 = field_access %3 "lectures" : {week: int, title: text} @ (D, B)
-  %5 = aggregate count %4 : int @ (D,)
-  %6 = projection from %3 {n: %5} : {n: int} @ (D,)
+  %3 = group %0 by %2 : {key: {lectures: {week: int, title: text} @ (B,)}, value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {lectures: {week: int, title: text} @ (B,)} @ (D,)
+  %5 = field_access %4 "lectures" : {week: int, title: text} @ (D, B)
+  %6 = field_access %3 "value" : {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = projection from %3 {lectures: %5, value: %6} : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %8 = field_access %7 "lectures" : {week: int, title: text} @ (D, B)
+  %9 = aggregate count %8 : int @ (D,)
+  %10 = projection from %7 {n: %9} : {n: int} @ (D,)
   
   '''
 # ---
@@ -186,13 +396,17 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = projection from %0 {lectures: %1} : {lectures: {week: int, title: text} @ (B,)} @ (A,)
-  %3 = group %0 by %2 : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
-  %4 = field_access %3 "lectures" : {week: int, title: text} @ (D, B)
-  %5 = aggregate count %4 : int @ (D,)
-  %6 = literal 2 : int
-  %7 = lift %6 to %3 zip_depth 0 : int @ (D,)
-  %8 = binary_expr > %5 %7 : bool @ (D,)
-  %9 = filter %3 by %8 : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (F,)
+  %3 = group %0 by %2 : {key: {lectures: {week: int, title: text} @ (B,)}, value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {lectures: {week: int, title: text} @ (B,)} @ (D,)
+  %5 = field_access %4 "lectures" : {week: int, title: text} @ (D, B)
+  %6 = field_access %3 "value" : {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = projection from %3 {lectures: %5, value: %6} : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %8 = field_access %7 "lectures" : {week: int, title: text} @ (D, B)
+  %9 = aggregate count %8 : int @ (D,)
+  %10 = literal 2 : int
+  %11 = lift %10 to %7 zip_depth 0 : int @ (D,)
+  %12 = binary_expr > %9 %11 : bool @ (D,)
+  %13 = filter %7 by %12 : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (F,)
   
   '''
 # ---
@@ -201,7 +415,27 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = projection from %0 {lectures: %1} : {lectures: {week: int, title: text} @ (B,)} @ (A,)
-  %3 = group %0 by %2 : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %3 = group %0 by %2 : {key: {lectures: {week: int, title: text} @ (B,)}, value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {lectures: {week: int, title: text} @ (B,)} @ (D,)
+  %5 = field_access %4 "lectures" : {week: int, title: text} @ (D, B)
+  %6 = field_access %3 "value" : {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = projection from %3 {lectures: %5, value: %6} : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(courses, by: {lectures}, into: {n: count(lectures)})]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = projection from %0 {lectures: %1} : {lectures: {week: int, title: text} @ (B,)} @ (A,)
+  %3 = group %0 by %2 : {key: {lectures: {week: int, title: text} @ (B,)}, value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {lectures: {week: int, title: text} @ (B,)} @ (D,)
+  %5 = field_access %4 "lectures" : {week: int, title: text} @ (D, B)
+  %6 = field_access %4 "lectures" : {week: int, title: text} @ (D, B)
+  %7 = aggregate count %6 : int @ (D,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (D,)
+  %9 = field_access %8 "n" : int @ (D,)
+  %10 = projection from %3 {lectures: %5, n: %9} : {lectures: {week: int, title: text} @ (B,), n: int} @ (D,)
   
   '''
 # ---
@@ -211,7 +445,31 @@
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = aggregate count %1 : int @ (A,)
   %3 = projection from %0 {n: %2} : {n: int} @ (A,)
-  %4 = group %0 by %3 : {n: int, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = group %0 by %3 : {key: {n: int}, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %5 = field_access %4 "key" : {n: int} @ (D,)
+  %6 = field_access %5 "n" : int @ (D,)
+  %7 = field_access %4 "value" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %8 = projection from %4 {n: %6, value: %7} : {n: int, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(courses, by: {staff_name}, into: {a: count(it), b: it.{title, n: a}})]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "staff_name" : text @ (A,)
+  %2 = projection from %0 {staff_name: %1} : {staff_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {staff_name: text}, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {staff_name: text} @ (D,)
+  %5 = field_access %4 "staff_name" : text @ (D,)
+  %6 = field_access %3 "value" : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = aggregate count %6 : int @ (D,)
+  %8 = field_access %6 "title" : text @ (D, E)
+  %9 = lift %7 to %6 zip_depth 1 : int @ (D, E)
+  %10 = projection from %6 {title: %8, n: %9} : {title: text, n: int} @ (D, E)
+  %11 = projection from %4 {a: %7, b: %10} : {a: int, b: {title: text, n: int} @ (E,)} @ (D,)
+  %12 = field_access %11 "a" : int @ (D,)
+  %13 = field_access %11 "b" : {title: text, n: int} @ (D, E)
+  %14 = projection from %3 {staff_name: %5, a: %12, b: %13} : {staff_name: text, a: int, b: {title: text, n: int} @ (E,)} @ (D,)
   
   '''
 # ---
@@ -220,7 +478,11 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
   %2 = projection from %0 {title: %1} : {title: text} @ (A,)
-  %3 = group %0 by %2 : {title: text, value: {staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %3 = group %0 by %2 : {key: {title: text}, value: {staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {title: text} @ (D,)
+  %5 = field_access %4 "title" : text @ (D,)
+  %6 = field_access %3 "value" : {staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = projection from %3 {title: %5, value: %6} : {title: text, value: {staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
   
   '''
 # ---
@@ -234,11 +496,15 @@
   %5 = projection from %1 {week: %2, staff_name: %4} : {week: int, staff_name: text} @ (A, B)
   %6 = field_access %5 "week" : int @ (A, B)
   %7 = projection from %5 {week: %6} : {week: int} @ (A, B)
-  %8 = group %5 by %7 : {week: int, value: {staff_name: text} @ (E,)} @ (D,)
-  %9 = field_access %8 "week" : int @ (D,)
-  %10 = field_access %8 "value" : {staff_name: text} @ (D, E)
-  %11 = field_access %10 "staff_name" : text @ (D, E)
-  %12 = projection from %8 {week: %9, s: %11} : {week: int, s: text @ (E,)} @ (D,)
+  %8 = group %5 by %7 : {key: {week: int}, value: {staff_name: text} @ (E,)} @ (D,)
+  %9 = field_access %8 "key" : {week: int} @ (D,)
+  %10 = field_access %9 "week" : int @ (D,)
+  %11 = field_access %8 "value" : {staff_name: text} @ (D, E)
+  %12 = projection from %8 {week: %10, value: %11} : {week: int, value: {staff_name: text} @ (E,)} @ (D,)
+  %13 = field_access %12 "week" : int @ (D,)
+  %14 = field_access %12 "value" : {staff_name: text} @ (D, E)
+  %15 = field_access %14 "staff_name" : text @ (D, E)
+  %16 = projection from %12 {week: %13, s: %15} : {week: int, s: text @ (E,)} @ (D,)
   
   '''
 # ---
@@ -251,7 +517,11 @@
   %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
   %5 = binary_expr > %2 %4 : bool @ (A, B)
   %6 = projection from %1 {late: %5} : {late: bool} @ (A, B)
-  %7 = group %1 by %6 : {late: bool, value: {week: int, title: text} @ (E,)} @ (D,)
+  %7 = group %1 by %6 : {key: {late: bool}, value: {week: int, title: text} @ (E,)} @ (D,)
+  %8 = field_access %7 "key" : {late: bool} @ (D,)
+  %9 = field_access %8 "late" : bool @ (D,)
+  %10 = field_access %7 "value" : {week: int, title: text} @ (D, E)
+  %11 = projection from %7 {late: %9, value: %10} : {late: bool, value: {week: int, title: text} @ (E,)} @ (D,)
   
   '''
 # ---
@@ -261,7 +531,30 @@
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = projection from %1 {week: %2} : {week: int} @ (A, B)
-  %4 = group %1 by %3 : {week: int, value: {title: text} @ (E,)} @ (D,)
+  %4 = group %1 by %3 : {key: {week: int}, value: {title: text} @ (E,)} @ (D,)
+  %5 = field_access %4 "key" : {week: int} @ (D,)
+  %6 = field_access %5 "week" : int @ (D,)
+  %7 = field_access %4 "value" : {title: text} @ (D, E)
+  %8 = projection from %4 {week: %6, value: %7} : {week: int, value: {title: text} @ (E,)} @ (D,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(courses.lectures, by: {week}, into: {n: count(it), titles: it.title})]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = projection from %1 {week: %2} : {week: int} @ (A, B)
+  %4 = group %1 by %3 : {key: {week: int}, value: {title: text} @ (E,)} @ (D,)
+  %5 = field_access %4 "key" : {week: int} @ (D,)
+  %6 = field_access %5 "week" : int @ (D,)
+  %7 = field_access %4 "value" : {title: text} @ (D, E)
+  %8 = aggregate count %7 : int @ (D,)
+  %9 = field_access %7 "title" : text @ (D, E)
+  %10 = projection from %5 {n: %8, titles: %9} : {n: int, titles: text @ (E,)} @ (D,)
+  %11 = field_access %10 "n" : int @ (D,)
+  %12 = field_access %10 "titles" : text @ (D, E)
+  %13 = projection from %4 {week: %6, n: %11, titles: %12} : {week: int, n: int, titles: text @ (E,)} @ (D,)
   
   '''
 # ---
@@ -273,11 +566,15 @@
   %3 = projection from %0 {w: %2} : {w: int @ (B,)} @ (A,)
   %4 = field_access %3 "w" : int @ (A, B)
   %5 = projection from %3 {w: %4} : {w: int @ (B,)} @ (A,)
-  %6 = group %3 by %5 : {w: int @ (B,), value: {} @ (E,)} @ (D,)
-  %7 = field_access %6 "w" : int @ (D, B)
-  %8 = field_access %6 "value" : {} @ (D, E)
-  %9 = aggregate count %8 : int @ (D,)
-  %10 = projection from %6 {w: %7, n: %9} : {w: int @ (B,), n: int} @ (D,)
+  %6 = group %3 by %5 : {key: {w: int @ (B,)}, value: {} @ (E,)} @ (D,)
+  %7 = field_access %6 "key" : {w: int @ (B,)} @ (D,)
+  %8 = field_access %7 "w" : int @ (D, B)
+  %9 = field_access %6 "value" : {} @ (D, E)
+  %10 = projection from %6 {w: %8, value: %9} : {w: int @ (B,), value: {} @ (E,)} @ (D,)
+  %11 = field_access %10 "w" : int @ (D, B)
+  %12 = field_access %10 "value" : {} @ (D, E)
+  %13 = aggregate count %12 : int @ (D,)
+  %14 = projection from %10 {w: %11, n: %13} : {w: int @ (B,), n: int} @ (D,)
   
   '''
 # ---
@@ -288,11 +585,15 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = projection from %2 {credits: %3} : {credits: int} @ (A, B, C)
-  %5 = group %2 by %4 : {credits: int, value: {code: text} @ (E,)} @ (D,)
-  %6 = field_access %5 "credits" : int @ (D,)
-  %7 = field_access %5 "value" : {code: text} @ (D, E)
-  %8 = aggregate count %7 : int @ (D,)
-  %9 = projection from %5 {credits: %6, n: %8} : {credits: int, n: int} @ (D,)
+  %5 = group %2 by %4 : {key: {credits: int}, value: {code: text} @ (E,)} @ (D,)
+  %6 = field_access %5 "key" : {credits: int} @ (D,)
+  %7 = field_access %6 "credits" : int @ (D,)
+  %8 = field_access %5 "value" : {code: text} @ (D, E)
+  %9 = projection from %5 {credits: %7, value: %8} : {credits: int, value: {code: text} @ (E,)} @ (D,)
+  %10 = field_access %9 "credits" : int @ (D,)
+  %11 = field_access %9 "value" : {code: text} @ (D, E)
+  %12 = aggregate count %11 : int @ (D,)
+  %13 = projection from %9 {credits: %10, n: %12} : {credits: int, n: int} @ (D,)
   
   '''
 # ---
@@ -301,10 +602,18 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = projection from %0 {lectures: %1} : {lectures: {week: int, title: text} @ (B,)} @ (A,)
-  %3 = group %0 by %2 : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
-  %4 = field_access %3 "lectures" : {week: int, title: text} @ (D, B)
-  %5 = projection from %3 {lectures: %4} : {lectures: {week: int, title: text} @ (B,)} @ (D,)
-  %6 = group %3 by %5 : {lectures: {week: int, title: text} @ (B,), value: {value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (G,)} @ (F,)
+  %3 = group %0 by %2 : {key: {lectures: {week: int, title: text} @ (B,)}, value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {lectures: {week: int, title: text} @ (B,)} @ (D,)
+  %5 = field_access %4 "lectures" : {week: int, title: text} @ (D, B)
+  %6 = field_access %3 "value" : {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = projection from %3 {lectures: %5, value: %6} : {lectures: {week: int, title: text} @ (B,), value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %8 = field_access %7 "lectures" : {week: int, title: text} @ (D, B)
+  %9 = projection from %7 {lectures: %8} : {lectures: {week: int, title: text} @ (B,)} @ (D,)
+  %10 = group %7 by %9 : {key: {lectures: {week: int, title: text} @ (B,)}, value: {value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (G,)} @ (F,)
+  %11 = field_access %10 "key" : {lectures: {week: int, title: text} @ (B,)} @ (F,)
+  %12 = field_access %11 "lectures" : {week: int, title: text} @ (F, B)
+  %13 = field_access %10 "value" : {value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (F, G)
+  %14 = projection from %10 {lectures: %12, value: %13} : {lectures: {week: int, title: text} @ (B,), value: {value: {title: text, staff_name: text, labs: {week: int, room: text} @ (C,)} @ (E,)} @ (G,)} @ (F,)
   
   '''
 # ---
@@ -313,10 +622,18 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
-  %4 = field_access %3 "student_name" : text @ (B,)
-  %5 = projection from %3 {student_name: %4} : {student_name: text} @ (B,)
-  %6 = group %3 by %5 : {student_name: text, value: {value: {course_title: text, grade: int} @ (C,)} @ (E,)} @ (D,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "student_name" : text @ (B,)
+  %9 = projection from %7 {student_name: %8} : {student_name: text} @ (B,)
+  %10 = group %7 by %9 : {key: {student_name: text}, value: {value: {course_title: text, grade: int} @ (C,)} @ (E,)} @ (D,)
+  %11 = field_access %10 "key" : {student_name: text} @ (D,)
+  %12 = field_access %11 "student_name" : text @ (D,)
+  %13 = field_access %10 "value" : {value: {course_title: text, grade: int} @ (C,)} @ (D, E)
+  %14 = projection from %10 {student_name: %12, value: %13} : {student_name: text, value: {value: {course_title: text, grade: int} @ (C,)} @ (E,)} @ (D,)
   
   '''
 # ---
@@ -325,7 +642,11 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = projection from %0 {} : {} @ (A,)
   %2 = projection from %0 {e: %1} : {e: {}} @ (A,)
-  %3 = group %0 by %2 : {e: {}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {e: {}}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {e: {}} @ (B,)
+  %5 = field_access %4 "e" : {} @ (B,)
+  %6 = field_access %3 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {e: %5, value: %6} : {e: {}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -334,7 +655,12 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "grade" : int @ (A,)
   %2 = projection from %0 {g: %1, grade: %1} : {g: int, grade: int} @ (A,)
-  %3 = group %0 by %2 : {g: int, grade: int, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {g: int, grade: int}, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {g: int, grade: int} @ (B,)
+  %5 = field_access %4 "g" : int @ (B,)
+  %6 = field_access %4 "grade" : int @ (B,)
+  %7 = field_access %3 "value" : {student_name: text, course_title: text} @ (B, C)
+  %8 = projection from %3 {g: %5, grade: %6, value: %7} : {g: int, grade: int, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -346,7 +672,12 @@
   %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
   %4 = binary_expr + %1 %3 : int @ (A,)
   %5 = projection from %0 {g: %1, h: %4} : {g: int, h: int} @ (A,)
-  %6 = group %0 by %5 : {g: int, h: int, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %6 = group %0 by %5 : {key: {g: int, h: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {g: int, h: int} @ (B,)
+  %8 = field_access %7 "g" : int @ (B,)
+  %9 = field_access %7 "h" : int @ (B,)
+  %10 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %11 = projection from %6 {g: %8, h: %9, value: %10} : {g: int, h: int, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -355,7 +686,11 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "grade" : int @ (A,)
   %2 = projection from %0 {grade: %1} : {grade: int} @ (A,)
-  %3 = group %0 by %2 : {grade: int, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {grade: int}, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {grade: int} @ (B,)
+  %5 = field_access %4 "grade" : int @ (B,)
+  %6 = field_access %3 "value" : {student_name: text, course_title: text} @ (B, C)
+  %7 = projection from %3 {grade: %5, value: %6} : {grade: int, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -367,7 +702,11 @@
   %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
   %4 = binary_expr / %1 %3 : float @ (A,)
   %5 = projection from %0 {half: %4} : {half: float} @ (A,)
-  %6 = group %0 by %5 : {half: float, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %6 = group %0 by %5 : {key: {half: float}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {half: float} @ (B,)
+  %8 = field_access %7 "half" : float @ (B,)
+  %9 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %10 = projection from %6 {half: %8, value: %9} : {half: float, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -377,7 +716,11 @@
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {s: %1} : {s: text} @ (A,)
   %3 = projection from %0 {k: %2} : {k: {s: text}} @ (A,)
-  %4 = group %0 by %3 : {k: {s: text}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = group %0 by %3 : {key: {k: {s: text}}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {k: {s: text}} @ (B,)
+  %6 = field_access %5 "k" : {s: text} @ (B,)
+  %7 = field_access %4 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %8 = projection from %4 {k: %6, value: %7} : {k: {s: text}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -388,7 +731,11 @@
   %2 = lift %1 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, A)
   %3 = aggregate count %2 : int @ (A,)
   %4 = projection from %0 {n: %3} : {n: int} @ (A,)
-  %5 = group %0 by %4 : {n: int, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %5 = group %0 by %4 : {key: {n: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {n: int} @ (B,)
+  %7 = field_access %6 "n" : int @ (B,)
+  %8 = field_access %5 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %9 = projection from %5 {n: %7, value: %8} : {n: int, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -402,7 +749,14 @@
   %5 = field_access %0 "student_name" : text @ (A,)
   %6 = field_access %0 "course_title" : text @ (A,)
   %7 = projection from %0 {passed: %4, student_name: %5, course_title: %6, grade: %1} : {passed: bool, student_name: text, course_title: text, grade: int} @ (A,)
-  %8 = group %0 by %7 : {passed: bool, student_name: text, course_title: text, grade: int, value: {} @ (C,)} @ (B,)
+  %8 = group %0 by %7 : {key: {passed: bool, student_name: text, course_title: text, grade: int}, value: {} @ (C,)} @ (B,)
+  %9 = field_access %8 "key" : {passed: bool, student_name: text, course_title: text, grade: int} @ (B,)
+  %10 = field_access %9 "passed" : bool @ (B,)
+  %11 = field_access %9 "student_name" : text @ (B,)
+  %12 = field_access %9 "course_title" : text @ (B,)
+  %13 = field_access %9 "grade" : int @ (B,)
+  %14 = field_access %8 "value" : {} @ (B, C)
+  %15 = projection from %8 {passed: %10, student_name: %11, course_title: %12, grade: %13, value: %14} : {passed: bool, student_name: text, course_title: text, grade: int, value: {} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -414,11 +768,15 @@
   %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = projection from %0 {passed: %4} : {passed: bool} @ (A,)
-  %6 = group %0 by %5 : {passed: bool, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
-  %7 = field_access %6 "passed" : bool @ (B,)
-  %8 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
-  %9 = aggregate count %8 : int @ (B,)
-  %10 = projection from %6 {passed: %7, n: %9} : {passed: bool, n: int} @ (B,)
+  %6 = group %0 by %5 : {key: {passed: bool}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {passed: bool} @ (B,)
+  %8 = field_access %7 "passed" : bool @ (B,)
+  %9 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %10 = projection from %6 {passed: %8, value: %9} : {passed: bool, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %11 = field_access %10 "passed" : bool @ (B,)
+  %12 = field_access %10 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %13 = aggregate count %12 : int @ (B,)
+  %14 = projection from %10 {passed: %11, n: %13} : {passed: bool, n: int} @ (B,)
   
   '''
 # ---
@@ -430,7 +788,30 @@
   %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = projection from %0 {passed: %4} : {passed: bool} @ (A,)
-  %6 = group %0 by %5 : {passed: bool, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %6 = group %0 by %5 : {key: {passed: bool}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {passed: bool} @ (B,)
+  %8 = field_access %7 "passed" : bool @ (B,)
+  %9 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %10 = projection from %6 {passed: %8, value: %9} : {passed: bool, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {passed: grade >= 90}, into: {who: it.student_name})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "grade" : int @ (A,)
+  %2 = literal 90 : int
+  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+  %4 = binary_expr >= %1 %3 : bool @ (A,)
+  %5 = projection from %0 {passed: %4} : {passed: bool} @ (A,)
+  %6 = group %0 by %5 : {key: {passed: bool}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {passed: bool} @ (B,)
+  %8 = field_access %7 "passed" : bool @ (B,)
+  %9 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %10 = field_access %9 "student_name" : text @ (B, C)
+  %11 = projection from %7 {who: %10} : {who: text @ (C,)} @ (B,)
+  %12 = field_access %11 "who" : text @ (B, C)
+  %13 = projection from %6 {passed: %8, who: %12} : {passed: bool, who: text @ (C,)} @ (B,)
   
   '''
 # ---
@@ -441,7 +822,13 @@
   %2 = field_access %0 "course_title" : text @ (A,)
   %3 = field_access %0 "grade" : int @ (A,)
   %4 = projection from %0 {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
-  %5 = group %0 by %4 : {student_name: text, course_title: text, grade: int, value: {} @ (C,)} @ (B,)
+  %5 = group %0 by %4 : {key: {student_name: text, course_title: text, grade: int}, value: {} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {student_name: text, course_title: text, grade: int} @ (B,)
+  %7 = field_access %6 "student_name" : text @ (B,)
+  %8 = field_access %6 "course_title" : text @ (B,)
+  %9 = field_access %6 "grade" : int @ (B,)
+  %10 = field_access %5 "value" : {} @ (B, C)
+  %11 = projection from %5 {student_name: %7, course_title: %8, grade: %9, value: %10} : {student_name: text, course_title: text, grade: int, value: {} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -451,7 +838,12 @@
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = field_access %0 "course_title" : text @ (A,)
   %3 = projection from %0 {student_name: %1, course_title: %2} : {student_name: text, course_title: text} @ (A,)
-  %4 = group %0 by %3 : {student_name: text, course_title: text, value: {grade: int} @ (C,)} @ (B,)
+  %4 = group %0 by %3 : {key: {student_name: text, course_title: text}, value: {grade: int} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {student_name: text, course_title: text} @ (B,)
+  %6 = field_access %5 "student_name" : text @ (B,)
+  %7 = field_access %5 "course_title" : text @ (B,)
+  %8 = field_access %4 "value" : {grade: int} @ (B, C)
+  %9 = projection from %4 {student_name: %6, course_title: %7, value: %8} : {student_name: text, course_title: text, value: {grade: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -460,13 +852,17 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
-  %4 = field_access %3 "student_name" : text @ (B,)
-  %5 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
-  %6 = lift %4 to %5 zip_depth 1 : text @ (B, C)
-  %7 = field_access %5 "grade" : int @ (B, C)
-  %8 = projection from %5 {student_name: %6, grade: %7} : {student_name: text, grade: int} @ (B, C)
-  %9 = projection from %3 {student_name: %4, v: %8} : {student_name: text, v: {student_name: text, grade: int} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "student_name" : text @ (B,)
+  %9 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %10 = lift %8 to %9 zip_depth 1 : text @ (B, C)
+  %11 = field_access %9 "grade" : int @ (B, C)
+  %12 = projection from %9 {student_name: %10, grade: %11} : {student_name: text, grade: int} @ (B, C)
+  %13 = projection from %7 {student_name: %8, v: %12} : {student_name: text, v: {student_name: text, grade: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -475,15 +871,19 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
-  %4 = field_access %3 "student_name" : text @ (B,)
-  %5 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
-  %6 = lift %4 to %5 zip_depth 1 : text @ (B, C)
-  %7 = literal 'Ada' : text
-  %8 = lift %7 to %5 zip_depth 0 : text @ (B, C)
-  %9 = binary_expr = %6 %8 : bool @ (B, C)
-  %10 = filter %5 by %9 : {course_title: text, grade: int} @ (B, D)
-  %11 = projection from %3 {student_name: %4, v: %10} : {student_name: text, v: {course_title: text, grade: int} @ (D,)} @ (B,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "student_name" : text @ (B,)
+  %9 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %10 = lift %8 to %9 zip_depth 1 : text @ (B, C)
+  %11 = literal 'Ada' : text
+  %12 = lift %11 to %9 zip_depth 0 : text @ (B, C)
+  %13 = binary_expr = %10 %12 : bool @ (B, C)
+  %14 = filter %9 by %13 : {course_title: text, grade: int} @ (B, D)
+  %15 = projection from %7 {student_name: %8, v: %14} : {student_name: text, v: {course_title: text, grade: int} @ (D,)} @ (B,)
   
   '''
 # ---
@@ -492,10 +892,14 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
-  %4 = field_access %3 "student_name" : text @ (B,)
-  %5 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
-  %6 = projection from %3 {student_name: %4, value: %5} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "student_name" : text @ (B,)
+  %9 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %10 = projection from %7 {student_name: %8, value: %9} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -504,15 +908,23 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
-  %4 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
-  %5 = field_access %4 "grade" : int @ (B, C)
-  %6 = literal 90 : int
-  %7 = lift %6 to %4 zip_depth 0 : int @ (B, C)
-  %8 = binary_expr >= %5 %7 : bool @ (B, C)
-  %9 = projection from %4 {passed: %8} : {passed: bool} @ (B, C)
-  %10 = group %4 by %9 : {passed: bool, value: {course_title: text, grade: int} @ (E,)} @ (B, D)
-  %11 = projection from %3 {v: %10} : {v: {passed: bool, value: {course_title: text, grade: int} @ (E,)} @ (D,)} @ (B,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %9 = field_access %8 "grade" : int @ (B, C)
+  %10 = literal 90 : int
+  %11 = lift %10 to %8 zip_depth 0 : int @ (B, C)
+  %12 = binary_expr >= %9 %11 : bool @ (B, C)
+  %13 = projection from %8 {passed: %12} : {passed: bool} @ (B, C)
+  %14 = group %8 by %13 : {key: {passed: bool}, value: {course_title: text, grade: int} @ (E,)} @ (B, D)
+  %15 = field_access %14 "key" : {passed: bool} @ (B, D)
+  %16 = field_access %15 "passed" : bool @ (B, D)
+  %17 = field_access %14 "value" : {course_title: text, grade: int} @ (B, D, E)
+  %18 = projection from %14 {passed: %16, value: %17} : {passed: bool, value: {course_title: text, grade: int} @ (E,)} @ (B, D)
+  %19 = projection from %7 {v: %18} : {v: {passed: bool, value: {course_title: text, grade: int} @ (E,)} @ (D,)} @ (B,)
   
   '''
 # ---
@@ -521,12 +933,44 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
-  %4 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
-  %5 = field_access %4 "course_title" : text @ (B, C)
-  %6 = field_access %4 "grade" : int @ (B, C)
-  %7 = projection from %4 {course_title: %5, grade: %6} : {course_title: text, grade: int} @ (B, C)
-  %8 = projection from %3 {v: %7} : {v: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %9 = field_access %8 "course_title" : text @ (B, C)
+  %10 = field_access %8 "grade" : int @ (B, C)
+  %11 = projection from %8 {course_title: %9, grade: %10} : {course_title: text, grade: int} @ (B, C)
+  %12 = projection from %7 {v: %11} : {v: {course_title: text, grade: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}).{y: group(value, by: {p: grade >= 90}, into: {v: count(value)})}]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %9 = field_access %8 "grade" : int @ (B, C)
+  %10 = literal 90 : int
+  %11 = lift %10 to %8 zip_depth 0 : int @ (B, C)
+  %12 = binary_expr >= %9 %11 : bool @ (B, C)
+  %13 = projection from %8 {p: %12} : {p: bool} @ (B, C)
+  %14 = group %8 by %13 : {key: {p: bool}, value: {course_title: text, grade: int} @ (E,)} @ (B, D)
+  %15 = field_access %14 "key" : {p: bool} @ (B, D)
+  %16 = field_access %15 "p" : bool @ (B, D)
+  %17 = lift %8 to %15 zip_depth 1 : {course_title: text, grade: int} @ (B, D, C)
+  %18 = aggregate count %17 : int @ (B, D)
+  %19 = projection from %15 {v: %18} : {v: int} @ (B, D)
+  %20 = field_access %19 "v" : int @ (B, D)
+  %21 = projection from %14 {p: %16, v: %20} : {p: bool, v: int} @ (B, D)
+  %22 = projection from %7 {y: %21} : {y: {p: bool, v: int} @ (D,)} @ (B,)
   
   '''
 # ---
@@ -535,7 +979,372 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {*})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = field_access %6 "course_title" : text @ (B, C)
+  %8 = field_access %6 "grade" : int @ (B, C)
+  %9 = projection from %4 {course_title: %7, grade: %8} : {course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+  %10 = field_access %9 "course_title" : text @ (B, C)
+  %11 = field_access %9 "grade" : int @ (B, C)
+  %12 = projection from %3 {student_name: %5, course_title: %10, grade: %11} : {student_name: text, course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {a: group(it, by: {p: grade >= 90}, into: {n: count(it), s: student_name})})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = field_access %6 "grade" : int @ (B, C)
+  %8 = literal 90 : int
+  %9 = lift %8 to %6 zip_depth 0 : int @ (B, C)
+  %10 = binary_expr >= %7 %9 : bool @ (B, C)
+  %11 = projection from %6 {p: %10} : {p: bool} @ (B, C)
+  %12 = group %6 by %11 : {key: {p: bool}, value: {course_title: text, grade: int} @ (E,)} @ (B, D)
+  %13 = field_access %12 "key" : {p: bool} @ (B, D)
+  %14 = field_access %13 "p" : bool @ (B, D)
+  %15 = field_access %12 "value" : {course_title: text, grade: int} @ (B, D, E)
+  %16 = aggregate count %15 : int @ (B, D)
+  %17 = field_access %4 "student_name" : text @ (B,)
+  %18 = lift %17 to %13 zip_depth 1 : text @ (B, D)
+  %19 = projection from %13 {n: %16, s: %18} : {n: int, s: text} @ (B, D)
+  %20 = field_access %19 "n" : int @ (B, D)
+  %21 = field_access %19 "s" : text @ (B, D)
+  %22 = projection from %12 {p: %14, n: %20, s: %21} : {p: bool, n: int, s: text} @ (B, D)
+  %23 = projection from %4 {a: %22} : {a: {p: bool, n: int, s: text} @ (D,)} @ (B,)
+  %24 = field_access %23 "a" : {p: bool, n: int, s: text} @ (B, D)
+  %25 = projection from %3 {student_name: %5, a: %24} : {student_name: text, a: {p: bool, n: int, s: text} @ (D,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = field_access %6 "grade" : int @ (B, C)
+  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
+  %9 = field_access %8 "grade" : int @ (B, C, C)
+  %10 = aggregate avg %9 : float @ (B, C)
+  %11 = binary_expr - %7 %10 : float @ (B, C)
+  %12 = projection from %6 {g: %7, d: %11} : {g: int, d: float} @ (B, C)
+  %13 = projection from %4 {all: %6, x: %12} : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+  %14 = field_access %13 "all" : {course_title: text, grade: int} @ (B, C)
+  %15 = field_access %13 "x" : {g: int, d: float} @ (B, C)
+  %16 = projection from %3 {student_name: %5, all: %14, x: %15} : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {gs: it.(r => r.grade * 2)})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = field_access %6 "grade" : int @ (B, C)
+  %8 = literal 2 : int
+  %9 = lift %8 to %6 zip_depth 0 : int @ (B, C)
+  %10 = binary_expr * %7 %9 : int @ (B, C)
+  %11 = projection from %4 {gs: %10} : {gs: int @ (C,)} @ (B,)
+  %12 = field_access %11 "gs" : int @ (B, C)
+  %13 = projection from %3 {student_name: %5, gs: %12} : {student_name: text, gs: int @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {n: count(it), *})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = field_access %6 "course_title" : text @ (B, C)
+  %9 = field_access %6 "grade" : int @ (B, C)
+  %10 = projection from %4 {n: %7, course_title: %8, grade: %9} : {n: int, course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+  %11 = field_access %10 "n" : int @ (B,)
+  %12 = field_access %10 "course_title" : text @ (B, C)
+  %13 = field_access %10 "grade" : int @ (B, C)
+  %14 = projection from %3 {student_name: %5, n: %11, course_title: %12, grade: %13} : {student_name: text, n: int, course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {n: count(it), m: n + 1, k: student_name})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = literal 1 : int
+  %9 = lift %8 to %4 zip_depth 0 : int @ (B,)
+  %10 = binary_expr + %7 %9 : int @ (B,)
+  %11 = field_access %4 "student_name" : text @ (B,)
+  %12 = projection from %4 {n: %7, m: %10, k: %11} : {n: int, m: int, k: text} @ (B,)
+  %13 = field_access %12 "n" : int @ (B,)
+  %14 = field_access %12 "m" : int @ (B,)
+  %15 = field_access %12 "k" : text @ (B,)
+  %16 = projection from %3 {student_name: %5, n: %13, m: %14, k: %15} : {student_name: text, n: int, m: int, k: text} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = field_access %6 "grade" : int @ (B, C)
+  %9 = aggregate sum %8 : int @ (B,)
+  %10 = projection from %4 {n: %7, total: %9} : {n: int, total: int} @ (B,)
+  %11 = field_access %10 "n" : int @ (B,)
+  %12 = field_access %10 "total" : int @ (B,)
+  %13 = projection from %3 {student_name: %5, n: %11, total: %12} : {student_name: text, n: int, total: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {n: count(it)}).{student_name, n}]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+  %9 = field_access %8 "n" : int @ (B,)
+  %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
+  %11 = field_access %10 "student_name" : text @ (B,)
+  %12 = field_access %10 "n" : int @ (B,)
+  %13 = projection from %10 {student_name: %11, n: %12} : {student_name: text, n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {n: count(it)})[n > 1]]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+  %9 = field_access %8 "n" : int @ (B,)
+  %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
+  %11 = field_access %10 "n" : int @ (B,)
+  %12 = literal 1 : int
+  %13 = lift %12 to %10 zip_depth 0 : int @ (B,)
+  %14 = binary_expr > %11 %13 : bool @ (B,)
+  %15 = filter %10 by %14 : {student_name: text, n: int} @ (D,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {n: it | count(it)})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+  %9 = field_access %8 "n" : int @ (B,)
+  %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {n: it | xs => count(xs)})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+  %9 = field_access %8 "n" : int @ (B,)
+  %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {top: max(it.grade), n: count(it[grade >= 90])})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = field_access %6 "grade" : int @ (B, C)
+  %8 = aggregate max %7 : int @ (B,)
+  %9 = field_access %6 "grade" : int @ (B, C)
+  %10 = literal 90 : int
+  %11 = lift %10 to %6 zip_depth 0 : int @ (B, C)
+  %12 = binary_expr >= %9 %11 : bool @ (B, C)
+  %13 = filter %6 by %12 : {course_title: text, grade: int} @ (B, D)
+  %14 = aggregate count %13 : int @ (B,)
+  %15 = projection from %4 {top: %8, n: %14} : {top: int, n: int} @ (B,)
+  %16 = field_access %15 "top" : int @ (B,)
+  %17 = field_access %15 "n" : int @ (B,)
+  %18 = projection from %3 {student_name: %5, top: %16, n: %17} : {student_name: text, top: int, n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {total: sum(grade)})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = field_access %6 "grade" : int @ (B, C)
+  %8 = aggregate sum %7 : int @ (B,)
+  %9 = projection from %4 {total: %8} : {total: int} @ (B,)
+  %10 = field_access %9 "total" : int @ (B,)
+  %11 = projection from %3 {student_name: %5, total: %10} : {student_name: text, total: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {value: count(it)})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = projection from %4 {value: %7} : {value: int} @ (B,)
+  %9 = field_access %8 "value" : int @ (B,)
+  %10 = projection from %3 {student_name: %5, value: %9} : {student_name: text, value: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {value: it})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %4 {value: %6} : {value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %9 = projection from %3 {student_name: %5, value: %8} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {who: it.{s: student_name}})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = field_access %4 "student_name" : text @ (B,)
+  %8 = lift %7 to %6 zip_depth 1 : text @ (B, C)
+  %9 = projection from %6 {s: %8} : {s: text} @ (B, C)
+  %10 = projection from %4 {who: %9} : {who: {s: text} @ (C,)} @ (B,)
+  %11 = field_access %10 "who" : {s: text} @ (B, C)
+  %12 = projection from %3 {student_name: %5, who: %11} : {student_name: text, who: {s: text} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, by: {student_name}, into: {})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = projection from %3 {student_name: %5} : {student_name: text} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, into: {n: 1})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = field_access %0 "course_title" : text @ (A,)
+  %3 = field_access %0 "grade" : int @ (A,)
+  %4 = projection from %0 {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
+  %5 = group %0 by %4 : {key: {student_name: text, course_title: text, grade: int}, value: {} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {student_name: text, course_title: text, grade: int} @ (B,)
+  %7 = field_access %6 "student_name" : text @ (B,)
+  %8 = field_access %6 "course_title" : text @ (B,)
+  %9 = field_access %6 "grade" : int @ (B,)
+  %10 = literal 1 : int
+  %11 = lift %10 to %6 zip_depth 0 : int @ (B,)
+  %12 = projection from %6 {n: %11} : {n: int} @ (B,)
+  %13 = field_access %12 "n" : int @ (B,)
+  %14 = projection from %5 {student_name: %7, course_title: %8, grade: %9, n: %13} : {student_name: text, course_title: text, grade: int, n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results, into: {n: count(it)}, by: {student_name})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+  %9 = field_access %8 "n" : int @ (B,)
+  %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
   
   '''
 # ---
@@ -547,11 +1356,15 @@
   %3 = projection from %0 {count: %1, student_name: %2} : {count: int, student_name: text} @ (A,)
   %4 = field_access %3 "count" : int @ (A,)
   %5 = projection from %3 {count: %4} : {count: int} @ (A,)
-  %6 = group %3 by %5 : {count: int, value: {student_name: text} @ (C,)} @ (B,)
-  %7 = field_access %6 "count" : int @ (B,)
-  %8 = field_access %6 "value" : {student_name: text} @ (B, C)
-  %9 = aggregate count %8 : int @ (B,)
-  %10 = projection from %6 {count: %7, n: %9} : {count: int, n: int} @ (B,)
+  %6 = group %3 by %5 : {key: {count: int}, value: {student_name: text} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {count: int} @ (B,)
+  %8 = field_access %7 "count" : int @ (B,)
+  %9 = field_access %6 "value" : {student_name: text} @ (B, C)
+  %10 = projection from %6 {count: %8, value: %9} : {count: int, value: {student_name: text} @ (C,)} @ (B,)
+  %11 = field_access %10 "count" : int @ (B,)
+  %12 = field_access %10 "value" : {student_name: text} @ (B, C)
+  %13 = aggregate count %12 : int @ (B,)
+  %14 = projection from %10 {count: %11, n: %13} : {count: int, n: int} @ (B,)
   
   '''
 # ---
@@ -563,7 +1376,49 @@
   %3 = projection from %0 {count: %1, student_name: %2} : {count: int, student_name: text} @ (A,)
   %4 = field_access %3 "count" : int @ (A,)
   %5 = projection from %3 {count: %4} : {count: int} @ (A,)
-  %6 = group %3 by %5 : {count: int, value: {student_name: text} @ (C,)} @ (B,)
+  %6 = group %3 by %5 : {key: {count: int}, value: {student_name: text} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {count: int} @ (B,)
+  %8 = field_access %7 "count" : int @ (B,)
+  %9 = field_access %6 "value" : {student_name: text} @ (B, C)
+  %10 = projection from %6 {count: %8, value: %9} : {count: int, value: {student_name: text} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results.{student_name, value: grade}, by: {student_name}, into: {*})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = field_access %0 "grade" : int @ (A,)
+  %3 = projection from %0 {student_name: %1, value: %2} : {student_name: text, value: int} @ (A,)
+  %4 = field_access %3 "student_name" : text @ (A,)
+  %5 = projection from %3 {student_name: %4} : {student_name: text} @ (A,)
+  %6 = group %3 by %5 : {key: {student_name: text}, value: {value: int} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {student_name: text} @ (B,)
+  %8 = field_access %7 "student_name" : text @ (B,)
+  %9 = field_access %6 "value" : {value: int} @ (B, C)
+  %10 = field_access %9 "value" : int @ (B, C)
+  %11 = projection from %7 {value: %10} : {value: int @ (C,)} @ (B,)
+  %12 = field_access %11 "value" : int @ (B, C)
+  %13 = projection from %6 {student_name: %8, value: %12} : {student_name: text, value: int @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(results.{student_name, value: grade}, by: {student_name}, into: {v: value})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = field_access %0 "grade" : int @ (A,)
+  %3 = projection from %0 {student_name: %1, value: %2} : {student_name: text, value: int} @ (A,)
+  %4 = field_access %3 "student_name" : text @ (A,)
+  %5 = projection from %3 {student_name: %4} : {student_name: text} @ (A,)
+  %6 = group %3 by %5 : {key: {student_name: text}, value: {value: int} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {student_name: text} @ (B,)
+  %8 = field_access %7 "student_name" : text @ (B,)
+  %9 = field_access %6 "value" : {value: int} @ (B, C)
+  %10 = field_access %9 "value" : int @ (B, C)
+  %11 = projection from %7 {v: %10} : {v: int @ (C,)} @ (B,)
+  %12 = field_access %11 "v" : int @ (B, C)
+  %13 = projection from %6 {student_name: %8, v: %12} : {student_name: text, v: int @ (C,)} @ (B,)
   
   '''
 # ---
@@ -573,7 +1428,12 @@
   %1 = field_access %0 "name" : text @ (A,)
   %2 = field_access %0 "title" : text @ (A,)
   %3 = projection from %0 {name: %1, title: %2} : {name: text, title: text} @ (A,)
-  %4 = group %0 by %3 : {name: text, title: text, value: {} @ (C,)} @ (B,)
+  %4 = group %0 by %3 : {key: {name: text, title: text}, value: {} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {name: text, title: text} @ (B,)
+  %6 = field_access %5 "name" : text @ (B,)
+  %7 = field_access %5 "title" : text @ (B,)
+  %8 = field_access %4 "value" : {} @ (B, C)
+  %9 = projection from %4 {name: %6, title: %7, value: %8} : {name: text, title: text, value: {} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -582,7 +1442,11 @@
   %0 = scan 'staff' : {name: text, title: text} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
   %2 = projection from %0 {t: %1} : {t: text} @ (A,)
-  %3 = group %0 by %2 : {t: text, value: {name: text, title: text} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {t: text}, value: {name: text, title: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {t: text} @ (B,)
+  %5 = field_access %4 "t" : text @ (B,)
+  %6 = field_access %3 "value" : {name: text, title: text} @ (B, C)
+  %7 = projection from %3 {t: %5, value: %6} : {t: text, value: {name: text, title: text} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -592,7 +1456,11 @@
   %1 = scan 'term' : {name: text, weeks: int}
   %2 = lift %1 to %0 zip_depth 0 : {name: text, weeks: int} @ (A,)
   %3 = projection from %0 {term: %2} : {term: {name: text, weeks: int}} @ (A,)
-  %4 = group %0 by %3 : {term: {name: text, weeks: int}, value: {name: text, title: text} @ (C,)} @ (B,)
+  %4 = group %0 by %3 : {key: {term: {name: text, weeks: int}}, value: {name: text, title: text} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {term: {name: text, weeks: int}} @ (B,)
+  %6 = field_access %5 "term" : {name: text, weeks: int} @ (B,)
+  %7 = field_access %4 "value" : {name: text, title: text} @ (B, C)
+  %8 = projection from %4 {term: %6, value: %7} : {term: {name: text, weeks: int}, value: {name: text, title: text} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -601,7 +1469,11 @@
   %0 = scan 'staff' : {name: text, title: text} @ (A,)
   %1 = field_access %0 "title" : text @ (A,)
   %2 = projection from %0 {title: %1} : {title: text} @ (A,)
-  %3 = group %0 by %2 : {title: text, value: {name: text} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {title: text}, value: {name: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {title: text} @ (B,)
+  %5 = field_access %4 "title" : text @ (B,)
+  %6 = field_access %3 "value" : {name: text} @ (B, C)
+  %7 = projection from %3 {title: %5, value: %6} : {title: text, value: {name: text} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -609,7 +1481,39 @@
   '''
   %0 = scan 'staff' : {name: text, title: text} @ (A,)
   %1 = projection from %0 {} : {} @ (A,)
-  %2 = group %0 by %1 : {value: {name: text, title: text} @ (C,)} @ (B,)
+  %2 = group %0 by %1 : {key: {}, value: {name: text, title: text} @ (C,)} @ (B,)
+  %3 = field_access %2 "value" : {name: text, title: text} @ (B, C)
+  %4 = projection from %2 {value: %3} : {value: {name: text, title: text} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(staff, by: {}, into: {n: count(it)})]
+  '''
+  %0 = scan 'staff' : {name: text, title: text} @ (A,)
+  %1 = projection from %0 {} : {} @ (A,)
+  %2 = group %0 by %1 : {key: {}, value: {name: text, title: text} @ (C,)} @ (B,)
+  %3 = field_access %2 "key" : {} @ (B,)
+  %4 = field_access %2 "value" : {name: text, title: text} @ (B, C)
+  %5 = aggregate count %4 : int @ (B,)
+  %6 = projection from %3 {n: %5} : {n: int} @ (B,)
+  %7 = field_access %6 "n" : int @ (B,)
+  %8 = projection from %2 {n: %7} : {n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(students, by: {cohort}, into: {names: it.name})]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
+  %3 = group %0 by %2 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {cohort: int} @ (B,)
+  %5 = field_access %4 "cohort" : int @ (B,)
+  %6 = field_access %3 "value" : {name: text} @ (B, C)
+  %7 = field_access %6 "name" : text @ (B, C)
+  %8 = projection from %4 {names: %7} : {names: text @ (C,)} @ (B,)
+  %9 = field_access %8 "names" : text @ (B, C)
+  %10 = projection from %3 {cohort: %5, names: %9} : {cohort: int, names: text @ (C,)} @ (B,)
   
   '''
 # ---
@@ -620,11 +1524,15 @@
   %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
   %3 = field_access %2 "cohort" : int @ (A,)
   %4 = projection from %2 {cohort: %3} : {cohort: int} @ (A,)
-  %5 = group %2 by %4 : {cohort: int, value: {} @ (C,)} @ (B,)
-  %6 = field_access %5 "cohort" : int @ (B,)
-  %7 = field_access %5 "value" : {} @ (B, C)
-  %8 = aggregate count %7 : int @ (B,)
-  %9 = projection from %5 {cohort: %6, n: %8} : {cohort: int, n: int} @ (B,)
+  %5 = group %2 by %4 : {key: {cohort: int}, value: {} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {cohort: int} @ (B,)
+  %7 = field_access %6 "cohort" : int @ (B,)
+  %8 = field_access %5 "value" : {} @ (B, C)
+  %9 = projection from %5 {cohort: %7, value: %8} : {cohort: int, value: {} @ (C,)} @ (B,)
+  %10 = field_access %9 "cohort" : int @ (B,)
+  %11 = field_access %9 "value" : {} @ (B, C)
+  %12 = aggregate count %11 : int @ (B,)
+  %13 = projection from %9 {cohort: %10, n: %12} : {cohort: int, n: int} @ (B,)
   
   '''
 # ---
@@ -635,7 +1543,11 @@
   %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
   %3 = field_access %2 "cohort" : int @ (A,)
   %4 = projection from %2 {cohort: %3} : {cohort: int} @ (A,)
-  %5 = group %2 by %4 : {cohort: int, value: {} @ (C,)} @ (B,)
+  %5 = group %2 by %4 : {key: {cohort: int}, value: {} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {cohort: int} @ (B,)
+  %7 = field_access %6 "cohort" : int @ (B,)
+  %8 = field_access %5 "value" : {} @ (B, C)
+  %9 = projection from %5 {cohort: %7, value: %8} : {cohort: int, value: {} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -646,7 +1558,45 @@
   %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
   %3 = field_access %2 "cohort" : int @ (A,)
   %4 = projection from %2 {cohort: %3} : {cohort: int} @ (A,)
-  %5 = group %2 by %4 : {cohort: int, value: {} @ (C,)} @ (B,)
+  %5 = group %2 by %4 : {key: {cohort: int}, value: {} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {cohort: int} @ (B,)
+  %7 = field_access %6 "cohort" : int @ (B,)
+  %8 = field_access %5 "value" : {} @ (B, C)
+  %9 = projection from %5 {cohort: %7, value: %8} : {cohort: int, value: {} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(students.{cohort}, into: {n: count(it)})]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
+  %3 = field_access %2 "cohort" : int @ (A,)
+  %4 = projection from %2 {cohort: %3} : {cohort: int} @ (A,)
+  %5 = group %2 by %4 : {key: {cohort: int}, value: {} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {cohort: int} @ (B,)
+  %7 = field_access %6 "cohort" : int @ (B,)
+  %8 = field_access %5 "value" : {} @ (B, C)
+  %9 = aggregate count %8 : int @ (B,)
+  %10 = projection from %6 {n: %9} : {n: int} @ (B,)
+  %11 = field_access %10 "n" : int @ (B,)
+  %12 = projection from %5 {cohort: %7, n: %11} : {cohort: int, n: int} @ (B,)
+  
+  '''
+# ---
+# name: test_group_by_queries[students | group(it, by: {cohort}, into: {n: count(it)})]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
+  %3 = group %0 by %2 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {cohort: int} @ (B,)
+  %5 = field_access %4 "cohort" : int @ (B,)
+  %6 = field_access %3 "value" : {name: text} @ (B, C)
+  %7 = aggregate count %6 : int @ (B,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+  %9 = field_access %8 "n" : int @ (B,)
+  %10 = projection from %3 {cohort: %5, n: %9} : {cohort: int, n: int} @ (B,)
   
   '''
 # ---
@@ -658,8 +1608,12 @@
   %3 = field_access %0 "name" : text @ (A,)
   %4 = lift %3 to %2 zip_depth 1 : text @ (A, B)
   %5 = projection from %2 {name: %4} : {name: text} @ (A, B)
-  %6 = group %2 by %5 : {name: text, value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (A, C)
-  %7 = projection from %0 {x: %6} : {x: {name: text, value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (C,)} @ (A,)
+  %6 = group %2 by %5 : {key: {name: text}, value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (A, C)
+  %7 = field_access %6 "key" : {name: text} @ (A, C)
+  %8 = field_access %7 "name" : text @ (A, C)
+  %9 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (A, C, D)
+  %10 = projection from %6 {name: %8, value: %9} : {name: text, value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (A, C)
+  %11 = projection from %0 {x: %10} : {x: {name: text, value: {student_name: text, course_title: text, grade: int} @ (D,)} @ (C,)} @ (A,)
   
   '''
 # ---
@@ -669,8 +1623,12 @@
   %1 = scan 'staff' : {name: text, title: text} @ (A,)
   %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
   %3 = projection from %1 {k: %2} : {k: int} @ (A,)
-  %4 = group %1 by %3 : {k: int, value: {name: text, title: text} @ (C,)} @ (B,)
-  %5 = projection {k: %0, g: %4} : {k: int, g: {k: int, value: {name: text, title: text} @ (C,)} @ (B,)}
+  %4 = group %1 by %3 : {key: {k: int}, value: {name: text, title: text} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {k: int} @ (B,)
+  %6 = field_access %5 "k" : int @ (B,)
+  %7 = field_access %4 "value" : {name: text, title: text} @ (B, C)
+  %8 = projection from %4 {k: %6, value: %7} : {k: int, value: {name: text, title: text} @ (C,)} @ (B,)
+  %9 = projection {k: %0, g: %8} : {k: int, g: {k: int, value: {name: text, title: text} @ (C,)} @ (B,)}
   
   '''
 # ---

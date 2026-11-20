@@ -129,7 +129,8 @@ struct constructors, projections, scans, filters and lifts
   `output_type.cardinality`, not on the edge's presence.
 
   The builder finds this shape source in the scope: the parent LQP is
-  the one the innermost input frame holds, and there is none outside
+  the one the innermost input frame holds (its donor, for an `into:`
+  body), and there is none outside
   every input frame. When it
   lowers a projection, it first builds the projection input, then builds
   every projection item in a scope whose innermost input frame holds
@@ -170,13 +171,19 @@ struct constructors, projections, scans, filters and lifts
   For `group(products, by: {cheap})`, the node consumes the whole products
   table, and `key` is the `by:` body built as a `ProjectionNode` over that
   input: one key struct per row, so keys may be computed expressions. Rows
-  with equal keys form a group. The output is a new table whose
-  fields are the key fields plus `value`, a nested table of the non-key
-  input fields in each group. Which input fields `value` keeps is read from
+  with equal keys form a group. The output is a new table with two
+  fields: `key`, the group's key struct, and `value`, a nested table of
+  the non-key input fields in each group. Which input fields `value` keeps is read from
   the node's `output_type`, so that type is load-bearing. Grouping
   concatenates every input axis past its enclosing context `K` into one list
   of rows, replaces them with one fresh grouped alignment and gives
   `value` its own fresh nested alignment, because the row set changes.
+  `group` assembles its output rows with a `ProjectionNode` over the
+  `GroupByNode`: the fields of `key`, then `value`, or the fields of
+  `into:` when it is given. `into:` lowers to a `ProjectionNode` over the
+  group's `key`: `it` is the group node's `value` field, a field of the
+  group's elements is a field access of that, a list per group, and a key
+  field is a field access of `key`.
 - **`FlattenNode` carries one `input` edge.** For `flatten(x)` it
   concatenates every axis of `x` past its enclosing context `K` into one
   list with a fresh alignment, once per row of `K`: `flatten(courses.lectures)`
@@ -186,7 +193,7 @@ struct constructors, projections, scans, filters and lifts
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   aggregate's enclosing context `K`
   (the row cardinality of the innermost projection, value projection,
-  filter predicate or `group` `by:` body,
+  filter predicate, or `group` `by:` or `into:` body,
   `()` at top level). The operand starts with `K` and must be longer;
   every axis past `K` is folded into
   one reduction. `output_type` alone records the target —

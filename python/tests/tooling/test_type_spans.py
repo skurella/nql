@@ -21,6 +21,7 @@ TYPE_SPAN_QUERIES = [
     "courses.(c => lectures[l => l.week > 1].{w: week})",
     "results | rs => count(rs)",
     "students.cohort.{c => v: c}",
+    "group(results, by: {student_name}, into: {n: count(it)})",
 ]
 
 
