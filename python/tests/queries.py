@@ -185,6 +185,65 @@ GROUP_BY_QUERIES = [
     # concatenated axes; a whole table read in a row is grouped whole.
     "degrees.{name, g: group(years.modules, by: {d: name, credits}).{d, credits, n: count(value)}}",
     "courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}",
+    # `into:` is evaluated once per group: `it` is the group's elements (the
+    # `value` list), key fields are kept and in scope, and aggregates fold
+    # the group.
+    "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
+    "group(results, by: {student_name}, into: {value: it})",
+    "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
+    "group(results, by: {student_name}, into: {top: max(it.grade), n: count(it[grade >= 90])})",
+    "group(students.{cohort}, into: {n: count(it)})",
+    "group(staff, by: {}, into: {n: count(it)})",
+    "group(results, by: {student_name}, into: {})",
+    "group(results, into: {n: count(it)}, by: {student_name})",
+    "group(results, by: {student_name}, into: {n: count(it), m: n + 1, k: student_name})",
+    "group(results, by: {student_name}, into: {value: count(it)})",
+    "group(students, by: {cohort}, into: {names: it.name})",
+    "students | group(it, by: {cohort}, into: {n: count(it)})",
+    "group(results, by: {student_name}, into: {n: count(it)}).{student_name, n}",
+    "group(results, by: {student_name}, into: {n: count(it)})[n > 1]",
+    "group(results, by: {student_name}, into: {n: it | count(it)})",
+    "group(results, into: {n: 1})",
+    "group(courses, by: {lectures}, into: {n: count(lectures)})",
+    "group(courses, by: {staff_name}, into: {a: count(it), b: it.{title, n: a}})",
+    # `into:` nests in `into:`, and works inside a filter predicate.
+    (
+        "group(results, by: {student_name},"
+        " into: {a: group(it, by: {p: grade >= 90}, into: {n: count(it), s: student_name})})"
+    ),
+    "courses[count(group(lectures, by: {w: week + count(labs)}, into: {n: count(it)})) > 2]",
+    # Nested bodies rebind `it`; the group's list is reached through a sibling.
+    (
+        "group(results, by: {student_name},"
+        " into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})"
+    ),
+    "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
+    # `it` in `into:` is the group's elements whatever binders enclose the
+    # group; a binder inside `into:` names its own step's value.
+    "courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), t: c.title})}",
+    "courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))",
+    "group(results, by: {student_name}, into: {gs: it.(r => r.grade * 2)})",
+    "group(results, by: {student_name}, into: {n: it | xs => count(xs)})",
+    # The group's fields are in scope as lists, and `*` expands them: each
+    # group as a struct of lists.
+    "group(results, by: {student_name}, into: {total: sum(grade)})",
+    "group(results, by: {student_name}, into: {*})",
+    "group(results, by: {student_name}, into: {n: count(it), *})",
+    "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
+    # An element field named `value` is a group field like any other, by
+    # name and through `*`; the group row's own `value` is not in scope.
+    "group(results.{student_name, value: grade}, by: {student_name}, into: {*})",
+    "group(results.{student_name, value: grade}, by: {student_name}, into: {v: value})",
+    "courses.{title, weeks: group(lectures, by: {late: week > 1}, into: {n: count(it)})}",
+    "degrees.{name, by_n: group(years, by: {n: count(modules)}, into: {years: it.year})}",
+    # Over a nested input, `into:` folds each group of the concatenated rows.
+    "group(courses.lectures, by: {week}, into: {n: count(it), titles: it.title})",
+    "degrees.{name, g: group(years.modules, by: {big: credits >= 20}, into: {n: count(it)})}",
+    # Other names resolve outward: here the outer group's `value`.
+    (
+        "group(results, by: {student_name})"
+        ".{y: group(value, by: {p: grade >= 90}, into: {v: count(value)})}"
+    ),
 ]
 
 FLATTEN_QUERIES = [
@@ -558,6 +617,49 @@ PIPE_RESULT_EQUIVALENCES = [
     (
         "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
         "{a: term.name, w: term.weeks, d: term.weeks * 2}",
+    ),
+]
+
+# `into:` queries and their projection forms over the group: each pair has
+# the same type and result. The LQPs differ: `group` puts the keys before
+# `into:`'s fields with a projection of its own.
+GROUP_INTO_EQUIVALENCES = [
+    (
+        "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
+        "group(results, by: {student_name})"
+        ".{student_name, n: count(value), total: sum(value.grade)}",
+    ),
+    (
+        "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
+        "group(results, by: {passed: grade >= 90}).{passed, who: value.student_name}",
+    ),
+    (
+        "group(students.{cohort}, into: {n: count(it)})",
+        "group(students.{cohort}).{cohort, n: count(value)}",
+    ),
+    ("group(staff, by: {}, into: {n: count(it)})", "group(staff, by: {}).{n: count(value)}"),
+    (
+        "group(results, by: {student_name}, into: {})",
+        "group(results, by: {student_name}).{student_name}",
+    ),
+    (
+        "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
+        "group(results, by: {student_name}).{student_name, who: value.{s: student_name}}",
+    ),
+    (
+        "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
+        "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}",
+    ),
+]
+
+# Writing the default `into:` gives the same type and result as leaving it
+# out; the LQPs differ by the `into:` projections.
+GROUP_INTO_RESULT_EQUIVALENCES = [
+    ("group(results, by: {student_name}, into: {value: it})", "group(results, by: {student_name})"),
+    ("group(staff, into: {value: it})", "group(staff)"),
+    (
+        "courses.{x: group(lectures, by: {late: week > 1}, into: {value: it})}",
+        "courses.{x: group(lectures, by: {late: week > 1})}",
     ),
 ]
 

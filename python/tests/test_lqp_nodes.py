@@ -39,7 +39,10 @@ def row_type(cardinality: Cardinality) -> NqlType:
 def group_type(cardinality: Cardinality) -> NqlType:
     return NqlType(
         StructType(
-            fields=(FieldDef("x", NqlType(IntType())), FieldDef("value", row_type((Alignment(),))))
+            fields=(
+                FieldDef("key", row_type(())),
+                FieldDef("value", row_type((Alignment(),))),
+            )
         ),
         cardinality=cardinality,
     )

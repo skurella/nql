@@ -137,6 +137,16 @@ ANNOTATION_ERROR_QUERIES = [
     "group(staff, staff, by: {title})",
     "group(by: {title})",
     "group(staff, key: {title})",
+    # `into:` is evaluated per group: `value` is not a name, `into:` fields
+    # cannot repeat a key, and `into:` is a struct literal. A nested body
+    # rebinds `it`.
+    "group(results, by: {student_name}, into: {v: value})",
+    "group(results, by: {student_name}, into: {x: it.(r => it)})",
+    "group(results, by: {student_name}, into: {student_name: count(it)})",
+    "group(results, by: {student_name}, into: count(it))",
+    "group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})",
+    "group(results, by: {student_name}, into: {n: 1}, into: {m: 2})",
+    "group(staff, by: {value: title}, into: {n: count(it)})",
     "count(42)",
     "sum(42)",
     "min(42)",

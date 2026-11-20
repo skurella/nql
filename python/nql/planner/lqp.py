@@ -126,8 +126,8 @@ class FilterNode(AbstractLQPNode):
 @dataclass(eq=False)
 class GroupByNode(AbstractLQPNode):
     """Partitions `input` rows by `key`, a projection over `input` giving one
-    key struct per row. The output contains the key fields
-    plus `value`, a nested table of each group's rows. The node's
+    key struct per row. Each output row is `{key, value}`: the group's key
+    struct, and `value`, a nested table of the group's rows. The node's
     `output_type` is load-bearing: `value` rows keep exactly the input fields
     listed by `value`'s type, which `group`'s declaration decides.
 

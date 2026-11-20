@@ -365,6 +365,13 @@ A projection can be applied on the result to perform aggregation. Inside the blo
 group(T, by: {key}).{ key, count: count(value) }
 ```
 
+`into:` builds each group's fields directly. It is evaluated once per group, with the key fields in scope, `it` the group's rows, and the rows' fields in scope as lists, which `*` expands; its fields follow the key fields. Leaving it out is `into: {value: it}`:
+
+```
+group(T, by: {key}, into: { count: count(it), total: sum(amount) })
+group(T, by: {key}, into: {*})   -- each group as a struct of lists
+```
+
 `.distinct(fields)` is syntactic sugar for a `group` that immediately projects away the `value` field:
 
 ```
@@ -541,7 +548,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Prefix    | `T.prefix(field)`          | per-row nested table of preceding values   |
 | Union     | `T union S`, `T union all S` | same schema required; produces `table`   |
 | Distinct  | `T.distinct(fields)`       | sugar for `group` + drop `value`           |
-| Group     | `group(T, by: {key})`      | output has key fields + `value: table(...)`|
+| Group     | `group(T, by: {key}, into: {…})` | output has key fields + `into:`'s fields (default `value: table(...)`)|
 | Flatten   | `flatten(T.field)`         | concatenates every list level beneath the context; produces `table` |
 | Recurse   | `T.recurse({.rel})`        | always `ordered_table`; row structure follows step output type |
 | Relationship | `T.{ name: .rel.{ fields } }` | dot-operator; correlated sub-scan |

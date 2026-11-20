@@ -130,7 +130,11 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = projection from %0 {c: %1} : {c: int} @ (A,)
-  %3 = group %0 by %2 : {c: int, value: {name: text, cohort: int} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {c: int}, value: {name: text, cohort: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {c: int} @ (B,)
+  %5 = field_access %4 "c" : int @ (B,)
+  %6 = field_access %3 "value" : {name: text, cohort: int} @ (B, C)
+  %7 = projection from %3 {c: %5, value: %6} : {c: int, value: {name: text, cohort: int} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -158,7 +162,12 @@
   %1 = field_access %0 "name" : text @ (A,)
   %2 = field_access %0 "cohort" : int @ (A,)
   %3 = projection from %0 {name: %1, cohort: %2} : {name: text, cohort: int} @ (A,)
-  %4 = group %0 by %3 : {name: text, cohort: int, value: {} @ (C,)} @ (B,)
+  %4 = group %0 by %3 : {key: {name: text, cohort: int}, value: {} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {name: text, cohort: int} @ (B,)
+  %6 = field_access %5 "name" : text @ (B,)
+  %7 = field_access %5 "cohort" : int @ (B,)
+  %8 = field_access %4 "value" : {} @ (B, C)
+  %9 = projection from %4 {name: %6, cohort: %7, value: %8} : {name: text, cohort: int, value: {} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -167,8 +176,12 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
-  %3 = group %0 by %2 : {cohort: int, value: {name: text} @ (C,)} @ (B,)
-  %4 = aggregate count %3 : int
+  %3 = group %0 by %2 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {cohort: int} @ (B,)
+  %5 = field_access %4 "cohort" : int @ (B,)
+  %6 = field_access %3 "value" : {name: text} @ (B, C)
+  %7 = projection from %3 {cohort: %5, value: %6} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  %8 = aggregate count %7 : int
   
   '''
 # ---
@@ -177,7 +190,11 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
-  %3 = group %0 by %2 : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {cohort: int} @ (B,)
+  %5 = field_access %4 "cohort" : int @ (B,)
+  %6 = field_access %3 "value" : {name: text} @ (B, C)
+  %7 = projection from %3 {cohort: %5, value: %6} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
   
   '''
 # ---
