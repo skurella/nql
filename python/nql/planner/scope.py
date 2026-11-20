@@ -38,12 +38,16 @@ class InputFrame:
     a `donor`, a node whose cardinality the input's starts with, they are
     the donor's instead: the body is evaluated once per row of the donor,
     `bound_name` is the input's elements in that row, and each field is a
-    list of theirs (`group`'s `into:`)."""
+    list of theirs. The donor's own fields resolve after the input's, kept
+    in `donor_field_accesses` (`group`'s `into:`, whose donor is the key)."""
 
     input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
     donor: lqp.LQPNode | None = None
     field_accesses: dict[str, lqp.FieldAccessNode] = field(
+        default_factory=dict[str, lqp.FieldAccessNode]
+    )
+    donor_field_accesses: dict[str, lqp.FieldAccessNode] = field(
         default_factory=dict[str, lqp.FieldAccessNode]
     )
 
@@ -67,28 +71,40 @@ class InputFrame:
         if name == ast.IT:
             # `it` is never a field: a binder with another name hides it.
             return None
-        return self.field_access(name)
+        access = self.field_access(name)
+        if access is None and self.donor is not None:
+            access = _field_access(self.donor, name, self.donor_field_accesses)
+        return access
 
     def field_access(self, name: str) -> lqp.FieldAccessNode | None:
         """The access of the element's field `name`, with the field's effective
         type (the input's cardinality followed by the field's), or None; the
         bound name is not a field."""
-        if name in self.field_accesses:
-            return self.field_accesses[name]
-        input_type = self.input_lqp.output_type
-        match input_type:
-            case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
-                access = lqp.FieldAccessNode(
-                    output_type=effective_field_type(
-                        input_struct.get_field(name).field_type, input_type.cardinality
-                    ),
-                    producer=self.input_lqp,
-                    field_name=name,
-                )
-                self.field_accesses[name] = access
-                return access
-            case _:
-                return None
+        return _field_access(self.input_lqp, name, self.field_accesses)
+
+
+def _field_access(
+    producer: lqp.LQPNode, name: str, field_accesses: dict[str, lqp.FieldAccessNode]
+) -> lqp.FieldAccessNode | None:
+    """The access of field `name` of `producer`'s elements, with the field's
+    effective type (the producer's cardinality followed by the field's), or
+    None; made on the first read and kept in `field_accesses`."""
+    if name in field_accesses:
+        return field_accesses[name]
+    producer_type = producer.output_type
+    match producer_type:
+        case NqlType(element=StructType() as producer_struct) if producer_struct.has_field(name):
+            access = lqp.FieldAccessNode(
+                output_type=effective_field_type(
+                    producer_struct.get_field(name).field_type, producer_type.cardinality
+                ),
+                producer=producer,
+                field_name=name,
+            )
+            field_accesses[name] = access
+            return access
+        case _:
+            return None
 
 
 @dataclass

@@ -31,6 +31,7 @@ from nql.types import (
     TextType,
     effective_field_type,
     relative_field_type,
+    struct_element,
 )
 
 
@@ -352,6 +353,9 @@ class Builder:
         # Per function argument applied so far, the span of the item that
         # produced each output field.
         function_spans: dict[str, dict[str, Span]] = {}
+        # The spans `set_span` sets on nodes the function built, applied once
+        # the function is done.
+        spans_set_by_function: list[tuple[lqp.LQPNode, Span]] = []
         builder = self
 
         class _Call(Call):
@@ -379,7 +383,6 @@ class Builder:
                 to: lqp.LQPNode,
                 *,
                 donor: lqp.LQPNode | None = None,
-                kept: tuple[tuple[str, lqp.LQPNode], ...] = (),
             ) -> lqp.ProjectionNode:
                 parameter = parameters[name]
                 assert parameter.scoping is Scoping.FUNCTION
@@ -389,15 +392,15 @@ class Builder:
                         f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
                         body.span,
                     )
-                # Kept fields the function gave no span span the call, which
-                # writes them nowhere, even when the body reads them.
-                for _, kept_node in kept:
-                    builder._spans.setdefault(kept_node, node.span)
+                # A donor is a node the function built for this call: it
+                # spans the call.
+                if donor is not None:
+                    builder._spans.setdefault(donor, node.span)
                 # Not visited as a struct literal: built as the body of a
                 # projection over `to`, once per element, or once per row of
                 # the donor.
                 projection, spans = builder._visit_projection_body(
-                    body.fields, to, scope, donor=donor, kept=kept
+                    body.fields, to, scope, donor=donor
                 )
                 builder._spans.setdefault(projection, body.span)
                 # Over a donor, `to` is what `it` names: it spans its first
@@ -412,7 +415,7 @@ class Builder:
                 return projection
 
             def set_span(self, node: lqp.LQPNode, span: Span) -> None:
-                builder._spans[node] = span
+                spans_set_by_function.append((node, span))
 
             def function_span(self, name: str, field: str) -> Span:
                 return function_spans[name][field]
@@ -429,6 +432,9 @@ class Builder:
             if lqp_node not in self._spans:
                 self._spans[lqp_node] = node.span
                 pending.extend(slot.child for slot in lqp.slots(lqp_node))
+        # A span the function set replaces the call's.
+        for spanned_node, span in spans_set_by_function:
+            self._spans[spanned_node] = span
         # Every given argument is built, so its errors are reported and it has
         # a type to show.
         assert all(id(arguments[name]) in self._built for name in given_parameters)
@@ -500,29 +506,27 @@ class Builder:
         binder: ast.Binder | None = None,
         *,
         donor: lqp.LQPNode | None = None,
-        kept: tuple[tuple[str, lqp.LQPNode], ...] = (),
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
         """The body of `input.{items}`, evaluated per element of the input:
         an input frame for the element plus a growing output frame. Also a
         function argument's body, such as `group`'s `by:` and `into:`:
         - Given a `donor`, the body is evaluated once per row of the donor,
           as the input frame describes, and the projection has its rows.
-        - The `kept` fields, which the caller puts before the body's output,
-          are in scope by name between the input frame and the output
-          frame, and the body cannot write them again.
+          The body cannot write the donor's fields, which the caller keeps.
         Returns the body's projection and, per output field, the span of the
         item that produced it."""
         input_type = input_lqp.output_type
         input_frame = InputFrame(input_lqp, bound_name=bound_name(binder), donor=donor)
         donor_type = input_frame.effective_donor.output_type
         element_scope: Scope = [*scope, input_frame]
-        if kept:
-            element_scope.append(BodyFrame(list(kept)))
 
         output_frame = BodyFrame()
         item_scope: Scope = [*element_scope, output_frame]
         out_fields: list[FieldDef] = []
-        seen: set[str] = {name for name, _ in kept}
+        # The caller keeps the donor's fields: the body cannot write them.
+        seen: set[str] = set()
+        if donor is not None:
+            seen = {field_def.name for field_def in struct_element(donor.output_type).fields}
         spans: dict[str, Span] = {}
 
         def add(name: str, node: lqp.LQPNode, span: Span) -> None:

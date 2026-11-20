@@ -213,11 +213,15 @@
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
   %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-  %3 = group %0 by %2 : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
-  %4 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
-  %5 = field_access %4 "grade" : int @ (B, C)
-  %6 = binary_expr - %5 %5 : int @ (B, C)
-  %7 = projection from %3 {d: %6} : {d: int @ (C,)} @ (B,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %9 = field_access %8 "grade" : int @ (B, C)
+  %10 = binary_expr - %9 %9 : int @ (B, C)
+  %11 = projection from %7 {d: %10} : {d: int @ (C,)} @ (B,)
   
   '''
 # ---
@@ -226,9 +230,13 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = projection from %0 {cohort: %1} : {cohort: int} @ (A,)
-  %3 = group %0 by %2 : {cohort: int, value: {name: text} @ (C,)} @ (B,)
-  %4 = field_access %3 "value" : {name: text} @ (B, C)
-  %5 = aggregate count %4 : int @ (B,)
+  %3 = group %0 by %2 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {cohort: int} @ (B,)
+  %5 = field_access %4 "cohort" : int @ (B,)
+  %6 = field_access %3 "value" : {name: text} @ (B, C)
+  %7 = projection from %3 {cohort: %5, value: %6} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  %8 = field_access %7 "value" : {name: text} @ (B, C)
+  %9 = aggregate count %8 : int @ (B,)
   
   '''
 # ---

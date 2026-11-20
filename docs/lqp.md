@@ -171,19 +171,19 @@ struct constructors, projections, scans, filters and lifts
   For `group(products, by: {cheap})`, the node consumes the whole products
   table, and `key` is the `by:` body built as a `ProjectionNode` over that
   input: one key struct per row, so keys may be computed expressions. Rows
-  with equal keys form a group. The output is a new table whose
-  fields are the key fields plus `value`, a nested table of the non-key
-  input fields in each group. Which input fields `value` keeps is read from
+  with equal keys form a group. The output is a new table with two
+  fields: `key`, the group's key struct, and `value`, a nested table of
+  the non-key input fields in each group. Which input fields `value` keeps is read from
   the node's `output_type`, so that type is load-bearing. Grouping
   concatenates every input axis past its enclosing context `K` into one list
   of rows, replaces them with one fresh grouped alignment and gives
   `value` its own fresh nested alignment, because the row set changes.
-  `into:` lowers to two `ProjectionNode`s with the `GroupByNode` as their input.
-  The first is the `into:` body, with `it` lowered to the group node's
-  `value` field and a field of the group's elements to a field access of
-  that, a list per group. The second puts the keys, field accesses of the
-  group node, before the first's fields. A left-out `into:` is the
-  `GroupByNode` alone.
+  `group` assembles its output rows with a `ProjectionNode` over the
+  `GroupByNode`: the fields of `key`, then `value`, or the fields of
+  `into:` when it is given. `into:` lowers to a `ProjectionNode` over the
+  group's `key`: `it` is the group node's `value` field, a field of the
+  group's elements is a field access of that, a list per group, and a key
+  field is a field access of `key`.
 - **`FlattenNode` carries one `input` edge.** For `flatten(x)` it
   concatenates every axis of `x` past its enclosing context `K` into one
   list with a fresh alignment, once per row of `K`: `flatten(courses.lectures)`
