@@ -90,3 +90,7 @@ LSQB: "["
 %import common.FLOAT
 %import common.ESCAPED_STRING
 %ignore /\s+/
+// `--` starts a comment that runs to the end of the line. The lexer takes
+// the longest match, so `1--1` is `1` followed by a comment.
+COMMENT: /--[^\r\n]*/
+%ignore COMMENT

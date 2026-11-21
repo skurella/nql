@@ -375,6 +375,22 @@ def test_it_annotation_error(
     assert annotation_error_matches_snapshot(source, catalog)
 
 
+# An error after a comment points at the offending text, not into the comment.
+COMMENT_ANNOTATION_ERROR_QUERIES = [
+    "-- no such table\nnope",
+    "students.{name, -- a comment\n  nope}",
+]
+
+
+@pytest.mark.parametrize("source", COMMENT_ANNOTATION_ERROR_QUERIES)
+def test_comment_annotation_error(
+    source: str,
+    catalog: SchemaCatalog,
+    annotation_error_matches_snapshot: AnnotationErrorChecker,
+) -> None:
+    assert annotation_error_matches_snapshot(source, catalog)
+
+
 @pytest.mark.parametrize("source", PIPE_QUERIES)
 def test_pipe_annotations(
     source: str, catalog: SchemaCatalog, annotation_matches_snapshot: AnnotationChecker

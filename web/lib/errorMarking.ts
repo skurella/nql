@@ -68,18 +68,22 @@ function showHoverOnTap(event: PointerEvent, view: EditorView): boolean {
   return false;
 }
 
+// A line comment, as the grammar's COMMENT.
+const COMMENT = /--[^\r\n]*/g;
+
 /** Whether the check while typing marks `editorError`, with the caret at
  * code point `caret`. A parse error at the caret is left out: it usually
  * means the user has not finished typing there. So is one at a closing
  * bracket after the caret, as when the editor has auto-closed the bracket
- * being typed in. Only whitespace may come between. A run marks both. */
+ * being typed in. Only whitespace and comments may come between. A run
+ * marks both. */
 export function shownWhileTyping({ query, error }: EditorError, caret: number): boolean {
   if (error.kind !== "parse" || !error.span) return true;
   const points = [...query];
   const { start } = error.span;
   const between = start <= caret ? points.slice(start, caret) : points.slice(caret, start);
   const atClosingBracket = start > caret && ")]}".includes(points[start] ?? "");
-  if (between.join("").trim() !== "") return true;
+  if (between.join("").replace(COMMENT, "").trim() !== "") return true;
   return start > caret && !atClosingBracket;
 }
 

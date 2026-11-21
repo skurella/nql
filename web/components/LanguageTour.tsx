@@ -88,7 +88,7 @@ const PROSE: Record<string, ReactNode> = {
   together: (
     <p className="prose">
       Each aggregate reduces its own path, so nothing is multiplied by a join: no cross-product,
-      no subqueries.
+      no subqueries. <code>--</code> starts a comment that runs to the end of the line.
     </p>
   ),
 };

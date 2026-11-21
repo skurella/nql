@@ -260,7 +260,10 @@ class Parser:
             tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
             return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
-            span = _error_span(e, source)
+            end = self._end_of_tokens(source)
+            if end == 0:
+                raise ParseError("empty input", Span(0, 0)) from None
+            span = _error_span(e, end)
             message = f"{_unexpected_input_summary(e)} at {_line_column(source, span.start)}"
             raise ParseError(message, span) from e
         except VisitError as e:
@@ -268,15 +271,28 @@ class Parser:
                 raise e.orig_exc from None
             raise
 
+    def _end_of_tokens(self, source: str) -> int:
+        """Where the last token ends, past trailing whitespace and comments;
+        0 if there is no token. If the source does not lex, the end of its
+        text without trailing whitespace: the parse has then reported the
+        unexpected character, whose span does not use this."""
+        end = 0
+        try:
+            for token in self._lark.lex(source):  # pyright: ignore[reportUnknownMemberType]
+                end = cast(int, token.end_pos)
+        except UnexpectedInput:
+            return len(source.rstrip())
+        return end
 
-def _error_span(error: UnexpectedInput, source: str) -> Span:
+
+def _error_span(error: UnexpectedInput, end: int) -> Span:
     """The offending input: the whole unexpected token, one unexpected
-    character, or a zero-width span just past the last token at end of input.
-    (Lark reports end of input at the last token's position, not past it.)"""
+    character, or a zero-width span at `end`, just past the last token, at
+    end of input. (Lark reports end of input at the last token's position,
+    not past it.)"""
     if isinstance(error, UnexpectedEOF) or (
         isinstance(error, UnexpectedToken) and cast(Token, cast(Any, error).token).type == "$END"
     ):
-        end = len(source.rstrip())
         return Span(end, end)
     if isinstance(error, UnexpectedToken):
         token = cast(Token, cast(Any, error).token)
@@ -284,7 +300,6 @@ def _error_span(error: UnexpectedInput, source: str) -> Span:
             return Span(token.start_pos, token.end_pos)
     position = getattr(error, "pos_in_stream", None)
     if not isinstance(position, int):
-        end = len(source.rstrip())
         return Span(end, end)
     if isinstance(error, UnexpectedCharacters):
         return Span(position, position + 1)
