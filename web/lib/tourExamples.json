@@ -128,7 +128,7 @@
       "title": "Putting it together",
       "examples": [
         {
-          "query": "-- Each total sums its own path.\ncustomers.{\n  name,  -- one row per customer\n  order_count:    count(orders),\n  items_total:    sum(orders.items.(price * quantity)),\n  shipping_total: sum(orders.shipments.cost)\n}"
+          "query": "customers.{\n  name,  -- one row per customer\n  -- Each total sums its own path.\n  order_count:    count(orders),\n  items_total:    sum(orders.items.(price * quantity)),\n  shipping_total: sum(orders.shipments.cost)\n}"
         }
       ]
     }
