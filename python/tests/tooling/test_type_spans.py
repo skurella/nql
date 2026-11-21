@@ -25,9 +25,9 @@ TYPE_SPAN_QUERIES = [
     "group(results, by: {r => k: r.grade}, into: {g => n: count(g)})",
     "{g => x: g}",
     "{it => a: 1}",
-    "courses.{x: {it => t: it.title}}",
+    "courses.{x: {it => e: it}}",
     "courses.{c => x: {it => a: 1}}",
-    "group(results, by: {k: {it => g: it.grade}}, into: {x: {it => n: count(it)}})",
+    "group(results, by: {r => k: {it => g: r.grade, e: it}}, into: {x: {it => e: it}})",
     "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g)})}",
     "courses.{x: {g => a: g}}",
 ]

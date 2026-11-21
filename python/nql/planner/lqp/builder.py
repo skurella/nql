@@ -9,7 +9,6 @@ from nql.planner.arguments import bind_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
-    Frame,
     InputFrame,
     SchemaFrame,
     Scope,
@@ -78,6 +77,9 @@ class Builder:
         # it, or for nodes the builder adds itself (lifts, group keys, `*`
         # reads) the source they stand for.
         self._spans = _NodeSpans()
+        # The `{}` each struct literal is applied to, for the message when a
+        # field is read from it through `it`.
+        self._struct_literal_inputs: set[lqp.LQPNode] = set()
         # The nodes a function passed to `apply_argument` as `to` and `it`.
         # The builder gives a function's nodes the call's span only after its
         # `build` returns, so while the argument is applied these nodes may have no
@@ -87,11 +89,6 @@ class Builder:
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, [SchemaFrame(self._catalog)])
-
-    def has_built(self, node: ast.Node) -> bool:
-        """Whether the builder has an LQP for an AST node: every expression
-        it visited, and every binder that names a value."""
-        return id(node) in self._built
 
     def lqp_of(self, node: ast.Node) -> lqp.LQPNode:
         """The LQP built for an AST node, lifted to its context."""
@@ -174,6 +171,12 @@ class Builder:
             raise AnnotationError("cannot access field on non-struct type", node.span)
         obj_struct = obj_type.element
         if not obj_struct.has_field(node.name):
+            if obj in self._struct_literal_inputs:
+                raise AnnotationError(
+                    f"no field {node.name!r}: this is {{}}, the struct literal's "
+                    "input; to read an outer value, name it with a binder",
+                    node.span,
+                )
             raise AnnotationError(f"no field {node.name!r}", node.span)
         return lqp.FieldAccessNode(
             output_type=effective_field_type(
@@ -234,33 +237,15 @@ class Builder:
 
     def _visit_struct_literal(self, node: ast.StructLiteral, scope: Scope) -> lqp.LQPNode:
         """A struct literal is a struct applied alone: once per row of its
-        context K (`()` outside any), to `{}`. Only a binder other than `it`
-        binds it, and `*` expands nothing."""
-        frames: list[Frame] = []
-        match node.binder:
-            case None:
-                pass
-            case ast.Binder(name=ast.IT):
-                # `it =>` is the same as no binder: `it` keeps its meaning
-                # from outside, which is what the binder shows, if any. It
-                # resolves in the innermost bound-name frame, at the context
-                # `K`, so it needs no lift.
-                resolved = resolve(scope, ast.IT)
-                if resolved is not None:
-                    stored, _ = resolved
-                    self._record_binder(node.binder, stored)
-            case ast.Binder(name=name):
-                # `{}`, once per row of the context.
-                input_cardinality = context_cardinality(scope)
-                unit = lqp.ProjectionNode(
-                    output_type=NqlType(StructType(fields=()), input_cardinality),
-                    fields=(),
-                    input=context_input(scope) if input_cardinality else None,
-                )
-                self._spans.setdefault(unit, node.binder.span)
-                self._record_binder(node.binder, unit)
-                frames.append(BoundNameFrame(unit, bound_name=name))
-        projection, _ = self._visit_struct(node.fields, [*scope, *frames], None)
+        context K (`()` outside any), to `{}`. Its bound name, `it` without a
+        binder, names the `{}`, and `*` expands nothing."""
+        # `{}`, once per row of the context: what the literal `{}` builds.
+        unit, _ = self._visit_struct([], scope, None)
+        self._spans.setdefault(unit, node.span if node.binder is None else node.binder.span)
+        self._record_binder(node.binder, unit)
+        self._struct_literal_inputs.add(unit)
+        bound_name_frame = BoundNameFrame(unit, bound_name=bound_name(node.binder))
+        projection, _ = self._visit_struct(node.fields, [*scope, bound_name_frame], None)
         return projection
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
@@ -535,8 +520,8 @@ class Builder:
         caller pushes the frames of what the struct is applied to: for a
         projection, an input frame for the element and a `BoundNameFrame`
         binding it; for a function argument, input frames and a
-        `BoundNameFrame`; for a struct literal, at most a binder's
-        `BoundNameFrame` (docs/scope.md). `*` expands the fields of
+        `BoundNameFrame`; for a struct literal, a `BoundNameFrame` over `{}`
+        (docs/scope.md). `*` expands the fields of
         `input_frame`'s input; without one, a struct literal's input is `{}`,
         and `*` expands nothing.
 

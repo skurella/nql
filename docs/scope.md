@@ -89,8 +89,7 @@ These apply uniformly to building the LQP and to execution.
   extends scope with three frames: an *input frame* (derived from the
   result of visiting the input expression), a bound-name frame (below)
   and a growing *output frame*. Applied alone, a struct has no input
-  frame, and a bound-name frame, binding `{}`, only when a binder is
-  written. All are visible inside item expressions via walk-frame. A bare
+  frame, and its bound-name frame binds `{}`. All are visible inside item expressions via walk-frame. A bare
   item `a.{x}` is shorthand for `a.{x: x}`, so its name resolves by the
   same walk as any other name. Only `*` is structural — it reads the
   input frame's fields directly, and applied alone it expands `{}`'s,
@@ -116,8 +115,9 @@ These apply uniformly to building the LQP and to execution.
   when it is not a list); inside a filter predicate, the element being
   tested; inside a pipe's body as below; inside a `group` `into:` body,
   the group's elements (below). It is bound whether or not the
-  element is a struct (`students.cohort[it >= 2024]`); a struct literal
-  binds only a written binder, to `{}`, never `it`. The bound name
+  element is a struct (`students.cohort[it >= 2024]`); inside a struct
+  literal, it is `{}`, so an outer value is read through a binder
+  (`students | s => {a: s.name}`). The bound name
   is `it`, or `c` when a **binder** `c =>` is written at the start of a
   struct or a value projection's body, a filter predicate or a
   pipe's body (`courses.{c => …}`, `group(x, by: {…}, into: {g => …})`,
@@ -254,8 +254,7 @@ def visit(node, scope: Scope) -> Result:
             return resolve(scope, name)              # bound names included; `it` only innermost
 
         case StructLiteral(fields, binder):                # a struct applied alone, to `{}`
-            frames = [BoundNameFrame(binder, unit())] if binder not in (None, "it") else []  # binds only a binder other than `it`, to `{}`
-            return visit_struct(fields, [*scope, *frames])
+            return visit_struct(fields, [*scope, BoundNameFrame(bound_name, unit())])
 
         case Projection(input, StructLiteral(fields, binder)):
             input_result = visit(input, scope)

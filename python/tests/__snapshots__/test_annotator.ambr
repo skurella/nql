@@ -1597,14 +1597,6 @@
     |                       ^
   '''
 # ---
-# name: test_binder_annotation_error[courses.(lectures | ls => {c: it, n: count(ls)})]
-  '''
-  'it' is not bound here: the binder 'ls' takes its place
-  
-  1 | courses.(lectures | ls => {c: it, n: count(ls)})
-    |                               ^^
-  '''
-# ---
 # name: test_binder_annotation_error[courses.{c => t: it.title}]
   '''
   'it' is not bound here: the binder 'c' takes its place
@@ -1671,10 +1663,10 @@
 # ---
 # name: test_binder_annotation_error[group(results, by: {student_name}, into: {g => x: {n: count(it)}})]
   '''
-  'it' is not bound here: the binder 'g' takes its place
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
   
   1 | group(results, by: {student_name}, into: {g => x: {n: count(it)}})
-    |                                                             ^^
+    |                                                       ^^^^^^^^^
   '''
 # ---
 # name: test_binder_annotation_error[group(results, by: {student_name}, into: {x: {h => n: count(it)}})]
@@ -1707,14 +1699,6 @@
   
   1 | results[r => it.grade > 90]
     |              ^^
-  '''
-# ---
-# name: test_binder_annotation_error[{a: it}]
-  '''
-  name 'it' not in scope
-  
-  1 | {a: it}
-    |     ^^
   '''
 # ---
 # name: test_binder_annotation_error[{g => a: 1, a: 2}]
@@ -1804,6 +1788,9 @@
 # name: test_binder_annotations[courses.(lectures | ls => labs.(count(ls)))]
   'int @ (A, B)'
 # ---
+# name: test_binder_annotations[courses.(lectures | ls => {c: it, n: count(ls)})]
+  '{c: {}, n: int} @ (A,)'
+# ---
 # name: test_binder_annotations[courses.(staff_name => lectures.{t: staff_name})]
   '{t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)'
 # ---
@@ -1852,8 +1839,8 @@
 # name: test_binder_annotations[courses.{x: {g => y: {h => a: g, b: h}}}]
   '{x: {y: {a: {}, b: {}}}} @ (A,)'
 # ---
-# name: test_binder_annotations[courses.{x: {it => t: it.title}}]
-  '{x: {t: text}} @ (A,)'
+# name: test_binder_annotations[courses.{x: {it => e: it}}]
+  '{x: {e: {}}} @ (A,)'
 # ---
 # name: test_binder_annotations[courses[false].{x: {g => a: g}}]
   '{x: {a: {}}} @ (A,)'
@@ -2427,12 +2414,36 @@
     |  ^^
   '''
 # ---
+# name: test_it_annotation_error[courses.{x: lectures | {a: count(it)}}]
+  '''
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+  1 | courses.{x: lectures | {a: count(it)}}
+    |                            ^^^^^^^^^
+  '''
+# ---
+# name: test_it_annotation_error[courses.{x: {it => t: it.title}}]
+  '''
+  no field 'title': this is {}, the struct literal's input; to read an outer value, name it with a binder
+  
+  1 | courses.{x: {it => t: it.title}}
+    |                       ^^^^^^^^
+  '''
+# ---
 # name: test_it_annotation_error[it]
   '''
   name 'it' not in scope
   
   1 | it
     | ^^
+  '''
+# ---
+# name: test_it_annotation_error[students | {a: it.name}]
+  '''
+  no field 'name': this is {}, the struct literal's input; to read an outer value, name it with a binder
+  
+  1 | students | {a: it.name}
+    |                ^^^^^^^
   '''
 # ---
 # name: test_it_annotation_error[students.cohort.{*}]
@@ -2459,20 +2470,28 @@
     | ^^^^^^^^^^^
   '''
 # ---
-# name: test_it_annotation_error[{a: it}]
+# name: test_it_annotation_error[students.{r: {s: it, n: it.name}}]
   '''
-  name 'it' not in scope
+  no field 'name': this is {}, the struct literal's input; to read an outer value, name it with a binder
   
-  1 | {a: it}
-    |     ^^
+  1 | students.{r: {s: it, n: it.name}}
+    |                         ^^^^^^^
   '''
 # ---
-# name: test_it_annotation_error[{a: students.{s: it}, b: it}]
+# name: test_it_annotation_error[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
   '''
-  name 'it' not in scope
+  no field 'name': this is {}, the struct literal's input; to read an outer value, name it with a binder
   
-  1 | {a: students.{s: it}, b: it}
-    |                          ^^
+  1 | term | {a: it.name, w: it.weeks, d: it.weeks * 2}
+    |            ^^^^^^^
+  '''
+# ---
+# name: test_it_annotation_error[{g => a: (g | it).x}]
+  '''
+  no field 'x': this is {}, the struct literal's input; to read an outer value, name it with a binder
+  
+  1 | {g => a: (g | it).x}
+    |          ^^^^^^^^^^
   '''
 # ---
 # name: test_it_annotations[(42).{x: it, y: it + 1}]
@@ -2538,7 +2557,7 @@
 # name: test_it_annotations[students.{name, s: it}]
   '{name: text, s: {name: text, cohort: int}} @ (A,)'
 # ---
-# name: test_it_annotations[students.{r: {s: it, n: it.name}}]
+# name: test_it_annotations[students.{st => r: {s: st, n: st.name}}]
   '{r: {s: {name: text, cohort: int}, n: text}} @ (A,)'
 # ---
 # name: test_it_annotations[students[it.cohort >= 2024].{s: it}]
@@ -2549,6 +2568,15 @@
 # ---
 # name: test_it_annotations[term.{t: it, w: it.weeks}]
   '{t: {name: text, weeks: int}, w: int}'
+# ---
+# name: test_it_annotations[{a: it}]
+  '{a: {}}'
+# ---
+# name: test_it_annotations[{a: students.(it), b: it}]
+  '{a: {name: text, cohort: int} @ (A,), b: {}}'
+# ---
+# name: test_it_annotations[{a: students.{s: it}, b: it}]
+  '{a: {s: {name: text, cohort: int}} @ (A,), b: {}}'
 # ---
 # name: test_it_annotations[{item: 1, its: 2}.{item, its}]
   '{item: int, its: int}'
@@ -2688,11 +2716,11 @@
 # name: test_pipe_annotations[courses.{n: lectures | count(it)}]
   '{n: int} @ (A,)'
 # ---
+# name: test_pipe_annotations[courses.{x: lectures | ls => {a: count(ls)}}]
+  '{x: {a: int}} @ (A,)'
+# ---
 # name: test_pipe_annotations[courses.{x: lectures | title}]
   '{x: text} @ (A,)'
-# ---
-# name: test_pipe_annotations[courses.{x: lectures | {a: count(it)}}]
-  '{x: {a: int}} @ (A,)'
 # ---
 # name: test_pipe_annotations[courses.{x: {a: title} | it.{b: a}}]
   '{x: {b: text}} @ (A,)'
@@ -2724,7 +2752,7 @@
 # name: test_pipe_annotations[students | it.{s: it, n: name}]
   '{s: {name: text, cohort: int}, n: text} @ (A,)'
 # ---
-# name: test_pipe_annotations[students | {a: it.name}]
+# name: test_pipe_annotations[students | s => {a: s.name}]
   '{a: text @ (A,)}'
 # ---
 # name: test_pipe_annotations[students.{x: it | it.name}]
@@ -2736,7 +2764,7 @@
 # name: test_pipe_annotations[sum(courses | it.lectures.week)]
   'int'
 # ---
-# name: test_pipe_annotations[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
+# name: test_pipe_annotations[term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}]
   '{a: text, w: int, d: int}'
 # ---
 # name: test_pipe_annotations[term.weeks | it * 2]
@@ -3159,14 +3187,6 @@
   
   1 | term.(nope)
     |       ^^^^
-  '''
-# ---
-# name: test_value_projection_annotation_error[{a: students.(it), b: it}]
-  '''
-  name 'it' not in scope
-  
-  1 | {a: students.(it), b: it}
-    |                       ^^
   '''
 # ---
 # name: test_value_projection_annotation_error[{a: students.cohort, b: students.cohort}.(a + b)]

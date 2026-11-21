@@ -243,7 +243,7 @@
   
   '''
 # ---
-# name: test_it_queries[students.{r: {s: it, n: it.name}}]
+# name: test_it_queries[students.{st => r: {s: st, n: st.name}}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -280,6 +280,30 @@
   %0 = scan 'term' : {name: text, weeks: int}
   %1 = field_access %0 "weeks" : int
   %2 = projection {t: %0, w: %1} : {t: {name: text, weeks: int}, w: int}
+  
+  '''
+# ---
+# name: test_it_queries[{a: it}]
+  '''
+  %0 = projection {} : {}
+  %1 = projection {a: %0} : {a: {}}
+  
+  '''
+# ---
+# name: test_it_queries[{a: students.(it), b: it}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = projection {} : {}
+  %2 = projection {a: %0, b: %1} : {a: {name: text, cohort: int} @ (A,), b: {}}
+  
+  '''
+# ---
+# name: test_it_queries[{a: students.{s: it}, b: it}]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = projection from %0 {s: %0} : {s: {name: text, cohort: int}} @ (A,)
+  %2 = projection {} : {}
+  %3 = projection {a: %1, b: %2} : {a: {s: {name: text, cohort: int}} @ (A,), b: {}}
   
   '''
 # ---

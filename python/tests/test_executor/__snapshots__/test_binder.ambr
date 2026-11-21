@@ -644,6 +644,24 @@
   ]
   '''
 # ---
+# name: test_binder_queries[courses.(lectures | ls => {c: it, n: count(ls)})]
+  '''
+  [
+    {
+      "c": {},
+      "n": 3
+    },
+    {
+      "c": {},
+      "n": 3
+    },
+    {
+      "c": {},
+      "n": 3
+    }
+  ]
+  '''
+# ---
 # name: test_binder_queries[courses.(staff_name => lectures.{t: staff_name})]
   '''
   [
@@ -1652,22 +1670,22 @@
   ]
   '''
 # ---
-# name: test_binder_queries[courses.{x: {it => t: it.title}}]
+# name: test_binder_queries[courses.{x: {it => e: it}}]
   '''
   [
     {
       "x": {
-        "t": "Signals and Systems"
+        "e": {}
       }
     },
     {
       "x": {
-        "t": "Information Theory"
+        "e": {}
       }
     },
     {
       "x": {
-        "t": "VLSI Design"
+        "e": {}
       }
     }
   ]

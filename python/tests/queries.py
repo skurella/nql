@@ -531,8 +531,12 @@ IT_QUERIES = [
     "students.{a: it}.{b: it}",
     "courses.{x: lectures[it.week > 1]}",
     "degrees[count(years[count(it.modules) > 0]) > 1].{name}",
-    # A struct literal does not rebind it.
-    "students.{r: {s: it, n: it.name}}",
+    # A struct literal binds `it` to its input, `{}`; a binder names the
+    # outer value.
+    "{a: it}",
+    "{a: students.{s: it}, b: it}",
+    "{a: students.(it), b: it}",
+    "students.{st => r: {s: st, n: st.name}}",
     # Identifiers that merely start with `it` are ordinary names.
     "{item: 1, its: 2}.{item, its}",
 ]
@@ -543,11 +547,11 @@ PIPE_QUERIES = [
     "courses.lectures | count(it)",
     "students | group(it, by: {cohort})",
     "students | group(it)",
-    "students | {a: it.name}",
+    "students | s => {a: s.name}",
     # A chain of pipes associates to the left.
     "students | group(it, by: {cohort}) | count(it)",
     # An anonymous let.
-    "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+    "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
     # A scalar on the left.
     "42 | it + 1",
     "term.weeks | it * 2",
@@ -568,7 +572,7 @@ PIPE_QUERIES = [
     # ...or to an enclosing sibling. The input need not be used.
     "{a: 1, b: 2 | a}",
     # A struct literal on either side stands in the pipe's own position.
-    "courses.{x: lectures | {a: count(it)}}",
+    "courses.{x: lectures | ls => {a: count(ls)}}",
     "courses.{x: {a: title} | it}",
     # ...so it differs from the same literal as a projection input, which
     # is not in a row position.
@@ -600,7 +604,7 @@ PIPE_EQUIVALENCES = [
     ("students.{x: it | it.name}", "students.{x: it.name}"),
     ("(students | it).{name}", "students.{name}"),
     ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
-    ("courses.{x: lectures | {a: count(it)}}", "courses.{x: {a: count(lectures)}}"),
+    ("courses.{x: lectures | ls => {a: count(ls)}}", "courses.{x: {a: count(lectures)}}"),
     (
         "courses.{n: lectures | count(it) + count(labs)}",
         "courses.{n: count(lectures) + count(labs)}",
@@ -624,7 +628,7 @@ PIPE_EQUIVALENCES = [
 # reads the input once and shares it.
 PIPE_RESULT_EQUIVALENCES = [
     (
-        "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+        "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
         "{a: term.name, w: term.weeks, d: term.weeks * 2}",
     ),
 ]
@@ -817,7 +821,8 @@ BINDER_QUERIES = [
     "courses.{x: {g => a: g, t: title}}",
     "results | {g => n: count(results), e: g}",
     "{it => a: 1}",
-    "courses.{x: {it => t: it.title}}",
+    "courses.{x: {it => e: it}}",
+    "courses.(lectures | ls => {c: it, n: count(ls)})",
     "group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})",
     "courses.lectures.{x: {g => e: g, w: week}}",
     "courses.(c => {g => e: g, t: c.title})",

@@ -595,7 +595,7 @@
   ]
   '''
 # ---
-# name: test_it_queries[students.{r: {s: it, n: it.name}}]
+# name: test_it_queries[students.{st => r: {s: st, n: st.name}}]
   '''
   [
     {
@@ -668,6 +668,61 @@
       "weeks": 12
     },
     "w": 12
+  }
+  '''
+# ---
+# name: test_it_queries[{a: it}]
+  '''
+  {
+    "a": {}
+  }
+  '''
+# ---
+# name: test_it_queries[{a: students.(it), b: it}]
+  '''
+  {
+    "a": [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ],
+    "b": {}
+  }
+  '''
+# ---
+# name: test_it_queries[{a: students.{s: it}, b: it}]
+  '''
+  {
+    "a": [
+      {
+        "s": {
+          "cohort": 2024,
+          "name": "Ada"
+        }
+      },
+      {
+        "s": {
+          "cohort": 2023,
+          "name": "Grace"
+        }
+      },
+      {
+        "s": {
+          "cohort": 2024,
+          "name": "Katherine"
+        }
+      }
+    ],
+    "b": {}
   }
   '''
 # ---

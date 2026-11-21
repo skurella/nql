@@ -19,8 +19,7 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
     entries: list[tuple[Span, NqlType]] = []
 
     def walk_binder(binder: ast.Binder | None) -> None:
-        # `it =>` on a struct literal where no `it` is bound names nothing.
-        if binder is not None and (binder.name != ast.IT or builder.has_built(binder)):
+        if binder is not None:
             entries.append((binder.span, builder.type_of(binder)))
 
     def walk(node: ast.Expression | ast.BodyItem | ast.NamedArgument) -> None:

@@ -69,6 +69,7 @@
   [9:10] c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   [14:29] x: {it => a: 1}: {a: int} @ (A,)
   [17:29] {it => a: 1}: {a: int} @ (A,)
+  [18:20] it: {} @ (A,)
   [24:28] a: 1: int @ (A,)
   [27:28] 1: int @ (A,)
   
@@ -86,39 +87,15 @@
   
   '''
 # ---
-# name: test_typed_spans[courses.{x: {it => t: it.title}}]
+# name: test_typed_spans[courses.{x: {it => e: it}}]
   '''
-  [0:32] courses.{x: {it => t: it.title}}: {x: {t: text}} @ (A,)
+  [0:26] courses.{x: {it => e: it}}: {x: {e: {}}} @ (A,)
   [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  [9:31] x: {it => t: it.title}: {t: text} @ (A,)
-  [12:31] {it => t: it.title}: {t: text} @ (A,)
-  [13:15] it: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  [19:30] t: it.title: text @ (A,)
-  [22:30] it.title: text @ (A,)
-  [22:24] it: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  
-  '''
-# ---
-# name: test_typed_spans[group(results, by: {k: {it => g: it.grade}}, into: {x: {it => n: count(it)}})]
-  '''
-  [0:77] group(results, by: {k: {it => g: it.grade}}, into: {x: {it => n: count(it)}}): {k: {g: int}, x: {n: int}} @ (A,)
-  [6:13] results: {student_name: text, course_title: text, grade: int} @ (B,)
-  [15:43] by: {k: {it => g: it.grade}}: {k: {g: int}} @ (B,)
-  [19:43] {k: {it => g: it.grade}}: {k: {g: int}} @ (B,)
-  [20:42] k: {it => g: it.grade}: {g: int} @ (B,)
-  [23:42] {it => g: it.grade}: {g: int} @ (B,)
-  [24:26] it: {student_name: text, course_title: text, grade: int} @ (B,)
-  [30:41] g: it.grade: int @ (B,)
-  [33:41] it.grade: int @ (B,)
-  [33:35] it: {student_name: text, course_title: text, grade: int} @ (B,)
-  [45:76] into: {x: {it => n: count(it)}}: {x: {n: int}} @ (A,)
-  [51:76] {x: {it => n: count(it)}}: {x: {n: int}} @ (A,)
-  [52:75] x: {it => n: count(it)}: {n: int} @ (A,)
-  [55:75] {it => n: count(it)}: {n: int} @ (A,)
-  [56:58] it: {student_name: text, course_title: text, grade: int} @ (A, C)
-  [62:74] n: count(it): int @ (A,)
-  [65:74] count(it): int @ (A,)
-  [71:73] it: {student_name: text, course_title: text, grade: int} @ (A, C)
+  [9:25] x: {it => e: it}: {e: {}} @ (A,)
+  [12:25] {it => e: it}: {e: {}} @ (A,)
+  [13:15] it: {} @ (A,)
+  [19:24] e: it: {} @ (A,)
+  [22:24] it: {} @ (A,)
   
   '''
 # ---
@@ -138,6 +115,31 @@
   [50:61] n: count(g): int @ (A,)
   [53:61] count(g): int @ (A,)
   [59:60] g: {student_name: text, course_title: text, grade: int} @ (A, C)
+  
+  '''
+# ---
+# name: test_typed_spans[group(results, by: {r => k: {it => g: r.grade, e: it}}, into: {x: {it => e: it}})]
+  '''
+  [0:81] group(results, by: {r => k: {it => g: r.grade, e: it}}, into: {x: {it => e: it}}): {k: {g: int, e: {}}, x: {e: {}}} @ (A,)
+  [6:13] results: {student_name: text, course_title: text, grade: int} @ (B,)
+  [15:54] by: {r => k: {it => g: r.grade, e: it}}: {k: {g: int, e: {}}} @ (B,)
+  [19:54] {r => k: {it => g: r.grade, e: it}}: {k: {g: int, e: {}}} @ (B,)
+  [20:21] r: {student_name: text, course_title: text, grade: int} @ (B,)
+  [25:53] k: {it => g: r.grade, e: it}: {g: int, e: {}} @ (B,)
+  [28:53] {it => g: r.grade, e: it}: {g: int, e: {}} @ (B,)
+  [29:31] it: {} @ (B,)
+  [35:45] g: r.grade: int @ (B,)
+  [38:45] r.grade: int @ (B,)
+  [38:39] r: {student_name: text, course_title: text, grade: int} @ (B,)
+  [47:52] e: it: {} @ (B,)
+  [50:52] it: {} @ (B,)
+  [56:80] into: {x: {it => e: it}}: {x: {e: {}}} @ (A,)
+  [62:80] {x: {it => e: it}}: {x: {e: {}}} @ (A,)
+  [63:79] x: {it => e: it}: {e: {}} @ (A,)
+  [66:79] {it => e: it}: {e: {}} @ (A,)
+  [67:69] it: {} @ (A,)
+  [73:78] e: it: {} @ (A,)
+  [76:78] it: {} @ (A,)
   
   '''
 # ---
@@ -270,6 +272,7 @@
 # name: test_typed_spans[{it => a: 1}]
   '''
   [0:12] {it => a: 1}: {a: int}
+  [1:3] it: {}
   [7:11] a: 1: int
   [10:11] 1: int
   
