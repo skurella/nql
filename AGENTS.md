@@ -213,6 +213,10 @@ orchestrator session:
   overlaps, or their approach depends on what changed) and tells only
   those what landed and what it means for them. Changes to a PR that
   is still open are not relayed; they are noise until they land.
+- **Same change, same session.** Give a follow-up that applies the
+  same rule to the same code to the session already doing it, as its
+  next PR, rather than to a new session: a new one re-reads, re-plans
+  and rebases against the first, and is one more for the owner to track.
 - **The orchestrator spots shared groundwork.** When several children
   need the same preparatory change, the orchestrator proposes to the
   owner and to those children that it lands first, as its own PR, and
