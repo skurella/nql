@@ -183,6 +183,14 @@ These apply to every agent that prepares a PR:
 When an effort is split into several PRs coordinated by an
 orchestrator session:
 
+- **What the orchestrator does.** It factors the work: it decides
+  how to split it into sessions and PRs, in what order, and which
+  session takes a follow-up, without asking the owner. It keeps track
+  of open and punted work and reports it when asked. It presents
+  spike reports and answers the owner's questions. It does not ask the
+  owner questions that belong to a child (the child asks them in its
+  own session), and does not report merges or relay routine child
+  updates: the owner knows or will ask.
 - **One child session per PR, running Opus.** The orchestrator's
   first message to the child gives the change, the relevant spec or
   design text, anything already established, and permission to rebase
