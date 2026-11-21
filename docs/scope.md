@@ -109,7 +109,8 @@ These apply uniformly to building the LQP and to execution.
   is a list of lists.
 - A bound-name frame binds a **bound name** to its bound value. A
   projection, a value projection, a filter and a `group` argument push
-  one above their input frame, and a pipe pushes one alone. The bound
+  one above their input frame, and a pipe and a struct literal push one
+  alone. The bound
   value is: inside a projection body (a `group` `by:` body included) or a
   value projection, the current element of the input (the whole input
   when it is not a list); inside a filter predicate, the element being
@@ -134,8 +135,8 @@ These apply uniformly to building the LQP and to execution.
     `courses.(c => it.title)` it is an annotation error, while an inner
     step without a binder binds it again
     (`courses.(c => lectures.{w: it.week})`). Using it outside any
-    projection, function argument, value projection, filter
-    predicate or pipe body is an annotation error.
+    struct, value projection, filter predicate or pipe body is an
+    annotation error.
   - Without a binder, an outer element is reached through a sibling:
     `courses.{c: it, x: lectures.{t: c.title}}`.
 - A pipe `x | e` visits `x` in the current scope, then evaluates `e` once

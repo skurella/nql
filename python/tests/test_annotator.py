@@ -276,7 +276,7 @@ BINDER_ANNOTATION_ERROR_QUERIES = [
     # `it` in a function argument under a binder.
     "group(results, by: {student_name}, into: {g => n: count(it)})",
     "group(results, by: {r => k: it.grade})",
-    # A struct literal binds a written binder, not `it`.
+    # A struct literal's binder takes the place of `it`.
     "{g => a: it}",
     "results | {g => n: count(it)}",
     "courses.{x: {g => t: it.title}}",
