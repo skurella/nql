@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
 import { playgroundHref } from "../lib/playgroundLink";
 import { SMOKE_PASSWORD } from "./env";
@@ -83,7 +83,7 @@ test("playground logs in and runs queries", async ({ page }) => {
   await test.step("valid query via Ctrl/Cmd+Enter shows its result", async () => {
     // `carol@example.com` is a data value, not query text, so it shows only
     // once the query has run, however the result is rendered.
-    await editor.fill("customers.{email}");
+    await replaceText(editor, "customers.{email}");
     const run = page.getByTestId("run-button");
     // With a non-empty query, Run is enabled once the Pyodide runtime is ready.
     await expect(run).toBeEnabled({ timeout: 90_000 });
@@ -100,7 +100,7 @@ test("playground logs in and runs queries", async ({ page }) => {
   });
 
   await test.step("an int beyond 2^53 runs and shows its exact digits", async () => {
-    await editor.fill("{big: 9007199254740993}");
+    await replaceText(editor, "{big: 9007199254740993}");
     const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
     // The run log carries the exact digits, which /api/run stores as sent.
@@ -114,7 +114,7 @@ test("playground logs in and runs queries", async ({ page }) => {
   });
 
   await test.step("result columns fold and hide", async () => {
-    await editor.fill("customers.{name, orders.{created}}");
+    await replaceText(editor, "customers.{name, orders.{created}}");
     const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
     expect(await outcome).toMatchObject({ ok: true });
@@ -129,7 +129,7 @@ test("playground logs in and runs queries", async ({ page }) => {
   });
 
   await test.step("invalid query via the Run button shows an error", async () => {
-    await editor.fill("customers.{");
+    await replaceText(editor, "customers.{");
     const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
     const logged = await outcome;
@@ -154,7 +154,7 @@ test("playground logs in and runs queries", async ({ page }) => {
   await test.step("a run whose log fails still shows its outcome", async () => {
     // Aborted, as the site-health check counts any other failure against the test.
     await page.route("**/api/run", (route) => route.abort("aborted"));
-    await editor.fill("{answer: 6 * 7}");
+    await replaceText(editor, "{answer: 6 * 7}");
     const aborted = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/api/run"));
     await page.getByTestId("run-button").click();
     await aborted;
@@ -165,7 +165,7 @@ test("playground logs in and runs queries", async ({ page }) => {
   });
 
   await test.step("edits survive a reload", async () => {
-    await editor.fill("customers.{name}");
+    await replaceText(editor, "customers.{name}");
     await page.reload();
     await expect(editor).toHaveText("customers.{name}", { timeout: 30_000 });
   });
@@ -181,6 +181,17 @@ test("playground logs in and runs queries", async ({ page }) => {
     expect(await page.evaluate(() => window.history.state)).not.toBeNull();
   });
 });
+
+/**
+ * Replaces the editor's text through CodeMirror's own select-all. `fill`
+ * selects the text in the DOM; any editor update that lands before CodeMirror
+ * reads that selection (focusing the editor, an error marking) writes the old
+ * caret back, so the text is appended instead.
+ */
+async function replaceText(editor: Locator, text: string) {
+  await editor.press("ControlOrMeta+a");
+  await editor.page().keyboard.insertText(text);
+}
 
 /** The outcome the playground logs to /api/run for the next run. */
 async function loggedOutcome(page: Page) {
