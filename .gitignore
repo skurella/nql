@@ -10,3 +10,6 @@
 
 # Python
 __pycache__/
+
+# querydiff
+querydiff-report.json
