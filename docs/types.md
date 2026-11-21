@@ -124,7 +124,14 @@ evaluated for a null `x`.
 Over a list whose elements are optional, `.f`, `.{…}` and `.(e)` apply per
 element, and a null element gives a null element in its place. For a list
 `transcripts` of the transcripts above, `transcripts.marks` is
-`[null, [], [null, 8]]`. A filter over such a list is an open question.
+`[null, [], [null, 8]]`.
+
+A filter over such a list tests every element, null ones included: in the
+predicate, `it` has the optional element type, and a field `f` of an element
+of type `struct{f: int}?` is `int?`, as `it.f` would be. For
+`rows = [{f: 5}, null, {f: -1}]`, `rows[f > 0]` is an annotation error,
+`rows[(f ?? 0) > 0]` is `[{f: 5}]`, and `rows[has_value(it)]` is
+`[{f: 5}, {f: -1}]` with the type of `rows`.
 
 The pipe does not propagate null: in `x | e`, `it` has the type `T?` of `x`.
 
@@ -152,8 +159,8 @@ element up front, even for a null value or an empty list: `a[false].(1 / 0)`
 may yield `[]` or raise a division-by-zero error.
 
 The parts of a step's body that depend on the element are evaluated only
-when the value the step applies to is present, or, for a step applied per
-element, when the element is present. This is agreed for `x.e` on an optional
+when the value the step applies to is present, or, for `.f`, `.{…}` and `.(e)`
+applied per element, when the element is present. This is agreed for `x.e` on an optional
 `x`; the rest is proposed. Those parts are also evaluated only for the
 elements an earlier filter kept. The plan may still
 evaluate it as a whole column, but over the list the step receives, after
@@ -198,7 +205,4 @@ the [language spec](query-language.md#aggregates).
 ### Open questions
 
 - What an aggregate does with an optional list, such as `list(int)?`.
-- What a filter does with null elements, as in `rows[f > 0]` for
-  `rows: list(struct{f: int}?)`, and whether `f` is `int` or `int?` inside the
-  predicate.
 - How `group` treats null keys, and how `flatten` treats null lists.
