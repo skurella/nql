@@ -24,6 +24,22 @@ def _numeric(left_element_type: ElementType, right_element_type: ElementType) ->
     return None
 
 
+def _float_division(
+    left_element_type: ElementType, right_element_type: ElementType
+) -> ElementType | None:
+    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
+        right_element_type, (IntType, FloatType)
+    ):
+        return FloatType()
+    return None
+
+
+def _ints(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
+    if isinstance(left_element_type, IntType) and isinstance(right_element_type, IntType):
+        return IntType()
+    return None
+
+
 def _numeric_comparison(
     left_element_type: ElementType, right_element_type: ElementType
 ) -> ElementType | None:
@@ -58,9 +74,16 @@ def _bool(left_element_type: ElementType, right_element_type: ElementType) -> El
 def _apply_div(a: Value, b: Value) -> Value:
     if b == 0:
         raise ExecutionError("division by zero")
-    if isinstance(a, int) and isinstance(b, int):
-        return a // b
-    return a / b  # type: ignore[operator]
+    try:
+        return a / b  # type: ignore[operator]
+    except OverflowError as error:
+        raise ExecutionError("operand or result too large for a float") from error
+
+
+def _apply_floordiv(a: Value, b: Value) -> Value:
+    if b == 0:
+        raise ExecutionError("division by zero")
+    return a // b  # type: ignore[operator]
 
 
 def _apply_mod(a: Value, b: Value) -> Value:
@@ -106,8 +129,9 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "+": BinaryOp("+", _numeric, _binary(lambda a, b: a + b)),  # type: ignore[operator]
     "-": BinaryOp("-", _numeric, _binary(lambda a, b: a - b)),  # type: ignore[operator]
     "*": BinaryOp("*", _numeric, _binary(lambda a, b: a * b)),  # type: ignore[operator]
-    "/": BinaryOp("/", _numeric, _binary(_apply_div)),
-    # Floored, like `/` on two ints, so `a = (a / b) * b + a % b` holds for ints.
+    "/": BinaryOp("/", _float_division, _binary(_apply_div)),
+    "//": BinaryOp("//", _ints, _binary(_apply_floordiv)),
+    # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
     "%": BinaryOp("%", _numeric, _binary(_apply_mod)),
     "=": BinaryOp("=", _equality, _binary(lambda a, b: a == b)),
     "!=": BinaryOp("!=", _equality, _binary(lambda a, b: a != b)),

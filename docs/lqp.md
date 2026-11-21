@@ -273,10 +273,10 @@ struct constructors, projections, scans, filters and lifts
   annotations on scalar nodes).
 - **Concrete nested-table queries.** Flat tables have landed
   (scan + projection + field access). Once nested-table primitives
-  follow (`.rel` traversal, `flatten`, aggregates), work through a
+  follow (`flatten`, aggregates), work through a
   handful of realistic nested queries (per-user stats over nested
   `orders`, then aggregate; see `docs/query-language.md`
-  §Flatten and §relationships) to see what genuinely bends in
+  §Flatten) to see what genuinely bends in
   single-tier.
 
 The remainder of this document records the design space we
@@ -676,16 +676,13 @@ users.{name, doubled_age: age * 2}
   tables feeding one scalar node, the executor would have to
   compute the *least common ancestor* (LCA) — the lowest operator
   in the operator DAG that has both tables in scope — to know
-  which iteration the scalar runs in. NQL doesn't put us in that
-  position because it has no raw join: correlation always goes
-  through `.rel` traversal or `flatten` (see
-  `docs/query-language.md` §relationships, §Flatten). Worked
-  example — lifetime spend per customer:
+  which iteration the scalar runs in. Consider a customer with
+  an `orders` list and an `items` list on each order:
 
   ```nql
   customer.{
     name,
-    lifetime_spend: sum(.order.order_item.(price * quantity))
+    lifetime_spend: sum(orders.items.(price * quantity))
   }
   ```
 

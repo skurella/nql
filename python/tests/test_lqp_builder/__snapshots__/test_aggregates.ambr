@@ -200,8 +200,8 @@
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = aggregate sum %2 : int @ (A,)
   %4 = aggregate count %1 : int @ (A,)
-  %5 = binary_expr / %3 %4 : int @ (A,)
-  %6 = projection from %0 {avg_week: %5} : {avg_week: int} @ (A,)
+  %5 = binary_expr / %3 %4 : float @ (A,)
+  %6 = projection from %0 {avg_week: %5} : {avg_week: float} @ (A,)
   
   '''
 # ---
@@ -676,7 +676,7 @@
   %2 = aggregate sum %1 : int
   %3 = scan 'students' : {name: text, cohort: int} @ (A,)
   %4 = aggregate count %3 : int
-  %5 = binary_expr / %2 %4 : int
+  %5 = binary_expr / %2 %4 : float
   
   '''
 # ---

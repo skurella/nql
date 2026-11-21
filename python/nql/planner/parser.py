@@ -132,6 +132,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return self._binary("/", meta, children)
 
     @v_args(meta=True)
+    def floordiv(self, meta: Meta, children: list[object]) -> BinaryExpr:
+        return self._binary("//", meta, children)
+
+    @v_args(meta=True)
     def mod(self, meta: Meta, children: list[object]) -> BinaryExpr:
         return self._binary("%", meta, children)
 

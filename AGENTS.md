@@ -341,4 +341,4 @@ The executor never resolves names: every reference is already an edge in the LQP
 
 ### Out of scope today
 
-`ordered_table`, sorting and slices, relationships / `.rel`, richer `*` semantics beyond skip-already-seen, and frame aliasing / qualified lookup (`combined.all_time_best`) are described in `docs/query-language.md` but **not implemented**.
+`ordered_table`, sorting and slices, and richer `*` semantics beyond skip-already-seen are described in `docs/query-language.md` but **not implemented**.

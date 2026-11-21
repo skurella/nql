@@ -105,13 +105,13 @@
   '''
   [
     {
-      "avg_week": 2
+      "avg_week": 2.0
     },
     {
-      "avg_week": 2
+      "avg_week": 2.0
     },
     {
-      "avg_week": 2
+      "avg_week": 2.0
     }
   ]
   '''
@@ -699,7 +699,7 @@
   '80'
 # ---
 # name: test_aggregate_queries[sum(students.cohort) / count(students)]
-  '2023'
+  '2023.6666666666667'
 # ---
 # name: test_aggregate_queries[sum(students.cohort)]
   '6071'

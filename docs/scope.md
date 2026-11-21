@@ -6,11 +6,8 @@ filters, pipes). The model governs building the LQP: a name resolves to
 the LQP node that computes it. Execution follows the LQP's edges and
 resolves no names.
 
-> **Scope of this document.** Tables, `ordered_table`, relationships
-> and per-row scope (`.rel`), wildcard projection (`*`) semantics
-> beyond the current skip-already-seen rule, and frame aliasing /
-> qualified lookup (the `as`-label mechanism in the language spec, e.g.
-> `combined.all_time_best`) are **not currently supported** and will
+> **Scope of this document.** Tables, `ordered_table`, and wildcard projection (`*`) semantics
+> beyond the current skip-already-seen rule are **not currently supported** and will
 > be specified here when they land.
 
 ## Terminology

@@ -24,6 +24,7 @@
 
 ?term: term "*" factor -> mul
      | term "/" factor -> div
+     | term "//" factor -> floordiv
      | term "%" factor -> mod
      | factor
 
