@@ -18,7 +18,8 @@ rules below are stated per row of the enclosing context `K`.
 | `bool` | `true`, `false` |
 | `timestamp` | None. |
 
-Values of every primitive also come from catalog fields and operators. There
+Values also come from catalog fields, and operators yield `int`, `float` and
+`bool`. There
 is no list literal and no `null`. No current type is nullable.
 
 A struct type is an ordered sequence of uniquely named fields. A duplicate
@@ -32,8 +33,8 @@ also a value.
 ### Operators
 
 The table gives the built-in operators' element signatures. Here `numeric`
-means `int` or `float`. Other operand types are annotation errors: text and
-bool have only `=` and `!=`, and timestamps and structs have no operators.
+means `int` or `float`. Other operand types are annotation errors: text has only `=` and `!=`, bool has
+those and `not`, `and`, `or`, and timestamps and structs have no operators.
 
 | Operator | Operand types | Result type |
 | --- | --- | --- |
@@ -68,7 +69,7 @@ parses as `(not a) = b`.
 | `x \| e` | The body receives the whole type of `x` through `it` or the binder. The expression takes the type of `e`. |
 
 [Scope](scope.md) defines the input visible to each body. On a nested list,
-these steps currently act on the innermost axis: for `arr = [[1, 2], [3]]`,
+`.{…}`, `.(e)` and `[p]` currently act on the innermost axis: for `arr = [[1, 2], [3]]`,
 `arr.(it + 1)` is `[[2, 3], [4]]` and `arr[it > 1]` is `[[2], [3]]`. The agreed
 "Projection over a nested list" in the
 [language evolution spec](2026-11-10%20language%20evolution.md) makes a
@@ -92,12 +93,10 @@ The rest of this section is proposed.
 
 ### Nullable types
 
-`T?` admits every value of `T` and one more value, `null`. Any type can be
-nullable: a primitive, a struct or a list. `T??` is `T?`. A nullable field
-still belongs to its struct when its value is null; looking up an undeclared
-field remains an annotation error. A nullable value comes from a catalog field
-declared nullable, from a step on a nullable value, or from `min`, `max` and
-`avg`.
+`T?` admits every value of `T` and one more value, `null`. A value is present
+when it is not null. Any type can be nullable: a primitive, a struct or a
+list. `T??` is `T?`. A nullable field still belongs to its struct when its
+value is null; looking up an undeclared field remains an annotation error.
 
 Write `list(T)` here for a list with elements of type `T`. The position of `?`
 matters. Suppose `transcript` has type `struct{marks: list(int?)}?`. Then
@@ -117,10 +116,12 @@ with the implementation.
 
 For `x: T?`, the steps `x.f`, `x.{…}`, `x.(e)` and `x[p]` are typed on a
 present `T`. If the step gives `U`, the result is `U?`. The step is evaluated
-only when `x` is present; a null `x` gives null. Over a list whose elements
-are nullable, the step applies per element, and a null element gives a null
-element in its place. For a list `transcripts` of the transcripts above,
-`transcripts.marks` is `[null, [], [null, 8]]`.
+only when `x` is present; a null `x` gives null.
+
+Over a list whose elements are nullable, `.f`, `.{…}` and `.(e)` apply per
+element, and a null element gives a null element in its place. For a list
+`transcripts` of the transcripts above, `transcripts.marks` is
+`[null, [], [null, 8]]`. A filter over such a list is an open question.
 
 The pipe does not propagate null: in `x | e`, `it` has the type `T?` of `x`.
 
@@ -132,61 +133,65 @@ gives null. This holds for unary and binary operators, including `=`, `!=`,
 `and` and `or`. For `mark: int?`, `mark + 0.5` has type `float?` and
 `mark > 0` has type `bool?`. If `flag: bool?` is null, `false and flag` and
 `true or flag` are both null, and `flag = flag` is null too, so `has_value` is
-the only test for null. Lifting is as for non-nullable operands; nullability
-is per element.
+the only test for null.
+
+Operands are lifted as when they are non-nullable, and nullability is per
+element: for `xs: list(int?)`, `xs + 1` has type `list(int?)`. A null operand
+at `K` lifted to a list gives null in every element: for a null `mark`,
+`mark + xs` is a list of nulls. A null list operand gives null: for
+`ys: list(int)?`, `ys + 1` has type `list(int)?`.
 
 ### Evaluation
 
 Evaluation order is unspecified, and `and`, `or` and `??` do not promise to
 skip their right side. The plan may evaluate parts that do not depend on the
-element up front, even for an absent value or an empty list: `a[false].(1 / 0)`
-may yield `[]` or raise a division-by-zero error. A part that depends on the
-element is evaluated only for present values and only for the elements a
-filter kept, so `rows[has_value(mark)].(mark!)` never raises.
+element up front, even for a null value or an empty list: `a[false].(1 / 0)`
+may yield `[]` or raise a division-by-zero error.
+
+Proposed: a part that depends on the element is evaluated only for present
+values and only for the elements an earlier filter kept. The plan may still
+evaluate it as a whole column, but over the list the step receives, after
+those filters. So `rows[has_value(mark)].(mark!)` never raises.
 
 ### Resolving a nullable value
 
 | Expression | Typing and evaluation |
 | --- | --- |
-| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. For `int` and `float` operands the result is `float`. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. |
+| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. |
 | `has_value(x)` | For `x: T?`, a non-nullable `bool`: true exactly when `x` is present. |
 | `x!` | For `x: T?`, the present `T`, or an execution error on null. |
 
 `avg(marks) ?? 0` has type `float` and is `0.0` for an empty list of marks.
-For the transcript above, `has_value(transcript.marks)` is false for an absent
-transcript and true for each present list, including the empty one. A null
-mark inside a present list does not make the list absent.
+`has_value` tests the outermost `?` of its operand. For the transcript above,
+`has_value(transcript.marks)` is false for an absent transcript and true for
+each present list, including the empty one. A null mark inside a present list
+does not make the list absent.
 
-`??` binds less tightly than `or` and more tightly than the pipe, and
-associates to the left, so `mark > (avg(marks) ?? 0)` needs its parentheses.
-`x!` is a postfix step, binding like `.f`. `mark!=0` is `mark != 0`.
+[Operator precedence](query-language.md#operator-precedence) places `??`
+between `or` and the pipe, so `mark > (avg(marks) ?? 0)` needs its
+parentheses. `!` is a postfix operator with the precedence of a step;
+`mark!=0` is `mark != 0`.
+
+A nullable value comes from a catalog field declared nullable, from a step or
+operator with a nullable operand, from `??` with a nullable fallback, from a
+cast to `T?`, or from `min`, `max` and `avg`.
 
 A filter predicate must have type `bool`. For a row field `mark: int?`,
 `rows[mark > 0]` is an annotation error and `rows[(mark ?? 0) > 0]` is valid.
 A filter does not change field types: `rows[has_value(mark)]` keeps
 `mark: int?`, and `rows[has_value(mark)][mark! > 0]` asserts it.
 
-### Aggregates
-
-`min` and `max` return the nullable form of their element type, and `avg`
-returns `float?`. All three return null when there is nothing to aggregate.
-This is a static result type, even for data that is never empty. If two rows
-have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is `[7.0, null]` and
-`rows.(sum(marks))` is `[14, 0]`. `count`, `sum`, `any` and `all` keep
-non-nullable result types and give `0`, zero of the element type, `false` and
-`true` for an empty input.
-
-`count` counts every element of a present list, including null elements: for
-`marks = [null, 8]`, `count(marks)` is `2`.
+The [aggregates](query-language.md#aggregates) on nullable results and
+null elements are specified in the language spec.
 
 ### Open questions
 
 - Whether there is a `null` literal, and its type.
-- Whether `??`, `has_value` and `!` accept a non-nullable operand.
-- What `has_value`, `??` and `!` do on a list: test the list, or apply to each
-  element.
+- Whether `??`, `has_value` and `!` accept a non-nullable operand, including a
+  list that is not itself nullable, or apply to each element of such a list.
 - What `sum`, `avg`, `min`, `max`, `any` and `all` do with null elements, and
   what any aggregate does with a null list.
 - What a filter does with null elements, as in `rows[f > 0]` for
-  `rows: list(struct{f: int}?)`.
+  `rows: list(struct{f: int}?)`, and whether `f` is `int` or `int?` inside the
+  predicate.
 - How `group` treats null keys, and how `flatten` treats null lists.

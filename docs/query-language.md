@@ -8,7 +8,7 @@ Working document.
 
 ### Logical Types
 
-These are the types of values that can appear at any node in the Logical Query Plan (LQP). Primitive types (int, text, float, timestamp, …) are not specified here.
+These are the types of values that can appear at any node in the Logical Query Plan (LQP). Primitive types (int, text, float, timestamp, …) are specified in [types.md](types.md).
 
 #### `scalar`
 
@@ -72,7 +72,7 @@ struct(name: text, address: struct(street: text)?)   -- address is nullable, nam
 
 #### Propagation
 
-Null propagates automatically through expressions. Any operation on a nullable value produces a nullable result — no special syntax required:
+Null propagates automatically through steps and operators. A step or operator on a nullable value produces a nullable result — no special syntax required:
 
 ```
 price * 0.9           -- float? if price: float?, float if price: float
@@ -85,7 +85,7 @@ The type system tracks nullability at every step, so the output type always refl
 
 #### Resolving nullability
 
-Three ways to resolve a `T?` to `T`:
+Two ways to resolve a `T?` to `T`, and a test:
 
 **`??`** — provide a fallback value:
 
@@ -100,7 +100,7 @@ address.city ?? "unknown"  -- text?  → text
 price!                     -- float? → float, error if null
 ```
 
-**`has_value()`** — test for a value; a filter on it does not change the field's type:
+**`has_value(x)`** — test for a value; a filter on it does not change the field's type:
 ```
 product[has_value(price)].{name, price}    -- price is still float?
 ```
@@ -119,7 +119,7 @@ maybe_created!::date        -- timestamp? → date, runtime error if null
 
 #### Aggregates
 
-`count`, `sum`, `any` and `all` have a natural value for an empty input, so they return a non-nullable result: `0` for `count` and `sum`, `false` for `any`, `true` for `all`. `avg`, `min` and `max` have none, so they return `T?`, which is null when there is nothing to aggregate.
+`count`, `sum`, `any` and `all` have a natural value for an empty input, so they return a non-nullable result: `0` for `count`, zero of the element type for `sum`, `false` for `any`, `true` for `all`. `min` and `max` have none, so they return `T?`, and `avg` returns `float?`; each is null when there is nothing to aggregate. This is the static result type even for data that is never empty: if two rows have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is `[7.0, null]` and `rows.(sum(marks))` is `[14, 0]`. `count` counts every element of a present list, including null elements: for `marks = [null, 8]`, `count(marks)` is `2`.
 
 ```
 count(orders)             -- int   (0 if no orders)
@@ -351,8 +351,8 @@ The order in which values reach an aggregate does not matter for `count`, `sum`,
 
 | Input | Output |
 |-------|--------|
-| `table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for the others), one per row it is evaluated in |
-| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for the others), one per row it is evaluated in |
+| `table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), one per row it is evaluated in |
+| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), one per row it is evaluated in |
 
 ```
 count(T)

@@ -72,7 +72,7 @@ export default function LanguagePage() {
               <FeatureBlock name="Nullability">
                 <p className="prose">
                   Non-nullable by default. <code>T?</code> marks a nullable type. Null propagates
-                  automatically through any expression. Resolution is always deliberate.
+                  automatically through steps and operators. Resolution is always deliberate.
                 </p>
               </FeatureBlock>
 
