@@ -128,8 +128,10 @@ The `?.` steps, `?.f`, `?.{…}`, `?.(e)` and `?[p]`, skip null. For `x: T?`,
 `x?.S` is typed like `x.S` on a present `T`, and inside a body `it` (or the
 binder) has the type `T`. If the step gives `U`, the result is `U?`, and a null
 `x` gives null. On a list, `?.f`, `?.{…}` and `?.(e)` also apply per element
-and skip null elements, at every list level they apply through: a null element
-gives a null element in its place. So for a step that gives `U` on a present
+and skip null elements: a null element gives a null element in its place.
+`?.{…}` and `?.(e)` bind `it` to each present immediate element, so for
+`xs: list(list(int)?)`, `xs?.(count(it))` has type `list(int?)`; `?.f` skips
+null elements at every list level the field access goes through. So for a step that gives `U` on a present
 element, `list(T?)` gives `list(U?)`, `list(T)?` gives `list(U)?`, and
 `list(T?)?` gives `list(U?)?`. For a list `transcripts` of the transcripts
 above, `transcripts?.marks` is `[null, [], [null, 8]]` of type
@@ -186,8 +188,8 @@ element up front, even for a null value or an empty list: `a[false].(1 / 0)`
 may yield `[]` or raise a division-by-zero error.
 
 The parts of a `?.` step's body that depend on the element are evaluated
-only when the value the step applies to is present and, on a list, only for
-present elements; this is agreed. Proposed: those parts of any step are also
+only when the value the step applies to is present and, for `?.f`, `?.{…}`
+and `?.(e)` on a list, only for present elements; this is agreed. Proposed: those parts of any step are also
 evaluated only for the elements an earlier filter kept. The plan may still
 evaluate them as a whole column, but over the list the step receives, after
 those filters. So `rows[has_value(mark)].(mark!)` never raises, but
@@ -198,7 +200,7 @@ right side.
 
 | Expression | Typing and evaluation |
 | --- | --- |
-| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. The fallback must have the type of `x` apart from `?`, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
+| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. The fallback must have the type of `x` apart from `?` and the `int`/`float` conversion, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
 | `has_value(x)` | For `x: T?`, a `bool` that is not optional: true exactly when `x` is present. |
 | `x!` | For `x: T?`, the present `T`, or an execution error on null. |
 
@@ -229,13 +231,14 @@ A filter does not change field types: `rows[has_value(mark)]` keeps
 How aggregates treat optional results and optional elements is specified in
 the [language spec](query-language.md#aggregates).
 
-No field of a `group`'s `by:` struct may be optional, and `flatten` does not
-accept optional inner lists; both are annotation errors. Write
-`flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`. Later, rows
-with a null key may form one group.
+No field of a `group`'s `by:` struct may be optional; later, rows with a null
+key may form one group. `flatten` does not accept optional inner lists. Both
+are annotation errors. Write
+`flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`.
 
 Only `?.` steps and scalar operators carry null; functions do not. An optional
-argument to a scalar function, and an optional list passed to an aggregate,
+argument to a scalar function, including a list with optional elements that
+it would lift over, and an optional list passed to an aggregate,
 `group` or `flatten`, are annotation errors: for
 `transcript: struct{marks: list(int)}?`, `count(transcript?.marks)` is an
 error, and `transcript?.(count(marks))` is an `int?`.
