@@ -96,7 +96,7 @@ The rest of this section is proposed.
 ### Nullable types
 
 `T?` admits every value of `T` and one more value, `null`. A value is present
-when it is not null. Any type can be nullable: a primitive, a struct or a
+when it is not null. There is no `null` literal. Any type can be nullable: a primitive, a struct or a
 list. `T??` is `T?`. A nullable field still belongs to its struct when its
 value is null; looking up an undeclared field remains an annotation error.
 
@@ -170,6 +170,7 @@ right side.
 | `x!` | For `x: T?`, the present `T`, or an execution error on null. |
 
 `avg(marks) ?? 0` has type `float` and is `0.0` for an empty list of marks.
+On a non-nullable operand, `??`, `has_value` and `!` are annotation errors.
 `has_value` tests the outermost `?` of its operand. For the transcript above,
 `has_value(transcript.marks)` is false for a null transcript and true for a
 present list, including the empty one. A null mark inside a present list does
@@ -195,9 +196,8 @@ elements are an open question.
 
 ### Open questions
 
-- Whether there is a `null` literal, and its type.
-- Whether `??`, `has_value` and `!` accept a non-nullable operand, including a
-  list that is not itself nullable, or apply to each element of such a list.
+- Whether `??`, `has_value` and `!` on a list that is not itself nullable but
+  has nullable elements, such as `rows.mark`, apply to each element.
 - What `sum`, `avg`, `min`, `max`, `any` and `all` do with null elements, and
   what any aggregate does with a null list.
 - What a filter does with null elements, as in `rows[f > 0]` for
