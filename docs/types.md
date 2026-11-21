@@ -207,6 +207,7 @@ inner lists; both are annotation errors. Write
 `flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`. Later, rows
 with a null key may form one group.
 
-### Open questions
-
-- What an aggregate does with an optional list, such as `list(int)?`.
+Only steps and scalar operators carry null; functions do not. An aggregate
+on an optional list is an annotation error: for
+`transcript: struct{marks: list(int)}?`, `count(transcript.marks)` is an
+error, and `transcript.(count(marks))` is an `int?`.
