@@ -136,16 +136,17 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(value: Value, function: Aggregate, result: NqlType) -> Value:
-    """Once per row of the aggregate's result cardinality, reduces the list
-    there with `function`: its elements are the values on the operand's
-    next axis, lists when the operand has more axes."""
+def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
+    """Once per row of the aggregate's result cardinality, its first
+    `result_depth` axes, reduces the list there with `function`: its
+    elements are the values on the operand's next axis, lists when the
+    operand has more axes."""
 
     def fold(operand_row: Value) -> Value:
         assert isinstance(operand_row, list)
-        return function.apply(operand_row, result.element)
+        return function.apply(operand_row)
 
-    return _apply_per_row(len(result.cardinality), fold, value)
+    return _apply_per_row(result_depth, fold, value)
 
 
 class Executor:
@@ -216,6 +217,6 @@ class Executor:
                 return operator.apply(self.execute(operand))
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self.execute(operand)
-                return _aggregate(operand_value, function, node.output_type)
+                return _aggregate(operand_value, function, len(node.output_type.cardinality))
             case _:
                 assert_never(node)

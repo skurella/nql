@@ -37,11 +37,11 @@ class UnaryOp:
 class Aggregate:
     """`resolve` types one element: it takes the operand's element type and
     returns the result's element type, or None if the aggregate does not
-    apply. `apply` folds the list of element values to a value of the
-    result's element type. `accepts_lists` says whether the elements may be
-    lists, as with `count`."""
+    apply. `apply` folds the list of element values to one result value.
+    `accepts_lists` says whether the elements may be lists, as with
+    `count`."""
 
     name: str
     resolve: Callable[[ElementType], ElementType | None]
-    apply: Callable[[list[Value], ElementType], Value]
+    apply: Callable[[list[Value]], Value]
     accepts_lists: bool = False

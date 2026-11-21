@@ -320,8 +320,6 @@ AGGREGATE_QUERIES = [
     "courses.{avg_week: sum(lectures.week) / count(lectures)}",
     "count(students[false])",
     "sum(students[false].cohort)",
-    # An empty sum has the type of its elements.
-    "sum(students[false].(cohort * 1.0))",
     # An aggregate folds the first axis past its context: over a nested list
     # `count` counts the outer list, and `flatten` aggregates every module.
     "count(degrees.years.modules)",

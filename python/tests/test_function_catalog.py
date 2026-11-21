@@ -9,7 +9,7 @@ from nql.values import Value
 from tests.catalog import build_catalog_alignments, build_test_catalog
 
 
-def _apply_product(values: list[Value], _result: ElementType) -> Value:
+def _apply_product(values: list[Value]) -> Value:
     product = 1
     for value in values:
         assert isinstance(value, int)

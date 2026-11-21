@@ -177,7 +177,8 @@ class AggregateFunction(ListFunction, Aggregate):
                 f"aggregate '{self.name}' not supported for this type",
                 call.span,
             )
-        if len(operand_type.cardinality) > len(cardinality) + 1 and not self.accepts_lists:
+        elements_are_lists = len(operand_type.cardinality) > len(cardinality) + 1
+        if elements_are_lists and not self.accepts_lists:
             raise AnnotationError(
                 f"aggregate '{self.name}' takes scalar elements, but each element here"
                 f" is a list; flatten first: {self.name}(flatten(...))",

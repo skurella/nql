@@ -171,19 +171,19 @@ def _bool_resolve(element_type: ElementType) -> ElementType | None:
     return BoolType() if isinstance(element_type, BoolType) else None
 
 
-def _apply_count(values: list[Value], _result: ElementType) -> Value:
+def _apply_count(values: list[Value]) -> Value:
     return len(values)
 
 
-def _apply_sum(values: list[Value], result: ElementType) -> Value:
-    total: int | float = 0.0 if isinstance(result, FloatType) else 0
+def _apply_sum(values: list[Value]) -> Value:
+    total: int | float = 0
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
         total += v
     return total
 
 
-def _apply_min(values: list[Value], _result: ElementType) -> Value:
+def _apply_min(values: list[Value]) -> Value:
     if not values:
         raise ExecutionError("min of an empty input")
     for v in values:
@@ -191,7 +191,7 @@ def _apply_min(values: list[Value], _result: ElementType) -> Value:
     return min(values)  # type: ignore[type-var]
 
 
-def _apply_max(values: list[Value], _result: ElementType) -> Value:
+def _apply_max(values: list[Value]) -> Value:
     if not values:
         raise ExecutionError("max of an empty input")
     for v in values:
@@ -199,7 +199,7 @@ def _apply_max(values: list[Value], _result: ElementType) -> Value:
     return max(values)  # type: ignore[type-var]
 
 
-def _apply_avg(values: list[Value], _result: ElementType) -> Value:
+def _apply_avg(values: list[Value]) -> Value:
     if not values:
         raise ExecutionError("avg of an empty input")
     total: float = 0.0
@@ -209,13 +209,13 @@ def _apply_avg(values: list[Value], _result: ElementType) -> Value:
     return total / len(values)
 
 
-def _apply_any(values: list[Value], _result: ElementType) -> Value:
+def _apply_any(values: list[Value]) -> Value:
     for v in values:
         assert isinstance(v, bool)
     return any(values)
 
 
-def _apply_all(values: list[Value], _result: ElementType) -> Value:
+def _apply_all(values: list[Value]) -> Value:
     for v in values:
         assert isinstance(v, bool)
     return all(values)

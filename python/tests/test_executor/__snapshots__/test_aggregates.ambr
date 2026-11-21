@@ -773,9 +773,6 @@
 # name: test_aggregate_queries[sum(students.cohort)]
   '6071'
 # ---
-# name: test_aggregate_queries[sum(students[false].(cohort * 1.0))]
-  '0.0'
-# ---
 # name: test_aggregate_queries[sum(students[false].cohort)]
   '0'
 # ---

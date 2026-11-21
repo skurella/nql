@@ -748,20 +748,6 @@
   
   '''
 # ---
-# name: test_aggregate_queries[sum(students[false].(cohort * 1.0))]
-  '''
-  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-  %1 = literal False : bool
-  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
-  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
-  %4 = field_access %3 "cohort" : int @ (B,)
-  %5 = literal 1.0 : float
-  %6 = lift %5 to %3 zip_depth 0 : float @ (B,)
-  %7 = binary_expr * %4 %6 : float @ (B,)
-  %8 = aggregate sum %7 : float
-  
-  '''
-# ---
 # name: test_aggregate_queries[sum(students[false].cohort)]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)

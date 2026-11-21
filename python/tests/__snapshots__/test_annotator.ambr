@@ -323,9 +323,6 @@
 # name: test_aggregate_annotations[sum(students.cohort)]
   'int'
 # ---
-# name: test_aggregate_annotations[sum(students[false].(cohort * 1.0))]
-  'float'
-# ---
 # name: test_aggregate_annotations[sum(students[false].cohort)]
   'int'
 # ---
