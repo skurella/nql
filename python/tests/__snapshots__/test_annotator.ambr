@@ -198,7 +198,7 @@
   '{week: int, n: int} @ (A, B)'
 # ---
 # name: test_aggregate_annotations[courses.{avg_week: sum(lectures.week) / count(lectures)}]
-  '{avg_week: int} @ (A,)'
+  '{avg_week: float} @ (A,)'
 # ---
 # name: test_aggregate_annotations[courses.{count: count(lectures), n: count}]
   '{count: int, n: int} @ (A,)'
@@ -306,7 +306,7 @@
   'int'
 # ---
 # name: test_aggregate_annotations[sum(students.cohort) / count(students)]
-  'int'
+  'float'
 # ---
 # name: test_aggregate_annotations[sum(students.cohort)]
   'int'
@@ -417,6 +417,22 @@
   
   1 | 1 or true
     | ^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[7 // 2.0]
+  '''
+  operator '//' not supported for these types
+  
+  1 | 7 // 2.0
+    | ^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[7.0 // 2]
+  '''
+  operator '//' not supported for these types
+  
+  1 | 7.0 // 2
+    | ^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[COUNT(students)]
@@ -2809,6 +2825,12 @@
 # name: test_scalar_expression_annotations[-7 % 3]
   'int'
 # ---
+# name: test_scalar_expression_annotations[-7 // -2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[-7 // 2]
+  'int'
+# ---
 # name: test_scalar_expression_annotations[-7.5 % 2]
   'float'
 # ---
@@ -2828,7 +2850,7 @@
   'int'
 # ---
 # name: test_scalar_expression_annotations[1 / 1]
-  'int'
+  'float'
 # ---
 # name: test_scalar_expression_annotations[1 < 2 or 3 > 4]
   'bool'
@@ -2858,7 +2880,7 @@
   'float'
 # ---
 # name: test_scalar_expression_annotations[11 / 2]
-  'int'
+  'float'
 # ---
 # name: test_scalar_expression_annotations[2 * 3 + 1]
   'int'
@@ -2891,6 +2913,21 @@
   'int'
 # ---
 # name: test_scalar_expression_annotations[7 / 2 % 3]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[7 / 2]
+  'float'
+# ---
+# name: test_scalar_expression_annotations[7 // -2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[7 // 2 % 3]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[7 // 2 * 2 + 7 % 2]
+  'int'
+# ---
+# name: test_scalar_expression_annotations[7 // 2]
   'int'
 # ---
 # name: test_scalar_expression_annotations[7.5 % 2]
@@ -2913,6 +2950,9 @@
 # ---
 # name: test_scalar_expression_annotations[results.{adjusted: grade + 5}]
   '{adjusted: int} @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[results.{grade, q: grade // 10}]
+  '{grade: int, q: int} @ (A,)'
 # ---
 # name: test_scalar_expression_annotations[results.{grade, r: grade % 10}]
   '{grade: int, r: int} @ (A,)'
@@ -3029,7 +3069,7 @@
   '{report: {name: text, department: text}} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{share: cohort / sum(students.cohort)}]
-  '{share: int} @ (A,)'
+  '{share: float} @ (A,)'
 # ---
 # name: test_scope_annotations[students.{term_name: term.name}]
   '{term_name: text} @ (A,)'

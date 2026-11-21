@@ -43,6 +43,8 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.x.z",
     '"x" + 1',
     "true + 1",
+    "7 // 2.0",
+    "7.0 // 2",
     '"a" * 2',
     '"a" % 2',
     "true % 2",

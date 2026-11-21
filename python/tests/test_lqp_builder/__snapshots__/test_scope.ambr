@@ -375,8 +375,8 @@
   %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, A)
   %4 = field_access %3 "cohort" : int @ (A, A)
   %5 = aggregate sum %4 : int @ (A,)
-  %6 = binary_expr / %1 %5 : int @ (A,)
-  %7 = projection from %0 {share: %6} : {share: int} @ (A,)
+  %6 = binary_expr / %1 %5 : float @ (A,)
+  %7 = projection from %0 {share: %6} : {share: float} @ (A,)
   
   '''
 # ---

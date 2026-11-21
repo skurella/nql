@@ -71,7 +71,7 @@ class BinaryExpr(Node):
     the LQP builder looks it up in the `FunctionCatalog` to find the typing
     rule."""
 
-    op: str  # "+", "-", "*", "/", "%"
+    op: str  # "+", "-", "*", "/", "//", "%"
     left: Expression
     right: Expression
 
