@@ -42,10 +42,10 @@ and `o2`, and Bob has order `o3`. Then `customers.orders` produces
 
 ### `.` and `?.` on optional values (Agreed)
 
-`.` never skips null: on a `T?`, `x.f` is a type error and `x.(e)`
-binds `it` to `x` as it is. `x?.e` evaluates `e` only when `x` is
-present, and the result is optional; on a list, `?.` also skips null
-elements. Optional types do not nest: an optional step inside an
+`.` never skips null: on a `T?`, `x.f` and `x[p]` are type errors and
+`x.(e)` binds `it` to `x` as it is. The `?.` steps (`?.f`, `?.{…}`,
+`?.(e)`, `?[p]`) evaluate their body only when `x` is present, and
+the result is optional; on a list, `?.` also skips null elements. Optional types do not nest: an optional step inside an
 optional step yields `T?`, not `T??`. The rest of optional values is
 punted.
 
@@ -129,7 +129,7 @@ their right side.
 
 ## Punted
 
-- Optional values beyond `.` on an optional value, including the typing of
+- Optional values beyond `.` and `?.`, including the typing of
   `??`.
 - Hidden fields.
 - Ordering (list versus bag), `zip`, compound sort keys, out-of-range

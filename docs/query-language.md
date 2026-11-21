@@ -511,7 +511,7 @@ race.{
 | Project | `T.{ fields }` | `.{*}` for all |
 | Computed field | `name: expr` inside `.{}` | |
 | Field path | `a.b.c` | navigate nested structs |
-| Optional step | `a?.b`, `a?.{…}`, `a?.(e)`, `a?[p]` | skip null; result is optional |
+| Optional step | `a?.b`, `a?.{…}`, `a?.(e)`, `a?[p]` | skip a null value, and on a list null elements |
 | Filter | `T[condition]` | chainable |
 | Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})` | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
 | Cast | `expr::type` | an optional source needs an optional target; a mismatch that way is a compile error |

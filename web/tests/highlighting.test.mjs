@@ -58,3 +58,18 @@ for (const [query, expected] of tokenCases) {
     assert.deepEqual(spans.map((s) => [s.text, s.token]), expected);
   });
 }
+
+// `?.` and `?[` are steps; `??` wins over `?.`, and a lone `?` is invalid.
+const questionCases = [
+  ["a??.5", [["a", "name"], ["??", "operator"], [".5", "number"]]],
+  ["x?.f", [["x", "name"], ["?.", "punctuation"], ["f", "field"]]],
+  ["x?[p]", [["x", "name"], ["?", "punctuation"], ["[", "bracket"], ["p", "name"], ["]", "bracket"]]],
+  ["x ? y", [["x", "name"], ["?", "invalid"], ["y", "name"]]],
+];
+
+for (const [query, expected] of questionCases) {
+  test(`question marks in ${JSON.stringify(query)}`, () => {
+    const spans = tokenizeNql(query).filter((s) => s.text.trim() !== "");
+    assert.deepEqual(spans.map((s) => [s.text, s.token]), expected);
+  });
+}

@@ -19,8 +19,7 @@ rules below are stated per row of the enclosing context `K`.
 | `timestamp` | None. |
 
 Values also come from catalog fields, and operators yield `int`, `float` and
-`bool`. There
-is no list literal and no `null`. No current type is optional.
+`bool`. There is no list literal and no `null`. No current type is optional.
 
 A struct type is an ordered sequence of uniquely named fields. A duplicate
 field name, as in `{a: 1, a: 2}`, is an annotation error. A field holds a
@@ -117,17 +116,25 @@ with the implementation.
 ### Steps on an optional value
 
 `.` never skips null. On an optional value, `x.f` and `x[p]` are annotation
-errors, and `x.{…}` and `x.(e)` bind `it` to `x` as it is, null included.
+errors, and `x.{…}` and `x.(e)` bind `it` to `x` as it is, null included. On a
+list with optional elements, `xs.f` is an annotation error too.
 
-The steps `?.f`, `?.{…}`, `?.(e)` and `?[p]` skip null. For `x: T?`, `x?.S` is
-typed like `x.S` on a present `T`. If that gives `U`, the result is `U?`, and a
-null `x` gives null. On a list, `?.f`, `?.{…}` and `?.(e)` also apply per
-element and skip null elements: a null element gives a null element in its
-place. For a list `transcripts` of the transcripts above,
-`transcripts?.marks` is `[null, [], [null, 8]]`. A `?.` step on a value with
-no `?` to skip, neither on the value nor, for a list, on its elements, is an
-annotation error. In a chain, each optional step needs its own `?.`, as in
-`customer?.address?.city`; because `T??` is `T?`, the result is `text?`.
+The `?.` steps, `?.f`, `?.{…}`, `?.(e)` and `?[p]`, skip null. For `x: T?`,
+`x?.S` is typed like `x.S` on a present `T`, and inside a body `it` (or the
+binder) has the type `T`. If the step gives `U`, the result is `U?`, and a null
+`x` gives null. On a list, `?.f`, `?.{…}` and `?.(e)` also apply per element
+and skip null elements, at every list level they apply through: a null element
+gives a null element in its place. So for a step that gives `U` on a present
+element, `list(T?)` gives `list(U?)`, `list(T)?` gives `list(U)?`, and
+`list(T?)?` gives `list(U?)?`. For a list `transcripts` of the transcripts
+above, `transcripts?.marks` is `[null, [], [null, 8]]` of type
+`list(list(int?)?)`. A `?.` step on a value with no `?` to skip, neither on
+the value nor, for a list, on its elements, is an annotation error.
+
+`?.` skips one step: after `customer?.address`, the result is optional even if
+`address` is not declared optional, so a further field needs `?.` again.
+`customer?.address.city` is an annotation error, and
+`customer?.address?.city` is `text?`, because `T??` is `T?`.
 
 A projection or filter with `.` over a list with optional elements sees every
 element as it is, null ones included: in the body or predicate, `it` has the
@@ -198,8 +205,8 @@ between `or` and the pipe, so `mark > (avg(marks) ?? 0)` needs its
 parentheses. `!` is a postfix operator, and `?.` and `?[` are steps, all with the
 precedence of a step. `mark!=0` is `mark != 0`, and `a??.5` is `a ?? .5`.
 
-An optional value comes from a catalog field declared optional, from a `?.`
-step, from a step or operator with an optional operand, from `??` with an optional fallback, from a
+An optional value comes from a field declared optional, from a `?.` step,
+from an operator with an optional operand, from `??` with an optional fallback, from a
 [cast](query-language.md#casts-and-optional-types) to `T?`, or from `min`, `max` and `avg`.
 
 A filter predicate must have type `bool`. For a row field `mark: int?`,
@@ -215,7 +222,7 @@ inner lists; both are annotation errors. Write
 `flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`. Later, rows
 with a null key may form one group.
 
-Only steps and scalar operators carry null; functions do not. An optional
+Only `?.` steps and scalar operators carry null; functions do not. An optional
 list passed to an aggregate, `group` or `flatten` is an annotation error: for
 `transcript: struct{marks: list(int)}?`, `count(transcript?.marks)` is an
 error, and `transcript?.(count(marks))` is an `int?`.
