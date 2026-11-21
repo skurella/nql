@@ -29,6 +29,8 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - Check claims about what `main` does by running queries, not from summaries or memory.
 - A design doc fixes the language's mechanics; what each function does belongs in `docs/query-language.md`.
 - Long design discussions degrade. Once a design converges, hand off to a fresh session.
+- Focus on the language, not execution corner cases. Don't raise numeric edge cases such as huge-number overflow with the owner; it is too early for them.
+- Nothing flattens a nested list except `flatten`: aggregates, list functions such as `group` and `sort`, and `.` act on the immediate elements of their input. Ask the owner when a case is ambiguous.
 - This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path. Breaking existing queries is worth it when it makes the design cleaner; state what is gained and what is lost.
 
 ## Pull requests
