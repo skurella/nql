@@ -66,6 +66,11 @@ PARSE_ERROR_QUERIES = [
     "students.()",
     "students.(name",
     "students.(a)(b)",
+    # A comment is not an expression; end of input is reported just past
+    # the last token, before any trailing comment.
+    "-- only a comment",
+    "sum(  -- unfinished",
+    "{x: 1}\n-- a comment\n{x}",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -154,6 +159,26 @@ def test_parse_field_access(ast_matches_snapshot: Callable[[str], bool], source:
 def test_parse_arithmetic_expression(
     ast_matches_snapshot: Callable[[str], bool], source: str
 ) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# --- Comments ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "1 -- one",
+        "-- leading\nstudents.{name}",
+        '{a: 1, -- first\n b: "x -- y"}',
+        # The longest token wins: `--` starts a comment, so two minus signs
+        # need a space or parentheses.
+        "1--1",
+        "1 - -1",
+        "-(-1)",
+    ],
+)
+def test_parse_comments(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 

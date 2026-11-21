@@ -7,8 +7,7 @@
 // is enough to tell calls, field definitions and field accesses apart.
 //
 // Beyond the implemented grammar it also recognises syntax the spec
-// (docs/query-language.md) uses in examples: `-- comments`, `::type` casts and
-// `$parameters`.
+// (docs/query-language.md) uses in examples: `::type` casts and `$parameters`.
 //
 // Every token renders as `<span class="nql-<token>">`, in the editor and in
 // static code alike; the colours live in app/globals.css.
@@ -74,7 +73,7 @@ const IDENT = /^[a-zA-Z_][a-zA-Z0-9_]*/;
 
 function token(stream: StringStream, state: State): NqlToken | null {
   if (stream.eatSpace()) return null;
-  // Comments (spec syntax, not yet in the grammar) leave the dot/cast/operand
+  // Comments run to the end of the line and leave the dot/cast/operand
   // context intact, like whitespace.
   if (stream.match("--")) {
     stream.skipToEnd();
