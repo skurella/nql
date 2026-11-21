@@ -5,7 +5,7 @@ Nothing here depends on the planner, so LQP nodes can hold kernels."""
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from nql.types import ElementType
+from nql.types import ElementType, NqlType
 from nql.values import Value
 
 
@@ -35,16 +35,17 @@ class UnaryOp:
 
 @dataclass(frozen=True)
 class Aggregate:
-    """`resolve` types one element: it takes the operand's element type and
-    returns the result's element type, or None if the aggregate does not
-    apply. `apply` folds a flat list of element values to one result value;
-    the executor walks the aggregate's context and concatenates the folded
-    axes.
+    """`resolve` types one element of the folded list: it takes the
+    element's full type, an `NqlType`, so a kernel can reject an element
+    that has a cardinality, and returns the result's element type, or None
+    if the aggregate does not apply. `apply` folds a flat list of element
+    values to one result value; the executor walks the aggregate's context
+    and concatenates the folded axes.
 
     Folding several axes into one flat list is order-independent only
     because all implemented aggregates are commutative; an order-sensitive
     aggregate would see values outermost axis first."""
 
     name: str
-    resolve: Callable[[ElementType], ElementType | None]
+    resolve: Callable[[NqlType], ElementType | None]
     apply: Callable[[list[Value]], Value]

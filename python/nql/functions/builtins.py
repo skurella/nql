@@ -10,7 +10,7 @@ from nql.functions.declarations import (
     ListFunction,
 )
 from nql.functions.kernels import BinaryOp, UnaryOp
-from nql.types import BoolType, ElementType, FloatType, IntType, TextType
+from nql.types import BoolType, ElementType, FloatType, IntType, NqlType, TextType
 from nql.values import Value
 
 
@@ -149,26 +149,34 @@ UNARY_OPS: dict[str, UnaryOp] = {
 }
 
 
-def _count_resolve(_element_type: ElementType) -> ElementType:
+def _count_resolve(_element: NqlType) -> ElementType:
     return IntType()
 
 
-def _sum_min_max_resolve(element_type: ElementType) -> ElementType | None:
-    if isinstance(element_type, IntType):
-        return IntType()
-    if isinstance(element_type, FloatType):
-        return FloatType()
-    return None
+def _sum_min_max_resolve(element: NqlType) -> ElementType | None:
+    match element:
+        case NqlType(element=IntType(), cardinality=()):
+            return IntType()
+        case NqlType(element=FloatType(), cardinality=()):
+            return FloatType()
+        case _:
+            return None
 
 
-def _avg_resolve(element_type: ElementType) -> ElementType | None:
-    if isinstance(element_type, (IntType, FloatType)):
-        return FloatType()
-    return None
+def _avg_resolve(element: NqlType) -> ElementType | None:
+    match element:
+        case NqlType(element=IntType() | FloatType(), cardinality=()):
+            return FloatType()
+        case _:
+            return None
 
 
-def _bool_resolve(element_type: ElementType) -> ElementType | None:
-    return BoolType() if isinstance(element_type, BoolType) else None
+def _bool_resolve(element: NqlType) -> ElementType | None:
+    match element:
+        case NqlType(element=BoolType(), cardinality=()):
+            return BoolType()
+        case _:
+            return None
 
 
 def _apply_count(values: list[Value]) -> Value:

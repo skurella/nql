@@ -168,8 +168,9 @@ class AggregateFunction(ListFunction, Aggregate):
                 call.span,
             )
 
-        # Type one element through the function.
-        element_type = self.resolve(operand_type.element)
+        # Type one element through the function. Every axis past the
+        # context is folded, so an element is a scalar or a struct.
+        element_type = self.resolve(NqlType(operand_type.element))
         if element_type is None:
             raise AnnotationError(
                 f"aggregate '{self.name}' not supported for this type",

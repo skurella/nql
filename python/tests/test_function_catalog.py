@@ -4,7 +4,7 @@ from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import AggregateFunction
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import ElementType, IntType
+from nql.types import ElementType, IntType, NqlType
 from nql.values import Value
 from tests.catalog import build_catalog_alignments, build_test_catalog
 
@@ -17,8 +17,8 @@ def _apply_product(values: list[Value]) -> Value:
     return product
 
 
-def _resolve_product(element_type: ElementType) -> ElementType | None:
-    return IntType() if isinstance(element_type, IntType) else None
+def _resolve_product(element: NqlType) -> ElementType | None:
+    return IntType() if element == NqlType(IntType()) else None
 
 
 def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
