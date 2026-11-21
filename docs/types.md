@@ -116,8 +116,13 @@ with the implementation.
 ### Steps on an optional value
 
 `.` never skips null. On an optional value, `x.f` and `x[p]` are annotation
-errors, and `x.{…}` and `x.(e)` bind `it` to `x` as it is, null included. On a
-list with optional elements, `xs.f` is an annotation error too.
+errors, and `x.{…}` and `x.(e)` bind `it` to `x` as it is, null included, and
+are evaluated once; for an optional list this means `it` is the whole list.
+On a list with optional elements, `xs.f` is an annotation error too. A `*` or
+a bare field name of an optional value is an annotation error (see below).
+
+An optional list is one element, not a further axis: in `list(list(T)?)`, a
+step on the outer list binds `it` to each optional inner list.
 
 The `?.` steps, `?.f`, `?.{…}`, `?.(e)` and `?[p]`, skip null. For `x: T?`,
 `x?.S` is typed like `x.S` on a present `T`, and inside a body `it` (or the
@@ -128,13 +133,15 @@ gives a null element in its place. So for a step that gives `U` on a present
 element, `list(T?)` gives `list(U?)`, `list(T)?` gives `list(U)?`, and
 `list(T?)?` gives `list(U?)?`. For a list `transcripts` of the transcripts
 above, `transcripts?.marks` is `[null, [], [null, 8]]` of type
-`list(list(int?)?)`. A `?.` step on a value with no `?` to skip, neither on
-the value nor, for a list, on its elements, is an annotation error.
+`list(list(int?)?)`. A `?.` step with no `?` to skip, neither on the value
+nor on the elements at any list level it applies through, is an annotation
+error.
 
 `?.` skips one step: after `customer?.address`, the result is optional even if
 `address` is not declared optional, so a further field needs `?.` again.
 `customer?.address.city` is an annotation error, and
-`customer?.address?.city` is `text?`, because `T??` is `T?`.
+`customer?.address?.city` is `text?`, even if `city` is declared optional,
+because `T??` is `T?`.
 
 A projection or filter with `.` over a list with optional elements sees every
 element as it is, null ones included: in the body or predicate, `it` has the
@@ -146,8 +153,8 @@ For `rows = [{f: 5}, null, {f: -1}]`, `rows[f > 0]` is an annotation error,
 `rows[(it?.f ?? 0) > 0]` is `[{f: 5}]`, and `rows[has_value(it)]` is
 `[{f: 5}, {f: -1}]` with the type of `rows`.
 
-`?[p]` skips only a null list: for `xs: list(T)?`, `xs?[p]` is null when `xs` is
-null and otherwise filters as `[p]` does, seeing optional elements as they are.
+`?[p]` skips only a null list: for `xs: list(T)?`, `xs?[p]` has type `list(T)?`;
+it is null when `xs` is null and otherwise filters as `[p]` does, seeing optional elements as they are.
 On a list that is not optional, `?[p]` is an annotation error.
 
 The pipe does not carry null: in `x | e`, `it` has the type `T?` of `x`.
@@ -156,19 +163,20 @@ The pipe does not carry null: in `x | e`, `it` has the type `T?` of `x`.
 
 This section covers the operators in the table under
 [Operators](#operators); `??` and `!` resolve null instead (see below). Check an
-operator's signature against its operand types with `?` removed. If any
-operand is optional, the result element is optional, and a null operand
-gives null. This holds for unary and binary operators, including `=`, `!=`,
+operator's signature against its operand types with `?` removed. The result
+is optional where an operand is: an optional element gives an optional
+element, and an optional list an optional list. A null operand gives null. This holds for unary and binary operators, including `=`, `!=`,
 `and` and `or`. For `mark: int?`, `mark + 0.5` has type `float?` and
 `mark > 0` has type `bool?`. If `flag: bool?` is null, `false and flag` and
-`true or flag` are both null, and `flag = flag` is null too, so `has_value` is
-the only test for null.
+`true or flag` are both null, and `flag = flag` is null too, so equality cannot
+test for null; use `has_value`.
 
 Operands are lifted as when they are not optional, and optionality is per
 element: for `xs: list(int?)`, `xs + 1` has type `list(int?)`. A null operand
 at `K` lifted to a list gives null in every element: for a null `mark`,
 `mark + xs` is a list of nulls. A null list operand gives null: for
-`ys: list(int)?`, `ys + 1` has type `list(int)?`.
+`ys: list(int)?`, `ys + 1` has type `list(int)?`, and `mark + ys` has type
+`list(int?)?`.
 
 ### Evaluation
 
@@ -190,7 +198,7 @@ right side.
 
 | Expression | Typing and evaluation |
 | --- | --- |
-| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. |
+| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. The fallback must have the type of `x` apart from `?`, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
 | `has_value(x)` | For `x: T?`, a `bool` that is not optional: true exactly when `x` is present. |
 | `x!` | For `x: T?`, the present `T`, or an execution error on null. |
 
@@ -221,12 +229,13 @@ A filter does not change field types: `rows[has_value(mark)]` keeps
 How aggregates treat optional results and optional elements is specified in
 the [language spec](query-language.md#aggregates).
 
-A `group` key must not be optional, and `flatten` does not accept optional
-inner lists; both are annotation errors. Write
+No field of a `group`'s `by:` struct may be optional, and `flatten` does not
+accept optional inner lists; both are annotation errors. Write
 `flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`. Later, rows
 with a null key may form one group.
 
 Only `?.` steps and scalar operators carry null; functions do not. An optional
-list passed to an aggregate, `group` or `flatten` is an annotation error: for
+argument to a scalar function, and an optional list passed to an aggregate,
+`group` or `flatten`, are annotation errors: for
 `transcript: struct{marks: list(int)}?`, `count(transcript?.marks)` is an
 error, and `transcript?.(count(marks))` is an `int?`.

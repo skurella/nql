@@ -44,8 +44,9 @@ and `o2`, and Bob has order `o3`. Then `customers.orders` produces
 
 `.` never skips null: on a `T?`, `x.f` and `x[p]` are type errors and
 `x.(e)` binds `it` to `x` as it is. The `?.` steps (`?.f`, `?.{…}`,
-`?.(e)`, `?[p]`) evaluate their body only when `x` is present, and
-the result is optional; on a list, `?.` also skips null elements. Optional types do not nest: an optional step inside an
+`?.(e)`, `?[p]`) evaluate the element-dependent parts of their body
+only when `x` is present, and the result is optional; on a list,
+`?.f`, `?.{…}` and `?.(e)` also skip null elements. Optional types do not nest: an optional step inside an
 optional step yields `T?`, not `T??`. The rest of optional values is
 punted.
 
