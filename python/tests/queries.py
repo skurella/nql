@@ -32,6 +32,12 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{min: 1, max: 2, avg: min + max}",
     "{minimum: 1, y: minimum}",
     "{any: true, all: any}",
+    # A struct literal's input is `{}`: `*` expands nothing.
+    "{*}",
+    "{a: 1, *}",
+    "courses.{x: {*}}",
+    "group(results, by: {k: {*}})",
+    "group(results, by: {student_name}, into: {x: {*}})",
 ]
 
 SCALAR_EXPRESSION_QUERIES = [
@@ -525,8 +531,12 @@ IT_QUERIES = [
     "students.{a: it}.{b: it}",
     "courses.{x: lectures[it.week > 1]}",
     "degrees[count(years[count(it.modules) > 0]) > 1].{name}",
-    # A struct literal does not rebind it.
-    "students.{r: {s: it, n: it.name}}",
+    # A struct literal binds `it` to its input, `{}`; a binder names the
+    # outer value.
+    "{a: it}",
+    "{a: students.{s: it}, b: it}",
+    "{a: students.(it), b: it}",
+    "students.{st => r: {s: st, n: st.name}}",
     # Identifiers that merely start with `it` are ordinary names.
     "{item: 1, its: 2}.{item, its}",
 ]
@@ -537,11 +547,11 @@ PIPE_QUERIES = [
     "courses.lectures | count(it)",
     "students | group(it, by: {cohort})",
     "students | group(it)",
-    "students | {a: it.name}",
+    "students | s => {a: s.name}",
     # A chain of pipes associates to the left.
     "students | group(it, by: {cohort}) | count(it)",
     # An anonymous let.
-    "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+    "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
     # A scalar on the left.
     "42 | it + 1",
     "term.weeks | it * 2",
@@ -562,7 +572,7 @@ PIPE_QUERIES = [
     # ...or to an enclosing sibling. The input need not be used.
     "{a: 1, b: 2 | a}",
     # A struct literal on either side stands in the pipe's own position.
-    "courses.{x: lectures | {a: count(it)}}",
+    "courses.{x: lectures | ls => {a: count(ls)}}",
     "courses.{x: {a: title} | it}",
     # ...so it differs from the same literal as a projection input, which
     # is not in a row position.
@@ -594,7 +604,7 @@ PIPE_EQUIVALENCES = [
     ("students.{x: it | it.name}", "students.{x: it.name}"),
     ("(students | it).{name}", "students.{name}"),
     ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
-    ("courses.{x: lectures | {a: count(it)}}", "courses.{x: {a: count(lectures)}}"),
+    ("courses.{x: lectures | ls => {a: count(ls)}}", "courses.{x: {a: count(lectures)}}"),
     (
         "courses.{n: lectures | count(it) + count(labs)}",
         "courses.{n: count(lectures) + count(labs)}",
@@ -618,7 +628,7 @@ PIPE_EQUIVALENCES = [
 # reads the input once and shares it.
 PIPE_RESULT_EQUIVALENCES = [
     (
-        "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+        "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
         "{a: term.name, w: term.weeks, d: term.weeks * 2}",
     ),
 ]
@@ -652,6 +662,10 @@ GROUP_INTO_EQUIVALENCES = [
     (
         "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
         "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}",
+    ),
+    (
+        "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+        "group(results, by: {student_name}).{student_name, x: value.{d: grade - avg(value.grade)}}",
     ),
 ]
 
@@ -781,4 +795,60 @@ BINDER_QUERIES = [
     # `*` expands the element's fields, a field named like the binder too.
     "courses.{title => *, n: count(lectures)}",
     "courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}",
+    # A function argument's binder names what the function applies it to:
+    # `by:` the element, `into:` the group's elements. Their fields stay open.
+    "group(results, by: {student_name}, into: {g => n: count(g)})",
+    "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+    "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})",
+    "group(results, by: {student_name}, into: {g => *})",
+    "group(results, by: {student_name}, into: {g => g})",
+    "group(results, by: {student_name}, into: {g => n: count(g), grade})",
+    "group(results, by: {student_name}, into: {grade => n: count(grade)})",
+    "group(results, by: {student_name}, into: {student_name => n: count(student_name)})",
+    "group(results, by: {g: grade}, into: {g => n: count(g)})",
+    "group(results, by: {student_name}, into: {g =>})",
+    "group(results, by: {student_name}, into: {it => n: count(it)})",
+    "group(results, by: {r => k: r.grade})",
+    "group(results, by: {r => grade: r.grade})",
+    "group(results, by: {r => r})",
+    "group(results, by: {r => *})",
+    "group(results, by: {r => k: r.grade}, into: {r => n: count(r)})",
+    "courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))",
+    # A struct literal's input is `{}`, once per row of the context: a
+    # binder names it, and `*` expands nothing.
+    "{g => x: g}",
+    "{g => }",
+    "courses.{x: {g => a: g, t: title}}",
+    "results | {g => n: count(results), e: g}",
+    "{it => a: 1}",
+    "courses.{x: {it => e: it}}",
+    "courses.(lectures | ls => {c: it, n: count(ls)})",
+    "group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})",
+    "courses.lectures.{x: {g => e: g, w: week}}",
+    "courses.(c => {g => e: g, t: c.title})",
+    "{g => *, a: g}",
+    "{g => *, *}",
+    # A struct literal's binder read from a deeper step, in empty context
+    # rows, and nested.
+    "courses.{x: {g => l: lectures.{e: g, week}}}",
+    "courses[false].{x: {g => a: g}}",
+    "courses.{x: {g => y: {h => a: g, b: h}}}",
+    "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}",
+    # An item or an inner binder hides a binder's name.
+    "{g => g: 1, h: g}",
+    "courses.{c => x: {c => a: c}}",
+]
+
+# A binder gives the same type, plan and result as `it` in its place.
+BINDER_EQUIVALENCES = [
+    (
+        "group(results, by: {student_name}, into: {g => n: count(g)})",
+        "group(results, by: {student_name}, into: {n: count(it)})",
+    ),
+    (
+        "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
+        "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})",
+    ),
+    ("group(results, by: {r => k: r.grade})", "group(results, by: {k: it.grade})"),
+    ("courses.{c => x: c.title}", "courses.{x: it.title}"),
 ]

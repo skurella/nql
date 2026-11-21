@@ -211,13 +211,6 @@ ANNOTATION_ERROR_QUERIES = [
     "count(students, a: 1, a: 2)",
     "count(a: 1)",
     "foo(a: 1, a: 1)",
-    # `*` needs an input to expand.
-    "{*}",
-    "{a: 1, *}",
-    "courses.{x: {*}}",
-    # A struct literal inside a function argument has no input of its own.
-    "group(results, by: {k: {*}})",
-    "group(results, by: {student_name}, into: {x: {*}})",
     # Duplicates in every kind of struct.
     "courses.{x: {a: 1, a: 2}}",
     "group(results, by: {student_name}, into: {n: 1, n: 2})",
@@ -225,11 +218,15 @@ ANNOTATION_ERROR_QUERIES = [
 ]
 
 IT_ANNOTATION_ERROR_QUERIES = [
-    # `it` needs an enclosing projection, filter or pipe; a struct literal does
-    # not bind it, and it does not leak out of a projection.
+    # `it` needs an enclosing projection, filter, pipe or struct literal.
     "it",
-    "{a: it}",
-    "{a: students.{s: it}, b: it}",
+    # In a struct literal, `it` is `{}`, not an outer value.
+    "students.{r: {s: it, n: it.name}}",
+    "students | {a: it.name}",
+    "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+    "courses.{x: lectures | {a: count(it)}}",
+    "courses.{x: {it => t: it.title}}",
+    "{g => a: (g | it).x}",
     # No field can be named `it`.
     "students.it",
     # A non-struct element has no fields: `*` cannot expand it, and its
@@ -269,7 +266,6 @@ BINDER_ANNOTATION_ERROR_QUERIES = [
     # `it` written directly in a named binder's body names nothing.
     "courses.(c => it.title)",
     "courses.(c => lectures[l => it.week > 1])",
-    "courses.(lectures | ls => {c: it, n: count(ls)})",
     "results[r => it.grade > 90]",
     "courses.{x: lectures.(l => it.week)}",
     "courses.{c => t: it.title}",
@@ -277,6 +273,23 @@ BINDER_ANNOTATION_ERROR_QUERIES = [
     "courses.(c => title).(c)",
     "(results | rs => count(rs)) + count(rs)",
     "results | rs => count(rs) | n => n + count(rs)",
+    # `it` in a function argument under a binder.
+    "group(results, by: {student_name}, into: {g => n: count(it)})",
+    "group(results, by: {r => k: it.grade})",
+    # A struct literal's binder takes the place of `it`.
+    "{g => a: it}",
+    "results | {g => n: count(it)}",
+    "courses.{x: {g => t: it.title}}",
+    'courses[c => {g => a: it.title}.a = "x"]',
+    "group(results, by: {student_name}, into: {x: {h => n: count(it)}})",
+    # Under an outer binder, `it` in a struct literal without one is `{}`.
+    "group(results, by: {student_name}, into: {g => x: {n: count(it)}})",
+    # A binder's name does not leak out of its struct.
+    "group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}",
+    "{g => a: 1}.{b: g}",
+    # Duplicates under binders.
+    "{g => a: 1, a: 2}",
+    "group(results, by: {student_name}, into: {g => *, grade: 1})",
 ]
 
 VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
@@ -286,7 +299,6 @@ VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
     "students.(it.nope)",
     # Names and `it` do not leak out of a value projection.
     "{x: 1}.(x + 1).(x)",
-    "{a: students.(it), b: it}",
     "term.(nope)",
     # Nothing to fold: `it` is at the value projection's own rows.
     "students.(count(it))",

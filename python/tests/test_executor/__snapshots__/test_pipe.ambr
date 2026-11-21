@@ -161,6 +161,27 @@
   ]
   '''
 # ---
+# name: test_pipe_queries[courses.{x: lectures | ls => {a: count(ls)}}]
+  '''
+  [
+    {
+      "x": {
+        "a": 3
+      }
+    },
+    {
+      "x": {
+        "a": 3
+      }
+    },
+    {
+      "x": {
+        "a": 3
+      }
+    }
+  ]
+  '''
+# ---
 # name: test_pipe_queries[courses.{x: lectures | title}]
   '''
   [
@@ -172,27 +193,6 @@
     },
     {
       "x": "VLSI Design"
-    }
-  ]
-  '''
-# ---
-# name: test_pipe_queries[courses.{x: lectures | {a: count(it)}}]
-  '''
-  [
-    {
-      "x": {
-        "a": 3
-      }
-    },
-    {
-      "x": {
-        "a": 3
-      }
-    },
-    {
-      "x": {
-        "a": 3
-      }
     }
   ]
   '''
@@ -406,7 +406,7 @@
   ]
   '''
 # ---
-# name: test_pipe_queries[students | {a: it.name}]
+# name: test_pipe_queries[students | s => {a: s.name}]
   '''
   {
     "a": [
@@ -449,7 +449,7 @@
 # name: test_pipe_queries[sum(courses | it.lectures.week)]
   '18'
 # ---
-# name: test_pipe_queries[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
+# name: test_pipe_queries[term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}]
   '''
   {
     "a": "Spring 2026",

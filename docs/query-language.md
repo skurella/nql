@@ -370,6 +370,7 @@ group(T, by: {key}).{ key, count: count(value) }
 ```
 group(T, by: {key}, into: { count: count(it), total: sum(amount) })
 group(T, by: {key}, into: {*})   -- each group as a struct of lists
+group(T, by: {key}, into: { g => above_avg: g[amount > avg(g.amount)] })   -- `g` names the group's rows
 ```
 
 `.distinct(fields)` is syntactic sugar for a `group` that immediately projects away the `value` field:
@@ -537,7 +538,7 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Computed field | `name: expr` inside `.{}` | |
 | Field path | `a.b.c` | navigate nested structs; null propagates automatically |
 | Filter | `T[condition]` | chainable |
-| Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr` | names the element (or the pipe's left side) instead of `it`; a nested step reaches the element as `t` |
+| Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})` | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
 | Cast | `expr::type` | target type must match source nullability; compile error otherwise |
 | Null assert | `expr!` | `T?` → `T`; runtime error if null; shorthand for `.or_error()` |
 | Null coalesce | `expr.or(default)` | `T?` → `T`; substitute default if null |

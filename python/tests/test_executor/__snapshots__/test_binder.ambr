@@ -125,6 +125,63 @@
   ]
   '''
 # ---
+# name: test_binder_queries[courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))]
+  '''
+  [
+    [
+      {
+        "n": 1,
+        "t": "Signals and Systems",
+        "week": 1
+      },
+      {
+        "n": 1,
+        "t": "Signals and Systems",
+        "week": 2
+      },
+      {
+        "n": 1,
+        "t": "Signals and Systems",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "n": 1,
+        "t": "Information Theory",
+        "week": 1
+      },
+      {
+        "n": 1,
+        "t": "Information Theory",
+        "week": 2
+      },
+      {
+        "n": 1,
+        "t": "Information Theory",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "n": 1,
+        "t": "VLSI Design",
+        "week": 1
+      },
+      {
+        "n": 1,
+        "t": "VLSI Design",
+        "week": 2
+      },
+      {
+        "n": 1,
+        "t": "VLSI Design",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_binder_queries[courses.(c => lectures | ls => c.title)]
   '''
   [
@@ -494,6 +551,24 @@
   ]
   '''
 # ---
+# name: test_binder_queries[courses.(c => {g => e: g, t: c.title})]
+  '''
+  [
+    {
+      "e": {},
+      "t": "Signals and Systems"
+    },
+    {
+      "e": {},
+      "t": "Information Theory"
+    },
+    {
+      "e": {},
+      "t": "VLSI Design"
+    }
+  ]
+  '''
+# ---
 # name: test_binder_queries[courses.(it => count(it.lectures))]
   '''
   [
@@ -566,6 +641,24 @@
       3,
       3
     ]
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.(lectures | ls => {c: it, n: count(ls)})]
+  '''
+  [
+    {
+      "c": {},
+      "n": 3
+    },
+    {
+      "c": {},
+      "n": 3
+    },
+    {
+      "c": {},
+      "n": 3
+    }
   ]
   '''
 # ---
@@ -920,6 +1013,72 @@
   ]
   '''
 # ---
+# name: test_binder_queries[courses.lectures.{x: {g => e: g, w: week}}]
+  '''
+  [
+    [
+      {
+        "x": {
+          "e": {},
+          "w": 1
+        }
+      },
+      {
+        "x": {
+          "e": {},
+          "w": 2
+        }
+      },
+      {
+        "x": {
+          "e": {},
+          "w": 3
+        }
+      }
+    ],
+    [
+      {
+        "x": {
+          "e": {},
+          "w": 1
+        }
+      },
+      {
+        "x": {
+          "e": {},
+          "w": 2
+        }
+      },
+      {
+        "x": {
+          "e": {},
+          "w": 3
+        }
+      }
+    ],
+    [
+      {
+        "x": {
+          "e": {},
+          "w": 1
+        }
+      },
+      {
+        "x": {
+          "e": {},
+          "w": 2
+        }
+      },
+      {
+        "x": {
+          "e": {},
+          "w": 3
+        }
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_binder_queries[courses.lectures[l => l.week > 1].title]
   '''
   [
@@ -1082,6 +1241,69 @@
   ]
   '''
 # ---
+# name: test_binder_queries[courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}]
+  '''
+  [
+    {
+      "w": [
+        {
+          "k": 1,
+          "n": 1,
+          "t": "Signals and Systems"
+        },
+        {
+          "k": 2,
+          "n": 1,
+          "t": "Signals and Systems"
+        },
+        {
+          "k": 3,
+          "n": 1,
+          "t": "Signals and Systems"
+        }
+      ]
+    },
+    {
+      "w": [
+        {
+          "k": 1,
+          "n": 1,
+          "t": "Information Theory"
+        },
+        {
+          "k": 2,
+          "n": 1,
+          "t": "Information Theory"
+        },
+        {
+          "k": 3,
+          "n": 1,
+          "t": "Information Theory"
+        }
+      ]
+    },
+    {
+      "w": [
+        {
+          "k": 1,
+          "n": 1,
+          "t": "VLSI Design"
+        },
+        {
+          "k": 2,
+          "n": 1,
+          "t": "VLSI Design"
+        },
+        {
+          "k": 3,
+          "n": 1,
+          "t": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_binder_queries[courses.{c => x: lectures.{t: c.title}}]
   '''
   [
@@ -1123,6 +1345,27 @@
           "t": "VLSI Design"
         }
       ]
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{c => x: {c => a: c}}]
+  '''
+  [
+    {
+      "x": {
+        "a": {}
+      }
+    },
+    {
+      "x": {
+        "a": {}
+      }
+    },
+    {
+      "x": {
+        "a": {}
+      }
     }
   ]
   '''
@@ -1313,6 +1556,647 @@
   ]
   '''
 # ---
+# name: test_binder_queries[courses.{x: {g => a: g, t: title}}]
+  '''
+  [
+    {
+      "x": {
+        "a": {},
+        "t": "Signals and Systems"
+      }
+    },
+    {
+      "x": {
+        "a": {},
+        "t": "Information Theory"
+      }
+    },
+    {
+      "x": {
+        "a": {},
+        "t": "VLSI Design"
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{x: {g => l: lectures.{e: g, week}}}]
+  '''
+  [
+    {
+      "x": {
+        "l": [
+          {
+            "e": {},
+            "week": 1
+          },
+          {
+            "e": {},
+            "week": 2
+          },
+          {
+            "e": {},
+            "week": 3
+          }
+        ]
+      }
+    },
+    {
+      "x": {
+        "l": [
+          {
+            "e": {},
+            "week": 1
+          },
+          {
+            "e": {},
+            "week": 2
+          },
+          {
+            "e": {},
+            "week": 3
+          }
+        ]
+      }
+    },
+    {
+      "x": {
+        "l": [
+          {
+            "e": {},
+            "week": 1
+          },
+          {
+            "e": {},
+            "week": 2
+          },
+          {
+            "e": {},
+            "week": 3
+          }
+        ]
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{x: {g => y: {h => a: g, b: h}}}]
+  '''
+  [
+    {
+      "x": {
+        "y": {
+          "a": {},
+          "b": {}
+        }
+      }
+    },
+    {
+      "x": {
+        "y": {
+          "a": {},
+          "b": {}
+        }
+      }
+    },
+    {
+      "x": {
+        "y": {
+          "a": {},
+          "b": {}
+        }
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses.{x: {it => e: it}}]
+  '''
+  [
+    {
+      "x": {
+        "e": {}
+      }
+    },
+    {
+      "x": {
+        "e": {}
+      }
+    },
+    {
+      "x": {
+        "e": {}
+      }
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[courses[false].{x: {g => a: g}}]
+  '[]'
+# ---
+# name: test_binder_queries[group(results, by: {g: grade}, into: {g => n: count(g)})]
+  '''
+  [
+    {
+      "g": 91,
+      "n": 1
+    },
+    {
+      "g": 88,
+      "n": 1
+    },
+    {
+      "g": 94,
+      "n": 1
+    },
+    {
+      "g": 89,
+      "n": 1
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {r => *})]
+  '''
+  [
+    {
+      "course_title": "Signals and Systems",
+      "grade": 91,
+      "student_name": "Ada",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "Information Theory",
+      "grade": 88,
+      "student_name": "Grace",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "VLSI Design",
+      "grade": 94,
+      "student_name": "Katherine",
+      "value": [
+        {}
+      ]
+    },
+    {
+      "course_title": "Information Theory",
+      "grade": 89,
+      "student_name": "Ada",
+      "value": [
+        {}
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {r => grade: r.grade})]
+  '''
+  [
+    {
+      "grade": 91,
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "grade": 88,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "grade": 94,
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "grade": 89,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {r => k: r.grade})]
+  '''
+  [
+    {
+      "k": 91,
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "k": 88,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "k": 94,
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "k": 89,
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {r => k: r.grade}, into: {r => n: count(r)})]
+  '''
+  [
+    {
+      "k": 91,
+      "n": 1
+    },
+    {
+      "k": 88,
+      "n": 1
+    },
+    {
+      "k": 94,
+      "n": 1
+    },
+    {
+      "k": 89,
+      "n": 1
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {r => r})]
+  '''
+  [
+    {
+      "r": {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "student_name": "Ada"
+      },
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        }
+      ]
+    },
+    {
+      "r": {
+        "course_title": "Information Theory",
+        "grade": 88,
+        "student_name": "Grace"
+      },
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      ]
+    },
+    {
+      "r": {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine"
+      },
+      "value": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      ]
+    },
+    {
+      "r": {
+        "course_title": "Information Theory",
+        "grade": 89,
+        "student_name": "Ada"
+      },
+      "value": [
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {g => *})]
+  '''
+  [
+    {
+      "course_title": [
+        "Signals and Systems",
+        "Information Theory"
+      ],
+      "grade": [
+        91,
+        89
+      ],
+      "student_name": "Ada"
+    },
+    {
+      "course_title": [
+        "Information Theory"
+      ],
+      "grade": [
+        88
+      ],
+      "student_name": "Grace"
+    },
+    {
+      "course_title": [
+        "VLSI Design"
+      ],
+      "grade": [
+        94
+      ],
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {g => g})]
+  '''
+  [
+    {
+      "g": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89
+        }
+      ],
+      "student_name": "Ada"
+    },
+    {
+      "g": [
+        {
+          "course_title": "Information Theory",
+          "grade": 88
+        }
+      ],
+      "student_name": "Grace"
+    },
+    {
+      "g": [
+        {
+          "course_title": "VLSI Design",
+          "grade": 94
+        }
+      ],
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {g => n: count(g), grade})]
+  '''
+  [
+    {
+      "grade": [
+        91,
+        89
+      ],
+      "n": 2,
+      "student_name": "Ada"
+    },
+    {
+      "grade": [
+        88
+      ],
+      "n": 1,
+      "student_name": "Grace"
+    },
+    {
+      "grade": [
+        94
+      ],
+      "n": 1,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {g => n: count(g)})]
+  '''
+  [
+    {
+      "n": 2,
+      "student_name": "Ada"
+    },
+    {
+      "n": 1,
+      "student_name": "Grace"
+    },
+    {
+      "n": 1,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "top": [
+        "Signals and Systems"
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "top": [
+        "Information Theory"
+      ]
+    },
+    {
+      "student_name": "Katherine",
+      "top": [
+        "VLSI Design"
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "x": [
+        {
+          "d": 1.0
+        },
+        {
+          "d": -1.0
+        }
+      ]
+    },
+    {
+      "student_name": "Grace",
+      "x": [
+        {
+          "d": 0.0
+        }
+      ]
+    },
+    {
+      "student_name": "Katherine",
+      "x": [
+        {
+          "d": 0.0
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {g =>})]
+  '''
+  [
+    {
+      "student_name": "Ada"
+    },
+    {
+      "student_name": "Grace"
+    },
+    {
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {grade => n: count(grade)})]
+  '''
+  [
+    {
+      "n": 2,
+      "student_name": "Ada"
+    },
+    {
+      "n": 1,
+      "student_name": "Grace"
+    },
+    {
+      "n": 1,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {it => n: count(it)})]
+  '''
+  [
+    {
+      "n": 2,
+      "student_name": "Ada"
+    },
+    {
+      "n": 1,
+      "student_name": "Grace"
+    },
+    {
+      "n": 1,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {student_name => n: count(student_name)})]
+  '''
+  [
+    {
+      "n": 2,
+      "student_name": "Ada"
+    },
+    {
+      "n": 1,
+      "student_name": "Grace"
+    },
+    {
+      "n": 1,
+      "student_name": "Katherine"
+    }
+  ]
+  '''
+# ---
+# name: test_binder_queries[group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "x": {
+        "e": {},
+        "n": 2
+      }
+    },
+    {
+      "student_name": "Grace",
+      "x": {
+        "e": {},
+        "n": 1
+      }
+    },
+    {
+      "student_name": "Katherine",
+      "x": {
+        "e": {},
+        "n": 1
+      }
+    }
+  ]
+  '''
+# ---
 # name: test_binder_queries[results | it => count(it)]
   '4'
 # ---
@@ -1321,6 +2205,14 @@
 # ---
 # name: test_binder_queries[results | rs => count(rs)]
   '4'
+# ---
+# name: test_binder_queries[results | {g => n: count(results), e: g}]
+  '''
+  {
+    "e": {},
+    "n": 4
+  }
+  '''
 # ---
 # name: test_binder_queries[results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})]
   '''
@@ -1434,5 +2326,40 @@
       "name": "Katherine"
     }
   ]
+  '''
+# ---
+# name: test_binder_queries[{g => *, *}]
+  '{}'
+# ---
+# name: test_binder_queries[{g => *, a: g}]
+  '''
+  {
+    "a": {}
+  }
+  '''
+# ---
+# name: test_binder_queries[{g => g: 1, h: g}]
+  '''
+  {
+    "g": 1,
+    "h": 1
+  }
+  '''
+# ---
+# name: test_binder_queries[{g => x: g}]
+  '''
+  {
+    "x": {}
+  }
+  '''
+# ---
+# name: test_binder_queries[{g => }]
+  '{}'
+# ---
+# name: test_binder_queries[{it => a: 1}]
+  '''
+  {
+    "a": 1
+  }
   '''
 # ---

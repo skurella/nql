@@ -14,11 +14,75 @@
 # name: test_value_construction_queries[42]
   '42'
 # ---
+# name: test_value_construction_queries[courses.{x: {*}}]
+  '''
+  [
+    {
+      "x": {}
+    },
+    {
+      "x": {}
+    },
+    {
+      "x": {}
+    }
+  ]
+  '''
+# ---
 # name: test_value_construction_queries[department]
   '"Electronic Engineering"'
 # ---
 # name: test_value_construction_queries[false]
   'false'
+# ---
+# name: test_value_construction_queries[group(results, by: {k: {*}})]
+  '''
+  [
+    {
+      "k": {},
+      "value": [
+        {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        },
+        {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        },
+        {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_value_construction_queries[group(results, by: {student_name}, into: {x: {*}})]
+  '''
+  [
+    {
+      "student_name": "Ada",
+      "x": {}
+    },
+    {
+      "student_name": "Grace",
+      "x": {}
+    },
+    {
+      "student_name": "Katherine",
+      "x": {}
+    }
+  ]
+  '''
 # ---
 # name: test_value_construction_queries[term]
   '''
@@ -30,6 +94,16 @@
 # ---
 # name: test_value_construction_queries[true]
   'true'
+# ---
+# name: test_value_construction_queries[{*}]
+  '{}'
+# ---
+# name: test_value_construction_queries[{a: 1, *}]
+  '''
+  {
+    "a": 1
+  }
+  '''
 # ---
 # name: test_value_construction_queries[{a: 1, b: a + 1}]
   '''

@@ -66,6 +66,10 @@ const PROSE: Record<string, ReactNode> = {
       The grouping key can be an arbitrary projection.
       Passing <code>into: {"{"}&hellip;{"}"}</code> applies a projection on each
       group&rsquo;s <code>value</code>, with the key&rsquo;s fields in scope.
+      Inside <code>into</code>, the values collected for a given key are denoted by{" "}
+      <code>it</code>, unless an explicit binding <code>{"{"}o =&gt; ...{"}"}</code> is provided,
+      in which case <code>o</code> remains reachable from a nested element, where{" "}
+      <code>it</code> would denote <em>that</em> element&rsquo;s own row.
     </p>
   ),
   flatten: (

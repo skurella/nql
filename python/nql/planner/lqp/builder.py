@@ -227,10 +227,16 @@ class Builder:
         )
 
     def _visit_struct_literal(self, node: ast.StructLiteral, scope: Scope) -> lqp.LQPNode:
-        """A struct literal is a struct applied once per row of its context K
-        (`()` outside any), with no input of its own."""
-        assert node.binder is None, "only a projection's struct has a binder"
-        projection, _ = self._visit_struct(node.fields, scope, None)
+        """A struct literal is a struct applied alone: once per row of its
+        context K (`()` outside any), to `{}`. Its bound name, `it` without a
+        binder, names the `{}`, and `*` expands nothing."""
+        # `{}`, once per row of the context: what the literal `{}` builds.
+        unit, _ = self._visit_struct([], scope, None)
+        self._record_binder(node.binder, unit)
+        bound_name_frame = BoundNameFrame(unit, bound_name=bound_name(node.binder))
+        projection, _ = self._visit_struct(node.fields, [*scope, bound_name_frame], None)
+        # `{}` spans its first read; unread, it is not in the plan.
+        self._spans.setdefault(unit, node.span)
         return projection
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
@@ -245,13 +251,12 @@ class Builder:
                 case ast.IT:
                     # `resolve` finds `it` only in the innermost bound-name
                     # frame, and only when that frame binds `it`. If such a
-                    # frame encloses the name, its binder has another name:
-                    # point the user at that name.
+                    # frame encloses the name, its binder has another name,
+                    # which takes the place of `it`.
                     binder_name = innermost_bound_name(scope)
                     if binder_name is not None:
                         raise AnnotationError(
-                            f"'it' is not bound here: the binder names this value"
-                            f" {binder_name!r}; write {binder_name!r}",
+                            f"'it' is not bound here: the binder {binder_name!r} takes its place",
                             node.span,
                         )
                 case _:
@@ -369,19 +374,22 @@ class Builder:
                         f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
                         body.span,
                     )
-                assert body.binder is None, "only a projection's struct has a binder"
                 # Applied to each element of `to`: an input frame for the
                 # element, then, given `it`, one over `it` that takes its
-                # rows from `to`. `*` expands the last.
+                # rows from `to`. `*` expands the last, and the binder names
+                # it.
                 input_frames = [
                     InputFrame(to),
                     *([] if it is None else [InputFrame(it, donor=to)]),
                 ]
                 # The struct's input: the element, or the `it` given.
                 input_frame = input_frames[-1]
+                bound_name_frame = BoundNameFrame(
+                    input_frame.input_lqp, bound_name=bound_name(body.binder)
+                )
                 projection, spans = builder._visit_struct(
                     body.fields,
-                    [*scope, *input_frames, BoundNameFrame(input_frame.input_lqp)],
+                    [*scope, *input_frames, bound_name_frame],
                     input_frame,
                 )
                 builder._spans.setdefault(projection, body.span)
@@ -394,6 +402,7 @@ class Builder:
                     # from an AST that lives only during this call, so its
                     # `id` is not kept.
                     builder._built[id(body)] = projection
+                    builder._record_binder(body.binder, input_frame.input_lqp)
                 function_spans[name] = spans
                 return projection
 
@@ -425,6 +434,7 @@ class Builder:
                 singleton_message("filter", context_cardinality(scope)), node.obj.span
             )
 
+        self._record_binder(node.binder, input_lqp)
         predicate_scope = self._element_scope(input_lqp, scope, node.binder)
         predicate = self.visit(node.expr, predicate_scope)
         predicate_type = predicate.output_type
@@ -447,11 +457,13 @@ class Builder:
         bound name (`it` or the binder's) in the body is a direct edge to the
         input's LQP."""
         input_lqp = self.visit(node.input, scope)
+        self._record_binder(node.binder, input_lqp)
         bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(node.binder))
         return self.visit(node.body, [*scope, bound_name_frame])
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> lqp.LQPNode:
         input_lqp = self.visit(node.obj, scope)
+        self._record_binder(node.struct.binder, input_lqp)
         input_frame = InputFrame(input_lqp)
         bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(node.struct.binder))
         projection, _ = self._visit_struct(
@@ -465,6 +477,7 @@ class Builder:
         the input's cardinality. There is no node to assemble a struct: the
         value per element is its LQP."""
         input_lqp = self.visit(node.obj, scope)
+        self._record_binder(node.binder, input_lqp)
         element_scope = self._element_scope(input_lqp, scope, node.binder)
         return self.visit(node.expr, element_scope)
 
@@ -483,6 +496,12 @@ class Builder:
             BoundNameFrame(input_lqp, bound_name=bound_name(binder)),
         ]
 
+    def _record_binder(self, binder: ast.Binder | None, bound: lqp.LQPNode) -> None:
+        """Keep the value a written binder names, so that `type_of(binder)`
+        gives its type."""
+        if binder is not None:
+            self._built[id(binder)] = bound
+
     def _visit_struct(
         self, fields: list[ast.BodyItem], scope: Scope, input_frame: InputFrame | None
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
@@ -492,8 +511,10 @@ class Builder:
         caller pushes the frames of what the struct is applied to: for a
         projection, an input frame for the element and a `BoundNameFrame`
         binding it; for a function argument, input frames and a
-        `BoundNameFrame`; for a struct literal, none. `*` expands the fields of
-        `input_frame`'s input; without one (a struct literal) `*` is an error.
+        `BoundNameFrame`; for a struct literal, a `BoundNameFrame` over `{}`
+        (docs/scope.md). `*` expands the fields of
+        `input_frame`'s input; without one, a struct literal's input is `{}`,
+        and `*` expands nothing.
 
         Fields are stored relative to the context by dropping its axes: in
         context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
@@ -521,10 +542,8 @@ class Builder:
             match field:
                 case ast.Star():
                     if input_frame is None:
-                        raise AnnotationError(
-                            "'*' needs an input to expand; it is allowed only in a projection",
-                            field.span,
-                        )
+                        # `{}` has no fields.
+                        continue
                     star_type = input_frame.input_lqp.output_type
                     if not isinstance(star_type.element, StructType):
                         raise AnnotationError("'*' needs a struct input to expand", field.span)
@@ -537,11 +556,7 @@ class Builder:
                         add(field_def.name, access, field.span)
                 case ast.StructItem(name=name, expr=expr):
                     if name in seen:
-                        # Only a struct literal has no input.
-                        duplicate = (
-                            "duplicate field" if input_frame is None else "duplicate output field"
-                        )
-                        raise AnnotationError(f"{duplicate} {name!r}", field.span)
+                        raise AnnotationError(f"duplicate field {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)
 
         output_type = NqlType(StructType(fields=tuple(out_fields)), input_cardinality)
