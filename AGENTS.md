@@ -108,6 +108,11 @@ These apply to every agent that prepares a PR:
   and silently revert the PR.
 - **Follow-ups live in the session, not in code.** Track them in the
   session's task list or handover, never as TODO comments.
+- **A failed check is never re-run silently.** When a CI check fails, tell
+  the owner which check and step failed and whether it has failed
+  before; re-run it only with their go-ahead. A test that fails twice
+  gets a fix task before merges rely on re-runs of it. `/ship`'s "CI
+  green" means green without an unexplained re-run.
 - **The owner merges.** Do not merge a PR unless the owner says so in
   your session. In orchestrated work, the session the owner approves
   a PR in merges it, whether the child or the orchestrator; no
