@@ -62,7 +62,7 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 
 ### Nullability
 
-Every type is non-nullable by default. A trailing `?` marks a type as nullable:
+Every type is non-nullable by default. A trailing `?` marks a type as nullable. The typing rules are in [types.md](types.md#nullability-proposed).
 
 ```
 int       -- cannot be null
@@ -87,24 +87,22 @@ The type system tracks nullability at every step, so the output type always refl
 
 Three ways to resolve a `T?` to `T`:
 
-**`.or(default)`** — provide a fallback value:
+**`??`** — provide a fallback value:
 
 ```
-price.or(0.0)              -- float? → float
-address.city.or("unknown") -- text?  → text
+price ?? 0.0               -- float? → float
+address.city ?? "unknown"  -- text?  → text
 ```
 
-**`!`** — assert non-null; runtime error if null. Shorthand for `.or_error()`:
+**`!`** — assert non-null; runtime error if null:
 
 ```
 price!                     -- float? → float, error if null
-price.or_error()           -- equivalent
-price.or_error("price must be set")   -- with message
 ```
 
-**`.has_value()`** — filter nulls out; narrows the type in the result:
+**`has_value()`** — test for a value; a filter on it does not change the field's type:
 ```
-product[price.has_value()].{name, price}   -- price is float in the projection, not float?
+product[has_value(price)].{name, price}    -- price is still float?
 ```
 
 #### Casts and nullability
@@ -134,7 +132,7 @@ This means `avg`, `min` and `max` results almost always require null handling be
 
 ```
 customer.{
-    avg_order_value: avg(orders.total).or(0.0),   -- float, 0 for new customers
+    avg_order_value: avg(orders.total) ?? 0.0,    -- float, 0 for new customers
     last_order:      max(orders.created)           -- timestamp?, caller decides
 }
 ```
@@ -145,8 +143,8 @@ Filter conditions must be `bool`, not `bool?`. Using a nullable value directly i
 
 ```
 product[price > 10]                             -- compile error if price: float?
-product[price.or(0) > 10]                      -- null treated as 0
-product[price.has_value()][price > 10]         -- filter nulls first; price is float in second filter
+product[(price ?? 0) > 10]                     -- null treated as 0
+product[has_value(price)][price! > 10]         -- filter nulls first; price is still float?, so assert
 ```
 
 ---
@@ -517,9 +515,9 @@ race.{
 | Filter | `T[condition]` | chainable |
 | Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})` | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
 | Cast | `expr::type` | target type must match source nullability; compile error otherwise |
-| Null assert | `expr!` | `T?` → `T`; runtime error if null; shorthand for `.or_error()` |
-| Null coalesce | `expr.or(default)` | `T?` → `T`; substitute default if null |
-| Null check | `expr.has_value()` | `T?` → `bool`; true if non-null; narrows type in filter |
+| Null assert | `expr!` | `T?` → `T`; runtime error if null |
+| Null coalesce | `expr ?? default` | `T?` → `T`; substitute default if null |
+| Null check | `has_value(expr)` | `T?` → `bool`; true if non-null |
 | Order | `sort(T, by: desc(f))` | produces `ordered_table` |
 | Slice | `T[:n]`, `T[n]`, `T[n:m]` | `[n]` → `struct`; non-deterministic on `table` |
 | Aggregate | `count(T)`, `sum(T.f)` etc. | one scalar from the immediate elements of the input list |
@@ -535,17 +533,18 @@ race.{
 
 | Precedence (tightest first) | Operators and constructs |
 |---|---|
-| 1 | Path steps, function calls and postfix brackets `[ ]` |
+| 1 | Path steps, function calls, postfix brackets `[ ]` and `!` |
 | 2 | Unary `-`, `not` |
 | 3 | `*`, `/`, `%` |
 | 4 | `+`, `-` |
 | 5 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
 | 6 | `and` |
 | 7 | `or` |
-| 8 | Pipe `\|` |
+| 8 | `??` |
+| 9 | Pipe `\|` |
 
 A comparison takes two operands. Write `low < x and x < high` to test both bounds.
-Other binary operators at the same precedence group from the left, so
+Other binary operators at the same precedence, `??` included, group from the left, so
 `a - b - c` means `(a - b) - c`. The pipe binds last, so
 `orders | count(it) + 1` means `orders | (count(it) + 1)`.
 
@@ -619,10 +618,7 @@ order.{number, maybe_created::date}      -- compile error: source is nullable, t
 order.{number, shipped!::date}      -- timestamp? → date, runtime error if null
 ```
 
-`!` is also the shorthand for `.or_error()`:
-
 ```
-price!            -- T? → T, equivalent to price.or_error()
 price!::int       -- T? → int, assert then cast
 ```
 

@@ -12,7 +12,7 @@
       "examples": [
         { "query": "price ?? 0.0", "comment": "float? → float, fallback" },
         { "query": "price!", "comment": "float? → float, runtime error if null" },
-        { "query": "has_value(price)", "comment": "float? → bool, narrow in filter" }
+        { "query": "has_value(price)", "comment": "float? → bool, true if present" }
       ]
     },
     {
