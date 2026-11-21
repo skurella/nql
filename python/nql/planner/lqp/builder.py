@@ -232,10 +232,11 @@ class Builder:
         binder, names the `{}`, and `*` expands nothing."""
         # `{}`, once per row of the context: what the literal `{}` builds.
         unit, _ = self._visit_struct([], scope, None)
-        self._spans.setdefault(unit, node.span if node.binder is None else node.binder.span)
         self._record_binder(node.binder, unit)
         bound_name_frame = BoundNameFrame(unit, bound_name=bound_name(node.binder))
         projection, _ = self._visit_struct(node.fields, [*scope, bound_name_frame], None)
+        # `{}` spans its first read; unread, it is not in the plan.
+        self._spans.setdefault(unit, node.span)
         return projection
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
