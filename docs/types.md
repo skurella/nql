@@ -138,13 +138,17 @@ the value nor, for a list, on its elements, is an annotation error.
 
 A projection or filter with `.` over a list with optional elements sees every
 element as it is, null ones included: in the body or predicate, `it` has the
-optional element type, and a field `f` of an element of type
-`struct{f: int}?` is `int?`. The same holds for `x.{…}` and `x.(e)` on an
-optional `x`. For `marks = [6, null, 8]`, `marks.(it ?? 0)` is `[6, 0, 8]` of type
-`list(int)`. For
-`rows = [{f: 5}, null, {f: -1}]`, `rows[f > 0]` is an annotation error,
-`rows[(f ?? 0) > 0]` is `[{f: 5}]`, and `rows[has_value(it)]` is
+optional element type. A bare field name `f` stands for `it.f`, so for an
+element of type `struct{f: int}?` it is an annotation error, as `it.f` is;
+write `it?.f`. The same holds for `x.{…}` and `x.(e)` on an optional `x`. For
+`marks = [6, null, 8]`, `marks.(it ?? 0)` is `[6, 0, 8]` of type `list(int)`.
+For `rows = [{f: 5}, null, {f: -1}]`, `rows[f > 0]` is an annotation error,
+`rows[(it?.f ?? 0) > 0]` is `[{f: 5}]`, and `rows[has_value(it)]` is
 `[{f: 5}, {f: -1}]` with the type of `rows`.
+
+`?[p]` skips only a null list: for `xs: list(T)?`, `xs?[p]` is null when `xs` is
+null and otherwise filters as `[p]` does, seeing optional elements as they are.
+On a list that is not optional, `?[p]` is an annotation error.
 
 The pipe does not carry null: in `x | e`, `it` has the type `T?` of `x`.
 
