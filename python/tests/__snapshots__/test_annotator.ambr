@@ -2424,7 +2424,7 @@
 # ---
 # name: test_it_annotation_error[courses.{x: {it => t: it.title}}]
   '''
-  no field 'title' in {}
+  no field 'title'
   
   1 | courses.{x: {it => t: it.title}}
     |                       ^^^^^^^^
@@ -2440,7 +2440,7 @@
 # ---
 # name: test_it_annotation_error[students | {a: it.name}]
   '''
-  no field 'name' in {}
+  no field 'name'
   
   1 | students | {a: it.name}
     |                ^^^^^^^
@@ -2472,7 +2472,7 @@
 # ---
 # name: test_it_annotation_error[students.{r: {s: it, n: it.name}}]
   '''
-  no field 'name' in {}
+  no field 'name'
   
   1 | students.{r: {s: it, n: it.name}}
     |                         ^^^^^^^
@@ -2480,7 +2480,7 @@
 # ---
 # name: test_it_annotation_error[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
   '''
-  no field 'name' in {}
+  no field 'name'
   
   1 | term | {a: it.name, w: it.weeks, d: it.weeks * 2}
     |            ^^^^^^^
@@ -2488,7 +2488,7 @@
 # ---
 # name: test_it_annotation_error[{g => a: (g | it).x}]
   '''
-  no field 'x' in {}
+  no field 'x'
   
   1 | {g => a: (g | it).x}
     |          ^^^^^^^^^^

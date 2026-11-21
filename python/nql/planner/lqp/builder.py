@@ -168,8 +168,7 @@ class Builder:
             raise AnnotationError("cannot access field on non-struct type", node.span)
         obj_struct = obj_type.element
         if not obj_struct.has_field(node.name):
-            in_empty = " in {}" if not obj_struct.fields else ""
-            raise AnnotationError(f"no field {node.name!r}{in_empty}", node.span)
+            raise AnnotationError(f"no field {node.name!r}", node.span)
         return lqp.FieldAccessNode(
             output_type=effective_field_type(
                 obj_struct.get_field(node.name).field_type, obj_type.cardinality
