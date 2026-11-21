@@ -91,6 +91,10 @@ point to another worker. Answer Y to cut over.
 
 The local password is `nql` (from `.dev.vars`).
 
+Screenshot and probe scripts set the session cookie below instead of logging in through the
+form: the local D1 allows five login attempts per window, so scripted form logins soon hang
+at the login gate. If locked out, clear the `auth_attempt` table.
+
 To generate a valid session token programmatically (e.g. for Playwright scripts):
 
 ```js
