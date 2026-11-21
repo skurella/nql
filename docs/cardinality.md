@@ -128,8 +128,7 @@ ScanNode(customer)  : struct{name: text, age: int} @ (A,)
 A bare identifier like `customer` resolves through the ordinary
 scope mechanism: a root `SchemaFrame` sits at the bottom of every
 scope and lookups against it produce a `ScanNode`. This makes "what is
-`customer`?" a scope question, not a parser question — and gives
-`as` a natural place to attach an alias.
+`customer`?" a scope question, not a parser question.
 
 ### Relative Field Type
 
@@ -364,7 +363,7 @@ not `items.count * items.price`. So `(A,)` with `(A,)` is valid as
 
 The error cases are deliberate. NQL's table model is nesting-shaped, not
 Cartesian-shaped. Combining unrelated tables requires an explicit
-operation that introduces nesting, relationship traversal, join-like
+operation that introduces nesting, join-like
 filtering, flattening, or aggregation. A plain `+` does not invent a
 Cartesian product.
 
@@ -522,8 +521,7 @@ operators. Not all operators exist yet.
 | Aggregate | `K ++ C -> K`, `C` non-empty | Every axis in `C` is folded into one reduction. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
-| `order_by` | preserves stack | Ordered flag on the innermost alignment. |
-| Relationship traversal | `C -> C ++ (B,)` | Fresh inner B under each outer row. |
+| `sort` | preserves stack | Ordered flag on the innermost alignment. |
 | Flatten | `K ++ C -> K ++ (F,)`, `C` at least two axes | Concatenates every axis in `C` into one list with a fresh alignment F, once per row of `K`: `flatten(degrees.years.modules)` is every module. |
 | Union `T @ (..., A), T @ (..., B)` | both inputs' innermost replaced by a fresh shared alignment C; outer prefixes must match | Mints a fresh innermost alignment from two inputs whose innermost alignments are typically unrelated. The outer prefixes must be alignment-equal; the innermost are not (combining them is union's job). |
 
@@ -607,19 +605,20 @@ The key check is that `x`'s stored field type is `int @ ()`. If it were
 stored as `int @ (A,)`, field access from the outer projection would
 double-prepend A.
 
-### Nested Relationship
+### Projecting a nested table field
 
-Future query:
+Each customer has an `orders` field:
 
 ```nql
-customer.{orders: .orders.{id, total: price * quantity}}
+customer.{orders: orders.{id, total: price * quantity}}
 ```
 
 Assume:
 
 ```text
-customer : struct{name: text} @ (A,)
-.orders  : struct{id: int, price: float, quantity: int} @ (A, B)
+order row      : struct{id: int, price: float, quantity: int}
+customer       : struct{name: text, orders: order row @ (B,)} @ (A,)
+customer.orders: order row @ (A, B)
 ```
 
 The inner projection over orders preserves `(A, B)`:
@@ -683,21 +682,20 @@ struct{
 Future query:
 
 ```nql
-customer.order_by(age desc)[0]
+sort(customer, by: desc(age))[0]
 ```
 
 - `customer : struct{name, age} @ (A,)`.
-- `.order_by(age desc)` preserves the stack (ordered flag on the
+- `sort(customer, by: desc(age))` preserves the stack (ordered flag on the
   innermost alignment): `struct{name, age} @ (A,)`.
 - `[0]` pops the last axis: `struct{name, age} @ ()`.
 
 `[0]` is the user-facing route from a one-axis many-shaped value to
 a singleton. There is no implicit downcast.
 
-### Equijoin Without a Declared Relationship
+### Equijoin by predicate
 
-Two independently-scanned tables joined by a predicate, with no
-schema-level relationship:
+A filter compares fields from two independently scanned tables:
 
 ```nql
 left_table.{joined: right_table[l_id = r_id]}
@@ -772,6 +770,3 @@ The first table slice now has the core cardinality machinery:
 cardinality stacks, relative field-type helpers, scans, row-major table
 execution, `LiftNode` insertion, nested table field access, and
 reference-site lifts.
-
-The remaining near-term gap is a language feature rather than a
-different type model: aliases via `as`.
