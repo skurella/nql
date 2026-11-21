@@ -243,7 +243,7 @@ class Builder:
         if resolved is None:
             match node.name:
                 case ast.IT:
-                    # `resolve` finds `it` only in the innermost input or pipe
+                    # `resolve` finds `it` only in the innermost bound-name
                     # frame, and only when that frame binds `it`. If such a
                     # frame encloses the name, its binder has another name:
                     # point the user at that name.
@@ -474,8 +474,9 @@ class Builder:
     ) -> Scope:
         """The scope of a body evaluated once per element of `input_lqp`: a
         value projection's body or a filter predicate. It is `scope` plus an
-        input frame for the element, which binds the binder's name (`it`
-        without one) and resolves the element's fields (docs/scope.md)."""
+        input frame that resolves the element's fields and a bound-name frame
+        that binds the element to the binder's name, `it` without one
+        (docs/scope.md)."""
         return [
             *scope,
             InputFrame(input_lqp),
@@ -489,9 +490,9 @@ class Builder:
         one struct per row of the context `K` of `scope`, with a growing
         output frame in which each field sees the fields before it. The
         caller pushes the frames of what the struct is applied to: for a
-        projection, an input frame for the element and a `BoundNameFrame` binding
-        it; for a function argument, input frames and a `BoundNameFrame`; for a
-        struct literal, none. `*` expands the fields of
+        projection, an input frame for the element and a `BoundNameFrame`
+        binding it; for a function argument, input frames and a
+        `BoundNameFrame`; for a struct literal, none. `*` expands the fields of
         `input_frame`'s input; without one (a struct literal) `*` is an error.
 
         Fields are stored relative to the context by dropping its axes: in

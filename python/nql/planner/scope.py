@@ -28,10 +28,10 @@ class InputFrame:
     """A frame contributed by the input of a projection, a value projection,
     a filter or a function argument such as `group`'s `by:` or `into:`: the
     element's fields, and the rows of the body inside it. It binds no name;
-    an `BoundNameFrame` above it binds the element. A field resolves to a
-    `FieldAccessNode` over
-    `input_lqp`, made on its first read and kept in `field_accesses`, so
-    every read of a field through this frame shares one.
+    a `BoundNameFrame` above it binds the element. A field resolves to a
+    `FieldAccessNode` over `input_lqp`, made on its first read and kept in
+    `field_accesses`, so every read of a field through this frame shares
+    one.
 
     Its rows, the context `K` of the body inside it, are the input's. Given
     a `donor`, a node whose cardinality the input's starts with, they are
@@ -122,7 +122,7 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
     """Resolve `name` in `scope` (docs/scope.md).
 
     Walks the frames innermost → outermost and takes the first frame whose
-    `lookup` finds the name. An `BoundNameFrame` sits above the input frame of its
+    `lookup` finds the name. A `BoundNameFrame` sits above the input frame of its
     element, so a bound name is found before the element's fields, a nested
     step reaches an enclosing element by its binder's name, and a name of
     an inner frame hides it.
@@ -153,7 +153,7 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
 
 
 def bound_name(binder: ast.Binder | None) -> str:
-    """The name an `BoundNameFrame` binds: the binder's, or `it` without one."""
+    """The name a `BoundNameFrame` binds: the binder's, or `it` without one."""
     return ast.IT if binder is None else binder.name
 
 
