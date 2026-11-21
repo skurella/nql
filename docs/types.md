@@ -81,7 +81,7 @@ projection act on immediate elements instead.
 specified in the language spec. The current implementation differs from it:
 an aggregate folds every axis past `K` (`count(arr)` is `3`); `min`, `max` and
 `avg` have non-nullable result types and raise an execution error on empty
-input; and `sum`, `min`, `max` and `avg` accept only numeric elements. The
+input; and `min` and `max` accept only numeric elements. The
 cardinality of `group`, `flatten` and the other operators is in
 [cardinality.md](cardinality.md#operator-survey).
 
@@ -115,8 +115,9 @@ with the implementation.
 ### Steps on a nullable value
 
 For `x: T?`, the steps `x.f`, `x.{…}`, `x.(e)` and `x[p]` are typed on a
-present `T`. If the step gives `U`, the result is `U?`. The step is evaluated
-only when `x` is present; a null `x` gives null.
+present `T`. If the step gives `U`, the result is `U?`, and a null `x` gives
+null. [Evaluation](#evaluation) says which parts of the step may still be
+evaluated for a null `x`.
 
 Over a list whose elements are nullable, `.f`, `.{…}` and `.(e)` apply per
 element, and a null element gives a null element in its place. For a list
@@ -148,10 +149,13 @@ skip their right side. The plan may evaluate parts that do not depend on the
 element up front, even for a null value or an empty list: `a[false].(1 / 0)`
 may yield `[]` or raise a division-by-zero error.
 
-Proposed: a part that depends on the element is evaluated only for present
-values and only for the elements an earlier filter kept. The plan may still
+Proposed: the parts of a step's body that depend on the element are
+evaluated only when the value the step applies to is present, and only for
+the elements an earlier filter kept. The plan may still
 evaluate it as a whole column, but over the list the step receives, after
-those filters. So `rows[has_value(mark)].(mark!)` never raises.
+those filters. So `rows[has_value(mark)].(mark!)` never raises, but
+`rows[has_value(mark) and mark! > 0]` may, because `and` does not skip its
+right side.
 
 ### Resolving a nullable value
 
@@ -163,9 +167,9 @@ those filters. So `rows[has_value(mark)].(mark!)` never raises.
 
 `avg(marks) ?? 0` has type `float` and is `0.0` for an empty list of marks.
 `has_value` tests the outermost `?` of its operand. For the transcript above,
-`has_value(transcript.marks)` is false for an absent transcript and true for
-each present list, including the empty one. A null mark inside a present list
-does not make the list absent.
+`has_value(transcript.marks)` is false for a null transcript and true for a
+present list, including the empty one. A null mark inside a present list does
+not make the list null.
 
 [Operator precedence](query-language.md#operator-precedence) places `??`
 between `or` and the pipe, so `mark > (avg(marks) ?? 0)` needs its
@@ -174,15 +178,16 @@ parentheses. `!` is a postfix operator with the precedence of a step;
 
 A nullable value comes from a catalog field declared nullable, from a step or
 operator with a nullable operand, from `??` with a nullable fallback, from a
-cast to `T?`, or from `min`, `max` and `avg`.
+[cast](query-language.md#casts-and-nullability) to `T?`, or from `min`, `max` and `avg`.
 
 A filter predicate must have type `bool`. For a row field `mark: int?`,
 `rows[mark > 0]` is an annotation error and `rows[(mark ?? 0) > 0]` is valid.
 A filter does not change field types: `rows[has_value(mark)]` keeps
 `mark: int?`, and `rows[has_value(mark)][mark! > 0]` asserts it.
 
-The [aggregates](query-language.md#aggregates) on nullable results and
-null elements are specified in the language spec.
+Aggregate result types, and `count` over null elements, are specified in the
+[language spec](query-language.md#aggregates); the other aggregates over null
+elements are an open question.
 
 ### Open questions
 

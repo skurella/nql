@@ -516,7 +516,7 @@ race.{
 | Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})` | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
 | Cast | `expr::type` | target type must match source nullability; compile error otherwise |
 | Null assert | `expr!` | `T?` → `T`; runtime error if null |
-| Null coalesce | `expr ?? default` | `T?` → `T`; substitute default if null |
+| Null coalesce | `expr ?? default` | `T?` → `T` (`T?` if the default is nullable); substitute default if null |
 | Null check | `has_value(expr)` | `T?` → `bool`; true if non-null |
 | Order | `sort(T, by: desc(f))` | produces `ordered_table` |
 | Slice | `T[:n]`, `T[n]`, `T[n:m]` | `[n]` → `struct`; non-deterministic on `table` |
@@ -616,10 +616,7 @@ order.{number, maybe_created::date}      -- compile error: source is nullable, t
 
 ```
 order.{number, shipped!::date}      -- timestamp? → date, runtime error if null
-```
-
-```
-price!::int       -- T? → int, assert then cast
+price!::int                         -- T? → int, assert then cast
 ```
 
 ---
