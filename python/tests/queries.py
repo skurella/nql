@@ -380,7 +380,7 @@ ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1, y: 2}.{a: x + y}.{b: a * 2}",
     "{x: 1}.{}",
     "{x: 1, y: 2}.{x: 99, *}",
-    # A bare item is `name: name`: a sibling ref shares its access node,
+    # A shorthand field is `name: name`: a sibling ref shares its access node,
     # `*` skips it, and the input frame shadows the catalog.
     "{x: 1}.{x, y: x + 1}",
     "{x: 1, y: 2}.{y, *}",
@@ -429,7 +429,7 @@ SCOPE_QUERIES = [
     "courses.{all_results: {grades: results.grade}}",
     "courses.{all_results: {grades: results.grade, curved: results.grade + 5}}",
     "courses.{all_results: {rows: results.{student_name, grade}}}",
-    # A bare projection item is `name: name`, so it walks outward like any
+    # A shorthand projection field is `name: name`, so it walks outward like any
     # other name: past the input frame to a catalog entry.
     "students.{name, department}",
     "students.{name, term}",
@@ -488,10 +488,10 @@ NESTED_CARDINALITY_QUERIES = [
     "courses.{m: {t: title}, x: labs.{n: m}}",
     'courses.{x: labs.{t: staff_name = "Mead" and week > 1}}',
     'courses.{s: staff_name, x: labs[s = "Mead" or week > 1]}',
-    # Bare items (`{x}` is `{x: x}`) resolving to an enclosing input or sibling.
+    # Shorthand fields (`{x}` is `{x: x}`) resolving to an enclosing input or sibling.
     "courses.{x: lectures.{staff_name}}",
     "courses.{t: title, x: labs.{t, room}}",
-    # Items without `name:` through nested tables.
+    # Keyless fields through nested tables.
     "courses.{title, lectures.{week}}",
     "degrees.{name, years.{modules.{credits}}}",
 ]
@@ -520,7 +520,7 @@ IT_QUERIES = [
     "courses.{x: lectures[week > 1].{w: it}}",
     # Over a group result: the group row.
     "group(students, by: {cohort}).{g: it, n: count(it.value)}",
-    # A `by:` body is a projection body over the grouped element.
+    # A `by:` struct is a projection's struct over the grouped element.
     "group(students, by: {c: it.cohort})",
     # `it` passed whole to an aggregate.
     "courses.{n: count(it.lectures)}",
@@ -557,8 +557,8 @@ PIPE_QUERIES = [
     "term.weeks | it * 2",
     # A pipe as a postfix input.
     "(students | it).{name}",
-    # Inside a projection item, a filter predicate, a call argument and a
-    # `by:` item. The pipe adds no rows, so the aggregate context is the
+    # Inside a projection field, a filter predicate, a call argument and a
+    # `by:` field. The pipe adds no rows, so the aggregate context is the
     # enclosing one.
     "courses.{n: lectures | count(it)}",
     "degrees[years | count(it) > 0]",
@@ -714,9 +714,9 @@ VALUE_PROJECTION_QUERIES = [
     "courses.(students.name)",
     "term.(1)",
     "students[cohort > 9999].(1)",
-    # A struct literal body is a struct per row.
+    # A struct literal is a struct per row.
     "courses.({t: title, n: count(lectures)})",
-    # Nested inside a projection item or a filter predicate; outer names
+    # Nested inside a projection field or a filter predicate; outer names
     # resolve through the surrounding scopes.
     "courses.{title, w: lectures.(week * 2)}",
     "courses.{x: lectures.(labs)}",
@@ -834,7 +834,7 @@ BINDER_QUERIES = [
     "courses[false].{x: {g => a: g}}",
     "courses.{x: {g => y: {h => a: g, b: h}}}",
     "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}",
-    # An item or an inner binder hides a binder's name.
+    # A field or an inner binder hides a binder's name.
     "{g => g: 1, h: g}",
     "courses.{c => x: {c => a: c}}",
 ]

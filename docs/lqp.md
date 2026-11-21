@@ -113,29 +113,33 @@ struct constructors, projections, scans, filters and lifts
   (cardinality `()`) leave it `None` and reach their data through
   `FieldAccessNode` children or sibling-ref direct edges, as the
   bullet above describes. A table projection at cardinality `(A,)`
-  always points at its input — even when every binding already
+  always points at its input — even when every field already
   references it through a `FieldAccessNode`. The duplicate edge is
   execution-free (memoization de-dupes) but gives the executor a
-  uniform shape source for cases where bindings don't naturally
+  uniform shape source for cases where fields don't naturally
   cover the input (`customers.{}`) and serves as the donor for the lifts
-  of names and literals in its items. A struct literal embedded inside a table projection
+  of names and literals in its fields. A struct literal embedded inside a table projection
   also lowers to a `ProjectionNode` with this input edge: for
   `customers.{report: {name: name, totals: sales.total}}`, the inner
   `report` projection uses `customers` as its input edge so it can
   assemble one report per customer. Every child already starts with the
   projection's cardinality: a name or literal is lifted where it is read
-  (below). This isn't a
+  (below). A struct literal's bound name (`it`, or its binder's name)
+  lowers to an empty `ProjectionNode` over the same parent, none outside
+  any input frame, and is in the plan only when read: `projection {} : {}`
+  at top level, `projection from %0 {} : {} @ (A,)` inside a projection
+  over `%0`. This isn't a
   retreat from "no row-context marker"; the executor still dispatches on
   `output_type.cardinality`, not on the edge's presence.
 
   The builder finds this shape source in the scope: the parent LQP is
   the one the innermost input frame holds (its donor, for an `into:`
-  body), and there is none outside
+  struct), and there is none outside
   every input frame. When it
   lowers a projection, it first builds the projection input, then builds
-  every projection item in a scope whose innermost input frame holds
+  every projection field in a scope whose innermost input frame holds
   that input LQP. A value
-  projection `x.(e)` is lowered the same way as a single item and has no node of
+  projection `x.(e)` is lowered the same way as a single field and has no node of
   its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
   computes one value per element of `x`. Each AST node
   is built exactly once; a name that resolves to a field of an input
@@ -169,7 +173,7 @@ struct constructors, projections, scans, filters and lifts
   `orders @ (A, B)` preserves the outer `A` and produces `(A, C)`.
 - **`GroupByNode` carries an explicit `input` edge and a `key` edge.**
   For `group(products, by: {cheap})`, the node consumes the whole products
-  table, and `key` is the `by:` body built as a `ProjectionNode` over that
+  table, and `key` is the `by:` struct built as a `ProjectionNode` over that
   input: one key struct per row, so keys may be computed expressions. Rows
   with equal keys form a group. The output is a new table with two
   fields: `key`, the group's key struct, and `value`, a nested table of
@@ -193,7 +197,7 @@ struct constructors, projections, scans, filters and lifts
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   aggregate's enclosing context `K`
   (the row cardinality of the innermost projection, value projection,
-  filter predicate, or `group` `by:` or `into:` body,
+  filter predicate, or `group` `by:` or `into:` struct,
   `()` at top level). The operand starts with `K` and must be longer;
   every axis past `K` is folded into
   one reduction. `output_type` alone records the target —
@@ -255,7 +259,7 @@ struct constructors, projections, scans, filters and lifts
   everything through `FieldAccessNode` keeps construction uniform:
   every field/column read goes through one. A later pass can
   shortcut the statically-resolvable cases — when a
-  `FieldAccessNode(struct, "a")` reads a field whose binding is
+  `FieldAccessNode(struct, "a")` reads a field whose value is
   already a known LQP node, replace the access with that node
   directly. The struct-field case (singleton-cardinality producer)
   is the easy one because both sides are concrete at build time.
@@ -326,7 +330,7 @@ flowchart BT
 
 How this falls out of scope.md plus build-time memoization:
 
-- `b: a` is a `StructItem` whose `expr` is a `NameRef("a")`.
+- `b: a` is a `NamedField` whose `expr` is a `NameRef("a")`.
   When the builder visits this `NameRef` it walks the scope and
   finds `a` in the projection's `input_frame`, which holds the
   already-built `Struct`. It lowers the name to a
@@ -358,7 +362,7 @@ Properties of this design:
   structurally-equal subtrees. The point for the design is that
   single-tier *allows* cross-operator sharing without restructuring
   — two-tier doesn't, regardless of pass.
-- The projection holds only `(name → node)` bindings — no nested
+- The projection holds only `(name → node)` fields — no nested
   expression tree.
 - Destructuring reads of complex-typed producers go through a
   `FieldAccessNode` — one node kind for both struct field reads
@@ -378,14 +382,14 @@ Properties of this design:
 **Expected rewrite passes** (none implemented yet) shorten this:
 
 - *Static field-access shortcut*: when a `FieldAccess(producer,
-  "a")` reads from a `ProjectionNode` whose `a` binding is
+  "a")` reads from a `ProjectionNode` whose `a` field is
   statically known, replace the access with the bound node
   directly. Here that rewrites
   `FieldAccess(Projection{a: Lit(1)}, "a")` to `Lit(1)`,
   collapsing both the access and the projection dependence.
 - *Constant folding*: `BinaryExpr(+, Lit(1), Lit(2)) → Lit(3)`.
 - *Projection elimination*: a passthrough projection whose
-  bindings are all single-source can be replaced by its input.
+  fields are all single-source can be replaced by its input.
 
 Both passes treat access nodes as just-another-pattern in the same
 DAG; this is the payoff of "one substrate."
@@ -427,7 +431,7 @@ flowchart BT
   declared input — it has no meaning outside this operator.
 - The expression for `c` references `a` via `InputRef(a)` — i.e. it
   reads from the operator's input, not from the projection's own
-  `b` binding. (Aliasing `b` against `a` is observed via name; the
+  `b` field. (Aliasing `b` against `a` is observed via name; the
   shared underlying value is the input's `a` port.)
 
 ## Worked example, side by side
@@ -437,7 +441,7 @@ flowchart BT
 | Concept | Design A (single-tier) | Design B (two-tier) |
 | --- | --- | --- |
 | `Lit(1)`, `Lit(2)` | top-level nodes | leaves of expression trees inside their operator |
-| `a + 1` (inside the struct body) | top-level `BinaryExpr`; `left` points at the same node `a` is bound to (`Lit(1)`), `right = Lit(1)`. *No `FieldAccess` here* — `a` is a sibling in the same struct, resolved through the growing frame to its bound node directly. | expression node *inside* the inner struct, refs `Lit(1)` (no input ports) |
+| `a + 1` (inside the struct) | top-level `BinaryExpr`; `left` points at the same node `a` is bound to (`Lit(1)`), `right = Lit(1)`. *No `FieldAccess` here* — `a` is a sibling in the same struct, resolved through the growing frame to its bound node directly. | expression node *inside* the inner struct, refs `Lit(1)` (no input ports) |
 | `b * 2` (inside the outer projection) | top-level `BinaryExpr`; `left = FieldAccess(struct, "b")` because `b` is a field of the projection's *input* struct (a different operator), `right = Lit(2)` | expression node *inside* the projection, refs `InputRef(b)` |
 | Inner struct | gathers `a → Lit(1)`, `b → BinExpr(Lit(1), Lit(1))` (after sibling-ref resolution) | owns expressions for `a` and `b`; expressions reference each other intra-operator |
 | Outer projection | gathers `c → BinExpr(FieldAccess(struct, "b"), Lit(2))` | owns expression for `c`, which `InputRef(b)`s the struct's port `b` |
@@ -446,39 +450,39 @@ In design A every BinaryExpr is poke-able from the outside. In design
 B the expression for `b * 2` is encapsulated by the projection;
 nothing outside the projection can hold a pointer to it.
 
-**When access nodes appear vs. when bindings are read directly.**
-Inside the body of a struct or projection, sibling references
+**When access nodes appear vs. when fields are read directly.**
+Inside a struct, sibling references
 resolve through the growing output frame (per `docs/scope.md`).
-What the frame holds depends on the kind of item that introduced
+What the frame holds depends on the kind of field that introduced
 the name:
 
-- A *StructItem* (`b: a + 1` in a projection, or `{a: 1, b: a + 1}`'s
+- A *NamedField* (`b: a + 1` in a projection, or `{a: 1, b: a + 1}`'s
   `a` in a struct literal) binds its name to the producer's built
   LQP. A later sibling ref lowers to that LQP — so you get a direct
   edge to the same node, no access wrapper, even from inside a nested
   projection.
-  A bare item (`{x: 1}.{x}`) is a StructItem too — the parser
+  A shorthand field (`{x: 1}.{x}`) is a NamedField too — the parser
   desugars it to `x: x` — so it binds to its `NameRef`'s LQP. That
   `NameRef` usually resolves to a field of the input and lowers to a
-  `FieldAccessNode`; a later sibling ref to the item gets that LQP, so
+  `FieldAccessNode`; a later sibling ref to the field gets that LQP, so
   it shares the access node.
 - *Star* (`{x: 1}.{*}`) binds each name to the `FieldAccessNode` of
   that field against the input, because the value being passed through
   is not a sibling expression but a field of the projection's input. A
   sibling ref to such a name (e.g. `y` in `{x: 1}.{*, y: x + 1}`) gets
   back that same node — interned per `(input frame, field)` so the
-  Star binding and any sibling refs to it share one access node.
+  `*` field and any sibling refs to it share one access node.
 
 So a `FieldAccess` appears whenever the consumer is *destructuring*
 a complex-typed producer it sees as an opaque value — including
-both explicit cases (`.foo` syntax, projection items that read the
+both explicit cases (`.foo` syntax, projection fields that read the
 input) and the indirect sibling-ref cases above (a ref to a
-`*`-expanded name, or to a bare item, whose built expression *is*
+`*`-expanded name, or to a shorthand field, whose built expression *is*
 the access node). It does *not* appear when the consumer is reading
 the whole value (a scalar consumer reading a scalar; `it`, which
 lowers to a direct edge to the input's built LQP; `flatten`, a future
 `sort` or a table↔struct conversion taking a struct or
-table as a unit); a sibling ref to a StructItem adds no access
+table as a unit); a sibling ref to a NamedField adds no access
 node of its own — it reuses whatever the field's expression built.
 
 ## Comparison across common operations
@@ -488,12 +492,12 @@ node of its own — it reuses whatever the field's expression built.
 > *"Given the output fields a downstream consumer needs from me,
 > which fields of my input do I actually need?"*
 
-- **A:** for each requested output, walk the binding's referenced
+- **A:** for each requested output, walk the field's referenced
   node and follow the DAG until you hit access nodes that read
   from the input. The set of `(input, field_name)` pairs covered
   is your needed input fields. The walk crosses arbitrarily many
   scalar nodes; the answer is correct but not one-line.
-- **B:** each binding's expression tree exposes its `InputRef`s
+- **B:** each field's expression tree exposes its `InputRef`s
   directly; union them. The answer is the union of `InputRef`s
   reachable in your *own* expressions — strictly local.
 
@@ -607,7 +611,7 @@ machinery depends on the design.
   Concretely-concretely: with rule 1 implemented and you spot a
   rewrite that wants to *promote* a scalar simplification into an
   operator-level change (e.g. "this BinaryExpr collapsed to a
-  constant; the projection now has a constant binding; therefore
+  constant; the projection now has a constant field; therefore
   the downstream filter can be folded") — that's two rule firings
   in two engines with a synchronization step between them, not one
   e-graph saturating to a fixpoint.
@@ -700,11 +704,11 @@ users.{name, doubled_age: age * 2}
   reads it.
 
 - **B (two-tier):** the BinaryExpr lives inside the projection's
-  expression bindings. The projection has an explicit input edge
+  expression fields. The projection has an explicit input edge
   to `users`. The expression's row context is *structural*: an
   expression inside an operator runs in that operator's iteration
   scope. The struct case is the same: the BinaryExpr lives inside
-  the struct's bindings, runs once when the struct is
+  the struct's fields, runs once when the struct is
   materialized. Each operator type has its own well-defined "what
   does it mean for an expression to live in me," and the
   expression's location in the structure picks the answer.
@@ -737,7 +741,7 @@ The line is not actually crisp; useful in-between points exist.
   for execution and pruning.
 - **Two-tier with intra-operator DAG sharing.** Expressions inside
   one operator form a DAG, not a tree, so e.g. `a + 1` referenced
-  by two output bindings is a single node within that operator.
+  by two output fields is a single node within that operator.
   Standard practice; sidesteps the worst intra-operator
   duplication.
 

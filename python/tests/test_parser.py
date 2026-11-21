@@ -20,7 +20,7 @@ PARSE_ERROR_QUERIES = [
     "students{name}",
     "{x: 1}{x}",
     "students[cohort >= 2024]{name}",
-    # There are no method calls, and a shorthand item cannot be a call.
+    # There are no method calls, and a shorthand field cannot be a call.
     "students.count(name)",
     "{x: 1}.x(1)",
     "count(students)(1)",
@@ -100,10 +100,10 @@ def test_parse_literals(ast_matches_snapshot: Callable[[str], bool], source: str
         '{name: "Alice", age: 42,}',
         "{outer: {inner: 1}}",
         "{x: 1}",
-        # `*` parses in any brace body; the LQP builder decides where it is allowed.
+        # `*` parses in any struct; the LQP builder decides where it is allowed.
         "{*}",
         "{a: 1, *}",
-        # An item spans its parenthesised value whole.
+        # A field spans its parenthesised value whole.
         "{a: (1)}",
         "{(a)}",
     ],
@@ -228,7 +228,7 @@ def test_parse_field_ref_and_projection(
     assert ast_matches_snapshot(source)
 
 
-# --- Keyless items ------------------------------------------------------------
+# --- Keyless fields -----------------------------------------------------------
 
 
 # An item without `name:` takes the name its expression implies.
@@ -248,7 +248,7 @@ def test_parse_field_ref_and_projection(
         "group(t, by: {a.{b}})",
     ],
 )
-def test_parse_keyless_items(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+def test_parse_keyless_fields(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 

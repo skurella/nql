@@ -26,9 +26,9 @@ class Default(Enum):
     """An argument the LQP builder supplies when a call leaves out a
     parameter."""
 
-    # The whole element, the `{*}` body: group's `by:` key.
+    # The whole element, the `{*}` struct: group's `by:` key.
     ALL_FIELDS = "all_fields"
-    # The applied-to list as `value`, the `{value: it}` body: group's `into:`.
+    # The applied-to list as `value`, the `{value: it}` struct: group's `into:`.
     IT_AS_VALUE = "it_as_value"
 
 
@@ -40,14 +40,14 @@ class Scoping(Enum):
     # In the call's own scope: one value per row of the call's context K.
     VALUE = "value"
     # A function of an element, which the callee applies to each element of
-    # a list it names, like the body of a projection over that list.
+    # a list it names, like the struct of a projection over that list.
     FUNCTION = "function"
 
 
 @dataclass(frozen=True)
 class Parameter:
     """A parameter, and where its argument is evaluated. A `FUNCTION`
-    argument is a struct literal; its `example` is shown when it is not."""
+    argument is a struct; its `example` is shown when it is not."""
 
     name: str
     scoping: Scoping = field(default=Scoping.VALUE, kw_only=True)
@@ -113,7 +113,7 @@ class Call(ABC):
 
     @abstractmethod
     def function_span(self, name: str, field: str) -> Span:
-        """The span of the item of the `FUNCTION` argument `name`, already
+        """The span of the field of the `FUNCTION` argument `name`, already
         applied, that produced its output field `field`."""
 
 
@@ -149,7 +149,7 @@ class AggregateFunction(ListFunction, Aggregate):
         """
         An aggregate's result is at its context K: the cardinality of the
         innermost enclosing projection, value projection, filter predicate, or
-        `group` `by:` or `into:` body (`()` at top level). Its operand starts with K, and
+        `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
         it folds every axis of the operand past K; there must be at least one.
 
         - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
@@ -195,8 +195,8 @@ class GroupFunction(ListFunction):
     )
 
     def build(self, call: Call) -> lqp.LQPNode:
-        """`group(x, by: {k1, k2})`. The `by:` struct literal is the key: it
-        is evaluated per element of `x` like the body of `x.{...}`, and
+        """`group(x, by: {k1, k2})`. The `by:` struct is the key: it
+        is evaluated per element of `x` like the struct of `x.{...}`, and
         elements with equal keys form a group. Each output row is the key's
         fields spliced next to `value`. Without `by:` the key is the whole
         element, as with `by: {*}`: `group` finds distinct elements and

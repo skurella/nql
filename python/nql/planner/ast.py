@@ -24,8 +24,8 @@ class Literal(Node):
 
 
 @dataclass(eq=False)
-class StructItem(Node):
-    """A `name: expr` item in a struct literal or projection. Shorthand
+class NamedField(Node):
+    """A `name: expr` field of a struct. Shorthand
     `{x}` desugars to `{x: x}` at parse time."""
 
     name: str
@@ -41,18 +41,18 @@ class Star(Node):
     pass
 
 
-BodyItem = StructItem | Star
+Field = NamedField | Star
 
 
 @dataclass(eq=False)
-class StructLiteral(Node):
+class Struct(Node):
     """A struct `{[binder =>] fields}`: a struct literal such as
     `{name: "Alice", age: 42}`, the struct of a projection `x.{...}`, or a
     function argument such as `group`'s `by:`. Fields are ordered and each
     may reference earlier siblings by name. A binder names the struct's
     input (docs/scope.md)."""
 
-    fields: list[BodyItem]
+    fields: list[Field]
     binder: Binder | None = None
 
 
@@ -146,7 +146,7 @@ class Projection(Node):
     field expressions, but names do not walk past this boundary."""
 
     obj: Expression
-    struct: StructLiteral
+    struct: Struct
     # The projection's own text, `.{...}`, without its input.
     suffix_span: Span
 
@@ -171,7 +171,7 @@ class ValueProjection(Node):
 
 Expression = (
     Literal
-    | StructLiteral
+    | Struct
     | FieldAccess
     | BinaryExpr
     | UnaryExpr
@@ -185,7 +185,7 @@ Expression = (
 
 
 def implied_name(expr: Expression) -> str | None:
-    """The field name an item without `name:` takes from `expr`, or None if
+    """The field name a keyless field (one without `name:`) takes from `expr`, or None if
     it implies none: `a` is `a`; `x.{...}` and `x[p]` keep the name of `x`.
     Anything else names nothing, including a field step `x.b` and `it`."""
     match expr:

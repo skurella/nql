@@ -41,9 +41,10 @@
   '''
   projection @0:28
     name_ref "customers" @0:9
-    struct_item "c" @11:27
-      call "count" @14:27
-        name_ref "orders" @20:26
+    struct @10:28
+      named_field "c" @11:27
+        call "count" @14:27
+          name_ref "orders" @20:26
   
   '''
 # ---
@@ -51,9 +52,10 @@
   '''
   projection @0:32
     name_ref "customers" @0:9
-    struct_item "count" @11:31
-      call "count" @18:31
-        name_ref "orders" @24:30
+    struct @10:32
+      named_field "count" @11:31
+        call "count" @18:31
+          name_ref "orders" @24:30
   
   '''
 # ---
@@ -275,12 +277,12 @@
     name_ref "results" @6:13
     named_arg "by" @15:33
       struct @19:33
-        struct_item "student_name" @20:32
+        named_field "student_name" @20:32
           name_ref "student_name" @20:32
     named_arg "into" @35:59
       struct @41:59
         binder "g" @42:43
-        struct_item "n" @47:58
+        named_field "n" @47:58
           call "count" @50:58
             name_ref "g" @56:57
   
@@ -293,7 +295,7 @@
     named_arg "by" @9:21
       struct @13:21
         binder "k" @14:15
-        struct_item "a" @19:20
+        named_field "a" @19:20
           name_ref "a" @19:20
   
   '''
@@ -403,39 +405,43 @@
 # name: test_parse_binder[x.{c => *}]
   '''
   projection @0:10
-    binder "c" @3:4
     name_ref "x" @0:1
-    star @8:9
+    struct @2:10
+      binder "c" @3:4
+      star @8:9
   
   '''
 # ---
 # name: test_parse_binder[x.{c => a, b: c.b}]
   '''
   projection @0:18
-    binder "c" @3:4
     name_ref "x" @0:1
-    struct_item "a" @8:9
-      name_ref "a" @8:9
-    struct_item "b" @11:17
-      field_access "b" @14:17
-        name_ref "c" @14:15
+    struct @2:18
+      binder "c" @3:4
+      named_field "a" @8:9
+        name_ref "a" @8:9
+      named_field "b" @11:17
+        field_access "b" @14:17
+          name_ref "c" @14:15
   
   '''
 # ---
 # name: test_parse_binder[x.{c => }]
   '''
   projection @0:9
-    binder "c" @3:4
     name_ref "x" @0:1
+    struct @2:9
+      binder "c" @3:4
   
   '''
 # ---
 # name: test_parse_binder[x.{it => *}]
   '''
   projection @0:11
-    binder "it" @3:5
     name_ref "x" @0:1
-    star @9:10
+    struct @2:11
+      binder "it" @3:5
+      star @9:10
   
   '''
 # ---
@@ -443,7 +449,7 @@
   '''
   struct @0:18
     binder "g" @1:2
-    struct_item "n" @6:17
+    named_field "n" @6:17
       call "count" @9:17
         name_ref "g" @15:16
   
@@ -460,7 +466,7 @@
   '''
   struct @0:9
     binder "it" @1:3
-    struct_item "a" @7:8
+    named_field "a" @7:8
       name_ref "a" @7:8
   
   '''
@@ -468,7 +474,7 @@
 # name: test_parse_binder[{n: x | xs => count(xs)}]
   '''
   struct @0:24
-    struct_item "n" @1:23
+    named_field "n" @1:23
       pipe @4:23
         binder "xs" @8:10
         input:
@@ -640,7 +646,7 @@
     name_ref "x" @2:3
     named_arg "by" @5:12
       struct @9:12
-        struct_item "k" @10:11
+        named_field "k" @10:11
           name_ref "k" @10:11
   
   '''
@@ -660,7 +666,7 @@
     name_ref "y" @5:6
     named_arg "by" @8:15
       struct @12:15
-        struct_item "k" @13:14
+        named_field "k" @13:14
           name_ref "k" @13:14
     named_arg "z" @17:21
       literal 1 @20:21
@@ -1135,9 +1141,9 @@
   field_access "b" @0:15
     field_access "a" @0:13
       struct @0:11
-        struct_item "a" @1:10
+        named_field "a" @1:10
           struct @4:10
-            struct_item "b" @5:9
+            named_field "b" @5:9
               literal 2 @8:9
   
   '''
@@ -1146,7 +1152,7 @@
   '''
   field_access "x" @0:8
     struct @0:6
-      struct_item "x" @1:5
+      named_field "x" @1:5
         literal 1 @4:5
   
   '''
@@ -1155,7 +1161,7 @@
   '''
   field_access "x" @0:8
     struct @0:6
-      struct_item "x" @1:5
+      named_field "x" @1:5
         literal 1 @4:5
   
   '''
@@ -1164,8 +1170,9 @@
   '''
   projection @0:8
     literal 42 @1:3
-    struct_item "x" @6:7
-      name_ref "x" @6:7
+    struct @5:8
+      named_field "x" @6:7
+        name_ref "x" @6:7
   
   '''
 # ---
@@ -1179,8 +1186,9 @@
   '''
   projection @0:16
     name_ref "students" @0:8
-    struct_item "name" @11:15
-      name_ref "name" @11:15
+    struct @10:16
+      named_field "name" @11:15
+        name_ref "name" @11:15
   
   '''
 # ---
@@ -1188,8 +1196,9 @@
   '''
   projection @0:16
     name_ref "students" @0:8
-    struct_item "name" @11:15
-      name_ref "name" @11:15
+    struct @10:16
+      named_field "name" @11:15
+        name_ref "name" @11:15
   
   '''
 # ---
@@ -1197,8 +1206,9 @@
   '''
   projection @0:18
     name_ref "students" @0:8
-    struct_item "name" @13:17
-      name_ref "name" @13:17
+    struct @12:18
+      named_field "name" @13:17
+        name_ref "name" @13:17
   
   '''
 # ---
@@ -1206,9 +1216,10 @@
   '''
   projection @0:10
     struct @0:6
-      struct_item "x" @1:5
+      named_field "x" @1:5
         literal 1 @4:5
-    star @8:9
+    struct @7:10
+      star @8:9
   
   '''
 # ---
@@ -1216,12 +1227,13 @@
   '''
   projection @0:17
     struct @0:6
-      struct_item "x" @1:5
+      named_field "x" @1:5
         literal 1 @4:5
-    struct_item "x" @8:9
-      name_ref "x" @8:9
-    struct_item "y" @11:15
-      name_ref "x" @14:15
+    struct @7:17
+      named_field "x" @8:9
+        name_ref "x" @8:9
+      named_field "y" @11:15
+        name_ref "x" @14:15
   
   '''
 # ---
@@ -1229,10 +1241,11 @@
   '''
   projection @0:10
     struct @0:6
-      struct_item "x" @1:5
+      named_field "x" @1:5
         literal 1 @4:5
-    struct_item "x" @8:9
-      name_ref "x" @8:9
+    struct @7:10
+      named_field "x" @8:9
+        name_ref "x" @8:9
   
   '''
 # ---
@@ -1240,12 +1253,13 @@
   '''
   projection @0:17
     struct @0:6
-      struct_item "x" @1:5
+      named_field "x" @1:5
         literal 1 @4:5
-    struct_item "y" @8:16
-      binary_expr + @11:16
-        name_ref "x" @11:12
-        literal 1 @15:16
+    struct @7:17
+      named_field "y" @8:16
+        binary_expr + @11:16
+          name_ref "x" @11:12
+          literal 1 @15:16
   
   '''
 # ---
@@ -1285,8 +1299,9 @@
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
-    struct_item "name" @26:30
-      name_ref "name" @26:30
+    struct @25:31
+      named_field "name" @26:30
+        name_ref "name" @26:30
   
   '''
 # ---
@@ -1351,7 +1366,7 @@
     name_ref "t" @6:7
     named_arg "by" @9:20
       struct @13:20
-        struct_item "count" @14:19
+        named_field "count" @14:19
           name_ref "count" @14:19
   
   '''
@@ -1373,8 +1388,9 @@
   '''
   projection @0:9
     name_ref "t" @0:1
-    struct_item "count" @3:8
-      name_ref "count" @3:8
+    struct @2:9
+      named_field "count" @3:8
+        name_ref "count" @3:8
   
   '''
 # ---
@@ -1382,8 +1398,9 @@
   '''
   projection @0:10
     name_ref "t" @0:1
-    struct_item "y" @3:9
-      name_ref "x" @7:8
+    struct @2:10
+      named_field "y" @3:9
+        name_ref "x" @7:8
   
   '''
 # ---
@@ -1391,7 +1408,7 @@
   '''
   field_access "count" @0:16
     struct @0:10
-      struct_item "count" @1:9
+      named_field "count" @1:9
         literal 1 @8:9
   
   '''
@@ -1399,7 +1416,7 @@
 # name: test_parse_function_name_as_name[{count}]
   '''
   struct @0:7
-    struct_item "count" @1:6
+    named_field "count" @1:6
       name_ref "count" @1:6
   
   '''
@@ -1408,20 +1425,21 @@
   '''
   projection @0:17
     struct @0:6
-      struct_item "f" @1:5
+      named_field "f" @1:5
         literal 1 @4:5
-    struct_item "y" @8:16
-      call "f" @11:16
-        literal 1 @14:15
+    struct @7:17
+      named_field "y" @8:16
+        call "f" @11:16
+          literal 1 @14:15
   
   '''
 # ---
 # name: test_parse_function_name_as_name[{sum: 1, x: sum}]
   '''
   struct @0:16
-    struct_item "sum" @1:7
+    named_field "sum" @1:7
       literal 1 @6:7
-    struct_item "x" @9:15
+    named_field "x" @9:15
       name_ref "sum" @12:15
   
   '''
@@ -1429,7 +1447,7 @@
 # name: test_parse_function_name_as_name[{x: (1)}]
   '''
   struct @0:8
-    struct_item "x" @1:7
+    named_field "x" @1:7
       literal 1 @5:6
   
   '''
@@ -1437,7 +1455,7 @@
 # name: test_parse_function_name_as_name[{x: summary}]
   '''
   struct @0:12
-    struct_item "x" @1:11
+    named_field "x" @1:11
       name_ref "summary" @4:11
   
   '''
@@ -1458,9 +1476,9 @@
     name_ref "staff" @6:11
     named_arg "by" @13:30
       struct @17:30
-        struct_item "name" @18:22
+        named_field "name" @18:22
           name_ref "name" @18:22
-        struct_item "title" @24:29
+        named_field "title" @24:29
           name_ref "title" @24:29
   
   '''
@@ -1471,7 +1489,7 @@
     name_ref "staff" @6:11
     named_arg "by" @13:27
       struct @17:27
-        struct_item "title" @18:23
+        named_field "title" @18:23
           name_ref "title" @18:23
         star @25:26
   
@@ -1484,12 +1502,13 @@
       name_ref "staff" @6:11
       named_arg "by" @13:24
         struct @17:24
-          struct_item "title" @18:23
+          named_field "title" @18:23
             name_ref "title" @18:23
-    struct_item "title" @27:32
-      name_ref "title" @27:32
-    struct_item "value" @34:39
-      name_ref "value" @34:39
+    struct @26:40
+      named_field "title" @27:32
+        name_ref "title" @27:32
+      named_field "value" @34:39
+        name_ref "value" @34:39
   
   '''
 # ---
@@ -1499,7 +1518,7 @@
     name_ref "staff" @6:11
     named_arg "by" @13:24
       struct @17:24
-        struct_item "title" @18:23
+        named_field "title" @18:23
           name_ref "title" @18:23
   
   '''
@@ -1601,129 +1620,141 @@
     |  ^^
   '''
 # ---
-# name: test_parse_keyless_items[group(t, by: {a.{b}})]
+# name: test_parse_keyless_fields[group(t, by: {a.{b}})]
   '''
   call "group" @0:21
     name_ref "t" @6:7
     named_arg "by" @9:20
       struct @13:20
-        struct_item "a" @14:19
+        named_field "a" @14:19
           projection @14:19
             name_ref "a" @14:15
-            struct_item "b" @17:18
-              name_ref "b" @17:18
+            struct @16:19
+              named_field "b" @17:18
+                name_ref "b" @17:18
   
   '''
 # ---
-# name: test_parse_keyless_items[t.{ a . { b } }]
+# name: test_parse_keyless_fields[t.{ a . { b } }]
   '''
   projection @0:15
     name_ref "t" @0:1
-    struct_item "a" @4:13
-      projection @4:13
-        name_ref "a" @4:5
-        struct_item "b" @10:11
-          name_ref "b" @10:11
+    struct @2:15
+      named_field "a" @4:13
+        projection @4:13
+          name_ref "a" @4:5
+          struct @8:13
+            named_field "b" @10:11
+              name_ref "b" @10:11
   
   '''
 # ---
-# name: test_parse_keyless_items[t.{a.{b}, c: a}]
+# name: test_parse_keyless_fields[t.{a.{b}, c: a}]
   '''
   projection @0:15
     name_ref "t" @0:1
-    struct_item "a" @3:8
-      projection @3:8
-        name_ref "a" @3:4
-        struct_item "b" @6:7
-          name_ref "b" @6:7
-    struct_item "c" @10:14
-      name_ref "a" @13:14
+    struct @2:15
+      named_field "a" @3:8
+        projection @3:8
+          name_ref "a" @3:4
+          struct @5:8
+            named_field "b" @6:7
+              name_ref "b" @6:7
+      named_field "c" @10:14
+        name_ref "a" @13:14
   
   '''
 # ---
-# name: test_parse_keyless_items[{(a).{x}}]
+# name: test_parse_keyless_fields[{(a).{x}}]
   '''
   struct @0:9
-    struct_item "a" @1:8
+    named_field "a" @1:8
       projection @1:8
         name_ref "a" @2:3
-        struct_item "x" @6:7
-          name_ref "x" @6:7
+        struct @5:8
+          named_field "x" @6:7
+            name_ref "x" @6:7
   
   '''
 # ---
-# name: test_parse_keyless_items[{(a.{x})}]
+# name: test_parse_keyless_fields[{(a.{x})}]
   '''
   struct @0:9
-    struct_item "a" @1:8
+    named_field "a" @1:8
       projection @2:7
         name_ref "a" @2:3
-        struct_item "x" @5:6
-          name_ref "x" @5:6
+        struct @4:7
+          named_field "x" @5:6
+            name_ref "x" @5:6
   
   '''
 # ---
-# name: test_parse_keyless_items[{a.{x, y}}]
+# name: test_parse_keyless_fields[{a.{x, y}}]
   '''
   struct @0:10
-    struct_item "a" @1:9
+    named_field "a" @1:9
       projection @1:9
         name_ref "a" @1:2
-        struct_item "x" @4:5
-          name_ref "x" @4:5
-        struct_item "y" @7:8
-          name_ref "y" @7:8
+        struct @3:9
+          named_field "x" @4:5
+            name_ref "x" @4:5
+          named_field "y" @7:8
+            name_ref "y" @7:8
   
   '''
 # ---
-# name: test_parse_keyless_items[{a.{x}.{y}}]
+# name: test_parse_keyless_fields[{a.{x}.{y}}]
   '''
   struct @0:11
-    struct_item "a" @1:10
+    named_field "a" @1:10
       projection @1:10
         projection @1:6
           name_ref "a" @1:2
-          struct_item "x" @4:5
-            name_ref "x" @4:5
-        struct_item "y" @8:9
-          name_ref "y" @8:9
+          struct @3:6
+            named_field "x" @4:5
+              name_ref "x" @4:5
+        struct @7:10
+          named_field "y" @8:9
+            name_ref "y" @8:9
   
   '''
 # ---
-# name: test_parse_keyless_items[{a.{y}[x]}]
+# name: test_parse_keyless_fields[{a.{y}[x]}]
   '''
   struct @0:10
-    struct_item "a" @1:9
+    named_field "a" @1:9
       bracket @1:9
         obj:
           projection @1:6
             name_ref "a" @1:2
-            struct_item "y" @4:5
-              name_ref "y" @4:5
+            struct @3:6
+              named_field "y" @4:5
+                name_ref "y" @4:5
         expr:
           name_ref "x" @7:8
   
   '''
 # ---
-# name: test_parse_keyless_items[{a[x].{y}}]
+# name: test_parse_keyless_fields[{a[x].{y}}]
   '''
   struct @0:10
-    struct_item "a" @1:9
+    named_field "a" @1:9
       projection @1:9
         bracket @1:5
           obj:
             name_ref "a" @1:2
           expr:
             name_ref "x" @3:4
-        struct_item "y" @7:8
-          name_ref "y" @7:8
+        struct @6:9
+          named_field "y" @7:8
+            name_ref "y" @7:8
   
   '''
 # ---
-# name: test_parse_keyless_items[{a[x]}]
+# name: test_parse_keyless_fields[{a[x]}]
   '''
   struct @0:6
-    struct_item "a" @1:5
+    named_field "a" @1:5
       bracket @1:5
         obj:
           name_ref "a" @1:2
@@ -1941,7 +1972,7 @@
 # name: test_parse_pipe[{x: a | it}]
   '''
   struct @0:11
-    struct_item "x" @1:10
+    named_field "x" @1:10
       pipe @4:10
         input:
           name_ref "a" @4:5
@@ -1953,7 +1984,7 @@
 # name: test_parse_struct_literals[{(a)}]
   '''
   struct @0:5
-    struct_item "a" @1:4
+    named_field "a" @1:4
       name_ref "a" @2:3
   
   '''
@@ -1968,7 +1999,7 @@
 # name: test_parse_struct_literals[{a: (1)}]
   '''
   struct @0:8
-    struct_item "a" @1:7
+    named_field "a" @1:7
       literal 1 @5:6
   
   '''
@@ -1976,7 +2007,7 @@
 # name: test_parse_struct_literals[{a: 1, *}]
   '''
   struct @0:9
-    struct_item "a" @1:5
+    named_field "a" @1:5
       literal 1 @4:5
     star @7:8
   
@@ -1985,9 +2016,9 @@
 # name: test_parse_struct_literals[{name: "Alice", age: 42,}]
   '''
   struct @0:25
-    struct_item "name" @1:14
+    named_field "name" @1:14
       literal 'Alice' @7:14
-    struct_item "age" @16:23
+    named_field "age" @16:23
       literal 42 @21:23
   
   '''
@@ -1995,9 +2026,9 @@
 # name: test_parse_struct_literals[{name: "Alice", age: 42}]
   '''
   struct @0:24
-    struct_item "name" @1:14
+    named_field "name" @1:14
       literal 'Alice' @7:14
-    struct_item "age" @16:23
+    named_field "age" @16:23
       literal 42 @21:23
   
   '''
@@ -2005,7 +2036,7 @@
 # name: test_parse_struct_literals[{name: "Alice"}]
   '''
   struct @0:15
-    struct_item "name" @1:14
+    named_field "name" @1:14
       literal 'Alice' @7:14
   
   '''
@@ -2013,7 +2044,7 @@
 # name: test_parse_struct_literals[{name}]
   '''
   struct @0:6
-    struct_item "name" @1:5
+    named_field "name" @1:5
       name_ref "name" @1:5
   
   '''
@@ -2021,9 +2052,9 @@
 # name: test_parse_struct_literals[{outer: {inner: 1}}]
   '''
   struct @0:19
-    struct_item "outer" @1:18
+    named_field "outer" @1:18
       struct @8:18
-        struct_item "inner" @9:17
+        named_field "inner" @9:17
           literal 1 @16:17
   
   '''
@@ -2031,7 +2062,7 @@
 # name: test_parse_struct_literals[{x: 1}]
   '''
   struct @0:6
-    struct_item "x" @1:5
+    named_field "x" @1:5
       literal 1 @4:5
   
   '''

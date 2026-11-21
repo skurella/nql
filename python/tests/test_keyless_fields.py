@@ -21,7 +21,7 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
     )
 
 
-# An item without `name:` means the same as its explicitly named spelling.
+# A keyless field means the same as its explicitly named spelling.
 @pytest.mark.parametrize(
     ("keyless", "named"),
     [
@@ -45,7 +45,7 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
         ),
     ],
 )
-def test_keyless_item_matches_named_item(
+def test_keyless_field_matches_named_field(
     parser: Parser, catalog: SchemaCatalog, keyless: str, named: str
 ) -> None:
     assert _compile(parser, catalog, keyless) == _compile(parser, catalog, named)

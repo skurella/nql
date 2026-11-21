@@ -18,13 +18,13 @@ class LiteralNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class ProjectionNode(AbstractLQPNode):
-    """Assembles a struct from a set of named bindings. Covers both struct
+    """Assembles a struct from a set of named fields. Covers both struct
     literals and projections over a named input — both lower to this node.
     For singleton output (output_type.cardinality is empty), `input` is
-    None and the bindings reach their data through FieldAccessNodes (or
+    None and the fields reach their data through FieldAccessNodes (or
     direct edges for sibling refs). For table output, `input` carries
     the producing LQP node and serves as a uniform shape source — used
-    by the executor when bindings don't naturally cover the input
+    by the executor when fields don't naturally cover the input
     (`customers.{}`) and as the donor for the lifts of names and literals
     in its fields."""
 
@@ -59,7 +59,7 @@ class ProjectionNode(AbstractLQPNode):
 class FieldAccessNode(AbstractLQPNode):
     """Reads one field of a complex-typed producer. Appears wherever a
     consumer crosses an operator boundary to destructure a complex value
-    (per docs/lqp.md). Sibling refs inside a struct/projection body
+    (per docs/lqp.md). Sibling refs inside a struct
     resolve to the bound node directly and do not produce one of these."""
 
     producer: LQPNode

@@ -240,7 +240,7 @@ producer.f : T @ (C ++ R)
 ```
 
 This rule is used by dot access, input-frame references
-(including a bare item `{f}`, which is `{f: f}`), and `*`.
+(including a shorthand field `{f}`, which is `{f: f}`), and `*`.
 
 ### Singleton vs Many-with-One-Alignment Are Distinct Types
 
@@ -267,7 +267,7 @@ Two future extensions are pre-paid by this shape:
 
 `.{*}` means the same thing for tables as for structs: include every
 input field that the projection has not already emitted. Under
-cardinality, each input field reaches the projection body via
+cardinality, each input field reaches the projection's struct via
 `FieldAccess`, which composes the input's cardinality with the field's
 relative type. So `customer.{*}` produces a struct whose fields are
 `name : text @ (A,)`, `age : int @ (A,)` (effective), then relativized
@@ -292,9 +292,9 @@ alignments are never compared:
 - **A binary operator** needs at least one operand at exactly `K`, one
   value per row; it is lifted to the other with `zip_depth = len(K)`.
 
-### Projection Relativizes Bindings
+### Projection Relativizes Fields
 
-A projection over input `e : T @ C` preserves `C`. Each binding is
+A projection over input `e : T @ C` preserves `C`. Each field is
 visited in context `K = C`, so its effective type is `K ++ R`, and it
 is stored as `R`. For example, in `customers.{name, totals: sales.total}`,
 `sales` is lifted to `(A, B)` with `zip_depth` 0, and each customer row
@@ -404,7 +404,7 @@ LiftNode(producer=Lit(1), donor=Scan(customer)) : int @ (A,)
 ```
 
 The same node also handles unrelated values embedded in row-shaped
-projection bindings or struct literals:
+projection fields or struct literals:
 
 ```nql
 customers.{report: {totals: sales.total}}
@@ -488,11 +488,11 @@ Under row-major execution:
 - `customer.{}` evaluates to `[{}, {}, ...]`; the row list carries the
   length even with no fields. This requires `ProjectionNode` to carry
   an explicit `input` edge whenever its output cardinality is
-  non-empty — without it, an empty-bindings
+  non-empty — without it, an empty
   projection has no path to its input and can't size the output.
   The same edge is the canonical donor for the lifts of names and
-  literals in its items. LQP construction passes this input LQP down
-  while lowering projection items, so an embedded struct literal uses
+  literals in its fields. LQP construction passes this input LQP down
+  while lowering projection fields, so an embedded struct literal uses
   the same shape source.
 - Nested tables are ordinary fields whose values are lists of rows.
 
@@ -513,7 +513,7 @@ operators. Not all operators exist yet.
 | --- | --- | --- |
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
 | Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | Composes producer and relative field cardinality. |
-| Projection | preserves the input's cardinality | Bindings are relativized into output fields. Carries an explicit `input` edge when its cardinality is non-empty. |
+| Projection | preserves the input's cardinality | Fields are stored relative to the input's cardinality. Carries an explicit `input` edge when its cardinality is non-empty. |
 | Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
@@ -629,7 +629,7 @@ orders.{id, total: price * quantity}
   : struct{id: int, total: float} @ (A, B)
 ```
 
-The outer projection has input cardinality `(A,)`. The `orders` binding
+The outer projection has input cardinality `(A,)`. The `orders` field
 has effective cardinality `(A, B)`, which is a strict extension of the
 outer projection cardinality. Relativizing against `(A,)` stores only the
 suffix:
@@ -719,7 +719,7 @@ Walk-through:
     reference to `(A, B)` (`zip_depth` 1), so the equality receives
     exact-cardinality operands and returns `bool @ (A, B)`.
   - Filter rule replaces the innermost: `(A, B) → (A, B')`.
-- Binding: `joined : struct{...} @ (A, B')`. Outer output:
+- Field: `joined : struct{...} @ (A, B')`. Outer output:
   `struct{joined: struct{...} @ (B',)} @ (A,)`.
 
 A correlated equijoin via lateral scope reference plus explicit lifts:

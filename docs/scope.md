@@ -2,9 +2,9 @@
 
 How identifiers in an NQL expression resolve to the entries declared by
 surrounding constructs (struct literals, projections, value projections,
-filters, pipes). The same model governs both building the LQP (resolving
-a name to the LQP node that computes it) and execution (resolving a name
-to a value).
+filters, pipes). The model governs building the LQP: a name resolves to
+the LQP node that computes it. Execution follows the LQP's edges and
+resolves no names.
 
 > **Scope of this document.** Tables, `ordered_table`, relationships
 > and per-row scope (`.rel`), wildcard projection (`*`) semantics
@@ -15,13 +15,12 @@ to a value).
 
 ## Terminology
 
-- **Entry** — a named item contributed by a construct. At build time an
-  entry is an LQP node (name + node, whose output type is the entry's
-  type); at execution time an entry is a value (name + value).
+- **Entry** — a named item contributed by a construct: an LQP node (name
+  + node, whose output type is the entry's type).
 - **Frame** — an ordered list of entries contributed by a single construct
-  (a struct literal body, a projection's output / input, or the input
-  of a value projection or a filter; also the keys of a `group`, for its
-  `into:` body). A *bound-name frame* is the exception: it holds only
+  (a struct's output, a projection's input, or the input of a value
+  projection or a filter; also the keys of a `group`, for its `into:`
+  struct). A *bound-name frame* is the exception: it holds only
   a bound name (below).
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
@@ -33,35 +32,29 @@ to a value).
 ## What a node contributes
 
 A node does **not** return a scope to its caller. It returns a single
-**phase-specific result**:
-
-- At build time, the result is the node's LQP. Its output type is the
-  node's type: an `NqlType`, whose element is a `StructType` for a struct
-  literal or projection and a scalar type otherwise.
-- At execution, the result is the node's value.
+result: the node's LQP. Its output type is the node's type: an `NqlType`,
+whose element is a `StructType` for a struct literal or projection and a
+scalar type otherwise.
 
 Anything in the caller that needs to know "what does this node make
 available" reads that result. In particular, a projection derives its
-input frame purely from the result of visiting its input — at build time
-that means walking the fields of the input LQP's type, at execution it means
-walking the produced dict's entries. The shape of the recursion is
-identical in both phases.
+input frame purely from the result of visiting its input: the fields of
+the input LQP's type.
 
 This is the key asymmetry: **scope flows down (as a stack), the result
-flows up.** Sibling expressions in a body do not see each other's
+flows up.** Sibling fields of a struct do not see each other's
 entries via "child scope plumbing" — they see them because the enclosing
-body mutates a shared frame in the scope it passes to each sibling.
+struct mutates a shared frame in the scope it passes to each sibling.
 
 ## Invariants
 
-These apply uniformly to building the LQP and to execution.
+These apply to building the LQP.
 
-- Within a single body, an item sees only the items lexically before
+- Within a struct, a field sees only the fields lexically before
   it. `{a: 1, b: a + 1}` is fine; `{b: a + 1, a: 1}` is a compile-time
   error — `a` is not yet declared when `b` is checked. Mechanically,
   this falls out of the frame discipline: a frame contains only entries
-  whose phase has completed on them (built at build time, materialized
-  at execution), so a forward-referenced sibling is simply not in the
+  already built, so a forward-referenced sibling is simply not in the
   frame yet.
 - Resolution walks innermost to outermost. The policy is isolated;
   changing it does not touch scope construction.
@@ -79,7 +72,7 @@ These apply uniformly to building the LQP and to execution.
   projection over itself is the whole table (`courses.{n: count(courses)}`
   is 3 per course). Inside `K`, every expression's cardinality starts
   with `K`.
-- Within a sequential body, the active frame is mutated in place as
+- Within a struct, the active frame is mutated in place as
   siblings complete. Later siblings see the mutations because the scope
   list passed to each child holds a reference to the same frame.
 - A struct `{…}` is applied to an input. A projection `x.{…}`
@@ -89,8 +82,8 @@ These apply uniformly to building the LQP and to execution.
   extends scope with three frames: an *input frame* (derived from the
   result of visiting the input expression), a bound-name frame (below)
   and a growing *output frame*. Applied alone, a struct has no input
-  frame, and its bound-name frame binds `{}`. All are visible inside item expressions via walk-frame. A bare
-  item `a.{x}` is shorthand for `a.{x: x}`, so its name resolves by the
+  frame, and its bound-name frame binds `{}`. All are visible inside field expressions via walk-frame. A shorthand
+  field `a.{x}` is short for `a.{x: x}`, so its name resolves by the
   same walk as any other name. Only `*` is structural — it reads the
   input frame's fields directly, and applied alone it expands `{}`'s,
   none. The input need not be a struct: a non-struct input frame
@@ -101,9 +94,9 @@ These apply uniformly to building the LQP and to execution.
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
 - A value projection `x.(e)` evaluates `e` per element of `x`. `e` sees
-  what an item of `x.{…}` sees — an input frame derived from `x`, then the outer
+  what a field of `x.{…}` sees — an input frame derived from `x`, then the outer
   frames — but there is no output frame, since there are no siblings.
-  The result is `e`'s value per element of `x`, like a projection item
+  The result is `e`'s value per element of `x`, like a projection field
   (the value itself when `x` is not a list): a row-independent value is
   repeated per row and a nested list stays nested, so `courses.(lectures)`
   is a list of lists.
@@ -111,10 +104,10 @@ These apply uniformly to building the LQP and to execution.
   projection, a value projection, a filter and a `group` argument push
   one above their input frame, and a pipe and a struct literal push one
   alone. The bound
-  value is: inside a projection body (a `group` `by:` body included) or a
+  value is: inside a projection's struct (a `group` `by:` struct included) or a
   value projection, the current element of the input (the whole input
   when it is not a list); inside a filter predicate, the element being
-  tested; inside a pipe's body as below; inside a `group` `into:` body,
+  tested; inside a pipe's body as below; inside a `group` `into:` struct,
   the group's elements (below). It is bound whether or not the
   element is a struct (`students.cohort[it >= 2024]`); inside a struct
   literal, it is `{}`, so an outer value is read through a binder
@@ -145,15 +138,15 @@ These apply uniformly to building the LQP and to execution.
   A pipe binder's body ends at the next `|`. The frame contributes no names and no
   rows, so names in `e` resolve and aggregates fold exactly as they would
   without the pipe: `courses.{n: lectures | count(it)}` is
-  `courses.{n: count(lectures)}`. The pipe's result is `e`'s; at
-  execution `x` is evaluated only when `e` reads the bound name.
+  `courses.{n: count(lectures)}`. The pipe's result is `e`'s; `x`'s LQP
+  is in the plan only when `e` reads the bound name.
 - `group(x, by: {…})` derives a new struct-typed table from `x`. Its `by:`
-  body is scoped exactly like the body of `x.{…}`: an input frame for the
+  struct is scoped exactly like the struct of `x.{…}`: an input frame for the
   grouped element plus a growing output frame. The result's fields are the key
   fields plus `value`, so later projections see only those names; non-key
   input fields are available only under `value`.
 - `group(x, by: {…}, into: {…})` replaces `value` with the fields of
-  `into:`. The `into:` body is scoped like the body of a projection over
+  `into:`. The `into:` struct is scoped like the struct of a projection over
   the group's key, with a second input frame inside the key's: one over
   the group's elements, `value`, that takes its rows from the key, and a
   bound-name frame above it, so `it` (or the binder's name, `g` in
@@ -173,7 +166,7 @@ These apply uniformly to building the LQP and to execution.
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The aggregate's result is at
   the enclosing context `K`, the cardinality of the innermost input
-  frame's rows (projection, value projection, filter predicate, `by:` or `into:` body; `()`
+  frame's rows (projection, value projection, filter predicate, `by:` or `into:` struct; `()`
   when there is none): the aggregate folds every axis of its operand
   past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, `flatten`, field access, and
@@ -183,27 +176,22 @@ These apply uniformly to building the LQP and to execution.
   grandparent frames. If you want such a name to remain visible, plumb
   it through.
 
-## The two phases
+## Build and execution
 
-Building the LQP and execution apply the same primitives; they differ
-only in *what* populates a frame.
-
-- **Build** — `visit` returns the node's LQP, which carries its type; may
-  push frames onto scope when descending into a body. Failure modes (an
-  annotation error): name not in scope, type error.
-- **Execution** — `visit` returns the node's value; may push frames onto
-  scope when descending into a body. Failure modes: runtime errors
-  (division by zero, etc.). By construction, a name that was built
-  cannot be missing at runtime — both phases push and walk the same
-  frames.
+- **Build** — `visit` returns the node's LQP, which carries its type; it
+  may push frames onto scope when descending into a struct or another
+  scoped construct. Failure modes (an annotation error): name not in
+  scope, type error.
+- **Execution** walks the LQP and has no scope: every name is already an
+  edge to the node it resolved to, so a name that was built cannot be
+  missing at run time. Failure modes: run-time errors (division by zero,
+  etc.).
 
 ## Example: scope flow
 
 Worked example: `{x: 1, y: 2}.{a: x + y}.{b: a * 2}`. Scope at the top
 level is `P = []`. Solid arrows are scopes flowing down.
-Nothing flows back up — each node simply returns its LQP (build)
-or yields its value (execution). The shape is identical at both phases;
-only the contents of each frame differ (LQP nodes vs. values).
+Nothing flows back up — each node simply returns its LQP.
 
 ```mermaid
 flowchart TD
@@ -234,7 +222,7 @@ annotation error: `x` is not in scope inside the outer projection.
 ## Core primitives (pseudocode)
 
 ```python
-type Frame = list[Entry]   # (name, LQP node) at build; (name, value) at execution
+type Frame = list[Entry]   # (name, LQP node)
 type Scope = list[Frame]
 
 def resolve(scope: Scope, name: str) -> Entry | None:
@@ -245,8 +233,7 @@ def resolve(scope: Scope, name: str) -> Entry | None:
     return None
 
 def visit(node, scope: Scope) -> Result:
-    # Returns the phase-specific result (LQP at build, value at
-    # execution). Scope is not returned.
+    # Returns the node's LQP. Scope is not returned.
     match node:
         case Literal | Arithmetic | FieldAccess | FieldRef:
             return ... # uses scope, contributes nothing
@@ -278,7 +265,7 @@ def visit(node, scope: Scope) -> Result:
             return filter_result(input_result)
 
         case Pipe(input, body, binder):
-            input_result = visit(input, scope)              # at execution, only if its name is read
+            input_result = visit(input, scope)              # in the plan only if its name is read
             return visit(body, [*scope, BoundNameFrame(bound_name, input_result)])  # binds only that
 
         case Call("group", [input], by=keys, into=into):
@@ -304,13 +291,11 @@ def visit_struct(fields, scope: Scope) -> Result:
     for field in fields:
         child_result = visit(field.expr, inner)
         output_frame.append(Entry(field.name, child_result))  # mutated in place
-    return frame_to_result(output_frame)                    # struct type / value
+    return frame_to_result(output_frame)                    # a struct-typed LQP
 ```
 
 `frame_of`, `frame_to_result` and `unit` (`{}`, once per row of the
-context) are phase-specific projections of the
-shared `Result` type — at build time they go through the fields of the
-LQP's `StructType`, at execution they go through dict entries. `filter_result` keeps the
+context) go through the fields of the LQP's `StructType`. `filter_result` keeps the
 input's value shape but mints a fresh alignment for its last axis
 because the row set changes. `group_result` similarly mints a fresh
-grouped alignment and a fresh nested `value` alignment. The recursion shape itself is identical.
+grouped alignment and a fresh nested `value` alignment.

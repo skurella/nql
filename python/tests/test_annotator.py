@@ -61,7 +61,7 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1}.{a: x + 1}.{b: x}",
     "{x: 1}.{a: x}.{x}",
     "{x: 1}.{y: 2, y}",
-    # Items without `name:` that imply the same name collide.
+    # Keyless fields that imply the same name collide.
     "{x: students, x[cohort > 0]}",
     "students.{x: cohort, x[it > 0]}",
     "{x: 1}.{*, x}",
@@ -129,7 +129,7 @@ ANNOTATION_ERROR_QUERIES = [
     "group(courses, by: {lectures[week > 1]})",
     "group(group(results, by: {student_name}), by: {*})",
     "group(results, by: {*, grade: grade})",
-    # `by:` is a projection body: forward references fail.
+    # `by:` is a projection's struct: forward references fail.
     "group(results, by: {h: g + 1, g: grade})",
     "group(staff, by: title)",
     # Arguments are checked by the LQP builder, not the parser.
@@ -138,7 +138,7 @@ ANNOTATION_ERROR_QUERIES = [
     "group(by: {title})",
     "group(staff, key: {title})",
     # `into:` is evaluated per group: `value` is not a name, `into:` fields
-    # cannot repeat a key, and `into:` is a struct literal. A nested body
+    # cannot repeat a key, and `into:` is a struct. A nested step
     # rebinds `it`.
     "group(results, by: {student_name}, into: {v: value})",
     "group(results, by: {student_name}, into: {x: it.(r => it)})",
@@ -305,9 +305,9 @@ VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
 ]
 
 
-def _struct_field_value(struct: ast.StructLiteral, name: str) -> ast.Expression:
+def _struct_field_value(struct: ast.Struct, name: str) -> ast.Expression:
     for field in struct.fields:
-        if isinstance(field, ast.StructItem) and field.name == name:
+        if isinstance(field, ast.NamedField) and field.name == name:
             return field.expr
     raise KeyError(name)
 
@@ -521,7 +521,7 @@ def test_catalog_local_binding_shadows_catalog(parser: Parser, catalog: SchemaCa
     builder.build(node)
     assert builder.type_of(node) == NqlType(TextType())
     assert isinstance(node, ast.FieldAccess)
-    assert isinstance(node.obj, ast.StructLiteral)
+    assert isinstance(node.obj, ast.Struct)
     local_department = _struct_field_value(node.obj, "department")
     y_value = _struct_field_value(node.obj, "y")
     # `y` is a direct edge to the LQP built for the local `department`.
