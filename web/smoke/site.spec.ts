@@ -138,6 +138,19 @@ test("playground logs in and runs queries", async ({ page }) => {
     await expect(page.getByText(firstLine).first()).toBeVisible();
   });
 
+  await test.step("the check while typing marks an error once the caret leaves it", async () => {
+    const marked = editor.locator(".cm-lintRange-error");
+    await editor.press("ControlOrMeta+a");
+    // Typed key by key, so the editor auto-closes the brace: `customers.{n: }`
+    // with the caret before `}`, where the parse error is.
+    await page.keyboard.type("customers.{n: ");
+    // Past the typing pause after which the check runs.
+    await page.waitForTimeout(2_500);
+    await expect(marked).toHaveCount(0);
+    await page.keyboard.press("End");
+    await expect(marked).toHaveCount(1);
+  });
+
   await test.step("a run whose log fails still shows its outcome", async () => {
     // Aborted, as the site-health check counts any other failure against the test.
     await page.route("**/api/run", (route) => route.abort("aborted"));
