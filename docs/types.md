@@ -192,14 +192,12 @@ A filter predicate must have type `bool`. For a row field `mark: int?`,
 A filter does not change field types: `rows[has_value(mark)]` keeps
 `mark: int?`, and `rows[has_value(mark)][mark! > 0]` asserts it.
 
-Aggregate result types, and `count` over null elements, are specified in the
-[language spec](query-language.md#aggregates); the other aggregates over null
-elements are an open question.
+How aggregates treat optional results and optional elements is specified in
+the [language spec](query-language.md#aggregates).
 
 ### Open questions
 
-- What `sum`, `avg`, `min`, `max`, `any` and `all` do with null elements, and
-  what any aggregate does with a null list.
+- What an aggregate does with an optional list, such as `list(int)?`.
 - What a filter does with null elements, as in `rows[f > 0]` for
   `rows: list(struct{f: int}?)`, and whether `f` is `int` or `int?` inside the
   predicate.

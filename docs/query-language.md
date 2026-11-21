@@ -119,7 +119,7 @@ maybe_created!::date        -- timestamp? → date, runtime error if null
 
 #### Aggregates
 
-`count`, `sum`, `any` and `all` have a natural value for an empty input, so their result is not optional: `0` for `count`, zero of the element type for `sum`, `false` for `any`, `true` for `all`. `min` and `max` have none, so they return `T?`, and `avg` returns `float?`; each is null when there is nothing to aggregate. This is the static result type even for data that is never empty: if two rows have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is `[7.0, null]` and `rows.(sum(marks))` is `[14, 0]`. `count` counts every element of a present list, including null elements: for `marks = [null, 8]`, `count(marks)` is `2`.
+`count`, `sum`, `any` and `all` have a natural value for an empty input, so their result is not optional: `0` for `count`, zero of the element type for `sum`, `false` for `any`, `true` for `all`. `min` and `max` have none, so they return `T?`, and `avg` returns `float?`; each is null when there is nothing to aggregate. This is the static result type even for data that is never empty: if two rows have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is `[7.0, null]` and `rows.(sum(marks))` is `[14, 0]`. `count` counts every element of a present list, including null elements: for `marks = [null, 8]`, `count(marks)` is `2`. The other aggregates do not accept optional elements: `sum(marks)` is a compile error, and `sum(marks.(it ?? 0))` is `8`.
 
 ```
 count(orders)             -- int   (0 if no orders)
