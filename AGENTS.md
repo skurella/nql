@@ -283,7 +283,8 @@ All run from `python/`:
 
 ```sh
 uv sync --extra dev                 # one-time setup (Python 3.12+, uv required)
-uv run pytest -q                    # full test suite
+uv run pytest -q -n auto            # full test suite, in parallel
+uv run pytest -q --snapshot-update  # update snapshots; never with -n
 uv run pytest tests/test_annotator.py::test_scope_annotations   # single test
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
@@ -299,7 +300,7 @@ code is the last command's, so a failure would not stop the push.
 Run the checks, read the result, then push:
 
 ```sh
-cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q
+cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q -n auto
 ```
 
 ## Architecture
