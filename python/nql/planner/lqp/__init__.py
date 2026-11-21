@@ -270,8 +270,7 @@ class AggregateNode(AbstractLQPNode):
             f"is not a strict prefix of operand {operand_cardinality}"
         )
         if not self.function.accepts_lists:
-            folded_axes = len(operand_cardinality) - len(output_cardinality)
-            assert folded_axes == 1, (
+            assert len(operand_cardinality) - len(output_cardinality) == 1, (
                 f"AggregateNode {self.function.name} does not accept list elements"
             )
 
