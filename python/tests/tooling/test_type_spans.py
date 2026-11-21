@@ -22,6 +22,14 @@ TYPE_SPAN_QUERIES = [
     "results | rs => count(rs)",
     "students.cohort.{c => v: c}",
     "group(results, by: {student_name}, into: {n: count(it)})",
+    "group(results, by: {r => k: r.grade}, into: {g => n: count(g)})",
+    "{g => x: g}",
+    "{it => a: 1}",
+    "courses.{x: {it => t: it.title}}",
+    "courses.{c => x: {it => a: 1}}",
+    "group(results, by: {k: {it => g: it.grade}}, into: {x: {it => n: count(it)}})",
+    "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g)})}",
+    "courses.{x: {g => a: g}}",
 ]
 
 

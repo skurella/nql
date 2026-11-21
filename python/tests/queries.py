@@ -32,6 +32,12 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{min: 1, max: 2, avg: min + max}",
     "{minimum: 1, y: minimum}",
     "{any: true, all: any}",
+    # A struct literal's input is `{}`: `*` expands nothing.
+    "{*}",
+    "{a: 1, *}",
+    "courses.{x: {*}}",
+    "group(results, by: {k: {*}})",
+    "group(results, by: {student_name}, into: {x: {*}})",
 ]
 
 SCALAR_EXPRESSION_QUERIES = [
@@ -653,6 +659,10 @@ GROUP_INTO_EQUIVALENCES = [
         "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
         "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}",
     ),
+    (
+        "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+        "group(results, by: {student_name}).{student_name, x: value.{d: grade - avg(value.grade)}}",
+    ),
 ]
 
 # Writing the default `into:` gives the same type and result as leaving it
@@ -781,4 +791,59 @@ BINDER_QUERIES = [
     # `*` expands the element's fields, a field named like the binder too.
     "courses.{title => *, n: count(lectures)}",
     "courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}",
+    # A function argument's binder names what the function applies it to:
+    # `by:` the element, `into:` the group's elements. Their fields stay open.
+    "group(results, by: {student_name}, into: {g => n: count(g)})",
+    "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+    "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})",
+    "group(results, by: {student_name}, into: {g => *})",
+    "group(results, by: {student_name}, into: {g => g})",
+    "group(results, by: {student_name}, into: {g => n: count(g), grade})",
+    "group(results, by: {student_name}, into: {grade => n: count(grade)})",
+    "group(results, by: {student_name}, into: {student_name => n: count(student_name)})",
+    "group(results, by: {g: grade}, into: {g => n: count(g)})",
+    "group(results, by: {student_name}, into: {g =>})",
+    "group(results, by: {student_name}, into: {it => n: count(it)})",
+    "group(results, by: {r => k: r.grade})",
+    "group(results, by: {r => grade: r.grade})",
+    "group(results, by: {r => r})",
+    "group(results, by: {r => *})",
+    "group(results, by: {r => k: r.grade}, into: {r => n: count(r)})",
+    "courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))",
+    # A struct literal's input is `{}`, once per row of the context: a
+    # binder names it, and `*` expands nothing.
+    "{g => x: g}",
+    "{g => }",
+    "courses.{x: {g => a: g, t: title}}",
+    "results | {g => n: count(results), e: g}",
+    "{it => a: 1}",
+    "courses.{x: {it => t: it.title}}",
+    "group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})",
+    "courses.lectures.{x: {g => e: g, w: week}}",
+    "courses.(c => {g => e: g, t: c.title})",
+    "{g => *, a: g}",
+    "{g => *, *}",
+    # A struct literal's binder read from a deeper step, in empty context
+    # rows, and nested.
+    "courses.{x: {g => l: lectures.{e: g, week}}}",
+    "courses[false].{x: {g => a: g}}",
+    "courses.{x: {g => y: {h => a: g, b: h}}}",
+    "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}",
+    # An item or an inner binder hides a binder's name.
+    "{g => g: 1, h: g}",
+    "courses.{c => x: {c => a: c}}",
+]
+
+# A binder gives the same type, plan and result as `it` in its place.
+BINDER_EQUIVALENCES = [
+    (
+        "group(results, by: {student_name}, into: {g => n: count(g)})",
+        "group(results, by: {student_name}, into: {n: count(it)})",
+    ),
+    (
+        "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
+        "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})",
+    ),
+    ("group(results, by: {r => k: r.grade})", "group(results, by: {k: it.grade})"),
+    ("courses.{c => x: c.title}", "courses.{x: it.title}"),
 ]

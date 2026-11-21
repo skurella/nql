@@ -82,15 +82,20 @@ These apply uniformly to building the LQP and to execution.
 - Within a sequential body, the active frame is mutated in place as
   siblings complete. Later siblings see the mutations because the scope
   list passed to each child holds a reference to the same frame.
-- A struct literal extends scope with one growing frame for its body. A
-  projection extends scope with three frames: an *input frame* (derived
-  from the result of visiting the input expression), a bound-name frame
-  (below) and a growing *output frame*. All are visible inside item expressions via
-  walk-frame. A bare item `a.{x}` is shorthand for `a.{x: x}`, so its
-  name resolves by the same walk as any other name. Only `*` is
-  structural — it reads the input frame's fields directly. The input
-  need not be a struct: a non-struct input frame contributes no names,
-  and `*` over it is an annotation error.
+- A struct `{…}` is applied to an input. A projection `x.{…}`
+  applies it to each element of `x`; a function argument (`group`'s
+  `by:` and `into:`) is applied to what the function chooses; a struct
+  literal is a struct applied alone, once per row of `K`, to `{}`. A struct
+  extends scope with three frames: an *input frame* (derived from the
+  result of visiting the input expression), a bound-name frame (below)
+  and a growing *output frame*. Applied alone, a struct has no input
+  frame, and a bound-name frame, binding `{}`, only when a binder is
+  written. All are visible inside item expressions via walk-frame. A bare
+  item `a.{x}` is shorthand for `a.{x: x}`, so its name resolves by the
+  same walk as any other name. Only `*` is structural — it reads the
+  input frame's fields directly, and applied alone it expands `{}`'s,
+  none. The input need not be a struct: a non-struct input frame
+  contributes no names, and `*` over it is an annotation error.
 - A filter extends scope only for its predicate. It requires an input
   longer than the enclosing context `K` (a list in each row) and a
   predicate that is one bool per element, and pushes an input frame derived from
@@ -112,10 +117,11 @@ These apply uniformly to building the LQP and to execution.
   tested; inside a pipe's body as below; inside a `group` `into:` body,
   the group's elements (below). It is bound whether or not the
   element is a struct (`students.cohort[it >= 2024]`); a struct literal
-  binds nothing. The bound name is `it`, or `c` when a **binder** `c =>`
-  is written at the start of a projection's or a value projection's body,
-  a filter predicate or a pipe's body (`courses.{c => …}`,
-  `courses.(c => …)`, `results[r => …]`, `x | xs => …`).
+  binds only a written binder, to `{}`, never `it`. The bound name
+  is `it`, or `c` when a **binder** `c =>` is written at the start of a
+  struct or a value projection's body, a filter predicate or a
+  pipe's body (`courses.{c => …}`, `group(x, by: {…}, into: {g => …})`,
+  `{c => …}`, `courses.(c => …)`, `results[r => …]`, `x | xs => …`).
   A binder still lets the element's fields resolve by name.
   - A bound name is looked up in its frame, before the element's
     fields. A binder's name is found from a nested step too, like any name
@@ -128,8 +134,8 @@ These apply uniformly to building the LQP and to execution.
     `courses.(c => it.title)` it is an annotation error, while an inner
     step without a binder binds it again
     (`courses.(c => lectures.{w: it.week})`). Using it outside any
-    projection body, value projection, filter predicate or pipe body is
-    an annotation error.
+    projection, function argument, value projection, filter
+    predicate or pipe body is an annotation error.
   - Without a binder, an outer element is reached through a sibling:
     `courses.{c: it, x: lectures.{t: c.title}}`.
 - A pipe `x | e` visits `x` in the current scope, then evaluates `e` once
@@ -149,8 +155,9 @@ These apply uniformly to building the LQP and to execution.
   `into:`. The `into:` body is scoped like the body of a projection over
   the group's key, with a second input frame inside the key's: one over
   the group's elements, `value`, that takes its rows from the key, and a
-  bound-name frame above it, so `it` is the group's elements and each of
-  their fields is a list. So it is
+  bound-name frame above it, so `it` (or the binder's name, `g` in
+  `into: {g => …}`) is the group's elements and each of their fields is a
+  list. So it is
   evaluated once per group: the key
   fields are in scope by name and kept in the output before `into:`'s,
   `it` is the group's elements, the elements' fields are lists by name,
@@ -246,24 +253,15 @@ def visit(node, scope: Scope) -> Result:
         case NameRef(name):
             return resolve(scope, name)              # bound names included; `it` only innermost
 
-        case StructLiteral(fields):
-            frame = Frame()
-            inner = [*scope, frame]
-            for f in fields:
-                child_result = visit(f.expr, inner)
-                frame.append(Entry(f.name, child_result))   # mutated in place
-            return frame_to_result(frame)                   # struct type / value
+        case StructLiteral(fields, binder):                # a struct applied alone, to `{}`
+            frames = [BoundNameFrame(binder, unit())] if binder not in (None, "it") else []  # binds only a binder other than `it`, to `{}`
+            return visit_struct(fields, [*scope, *frames])
 
-        case Projection(input, items, binder):
+        case Projection(input, StructLiteral(fields, binder)):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # pure function; the element's fields
-            bound_name_frame = BoundNameFrame(bound_name, input_result)  # binds the binder's name, or `it`
-            output_frame = Frame()
-            inner = [*scope, input_frame, bound_name_frame, output_frame]
-            for item in items:
-                child_result = visit(item.expr, inner)
-                output_frame.append(Entry(item.name, child_result))
-            return frame_to_result(output_frame)            # struct type / value
+            bound_name_frame = BoundNameFrame(bound_name(binder), input_result)  # the binder's name, or `it`
+            return visit_struct(fields, [*scope, input_frame, bound_name_frame])
 
         case ValueProjection(input, expr, binder):
             input_result = visit(input, scope)
@@ -286,24 +284,31 @@ def visit(node, scope: Scope) -> Result:
         case Call("group", [input], by=keys, into=into):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # as in Projection
-            output_frame = Frame()
-            inner = [*scope, input_frame, BoundNameFrame("it", input_result), output_frame]
-            for it in keys:
-                child_result = visit(it.expr, inner)
-                output_frame.append(Entry(it.name, child_result))
-            groups = group_result(input_result, frame_to_result(output_frame))  # {key, value}
+            key_scope = [*scope, input_frame, BoundNameFrame(bound_name(keys.binder), input_result)]
+            key = visit_struct(keys.fields, key_scope)
+            groups = group_result(input_result, key)        # {key, value}
             key_frame = frame_of(groups.key)
             if into is None:                                # into: {value: it}
                 return frame_to_result(Frame(key_frame.entries + [Entry("value", groups.value)]))
             elements_frame = frame_of(groups.value, donor=groups.key)  # fields as lists
-            into_frame = Frame()
-            inner = [*scope, key_frame, elements_frame, BoundNameFrame("it", groups.value), into_frame]
-            for item in into:
-                into_frame.append(Entry(item.name, visit(item.expr, inner)))
-            return frame_to_result(Frame(key_frame.entries + into_frame.entries))
+            # `it`, or the binder's name
+            elements_name = BoundNameFrame(bound_name(into.binder), groups.value)
+            into_scope = [*scope, key_frame, elements_frame, elements_name]
+            into_result = visit_struct(into.fields, into_scope)
+            return frame_to_result(Frame(key_frame.entries + into_result.entries))
+
+
+def visit_struct(fields, scope: Scope) -> Result:
+    output_frame = Frame()
+    inner = [*scope, output_frame]
+    for field in fields:
+        child_result = visit(field.expr, inner)
+        output_frame.append(Entry(field.name, child_result))  # mutated in place
+    return frame_to_result(output_frame)                    # struct type / value
 ```
 
-`frame_of` and `frame_to_result` are phase-specific projections of the
+`frame_of`, `frame_to_result` and `unit` (`{}`, once per row of the
+context) are phase-specific projections of the
 shared `Result` type — at build time they go through the fields of the
 LQP's `StructType`, at execution they go through dict entries. `filter_result` keeps the
 input's value shape but mints a fresh alignment for its last axis

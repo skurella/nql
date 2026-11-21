@@ -92,10 +92,6 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return list(children)
 
     @v_args(meta=True)
-    def struct_literal(self, meta: Meta, children: list[list[BodyItem]]) -> StructLiteral:
-        return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=list(children[0]))
-
-    @v_args(meta=True)
     def struct(self, meta: Meta, children: list[object]) -> StructLiteral:
         binder = cast(Binder | None, children[0])
         fields = cast("list[BodyItem]", children[1])

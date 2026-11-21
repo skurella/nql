@@ -98,9 +98,10 @@ class Call(ABC):
         it: lqp.LQPNode | None = None,
     ) -> lqp.ProjectionNode:
         """The projection of a `FUNCTION` argument applied to each element of
-        `to`, whose fields are in scope by name. Given `it`, a node whose
-        cardinality starts with `to`'s, the argument binds `it` to it instead
-        of the element, and its elements' fields are in scope by name, as
+        `to`, whose fields are in scope by name; its binder, or `it`, names
+        the element. Given `it`, a node whose cardinality starts with `to`'s,
+        the argument binds `it`, or its binder's name, to it instead of the
+        element, and its elements' fields are in scope by name, as
         lists when `it` is longer than `to`; `*` expands them (`group`'s
         `into:`, applied to the key)."""
 
@@ -330,7 +331,7 @@ class GroupFunction(ListFunction):
                 # cannot write them again.
                 if into_name in key_names:
                     raise AnnotationError(
-                        f"duplicate output field {into_name!r}",
+                        f"duplicate field {into_name!r}",
                         call.function_span("into", into_name),
                     )
                 call.set_span(into_access, call.function_span("into", into_name))

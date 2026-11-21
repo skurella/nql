@@ -211,13 +211,6 @@ ANNOTATION_ERROR_QUERIES = [
     "count(students, a: 1, a: 2)",
     "count(a: 1)",
     "foo(a: 1, a: 1)",
-    # `*` needs an input to expand.
-    "{*}",
-    "{a: 1, *}",
-    "courses.{x: {*}}",
-    # A struct literal inside a function argument has no input of its own.
-    "group(results, by: {k: {*}})",
-    "group(results, by: {student_name}, into: {x: {*}})",
     # Duplicates in every kind of struct.
     "courses.{x: {a: 1, a: 2}}",
     "group(results, by: {student_name}, into: {n: 1, n: 2})",
@@ -277,6 +270,24 @@ BINDER_ANNOTATION_ERROR_QUERIES = [
     "courses.(c => title).(c)",
     "(results | rs => count(rs)) + count(rs)",
     "results | rs => count(rs) | n => n + count(rs)",
+    # `it` in a function argument under a binder.
+    "group(results, by: {student_name}, into: {g => n: count(it)})",
+    "group(results, by: {r => k: it.grade})",
+    # A struct literal binds a written binder, not `it`.
+    "{g => a: it}",
+    "results | {g => n: count(it)}",
+    "courses.{x: {g => t: it.title}}",
+    'courses[c => {g => a: it.title}.a = "x"]',
+    "group(results, by: {student_name}, into: {x: {h => n: count(it)}})",
+    # Under an outer binder, `it` in a struct literal without one.
+    "group(results, by: {student_name}, into: {g => x: {n: count(it)}})",
+    "{a: it}",
+    # A binder's name does not leak out of its struct.
+    "group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}",
+    "{g => a: 1}.{b: g}",
+    # Duplicates under binders.
+    "{g => a: 1, a: 2}",
+    "group(results, by: {student_name}, into: {g => *, grade: 1})",
 ]
 
 VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [

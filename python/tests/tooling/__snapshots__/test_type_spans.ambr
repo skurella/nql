@@ -39,6 +39,108 @@
   
   '''
 # ---
+# name: test_typed_spans[courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g)})}]
+  '''
+  [0:81] courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g)})}: {w: {k: int, n: int} @ (B,)} @ (A,)
+  [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (A,)
+  [9:10] c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (A,)
+  [14:80] w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g)}): {k: int, n: int} @ (A, B)
+  [17:80] group(lectures, by: {l => k: l.week}, into: {g => n: count(g)}): {k: int, n: int} @ (A, B)
+  [23:31] lectures: {week: int, title: text} @ (A, C)
+  [33:53] by: {l => k: l.week}: {k: int} @ (A, C)
+  [37:53] {l => k: l.week}: {k: int} @ (A, C)
+  [38:39] l: {week: int, title: text} @ (A, C)
+  [43:52] k: l.week: int @ (A, C)
+  [46:52] l.week: int @ (A, C)
+  [46:47] l: {week: int, title: text} @ (A, C)
+  [55:79] into: {g => n: count(g)}: {n: int} @ (A, B)
+  [61:79] {g => n: count(g)}: {n: int} @ (A, B)
+  [62:63] g: {week: int, title: text} @ (A, B, E)
+  [67:78] n: count(g): int @ (A, B)
+  [70:78] count(g): int @ (A, B)
+  [76:77] g: {week: int, title: text} @ (A, B, E)
+  
+  '''
+# ---
+# name: test_typed_spans[courses.{c => x: {it => a: 1}}]
+  '''
+  [0:30] courses.{c => x: {it => a: 1}}: {x: {a: int}} @ (A,)
+  [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  [9:10] c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  [14:29] x: {it => a: 1}: {a: int} @ (A,)
+  [17:29] {it => a: 1}: {a: int} @ (A,)
+  [24:28] a: 1: int @ (A,)
+  [27:28] 1: int @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[courses.{x: {g => a: g}}]
+  '''
+  [0:24] courses.{x: {g => a: g}}: {x: {a: {}}} @ (A,)
+  [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  [9:23] x: {g => a: g}: {a: {}} @ (A,)
+  [12:23] {g => a: g}: {a: {}} @ (A,)
+  [13:14] g: {} @ (A,)
+  [18:22] a: g: {} @ (A,)
+  [21:22] g: {} @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[courses.{x: {it => t: it.title}}]
+  '''
+  [0:32] courses.{x: {it => t: it.title}}: {x: {t: text}} @ (A,)
+  [0:7] courses: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  [9:31] x: {it => t: it.title}: {t: text} @ (A,)
+  [12:31] {it => t: it.title}: {t: text} @ (A,)
+  [13:15] it: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  [19:30] t: it.title: text @ (A,)
+  [22:30] it.title: text @ (A,)
+  [22:24] it: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[group(results, by: {k: {it => g: it.grade}}, into: {x: {it => n: count(it)}})]
+  '''
+  [0:77] group(results, by: {k: {it => g: it.grade}}, into: {x: {it => n: count(it)}}): {k: {g: int}, x: {n: int}} @ (A,)
+  [6:13] results: {student_name: text, course_title: text, grade: int} @ (B,)
+  [15:43] by: {k: {it => g: it.grade}}: {k: {g: int}} @ (B,)
+  [19:43] {k: {it => g: it.grade}}: {k: {g: int}} @ (B,)
+  [20:42] k: {it => g: it.grade}: {g: int} @ (B,)
+  [23:42] {it => g: it.grade}: {g: int} @ (B,)
+  [24:26] it: {student_name: text, course_title: text, grade: int} @ (B,)
+  [30:41] g: it.grade: int @ (B,)
+  [33:41] it.grade: int @ (B,)
+  [33:35] it: {student_name: text, course_title: text, grade: int} @ (B,)
+  [45:76] into: {x: {it => n: count(it)}}: {x: {n: int}} @ (A,)
+  [51:76] {x: {it => n: count(it)}}: {x: {n: int}} @ (A,)
+  [52:75] x: {it => n: count(it)}: {n: int} @ (A,)
+  [55:75] {it => n: count(it)}: {n: int} @ (A,)
+  [56:58] it: {student_name: text, course_title: text, grade: int} @ (A, C)
+  [62:74] n: count(it): int @ (A,)
+  [65:74] count(it): int @ (A,)
+  [71:73] it: {student_name: text, course_title: text, grade: int} @ (A, C)
+  
+  '''
+# ---
+# name: test_typed_spans[group(results, by: {r => k: r.grade}, into: {g => n: count(g)})]
+  '''
+  [0:63] group(results, by: {r => k: r.grade}, into: {g => n: count(g)}): {k: int, n: int} @ (A,)
+  [6:13] results: {student_name: text, course_title: text, grade: int} @ (B,)
+  [15:36] by: {r => k: r.grade}: {k: int} @ (B,)
+  [19:36] {r => k: r.grade}: {k: int} @ (B,)
+  [20:21] r: {student_name: text, course_title: text, grade: int} @ (B,)
+  [25:35] k: r.grade: int @ (B,)
+  [28:35] r.grade: int @ (B,)
+  [28:29] r: {student_name: text, course_title: text, grade: int} @ (B,)
+  [38:62] into: {g => n: count(g)}: {n: int} @ (A,)
+  [44:62] {g => n: count(g)}: {n: int} @ (A,)
+  [45:46] g: {student_name: text, course_title: text, grade: int} @ (A, C)
+  [50:61] n: count(g): int @ (A,)
+  [53:61] count(g): int @ (A,)
+  [59:60] g: {student_name: text, course_title: text, grade: int} @ (A, C)
+  
+  '''
+# ---
 # name: test_typed_spans[group(results, by: {student_name}).{\n  student_name,\n  total: count(value)\n}]
   '''
   [0:76] group(results, by: {student_name}).{
@@ -153,6 +255,23 @@
   [10:15] a + 1: int
   [10:11] a: int
   [14:15] 1: int
+  
+  '''
+# ---
+# name: test_typed_spans[{g => x: g}]
+  '''
+  [0:11] {g => x: g}: {x: {}}
+  [1:2] g: {}
+  [6:10] x: g: {}
+  [9:10] g: {}
+  
+  '''
+# ---
+# name: test_typed_spans[{it => a: 1}]
+  '''
+  [0:12] {it => a: 1}: {a: int}
+  [7:11] a: 1: int
+  [10:11] 1: int
   
   '''
 # ---

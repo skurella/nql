@@ -5,8 +5,6 @@ import pytest
 from tests.conftest import ParseErrorChecker
 
 PARSE_ERROR_QUERIES = [
-    # A struct literal takes no binder, so neither does `into:`.
-    "group(results, by: {student_name}, into: {g => n: count(g)})",
     "",
     "   ",
     "1 2",
@@ -298,13 +296,18 @@ def test_parse_value_projection(ast_matches_snapshot: Callable[[str], bool], sou
         "x.{c => a, b: c.b}",
         "x.{c => *}",
         "x.{c => }",
+        "{g => n: count(g)}",
+        "{g => }",
+        "{it => a}",
+        "group(x, by: {k => a})",
+        "group(results, by: {student_name}, into: {g => n: count(g)})",
     ],
 )
 def test_parse_binder(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 
-# A binder stands only at the start of `.{`, `.(` or `[`, or after a `|`.
+# A binder stands only at the start of `{`, `.(` or `[`, or after a `|`.
 @pytest.mark.parametrize(
     "source",
     [
@@ -314,7 +317,7 @@ def test_parse_binder(ast_matches_snapshot: Callable[[str], bool], source: str) 
         "a.(b => c => 1)",
         "f(x => 1)",
         "x.{a, c => b}",
-        "group(x, by: {k => a})",
+        "{a, c => b}",
     ],
 )
 def test_parse_binder_error(source: str, parse_error_matches_snapshot: ParseErrorChecker) -> None:

@@ -28,8 +28,9 @@ def format_ast(root: ast.Expression) -> str:
             case ast.StructItem(name=name, expr=expr):
                 lines.append(f'{prefix}struct_item "{name}" {span(node)}')
                 walk(expr, indent + 2)
-            case ast.StructLiteral(fields=fields):
+            case ast.StructLiteral(fields=fields, binder=binder):
                 lines.append(f"{prefix}struct {span(node)}")
+                write_binder(binder, indent)
                 for field in fields:
                     walk(field, indent + 2)
             case ast.FieldAccess(obj=obj, name=name):
