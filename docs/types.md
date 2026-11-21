@@ -86,9 +86,8 @@ operators nest from the right. In particular, `not a = b` parses as
 ## Aspirational type rules for nullability
 
 These rules describe the proposed language contract. The
-[language evolution spec](2026-11-10%20language%20evolution.md) establishes
-guarded evaluation for dot, and the precedence and evaluation-order rules
-for `??`.
+[language evolution spec](2026-11-10%20language%20evolution.md) specifies
+the precedence of `??`.
 
 ### Where a value can be absent
 
@@ -110,13 +109,15 @@ Then `transcript.marks` has type `list(int?)?`.
 ### Dot and scalar operators
 
 For a receiver of type `T?`, type the dot step on a present `T`. If the step
-would produce `U`, the result is `U?`. Evaluate the step only where the
-receiver is present. This applies to field access, struct projection, and
-value projection, including bodies that never reference the receiver.
-An absent transcript gives `null` for both `transcript.{}` and
-`transcript.(1 / 0)`. A present transcript gives `{}` for the first and a
-division-by-zero error for the second. Under a list, each receiver is
-checked separately and its position is preserved.
+would produce `U`, the result is `U?`. On successful evaluation, an absent
+receiver contributes `null`. This applies to field access, struct projection,
+and value projection. For a list of receivers, the result preserves their
+positions.
+
+Evaluation order is unspecified. An implementation may evaluate a body even
+if its value is discarded because the receiver is absent or the input list is
+empty. For example, `a[false].(1 / 0)` may yield `[]` or raise a
+division-by-zero error.
 
 For an ordinary scalar operator, check the signature against the present
 operand types. If any operand at that position is optional, the result
@@ -132,7 +133,7 @@ operand values. Evaluation order is unspecified for `and` and `or`.
 | --- | --- |
 | `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`. With `fallback: T?` the result is `T?`. Use the present value of `x` when available, otherwise the fallback. The fallback may be evaluated in either case. |
 | `has_value(x)` | For `x: T?`, returns a required `bool`. It is true exactly when `x` is present. |
-| `or_error(x)`, `x!` | For `x: T?`, returns the present `T` or raises an execution error on null. Postfix `!` is the assertion form of `or_error`. |
+| `x!` | For `x: T?`, returns the present `T` or raises an execution error on null. |
 
 For the transcript above, `has_value(transcript.marks)` is false for an
 absent transcript and true for each present list in the table, including
@@ -146,11 +147,9 @@ below `or` and above the pipe, and associates to the left. The comparison
 
 A filter predicate must have type `bool`. For a row field `mark: int?`,
 `rows[mark > 0]` is an annotation error and `rows[(mark ?? 0) > 0]` is valid.
-A direct presence check on the field refines its type in the filtered rows.
-`rows[has_value(mark)][mark > 0]` type-checks because `mark` is `int` in
-the second predicate. The refinement belongs to the field resolved on the
-filtered input. Checking an enclosing field of the same name cannot refine
-the input field.
+`rows[has_value(mark)]` keeps the field type `int?` in the filtered rows.
+Use the explicit assertion in `rows[has_value(mark)][mark! > 0]` to use the
+original mark as an `int`.
 
 For a supported cast from `S` to `T`, the explicit cast target controls
 nullability. Both `S` and `S?` can be cast to `T?`, with null preserved.
@@ -167,7 +166,7 @@ to be nonempty. If two rows have required integer marks `[6, 8]` and
 `count`, `sum`, `any`, and `all` retain their required result types and
 return `0`, `0`, `false`, and `true`, respectively, for a present empty input.
 
-The empty-input rule applies to a present collection. The treatment of
-absent collections and absent elements by list functions remains open.
-In particular, the empty-input rule alone does not determine
-`count(marks)` for `marks = [null, 8]`.
+`count` counts each element of a present collection, including null
+elements. For `marks = [null, 8]`, `count(marks)` returns `2`.
+The treatment of absent collections remains open, as does the treatment
+of null elements by other list functions.
