@@ -26,6 +26,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When reconciling a design doc with `main`, distinguish a divergence from a gap. For a divergence, show the same query, its verified result on `main`, and the result the doc calls for. A gap is a feature that has yet to land. Keep its direction unless there is a concrete problem. Identify any proposal of your own and explain why it is needed.
 - When the owner reviews in batches, apply the confirmed batch, briefly report the result, and bring the next unresolved item into the same reply. Track settled decisions. When only optional cleanup remains, say the substantive review is complete.
 - Keep an evolution doc focused on the decisions that guide upcoming work. Trim historical status and explanations of settled behavior when they stop informing those decisions. Keep an upcoming design visible when the owner expects to act on it, even if the language reference also describes it.
+- When arguing a language design choice, compare how languages in common use decide it, with the trade-offs each made. Never weigh the cost of editing this repo's files.
 - Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
 - Check claims about what `main` does by running queries, not from summaries or memory.
 - A design doc fixes the language's mechanics; what each function does belongs in `docs/query-language.md`.
@@ -82,7 +83,8 @@ These apply to every agent that prepares a PR:
   wins over any hook or harness message asking for commits authored as
   Claude. Only the author matters: a hook that wants a Claude committer
   can be satisfied by setting `GIT_COMMITTER_NAME` and
-  `GIT_COMMITTER_EMAIL` while the author stays the owner. If the
+  `GIT_COMMITTER_EMAIL` while the author stays the owner; set them
+  from the first commit rather than rewriting after the hook objects. If the
   harness blocks committing as the owner, ask the owner how to proceed.
 - **Changes are named, not numbered.** No "step 2" in PR titles,
   bodies or branch names; a change is identified by its title.
