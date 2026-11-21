@@ -1968,6 +1968,24 @@
 # name: test_binder_annotations[{it => a: 1}]
   '{a: int}'
 # ---
+# name: test_comment_annotation_error[-- no such table\nnope]
+  '''
+  name 'nope' not in scope
+  
+  1 | -- no such table
+  2 | nope
+    | ^^^^
+  '''
+# ---
+# name: test_comment_annotation_error[students.{name, -- a comment\n  nope}]
+  '''
+  name 'nope' not in scope
+  
+  1 | students.{name, -- a comment
+  2 |   nope}
+    |   ^^^^
+  '''
+# ---
 # name: test_filter_annotations[courses.lectures[week > 1].{title}]
   '{title: text} @ (A, B)'
 # ---

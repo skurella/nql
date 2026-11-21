@@ -529,6 +529,7 @@ race.{
 | Group     | `group(T, by: {key}, into: {…})` | output has key fields + `into:`'s fields (default `value: table(...)`)|
 | Flatten   | `flatten(T.field)`         | concatenates every list level beneath the context; produces `table` |
 | Recurse | `recurse(start, step)` | always `ordered_table`; row structure follows step output type |
+| Comment | `-- text` | runs to the end of the line; `1--1` is `1` followed by a comment, so write `1 - -1` |
 
 #### Operator precedence
 
