@@ -149,9 +149,11 @@ skip their right side. The plan may evaluate parts that do not depend on the
 element up front, even for a null value or an empty list: `a[false].(1 / 0)`
 may yield `[]` or raise a division-by-zero error.
 
-Proposed: the parts of a step's body that depend on the element are
-evaluated only when the value the step applies to is present, and only for
-the elements an earlier filter kept. The plan may still
+The parts of a step's body that depend on the element are evaluated only
+when the value the step applies to is present, or, for a step applied per
+element, when the element is present. This is agreed for `x.e` on a nullable
+`x`; the rest is proposed. Those parts are also evaluated only for the
+elements an earlier filter kept. The plan may still
 evaluate it as a whole column, but over the list the step receives, after
 those filters. So `rows[has_value(mark)].(mark!)` never raises, but
 `rows[has_value(mark) and mark! > 0]` may, because `and` does not skip its
