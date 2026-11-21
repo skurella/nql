@@ -316,7 +316,7 @@ Pipeline: **parse → build LQP → execute.**
 ### Scope model (load-bearing — see `docs/scope.md`)
 
 - **Scope is a stack of frames; it flows down only.** `visit` returns the node's LQP; it never returns scope.
-- A struct literal extends scope with one growing frame. A projection extends with **two** frames: an `input_frame` derived purely from the input LQP's struct fields, plus a growing `output_frame`.
+- A struct literal extends scope with one growing frame. A projection extends with **three** frames: an `input_frame` derived purely from the input LQP's struct fields, a bound-name frame binding `it` (or the binder's name) to the element, and a growing `output_frame`.
 - Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced when the LQP is built, not at runtime.
 - Forward references inside a struct fail by construction: a frame contains only entries already built, and siblings see each other via in-place mutation of a shared frame reference.
 - `Star` resolves only against the projection's `input_frame` (structural lookup); the `by:` struct of `group(x, by: {…})` is scoped like a projection's struct over the grouped element. A bare field `{x}` is parsed as `{x: x}`, so it walks the full scope like any other field's expression / `NameRef`.

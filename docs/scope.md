@@ -21,8 +21,8 @@ to a value).
 - **Frame** — an ordered list of entries contributed by a single construct
   (a struct literal body, a projection's output / input, or the input
   of a value projection or a filter; also the keys of a `group`, for its
-  `into:` body). A pipe's frame is the exception: it holds only its bound
-  name.
+  `into:` body). A *bound-name frame* is the exception: it holds only
+  a bound name (below).
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
@@ -83,9 +83,9 @@ These apply uniformly to building the LQP and to execution.
   siblings complete. Later siblings see the mutations because the scope
   list passed to each child holds a reference to the same frame.
 - A struct literal extends scope with one growing frame for its body. A
-  projection extends scope with two frames: an *input frame* (derived
-  from the result of visiting the input expression) and a growing
-  *output frame*. Both frames are visible inside item expressions via
+  projection extends scope with three frames: an *input frame* (derived
+  from the result of visiting the input expression), a bound-name frame
+  (below) and a growing *output frame*. All are visible inside item expressions via
   walk-frame. A bare item `a.{x}` is shorthand for `a.{x: x}`, so its
   name resolves by the same walk as any other name. Only `*` is
   structural — it reads the input frame's fields directly. The input
@@ -103,8 +103,10 @@ These apply uniformly to building the LQP and to execution.
   (the value itself when `x` is not a list): a row-independent value is
   repeated per row and a nested list stays nested, so `courses.(lectures)`
   is a list of lists.
-- An input frame and a pipe frame bind a **bound name** to their bound
-  value: inside a projection body (a `group` `by:` body included) or a
+- A bound-name frame binds a **bound name** to its bound value. A
+  projection, a value projection, a filter and a `group` argument push
+  one above their input frame, and a pipe pushes one alone. The bound
+  value is: inside a projection body (a `group` `by:` body included) or a
   value projection, the current element of the input (the whole input
   when it is not a list); inside a filter predicate, the element being
   tested; inside a pipe's body as below; inside a `group` `into:` body,
@@ -115,14 +117,14 @@ These apply uniformly to building the LQP and to execution.
   a filter predicate or a pipe's body (`courses.{c => …}`,
   `courses.(c => …)`, `results[r => …]`, `x | xs => …`).
   A binder still lets the element's fields resolve by name.
-  - A bound name is looked up as part of its frame, before the element's
+  - A bound name is looked up in its frame, before the element's
     fields. A binder's name is found from a nested step too, like any name
     of an outer frame: `courses.(c => lectures.{t: c.title})` reads each
     course's title, paired with its lectures. A name of an inner frame (an
     inner binder, a field of the inner element, a sibling) hides it.
   - `it` is a reserved word — it cannot name a field or a function.
     `it =>` is the same as no binder. `it` names nothing when the innermost
-    input or pipe frame has a binder with another name: in
+    bound-name frame has a binder with another name: in
     `courses.(c => it.title)` it is an annotation error, while an inner
     step without a binder binds it again
     (`courses.(c => lectures.{w: it.week})`). Using it outside any
@@ -146,8 +148,9 @@ These apply uniformly to building the LQP and to execution.
 - `group(x, by: {…}, into: {…})` replaces `value` with the fields of
   `into:`. The `into:` body is scoped like the body of a projection over
   the group's key, with a second input frame inside the key's: one over
-  the group's elements, `value`, that takes its rows from the key, so `it`
-  is the group's elements and each of their fields is a list. So it is
+  the group's elements, `value`, that takes its rows from the key, and a
+  bound-name frame above it, so `it` is the group's elements and each of
+  their fields is a list. So it is
   evaluated once per group: the key
   fields are in scope by name and kept in the output before `into:`'s,
   `it` is the group's elements, the elements' fields are lists by name,
@@ -215,8 +218,8 @@ flowchart TD
 ```
 
 Note that the outer projection's scope contains only its input
-frame (`F_a_input` from the middle projection's type) and its own
-growing output frame. `F_xy_input` is not present — it does not leak
+frame (`F_a_input` from the middle projection's type), its bound-name
+frame and its own growing output frame. `F_xy_input` is not present — it does not leak
 across the middle projection. So `{x:1}.{a: x+1}.{b: x}` is an
 annotation error: `x` is not in scope inside the outer projection.
 
@@ -253,9 +256,10 @@ def visit(node, scope: Scope) -> Result:
 
         case Projection(input, items, binder):
             input_result = visit(input, scope)
-            input_frame = frame_of(input_result, binder)    # pure function; binds the binder's name, or `it`
+            input_frame = frame_of(input_result)            # pure function; the element's fields
+            bound_name_frame = BoundNameFrame(bound_name, input_result)  # binds the binder's name, or `it`
             output_frame = Frame()
-            inner = [*scope, input_frame, output_frame]
+            inner = [*scope, input_frame, bound_name_frame, output_frame]
             for item in items:
                 child_result = visit(item.expr, inner)
                 output_frame.append(Entry(item.name, child_result))
@@ -263,25 +267,27 @@ def visit(node, scope: Scope) -> Result:
 
         case ValueProjection(input, expr, binder):
             input_result = visit(input, scope)
-            input_frame = frame_of(input_result, binder)    # binds the binder's name, or `it`
-            return visit(expr, [*scope, input_frame])       # value per element
+            input_frame = frame_of(input_result)
+            bound_name_frame = BoundNameFrame(bound_name, input_result)  # binds the binder's name, or `it`
+            return visit(expr, [*scope, input_frame, bound_name_frame])  # value per element
 
         case Filter(input, predicate, binder):
             input_result = visit(input, scope)
-            predicate_frame = frame_of(input_result, binder)  # binds the binder's name, or `it`
-            predicate_scope = [*scope, predicate_frame]
+            predicate_frame = frame_of(input_result)
+            bound_name_frame = BoundNameFrame(bound_name, input_result)  # binds the binder's name, or `it`
+            predicate_scope = [*scope, predicate_frame, bound_name_frame]
             visit(predicate, predicate_scope)
             return filter_result(input_result)
 
         case Pipe(input, body, binder):
             input_result = visit(input, scope)              # at execution, only if its name is read
-            return visit(body, [*scope, PipeFrame(bound_name, input_result)])  # binds only that
+            return visit(body, [*scope, BoundNameFrame(bound_name, input_result)])  # binds only that
 
         case Call("group", [input], by=keys, into=into):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # as in Projection
             output_frame = Frame()
-            inner = [*scope, input_frame, output_frame]
+            inner = [*scope, input_frame, BoundNameFrame("it", input_result), output_frame]
             for it in keys:
                 child_result = visit(it.expr, inner)
                 output_frame.append(Entry(it.name, child_result))
@@ -289,9 +295,9 @@ def visit(node, scope: Scope) -> Result:
             key_frame = frame_of(groups.key)
             if into is None:                                # into: {value: it}
                 return frame_to_result(Frame(key_frame.entries + [Entry("value", groups.value)]))
-            elements_frame = frame_of(groups.value, donor=groups.key)  # `it`, fields as lists
+            elements_frame = frame_of(groups.value, donor=groups.key)  # fields as lists
             into_frame = Frame()
-            inner = [*scope, key_frame, elements_frame, into_frame]
+            inner = [*scope, key_frame, elements_frame, BoundNameFrame("it", groups.value), into_frame]
             for item in into:
                 into_frame.append(Entry(item.name, visit(item.expr, inner)))
             return frame_to_result(Frame(key_frame.entries + into_frame.entries))

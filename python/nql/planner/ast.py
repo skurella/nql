@@ -88,7 +88,7 @@ class UnaryExpr(Node):
 @dataclass(eq=False)
 class Binder(Node):
     """`name =>` before a `.{ }` or `.( )` body, a bracket's expression or a
-    pipe's body: the body's input frame binds `name` instead of `it`
+    pipe's body: the body's bound-name frame binds `name` instead of `it`
     (docs/scope.md). `name` is the bound name."""
 
     name: str
