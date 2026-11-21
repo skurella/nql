@@ -26,7 +26,7 @@ PARSE_ERROR_QUERIES = [
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
-    # An item without `name:` needs an expression that implies a name. A
+    # A keyless field needs an expression that implies a name. A
     # field step implies none, wherever it appears.
     "t.{a.b}",
     "t.{a.b.c}",
@@ -231,7 +231,7 @@ def test_parse_field_ref_and_projection(
 # --- Keyless fields -----------------------------------------------------------
 
 
-# An item without `name:` takes the name its expression implies.
+# A keyless field takes the name its expression implies.
 @pytest.mark.parametrize(
     "source",
     [
@@ -450,7 +450,7 @@ def test_parse_function_name_as_name(
 # --- `it` --------------------------------------------------------------------
 
 
-# `it` is a reserved word: it cannot name a field or a function, so an item
+# `it` is a reserved word: it cannot name a field or a function, so a field
 # without `name:` cannot take the name `it`.
 @pytest.mark.parametrize(
     "source",

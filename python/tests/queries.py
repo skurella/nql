@@ -20,7 +20,7 @@ VALUE_CONSTRUCTION_QUERIES = [
     "{department}",
     "{department, term}",
     "{department, summary: {term}}",
-    # An item without `name:` takes the name its expression implies:
+    # A keyless field takes the name its expression implies:
     # `{term.{name}}` is `{term: term.{name}}`.
     "{term.{name, weeks}}",
     "{term.{name}, n: term.name}",
@@ -218,7 +218,7 @@ GROUP_BY_QUERIES = [
         " into: {a: group(it, by: {p: grade >= 90}, into: {n: count(it), s: student_name})})"
     ),
     "courses[count(group(lectures, by: {w: week + count(labs)}, into: {n: count(it)})) > 2]",
-    # Nested bodies rebind `it`; the group's list is reached through a sibling.
+    # Nested steps rebind `it`; the group's list is reached through a sibling.
     (
         "group(results, by: {student_name},"
         " into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})"
@@ -278,7 +278,7 @@ FLATTEN_QUERIES = [
     "flatten(degrees[false].years.modules)",
     "flatten(degrees.years.modules[false])",
     # Flatten of flatten, and flatten in a filter predicate, a pipe, a `by:`
-    # body and a context two axes deep.
+    # struct and a context two axes deep.
     "flatten(flatten(degrees.years).modules)",
     "degrees[count(flatten(years.modules)) > 2].name",
     "degrees.years.modules | flatten(it).code",
@@ -385,7 +385,7 @@ ACCESS_AND_PROJECTION_QUERIES = [
     "{x: 1}.{x, y: x + 1}",
     "{x: 1, y: 2}.{y, *}",
     "{students: 1}.{students}",
-    # An item without `name:` is likewise named by its expression, and a later
+    # A keyless field is likewise named by its expression, and a later
     # sibling refers to it by that name. Parentheses are transparent.
     "{a: {x: 1, y: 2}}.{a.{x, y}}",
     "{a: {b: 1}}.{a.{b}, c: a.b + 1}",
@@ -461,7 +461,7 @@ SCOPE_QUERIES = [
     "courses.{t: title, x: lectures.{week, c: t}}",
     "courses.{x: lectures.{y: staff_name = students.name}}",
     # A nested list of an enclosing element, read inside a projection over
-    # it, is the whole list; so is an item bound further out.
+    # it, is the whole list; so is a field bound further out.
     "courses.{x: lectures.{n: count(lectures)}}",
     "courses.{p: lectures.week, q: lectures.(week + p)}",
     "courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week",
@@ -714,7 +714,7 @@ VALUE_PROJECTION_QUERIES = [
     "courses.(students.name)",
     "term.(1)",
     "students[cohort > 9999].(1)",
-    # A struct literal is a struct per row.
+    # A value projection's body may be a struct literal: one struct per row.
     "courses.({t: title, n: count(lectures)})",
     # Nested inside a projection field or a filter predicate; outer names
     # resolve through the surrounding scopes.

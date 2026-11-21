@@ -241,10 +241,10 @@ def visit(node, scope: Scope) -> Result:
         case NameRef(name):
             return resolve(scope, name)              # bound names included; `it` only innermost
 
-        case StructLiteral(fields, binder):                # a struct applied alone, to `{}`
+        case Struct(fields, binder):                       # a struct literal: applied alone, to `{}`
             return visit_struct(fields, [*scope, BoundNameFrame(bound_name, unit())])
 
-        case Projection(input, StructLiteral(fields, binder)):
+        case Projection(input, Struct(fields, binder)):
             input_result = visit(input, scope)
             input_frame = frame_of(input_result)            # pure function; the element's fields
             bound_name_frame = BoundNameFrame(bound_name(binder), input_result)  # the binder's name, or `it`
