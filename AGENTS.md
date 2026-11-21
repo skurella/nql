@@ -16,6 +16,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When the user asks to suggest, propose, discuss, think harder, or otherwise requests a decision point before implementation, stop after presenting the recommendation. Do not modify files, regenerate snapshots, or run implementation steps until the user explicitly approves that plan.
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
+- Ask the owner one question at a time or in small batches, in plain chat, never through interactive prompts (multiple-choice dialogs).
 - When options were given more than one turn ago, or when re-asking, restate each option in full. Don't refer to earlier numbering.
 - Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md` and `docs/lqp.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, axis (one position in a cardinality), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones. The `{…}` of a struct literal, a projection or a function argument is a *struct* and its entries are *fields*, in code and docs alike; don't call them a body or items.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
@@ -31,7 +32,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - Long design discussions degrade. Once a design converges, hand off to a fresh session.
 - Focus on the language, not execution corner cases. Don't raise numeric edge cases such as huge-number overflow with the owner; it is too early for them.
 - Nothing flattens a nested list except `flatten`: aggregates, list functions such as `group` and `sort`, and `.` act on the immediate elements of their input. Ask the owner when a case is ambiguous.
-- This is a POC, not a compatibility-maintained library. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path. Breaking existing queries is worth it when it makes the design cleaner; state what is gained and what is lost.
+- **The core language must be consistent and concise, with as few corner cases as possible.** This guides every language decision. It is a POC: breaking compatibility is fine, and existing queries never justify a corner case. Decide each departure from existing behaviour by common sense, and state what is gained and what is lost. Prefer clean direct changes over compatibility shims or transitional adapters unless the user explicitly asks for a migration path.
 
 ## Pull requests
 
