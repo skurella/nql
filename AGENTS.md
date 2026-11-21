@@ -224,13 +224,16 @@ orchestrator session:
   costs a re-adaptation and another review round. A PR that needs
   fundamental rework, or waits on a major refactor with no clear
   direction yet, is a draft; mark it ready when reviewing its code
-  makes sense.
+  makes sense. Once a PR has been re-adapted across two refactors,
+  run its example queries on the latest `main` and ask the owner
+  whether it is still wanted before porting it again.
 - **Moves land first.** A PR that moves or renames a module merges
   before other PRs that edit the moved files, which rebase after it.
   Other work does not stall for a move.
-- **No cross-session stacking.** If PRs ever need to stack, one
-  session handles the whole stack rather than several sessions
-  coordinating branches.
+- **Avoid stacked PRs.** Open the upper PR after the lower one
+  merges, or keep both as commits in one PR: GitHub refuses to
+  rebase or squash-merge a stacked PR through the tools. If a stack
+  is unavoidable, one session handles all of it.
   After the lower PR is squash-merged, move the upper branch with
   `git rebase --onto origin/main <old-lower-branch>`; a plain rebase
   replays the already-merged commit.
