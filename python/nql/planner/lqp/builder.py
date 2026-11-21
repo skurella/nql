@@ -8,11 +8,11 @@ from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
-    BodyFrame,
+    BoundNameFrame,
     InputFrame,
-    PipeFrame,
     SchemaFrame,
     Scope,
+    StructFrame,
     bound_name,
     context_cardinality,
     context_input,
@@ -243,7 +243,7 @@ class Builder:
         if resolved is None:
             match node.name:
                 case ast.IT:
-                    # `resolve` finds `it` only in the innermost input or pipe
+                    # `resolve` finds `it` only in the innermost bound-name
                     # frame, and only when that frame binds `it`. If such a
                     # frame encloses the name, its binder has another name:
                     # point the user at that name.
@@ -373,12 +373,16 @@ class Builder:
                 # Applied to each element of `to`: an input frame for the
                 # element, then, given `it`, one over `it` that takes its
                 # rows from `to`. `*` expands the last.
-                frames = [
+                input_frames = [
                     InputFrame(to),
                     *([] if it is None else [InputFrame(it, donor=to)]),
                 ]
+                # The struct's input: the element, or the `it` given.
+                input_frame = input_frames[-1]
                 projection, spans = builder._visit_struct(
-                    body.fields, [*scope, *frames], frames[-1]
+                    body.fields,
+                    [*scope, *input_frames, BoundNameFrame(input_frame.input_lqp)],
+                    input_frame,
                 )
                 builder._spans.setdefault(projection, body.span)
                 if it is not None:
@@ -443,13 +447,16 @@ class Builder:
         bound name (`it` or the binder's) in the body is a direct edge to the
         input's LQP."""
         input_lqp = self.visit(node.input, scope)
-        pipe_frame = PipeFrame(input_lqp, bound_name=bound_name(node.binder))
-        return self.visit(node.body, [*scope, pipe_frame])
+        bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(node.binder))
+        return self.visit(node.body, [*scope, bound_name_frame])
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> lqp.LQPNode:
         input_lqp = self.visit(node.obj, scope)
-        input_frame = InputFrame(input_lqp, bound_name=bound_name(node.struct.binder))
-        projection, _ = self._visit_struct(node.struct.fields, [*scope, input_frame], input_frame)
+        input_frame = InputFrame(input_lqp)
+        bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(node.struct.binder))
+        projection, _ = self._visit_struct(
+            node.struct.fields, [*scope, input_frame, bound_name_frame], input_frame
+        )
         return projection
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> lqp.LQPNode:
@@ -467,20 +474,26 @@ class Builder:
     ) -> Scope:
         """The scope of a body evaluated once per element of `input_lqp`: a
         value projection's body or a filter predicate. It is `scope` plus an
-        input frame for the element, which binds the binder's name (`it`
-        without one) and resolves the element's fields (docs/scope.md)."""
-        return [*scope, InputFrame(input_lqp, bound_name=bound_name(binder))]
+        input frame that resolves the element's fields and a bound-name frame
+        that binds the element to the binder's name, `it` without one
+        (docs/scope.md)."""
+        return [
+            *scope,
+            InputFrame(input_lqp),
+            BoundNameFrame(input_lqp, bound_name=bound_name(binder)),
+        ]
 
     def _visit_struct(
-        self, fields: list[ast.BodyItem], scope: Scope, it_frame: InputFrame | None
+        self, fields: list[ast.BodyItem], scope: Scope, input_frame: InputFrame | None
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
         """A struct, of a struct literal, a projection or a function argument:
         one struct per row of the context `K` of `scope`, with a growing
         output frame in which each field sees the fields before it. The
-        caller pushes the frames of what the struct is applied to: an input
-        frame for a projection's element, input frames for a function
-        argument, none for a struct literal. `*` expands the fields of
-        `it_frame`'s input; without one (a struct literal) `*` is an error.
+        caller pushes the frames of what the struct is applied to: for a
+        projection, an input frame for the element and a `BoundNameFrame`
+        binding it; for a function argument, input frames and a
+        `BoundNameFrame`; for a struct literal, none. `*` expands the fields of
+        `input_frame`'s input; without one (a struct literal) `*` is an error.
 
         Fields are stored relative to the context by dropping its axes: in
         context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
@@ -491,7 +504,7 @@ class Builder:
         input_cardinality = context_cardinality(scope)
         projection_input = context_input(scope) if input_cardinality else None
 
-        output_frame = BodyFrame()
+        output_frame = StructFrame()
         field_scope: Scope = [*scope, output_frame]
         out_fields: list[FieldDef] = []
         seen: set[str] = set()
@@ -507,18 +520,18 @@ class Builder:
         for field in fields:
             match field:
                 case ast.Star():
-                    if it_frame is None:
+                    if input_frame is None:
                         raise AnnotationError(
                             "'*' needs an input to expand; it is allowed only in a projection",
                             field.span,
                         )
-                    star_type = it_frame.input_lqp.output_type
+                    star_type = input_frame.input_lqp.output_type
                     if not isinstance(star_type.element, StructType):
                         raise AnnotationError("'*' needs a struct input to expand", field.span)
                     for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
-                        access = it_frame.field_access(field_def.name)
+                        access = input_frame.field_access(field_def.name)
                         assert access is not None
                         self._spans.setdefault(access, field.span)
                         add(field_def.name, access, field.span)
@@ -526,7 +539,7 @@ class Builder:
                     if name in seen:
                         # Only a struct literal has no input.
                         duplicate = (
-                            "duplicate field" if it_frame is None else "duplicate output field"
+                            "duplicate field" if input_frame is None else "duplicate output field"
                         )
                         raise AnnotationError(f"{duplicate} {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)

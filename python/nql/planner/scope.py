@@ -9,16 +9,14 @@ from nql.types import Cardinality, NqlType, StructType, effective_field_type
 
 
 @dataclass
-class BodyFrame:
-    """A frame contributed by a struct literal body or a projection's
-    growing output. Each entry maps a name to the LQP node built for it."""
+class StructFrame:
+    """The growing output frame of a struct: a struct literal's, a
+    projection's or a function argument's. Each entry maps a name to the LQP
+    node built for it."""
 
     entries: list[tuple[str, lqp.LQPNode]] = field(default_factory=list[tuple[str, lqp.LQPNode]])
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
-        if name == ast.IT:
-            # `it` is never a sibling, even when `*` copies a field named `it`.
-            return None
         for entry_name, node in self.entries:
             if entry_name == name:
                 return node
@@ -28,20 +26,20 @@ class BodyFrame:
 @dataclass
 class InputFrame:
     """A frame contributed by the input of a projection, a value projection,
-    a filter or a function argument such as `group`'s `by:` or `into:`. It
-    binds `bound_name` to the current element, `input_lqp`, found before the
-    element's fields. A field resolves to a `FieldAccessNode` over
-    `input_lqp`, made on its first read and kept in `field_accesses`, so
-    every read of a field through this frame shares one.
+    a filter or a function argument such as `group`'s `by:` or `into:`: the
+    element's fields, and the rows of the body inside it. It binds no name;
+    a `BoundNameFrame` above it binds the element. A field resolves to a
+    `FieldAccessNode` over `input_lqp`, made on its first read and kept in
+    `field_accesses`, so every read of a field through this frame shares
+    one.
 
     Its rows, the context `K` of the body inside it, are the input's. Given
     a `donor`, a node whose cardinality the input's starts with, they are
     the donor's instead: the body is evaluated once per row of the donor,
-    `bound_name` is the input's elements in that row, and each field is a
-    list of theirs (`group`'s `into:`)."""
+    and each field is a list of the input's elements in that row (`group`'s
+    `into:`)."""
 
     input_lqp: lqp.LQPNode
-    bound_name: str = ast.IT
     donor: lqp.LQPNode | None = None
     field_accesses: dict[str, lqp.FieldAccessNode] = field(
         default_factory=dict[str, lqp.FieldAccessNode]
@@ -62,17 +60,11 @@ class InputFrame:
         return self.input_lqp if self.donor is None else self.donor
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
-        if name == self.bound_name:
-            return self.input_lqp
-        if name == ast.IT:
-            # `it` is never a field: a binder with another name hides it.
-            return None
         return self.field_access(name)
 
     def field_access(self, name: str) -> lqp.FieldAccessNode | None:
         """The access of the element's field `name`, with the field's effective
-        type (the input's cardinality followed by the field's), or None; the
-        bound name is not a field."""
+        type (the input's cardinality followed by the field's), or None."""
         if name in self.field_accesses:
             return self.field_accesses[name]
         input_type = self.input_lqp.output_type
@@ -92,10 +84,12 @@ class InputFrame:
 
 
 @dataclass
-class PipeFrame:
-    """The frame a pipe `x | e` pushes for `e`. It binds `bound_name` to `x`
-    as a whole, `input_lqp`, and contributes no other names
-    (docs/scope.md)."""
+class BoundNameFrame:
+    """The frame that binds a bound name, `it` or a binder's name, to a
+    bound value, `input_lqp`, and contributes no other names and no rows
+    (docs/scope.md). A projection, a value projection, a filter and a
+    function argument push one over their element, above its input frame;
+    a pipe `x | e` pushes one over `x` as a whole for `e`."""
 
     input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
@@ -115,15 +109,12 @@ class SchemaFrame:
     _catalog: SchemaCatalog
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
-        if name == ast.IT:
-            # `it` is never a catalog entry.
-            return None
         if name in self._catalog:
             return lqp.ScanNode(output_type=self._catalog.get_type(name), key=name)
         return None
 
 
-type Frame = BodyFrame | InputFrame | PipeFrame | SchemaFrame
+type Frame = StructFrame | InputFrame | BoundNameFrame | SchemaFrame
 type Scope = list[Frame]
 
 
@@ -131,23 +122,29 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
     """Resolve `name` in `scope` (docs/scope.md).
 
     Walks the frames innermost → outermost and takes the first frame whose
-    `lookup` finds the name. An input or pipe frame finds its bound name
-    before its fields, so a nested step reaches an enclosing element by its
-    binder's name, and a name of an inner frame hides it.
+    `lookup` finds the name. A `BoundNameFrame` sits above the input frame of its
+    element, so a bound name is found before the element's fields, a nested
+    step reaches an enclosing element by its binder's name, and a name of
+    an inner frame hides it.
 
-    `it` is the exception: it names the bound value of the innermost input
-    or pipe frame only, and nothing when that frame's bound name is written
+    `it` is the exception: it names the bound value of the innermost
+    `BoundNameFrame` only, and nothing when that frame's bound name is written
     (`innermost_bound_name` tells which).
 
     Returns the LQP node the name resolves to and the context of the frame
     it resolved in: the rows the name is paired with."""
     for subscope in subscopes(scope):
         frame = subscope[-1]
+        if name == ast.IT:
+            # `it` names the bound value of the innermost `BoundNameFrame` only.
+            match frame:
+                case BoundNameFrame(bound_name=ast.IT):
+                    return frame.input_lqp, context_cardinality(subscope)
+                case BoundNameFrame():
+                    return None
+                case _:
+                    continue
         match frame.lookup(name):
-            case None if name == ast.IT and isinstance(frame, InputFrame | PipeFrame):
-                # Only the innermost input or pipe frame can bind `it`, and its
-                # binder is named otherwise: `it` is not in scope.
-                return None
             case None:
                 continue
             case result:
@@ -156,16 +153,15 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
 
 
 def bound_name(binder: ast.Binder | None) -> str:
-    """The name an input or pipe frame binds: the binder's, or `it` without
-    one."""
+    """The name a `BoundNameFrame` binds: the binder's, or `it` without one."""
     return ast.IT if binder is None else binder.name
 
 
 def innermost_bound_name(scope: Scope) -> str | None:
-    """The bound name of the innermost input or pipe frame: what `it` would
-    have to be to resolve there. None outside any such frame."""
+    """The bound name of the innermost `BoundNameFrame`: what `it` would have to be
+    to resolve there. None outside any such frame."""
     for frame in reversed(scope):
-        if isinstance(frame, InputFrame | PipeFrame):
+        if isinstance(frame, BoundNameFrame):
             return frame.bound_name
     return None
 
