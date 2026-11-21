@@ -58,6 +58,14 @@ def group_type(cardinality: Cardinality) -> NqlType:
     )
 
 
+def fresh() -> Axis:
+    return Axis(Alignment(), optional=False)
+
+
+def empty_struct(cardinality: Cardinality) -> NqlType:
+    return NqlType(StructType(fields=()), cardinality=cardinality, optional=False)
+
+
 def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
     source = rows(*cardinality)
     return lqp.ProjectionNode(
@@ -113,6 +121,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), rows(b)),
         "ProjectionNode input",
     ),
+    "projection_with_fields_input_has_more_axes": (
+        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), rows(a, b)),
+        "ProjectionNode input",
+    ),
+    "projection_without_fields_input_does_not_start_with_output": (
+        lambda: lqp.ProjectionNode(empty_struct((a,)), (), rows(b, a)),
+        "does not start with output",
+    ),
     "projection_field_drops_output_level": (
         lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints()),), rows(a)),
         "ProjectionNode field 'x'",
@@ -134,10 +150,24 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "FilterNode predicate",
     ),
     "filter_changes_outer_level": (
-        lambda: lqp.FilterNode(
-            row_type((b, Axis(Alignment(), optional=False))), rows(a, a), bools(a, a)
-        ),
-        "does not keep the outer levels",
+        lambda: lqp.FilterNode(row_type((b, fresh())), rows(a, a), bools(a, a)),
+        "does not keep the other axes",
+    ),
+    "filter_changes_inner_level": (
+        lambda: lqp.FilterNode(row_type((fresh(), fresh())), rows(a, b), bools(a)),
+        "does not keep the other axes",
+    ),
+    "filter_predicate_not_input_prefix": (
+        lambda: lqp.FilterNode(row_type((fresh(), b)), rows(a, b), bools(b)),
+        "FilterNode predicate",
+    ),
+    "filter_mints_an_alignment_of_the_input": (
+        lambda: lqp.FilterNode(row_type((b, b)), rows(a, b), bools(a)),
+        "does not mint a fresh alignment",
+    ),
+    "filter_reuses_predicate_alignment": (
+        lambda: lqp.FilterNode(row_type((a, b)), rows(a, b), bools(a)),
+        "does not mint a fresh alignment for axis 0",
     ),
     "filter_reuses_last_alignment": (
         lambda: lqp.FilterNode(row_type((a,)), rows(a), bools(a)),
@@ -291,3 +321,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
 def test_node_rejects_inconsistent_cardinality(build: Callable[[], object], message: str) -> None:
     with pytest.raises(AssertionError, match=message):
         build()
+
+
+def test_projection_without_fields_and_filter_take_rows_from_a_prefix() -> None:
+    # The rows of a step over `rows @ (a, b)` whose elements are the lists
+    # at axis `b`: one empty struct per row of `(a,)`, and a filter keeping
+    # or dropping whole lists by a predicate at `(a,)`.
+    lqp.ProjectionNode(empty_struct((a,)), (), rows(a, b))
+    lqp.FilterNode(row_type((fresh(), b)), rows(a, b), bools(a))
+    c = fresh()
+    lqp.ProjectionNode(empty_struct((a, b)), (), rows(a, b, c))
+    lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))

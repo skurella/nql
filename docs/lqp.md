@@ -209,7 +209,8 @@ struct constructors, projections, scans, filters and lifts
   Inside `courses.{n: count(students)}`, `students` is lifted to each
   course, `(A, D)`, and reduces to `(A,)`. Compare with `LiftNode` (depth-additive), `FilterNode`
   (depth-preserving, alignment-replacing), `ProjectionNode`
-  and `UnaryExprNode` (depth-preserving, alignment-preserving).
+  and `UnaryExprNode` (depth-preserving, alignment-preserving; a
+  projection without fields may keep only a prefix of its input's axes).
   `count` accepts any element type, lists included; the others take
   scalar elements: `sum`, `min`, `max` preserve the
   numeric scalar kind; `avg` always returns `float`; `any` and `all` take

@@ -549,7 +549,8 @@ counts all courses in every row, and
 `students[cohort = max(students.cohort)]` keeps the students of the
 latest cohort.
 Compare this with `LiftNode`, which extends cardinality, and with
-`FilterNode` and `ProjectionNode`, which preserve depth. See
+`FilterNode` and `ProjectionNode`, which preserve depth (a projection
+without fields may keep only a prefix of its input's axes). See
 `docs/lqp.md` for the `AggregateNode` shape and `docs/scope.md` for
 why aggregates push no scope frame.
 
