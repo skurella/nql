@@ -69,6 +69,9 @@ These apply to every agent that prepares a PR:
   whether to update that PR instead of opening a new one. When the
   owner says "commit" or "add" while a PR is in progress, the change
   goes into that PR; open a new one only when the owner says "PR".
+  For a small change, the message asking to open the PR is a few
+  lines: what changed and anything the owner must decide; details go
+  in the PR description.
 - **The repo owner is the author of every commit.** Before
   committing, set git `user.name` and `user.email` to the author of
   the latest commit on `origin/main`, so no commit is authored by "Claude"
@@ -159,6 +162,9 @@ These apply to every agent that prepares a PR:
   and the landing roadmap in the same PR, following `web/AGENTS.md`:
   it says how their queries are checked, and that any change a
   visitor sees comes with before and after screenshots.
+- **One open PR edits a doc at a time.** When another open PR is
+  rewriting a doc, send your edits for it to that PR through the
+  orchestrator instead of editing the doc yourself.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
