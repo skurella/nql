@@ -164,7 +164,7 @@ These apply to building the LQP.
   `count(lectures)` is still out of scope. The aggregate's result is at
   the enclosing context `K`, the cardinality of the innermost input
   frame's rows (projection, value projection, filter predicate, `by:` or `into:` struct; `()`
-  when there is none): the aggregate folds every axis of its operand
+  when there is none): the aggregate folds the first axis of its operand
   past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, `flatten`, field access, and
   field reference expressions pass scope to their children unchanged.

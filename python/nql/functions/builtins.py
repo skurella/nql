@@ -222,7 +222,7 @@ def _apply_all(values: list[Value]) -> Value:
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
-    "count": AggregateFunction("count", _count_resolve, _apply_count),
+    "count": AggregateFunction("count", _count_resolve, _apply_count, accepts_lists=True),
     "sum": AggregateFunction("sum", _sum_min_max_resolve, _apply_sum),
     "min": AggregateFunction("min", _sum_min_max_resolve, _apply_min),
     "max": AggregateFunction("max", _sum_min_max_resolve, _apply_max),

@@ -3,7 +3,7 @@
   '43'
 # ---
 # name: test_value_projection_queries[count(courses.(lectures))]
-  '9'
+  '3'
 # ---
 # name: test_value_projection_queries[courses.(count(lectures))]
   '''
@@ -425,7 +425,7 @@
   ]
   '''
 # ---
-# name: test_value_projection_queries[degrees.(sum(years.modules.credits))]
+# name: test_value_projection_queries[degrees.(sum(flatten(years.modules.credits)))]
   '''
   [
     65,
@@ -666,7 +666,7 @@
 # name: test_value_projection_queries[sum(courses.(count(lectures)))]
   '9'
 # ---
-# name: test_value_projection_queries[sum(courses.lectures.(week * week))]
+# name: test_value_projection_queries[sum(flatten(courses.lectures.(week * week)))]
   '42'
 # ---
 # name: test_value_projection_queries[term.(1)]

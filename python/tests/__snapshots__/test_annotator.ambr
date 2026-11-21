@@ -149,7 +149,7 @@
 # name: test_aggregate_annotations[all(students[false].cohort > 0)]
   'bool'
 # ---
-# name: test_aggregate_annotations[any(degrees.years.modules.credits > 20)]
+# name: test_aggregate_annotations[any(flatten(degrees.years.modules.credits) > 20)]
   'bool'
 # ---
 # name: test_aggregate_annotations[any(students.cohort > 2024)]
@@ -161,7 +161,7 @@
 # name: test_aggregate_annotations[any(students[false].cohort > 0)]
   'bool'
 # ---
-# name: test_aggregate_annotations[avg(degrees.years.modules.credits)]
+# name: test_aggregate_annotations[avg(flatten(degrees.years.modules.credits))]
   'float'
 # ---
 # name: test_aggregate_annotations[avg(students.cohort * 1.0)]
@@ -177,6 +177,12 @@
   'int'
 # ---
 # name: test_aggregate_annotations[count(degrees.years.modules)]
+  'int'
+# ---
+# name: test_aggregate_annotations[count(flatten(courses.lectures))]
+  'int'
+# ---
+# name: test_aggregate_annotations[count(flatten(degrees.years.modules))]
   'int'
 # ---
 # name: test_aggregate_annotations[count(students)]
@@ -195,6 +201,9 @@
   'int'
 # ---
 # name: test_aggregate_annotations[courses.lectures.{week, n: count(courses.labs)}]
+  '{week: int, n: int} @ (A, B)'
+# ---
+# name: test_aggregate_annotations[courses.lectures.{week, n: count(flatten(courses.labs))}]
   '{week: int, n: int} @ (A, B)'
 # ---
 # name: test_aggregate_annotations[courses.{avg_week: sum(lectures.week) / count(lectures)}]
@@ -239,49 +248,52 @@
 # name: test_aggregate_annotations[courses[count(students) > 2].{title}]
   '{title: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[courses[true].{n: count(courses.lectures)}]
+# name: test_aggregate_annotations[courses[true].{n: count(flatten(courses.lectures))}]
   '{n: int} @ (A,)'
 # ---
 # name: test_aggregate_annotations[degrees.years.{year, credits: sum(modules.credits)}]
   '{year: int, credits: int} @ (A, B)'
 # ---
-# name: test_aggregate_annotations[degrees.{credits_plus_one: sum(years.modules.credits) + 1}]
+# name: test_aggregate_annotations[degrees.{credits_plus_one: sum(flatten(years.modules.credits)) + 1}]
   '{credits_plus_one: int} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees.{module_count: count(years.modules)}]
+# name: test_aggregate_annotations[degrees.{module_count: count(flatten(years.modules))}]
   '{module_count: int} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees.{name, a: any(years.modules.credits > 15), b: all(years.modules.credits > 15)}]
+# name: test_aggregate_annotations[degrees.{name, a: any(flatten(years.modules.credits) > 15), b: all(flatten(years.modules.credits) > 15)}]
   '{name: text, a: bool, b: bool} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees.{name, credits: sum(years.modules.credits)}]
+# name: test_aggregate_annotations[degrees.{name, credits: sum(flatten(years.modules.credits))}]
   '{name: text, credits: int} @ (A,)'
 # ---
 # name: test_aggregate_annotations[degrees.{x: count(years[count(modules) > 1])}]
   '{x: int} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees[all(years.modules.credits > 15)].{name}]
+# name: test_aggregate_annotations[degrees.{year_count: count(years.modules)}]
+  '{year_count: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees[all(flatten(years.modules.credits) > 15)].{name}]
   '{name: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees[all(years.modules.credits >= 15)].{name}]
+# name: test_aggregate_annotations[degrees[all(flatten(years.modules.credits) >= 15)].{name}]
   '{name: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees[any(years.modules.credits > 20)].{name}]
+# name: test_aggregate_annotations[degrees[any(flatten(years.modules.credits) > 20)].{name}]
   '{name: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees[count(years.modules) > 0].{name}]
+# name: test_aggregate_annotations[degrees[count(flatten(years.modules)) > 0].{name}]
   '{name: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[degrees[count(years[count(modules) > 0]) > 1].{name}]
   '{name: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees[sum(years.modules.credits) > 50].{name}]
+# name: test_aggregate_annotations[degrees[sum(flatten(years.modules.credits)) > 50].{name}]
   '{name: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[degrees[{y: years}.{n: count(y.modules)}.n > 2].{name}]
+# name: test_aggregate_annotations[degrees[{y: years}.{n: count(flatten(y.modules))}.n > 2].{name}]
   '{name: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[max(degrees.years.modules.credits)]
+# name: test_aggregate_annotations[max(flatten(degrees.years.modules.credits))]
   'int'
 # ---
 # name: test_aggregate_annotations[max(students.cohort)]
@@ -299,10 +311,10 @@
 # name: test_aggregate_annotations[students[cohort = max(students[true].cohort)].{name}]
   '{name: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[sum(courses.lectures.week)]
+# name: test_aggregate_annotations[sum(flatten(courses.lectures.week))]
   'int'
 # ---
-# name: test_aggregate_annotations[sum(degrees.years.modules.credits)]
+# name: test_aggregate_annotations[sum(flatten(degrees.years.modules.credits))]
   'int'
 # ---
 # name: test_aggregate_annotations[sum(students.cohort) / count(students)]
@@ -320,7 +332,7 @@
 # name: test_aggregate_annotations[{sum: 1}.{total: sum(students.cohort) + sum}]
   '{total: int}'
 # ---
-# name: test_aggregate_annotations[{total: sum(degrees.years.modules.credits)}]
+# name: test_aggregate_annotations[{total: sum(flatten(degrees.years.modules.credits))}]
   '{total: int}'
 # ---
 # name: test_annotation_error["a" % 2]
@@ -473,6 +485,14 @@
   
   1 | any(any(students.cohort > 0))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[any(degrees.years.modules.credits > 20)]
+  '''
+  aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))
+  
+  1 | any(degrees.years.modules.credits > 20)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[any(students)]
@@ -739,6 +759,14 @@
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[degrees.{c: sum(years.modules.credits)}]
+  '''
+  aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+  
+  1 | degrees.{c: sum(years.modules.credits)}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[degrees.{d: it, x: degrees.{a: d.years.year + years.year}}]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
@@ -833,6 +861,14 @@
   
   1 | group(courses, by: {lectures[week > 1]})
     |                     ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[group(courses, by: {staff_name}, into: {t: sum(lectures.week)})]
+  '''
+  aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+  
+  1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
+    |                                            ^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[group(group(results, by: {student_name}), by: {*})]
@@ -1315,12 +1351,36 @@
     | ^^^^^^^
   '''
 # ---
+# name: test_annotation_error[sum(courses.lectures)]
+  '''
+  aggregate 'sum' not supported for this type
+  
+  1 | sum(courses.lectures)
+    | ^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[sum(courses.lectures.title)]
+  '''
+  aggregate 'sum' not supported for this type
+  
+  1 | sum(courses.lectures.title)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[sum(courses.lectures.week * courses.lectures.week)]
   '''
   operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
   1 | sum(courses.lectures.week * courses.lectures.week)
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[sum(courses.lectures.week)]
+  '''
+  aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+  
+  1 | sum(courses.lectures.week)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[sum(students)]
@@ -1347,12 +1407,20 @@
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_annotation_error[sum(sum(courses.lectures.week))]
+# name: test_annotation_error[sum(sum(flatten(courses.lectures.week)))]
   '''
   aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
-  1 | sum(sum(courses.lectures.week))
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  1 | sum(sum(flatten(courses.lectures.week)))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[sum(sum(students.cohort))]
+  '''
+  aggregate 'sum' operand has nothing to fold beneath the enclosing context
+  
+  1 | sum(sum(students.cohort))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[sum({a: 1})]
@@ -2001,7 +2069,7 @@
 # name: test_filter_annotations[courses.{title, lectures[week > 1]}]
   '{title: text, lectures: {week: int, title: text} @ (B,)} @ (A,)'
 # ---
-# name: test_filter_annotations[degrees.{name, count: count(years.modules)}[count > 2]]
+# name: test_filter_annotations[degrees.{name, count: count(flatten(years.modules))}[count > 2]]
   '{name: text, count: int} @ (A,)'
 # ---
 # name: test_filter_annotations[students.cohort[it >= 2024]]
@@ -2227,6 +2295,12 @@
 # ---
 # name: test_group_by_annotations[group(courses, by: {staff_name}, into: {a: count(it), b: it.{title, n: a}})]
   '{staff_name: text, a: int, b: {title: text, n: int} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {staff_name}, into: {n: count(lectures), m: count(flatten(lectures))})]
+  '{staff_name: text, n: int, m: int} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(courses, by: {staff_name}, into: {weeks: sum(flatten(lectures.week))})]
+  '{staff_name: text, weeks: int} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(courses, by: {title})]
   '{title: text, value: {staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)} @ (A,)'
@@ -2743,6 +2817,9 @@
 # name: test_pipe_annotations[42 | it + 1]
   'int'
 # ---
+# name: test_pipe_annotations[count(courses | it.lectures.week)]
+  'int'
+# ---
 # name: test_pipe_annotations[count(students | it)]
   'int'
 # ---
@@ -2803,7 +2880,7 @@
 # name: test_pipe_annotations[students[it | it.cohort > 2023]]
   '{name: text, cohort: int} @ (A,)'
 # ---
-# name: test_pipe_annotations[sum(courses | it.lectures.week)]
+# name: test_pipe_annotations[sum(flatten(courses | it.lectures.week))]
   'int'
 # ---
 # name: test_pipe_annotations[term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}]
@@ -3029,6 +3106,9 @@
   '{department: text, course: text} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{n: count(courses.lectures)}]
+  '{n: int} @ (A,)'
+# ---
+# name: test_scope_annotations[courses.{n: count(flatten(courses.lectures))}]
   '{n: int} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{p: lectures.week, q: lectures.(week + p)}]
@@ -3328,7 +3408,7 @@
 # name: test_value_projection_annotations[courses[any(labs.(room = "CAD Lab"))].{title}]
   '{title: text} @ (A,)'
 # ---
-# name: test_value_projection_annotations[degrees.(sum(years.modules.credits))]
+# name: test_value_projection_annotations[degrees.(sum(flatten(years.modules.credits)))]
   'int @ (A,)'
 # ---
 # name: test_value_projection_annotations[degrees.(years.(modules.(credits)))]
@@ -3391,7 +3471,7 @@
 # name: test_value_projection_annotations[sum(courses.(count(lectures)))]
   'int'
 # ---
-# name: test_value_projection_annotations[sum(courses.lectures.(week * week))]
+# name: test_value_projection_annotations[sum(flatten(courses.lectures.(week * week)))]
   'int'
 # ---
 # name: test_value_projection_annotations[term.(1)]

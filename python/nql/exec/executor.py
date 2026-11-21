@@ -136,18 +136,15 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(value: Value, function: Aggregate, result_depth: int, operand_depth: int) -> Value:
-    """Folds every cardinality axis of `value` past the aggregate's result
-    cardinality.
-
-    `result_depth` is the length of the result cardinality (the aggregate's
-    enclosing context): once per row of those axes, the remaining
-    `operand_depth - result_depth` levels are concatenated into one list and
-    reduced with `function`."""
-    assert 0 <= result_depth < operand_depth
+def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
+    """Once per row of the aggregate's result cardinality, its first
+    `result_depth` axes, reduces the list there with `function`: its
+    elements are the values on the operand's next axis, lists when the
+    operand has more axes."""
 
     def fold(operand_row: Value) -> Value:
-        return function.apply(_concatenate_axes(operand_row, operand_depth - result_depth))
+        assert isinstance(operand_row, list)
+        return function.apply(operand_row)
 
     return _apply_per_row(result_depth, fold, value)
 
@@ -220,11 +217,6 @@ class Executor:
                 return operator.apply(self.execute(operand))
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self.execute(operand)
-                return _aggregate(
-                    operand_value,
-                    function,
-                    len(node.output_type.cardinality),
-                    len(operand.output_type.cardinality),
-                )
+                return _aggregate(operand_value, function, len(node.output_type.cardinality))
             case _:
                 assert_never(node)
