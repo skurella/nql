@@ -10,10 +10,10 @@ from nql.types import NqlType
 
 def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlType]]:
     """Every expression node of a built AST with its source span and
-    inferred type, in pre-order. A body item (`name: value`) and a named
+    inferred type, in pre-order. A named field (`name: value`) and a named
     argument (`by: {...}`) also get an entry, spanning name and value, with
-    the value's type. A shorthand item spans only its value, which already
-    has an entry, and a `*` item has none. A binder's name (`c` in
+    the value's type. A keyless field spans only its value, which already
+    has an entry, and a `*` field has none. A binder's name (`c` in
     `x.(c => ...)`) gets the type of the value it binds, the type `it` would
     have there."""
     entries: list[tuple[Span, NqlType]] = []
@@ -22,9 +22,9 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
         if binder is not None:
             entries.append((binder.span, builder.type_of(binder)))
 
-    def walk(node: ast.Expression | ast.BodyItem | ast.NamedArgument) -> None:
+    def walk(node: ast.Expression | ast.Field | ast.NamedArgument) -> None:
         match node:
-            case ast.StructItem(expr=expr) | ast.NamedArgument(expr=expr):
+            case ast.NamedField(expr=expr) | ast.NamedArgument(expr=expr):
                 if node.span != expr.span:
                     entries.append((node.span, builder.type_of(expr)))
                 walk(expr)
@@ -37,7 +37,7 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
         match node:
             case ast.Literal() | ast.NameRef():
                 pass
-            case ast.StructLiteral(fields=fields, binder=binder):
+            case ast.Struct(fields=fields, binder=binder):
                 walk_binder(binder)
                 for field in fields:
                     walk(field)

@@ -117,7 +117,7 @@ function significantToken(stream: StringStream, state: State): NqlToken {
     // field (`x.and`); a call after `.` is still coloured as a call.
     if (stream.match(/^\s*\(/, false) && (afterDot || !reserved)) return "call";
     if (afterDot) return "field";
-    // `name: expr` in a struct body, or a named argument (`by: …`).
+    // `name: expr` in a struct, or a named argument (`by: …`).
     const isFieldDef = stream.match(/^\s*:(?!:)/, false);
     if (isFieldDef && !reserved) return "fieldDef";
     if (isKeyword) return "keyword";

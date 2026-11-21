@@ -44,7 +44,7 @@ class Builder:
 
     Per docs/lqp.md, the LQP is a single-tier DAG:
 
-    - Sibling references inside a struct/projection body lower to direct
+    - Sibling references inside a struct lower to direct
       edges into the bound node's already-built LQP.
     - Name references that cross the input frame of a projection, value
       projection or filter lower to a FieldAccessNode wrapping that input's
@@ -105,7 +105,7 @@ class Builder:
         match node:
             case ast.Literal():
                 result = self._visit_literal(node, scope)
-            case ast.StructLiteral():
+            case ast.Struct():
                 result = self._visit_struct_literal(node, scope)
             case ast.FieldAccess():
                 result = self._visit_field_access(node, scope)
@@ -226,7 +226,7 @@ class Builder:
             operand=operand,
         )
 
-    def _visit_struct_literal(self, node: ast.StructLiteral, scope: Scope) -> lqp.LQPNode:
+    def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
         """A struct literal is a struct applied alone: once per row of its
         context K (`()` outside any), to `{}`. Its bound name, `it` without a
         binder, names the `{}`, and `*` expands nothing."""
@@ -332,7 +332,7 @@ class Builder:
             *(parameter.name for parameter in function.positional_parameters),
             *(named_arg.name for named_arg in node.named_args),
         }
-        # Per function argument applied so far, the span of the item that
+        # Per function argument applied so far, the span of the field that
         # produced each output field.
         function_spans: dict[str, dict[str, Span]] = {}
         builder = self
@@ -368,11 +368,11 @@ class Builder:
                 builder._argument_inputs.add(to)
                 if it is not None:
                     builder._argument_inputs.add(it)
-                body = arguments[name]
-                if not isinstance(body, ast.StructLiteral):
+                struct = arguments[name]
+                if not isinstance(struct, ast.Struct):
                     raise AnnotationError(
-                        f"'{name}:' must be a struct literal, e.g. {name}: {parameter.example}",
-                        body.span,
+                        f"'{name}:' must be a struct, e.g. {name}: {parameter.example}",
+                        struct.span,
                     )
                 # Applied to each element of `to`: an input frame for the
                 # element, then, given `it`, one over `it` that takes its
@@ -385,24 +385,24 @@ class Builder:
                 # The struct's input: the element, or the `it` given.
                 input_frame = input_frames[-1]
                 bound_name_frame = BoundNameFrame(
-                    input_frame.input_lqp, bound_name=bound_name(body.binder)
+                    input_frame.input_lqp, bound_name=bound_name(struct.binder)
                 )
                 projection, spans = builder._visit_struct(
-                    body.fields,
+                    struct.fields,
                     [*scope, *input_frames, bound_name_frame],
                     input_frame,
                 )
-                builder._spans.setdefault(projection, body.span)
+                builder._spans.setdefault(projection, struct.span)
                 if it is not None:
-                    # `it` spans its first read and, when the body does not
-                    # read it, the body.
-                    builder._spans.setdefault(it, body.span)
+                    # `it` spans its first read and, when the struct does not
+                    # read it, the struct.
+                    builder._spans.setdefault(it, struct.span)
                 if name in given_parameters:
                     # A given argument has a type to show. A default is built
                     # from an AST that lives only during this call, so its
                     # `id` is not kept.
-                    builder._built[id(body)] = projection
-                    builder._record_binder(body.binder, input_frame.input_lqp)
+                    builder._built[id(struct)] = projection
+                    builder._record_binder(struct.binder, input_frame.input_lqp)
                 function_spans[name] = spans
                 return projection
 
@@ -472,7 +472,7 @@ class Builder:
         return projection
 
     def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> lqp.LQPNode:
-        """`input.(expr)`, typed like one projection item (docs/scope.md):
+        """`input.(expr)`, typed like one projection field (docs/scope.md):
         `expr` is visited per element of the input, so its type starts with
         the input's cardinality. There is no node to assemble a struct: the
         value per element is its LQP."""
@@ -503,7 +503,7 @@ class Builder:
             self._built[id(binder)] = bound
 
     def _visit_struct(
-        self, fields: list[ast.BodyItem], scope: Scope, input_frame: InputFrame | None
+        self, fields: list[ast.Field], scope: Scope, input_frame: InputFrame | None
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
         """A struct, of a struct literal, a projection or a function argument:
         one struct per row of the context `K` of `scope`, with a growing
@@ -554,7 +554,7 @@ class Builder:
                         assert access is not None
                         self._spans.setdefault(access, field.span)
                         add(field_def.name, access, field.span)
-                case ast.StructItem(name=name, expr=expr):
+                case ast.NamedField(name=name, expr=expr):
                     if name in seen:
                         raise AnnotationError(f"duplicate field {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)

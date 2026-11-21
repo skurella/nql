@@ -24,15 +24,15 @@ def effective_field_type(field_type: NqlType, struct_cardinality: Cardinality) -
     return replace(field_type, cardinality=struct_cardinality + field_type.cardinality)
 
 
-def relative_field_type(item_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
-    """The relative type of a field whose item, computed per row of a struct
-    at `struct_cardinality`, has effective type `item_type`: `item_type` with
-    `struct_cardinality` stripped from the start of its cardinality. Paired
-    with `effective_field_type`, its inverse."""
+def relative_field_type(value_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
+    """The relative type of a field whose value, computed per row of a struct
+    at `struct_cardinality`, has effective type `value_type`: `value_type`
+    with `struct_cardinality` stripped from the start of its cardinality.
+    Paired with `effective_field_type`, its inverse."""
     if not struct_cardinality:
-        return item_type
-    assert item_type.cardinality[: len(struct_cardinality)] == struct_cardinality
-    return replace(item_type, cardinality=item_type.cardinality[len(struct_cardinality) :])
+        return value_type
+    assert value_type.cardinality[: len(struct_cardinality)] == struct_cardinality
+    return replace(value_type, cardinality=value_type.cardinality[len(struct_cardinality) :])
 
 
 # --- Scalar types -----------------------------------------------------------

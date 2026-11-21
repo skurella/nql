@@ -1,5 +1,5 @@
 {
-  "include": ["nql", "tests", "../web/python"],
+  "include": ["nql", "tests", "tools", "../web/python"],
   "pythonVersion": "3.12",
   "typeCheckingMode": "strict",
   "reportMissingImports": true,

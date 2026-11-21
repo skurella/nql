@@ -198,7 +198,7 @@ T.{ field, name: expr, nested_field.{ subfield } }
 
 - `name: expr` — compute a field
 - Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution and Frame Labels below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
-- An item without `name:` (in any brace body) takes the name its expression implies: a name implies itself, a `.{ ... }` step or a filter `[ ... ]` keeps the name of what it applies to. So `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields) and `orders[status = "open"]` is `orders: orders[status = "open"]`. Any other expression (a field path `a.b`, a `.( ... )` step, a pipe, a call, an operator, a literal, `it`) implies no name and needs `name:`
+- A field without `name:` (in any struct) takes the name its expression implies: a name implies itself, a `.{ ... }` step or a filter `[ ... ]` keeps the name of what it applies to. So `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields) and `orders[status = "open"]` is `orders: orders[status = "open"]`. Any other expression (a field path `a.b`, a `.( ... )` step, a pipe, a call, an operator, a literal, `it`) implies no name and needs `name:`
 - `a.b.c` — field path: navigate into nested structs in expressions and filters without a full projection block
 - `*` — include all fields (bare wildcard inside a block; `T.{*}` is equivalent to `T`)
 - `.rel.{ ... }` — follow a schema-defined relationship (see Relationship operator below)
@@ -357,7 +357,7 @@ group(T, by: {key})
 -- produces: table(key: ..., value: table(non_key_fields...))
 ```
 
-The `by:` struct is evaluated for each row like the body of a projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
+The `by:` struct is evaluated for each row like the struct of a projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
 
 A projection can be applied on the result to perform aggregation. Inside the block, `value` is the nested rows table and aggregate functions can be called on it:
 

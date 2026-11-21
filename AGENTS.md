@@ -63,7 +63,9 @@ These apply to every agent that prepares a PR:
   description are the only GitHub writes.
 - **Confirm with the owner before opening a PR**, unless it is
   obvious. When a change continues the work of an open PR, ask
-  whether to update that PR instead of opening a new one.
+  whether to update that PR instead of opening a new one. When the
+  owner says "commit" or "add" while a PR is in progress, the change
+  goes into that PR; open a new one only when the owner says "PR".
 - **The repo owner is the author of every commit.** Before
   committing, set git `user.name` and `user.email` to the author of
   the latest commit on `origin/main`, so no commit is authored by "Claude"
@@ -122,7 +124,11 @@ These apply to every agent that prepares a PR:
   report how many differ and whether any moved between success and
   error. A change to what the LQP builder accepts or rejects is always
   checked against a large set of generated queries, not only
-  hand-picked probes.
+  hand-picked probes. `python/tools/querydiff.py compare origin/main`
+  runs both and reports each difference. A prototype of a semantic
+  change updates snapshots in place and leaves tests in their lists,
+  so its diff shows each changed result; move tests only once the
+  owner adopts it.
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
   and readably: the LQP text, `nql/tooling/plan_graph.py` and the
@@ -138,7 +144,9 @@ These apply to every agent that prepares a PR:
   a value is, not what it isn't. Keep facts recorded about the same
   node in one record rather than parallel side tables, and name a dict
   from nodes to facts for the fact (`spans`), not for its keys
-  (`nodes`). Give each block
+  (`nodes`). Error messages state the fact (`no field 'x'`); don't
+  add hints that guess the user's intent unless the owner asks. Give
+  each block
   of a long function a one-line comment saying what it does.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
@@ -288,6 +296,7 @@ All run from `python/`:
 uv sync --extra dev                 # one-time setup (Python 3.12+, uv required)
 uv run pytest -q -n auto            # full test suite, in parallel
 uv run pytest -q --snapshot-update  # update snapshots; never with -n
+uv run pytest --snapshot-update tests/test_x.py::test_y  # update some; never with -k or --deselect, which delete the excluded tests' snapshots
 uv run pytest tests/test_annotator.py::test_scope_annotations   # single test
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
@@ -323,7 +332,7 @@ Pipeline: **parse → build LQP → execute.**
 - A struct literal extends scope with a bound-name frame binding `it` (or the binder's name) to `{}`, its input, and one growing frame. A projection extends with **three** frames: an `input_frame` derived purely from the input LQP's struct fields, a bound-name frame binding `it` (or the binder's name) to the element, and a growing `output_frame`.
 - Names do **not** walk through projection boundaries. `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope inside the outer projection. This is enforced when the LQP is built, not at runtime.
 - Forward references inside a struct fail by construction: a frame contains only entries already built, and siblings see each other via in-place mutation of a shared frame reference.
-- `Star` resolves only against the struct's input (structural lookup): a projection's `input_frame`, the group's elements in `into:`, and `{}`, which has no fields, in a struct literal; the `by:` struct of `group(x, by: {…})` is scoped like a projection's struct over the grouped element. A bare field `{x}` is parsed as `{x: x}`, so it walks the full scope like any other field's expression / `NameRef`.
+- `Star` resolves only against the struct's input (structural lookup): a projection's `input_frame`, the group's elements in `into:`, and `{}`, which has no fields, in a struct literal; the `by:` struct of `group(x, by: {…})` is scoped like a projection's struct over the grouped element. A shorthand field `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `NamedField`'s expression / `NameRef`.
 
 The executor never resolves names: every reference is already an edge in the LQP.
 

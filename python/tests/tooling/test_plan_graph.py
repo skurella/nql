@@ -94,7 +94,7 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
     assert ("filter", None) in details.values()
     assert ("lift", None) in details.values()
     shape = [(details[e["target"]][0], e["role"]) for e in graph["edges"] if e.get("shape")]
-    # A binding named `input` is data; only the projection's input slot and
+    # A field named `input` is data; only the projection's input slot and
     # lift donors are shape edges.
     assert ("projection", "input") in shape
     assert ("lift", "donor") in shape
@@ -198,7 +198,7 @@ def test_sibling_ref_shares_its_definition_span(catalog: SchemaCatalog) -> None:
 
 
 def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatalog) -> None:
-    # A lift spans the expression it lifts; a group key spans its `by:` body.
+    # A lift spans the expression it lifts; a group key spans its `by:` struct.
     spans = spans_by_kind("students[cohort >= 2023]", catalog)
     assert ("lift", "2023") in spans
     spans = spans_by_kind("group(students, by: {cohort})", catalog)
@@ -210,8 +210,8 @@ def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatal
 def test_group_into_spans(catalog: SchemaCatalog) -> None:
     # Under `into:`, the group node, its key and the projection that puts
     # the key's fields before `into:`'s span the call. A key field spans its
-    # `by:` item, and each of `into:`'s fields its `into:` item. `it` spans
-    # its first use, and the `into:` projection its body.
+    # `by:` field, and each of `into:`'s fields its `into:` field. `it` spans
+    # its first use, and the `into:` projection its struct.
     source = "group(students, by: {cohort}, into: {n: count(it)})"
     assert spans_by_kind(source, catalog) == [
         ("scan", "students"),

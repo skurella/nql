@@ -18,17 +18,17 @@ def format_ast(root: ast.Expression) -> str:
             lines.append(f'{" " * indent}  binder "{binder.name}" {span(binder)}')
 
     def walk(
-        node: ast.Expression | ast.BodyItem | ast.NamedArgument,
+        node: ast.Expression | ast.Field | ast.NamedArgument,
         indent: int,
     ) -> None:
         prefix = " " * indent
         match node:
             case ast.Literal(value=value):
                 lines.append(f"{prefix}literal {repr(value)} {span(node)}")
-            case ast.StructItem(name=name, expr=expr):
-                lines.append(f'{prefix}struct_item "{name}" {span(node)}')
+            case ast.NamedField(name=name, expr=expr):
+                lines.append(f'{prefix}named_field "{name}" {span(node)}')
                 walk(expr, indent + 2)
-            case ast.StructLiteral(fields=fields, binder=binder):
+            case ast.Struct(fields=fields, binder=binder):
                 lines.append(f"{prefix}struct {span(node)}")
                 write_binder(binder, indent)
                 for field in fields:
@@ -63,10 +63,8 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f"{prefix}star {span(node)}")
             case ast.Projection(obj=obj, struct=struct):
                 lines.append(f"{prefix}projection {span(node)}")
-                write_binder(struct.binder, indent)
                 walk(obj, indent + 2)
-                for field in struct.fields:
-                    walk(field, indent + 2)
+                walk(struct, indent + 2)
             case ast.Pipe(input=input, body=body, binder=binder):
                 lines.append(f"{prefix}pipe {span(node)}")
                 write_binder(binder, indent)
