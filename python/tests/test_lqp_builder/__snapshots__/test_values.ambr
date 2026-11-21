@@ -29,6 +29,14 @@
   
   '''
 # ---
+# name: test_value_construction_queries[courses.{x: {*}}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = projection from %0 {} : {} @ (A,)
+  %2 = projection from %0 {x: %1} : {x: {}} @ (A,)
+  
+  '''
+# ---
 # name: test_value_construction_queries[department]
   '''
   %0 = scan 'department' : text
@@ -41,6 +49,34 @@
   
   '''
 # ---
+# name: test_value_construction_queries[group(results, by: {k: {*}})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = projection from %0 {} : {} @ (A,)
+  %2 = projection from %0 {k: %1} : {k: {}} @ (A,)
+  %3 = group %0 by %2 : {key: {k: {}}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {k: {}} @ (B,)
+  %5 = field_access %4 "k" : {} @ (B,)
+  %6 = field_access %3 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {k: %5, value: %6} : {k: {}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  
+  '''
+# ---
+# name: test_value_construction_queries[group(results, by: {student_name}, into: {x: {*}})]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = projection from %4 {} : {} @ (B,)
+  %7 = projection from %4 {x: %6} : {x: {}} @ (B,)
+  %8 = field_access %7 "x" : {} @ (B,)
+  %9 = projection from %3 {student_name: %5, x: %8} : {student_name: text, x: {}} @ (B,)
+  
+  '''
+# ---
 # name: test_value_construction_queries[term]
   '''
   %0 = scan 'term' : {name: text, weeks: int}
@@ -50,6 +86,19 @@
 # name: test_value_construction_queries[true]
   '''
   %0 = literal True : bool
+  
+  '''
+# ---
+# name: test_value_construction_queries[{*}]
+  '''
+  %0 = projection {} : {}
+  
+  '''
+# ---
+# name: test_value_construction_queries[{a: 1, *}]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {a: %0} : {a: int}
   
   '''
 # ---

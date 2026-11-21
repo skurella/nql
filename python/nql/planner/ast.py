@@ -34,10 +34,9 @@ class StructItem(Node):
 
 @dataclass(eq=False)
 class Star(Node):
-    """The `*` item of a brace body. In a projection or a `by:` key list it
-    expands to every input field the body has not already emitted
-    (skip-already-seen); a struct literal elsewhere has no input, so the
-    LQP builder rejects it there."""
+    """The `*` field of a struct. It expands to every field of the struct's
+    input that the struct has not already emitted (skip-already-seen); a
+    struct literal's input is `{}`, so there it expands nothing."""
 
     pass
 
@@ -50,8 +49,8 @@ class StructLiteral(Node):
     """A struct `{[binder =>] fields}`: a struct literal such as
     `{name: "Alice", age: 42}`, the struct of a projection `x.{...}`, or a
     function argument such as `group`'s `by:`. Fields are ordered and each
-    may reference earlier siblings by name. Only a projection's struct
-    takes a binder for now."""
+    may reference earlier siblings by name. A binder names the struct's
+    input (docs/scope.md)."""
 
     fields: list[BodyItem]
     binder: Binder | None = None
@@ -87,9 +86,9 @@ class UnaryExpr(Node):
 
 @dataclass(eq=False)
 class Binder(Node):
-    """`name =>` before a `.{ }` or `.( )` body, a bracket's expression or a
-    pipe's body: the body's bound-name frame binds `name` instead of `it`
-    (docs/scope.md). `name` is the bound name."""
+    """`name =>` at the start of a `{ }` struct, a `.( )` body, a bracket's
+    expression or a pipe's body: it names what the struct or body is applied
+    to, instead of `it` (docs/scope.md). `name` is the bound name."""
 
     name: str
 

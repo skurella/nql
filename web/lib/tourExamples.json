@@ -93,6 +93,9 @@
         },
         {
           "query": "group(customers, by: {country}, into: {n: count(it), names: name})"
+        },
+        {
+          "query": "group(customers.orders, by: {status}, into: {o =>\n  n: count(o),\n  share: o.(\n    sum(items.(price * quantity))\n      / sum(o.items.(price * quantity))\n  )\n})"
         }
       ]
     },

@@ -269,6 +269,35 @@
   
   '''
 # ---
+# name: test_parse_binder[group(results, by: {student_name}, into: {g => n: count(g)})]
+  '''
+  call "group" @0:60
+    name_ref "results" @6:13
+    named_arg "by" @15:33
+      struct @19:33
+        struct_item "student_name" @20:32
+          name_ref "student_name" @20:32
+    named_arg "into" @35:59
+      struct @41:59
+        binder "g" @42:43
+        struct_item "n" @47:58
+          call "count" @50:58
+            name_ref "g" @56:57
+  
+  '''
+# ---
+# name: test_parse_binder[group(x, by: {k => a})]
+  '''
+  call "group" @0:22
+    name_ref "x" @6:7
+    named_arg "by" @9:21
+      struct @13:21
+        binder "k" @14:15
+        struct_item "a" @19:20
+          name_ref "a" @19:20
+  
+  '''
+# ---
 # name: test_parse_binder[results | rs => count(rs)]
   '''
   pipe @0:25
@@ -410,6 +439,32 @@
   
   '''
 # ---
+# name: test_parse_binder[{g => n: count(g)}]
+  '''
+  struct @0:18
+    binder "g" @1:2
+    struct_item "n" @6:17
+      call "count" @9:17
+        name_ref "g" @15:16
+  
+  '''
+# ---
+# name: test_parse_binder[{g => }]
+  '''
+  struct @0:7
+    binder "g" @1:2
+  
+  '''
+# ---
+# name: test_parse_binder[{it => a}]
+  '''
+  struct @0:9
+    binder "it" @1:3
+    struct_item "a" @7:8
+      name_ref "a" @7:8
+  
+  '''
+# ---
 # name: test_parse_binder[{n: x | xs => count(xs)}]
   '''
   struct @0:24
@@ -448,14 +503,6 @@
     |      ^
   '''
 # ---
-# name: test_parse_binder_error[group(x, by: {k => a})]
-  '''
-  unexpected token '>' at line 1, column 18
-  
-  1 | group(x, by: {k => a})
-    |                  ^
-  '''
-# ---
 # name: test_parse_binder_error[x | (a => 1)]
   '''
   unexpected token '>' at line 1, column 9
@@ -470,6 +517,14 @@
   
   1 | x.{a, c => b}
     |          ^
+  '''
+# ---
+# name: test_parse_binder_error[{a, c => b}]
+  '''
+  unexpected token '>' at line 1, column 8
+  
+  1 | {a, c => b}
+    |        ^
   '''
 # ---
 # name: test_parse_binder_error[{f: x => x}]
@@ -817,14 +872,6 @@
   
   1 | f(x:)
     |     ^
-  '''
-# ---
-# name: test_parse_error[group(results, by: {student_name}, into: {g => n: count(g)})]
-  '''
-  unexpected token '>' at line 1, column 46
-  
-  1 | group(results, by: {student_name}, into: {g => n: count(g)})
-    |                                              ^
   '''
 # ---
 # name: test_parse_error[staff.group_by(title)]

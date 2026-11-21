@@ -699,14 +699,6 @@
     |             ^^^^^
   '''
 # ---
-# name: test_annotation_error[courses.{x: {*}}]
-  '''
-  '*' needs an input to expand; it is allowed only in a projection
-  
-  1 | courses.{x: {*}}
-    |              ^
-  '''
-# ---
 # name: test_annotation_error[courses.{x: {a: 1, a: 2}}]
   '''
   duplicate field 'a'
@@ -837,7 +829,7 @@
 # ---
 # name: test_annotation_error[group(results, by: {*, grade: grade})]
   '''
-  duplicate output field 'grade'
+  duplicate field 'grade'
   
   1 | group(results, by: {*, grade: grade})
     |                        ^^^^^^^^^^^^
@@ -873,14 +865,6 @@
   
   1 | group(results, by: {h: g + 1, g: grade})
     |                        ^
-  '''
-# ---
-# name: test_annotation_error[group(results, by: {k: {*}})]
-  '''
-  '*' needs an input to expand; it is allowed only in a projection
-  
-  1 | group(results, by: {k: {*}})
-    |                         ^
   '''
 # ---
 # name: test_annotation_error[group(results, by: {student_name}).value.{student_name}]
@@ -925,7 +909,7 @@
 # ---
 # name: test_annotation_error[group(results, by: {student_name}, into: {n: 1, n: 2})]
   '''
-  duplicate output field 'n'
+  duplicate field 'n'
   
   1 | group(results, by: {student_name}, into: {n: 1, n: 2})
     |                                                 ^^^^
@@ -941,7 +925,7 @@
 # ---
 # name: test_annotation_error[group(results, by: {student_name}, into: {student_name: count(it)})]
   '''
-  duplicate output field 'student_name'
+  duplicate field 'student_name'
   
   1 | group(results, by: {student_name}, into: {student_name: count(it)})
     |                                           ^^^^^^^^^^^^^^^^^^^^^^^
@@ -957,7 +941,7 @@
 # ---
 # name: test_annotation_error[group(results, by: {student_name}, into: {x: it.(r => it)})]
   '''
-  'it' is not bound here: the binder names this value 'r'; write 'r'
+  'it' is not bound here: the binder 'r' takes its place
   
   1 | group(results, by: {student_name}, into: {x: it.(r => it)})
     |                                                       ^^
@@ -969,14 +953,6 @@
   
   1 | group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})
     |                                                             ^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[group(results, by: {student_name}, into: {x: {*}})]
-  '''
-  '*' needs an input to expand; it is allowed only in a projection
-  
-  1 | group(results, by: {student_name}, into: {x: {*}})
-    |                                               ^
   '''
 # ---
 # name: test_annotation_error[group(results, by: {student_name}, into: {x: {a: 1, a: 2}})]
@@ -997,7 +973,7 @@
 # ---
 # name: test_annotation_error[group(staff, by: {*, title})]
   '''
-  duplicate output field 'title'
+  duplicate field 'title'
   
   1 | group(staff, by: {*, title})
     |                      ^^^^^
@@ -1021,7 +997,7 @@
 # ---
 # name: test_annotation_error[group(staff, by: {title, title})]
   '''
-  duplicate output field 'title'
+  duplicate field 'title'
   
   1 | group(staff, by: {title, title})
     |                          ^^^^^
@@ -1029,7 +1005,7 @@
 # ---
 # name: test_annotation_error[group(staff, by: {title: name, title})]
   '''
-  duplicate output field 'title'
+  duplicate field 'title'
   
   1 | group(staff, by: {title: name, title})
     |                                ^^^^^
@@ -1277,7 +1253,7 @@
 # ---
 # name: test_annotation_error[students.{x: cohort, x[it > 0]}]
   '''
-  duplicate output field 'x'
+  duplicate field 'x'
   
   1 | students.{x: cohort, x[it > 0]}
     |                      ^^^^^^^^^
@@ -1395,22 +1371,6 @@
     | ^
   '''
 # ---
-# name: test_annotation_error[{*}]
-  '''
-  '*' needs an input to expand; it is allowed only in a projection
-  
-  1 | {*}
-    |  ^
-  '''
-# ---
-# name: test_annotation_error[{a: 1, *}]
-  '''
-  '*' needs an input to expand; it is allowed only in a projection
-  
-  1 | {a: 1, *}
-    |        ^
-  '''
-# ---
 # name: test_annotation_error[{a: 1}.{}.{b: a}]
   '''
   name 'a' not in scope
@@ -1463,7 +1423,7 @@
 # ---
 # name: test_annotation_error[{x: 1, y: 2}.{*, x: 99}]
   '''
-  duplicate output field 'x'
+  duplicate field 'x'
   
   1 | {x: 1, y: 2}.{*, x: 99}
     |                  ^^^^^
@@ -1511,7 +1471,7 @@
 # ---
 # name: test_annotation_error[{x: 1}.{*, x}]
   '''
-  duplicate output field 'x'
+  duplicate field 'x'
   
   1 | {x: 1}.{*, x}
     |            ^
@@ -1543,7 +1503,7 @@
 # ---
 # name: test_annotation_error[{x: 1}.{x, x}]
   '''
-  duplicate output field 'x'
+  duplicate field 'x'
   
   1 | {x: 1}.{x, x}
     |            ^
@@ -1551,7 +1511,7 @@
 # ---
 # name: test_annotation_error[{x: 1}.{x: 1, x: 2}]
   '''
-  duplicate output field 'x'
+  duplicate field 'x'
   
   1 | {x: 1}.{x: 1, x: 2}
     |               ^^^^
@@ -1559,7 +1519,7 @@
 # ---
 # name: test_annotation_error[{x: 1}.{y: 2, y}]
   '''
-  duplicate output field 'y'
+  duplicate field 'y'
   
   1 | {x: 1}.{y: 2, y}
     |               ^
@@ -1615,7 +1575,7 @@
 # ---
 # name: test_binder_annotation_error[courses.(c => it.title)]
   '''
-  'it' is not bound here: the binder names this value 'c'; write 'c'
+  'it' is not bound here: the binder 'c' takes its place
   
   1 | courses.(c => it.title)
     |               ^^
@@ -1623,7 +1583,7 @@
 # ---
 # name: test_binder_annotation_error[courses.(c => lectures[l => it.week > 1])]
   '''
-  'it' is not bound here: the binder names this value 'l'; write 'l'
+  'it' is not bound here: the binder 'l' takes its place
   
   1 | courses.(c => lectures[l => it.week > 1])
     |                             ^^
@@ -1637,17 +1597,9 @@
     |                       ^
   '''
 # ---
-# name: test_binder_annotation_error[courses.(lectures | ls => {c: it, n: count(ls)})]
-  '''
-  'it' is not bound here: the binder names this value 'ls'; write 'ls'
-  
-  1 | courses.(lectures | ls => {c: it, n: count(ls)})
-    |                               ^^
-  '''
-# ---
 # name: test_binder_annotation_error[courses.{c => t: it.title}]
   '''
-  'it' is not bound here: the binder names this value 'c'; write 'c'
+  'it' is not bound here: the binder 'c' takes its place
   
   1 | courses.{c => t: it.title}
     |                  ^^
@@ -1655,10 +1607,74 @@
 # ---
 # name: test_binder_annotation_error[courses.{x: lectures.(l => it.week)}]
   '''
-  'it' is not bound here: the binder names this value 'l'; write 'l'
+  'it' is not bound here: the binder 'l' takes its place
   
   1 | courses.{x: lectures.(l => it.week)}
     |                            ^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses.{x: {g => t: it.title}}]
+  '''
+  'it' is not bound here: the binder 'g' takes its place
+  
+  1 | courses.{x: {g => t: it.title}}
+    |                      ^^
+  '''
+# ---
+# name: test_binder_annotation_error[courses[c => {g => a: it.title}.a = "x"]]
+  '''
+  'it' is not bound here: the binder 'g' takes its place
+  
+  1 | courses[c => {g => a: it.title}.a = "x"]
+    |                       ^^
+  '''
+# ---
+# name: test_binder_annotation_error[group(results, by: {r => k: it.grade})]
+  '''
+  'it' is not bound here: the binder 'r' takes its place
+  
+  1 | group(results, by: {r => k: it.grade})
+    |                             ^^
+  '''
+# ---
+# name: test_binder_annotation_error[group(results, by: {student_name}, into: {g => *, grade: 1})]
+  '''
+  duplicate field 'grade'
+  
+  1 | group(results, by: {student_name}, into: {g => *, grade: 1})
+    |                                                   ^^^^^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}]
+  '''
+  name 'g' not in scope
+  
+  1 | group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}
+    |                                                                  ^
+  '''
+# ---
+# name: test_binder_annotation_error[group(results, by: {student_name}, into: {g => n: count(it)})]
+  '''
+  'it' is not bound here: the binder 'g' takes its place
+  
+  1 | group(results, by: {student_name}, into: {g => n: count(it)})
+    |                                                         ^^
+  '''
+# ---
+# name: test_binder_annotation_error[group(results, by: {student_name}, into: {g => x: {n: count(it)}})]
+  '''
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+  1 | group(results, by: {student_name}, into: {g => x: {n: count(it)}})
+    |                                                       ^^^^^^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[group(results, by: {student_name}, into: {x: {h => n: count(it)}})]
+  '''
+  'it' is not bound here: the binder 'h' takes its place
+  
+  1 | group(results, by: {student_name}, into: {x: {h => n: count(it)}})
+    |                                                             ^^
   '''
 # ---
 # name: test_binder_annotation_error[results | rs => count(rs) | n => n + count(rs)]
@@ -1669,12 +1685,44 @@
     |                                            ^^
   '''
 # ---
+# name: test_binder_annotation_error[results | {g => n: count(it)}]
+  '''
+  'it' is not bound here: the binder 'g' takes its place
+  
+  1 | results | {g => n: count(it)}
+    |                          ^^
+  '''
+# ---
 # name: test_binder_annotation_error[results[r => it.grade > 90]]
   '''
-  'it' is not bound here: the binder names this value 'r'; write 'r'
+  'it' is not bound here: the binder 'r' takes its place
   
   1 | results[r => it.grade > 90]
     |              ^^
+  '''
+# ---
+# name: test_binder_annotation_error[{g => a: 1, a: 2}]
+  '''
+  duplicate field 'a'
+  
+  1 | {g => a: 1, a: 2}
+    |             ^^^^
+  '''
+# ---
+# name: test_binder_annotation_error[{g => a: 1}.{b: g}]
+  '''
+  name 'g' not in scope
+  
+  1 | {g => a: 1}.{b: g}
+    |                 ^
+  '''
+# ---
+# name: test_binder_annotation_error[{g => a: it}]
+  '''
+  'it' is not bound here: the binder 'g' takes its place
+  
+  1 | {g => a: it}
+    |          ^^
   '''
 # ---
 # name: test_binder_annotations[courses | cs => count(cs) | cs => cs + 1]
@@ -1694,6 +1742,9 @@
 # ---
 # name: test_binder_annotations[courses.(c => group(lectures, by: {week}).{week, t: c.title})]
   '{week: int, t: text} @ (A, B)'
+# ---
+# name: test_binder_annotations[courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))]
+  '{week: int, t: text, n: int} @ (A, B)'
 # ---
 # name: test_binder_annotations[courses.(c => lectures | ls => c.title)]
   'text @ (A,)'
@@ -1722,6 +1773,9 @@
 # name: test_binder_annotations[courses.(c => {c: 1, d: c})]
   '{c: int, d: int} @ (A,)'
 # ---
+# name: test_binder_annotations[courses.(c => {g => e: g, t: c.title})]
+  '{e: {}, t: text} @ (A,)'
+# ---
 # name: test_binder_annotations[courses.(it => count(it.lectures))]
   'int @ (A,)'
 # ---
@@ -1733,6 +1787,9 @@
 # ---
 # name: test_binder_annotations[courses.(lectures | ls => labs.(count(ls)))]
   'int @ (A, B)'
+# ---
+# name: test_binder_annotations[courses.(lectures | ls => {c: it, n: count(ls)})]
+  '{c: {}, n: int} @ (A,)'
 # ---
 # name: test_binder_annotations[courses.(staff_name => lectures.{t: staff_name})]
   '{t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)'
@@ -1746,6 +1803,9 @@
 # name: test_binder_annotations[courses.lectures.(l => l.week * 2)]
   'int @ (A, B)'
 # ---
+# name: test_binder_annotations[courses.lectures.{x: {g => e: g, w: week}}]
+  '{x: {e: {}, w: int}} @ (A, B)'
+# ---
 # name: test_binder_annotations[courses.lectures[l => l.week > 1].title]
   'text @ (A, B)'
 # ---
@@ -1755,14 +1815,86 @@
 # name: test_binder_annotations[courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}]
   '{title: text, n: int, l: {week: int} @ (B,)} @ (A,)'
 # ---
+# name: test_binder_annotations[courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}]
+  '{w: {k: int, n: int, t: text} @ (B,)} @ (A,)'
+# ---
 # name: test_binder_annotations[courses.{c => x: lectures.{t: c.title}}]
   '{x: {t: text} @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[courses.{c => x: {c => a: c}}]
+  '{x: {a: {}}} @ (A,)'
 # ---
 # name: test_binder_annotations[courses.{it => *, n: count(it.lectures)}]
   '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)'
 # ---
 # name: test_binder_annotations[courses.{title => *, n: count(lectures)}]
   '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)'
+# ---
+# name: test_binder_annotations[courses.{x: {g => a: g, t: title}}]
+  '{x: {a: {}, t: text}} @ (A,)'
+# ---
+# name: test_binder_annotations[courses.{x: {g => l: lectures.{e: g, week}}}]
+  '{x: {l: {e: {}, week: int} @ (B,)}} @ (A,)'
+# ---
+# name: test_binder_annotations[courses.{x: {g => y: {h => a: g, b: h}}}]
+  '{x: {y: {a: {}, b: {}}}} @ (A,)'
+# ---
+# name: test_binder_annotations[courses.{x: {it => e: it}}]
+  '{x: {e: {}}} @ (A,)'
+# ---
+# name: test_binder_annotations[courses[false].{x: {g => a: g}}]
+  '{x: {a: {}}} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {g: grade}, into: {g => n: count(g)})]
+  '{g: int, n: int} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {r => *})]
+  '{student_name: text, course_title: text, grade: int, value: {} @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {r => grade: r.grade})]
+  '{grade: int, value: {student_name: text, course_title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {r => k: r.grade})]
+  '{k: int, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {r => k: r.grade}, into: {r => n: count(r)})]
+  '{k: int, n: int} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {r => r})]
+  '{r: {student_name: text, course_title: text, grade: int}, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {g => *})]
+  '{student_name: text, course_title: text @ (B,), grade: int @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {g => g})]
+  '{student_name: text, g: {course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {g => n: count(g), grade})]
+  '{student_name: text, n: int, grade: int @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {g => n: count(g)})]
+  '{student_name: text, n: int} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})]
+  '{student_name: text, top: text @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})]
+  '{student_name: text, x: {d: float} @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {g =>})]
+  '{student_name: text} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {grade => n: count(grade)})]
+  '{student_name: text, n: int} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {it => n: count(it)})]
+  '{student_name: text, n: int} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {student_name => n: count(student_name)})]
+  '{student_name: text, n: int} @ (A,)'
+# ---
+# name: test_binder_annotations[group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})]
+  '{student_name: text, x: {e: {}, n: int}} @ (A,)'
 # ---
 # name: test_binder_annotations[results | it => count(it)]
   'int'
@@ -1772,6 +1904,9 @@
 # ---
 # name: test_binder_annotations[results | rs => count(rs)]
   'int'
+# ---
+# name: test_binder_annotations[results | {g => n: count(results), e: g}]
+  '{n: int, e: {}}'
 # ---
 # name: test_binder_annotations[results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})]
   '{row: {student_name: text, course_title: text, grade: int}, rank: int} @ (A,)'
@@ -1790,6 +1925,24 @@
 # ---
 # name: test_binder_annotations[students.(s => {name, best: results[r => r.student_name = s.name].grade})]
   '{name: text, best: int @ (B,)} @ (A,)'
+# ---
+# name: test_binder_annotations[{g => *, *}]
+  '{}'
+# ---
+# name: test_binder_annotations[{g => *, a: g}]
+  '{a: {}}'
+# ---
+# name: test_binder_annotations[{g => g: 1, h: g}]
+  '{g: int, h: int}'
+# ---
+# name: test_binder_annotations[{g => x: g}]
+  '{x: {}}'
+# ---
+# name: test_binder_annotations[{g => }]
+  '{}'
+# ---
+# name: test_binder_annotations[{it => a: 1}]
+  '{a: int}'
 # ---
 # name: test_filter_annotations[courses.lectures[week > 1].{title}]
   '{title: text} @ (A, B)'
@@ -2261,12 +2414,36 @@
     |  ^^
   '''
 # ---
+# name: test_it_annotation_error[courses.{x: lectures | {a: count(it)}}]
+  '''
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+  1 | courses.{x: lectures | {a: count(it)}}
+    |                            ^^^^^^^^^
+  '''
+# ---
+# name: test_it_annotation_error[courses.{x: {it => t: it.title}}]
+  '''
+  no field 'title'
+  
+  1 | courses.{x: {it => t: it.title}}
+    |                       ^^^^^^^^
+  '''
+# ---
 # name: test_it_annotation_error[it]
   '''
   name 'it' not in scope
   
   1 | it
     | ^^
+  '''
+# ---
+# name: test_it_annotation_error[students | {a: it.name}]
+  '''
+  no field 'name'
+  
+  1 | students | {a: it.name}
+    |                ^^^^^^^
   '''
 # ---
 # name: test_it_annotation_error[students.cohort.{*}]
@@ -2293,20 +2470,28 @@
     | ^^^^^^^^^^^
   '''
 # ---
-# name: test_it_annotation_error[{a: it}]
+# name: test_it_annotation_error[students.{r: {s: it, n: it.name}}]
   '''
-  name 'it' not in scope
+  no field 'name'
   
-  1 | {a: it}
-    |     ^^
+  1 | students.{r: {s: it, n: it.name}}
+    |                         ^^^^^^^
   '''
 # ---
-# name: test_it_annotation_error[{a: students.{s: it}, b: it}]
+# name: test_it_annotation_error[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
   '''
-  name 'it' not in scope
+  no field 'name'
   
-  1 | {a: students.{s: it}, b: it}
-    |                          ^^
+  1 | term | {a: it.name, w: it.weeks, d: it.weeks * 2}
+    |            ^^^^^^^
+  '''
+# ---
+# name: test_it_annotation_error[{g => a: (g | it).x}]
+  '''
+  no field 'x'
+  
+  1 | {g => a: (g | it).x}
+    |          ^^^^^^^^^^
   '''
 # ---
 # name: test_it_annotations[(42).{x: it, y: it + 1}]
@@ -2372,7 +2557,7 @@
 # name: test_it_annotations[students.{name, s: it}]
   '{name: text, s: {name: text, cohort: int}} @ (A,)'
 # ---
-# name: test_it_annotations[students.{r: {s: it, n: it.name}}]
+# name: test_it_annotations[students.{st => r: {s: st, n: st.name}}]
   '{r: {s: {name: text, cohort: int}, n: text}} @ (A,)'
 # ---
 # name: test_it_annotations[students[it.cohort >= 2024].{s: it}]
@@ -2383,6 +2568,15 @@
 # ---
 # name: test_it_annotations[term.{t: it, w: it.weeks}]
   '{t: {name: text, weeks: int}, w: int}'
+# ---
+# name: test_it_annotations[{a: it}]
+  '{a: {}}'
+# ---
+# name: test_it_annotations[{a: students.(it), b: it}]
+  '{a: {name: text, cohort: int} @ (A,), b: {}}'
+# ---
+# name: test_it_annotations[{a: students.{s: it}, b: it}]
+  '{a: {s: {name: text, cohort: int}} @ (A,), b: {}}'
 # ---
 # name: test_it_annotations[{item: 1, its: 2}.{item, its}]
   '{item: int, its: int}'
@@ -2522,11 +2716,11 @@
 # name: test_pipe_annotations[courses.{n: lectures | count(it)}]
   '{n: int} @ (A,)'
 # ---
+# name: test_pipe_annotations[courses.{x: lectures | ls => {a: count(ls)}}]
+  '{x: {a: int}} @ (A,)'
+# ---
 # name: test_pipe_annotations[courses.{x: lectures | title}]
   '{x: text} @ (A,)'
-# ---
-# name: test_pipe_annotations[courses.{x: lectures | {a: count(it)}}]
-  '{x: {a: int}} @ (A,)'
 # ---
 # name: test_pipe_annotations[courses.{x: {a: title} | it.{b: a}}]
   '{x: {b: text}} @ (A,)'
@@ -2558,7 +2752,7 @@
 # name: test_pipe_annotations[students | it.{s: it, n: name}]
   '{s: {name: text, cohort: int}, n: text} @ (A,)'
 # ---
-# name: test_pipe_annotations[students | {a: it.name}]
+# name: test_pipe_annotations[students | s => {a: s.name}]
   '{a: text @ (A,)}'
 # ---
 # name: test_pipe_annotations[students.{x: it | it.name}]
@@ -2570,7 +2764,7 @@
 # name: test_pipe_annotations[sum(courses | it.lectures.week)]
   'int'
 # ---
-# name: test_pipe_annotations[term | {a: it.name, w: it.weeks, d: it.weeks * 2}]
+# name: test_pipe_annotations[term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}]
   '{a: text, w: int, d: int}'
 # ---
 # name: test_pipe_annotations[term.weeks | it * 2]
@@ -2879,17 +3073,32 @@
 # name: test_value_construction_annotations[42]
   'int'
 # ---
+# name: test_value_construction_annotations[courses.{x: {*}}]
+  '{x: {}} @ (A,)'
+# ---
 # name: test_value_construction_annotations[department]
   'text'
 # ---
 # name: test_value_construction_annotations[false]
   'bool'
 # ---
+# name: test_value_construction_annotations[group(results, by: {k: {*}})]
+  '{k: {}, value: {student_name: text, course_title: text, grade: int} @ (B,)} @ (A,)'
+# ---
+# name: test_value_construction_annotations[group(results, by: {student_name}, into: {x: {*}})]
+  '{student_name: text, x: {}} @ (A,)'
+# ---
 # name: test_value_construction_annotations[term]
   '{name: text, weeks: int}'
 # ---
 # name: test_value_construction_annotations[true]
   'bool'
+# ---
+# name: test_value_construction_annotations[{*}]
+  '{}'
+# ---
+# name: test_value_construction_annotations[{a: 1, *}]
+  '{a: int}'
 # ---
 # name: test_value_construction_annotations[{a: 1, b: a + 1}]
   '{a: int, b: int}'
@@ -2978,14 +3187,6 @@
   
   1 | term.(nope)
     |       ^^^^
-  '''
-# ---
-# name: test_value_projection_annotation_error[{a: students.(it), b: it}]
-  '''
-  name 'it' not in scope
-  
-  1 | {a: students.(it), b: it}
-    |                       ^^
   '''
 # ---
 # name: test_value_projection_annotation_error[{a: students.cohort, b: students.cohort}.(a + b)]
