@@ -77,9 +77,6 @@ class Builder:
         # it, or for nodes the builder adds itself (lifts, group keys, `*`
         # reads) the source they stand for.
         self._spans = _NodeSpans()
-        # The `{}` each struct literal is applied to, for the message when a
-        # field is read from it through `it`.
-        self._struct_literal_inputs: set[lqp.LQPNode] = set()
         # The nodes a function passed to `apply_argument` as `to` and `it`.
         # The builder gives a function's nodes the call's span only after its
         # `build` returns, so while the argument is applied these nodes may have no
@@ -171,13 +168,8 @@ class Builder:
             raise AnnotationError("cannot access field on non-struct type", node.span)
         obj_struct = obj_type.element
         if not obj_struct.has_field(node.name):
-            if obj in self._struct_literal_inputs:
-                raise AnnotationError(
-                    f"no field {node.name!r}: this is {{}}, the struct literal's "
-                    "input; to read an outer value, name it with a binder",
-                    node.span,
-                )
-            raise AnnotationError(f"no field {node.name!r}", node.span)
+            in_empty = " in {}" if not obj_struct.fields else ""
+            raise AnnotationError(f"no field {node.name!r}{in_empty}", node.span)
         return lqp.FieldAccessNode(
             output_type=effective_field_type(
                 obj_struct.get_field(node.name).field_type, obj_type.cardinality
@@ -243,7 +235,6 @@ class Builder:
         unit, _ = self._visit_struct([], scope, None)
         self._spans.setdefault(unit, node.span if node.binder is None else node.binder.span)
         self._record_binder(node.binder, unit)
-        self._struct_literal_inputs.add(unit)
         bound_name_frame = BoundNameFrame(unit, bound_name=bound_name(node.binder))
         projection, _ = self._visit_struct(node.fields, [*scope, bound_name_frame], None)
         return projection
