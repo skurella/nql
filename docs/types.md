@@ -91,7 +91,7 @@ cardinality of `group`, `flatten` and the other operators is in
 ## Optional values (proposed)
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
-on `.` on optional values, on the precedence of `??`, and on evaluation order.
+on `.` and `?.` on optional values, on the precedence of `??`, and on evaluation order.
 The rest of this section is proposed.
 
 ### Optional types
@@ -103,9 +103,9 @@ value is null; looking up an undeclared field remains an annotation error.
 
 Write `list(T)` here for a list with elements of type `T`. The position of `?`
 matters. Suppose `transcript` has type `struct{marks: list(int?)}?`. Then
-`transcript.marks` has type `list(int?)?`.
+`transcript?.marks` has type `list(int?)?`.
 
-| Value of `transcript` | Value of `transcript.marks` |
+| Value of `transcript` | Value of `transcript?.marks` |
 | --- | --- |
 | `null` | `null` |
 | `{marks: []}` | `[]` |
@@ -117,19 +117,24 @@ with the implementation.
 
 ### Steps on an optional value
 
-For `x: T?`, the steps `x.f`, `x.{…}`, `x.(e)` and `x[p]` are typed on a
-present `T`. If the step gives `U`, the result is `U?`, and a null `x` gives
-null. [Evaluation](#evaluation) says which parts of the step may still be
-evaluated for a null `x`.
+`.` never skips null. On an optional value, `x.f` and `x[p]` are annotation
+errors, and `x.{…}` and `x.(e)` bind `it` to `x` as it is, null included.
 
-Over a list whose elements are optional, `.f` applies per element, and a null
-element gives a null element in its place. For a list `transcripts` of the
-transcripts above, `transcripts.marks` is `[null, [], [null, 8]]`.
+The steps `?.f`, `?.{…}`, `?.(e)` and `?[p]` skip null. For `x: T?`, `x?.S` is
+typed like `x.S` on a present `T`. If that gives `U`, the result is `U?`, and a
+null `x` gives null. On a list, `?.f`, `?.{…}` and `?.(e)` also apply per
+element and skip null elements: a null element gives a null element in its
+place. For a list `transcripts` of the transcripts above,
+`transcripts?.marks` is `[null, [], [null, 8]]`. A `?.` step on a value with
+no `?` to skip, neither on the value nor, for a list, on its elements, is an
+annotation error. In a chain, each optional step needs its own `?.`, as in
+`customer?.address?.city`; because `T??` is `T?`, the result is `text?`.
 
-A projection or filter over such a list sees every element as it is, null ones
-included: in the body or predicate, `it` has the optional element type, and a
-field `f` of an element of type `struct{f: int}?` is `int?`, as `it.f` would
-be. For `marks = [6, null, 8]`, `marks.(it ?? 0)` is `[6, 0, 8]` of type
+A projection or filter with `.` over a list with optional elements sees every
+element as it is, null ones included: in the body or predicate, `it` has the
+optional element type, and a field `f` of an element of type
+`struct{f: int}?` is `int?`. The same holds for `x.{…}` and `x.(e)` on an
+optional `x`. For `marks = [6, null, 8]`, `marks.(it ?? 0)` is `[6, 0, 8]` of type
 `list(int)`. For
 `rows = [{f: 5}, null, {f: -1}]`, `rows[f > 0]` is an annotation error,
 `rows[(f ?? 0) > 0]` is `[{f: 5}]`, and `rows[has_value(it)]` is
@@ -162,11 +167,10 @@ skip their right side. The plan may evaluate parts that do not depend on the
 element up front, even for a null value or an empty list: `a[false].(1 / 0)`
 may yield `[]` or raise a division-by-zero error.
 
-The parts of a step's body that depend on the element are evaluated only
-when the value the step applies to is present, or, for `.f` applied per
-element, when the element is present. This is agreed for `x.e` on an optional
-`x`; the rest is proposed. Those parts are also evaluated only for the
-elements an earlier filter kept. The plan may still
+The parts of a `?.` step's body that depend on the element are evaluated
+only when the value the step applies to is present and, on a list, only for
+present elements; this is agreed. Proposed: those parts of any step are also
+evaluated only for the elements an earlier filter kept. The plan may still
 evaluate them as a whole column, but over the list the step receives, after
 those filters. So `rows[has_value(mark)].(mark!)` never raises, but
 `rows[has_value(mark) and mark! > 0]` may, because `and` does not skip its
@@ -186,17 +190,17 @@ errors. This includes a list that is not optional but has optional elements:
 for `rows.mark : list(int?)`, write `rows.(mark ?? 0)`, not `rows.mark ?? 0`.
 `has_value` tests the outermost `?` of its operand and, unlike a scalar
 function, does not lift over a list. For the transcript above,
-`has_value(transcript.marks)` is false for a null transcript and true for a
+`has_value(transcript?.marks)` is false for a null transcript and true for a
 present list, including the empty one. A null mark inside a present list does
 not make the list null.
 
 [Operator precedence](query-language.md#operator-precedence) places `??`
 between `or` and the pipe, so `mark > (avg(marks) ?? 0)` needs its
-parentheses. `!` is a postfix operator with the precedence of a step;
-`mark!=0` is `mark != 0`.
+parentheses. `!` is a postfix operator, and `?.` and `?[` are steps, all with the
+precedence of a step. `mark!=0` is `mark != 0`, and `a??.5` is `a ?? .5`.
 
-An optional value comes from a catalog field declared optional, from a step or
-operator with an optional operand, from `??` with an optional fallback, from a
+An optional value comes from a catalog field declared optional, from a `?.`
+step, from a step or operator with an optional operand, from `??` with an optional fallback, from a
 [cast](query-language.md#casts-and-optional-types) to `T?`, or from `min`, `max` and `avg`.
 
 A filter predicate must have type `bool`. For a row field `mark: int?`,
@@ -214,5 +218,5 @@ with a null key may form one group.
 
 Only steps and scalar operators carry null; functions do not. An optional
 list passed to an aggregate, `group` or `flatten` is an annotation error: for
-`transcript: struct{marks: list(int)}?`, `count(transcript.marks)` is an
-error, and `transcript.(count(marks))` is an `int?`.
+`transcript: struct{marks: list(int)}?`, `count(transcript?.marks)` is an
+error, and `transcript?.(count(marks))` is an `int?`.

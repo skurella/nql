@@ -72,7 +72,7 @@ export default function LanguagePage() {
               <FeatureBlock name="Optional values">
                 <p className="prose">
                   Not optional by default. <code>T?</code> marks an optional type. Null propagates
-                  automatically through steps and operators. Resolution is always deliberate.
+                  through operators and <code>?.</code> steps. Resolution is always deliberate.
                 </p>
               </FeatureBlock>
 

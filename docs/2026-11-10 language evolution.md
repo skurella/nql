@@ -40,10 +40,12 @@ and `o2`, and Bob has order `o3`. Then `customers.orders` produces
 | `(customers.orders).{n: count(it)}` | One customer's list of orders | `[{n: 2}, {n: 1}]` |
 | `customers.orders \| it.{n: count(it)}` | One customer's list of orders | `[{n: 2}, {n: 1}]` |
 
-### `.` on optional values (Agreed)
+### `.` and `?.` on optional values (Agreed)
 
-`x.e` on a `T?` evaluates `e` only when `x` is present, and the result
-is optional. Optional types do not nest: an optional step inside an
+`.` never skips null: on a `T?`, `x.f` is a type error and `x.(e)`
+binds `it` to `x` as it is. `x?.e` evaluates `e` only when `x` is
+present, and the result is optional; on a list, `?.` also skips null
+elements. Optional types do not nest: an optional step inside an
 optional step yields `T?`, not `T??`. The rest of optional values is
 punted.
 
