@@ -30,8 +30,9 @@ from __future__ import annotations
 
 import argparse
 import ast as pyast
+import importlib
 import json
-import multiprocessing
+import os
 import random
 import signal
 import subprocess
@@ -39,6 +40,7 @@ import sys
 import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -181,6 +183,7 @@ class Generator:
 
     def scalar(self, env: dict[str, Type], depth: int) -> str:
         kind = self.random.randrange(8)
+        # A count of a list, of a filtered list, or through a pipe.
         if depth > 0 and kind in (0, 1, 2):
             found = self.path(env, lambda t: isinstance(t, List))
             if found:
@@ -192,6 +195,7 @@ class Generator:
                     return f"count({source}[{binder}{self.predicate(inner, depth - 1)}])"
                 binder_text, name, _ = self.pipe_binder(env, t)
                 return f"({source} | {binder_text}count({name}))"
+        # An int field, maybe plus one.
         found = self.path(env, lambda t: t == ANY_INT)
         if found:
             return found[0] if self.random.random() < 0.7 else f"{found[0]} + 1"
@@ -200,56 +204,72 @@ class Generator:
     def predicate(self, env: dict[str, Type], depth: int) -> str:
         return f"{self.scalar(env, depth)} > {self.random.choice(['0', '1', '2', '50'])}"
 
-    def fields(self, env: dict[str, Type], depth: int, star: bool = False) -> str:
-        """A struct's fields; each later field sees the earlier ones."""
+    def fields(self, env: dict[str, Type], depth: int, input_fields: dict[str, Type]) -> str:
+        """A struct's fields, each later one seeing the earlier ones. `*`
+        stands first when written, so later names avoid the fields it
+        expands (`input_fields`); a name is never repeated."""
         inner = dict(env)
         out: list[str] = []
-        if star and self.random.random() < 0.3:
+        taken: set[str] = set()
+        if input_fields and self.random.random() < 0.3:
             out.append("*")
+            taken.update(input_fields)
         for i in range(self.random.randrange(1, 4)):
+            # A shorthand field: a name in scope, taking its own name.
             if self.random.random() < 0.2:
                 found = self.name(inner, lambda t: True)
-                if found and found[0] != "it":
+                if found and found[0] != "it" and found[0] not in taken:
                     out.append(found[0])
+                    taken.add(found[0])
                     continue
             name = self.random.choice(FIELD_NAMES)
-            if name in [o.split(":")[0] for o in out]:
+            if name in taken:
                 name = f"{name}{i}"
-            text, t = self.expression(inner, depth)
+            text, field_type = self.expression(inner, depth)
             out.append(f"{name}: {text}")
-            inner[name] = t
+            taken.add(name)
+            inner[name] = field_type
         return ", ".join(out)
 
     def expression(self, env: dict[str, Type], depth: int) -> tuple[str, Type]:
         kind = self.random.randrange(9)
+        # A name or a field path.
         if depth <= 0 or kind == 0:
             found = self.path(env, lambda t: True)
             return found if found else ("1", ANY_INT)
+        # An int: a count, a field, a sum.
         if kind == 1:
             return self.scalar(env, depth), ANY_INT
+        # A struct literal, applied to `{}`, so `*` expands nothing.
         if kind == 8:
             binder, inner = self.bind(env, Struct(()))
-            return f"{{{binder}{self.fields(inner, depth - 1, star=True)}}}", Struct(())
+            return f"{{{binder}{self.fields(inner, depth - 1, {})}}}", Struct(())
+        # The rest step over a source: preferably a list.
         found = self.path(env, lambda t: isinstance(t, List)) or self.path(env, lambda t: True)
         if not found:
             return "1", ANY_INT
         source, t = found
         element = element_of(t)
+        # A projection.
         if kind == 2:
             binder, inner = self.bind(env, element)
-            struct = f"{{{binder}{self.fields(inner, depth - 1, star=True)}}}"
+            struct = f"{{{binder}{self.fields(inner, depth - 1, fields_of(element))}}}"
             return f"{source}.{struct}", List(Struct(()))
+        # A value projection.
         if kind == 3:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
             return f"{source}.({binder}{text})", List(value_type)
+        # A filter.
         if kind == 4 and isinstance(t, List):
             binder, inner = self.bind(env, element)
             return f"{source}[{binder}{self.predicate(inner, depth - 1)}]", t
+        # A pipe.
         if kind == 5:
             binder_text, _, inner = self.pipe_binder(env, t)
             text, body_type = self.expression(inner, depth - 1)
             return f"({source} | {binder_text}{text})", body_type
+        # A group, with or without `into:`.
         if kind in (6, 7) and isinstance(t, List) and fields_of(t):
             return self.group(env, source, t, depth, into=kind == 7)
         return source, t
@@ -279,7 +299,7 @@ class Generator:
         if bound != "it":
             inner.pop("it", None)
         inner[bound] = t
-        into_fields = self.fields(inner, depth - 1, star=True)
+        into_fields = self.fields(inner, depth - 1, fields)
         return f"group({source}, by: {{{by}}}, into: {{{binder}{into_fields}}})", List(Struct(()))
 
 
@@ -296,12 +316,34 @@ def generated_queries(count: int, seed: int) -> list[str]:
 # --- Running ------------------------------------------------------------------
 
 
-class _Timeout(Exception):
-    pass
+class _Timeout(BaseException):
+    """Not an `Exception`, so no `except Exception` in the code under test
+    swallows it."""
 
 
 def _alarm(signum: int, frame: object) -> None:
     raise _Timeout
+
+
+# The parts of an `ok` outcome, in order.
+OK_PARTS = ("kind", "type", "plan", "hovers", "graph", "value")
+
+
+def check_imports() -> None:
+    """Fail clearly when the revision being run lacks a module this script
+    reads (it needs the `nql/planner/lqp` package, #102 or later)."""
+    modules = [
+        "nql.planner.lqp.builder",
+        "nql.planner.lqp.format",
+        "nql.tooling.plan_graph",
+        "nql.tooling.type_spans",
+        "tests.catalog",
+    ]
+    try:
+        for module in modules:
+            importlib.import_module(module)
+    except ImportError as error:
+        sys.exit(f"querydiff: this revision lacks a module it reads: {error}")
 
 
 def outcome(query: str) -> list[Any]:
@@ -318,6 +360,7 @@ def outcome(query: str) -> list[Any]:
     from nql.tooling.type_spans import typed_spans
     from tests.catalog import build_catalog_alignments, build_test_catalog
 
+    # Parse and build; a failure there is the outcome.
     catalog = build_test_catalog(build_catalog_alignments())
     try:
         node = Parser().parse(query)
@@ -328,11 +371,13 @@ def outcome(query: str) -> list[Any]:
         root = builder.build(node)
     except AnnotationError as error:
         return ["error", format_error(error, query)]
+    # What the playground shows: hovers and the plan graph.
     formatter = TypeFormatter()
     hovers = [[repr(span), formatter.format(t)] for span, t in typed_spans(node, builder)]
     graph = json.dumps(
         lqp_graph(root, source_span=builder.source_span), default=repr, sort_keys=True
     )
+    # Execute; a run-time error is part of an `ok` outcome.
     try:
         value = repr(Executor(catalog).execute(root))
     except ExecutionError as error:
@@ -342,7 +387,7 @@ def outcome(query: str) -> list[Any]:
     finally:
         # The executor memoizes per method; clear it so runs do not leak.
         Executor.execute.cache_clear()
-    return ["ok", TypeFormatter().format(root.output_type), format_lqp(root), hovers, graph, value]
+    return ["ok", formatter.format(root.output_type), format_lqp(root), hovers, graph, value]
 
 
 TIMEOUT_SECONDS = 10
@@ -365,9 +410,11 @@ def _guarded_outcome(query: str) -> tuple[str, list[Any]]:
 
 
 def run(queries: list[str]) -> dict[str, list[Any]]:
-    """Every query's outcome, run in one process per CPU."""
-    with multiprocessing.Pool(initializer=_worker_start) as pool:
-        return dict(pool.imap_unordered(_guarded_outcome, queries, chunksize=50))
+    """Every query's outcome, run in one process per CPU. A worker that
+    dies fails the run (`BrokenProcessPool`) rather than hanging it."""
+    check_imports()
+    with ProcessPoolExecutor(initializer=_worker_start) as pool:
+        return dict(pool.map(_guarded_outcome, queries, chunksize=50))
 
 
 # --- Comparing ----------------------------------------------------------------
@@ -379,7 +426,7 @@ def compare_outcomes(
     """Per change of outcome kind (`ok -> error`, `ok -> ok` with a
     different result, ...), the number of queries and some examples."""
     changed: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    kinds = Counter(outcome[0] for outcome in head.values())
+    kinds = Counter(result[0] for result in head.values())
     for query, before in base.items():
         after = head[query]
         if before != after:
@@ -395,14 +442,19 @@ def compare_outcomes(
     }
 
 
-def short(outcome: list[Any]) -> str:
-    match outcome:
+def differing_parts(before: list[Any], after: list[Any]) -> list[str]:
+    """For two `ok` outcomes, the names of the parts that differ."""
+    return [name for name, a, b in zip(OK_PARTS, before, after, strict=True) if a != b]
+
+
+def short(result: list[Any]) -> str:
+    match result:
         case ["ok", type_text, *_, value]:
             return f"ok {type_text} = {value[:120]}"
         case [kind, message]:
             return f"{kind}: {message.splitlines()[0][:120]}"
         case _:
-            return outcome[0]
+            return result[0]
 
 
 def print_report(report: dict[str, Any]) -> None:
@@ -416,6 +468,8 @@ def print_report(report: dict[str, Any]) -> None:
             print(f"  {item['query']}")
             print(f"    base: {short(item['base'])}")
             print(f"    head: {short(item['head'])}")
+            if item["base"][0] == item["head"][0] == "ok":
+                print(f"    differ: {', '.join(differing_parts(item['base'], item['head']))}")
 
 
 def all_queries(generated: int, seed: int) -> list[str]:
@@ -424,32 +478,45 @@ def all_queries(generated: int, seed: int) -> list[str]:
 
 def compare(base_revision: str, generated: int, seed: int, examples: int, out: Path) -> None:
     queries = all_queries(generated, seed)
+    repo = PYTHON_DIR.parent
+    # Each run uses its own checkout's environment, never an inherited one.
+    env = {
+        k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT")
+    }
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
         queries_file = tmp_dir / "queries.json"
         queries_file.write_text(json.dumps(queries))
         worktree = tmp_dir / "base"
-        repo = PYTHON_DIR.parent
-        subprocess.run(
+        added = subprocess.run(
             ["git", "-C", str(repo), "worktree", "add", "--detach", str(worktree), base_revision],
-            check=True,
+            capture_output=True,
+            text=True,
         )
+        if added.returncode != 0:
+            sys.exit(f"querydiff: cannot check out {base_revision!r}: {added.stderr.strip()}")
         try:
+            # The base in its worktree, then this checkout, on the same queries.
             base_python = worktree / "python"
-            subprocess.run(["uv", "sync", "--quiet", "--extra", "dev"], cwd=base_python, check=True)
+            subprocess.run(
+                ["uv", "sync", "--quiet", "--extra", "dev"], cwd=base_python, env=env, check=True
+            )
             outcomes: dict[str, dict[str, list[Any]]] = {}
             for name, directory in (("base", base_python), ("head", PYTHON_DIR)):
                 result = tmp_dir / f"{name}.json"
-                subprocess.run(
+                ran = subprocess.run(
                     ["uv", "run", "python", __file__, "run", str(queries_file), str(result)],
                     cwd=directory,
-                    check=True,
+                    env=env,
                 )
+                if ran.returncode != 0:
+                    sys.exit(f"querydiff: the {name} run failed (its error is above)")
                 outcomes[name] = json.loads(result.read_text())
         finally:
+            # Unregister the worktree; a failure here must not hide the first.
             subprocess.run(
                 ["git", "-C", str(repo), "worktree", "remove", "--force", str(worktree)],
-                check=True,
+                check=False,
             )
     report = compare_outcomes(outcomes["base"], outcomes["head"], examples)
     out.write_text(json.dumps(report, indent=1))
@@ -477,7 +544,8 @@ def main() -> None:
     run_command.add_argument("out", type=Path)
     args = parser.parse_args()
 
-    sys.path.insert(0, str(Path.cwd()))
+    # `run` reads the code of the checkout it runs in; the others read this one.
+    sys.path.insert(0, str(Path.cwd() if args.command == "run" else PYTHON_DIR))
     match args.command:
         case "compare":
             compare(args.base, args.generated, args.seed, args.examples, args.out)
