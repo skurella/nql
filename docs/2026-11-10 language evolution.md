@@ -40,11 +40,11 @@ and `o2`, and Bob has order `o3`. Then `customers.orders` produces
 | `(customers.orders).{n: count(it)}` | One customer's list of orders | `[{n: 2}, {n: 1}]` |
 | `customers.orders \| it.{n: count(it)}` | One customer's list of orders | `[{n: 2}, {n: 1}]` |
 
-### `.` on nullable values (Agreed)
+### `.` on optional values (Agreed)
 
 `x.e` on a `T?` evaluates `e` only when `x` is present, and the result
-is nullable. Nullability does not nest: a nullable step inside a
-nullable step yields `T?`, not `T??`. The rest of nullability is
+is optional. Optional types do not nest: an optional step inside an
+optional step yields `T?`, not `T??`. The rest of optional values is
 punted.
 
 ### Integer indexing (Agreed)
@@ -127,7 +127,7 @@ their right side.
 
 ## Punted
 
-- Nullability beyond `.` on a nullable value, including the typing of
+- Optional values beyond `.` on an optional value, including the typing of
   `??`.
 - Hidden fields.
 - Ordering (list versus bag), `zip`, compound sort keys, out-of-range

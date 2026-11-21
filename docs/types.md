@@ -90,7 +90,7 @@ cardinality of `group`, `flatten` and the other operators is in
 ## Optional values (proposed)
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
-on `.` on nullable values, called optional values here, on the precedence of `??`, and on evaluation order.
+on `.` on optional values, on the precedence of `??`, and on evaluation order.
 The rest of this section is proposed.
 
 ### Optional types
