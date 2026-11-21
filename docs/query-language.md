@@ -72,7 +72,7 @@ struct(name: text, address: struct(street: text)?)   -- address is optional, nam
 
 #### Propagation
 
-Null propagates automatically through steps and operators. A step or operator on an optional value produces an optional result — no special syntax required:
+Null propagates automatically through steps and operators. A step or operator (other than `??` and `!`) on an optional value produces an optional result — no special syntax required:
 
 ```
 price * 0.9           -- float? if price: float?, float if price: float
@@ -107,7 +107,7 @@ product[has_value(price)].{name, price}    -- price is still float?
 
 #### Casts and optional types
 
-`::type` requires the target type to be optional exactly when the source is — a mismatch is a compile error. This makes intent visible at the cast site:
+`::type` requires an optional target type for an optional source — a mismatch that way is a compile error. This makes intent visible at the cast site:
 
 ```
 created::date               -- timestamp  → date        ✓
@@ -514,7 +514,7 @@ race.{
 | Field path | `a.b.c` | navigate nested structs; null propagates automatically |
 | Filter | `T[condition]` | chainable |
 | Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})` | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
-| Cast | `expr::type` | target type is optional exactly when the source is; compile error otherwise |
+| Cast | `expr::type` | an optional source needs an optional target; a mismatch that way is a compile error |
 | Null assert | `expr!` | `T?` → `T`; runtime error if null |
 | Null coalesce | `expr ?? default` | `T?` → `T` (`T?` if the default is optional); substitute default if null |
 | Null check | `has_value(expr)` | `T?` → `bool`; true if present |
@@ -608,7 +608,7 @@ product.{name, discounted_price: price * 0.9}
 
 ### 4. Type Casts
 
-`::type` is a postfix cast operator (Postgres-inspired). The target type must be optional exactly when the source is — a mismatch is a compile error, forcing explicit intent:
+`::type` is a postfix cast operator (Postgres-inspired). An optional source needs an optional target type — a mismatch that way is a compile error, forcing explicit intent:
 
 ```
 order.{number, created::date}       -- timestamp  → date        ✓

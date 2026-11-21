@@ -72,7 +72,8 @@ parses as `(not a) = b`.
 
 [Scope](scope.md) defines the input visible to each body. On a nested list,
 `.{…}`, `.(e)` and `[p]` currently act on the innermost axis: for `arr = [[1, 2], [3]]`,
-`arr.(it + 1)` is `[[2, 3], [4]]` and `arr[it > 1]` is `[[2], [3]]`. The agreed
+`arr.(it + 1)` is `[[2, 3], [4]]`, `arr[it > 1]` is `[[2], [3]]` and
+`arr.(count(it))` is an annotation error. The agreed
 "Projection over a nested list" in the
 [language evolution spec](2026-11-10%20language%20evolution.md) makes a
 projection act on immediate elements instead.
@@ -133,12 +134,14 @@ of type `struct{f: int}?` is `int?`, as `it.f` would be. For
 `rows[(f ?? 0) > 0]` is `[{f: 5}]`, and `rows[has_value(it)]` is
 `[{f: 5}, {f: -1}]` with the type of `rows`.
 
-The pipe does not propagate null: in `x | e`, `it` has the type `T?` of `x`.
+The pipe does not carry null: in `x | e`, `it` has the type `T?` of `x`.
 
 ### Scalar operators
 
-Check an operator's signature against its operand types with `?` removed.
-If any operand is optional, the result is optional, and a null operand
+This section covers the operators in the table under
+[Operators](#operators); `??` and `!` resolve null instead (see below). Check an
+operator's signature against its operand types with `?` removed. If any
+operand is optional, the result element is optional, and a null operand
 gives null. This holds for unary and binary operators, including `=`, `!=`,
 `and` and `or`. For `mark: int?`, `mark + 0.5` has type `float?` and
 `mark > 0` has type `bool?`. If `flag: bool?` is null, `false and flag` and
@@ -163,7 +166,7 @@ when the value the step applies to is present, or, for `.f`, `.{…}` and `.(e)`
 applied per element, when the element is present. This is agreed for `x.e` on an optional
 `x`; the rest is proposed. Those parts are also evaluated only for the
 elements an earlier filter kept. The plan may still
-evaluate it as a whole column, but over the list the step receives, after
+evaluate them as a whole column, but over the list the step receives, after
 those filters. So `rows[has_value(mark)].(mark!)` never raises, but
 `rows[has_value(mark) and mark! > 0]` may, because `and` does not skip its
 right side.
@@ -180,7 +183,8 @@ right side.
 On an operand that is not optional, `??`, `has_value` and `!` are annotation
 errors. This includes a list that is not optional but has optional elements:
 for `rows.mark : list(int?)`, write `rows.(mark ?? 0)`, not `rows.mark ?? 0`.
-`has_value` tests the outermost `?` of its operand. For the transcript above,
+`has_value` tests the outermost `?` of its operand and, unlike a scalar
+function, does not lift over a list. For the transcript above,
 `has_value(transcript.marks)` is false for a null transcript and true for a
 present list, including the empty one. A null mark inside a present list does
 not make the list null.
@@ -207,7 +211,7 @@ inner lists; both are annotation errors. Write
 `flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`. Later, rows
 with a null key may form one group.
 
-Only steps and scalar operators carry null; functions do not. An aggregate
-on an optional list is an annotation error: for
+Only steps and scalar operators carry null; functions do not. An optional
+list passed to an aggregate, `group` or `flatten` is an annotation error: for
 `transcript: struct{marks: list(int)}?`, `count(transcript.marks)` is an
 error, and `transcript.(count(marks))` is an `int?`.
