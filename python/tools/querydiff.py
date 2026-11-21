@@ -120,6 +120,14 @@ def element_of(t: Type) -> Type:
     return t
 
 
+def list_levels(container: Type, field_type: Type) -> Type:
+    """The type of a field of `container`'s elements read from all of
+    `container`: one list level per list level of `container`."""
+    if isinstance(container, List):
+        return List(list_levels(container.element, field_type))
+    return field_type
+
+
 def fields_of(t: Type) -> dict[str, Type]:
     element = element_of(t)
     return dict(element.fields) if isinstance(element, Struct) else {}
@@ -145,16 +153,24 @@ class Generator:
         return self.random.choice(candidates) if candidates else None
 
     def path(self, env: dict[str, Type], wanted: Callable[[Type], bool]) -> tuple[str, Type] | None:
-        """A name, or a name's field, whose type satisfies `wanted`."""
+        """A name, or a path of up to three fields from a name, through lists
+        too, whose type satisfies `wanted`; a path is sometimes written in
+        parentheses."""
         for _ in range(8):
             n, t = self.random.choice(list(env.items()))
             if wanted(t) and self.random.random() < 0.6:
                 return n, t
-            fields = fields_of(t)
-            if fields and not isinstance(t, List):
+            text = n
+            for _ in range(self.random.randrange(1, 4)):
+                fields = fields_of(t)
+                if not fields:
+                    break
                 field, field_type = self.random.choice(list(fields.items()))
-                if wanted(field_type):
-                    return f"{n}.{field}", field_type
+                text, t = f"{text}.{field}", list_levels(t, field_type)
+                if wanted(t) and self.random.random() < 0.6:
+                    break
+            if text != n and wanted(t):
+                return (f"({text})" if self.random.random() < 0.3 else text), t
         return self.name(env, wanted)
 
     def bind(self, env: dict[str, Type], element: Type) -> tuple[str, dict[str, Type]]:
@@ -244,8 +260,13 @@ class Generator:
         if kind == 8:
             binder, inner = self.bind(env, Struct(()))
             return f"{{{binder}{self.fields(inner, depth - 1, {})}}}", Struct(())
-        # The rest step over a source: preferably a list.
-        found = self.path(env, lambda t: isinstance(t, List)) or self.path(env, lambda t: True)
+        # The rest step over a source: preferably a list, now and then one
+        # that itself ends with a step, so the second step continues it.
+        found = (
+            (self.chained_source(env, depth) if self.random.random() < 0.35 else None)
+            or self.path(env, lambda t: isinstance(t, List))
+            or self.path(env, lambda t: True)
+        )
         if not found:
             return "1", ANY_INT
         source, t = found
@@ -254,12 +275,12 @@ class Generator:
         if kind == 2:
             binder, inner = self.bind(env, element)
             struct = f"{{{binder}{self.fields(inner, depth - 1, fields_of(element))}}}"
-            return f"{source}.{struct}", List(Struct(()))
+            return f"{source}.{struct}", list_levels(t, Struct(()))
         # A value projection.
         if kind == 3:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
-            return f"{source}.({binder}{text})", List(value_type)
+            return f"{source}.({binder}{text})", list_levels(t, value_type)
         # A filter.
         if kind == 4 and isinstance(t, List):
             binder, inner = self.bind(env, element)
@@ -273,6 +294,35 @@ class Generator:
         if kind in (6, 7) and isinstance(t, List) and fields_of(t):
             return self.group(env, source, t, depth, into=kind == 7)
         return source, t
+
+    def chained_source(self, env: dict[str, Type], depth: int) -> tuple[str, Type] | None:
+        """A list that ends with a step written without parentheses: a value
+        projection, a filter, a projection followed by one of its fields, or
+        a field after a parenthesized path or name."""
+        if depth < 2:
+            return None
+        found = self.path(env, lambda t: isinstance(t, List))
+        if not found:
+            return None
+        source, t = found
+        kind = self.random.randrange(4)
+        if kind == 0:
+            binder, inner = self.bind(env, element_of(t))
+            text, value_type = self.expression(inner, depth - 1)
+            return f"{source}.({binder}{text})", list_levels(t, value_type)
+        if kind == 1:
+            binder, inner = self.bind(env, element_of(t))
+            return f"{source}[{binder}{self.predicate(inner, depth - 1)}]", t
+        if kind == 2:
+            binder, inner = self.bind(env, element_of(t))
+            text, value_type = self.expression(inner, depth - 1)
+            return f"{source}.{{{binder}m: {text}}}.m", list_levels(t, value_type)
+        fields = fields_of(t)
+        if not fields:
+            return None
+        field, field_type = self.random.choice(list(fields.items()))
+        wrapped = source if source.startswith("(") else f"({source})"
+        return f"{wrapped}.{field}", list_levels(t, field_type)
 
     def group(
         self, env: dict[str, Type], source: str, t: Type, depth: int, into: bool
