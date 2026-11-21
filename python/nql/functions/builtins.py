@@ -77,7 +77,7 @@ def _apply_div(a: Value, b: Value) -> Value:
     try:
         return a / b  # type: ignore[operator]
     except OverflowError as error:
-        raise ExecutionError("division result too large for a float") from error
+        raise ExecutionError("operand or result too large for a float") from error
 
 
 def _apply_floordiv(a: Value, b: Value) -> Value:
