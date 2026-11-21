@@ -202,7 +202,11 @@ A filter does not change field types: `rows[has_value(mark)]` keeps
 How aggregates treat optional results and optional elements is specified in
 the [language spec](query-language.md#aggregates).
 
+A `group` key must not be optional, and `flatten` does not accept optional
+inner lists; both are annotation errors. Write
+`flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`. Later, rows
+with a null key may form one group.
+
 ### Open questions
 
 - What an aggregate does with an optional list, such as `list(int)?`.
-- How `group` treats null keys, and how `flatten` treats null lists.
