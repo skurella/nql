@@ -901,7 +901,7 @@
 # ---
 # name: test_annotation_error[group(results, by: {student_name}, into: count(it))]
   '''
-  'into:' must be a struct literal, e.g. into: {n: count(it)}
+  'into:' must be a struct, e.g. into: {n: count(it)}
   
   1 | group(results, by: {student_name}, into: count(it))
     |                                          ^^^^^^^^^
@@ -965,7 +965,7 @@
 # ---
 # name: test_annotation_error[group(staff, by: title)]
   '''
-  'by:' must be a struct literal, e.g. by: {status}
+  'by:' must be a struct, e.g. by: {status}
   
   1 | group(staff, by: title)
     |                  ^^^^^

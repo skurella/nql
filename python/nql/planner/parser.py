@@ -20,19 +20,19 @@ from nql.planner.ast import (
     IT,
     BinaryExpr,
     Binder,
-    BodyItem,
     Bracket,
     Call,
     Expression,
+    Field,
     FieldAccess,
     Literal,
     NamedArgument,
+    NamedField,
     NameRef,
     Pipe,
     Projection,
     Star,
-    StructItem,
-    StructLiteral,
+    Struct,
     UnaryExpr,
     ValueProjection,
     implied_name,
@@ -71,14 +71,14 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
             )
 
     @v_args(meta=True)
-    def struct_item(self, meta: Meta, children: list[object]) -> StructItem:
+    def named_field(self, meta: Meta, children: list[object]) -> NamedField:
         name_tok = cast(Token, children[0])
         self._reject_it(name_tok, "field")
         expr = cast(Expression, children[1])
-        return StructItem(span=self._meta_span(meta), name=str(name_tok), expr=expr)
+        return NamedField(span=self._meta_span(meta), name=str(name_tok), expr=expr)
 
     @v_args(meta=True)
-    def keyless_item(self, meta: Meta, children: list[object]) -> StructItem:
+    def keyless_field(self, meta: Meta, children: list[object]) -> NamedField:
         expr = cast(Expression, children[0])
         name = implied_name(expr)
         if name is None:
@@ -86,16 +86,16 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
                 "could not infer the name of the field; give it a name, e.g. {n: ...}",
                 Span(meta.start_pos, meta.end_pos),
             )
-        return StructItem(span=self._meta_span(meta), name=name, expr=expr)
+        return NamedField(span=self._meta_span(meta), name=name, expr=expr)
 
-    def body_items(self, children: list[BodyItem]) -> list[BodyItem]:
+    def fields(self, children: list[Field]) -> list[Field]:
         return list(children)
 
     @v_args(meta=True)
-    def struct(self, meta: Meta, children: list[object]) -> StructLiteral:
+    def struct(self, meta: Meta, children: list[object]) -> Struct:
         binder = cast(Binder | None, children[0])
-        fields = cast("list[BodyItem]", children[1])
-        return StructLiteral(span=Span(meta.start_pos, meta.end_pos), fields=fields, binder=binder)
+        fields = cast("list[Field]", children[1])
+        return Struct(span=Span(meta.start_pos, meta.end_pos), fields=fields, binder=binder)
 
     # Composite nodes span their rule's whole match (`meta`), not their
     # operands' spans: parentheses make no AST node, so `(1 + 2) * 3` must
@@ -187,7 +187,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def projection(self, meta: Meta, children: list[object]) -> Projection:
         obj = cast(Expression, children[0])
         dot = cast(Token, children[1])
-        struct = cast(StructLiteral, children[2])
+        struct = cast(Struct, children[2])
         return Projection(
             span=self._meta_span(meta),
             obj=obj,

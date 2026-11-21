@@ -20,13 +20,13 @@ PARSE_ERROR_QUERIES = [
     "students{name}",
     "{x: 1}{x}",
     "students[cohort >= 2024]{name}",
-    # There are no method calls, and a shorthand item cannot be a call.
+    # There are no method calls, and a shorthand field cannot be a call.
     "students.count(name)",
     "{x: 1}.x(1)",
     "count(students)(1)",
     "{count(1)}",
     "students.{count(name)}",
-    # An item without `name:` needs an expression that implies a name. A
+    # A keyless field needs an expression that implies a name. A
     # field step implies none, wherever it appears.
     "t.{a.b}",
     "t.{a.b.c}",
@@ -100,10 +100,10 @@ def test_parse_literals(ast_matches_snapshot: Callable[[str], bool], source: str
         '{name: "Alice", age: 42,}',
         "{outer: {inner: 1}}",
         "{x: 1}",
-        # `*` parses in any brace body; the LQP builder decides where it is allowed.
+        # `*` parses in any struct; the LQP builder decides where it is allowed.
         "{*}",
         "{a: 1, *}",
-        # An item spans its parenthesised value whole.
+        # A field spans its parenthesised value whole.
         "{a: (1)}",
         "{(a)}",
     ],
@@ -228,10 +228,10 @@ def test_parse_field_ref_and_projection(
     assert ast_matches_snapshot(source)
 
 
-# --- Keyless items ------------------------------------------------------------
+# --- Keyless fields -----------------------------------------------------------
 
 
-# An item without `name:` takes the name its expression implies.
+# A keyless field takes the name its expression implies.
 @pytest.mark.parametrize(
     "source",
     [
@@ -248,7 +248,7 @@ def test_parse_field_ref_and_projection(
         "group(t, by: {a.{b}})",
     ],
 )
-def test_parse_keyless_items(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+def test_parse_keyless_fields(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 
@@ -450,7 +450,7 @@ def test_parse_function_name_as_name(
 # --- `it` --------------------------------------------------------------------
 
 
-# `it` is a reserved word: it cannot name a field or a function, so an item
+# `it` is a reserved word: it cannot name a field or a function, so a field
 # without `name:` cannot take the name `it`.
 @pytest.mark.parametrize(
     "source",

@@ -181,7 +181,7 @@ def context_cardinality(scope: Scope) -> Cardinality:
     projection, value projection, filter or `group` input frame (its donor's,
     when it has one), or `()` when no such
     frame encloses the current position. Only input frames introduce rows:
-    a struct literal's body and a pipe's body take their enclosing context,
+    a struct literal and a pipe's body take their enclosing context,
     and a projection's output has its input's rows."""
     for frame in reversed(scope):
         if isinstance(frame, InputFrame):

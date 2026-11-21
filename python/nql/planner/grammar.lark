@@ -55,14 +55,15 @@ named_arg: IDENT ":" expression
 
 // A struct: a struct literal, a projection's struct or a function
 // argument.
-struct: "{" [binder] body_items "}"
+struct: "{" [binder] fields "}"
 // The fields of a struct. `*` parses anywhere; a struct literal's input
 // is `{}`, so `*` there expands nothing.
-body_items: (body_item ("," body_item)* ","?)?
-?body_item: star | struct_item
-// An item without `name:` parses as any expression; the parser names it.
-struct_item: IDENT ":" expression
-           | expression -> keyless_item
+fields: (field ("," field)* ","?)?
+?field: star | named_field
+// A keyless field (without `name:`) parses as any expression; the parser
+// names it.
+named_field: IDENT ":" expression
+           | expression -> keyless_field
 
 star: "*"
 

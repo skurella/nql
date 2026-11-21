@@ -294,7 +294,7 @@ export default function LandingPage() {
               {[
                 { n: 1, title: "One substrate", desc: <>Scalars, struct constructors, and relational operators all live in the same graph&mdash;one matcher, one substitution path for future optimization passes.</> },
                 { n: 2, title: "Shared by construction", desc: <>The LQP builder memoizes on AST identity. Two uses of the same expression produce one shared node&mdash;visible as two %N references in the SSA output.</> },
-                { n: 3, title: "Access nodes at boundaries", desc: "Reading a field across an operator boundary goes through a field access node. Within a body, sibling references are direct edges." },
+                { n: 3, title: "Access nodes at boundaries", desc: "Reading a field across an operator boundary goes through a field access node. Within a struct, sibling references are direct edges." },
               ].map(({ n, title, desc }) => (
                 <div key={n} className="principle">
                   <div className="principleNum">{n}</div>
