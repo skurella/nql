@@ -144,6 +144,11 @@ def test_parse_field_access(ast_matches_snapshot: Callable[[str], bool], source:
         "2 * 7 % 3",
         "7 % 3 % 2",
         "-7 % 3",
+        "7 // 2",
+        "1 + 7 // 2",
+        "7 // 2 // 2",
+        "7 / 2 // 3",
+        "-7 // 2",
     ],
 )
 def test_parse_arithmetic_expression(

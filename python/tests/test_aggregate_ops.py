@@ -169,8 +169,7 @@ def test_avg_apply_float_column() -> None:
 
 
 def test_avg_apply_int_column_does_not_truncate() -> None:
-    # `(1 + 2) / 2 = 1.5`, not `1`. This is the documented departure from
-    # `/`'s integer-truncating behavior on int operands.
+    # `(1 + 2) / 2 = 1.5`, not `1`.
     assert _aggregate("avg").apply([1, 2]) == 1.5
 
 

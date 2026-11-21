@@ -22,7 +22,7 @@ NON_NUMERIC_ELEMENTS: list[ElementType] = [
 # --- resolve: binary ----------------------------------------------------------
 
 
-@pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%"])
+@pytest.mark.parametrize("op_name", ["+", "-", "*", "%"])
 def test_arithmetic_resolves_numeric_element_types(op_name: str) -> None:
     op = BINARY_OPS[op_name]
     assert op.resolve(IntType(), IntType()) == IntType()
@@ -30,7 +30,23 @@ def test_arithmetic_resolves_numeric_element_types(op_name: str) -> None:
     assert op.resolve(FloatType(), FloatType()) == FloatType()
 
 
-@pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">="])
+def test_division_always_resolves_to_float() -> None:
+    op = BINARY_OPS["/"]
+    assert op.resolve(IntType(), IntType()) == FloatType()
+    assert op.resolve(IntType(), FloatType()) == FloatType()
+    assert op.resolve(FloatType(), IntType()) == FloatType()
+    assert op.resolve(FloatType(), FloatType()) == FloatType()
+
+
+def test_floor_division_resolves_only_ints() -> None:
+    op = BINARY_OPS["//"]
+    assert op.resolve(IntType(), IntType()) == IntType()
+    assert op.resolve(IntType(), FloatType()) is None
+    assert op.resolve(FloatType(), IntType()) is None
+    assert op.resolve(FloatType(), FloatType()) is None
+
+
+@pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "//", "%", "<", "<=", ">", ">="])
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
 def test_arithmetic_and_ordering_reject_non_numeric(op_name: str, element: ElementType) -> None:
     assert BINARY_OPS[op_name].resolve(element, IntType()) is None

@@ -47,8 +47,17 @@ SCALAR_EXPRESSION_QUERIES = [
     "2 * 3",
     "2 * 3 + 1",
     "(1 + 2) * 3",
+    # `/` always yields a float; `//` floors two ints toward negative infinity.
     "11 / 2",
     "10 / -4.0",
+    "7 / 2",
+    "7 // 2",
+    "-7 // 2",
+    "7 // -2",
+    "-7 // -2",
+    "7 // 2 * 2 + 7 % 2",
+    "100 // 5 // 2",
+    "results.{grade, q: grade // 10}",
     "-5",
     "-(2 + 3)",
     "{x: 3}.x * 2",
@@ -73,7 +82,7 @@ SCALAR_EXPRESSION_QUERIES = [
     "not (1 = 1)",
     "(1 < 2) and (3 > 1)",
     "1 < 2 or 3 > 4",
-    # `%` is floored, like `/` on two ints: the result takes the divisor's sign.
+    # `%` is floored, like `//`: the result takes the divisor's sign.
     "7 % 3",
     "-7 % 3",
     "7 % -3",
@@ -81,12 +90,13 @@ SCALAR_EXPRESSION_QUERIES = [
     "7.5 % 2",
     "-7.5 % 2",
     "7 % 2.5",
-    # `%` binds like `*` and `/` (left-associative), looser than unary minus.
+    # `%` binds like `*`, `/` and `//` (left-associative), looser than unary minus.
     "1 + 7 % 4",
     "7 % 3 % 2",
     "2 * 7 % 4",
     "7 % 4 * 2",
     "7 / 2 % 3",
+    "7 // 2 % 3",
     "-(7 % 3)",
     "results.{grade, r: grade % 10}",
 ]
