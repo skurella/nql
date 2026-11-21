@@ -269,9 +269,11 @@ class AggregateNode(AbstractLQPNode):
             f"AggregateNode output {output_cardinality} "
             f"is not a strict prefix of operand {operand_cardinality}"
         )
-        assert (
-            self.function.accepts_lists or len(operand_cardinality) == len(output_cardinality) + 1
-        ), f"AggregateNode {self.function.name} does not accept list elements"
+        if not self.function.accepts_lists:
+            folded_axes = len(operand_cardinality) - len(output_cardinality)
+            assert folded_axes == 1, (
+                f"AggregateNode {self.function.name} does not accept list elements"
+            )
 
 
 def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNode) -> None:
