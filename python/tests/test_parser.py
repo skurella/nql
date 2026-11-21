@@ -171,6 +171,8 @@ def test_parse_arithmetic_expression(
         "1 -- one",
         "-- leading\nstudents.{name}",
         '{a: 1, -- first\n b: "x -- y"}',
+        # A bare carriage return ends a comment, as it ends a line.
+        "1 -- one\r+ 2",
         # The longest token wins: `--` starts a comment, so two minus signs
         # need a space or parentheses.
         "1--1",

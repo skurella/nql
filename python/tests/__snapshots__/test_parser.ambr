@@ -754,6 +754,14 @@
   
   '''
 # ---
+# name: test_parse_comments[1 -- one\r+ 2]
+  '''
+  binary_expr + @0:12
+    literal 1 @0:1
+    literal 2 @11:12
+  
+  '''
+# ---
 # name: test_parse_comments[1 -- one]
   '''
   literal 1 @0:1

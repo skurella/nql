@@ -254,13 +254,15 @@ class Parser:
         self._transformer = _Transformer()
 
     def parse(self, source: str) -> Expression:
-        end = self._end_of_tokens(source)
-        if end == 0:
+        if not source.strip():
             raise ParseError("empty input", Span(0, 0))
         try:
             tree = self._lark.parse(source)  # pyright: ignore[reportUnknownMemberType]
             return cast(Expression, self._transformer.transform(tree))  # pyright: ignore[reportUnknownMemberType]
         except UnexpectedInput as e:
+            end = self._end_of_tokens(source)
+            if end == 0:
+                raise ParseError("empty input", Span(0, 0)) from None
             span = _error_span(e, end)
             message = f"{_unexpected_input_summary(e)} at {_line_column(source, span.start)}"
             raise ParseError(message, span) from e
@@ -272,7 +274,8 @@ class Parser:
     def _end_of_tokens(self, source: str) -> int:
         """Where the last token ends, past trailing whitespace and comments;
         0 if there is no token. If the source does not lex, the end of its
-        text: the parse then reports the unexpected character."""
+        text without trailing whitespace: the parse has then reported the
+        unexpected character, whose span does not use this."""
         end = 0
         try:
             for token in self._lark.lex(source):  # pyright: ignore[reportUnknownMemberType]
