@@ -48,17 +48,15 @@ table(name: text, orders: table(number: int, created: timestamp))
 
 #### `ordered_table`
 
-A `table` with a defined and stable row order. Ordering is part of the type because it gates which operations are valid (e.g. `.rank()` requires an `ordered_table`).
+A `table` with a defined and stable row order. For example, a prefix needs a defined order to determine which values precede each position.
 
 Operations fall into three categories with respect to ordering:
 
-- **Introduces ordering**: `.order_by()`, `.recurse()` — always produce `ordered_table`
-- **Preserves ordering**: filter `[]`, project `.{}`, relationship `.rel.{}`, slice `[:]`, `.prefix()` / `.suffix()` — `ordered_table` in, `ordered_table` out
+- **Introduces ordering**: `sort()`, `recurse()` — always produce `ordered_table`
+- **Preserves ordering**: filter `[]`, project `.{}`, slice `[:]`, prefixes and suffixes — `ordered_table` in, `ordered_table` out
 - **Does not produce ordering**: scan (storage has no guaranteed order), `group()` (output sequence is undefined) — always produce plain `table`
 
 An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
-
-Both projection and the relationship operator augment outer rows without changing their sequence, so outer ordering is preserved in both cases. The nested table produced by a relationship operator is itself an unordered `table` unless explicitly ordered.
 
 ---
 
@@ -123,7 +121,7 @@ maybe_created!::date        -- timestamp? → date, runtime error if null
 
 #### Aggregates
 
-`count`, `sum`, `any` and `all` have a natural value for an empty input, so they return a non-nullable result: `0` for `count` and `sum`, `false` for `any`, `true` for `all`. `avg`, `min` and `max` have none, so they return `T?`, which is null when there is nothing to aggregate. An aggregate reads every level of nesting beneath the row it is evaluated for (see [Aggregate](#aggregate-count-sum-avg-min-max-any-all)), so a customer with orders but no order items has an empty `avg(.order.order_item.price)`.
+`count`, `sum`, `any` and `all` have a natural value for an empty input, so they return a non-nullable result: `0` for `count` and `sum`, `false` for `any`, `true` for `all`. `avg`, `min` and `max` have none, so they return `T?`, which is null when there is nothing to aggregate.
 
 ```
 count(orders)             -- int   (0 if no orders)
@@ -136,21 +134,10 @@ This means `avg`, `min` and `max` results almost always require null handling be
 
 ```
 customer.{
-    avg_order_value: avg(.order.total).or(0.0),   -- float, 0 for new customers
-    last_order:      max(.order.created)           -- timestamp?, caller decides
+    avg_order_value: avg(orders.total).or(0.0),   -- float, 0 for new customers
+    last_order:      max(orders.created)           -- timestamp?, caller decides
 }
 ```
-
-#### Relationships
-
-To-many relationships always return a plain `table` — possibly empty, never null. To-one relationships return `struct?` — the related entity may not exist:
-
-```
-customer.{ orders: .order.{*} }           -- table(...)   never null, may be empty
-customer.{ address: .shipping_address }  -- struct(...)?  null if no shipping address
-```
-
-This distinction is load-bearing: an empty `table` and a null `struct?` mean different things and are handled differently by the type system.
 
 #### Filters
 
@@ -170,7 +157,7 @@ Each operation is described by its input type(s), output type, and syntax form.
 
 #### Scan
 
-Read all rows from a named table or relationship.
+Read all rows from a named table.
 
 | Input             | Output  |
 |-------------------|---------|
@@ -197,11 +184,10 @@ T.{ field, name: expr, nested_field.{ subfield } }
 ```
 
 - `name: expr` — compute a field
-- Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution and Frame Labels below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
+- Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
 - A field without `name:` (in any struct) takes the name its expression implies: a name implies itself, a `.{ ... }` step or a filter `[ ... ]` keeps the name of what it applies to. So `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields) and `orders[status = "open"]` is `orders: orders[status = "open"]`. Any other expression (a field path `a.b`, a `.( ... )` step, a pipe, a call, an operator, a literal, `it`) implies no name and needs `name:`
 - `a.b.c` — field path: navigate into nested structs in expressions and filters without a full projection block
 - `*` — include all fields (bare wildcard inside a block; `T.{*}` is equivalent to `T`)
-- `.rel.{ ... }` — follow a schema-defined relationship (see Relationship operator below)
 
 `nested_field.{ }` and `a.b` are complementary: use `.{ }` when projecting multiple sub-fields; use path syntax when referencing a single field in an expression or filter:
 
@@ -211,6 +197,49 @@ customer[address.city = "NYC"].{ name }        -- path in filter condition
 customer.{ city: address.city }                -- path in computed field
 customer.{ coords: address.location.coords }   -- arbitrary depth
 ```
+
+Suppose each customer has a `name` and a list of orders with an `id`.
+
+| Query | Result |
+|---|---|
+| `customers.orders.{x: it}` | One list per customer. Each list contains one struct per order, with that order in `x`. |
+| `(customers.orders).{x: it}`, `customers.orders \| it.{x: it}` | One struct per customer, with that customer's list of orders in `x`. |
+| `customers.orders.{id, who: name}` | Error when only the customer has a `name`. |
+| `customers.(orders.{id, who: name})` | Each order gets its customer's name because the orders struct projection is inside the customer value projection. |
+| `arr.(count(it))`, with `arr = [[1, 2], [3]]` | `[2, 1]`. The projection counts `[1, 2]` and `[3]` separately. |
+
+---
+
+#### Current input and pipe
+
+In a projection or filter, `it` names the current element. For example,
+`nums.(it * 2)` doubles each number. A binder names an input for use in
+a nested step. Suppose a course titled `Algebra` has a lecture titled
+`Matrices`. This query returns both titles for each lecture:
+
+```
+courses.(c => lectures.{lecture_title: title, course_title: c.title})
+```
+
+For that lecture, `title` gives `Matrices`. The binder `c` names the
+enclosing course, so `c.title` gives `Algebra`. The [scope rules](scope.md)
+describe how binders and bare field names resolve.
+
+A pipe `x | e` evaluates `e` once with the entire value of `x` bound to
+`it`. Pass that value explicitly wherever the expression needs it.
+Bare field names still resolve in the enclosing scope. For example,
+in `customers.(orders | count(it))`, `it` is the customer's list of orders.
+
+Prefer a direct call for one operation and a pipe for a chain:
+
+```
+count(orders)
+orders | group(it, by: {status}) | sort(it, by: status)
+```
+
+In `nums | sort(it, by: desc(it))`, the first `it` is the list and the
+second is the number whose sort key is being computed. Writing
+`sort(nums, by: desc(it))` makes that distinction explicit.
 
 ---
 
@@ -232,9 +261,9 @@ customers[age >= 30]
 
 ---
 
-#### Order `.order_by()`
+#### Order `sort(x, by: key)`
 
-Impose a row order. The only operation that produces an `ordered_table`.
+The planned `sort(x, by: key)` evaluates the key once per element of `x` and orders the rows by the key’s natural order.
 
 | Input | Output |
 |-------|--------|
@@ -242,8 +271,12 @@ Impose a row order. The only operation that produces an `ordered_table`.
 | `ordered_table` | `ordered_table` (replaces existing order) |
 
 ```
-T.order_by(field desc, field2 asc)
+sort(sales, by: desc(date))
 ```
+
+`desc(date)` returns a key whose order is reversed, so the latest date comes first.
+`collate(name, "de")` returns a text key ordered using German collation.
+Other functions use that same ordering. For example, `max(collate(customers.name, "de"))` finds the last name in German collation order.
 
 ---
 
@@ -265,51 +298,58 @@ Select a row by index or a range of rows. Uses Python-style slice syntax inside 
 On an unordered `table`, row indices are non-deterministic. Slicing is valid but results may vary across executions.
 
 ```
-product.order_by(price desc)[:10]       -- top 10 most expensive
-product.order_by(price desc)[0]         -- single most expensive, returns struct
-product.order_by(price)[10:20]          -- rows 11–20 (0-indexed)
+sort(product, by: desc(price))[:10]       -- top 10 most expensive
+sort(product, by: desc(price))[0]         -- single most expensive, returns struct
+sort(product, by: price)[10:20]          -- rows 11–20 (0-indexed)
 product[:10]                            -- 10 arbitrary rows (no ordering)
 ```
 
 ---
 
-#### Prefix `.prefix()`
+#### Prefix
 
-Produces a per-row nested `table` of all values of a field from the first row up to and including the current row. Valid only on an `ordered_table`; the order defines what "preceding" means.
+The planned function `prefix(x, of: v, into: {…})` takes an ordered list.
+For each row, it collects the values of `v` from the first row through
+the current row. Inside `into`, `it` is that list of values. The fields
+computed by `into` are added to the current row. By default, `of` selects
+the row itself and `into` is `{value: it}`.
+
+A suffix extends from the current row through the last row.
 
 | Input           | Output          |
 |-----------------|-----------------|
 | `ordered_table` | `ordered_table` |
 
-```
-T.order_by(field).{ running: sum(.prefix(field)) }
-```
-
-Wrapped in any aggregate, `.prefix()` expresses running/cumulative window computations without a frame clause. A `.suffix()` operator covers trailing frames symmetrically.
-
 ---
 
 #### Aggregate `count()` `sum()` `avg()` `min()` `max()` `any()` `all()`
 
-Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`, `any(x)`, `all(x)`. An aggregate produces one value for the row it is evaluated in — the row of the enclosing projection `.{}` or `.()` or filter `[]`, or a single value at top level — and it reads everything nested beneath that row, however many levels deep:
+An aggregate produces one scalar from the immediate elements of its input list.
+For example, suppose two courses have two lectures and one lecture respectively:
+
+| Query | Result |
+|---|---|
+| `count(courses.lectures)` | `2` (one list of lectures per course) |
+| `count(flatten(courses.lectures))` | `3` (one element per lecture) |
+| `courses.(count(lectures))` | `[2, 1]` (one count per course) |
+
+`sum` expects numeric elements. To sum prices across several lists of items,
+flatten them first. Inside an order, `items.price` is already a list of numbers.
 
 ```
-sum(customers.orders.items.price)              -- grand total over every item
-customers.{ t: sum(orders.items.price) }        -- one total per customer, across all its orders' items
+sum(flatten(customers.orders.items.price))      -- grand total over every item
+customers.{ t: sum(flatten(orders.items.price)) } -- one total per customer
 customers.orders.{ t: sum(items.price) }        -- one total per order
-customers[sum(orders.items.price) > 100]       -- customers whose items total over 100
-count(courses.lectures)                        -- total number of lectures
-courses.{ n: count(lectures) }                  -- number of lectures per course
-courses.{ n: count(students) }                  -- students isn't nested in a course: the same total for every course
+customers[sum(flatten(orders.items.price)) > 100]
+courses.{ n: count(students) }                  -- the same total student count for every course
 ```
 
-Where the aggregate stands decides what it is grouped by, so `sum(orders.items.price)` is a per-customer total in both `customers.{ ... }` and `customers[ ... ]`.
-
-The argument must have something left to aggregate beneath the current row. `count(5)` is an error, and so is `sum(sum(courses.lectures.week))`: the inner `sum` already produces a single value.
+The argument must be a list. Both `count(5)` and `sum(sum(items.price))`
+are errors. In the latter, the inner sum of one order's prices is a scalar.
 
 To aggregate an expression over the rows of `T`, write it inside a value projection (`sum(T.(price * quantity))`) or name it in a projection first (`sum(T.{v: price * quantity}.v)`).
 
-The order in which values reach an aggregate does not matter for `count`, `sum`, `avg`, `min`, `max`, `any` or `all`. An order-sensitive aggregate (such as a future `first` or `string_agg`) would take values from the outermost level first: all of the first order's items, then all of the second order's.
+The order in which values reach an aggregate does not matter for `count`, `sum`, `avg`, `min`, `max`, `any` or `all`.
 
 | Input | Output |
 |-------|--------|
@@ -345,6 +385,13 @@ T union all S
 ---
 
 #### Group `group()`
+
+`group` groups the immediate elements of its input list. If each customer has a list of orders, the placement of `group` determines which orders can belong to the same group.
+
+| Query | Result |
+|---|---|
+| `group(flatten(customers.orders), by: {status})` | One group per status across all customers. |
+| `customers.(group(orders, by: {status}))` | One list of status groups per customer. |
 
 Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group, without the fields the key already carries. A row field is left out of `value` when the `by:` struct has a field of the same name; such a key field must be that row field (`k`, `k: k`, `k: it.k`, or a sibling key that is it, as in `{g: k, k: g}`), otherwise give the key another name. Destroys ordering — output is always a plain `table`.
 
@@ -414,13 +461,13 @@ flatten(T.field)
 
 ---
 
-#### Recurse `.recurse()`
+#### Recurse `recurse(start, step)`
 
-Traverses a relationship repeatedly from a starting node or table. Always includes the starting node(s) and always produces an `ordered_table` — traversal depth defines the order. The step expression is evaluated in the context of each current row — the same correlated semantics as relationship operators.
+Repeatedly evaluate a step for each current row, beginning with the starting node or table. The result is an `ordered_table` that includes the starting rows and follows the specified traversal order.
 
 The structure of each output row depends on what the step yields:
 
-| Step output     | `.recurse()` output                                            |
+| Step output     | `recurse` output                                            |
 |-----------------|----------------------------------------------------------------|
 | `struct`        | `ordered_table` of those structs (one node per row)           |
 | `table`         | `ordered_table` where each row has `value: table(...)`        |
@@ -430,7 +477,7 @@ Use `flatten(R.value)` on the result `R` of the second and third forms to produc
 
 **Arguments:**
 
-- **step** (positional) — struct block `{...}` evaluated per row to produce the next level
+- **step** (positional) — an expression evaluated per row to produce the next level
 - **`traversal:`** — `bfs` (default, level-order), `dfs_pre` (pre-order), `dfs_post` (post-order)
 - **`distinct:`** — a struct block `{...}` used to identify already-visited rows; rows whose projected value matches a previously seen row are skipped. Defaults to `{*}` (all fields), so cycles are always broken. Narrow it when the step adds computed fields that would make every row structurally unique under `{*}` — e.g. `distinct: {name}` when the step computes `depth: depth + 1`.
 
@@ -438,93 +485,24 @@ Use `flatten(R.value)` on the result `R` of the second and third forms to produc
 mismatch is a compile error.
 
 ```
-product[name = "v1"][0].recurse({.successor})
-product[name = "v1"][0].recurse({.successor}, distinct: {name})
-product[name = "v1"][0].recurse({.successor[price < 100]}, traversal: dfs_post, distinct: {name})
-```
-
-Depth annotation — seed the starting row with a depth field, then increment it in the step:
-
-```
-product[name = "v1"][0].{*, depth: 0}
-    .recurse({.successor.{*, depth: depth + 1}})
+recurse(categories[name = "Electronics"], c => c.subcategories)
 ```
 
 ---
 
-#### Relationship `.rel.{ }`
+#### Field Resolution
 
-Follow a schema-defined relationship. Syntactically a dot-operator, used inside a projection block. At the LQP level it becomes a correlated sub-scan of the related table. Outer ordering is preserved; the produced nested table is itself unordered.
-
-The `.{ }` projection block is optional. Omitting it is equivalent to `.{*}` — all fields are returned. This allows chaining directly into other operators:
-
-```
-order[number = 123].{ item_count: count(.product) }   -- no .{} needed before aggregating
-```
-
-| Input           | Output                                  |
-|-----------------|-----------------------------------------|
-| `table`         | `table` (outer order unchanged)         |
-| `ordered_table` | `ordered_table` (outer order preserved) |
-
-```
-customer.{ orders: .order.{ number, created } }
-```
-
-For named relationships, the name is passed as an argument:
-
-```
-customer.{ shipping: .address(shipping).{ street } }
-customer.{ billing: .address(billing).{ street } }
-```
-
-Reverse traversal — follow a relationship from the target side back to the source:
-
-```
-address.{ customers: .customer(of shipping).{ name } }
-```
-
----
-
-#### Field Resolution and Frame Labels
-
-Inside a projection block, bare field names are resolved by walking up the scope stack — innermost frame first, then each enclosing projection frame outward. The first frame that contains the name wins.
+In the example below, each race has a nested table field named `results`. Inside a projection block, bare field names are resolved by walking up the scope stack — innermost frame first, then each enclosing projection frame outward. The first frame that contains the name wins.
 
 ```
 race.{
-    all_time_best: max(.result.time),
-    results: .result.{
+    all_time_best: max(results.time),
+    results: results.{
         *,
         slower_than_best: time - all_time_best  -- resolves to race frame
     }
 }
 ```
-
-When a name exists in multiple frames, qualify it with its frame label to disambiguate. A scan's label is the table name — available for free:
-
-```
-race.{
-    all_time_best: max(.result.time),
-    results: .result.{
-        *,
-        slower_than_best: time - race.all_time_best  -- unambiguous
-    }
-}
-```
-
-For expressions without an implicit name (unions, chained projections, filtered intermediates), assign a label with `as`:
-
-```
-(race_2023 union race_2024) as combined .{
-    all_time_best: max(.result.time),
-    results: .result.{
-        *,
-        slower_than_best: time - combined.all_time_best
-    }
-}
-```
-
-Every projection frame has exactly one label — either inherited from the scan name or given via `as`. A label is only required when a bare name would be ambiguous.
 
 ---
 
@@ -533,7 +511,6 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Construct | Form | Notes |
 |-----------|------|-------|
 | Scan | `Table` | bare name |
-| Frame label | `T as name .{ }` | names a scope frame for explicit field qualification |
 | Project | `T.{ fields }` | `.{*}` for all |
 | Computed field | `name: expr` inside `.{}` | |
 | Field path | `a.b.c` | navigate nested structs; null propagates automatically |
@@ -543,36 +520,43 @@ Every projection frame has exactly one label — either inherited from the scan 
 | Null assert | `expr!` | `T?` → `T`; runtime error if null; shorthand for `.or_error()` |
 | Null coalesce | `expr.or(default)` | `T?` → `T`; substitute default if null |
 | Null check | `expr.has_value()` | `T?` → `bool`; true if non-null; narrows type in filter |
-| Order | `T.order_by(f desc)` | produces `ordered_table` |
+| Order | `sort(T, by: desc(f))` | produces `ordered_table` |
 | Slice | `T[:n]`, `T[n]`, `T[n:m]` | `[n]` → `struct`; non-deterministic on `table` |
-| Aggregate | `count(T)`, `sum(T.f)` etc. | one value per enclosing row; reads every level nested beneath it |
-| Prefix    | `T.prefix(field)`          | per-row nested table of preceding values   |
+| Aggregate | `count(T)`, `sum(T.f)` etc. | one scalar from the immediate elements of the input list |
+| Prefix    | `prefix(x, of: v, into: {…})` | adds fields computed from the prefix to each row |
 | Union     | `T union S`, `T union all S` | same schema required; produces `table`   |
 | Distinct  | `T.distinct(fields)`       | sugar for `group` + drop `value`           |
 | Group     | `group(T, by: {key}, into: {…})` | output has key fields + `into:`'s fields (default `value: table(...)`)|
 | Flatten   | `flatten(T.field)`         | concatenates every list level beneath the context; produces `table` |
-| Recurse   | `T.recurse({.rel})`        | always `ordered_table`; row structure follows step output type |
-| Relationship | `T.{ name: .rel.{ fields } }` | dot-operator; correlated sub-scan |
-| Named relationship | `T.{ name: .rel(name).{ fields } }` | disambiguation via argument |
+| Recurse | `recurse(start, step)` | always `ordered_table`; row structure follows step output type |
+
+#### Operator precedence
+
+| Precedence (tightest first) | Operators and constructs |
+|---|---|
+| 1 | Path steps, function calls and postfix brackets `[ ]` |
+| 2 | Unary `-`, `not` |
+| 3 | `*`, `/`, `%` |
+| 4 | `+`, `-` |
+| 5 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
+| 6 | `and` |
+| 7 | `or` |
+| 8 | Pipe `\|` |
+
+A comparison takes two operands. Write `low < x and x < high` to test both bounds.
+Other binary operators at the same precedence group from the left, so
+`a - b - c` means `(a - b) - c`. The pipe binds last, so
+`orders | count(it) + 1` means `orders | (count(it) + 1)`.
 
 ---
 
 ## Part II — Examples
 
-Schema used throughout:
-
-```
-create table customer(name text);
-create table address(street text, zip_code text);
-create table order(number int, created timestamp);
-create table product(name text, description text, price float);
-
-create relationship from customer to many order;
-create relationship from many order to many product with (quantity int);
-create relationship shipping from customer to many address;
-create relationship billing from customer to many address;
-create relationship successor from product to product;
-```
+The examples use three tables. A customer has a `name`, an `address` struct
+and an `orders` list. Each order has a `number`, a `created` timestamp and
+an `items` list with `name`, `price` and `quantity` on each item.
+The top-level `order` table contains rows of the same shape. The `product`
+table has `name`, `description` and `price` fields.
 
 ---
 
@@ -603,7 +587,7 @@ A bare identifier inside `.{}` is shorthand for `name: name`; when it names a fi
 ```
 customer.{name}                        -- scalar field: returned as-is
 customer.{address.{street}}             -- stored nested struct: drill in and project
-customer.{orders: .order.{number}}      -- relationship: dot-operator, correlated sub-scan
+customer.{orders.{number}}              -- project the number from each nested order
 ```
 
 ---
@@ -681,19 +665,21 @@ product.{discounted: price * 0.9}[discounted < 10]
 
 ### 6. Ordering
 
-`.order_by()` produces an `ordered_table`:
+`sort()` produces an `ordered_table`:
 
 ```
-product.{name, price}.order_by(price)
-product.{name, price}.order_by(price desc, name asc)
+sort(product.{name, price}, by: price)
+sort(product.{name, price}, by: desc(price))
 ```
 
-Applies at any level, including nested:
+Each customer's orders can be sorted separately. In `sort(customer.orders, by: created)`,
+each element is a list of orders, so `created` cannot serve as the key there.
+Calling `sort` inside the customer projection gives it one customer's orders:
 
 ```
 customer.{
     name,
-    orders: .order.{number, created}.order_by(created desc)
+    orders: sort(orders.{number, created}, by: desc(created))
 }
 ```
 
@@ -704,9 +690,9 @@ customer.{
 Python-style slice syntax. Works on any `table` or `ordered_table`; non-deterministic without ordering. `[n]` returns a single row as a `struct`.
 
 ```
-product.order_by(price desc)[:10]      -- top 10
-product.order_by(price asc)[0]         -- single cheapest, returns struct
-product.order_by(price)[10:20]         -- rows 11–20 (0-indexed)
+sort(product, by: desc(price))[:10]      -- top 10
+sort(product, by: price)[0]         -- single cheapest, returns struct
+sort(product, by: price)[10:20]         -- rows 11–20 (0-indexed)
 product[:5]                            -- 5 arbitrary rows
 ```
 
@@ -714,7 +700,7 @@ product[:5]                            -- 5 arbitrary rows
 
 ### 8. Aggregation
 
-Aggregates are functions: `count(x)`, `sum(x)`, `avg(x)`, `min(x)`, `max(x)`, `any(x)`, `all(x)`. An aggregate returns a **scalar** for the row it is evaluated in, reading everything nested beneath that row (see [Aggregate](#aggregate-count-sum-avg-min-max-any-all)):
+An aggregate can run at the top level or once per order inside a projection.
 
 ```
 -- total number of products (standalone scalar query)
@@ -723,8 +709,8 @@ count(product)
 -- in a projection: one value per order row
 order[number = 123].{
     number,
-    item_count: count(.product),
-    total_value: sum(.product.(price * quantity))
+    item_count: count(items),
+    total_value: sum(items.(price * quantity))
 }
 ```
 
@@ -734,20 +720,20 @@ Standard aggregate functions: `count`, `sum`, `avg`, `min`, `max`, `any`, `all`.
 
 ```
 order[number = 123].{
-    cheap_item_count: count(.product[price < 10])
+    cheap_item_count: count(items[price < 10])
 }
 ```
 
-**Aggregate across several levels of nesting** — the aggregate reads every level beneath the row it is evaluated in:
+**Aggregate across several levels of nesting** — flatten a customer's item lists to compute one total for that customer:
 
 ```
 customer.{
     name,
-    items_total: sum(.order.order_item.(price * quantity))   -- per customer
+    items_total: sum(flatten(orders.items).(price * quantity))   -- per customer
 }
-customer.order.{
+customer.orders.{
     number,
-    items_total: sum(.order_item.(price * quantity))         -- per order
+    items_total: sum(items.(price * quantity))         -- per order
 }
 ```
 
@@ -759,7 +745,7 @@ customer.order.{
 
 ```
 order.{
-    products: group(.product.{name, price, cheap: price < 10}, by: {cheap})
+    products: group(items.{name, price, cheap: price < 10}, by: {cheap})
 }
 -- result: { products: [ { cheap: true,  value: [...] },
 --                       { cheap: false, value: [...] } ] }
@@ -769,7 +755,7 @@ A projection on the result performs aggregation using `value`:
 
 ```
 order.{
-    products: group(.product.{name, price, quantity, cheap: price < 10}, by: {cheap}).{
+    products: group(items.{name, price, quantity, cheap: price < 10}, by: {cheap}).{
         cheap,
         count: count(value),
         total: sum(value.(price * quantity))
@@ -799,7 +785,7 @@ Annotate each row with a group-level aggregate, then flatten back to a flat tabl
 ```
 order.{
     products: flatten(
-        group(.product.{name, price, cheap: price < 10}, by: {cheap})
+        group(items.{name, price, cheap: price < 10}, by: {cheap})
             .(value.{cheap, group_count: count(value), *})
     )
 }
@@ -815,93 +801,53 @@ This is the `group` equivalent of a SQL window function — annotate rows with g
 
 ### 11. Recursive Traversal
 
-`successor` is a one-to-one relationship, so the step yields a `struct` and the result is a flat `ordered_table` of product nodes:
+Suppose each category has a `name` and a list of `subcategories`.
+Starting at Electronics, each step reads the current category's subcategories:
 
 ```
-product[name = "v1"][0].recurse({.successor})
--- ordered_table(name: text, price: float, ...)
+recurse(categories[name = "Electronics"], c => c.subcategories)
 ```
 
-If the relationship were one-to-many (step yields `table`), the result has a `value` field per epoch; use `flatten` to get a flat unordered list:
+The step produces a table, so each output row has a `value` field holding
+a list of categories. Applying `flatten` to that column collects all visited
+categories in one table.
+
+To record depth, give the starting rows a depth of zero and add one at
+each step. Using `name` as the key lets the traversal recognize a category
+it has already visited even when it reaches it at a different depth.
 
 ```
-flatten(product[name = "v1"][0].recurse({.successors}).value)
--- table(name: text, price: float, ...)
-```
-
-With depth annotation — narrow `distinct:` so the computed `depth` field doesn't make every row unique under `{*}` and break cycle detection:
-
-```
-product[name = "v1"][0].{*, depth: 0}
-    .recurse({.successor.{*, depth: depth + 1}}, distinct: {name})
-```
-
-Filter the step — only follow successors under a price threshold:
-
-```
-product[name = "v1"][0].recurse({.successor[price < 100]}, distinct: {name})
-```
-
-DFS post-order traversal:
-
-```
-product[name = "v1"][0].recurse({.successor}, traversal: dfs_post, distinct: {name})
-```
-
-Starting from a table — all rows treated as the first level, traversals merged:
-
-```
-product[discontinued = false].recurse({.successor}, distinct: {name})
+recurse(
+    categories[name = "Electronics"].{*, depth: 0},
+    c => c.subcategories.{*, depth: c.depth + 1},
+    distinct: {name}
+)
 ```
 
 ---
 
-### 12. Window Functions (Per-Row Annotation)
-
-`.rank()`, `.prefix()`, and similar per-row operators are available when projecting an `ordered_table`. Each row's position in the ordering is known, so these functions can reference it without any grouping step. Use `*` to re-emit all original fields alongside the computed annotation.
-
-**Rank** — annotate each order with its recency rank within that customer:
+### 12. Prefix and running totals
 
 ```
-customer.{
-    name,
-    orders: .order.{number, created}.order_by(created desc).{
-        recency_rank: .rank(),
-        *
-    }
-}
+sort(transactions, by: ts) | prefix(
+    it,
+    of: amount,
+    into: {running_total: sum(it)}
+)
 ```
 
-Equivalent to SQL `RANK() OVER (PARTITION BY customer ORDER BY created DESC)`, but naturally nested rather than flat.
-
-**Running total** — cumulative order value per customer:
-
-```
-customer.{
-    name,
-    orders: .order.{number, created, total}.order_by(created).{
-        running_total: sum(.prefix(total)),
-        *
-    }
-}
-```
+Each transaction keeps its `ts` and `amount` fields and gains a
+`running_total`. For amounts `[10, 4, 7]` in timestamp order, the last
+transaction's prefix contains all three amounts, so its running total is `21`.
 
 ---
 
 ## Part III — Complex Examples
 
-Schema used throughout:
-
-```
-create table customer(name text);
-create table order(number int, created timestamp);
-create table order_item(price float, quantity int);
-create table shipment(cost float, shipped timestamp);
-
-create relationship from customer to many order;
-create relationship from order to many order_item;
-create relationship from order to many shipment;
-```
+In the NQL example, each customer has an `orders` list. Each order has
+an `items` list with `price` and `quantity`, and a separate `shipments` list
+with a `cost` per shipment. The SQL examples use separate tables for those
+same records.
 
 ---
 
@@ -914,17 +860,15 @@ For each customer, sum the value of all order items and the total shipping cost 
 ```
 customer.{
     name,
-    order_count:    count(.order),
-    items_total:    sum(.order.order_item.(price * quantity)),
-    shipping_total: sum(.order.shipment.cost)
+    order_count:    count(orders),
+    items_total:    sum(flatten(orders.items).(price * quantity)),
+    shipping_total: sum(flatten(orders.shipments.cost))
 }
 ```
 
-Each relationship is a separate correlated sub-scan. `.order.order_item` and `.order.shipment` are evaluated independently — items and shipments never fan out against each other, so no double-counting is possible.
-
-`.order.order_item.price` is nested two levels beneath the customer row (customer → order → item). `sum` reads every level beneath the row it is evaluated in, so it produces one total per customer across all of that customer's orders' items.
-
-The argument to `sum` does not need to be flattened first. Passing the flattened table instead — `sum(flatten(.order.order_item).{v: price * quantity}.v)`, where `flatten(.order.order_item)` is one flat table of the customer's order items — gives the same per-customer total.
+The query totals items and shipments independently. If one order contains
+three items and two shipments, the first sum reads three item values and
+the second reads two shipping costs.
 
 **SQL — naive (wrong):**
 
@@ -976,4 +920,4 @@ run: customer -> {
 }
 ```
 
-Malloy knows `order_item` and `shipment` are independent `join_many` relationships off `order`. It compiles each path-aggregate to a separate subquery automatically — the same fix as the correct SQL, without requiring the programmer to write it.
+Malloy compiles the item and shipping aggregates to separate subqueries, as in the SQL example above.
