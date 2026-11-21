@@ -1,8 +1,8 @@
 /**
  * Runs every language-tour query (lib/tourExamples.json) through the
- * interpreter and writes what the tour shows to lib/.generated/tourResults.json:
- * each query's result, result type and hover spans, and the sample schema.
- * Runs after stage-assets, which it needs; fails on any query that fails.
+ * interpreter and writes what the tour shows to lib/.generated/tourResults.ts
+ * (see tourRecording.mjs). Runs after stage-assets, which it needs; fails on
+ * any query that fails.
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,24 +10,22 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadNql } from "./nqlNode.mjs";
+import { tourResultsModule } from "./tourRecording.mjs";
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tour = JSON.parse(readFileSync(join(webDir, "lib/tourExamples.json"), "utf8"));
-const outPath = join(webDir, "lib/.generated/tourResults.json");
+const outPath = join(webDir, "lib/.generated/tourResults.ts");
 
 const nql = await loadNql();
-const examples = {};
+// A query's first step, for the error message.
+const stepOf = new Map();
 for (const step of tour.steps) {
-  for (const { query } of step.examples) {
-    try {
-      examples[query] = nql.describe(query);
-    } catch (error) {
-      console.error(`Tour query failed (step "${step.id}"): ${JSON.stringify(query)}`);
-      throw error;
-    }
-  }
+  for (const { query } of step.examples) if (!stepOf.has(query)) stepOf.set(query, step.id);
 }
+const source = tourResultsModule(nql, [...stepOf.keys()], (query) => {
+  console.error(`Tour query failed (step "${stepOf.get(query)}"): ${JSON.stringify(query)}`);
+});
 
 mkdirSync(dirname(outPath), { recursive: true });
-writeFileSync(outPath, JSON.stringify({ schema: nql.schema(), examples }) + "\n");
-console.log(`Wrote the results of ${Object.keys(examples).length} tour queries to lib/.generated/tourResults.json`);
+writeFileSync(outPath, source);
+console.log(`Wrote the results of ${stepOf.size} tour queries to lib/.generated/tourResults.ts`);

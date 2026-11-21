@@ -9,6 +9,7 @@ npm run dev          # Next.js dev server (fast iteration; reads .dev.vars)
 npm run preview      # Cloudflare local preview via wrangler (reads .dev.vars; closest to prod)
 npm run typecheck    # tsc --noEmit
 npm test             # unit tests in tests/ (node:test); stages assets first
+npm run test:update-snapshots  # rewrite the DOM snapshots after an intended rendering change
 npm run deploy       # full build + wrangler deploy (requires CLOUDFLARE_API_TOKEN in env)
 npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI does)
 ```
@@ -28,7 +29,7 @@ to `/opt/pw-browsers/chromium`.
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
-queries and records their results in `lib/.generated/tourResults.json` (a failing tour
+queries and records their results in `lib/.generated/tourResults.ts` (a failing tour
 query fails it). It runs automatically before `npm run dev` and `npm test` (`predev`,
 `pretest`) and before `next build` (`prebuild`, so `preview` and `deploy` too). After
 editing `lib/tourExamples.json` or a file under `python/nql/` or `web/python/`, rerun it or

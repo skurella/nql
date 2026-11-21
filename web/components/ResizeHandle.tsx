@@ -24,13 +24,15 @@ export default function ResizeHandle({ target, targetId, label, height, min, onR
   const drag = useRef<{ startY: number; startHeight: number } | null>(null);
   // The element's rendered height and the largest allowed, for the drag's start and for assistive tech.
   const [measured, setMeasured] = useState(height ?? min);
-  const [max, setMax] = useState(min);
+  // Null until measured, so a height the reader set is not clamped to `min` on mount.
+  const [measuredMax, setMeasuredMax] = useState<number | null>(null);
+  const max = measuredMax ?? min;
   useEffect(() => {
     const element = target.current;
     if (!element) return;
     const measure = () => {
       setMeasured(Math.round(element.getBoundingClientRect().height));
-      setMax(Math.max(min, Math.round(window.innerHeight * MAX_SHARE)));
+      setMeasuredMax(Math.max(min, Math.round(window.innerHeight * MAX_SHARE)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -41,6 +43,10 @@ export default function ResizeHandle({ target, targetId, label, height, min, onR
       window.removeEventListener("resize", measure);
     };
   }, [target, min]);
+  // A smaller window lowers the maximum; the height the reader set follows it down.
+  useEffect(() => {
+    if (measuredMax !== null && height !== null && height > measuredMax) onResize(measuredMax);
+  }, [height, measuredMax, onResize]);
   // Whole pixels, so the pane's content stays on the pixel grid.
   const clamp = (h: number) => Math.round(Math.min(Math.max(h, min), max));
   const end = () => {

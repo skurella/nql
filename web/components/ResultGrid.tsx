@@ -358,7 +358,8 @@ function MenuItem({
   hiddenAbove: boolean;
   /** Whether an enclosing column is pinned, which pins this one too. */
   pinnedAbove: boolean;
-  /** Whether an enclosing column is folded, so this one has no column of its own. */
+  /** Whether an enclosing column is folded, so this one has no column of its own
+   * and its hide state has no effect until the column is unfolded. */
   foldedAbove: boolean;
 }) {
   const hidden = view.hidden.has(path);
@@ -366,7 +367,7 @@ function MenuItem({
   const fields = field.type === "struct" ? (field.fields ?? []) : [];
   return (
     <li>
-      <div className={"rgMenuRow" + (hiddenAbove ? " rgMenuDim" : "")}>
+      <div className={"rgMenuRow" + (hiddenAbove || foldedAbove ? " rgMenuDim" : "")}>
         <label>
           <input
             type="checkbox"

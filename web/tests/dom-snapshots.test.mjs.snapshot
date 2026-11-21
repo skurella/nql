@@ -1,0 +1,1068 @@
+exports[`columns menu: customers.{name, orders} (default) 1`] = `
+<div class="rgMenu" id="menu">
+  <ul class="rgMenuTree" aria-label="Columns">
+    <li>
+      <div class="rgMenuRow">
+        <label>
+          <input type="checkbox" checked=""/>
+          name
+        </label>
+        <button class="rgPin" aria-pressed="false" aria-label="Pin name" title="Keep in view when scrolling sideways">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="..."></path>
+          </svg>
+        </button>
+      </div>
+    </li>
+    <li>
+      <div class="rgMenuRow">
+        <label>
+          <input type="checkbox" checked=""/>
+          orders
+        </label>
+        <button class="rgPin" aria-pressed="false" aria-label="Pin orders" title="Keep in view when scrolling sideways">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="..."></path>
+          </svg>
+        </button>
+      </div>
+      <ul>
+        <li>
+          <div class="rgMenuRow">
+            <label>
+              <input type="checkbox" checked=""/>
+              created
+            </label>
+            <button class="rgPin" aria-pressed="false" aria-label="Pin created" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+        </li>
+        <li>
+          <div class="rgMenuRow">
+            <label>
+              <input type="checkbox" checked=""/>
+              status
+            </label>
+            <button class="rgPin" aria-pressed="false" aria-label="Pin status" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+        </li>
+        <li>
+          <div class="rgMenuRow">
+            <label>
+              <input type="checkbox" checked=""/>
+              items
+            </label>
+            <button class="rgPin" aria-pressed="false" aria-label="Pin items" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+          <ul>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  name
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin name" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  quantity
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin quantity" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  price
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin price" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </li>
+        <li>
+          <div class="rgMenuRow">
+            <label>
+              <input type="checkbox" checked=""/>
+              shipments
+            </label>
+            <button class="rgPin" aria-pressed="false" aria-label="Pin shipments" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+          <ul>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  carrier
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin carrier" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  cost
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin cost" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+`;
+
+exports[`columns menu: customers.{name, orders} (name pinned) 1`] = `
+<div class="rgMenu" id="menu">
+  <ul class="rgMenuTree" aria-label="Columns">
+    <li>
+      <div class="rgMenuRow">
+        <label>
+          <input type="checkbox" checked=""/>
+          name
+        </label>
+        <button class="rgPin active" aria-pressed="true" aria-label="Pin name" title="Unpin">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="..."></path>
+          </svg>
+        </button>
+      </div>
+    </li>
+    <li>
+      <div class="rgMenuRow">
+        <label>
+          <input type="checkbox" checked=""/>
+          orders
+        </label>
+        <button class="rgPin" aria-pressed="false" aria-label="Pin orders" title="Keep in view when scrolling sideways">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="..."></path>
+          </svg>
+        </button>
+      </div>
+      <ul>
+        <li>
+          <div class="rgMenuRow">
+            <label>
+              <input type="checkbox" checked=""/>
+              created
+            </label>
+            <button class="rgPin" aria-pressed="false" aria-label="Pin created" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+        </li>
+        <li>
+          <div class="rgMenuRow">
+            <label>
+              <input type="checkbox" checked=""/>
+              status
+            </label>
+            <button class="rgPin" aria-pressed="false" aria-label="Pin status" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+        </li>
+        <li>
+          <div class="rgMenuRow">
+            <label>
+              <input type="checkbox" checked=""/>
+              items
+            </label>
+            <button class="rgPin" aria-pressed="false" aria-label="Pin items" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+          <ul>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  name
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin name" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  quantity
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin quantity" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  price
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin price" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </li>
+        <li>
+          <div class="rgMenuRow">
+            <label>
+              <input type="checkbox" checked=""/>
+              shipments
+            </label>
+            <button class="rgPin" aria-pressed="false" aria-label="Pin shipments" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+          <ul>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  carrier
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin carrier" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  cost
+                </label>
+                <button class="rgPin" aria-pressed="false" aria-label="Pin cost" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+`;
+
+exports[`columns menu: customers.{name, orders} (orders folded) 1`] = `
+<div class="rgMenu" id="menu">
+  <ul class="rgMenuTree" aria-label="Columns">
+    <li>
+      <div class="rgMenuRow">
+        <label>
+          <input type="checkbox" checked=""/>
+          name
+        </label>
+        <button class="rgPin" aria-pressed="false" aria-label="Pin name" title="Keep in view when scrolling sideways">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="..."></path>
+          </svg>
+        </button>
+      </div>
+    </li>
+    <li>
+      <div class="rgMenuRow">
+        <label>
+          <input type="checkbox" checked=""/>
+          orders
+        </label>
+        <button class="rgPin" aria-pressed="false" aria-label="Pin orders" title="Keep in view when scrolling sideways">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="..."></path>
+          </svg>
+        </button>
+      </div>
+      <ul>
+        <li>
+          <div class="rgMenuRow rgMenuDim">
+            <label>
+              <input type="checkbox" checked=""/>
+              created
+            </label>
+            <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin created" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+        </li>
+        <li>
+          <div class="rgMenuRow rgMenuDim">
+            <label>
+              <input type="checkbox" checked=""/>
+              status
+            </label>
+            <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin status" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+        </li>
+        <li>
+          <div class="rgMenuRow rgMenuDim">
+            <label>
+              <input type="checkbox" checked=""/>
+              items
+            </label>
+            <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin items" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+          <ul>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  name
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin name" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  quantity
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin quantity" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  price
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin price" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </li>
+        <li>
+          <div class="rgMenuRow rgMenuDim">
+            <label>
+              <input type="checkbox" checked=""/>
+              shipments
+            </label>
+            <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin shipments" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+          <ul>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  carrier
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin carrier" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" checked=""/>
+                  cost
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin cost" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+`;
+
+exports[`columns menu: customers.{name, orders} (orders hidden) 1`] = `
+<div class="rgMenu" id="menu">
+  <ul class="rgMenuTree" aria-label="Columns">
+    <li>
+      <div class="rgMenuRow">
+        <label>
+          <input type="checkbox" checked=""/>
+          name
+        </label>
+        <button class="rgPin" aria-pressed="false" aria-label="Pin name" title="Keep in view when scrolling sideways">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="..."></path>
+          </svg>
+        </button>
+      </div>
+    </li>
+    <li>
+      <div class="rgMenuRow">
+        <label>
+          <input type="checkbox"/>
+          orders
+        </label>
+        <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin orders" title="Keep in view when scrolling sideways">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="..."></path>
+          </svg>
+        </button>
+      </div>
+      <ul>
+        <li>
+          <div class="rgMenuRow rgMenuDim">
+            <label>
+              <input type="checkbox" disabled="" checked=""/>
+              created
+            </label>
+            <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin created" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+        </li>
+        <li>
+          <div class="rgMenuRow rgMenuDim">
+            <label>
+              <input type="checkbox" disabled="" checked=""/>
+              status
+            </label>
+            <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin status" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+        </li>
+        <li>
+          <div class="rgMenuRow rgMenuDim">
+            <label>
+              <input type="checkbox" disabled="" checked=""/>
+              items
+            </label>
+            <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin items" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+          <ul>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" disabled="" checked=""/>
+                  name
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin name" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" disabled="" checked=""/>
+                  quantity
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin quantity" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" disabled="" checked=""/>
+                  price
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin price" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </li>
+        <li>
+          <div class="rgMenuRow rgMenuDim">
+            <label>
+              <input type="checkbox" disabled="" checked=""/>
+              shipments
+            </label>
+            <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin shipments" title="Keep in view when scrolling sideways">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="..."></path>
+              </svg>
+            </button>
+          </div>
+          <ul>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" disabled="" checked=""/>
+                  carrier
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin carrier" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+            <li>
+              <div class="rgMenuRow rgMenuDim">
+                <label>
+                  <input type="checkbox" disabled="" checked=""/>
+                  cost
+                </label>
+                <button class="rgPin" aria-pressed="false" disabled="" aria-label="Pin cost" title="Keep in view when scrolling sideways">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="..."></path>
+                  </svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  <button class="rgMenuReset">Show all columns</button>
+</div>
+`;
+
+exports[`grid: 1 + 2 1`] = `
+<div class="rtRoot">
+  <span class="rtNum">3</span>
+</div>
+`;
+
+exports[`grid: customers.{name, email} 1`] = `
+<div class="rtRoot">
+  <div class="rgGrid" style="grid-template-columns:repeat(2, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
+    <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
+    <div class="rgHead rgSticky" style="grid-column:2 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">email</div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:2 / span 1">
+      <span class="rtText">Alice</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:2 / span 1">
+      <span class="rtText">alice@example.com</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:3 / span 1">
+      <span class="rtText">Bob</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:3 / span 1">
+      <span class="rtText">bob@example.com</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:4 / span 1">
+      <span class="rtText">Carol</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:4 / span 1">
+      <span class="rtText">carol@example.com</span>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`grid: customers.{name, orders.{created, items.{name, quantity}}} 1`] = `
+<div class="rtRoot">
+  <div class="rgGrid" style="grid-template-columns:repeat(4, max-content);--rg-head-rows:3;grid-template-rows:repeat(3, var(--rg-head))">
+    <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 3;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
+    <div class="rgHead rgSticky" style="grid-column:2 / span 3;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">
+      <button class="rgFold" aria-expanded="true" title="Fold">
+        <span class="pgCaret rgFoldIcon" aria-hidden="true">▾</span>
+        orders
+      </button>
+    </div>
+    <div class="rgHead rgSticky" style="grid-column:2 / span 1;grid-row:2 / span 2;top:calc(var(--rg-head) * 1 - var(--pg-body-pad-top, 0px))">created</div>
+    <div class="rgHead rgSticky" style="grid-column:3 / span 2;grid-row:2 / span 1;top:calc(var(--rg-head) * 1 - var(--pg-body-pad-top, 0px))">
+      <button class="rgFold" aria-expanded="true" title="Fold">
+        <span class="pgCaret rgFoldIcon" aria-hidden="true">▾</span>
+        items
+      </button>
+    </div>
+    <div class="rgHead rgSticky" style="grid-column:3 / span 1;grid-row:3 / span 1;top:calc(var(--rg-head) * 2 - var(--pg-body-pad-top, 0px))">name</div>
+    <div class="rgHead rgSticky" style="grid-column:4 / span 1;grid-row:3 / span 1;top:calc(var(--rg-head) * 2 - var(--pg-body-pad-top, 0px))">quantity</div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:4 / span 3">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">Alice</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:4 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">2024-01-15</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:4 / span 1">
+      <span class="rtText">Headphones</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:4 / span 1">
+      <span class="rtNum">1</span>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:5 / span 1">
+      <span class="rtText">Cable</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:5 / span 1">
+      <span class="rtNum">2</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:6 / span 1">
+      <span class="rtText">2024-02-20</span>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:6 / span 1">
+      <span class="rtText">Keyboard</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:6 / span 1">
+      <span class="rtNum">1</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:7 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">Bob</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:7 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">2024-01-28</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:7 / span 1">
+      <span class="rtText">Monitor</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:7 / span 1">
+      <span class="rtNum">1</span>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:8 / span 1">
+      <span class="rtText">Stand</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:8 / span 1">
+      <span class="rtNum">1</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:9 / span 1">
+      <span class="rtText">Carol</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:9 / span 1">
+      <span class="rtText">2024-03-05</span>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:9 / span 1">
+      <span class="rtText">Headphones</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:9 / span 1">
+      <span class="rtNum">2</span>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`grid: customers.{name, orders} (name pinned) 1`] = `
+<div class="rtRoot">
+  <div class="rgGrid" style="grid-template-columns:repeat(8, max-content);--rg-head-rows:3;grid-template-rows:repeat(3, var(--rg-head))">
+    <div class="rgHead rgSticky rgPinned" data-pin-col="0" style="grid-column:1 / span 1;grid-row:1 / span 3;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px));left:calc(var(--rg-pin-0) - var(--pg-body-pad-x, 0px));box-shadow:var(--rg-edge-0, none)">name</div>
+    <div class="rgHead rgSticky" style="grid-column:2 / span 7;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">
+      <button class="rgFold" aria-expanded="true" title="Fold">
+        <span class="pgCaret rgFoldIcon" aria-hidden="true">▾</span>
+        orders
+      </button>
+    </div>
+    <div class="rgHead rgSticky" style="grid-column:2 / span 1;grid-row:2 / span 2;top:calc(var(--rg-head) * 1 - var(--pg-body-pad-top, 0px))">created</div>
+    <div class="rgHead rgSticky" style="grid-column:3 / span 1;grid-row:2 / span 2;top:calc(var(--rg-head) * 1 - var(--pg-body-pad-top, 0px))">status</div>
+    <div class="rgHead rgSticky" style="grid-column:4 / span 3;grid-row:2 / span 1;top:calc(var(--rg-head) * 1 - var(--pg-body-pad-top, 0px))">
+      <button class="rgFold" aria-expanded="true" title="Fold">
+        <span class="pgCaret rgFoldIcon" aria-hidden="true">▾</span>
+        items
+      </button>
+    </div>
+    <div class="rgHead rgSticky" style="grid-column:4 / span 1;grid-row:3 / span 1;top:calc(var(--rg-head) * 2 - var(--pg-body-pad-top, 0px))">name</div>
+    <div class="rgHead rgSticky" style="grid-column:5 / span 1;grid-row:3 / span 1;top:calc(var(--rg-head) * 2 - var(--pg-body-pad-top, 0px))">quantity</div>
+    <div class="rgHead rgSticky" style="grid-column:6 / span 1;grid-row:3 / span 1;top:calc(var(--rg-head) * 2 - var(--pg-body-pad-top, 0px))">price</div>
+    <div class="rgHead rgSticky" style="grid-column:7 / span 2;grid-row:2 / span 1;top:calc(var(--rg-head) * 1 - var(--pg-body-pad-top, 0px))">
+      <button class="rgFold" aria-expanded="true" title="Fold">
+        <span class="pgCaret rgFoldIcon" aria-hidden="true">▾</span>
+        shipments
+      </button>
+    </div>
+    <div class="rgHead rgSticky" style="grid-column:7 / span 1;grid-row:3 / span 1;top:calc(var(--rg-head) * 2 - var(--pg-body-pad-top, 0px))">carrier</div>
+    <div class="rgHead rgSticky" style="grid-column:8 / span 1;grid-row:3 / span 1;top:calc(var(--rg-head) * 2 - var(--pg-body-pad-top, 0px))">cost</div>
+    <div class="rgCell rgPinned" data-pin-col="0" style="grid-column:1 / span 1;grid-row:4 / span 3;left:calc(var(--rg-pin-0) - var(--pg-body-pad-x, 0px));box-shadow:var(--rg-edge-0, none)">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">Alice</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:4 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">2024-01-15</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:4 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">shipped</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:4 / span 1">
+      <span class="rtText">Headphones</span>
+    </div>
+    <div class="rgCell" style="grid-column:5 / span 1;grid-row:4 / span 1">
+      <span class="rtNum">1</span>
+    </div>
+    <div class="rgCell" style="grid-column:6 / span 1;grid-row:4 / span 1">
+      <span class="rtNum">79.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:5 / span 1">
+      <span class="rtText">Cable</span>
+    </div>
+    <div class="rgCell" style="grid-column:5 / span 1;grid-row:5 / span 1">
+      <span class="rtNum">2</span>
+    </div>
+    <div class="rgCell" style="grid-column:6 / span 1;grid-row:5 / span 1">
+      <span class="rtNum">9.5</span>
+    </div>
+    <div class="rgCell" style="grid-column:7 / span 1;grid-row:4 / span 1">
+      <span class="rtText">DHL</span>
+    </div>
+    <div class="rgCell" style="grid-column:8 / span 1;grid-row:4 / span 1">
+      <span class="rtNum">5.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:7 / span 2;grid-row:5 / span 1"></div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:6 / span 1">
+      <span class="rtText">2024-02-20</span>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:6 / span 1">
+      <span class="rtText">pending</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:6 / span 1">
+      <span class="rtText">Keyboard</span>
+    </div>
+    <div class="rgCell" style="grid-column:5 / span 1;grid-row:6 / span 1">
+      <span class="rtNum">1</span>
+    </div>
+    <div class="rgCell" style="grid-column:6 / span 1;grid-row:6 / span 1">
+      <span class="rtNum">129.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:7 / span 1;grid-row:6 / span 1">
+      <span class="rtText">DHL</span>
+    </div>
+    <div class="rgCell" style="grid-column:8 / span 1;grid-row:6 / span 1">
+      <span class="rtNum">5.0</span>
+    </div>
+    <div class="rgCell rgPinned" data-pin-col="0" style="grid-column:1 / span 1;grid-row:7 / span 2;left:calc(var(--rg-pin-0) - var(--pg-body-pad-x, 0px));box-shadow:var(--rg-edge-0, none)">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">Bob</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:7 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">2024-01-28</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:7 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">shipped</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:7 / span 1">
+      <span class="rtText">Monitor</span>
+    </div>
+    <div class="rgCell" style="grid-column:5 / span 1;grid-row:7 / span 1">
+      <span class="rtNum">1</span>
+    </div>
+    <div class="rgCell" style="grid-column:6 / span 1;grid-row:7 / span 1">
+      <span class="rtNum">349.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:8 / span 1">
+      <span class="rtText">Stand</span>
+    </div>
+    <div class="rgCell" style="grid-column:5 / span 1;grid-row:8 / span 1">
+      <span class="rtNum">1</span>
+    </div>
+    <div class="rgCell" style="grid-column:6 / span 1;grid-row:8 / span 1">
+      <span class="rtNum">49.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:7 / span 1;grid-row:7 / span 1">
+      <span class="rtText">FedEx</span>
+    </div>
+    <div class="rgCell" style="grid-column:8 / span 1;grid-row:7 / span 1">
+      <span class="rtNum">12.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:7 / span 2;grid-row:8 / span 1"></div>
+    <div class="rgCell rgPinned" data-pin-col="0" style="grid-column:1 / span 1;grid-row:9 / span 2;left:calc(var(--rg-pin-0) - var(--pg-body-pad-x, 0px));box-shadow:var(--rg-edge-0, none)">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">Carol</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:9 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">2024-03-05</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:3 / span 1;grid-row:9 / span 2">
+      <div class="rgHold" style="top:calc(var(--rg-head) * 3 - var(--pg-body-pad-top, 0px))">
+        <span class="rtText">delivered</span>
+      </div>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 1;grid-row:9 / span 1">
+      <span class="rtText">Headphones</span>
+    </div>
+    <div class="rgCell" style="grid-column:5 / span 1;grid-row:9 / span 1">
+      <span class="rtNum">2</span>
+    </div>
+    <div class="rgCell" style="grid-column:6 / span 1;grid-row:9 / span 1">
+      <span class="rtNum">79.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:7 / span 1;grid-row:9 / span 1">
+      <span class="rtText">DHL</span>
+    </div>
+    <div class="rgCell" style="grid-column:8 / span 1;grid-row:9 / span 1">
+      <span class="rtNum">5.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:7 / span 1;grid-row:10 / span 1">
+      <span class="rtText">DHL</span>
+    </div>
+    <div class="rgCell" style="grid-column:8 / span 1;grid-row:10 / span 1">
+      <span class="rtNum">3.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:4 / span 3;grid-row:10 / span 1"></div>
+  </div>
+</div>
+`;
+
+exports[`grid: customers.{name, orders} (orders folded) 1`] = `
+<div class="rtRoot">
+  <div class="rgGrid" style="grid-template-columns:repeat(2, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
+    <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
+    <div class="rgHead rgSticky" style="grid-column:2 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">
+      <button class="rgFold" aria-expanded="false" title="Unfold">
+        <span class="pgCaret rgFoldIcon" aria-hidden="true">▸</span>
+        orders
+      </button>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:2 / span 1">
+      <span class="rtText">Alice</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:2 / span 1">
+      <span class="rtMuted">2 rows</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:3 / span 1">
+      <span class="rtText">Bob</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:3 / span 1">
+      <span class="rtMuted">1 row</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:4 / span 1">
+      <span class="rtText">Carol</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:4 / span 1">
+      <span class="rtMuted">1 row</span>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`grid: customers.{name, orders} (orders hidden) 1`] = `
+<div class="rtRoot">
+  <div class="rgGrid" style="grid-template-columns:repeat(1, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
+    <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:2 / span 1">
+      <span class="rtText">Alice</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:3 / span 1">
+      <span class="rtText">Bob</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:4 / span 1">
+      <span class="rtText">Carol</span>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`grid: customers[country = \"XX\"].name 1`] = `
+<div class="rtRoot">
+  <div class="rgGrid" style="grid-template-columns:repeat(1, max-content);--rg-head-rows:0">
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:1 / span 1">
+      <span class="rtMuted">empty</span>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`grid: flatten(customers.orders.items).{name, price} 1`] = `
+<div class="rtRoot">
+  <div class="rgGrid" style="grid-template-columns:repeat(2, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
+    <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
+    <div class="rgHead rgSticky" style="grid-column:2 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">price</div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:2 / span 1">
+      <span class="rtText">Headphones</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:2 / span 1">
+      <span class="rtNum">79.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:3 / span 1">
+      <span class="rtText">Cable</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:3 / span 1">
+      <span class="rtNum">9.5</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:4 / span 1">
+      <span class="rtText">Keyboard</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:4 / span 1">
+      <span class="rtNum">129.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:5 / span 1">
+      <span class="rtText">Monitor</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:5 / span 1">
+      <span class="rtNum">349.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:6 / span 1">
+      <span class="rtText">Stand</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:6 / span 1">
+      <span class="rtNum">49.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:7 / span 1">
+      <span class="rtText">Headphones</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:7 / span 1">
+      <span class="rtNum">79.0</span>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`grid: {answer: 6 * 7, name: \"x\", ok: true, price: 79.0} 1`] = `
+<div class="rtRoot">
+  <table class="rtTable">
+    <tbody>
+      <tr>
+        <th>answer</th>
+        <td>
+          <span class="rtNum">42</span>
+        </td>
+      </tr>
+      <tr>
+        <th>name</th>
+        <td>
+          <span class="rtText">x</span>
+        </td>
+      </tr>
+      <tr>
+        <th>ok</th>
+        <td>
+          <span class="rtBool">true</span>
+        </td>
+      </tr>
+      <tr>
+        <th>price</th>
+        <td>
+          <span class="rtNum">79.0</span>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+`;
+
+exports[`grid: {big: 9007199254740993} 1`] = `
+<div class="rtRoot">
+  <table class="rtTable">
+    <tbody>
+      <tr>
+        <th>big</th>
+        <td>
+          <span class="rtNum">9007199254740993</span>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+`;
