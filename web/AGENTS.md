@@ -26,6 +26,12 @@ in `web/`, uncommitted, since `playwright.config.ts` resolves its paths from the
 spreads `playwright.config.ts`, and its `use`, and sets `use.launchOptions.executablePath`
 to `/opt/pw-browsers/chromium`.
 
+Smoke steps set editor text with the `replaceText` helper (select all, then type), never
+`locator.fill`: an editor update between fill's selection and its insert makes CodeMirror
+append the text instead of replacing it. To reproduce a flake, loop inside one throwaway test
+that logs in with the session cookie (`--repeat-each` on the real spec hits the login limit),
+with the CPU throttled through CDP (`Emulation.setCPUThrottlingRate`).
+
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
 queries and records their results in `lib/.generated/tourResults.json` (a failing tour
