@@ -1600,6 +1600,45 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(courses, by: {staff_name}, into: {n: count(lectures), m: count(flatten(lectures))})]
+  '''
+  [
+    {
+      "m": 3,
+      "n": 1,
+      "staff_name": "Nyquist"
+    },
+    {
+      "m": 3,
+      "n": 1,
+      "staff_name": "Shannon"
+    },
+    {
+      "m": 3,
+      "n": 1,
+      "staff_name": "Mead"
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(courses, by: {staff_name}, into: {weeks: sum(flatten(lectures.week))})]
+  '''
+  [
+    {
+      "staff_name": "Nyquist",
+      "weeks": 6
+    },
+    {
+      "staff_name": "Shannon",
+      "weeks": 6
+    },
+    {
+      "staff_name": "Mead",
+      "weeks": 6
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(courses, by: {title})]
   '''
   [

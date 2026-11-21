@@ -93,94 +93,100 @@ def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
 
 
 def test_count_apply_zero_for_empty() -> None:
-    assert _aggregate("count").apply([]) == 0
+    assert _aggregate("count").apply([], IntType()) == 0
 
 
 def test_count_apply_counts_struct_rows() -> None:
-    assert _aggregate("count").apply([{"a": 1}, {"a": 2}, {"a": 3}]) == 3
+    assert _aggregate("count").apply([{"a": 1}, {"a": 2}, {"a": 3}], IntType()) == 3
 
 
 def test_count_apply_counts_scalar_rows() -> None:
-    assert _aggregate("count").apply([10, 20, 30]) == 3
+    assert _aggregate("count").apply([10, 20, 30], IntType()) == 3
 
 
 # --- apply: sum ---------------------------------------------------------------
 
 
+def test_sum_apply_float_zero_for_empty_floats() -> None:
+    result = _aggregate("sum").apply([], FloatType())
+    assert result == 0.0
+    assert isinstance(result, float)
+
+
 def test_sum_apply_zero_for_empty() -> None:
-    assert _aggregate("sum").apply([]) == 0
+    assert _aggregate("sum").apply([], IntType()) == 0
 
 
 def test_sum_apply_int_column() -> None:
-    assert _aggregate("sum").apply([1, 2, 3]) == 6
+    assert _aggregate("sum").apply([1, 2, 3], IntType()) == 6
 
 
 def test_sum_apply_float_column() -> None:
-    assert _aggregate("sum").apply([1.5, 2.5, 1.0]) == 5.0
+    assert _aggregate("sum").apply([1.5, 2.5, 1.0], FloatType()) == 5.0
 
 
 def test_sum_apply_rejects_bool_at_runtime() -> None:
     with pytest.raises(AssertionError):
-        _aggregate("sum").apply([True, False, True])
+        _aggregate("sum").apply([True, False, True], IntType())
 
 
 # --- apply: min / max ---------------------------------------------------------
 
 
 def test_min_apply_int() -> None:
-    assert _aggregate("min").apply([5, 2, 8, 1, 4]) == 1
+    assert _aggregate("min").apply([5, 2, 8, 1, 4], IntType()) == 1
 
 
 def test_max_apply_int() -> None:
-    assert _aggregate("max").apply([5, 2, 8, 1, 4]) == 8
+    assert _aggregate("max").apply([5, 2, 8, 1, 4], IntType()) == 8
 
 
 def test_min_apply_float() -> None:
-    assert _aggregate("min").apply([3.14, 2.71, 1.41]) == 1.41
+    assert _aggregate("min").apply([3.14, 2.71, 1.41], FloatType()) == 1.41
 
 
 def test_max_apply_float() -> None:
-    assert _aggregate("max").apply([3.14, 2.71, 1.41]) == 3.14
+    assert _aggregate("max").apply([3.14, 2.71, 1.41], FloatType()) == 3.14
 
 
 @pytest.mark.parametrize("op_name", ["min", "max"])
 def test_min_max_apply_raises_on_empty(op_name: str) -> None:
     with pytest.raises(ExecutionError, match="empty"):
-        _aggregate(op_name).apply([])
+        _aggregate(op_name).apply([], IntType())
 
 
 @pytest.mark.parametrize("op_name", ["min", "max"])
 def test_min_max_apply_rejects_bool_at_runtime(op_name: str) -> None:
     with pytest.raises(AssertionError):
-        _aggregate(op_name).apply([True, False])
+        _aggregate(op_name).apply([True, False], IntType())
 
 
 # --- apply: avg ---------------------------------------------------------------
 
 
 def test_avg_apply_int_column_returns_float() -> None:
-    result = _aggregate("avg").apply([1, 2, 3])
+    result = _aggregate("avg").apply([1, 2, 3], FloatType())
     assert result == 2.0
     assert isinstance(result, float)
 
 
 def test_avg_apply_float_column() -> None:
-    assert _aggregate("avg").apply([1.0, 2.0, 4.0]) == 7.0 / 3.0
+    assert _aggregate("avg").apply([1.0, 2.0, 4.0], FloatType()) == 7.0 / 3.0
 
 
 def test_avg_apply_int_column_does_not_truncate() -> None:
     # `(1 + 2) / 2 = 1.5`, not `1`.
-    assert _aggregate("avg").apply([1, 2]) == 1.5
+    assert _aggregate("avg").apply([1, 2], FloatType()) == 1.5
 
 
 def test_avg_apply_raises_on_empty() -> None:
     with pytest.raises(ExecutionError, match="empty"):
-        _aggregate("avg").apply([])
+        _aggregate("avg").apply([], FloatType())
 
 
 def test_avg_apply_rejects_bool_at_runtime() -> None:
     with pytest.raises(AssertionError):
-        _aggregate("avg").apply([True, False, True])
+        _aggregate("avg").apply([True, False, True], FloatType())
 
 
 # --- apply: any / all ---------------------------------------------------------
@@ -196,14 +202,14 @@ def test_avg_apply_rejects_bool_at_runtime() -> None:
     ],
 )
 def test_any_all_apply(values: list[bool], expected_any: bool, expected_all: bool) -> None:
-    assert _aggregate("any").apply(list(values)) is expected_any
-    assert _aggregate("all").apply(list(values)) is expected_all
+    assert _aggregate("any").apply(list(values), BoolType()) is expected_any
+    assert _aggregate("all").apply(list(values), BoolType()) is expected_all
 
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
 def test_any_all_apply_rejects_non_bool_at_runtime(op_name: str) -> None:
     with pytest.raises(AssertionError):
-        _aggregate(op_name).apply([1, 0])
+        _aggregate(op_name).apply([1, 0], IntType())
 
 
 # --- registry shape -----------------------------------------------------------

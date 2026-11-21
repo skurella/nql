@@ -237,7 +237,8 @@ interface AlignmentFocus {
   /** Carriers none of whose inputs carry it: where the alignment comes from. */
   origins: Set<number>;
   /** Nodes with an input that has it at the top level and an output that has it nowhere:
-   * where it ends, folded by an aggregate or replaced by a filter's fresh alignment. A node
+   * where it ends, at an aggregate (which folds it, or counts lists that carry it) or at a
+   * filter that replaces it with a fresh alignment. A node
    * that only reads other fields of a struct holding the alignment does not end it. */
   folds: Set<number>;
 }

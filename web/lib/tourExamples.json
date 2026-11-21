@@ -77,10 +77,10 @@
       "title": "Aggregates",
       "examples": [
         {
-          "query": "sum(customers.orders.items.(price * quantity))"
+          "query": "sum(flatten(customers.orders.items).(price * quantity))"
         },
         {
-          "query": "customers.{name, spent: sum(orders.items.(price * quantity))}"
+          "query": "customers.{name, spent: sum(flatten(orders.items).(price * quantity))}"
         },
         {
           "query": "customers.orders.{status, spent: sum(items.(price * quantity))}"
@@ -98,7 +98,7 @@
           "query": "group(customers, by: {country}, into: {n: count(it), names: name})"
         },
         {
-          "query": "group(customers.orders, by: {status}, into: {o =>\n  n: count(o),\n  share: o.(\n    sum(items.(price * quantity))\n      / sum(o.items.(price * quantity))\n  )\n})"
+          "query": "group(customers.orders, by: {status}, into: {o =>\n  n: count(o),\n  share: o.(\n    sum(items.(price * quantity))\n      / sum(flatten(o.items).(price * quantity))\n  )\n})"
         }
       ]
     },
@@ -107,7 +107,7 @@
       "title": "The pipe",
       "examples": [
         {
-          "query": "customers.orders.items[price > 50] | count(it)"
+          "query": "flatten(customers.orders.items)[price > 50] | count(it)"
         }
       ]
     },
@@ -128,7 +128,7 @@
       "title": "Putting it together",
       "examples": [
         {
-          "query": "customers.{\n  name,  -- one row per customer\n  -- Each total sums its own path.\n  order_count:    count(orders),\n  items_total:    sum(orders.items.(price * quantity)),\n  shipping_total: sum(orders.shipments.cost)\n}"
+          "query": "customers.{\n  name,  -- one row per customer\n  -- Each total sums its own path.\n  order_count:    count(orders),\n  items_total:    sum(\n    flatten(orders.items).(price * quantity)\n  ),\n  shipping_total: sum(\n    flatten(orders.shipments.cost)\n  )\n}"
         }
       ]
     }

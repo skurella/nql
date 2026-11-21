@@ -116,7 +116,7 @@ FILTER_QUERIES = [
     "{filtered: students[cohort >= 2024]}",
     # A field named like a function, followed by a filter.
     "courses.{count: lectures}.count[week > 1]",
-    "degrees.{name, count: count(years.modules)}[count > 2]",
+    "degrees.{name, count: count(flatten(years.modules))}[count > 2]",
     "students[cohort % 2 = 0].{name}",
     # A filter keeps the name of what it filters.
     "courses.{title, lectures[week > 1]}",
@@ -208,6 +208,10 @@ GROUP_BY_QUERIES = [
     "group(results, by: {student_name}, into: {value: it})",
     "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
     "group(results, by: {student_name}, into: {top: max(it.grade), n: count(it[grade >= 90])})",
+    # An element's list field is a list of lists per group: `count` counts
+    # the group's elements, and `flatten` reaches the inner ones.
+    "group(courses, by: {staff_name}, into: {n: count(lectures), m: count(flatten(lectures))})",
+    "group(courses, by: {staff_name}, into: {weeks: sum(flatten(lectures.week))})",
     "group(students.{cohort}, into: {n: count(it)})",
     "group(staff, by: {}, into: {n: count(it)})",
     "group(results, by: {student_name}, into: {})",
@@ -301,8 +305,9 @@ AGGREGATE_QUERIES = [
     "count(students.cohort)",
     "count(students.name)",
     "count(courses.lectures)",
+    "count(flatten(courses.lectures))",
     "sum(students.cohort)",
-    "sum(courses.lectures.week)",
+    "sum(flatten(courses.lectures.week))",
     "min(students.cohort)",
     "max(students.cohort)",
     "avg(students.cohort)",
@@ -315,29 +320,36 @@ AGGREGATE_QUERIES = [
     "courses.{avg_week: sum(lectures.week) / count(lectures)}",
     "count(students[false])",
     "sum(students[false].cohort)",
-    # Multi-axis collapse: an aggregate folds every axis below its context.
+    # An empty sum has the type of its elements.
+    "sum(students[false].(cohort * 1.0))",
+    # An aggregate folds the first axis past its context: over a nested list
+    # `count` counts the outer list, and `flatten` aggregates every module.
     "count(degrees.years.modules)",
-    "sum(degrees.years.modules.credits)",
-    "max(degrees.years.modules.credits)",
-    "avg(degrees.years.modules.credits)",
-    "{total: sum(degrees.years.modules.credits)}",
-    "degrees.{name, credits: sum(years.modules.credits)}",
-    "degrees.{module_count: count(years.modules)}",
-    "degrees.{credits_plus_one: sum(years.modules.credits) + 1}",
+    "degrees.{year_count: count(years.modules)}",
+    "count(flatten(degrees.years.modules))",
+    "sum(flatten(degrees.years.modules.credits))",
+    "max(flatten(degrees.years.modules.credits))",
+    "avg(flatten(degrees.years.modules.credits))",
+    "{total: sum(flatten(degrees.years.modules.credits))}",
+    "degrees.{name, credits: sum(flatten(years.modules.credits))}",
+    "degrees.{module_count: count(flatten(years.modules))}",
+    "degrees.{credits_plus_one: sum(flatten(years.modules.credits)) + 1}",
     "degrees.years.{year, credits: sum(modules.credits)}",
-    "degrees[sum(years.modules.credits) > 50].{name}",
-    "degrees[count(years.modules) > 0].{name}",
+    "degrees[sum(flatten(years.modules.credits)) > 50].{name}",
+    "degrees[count(flatten(years.modules)) > 0].{name}",
     # A table named inside a row is the whole table, so every course sees
     # the same total.
     "courses.{title, n: count(students)}",
     "courses[count(students) > 2].{title}",
     # ...even inside a chain through it: each lecture sees every course's labs.
+    "courses.lectures.{week, n: count(flatten(courses.labs))}",
+    # Without `flatten`, each lecture counts the courses.
     "courses.lectures.{week, n: count(courses.labs)}",
     # Struct literals and projections over a single struct add no rows, so
     # the enclosing row stays the context.
     "courses.{x: {n: count(lectures)}}",
     "courses.{x: {n: count(students)}}",
-    "degrees[{y: years}.{n: count(y.modules)}.n > 2].{name}",
+    "degrees[{y: years}.{n: count(flatten(y.modules))}.n > 2].{name}",
     "{c: courses}.{n: count(c.lectures)}",
     # Projections over a group and nested filter predicates set their own rows.
     "courses.{g: group(lectures, by: {week}).{week, n: count(value)}}",
@@ -348,7 +360,7 @@ AGGREGATE_QUERIES = [
     "students[cohort = max(students[true].cohort)].{name}",
     "students[any(students.cohort > 2000)]",
     "courses.{n: count(courses)}",
-    "courses[true].{n: count(courses.lectures)}",
+    "courses[true].{n: count(flatten(courses.lectures))}",
     # A name followed by `(` is a call, whitespace or not, even when a field
     # of that name is in scope; elsewhere the name is an ordinary field.
     "count (students)",
@@ -363,11 +375,12 @@ AGGREGATE_QUERIES = [
     "any(students.cohort > 2024)",
     "all(students.cohort >= 2024)",
     "all(students.cohort >= 2023)",
-    "any(degrees.years.modules.credits > 20)",
-    "degrees.{name, a: any(years.modules.credits > 15), b: all(years.modules.credits > 15)}",
-    "degrees[any(years.modules.credits > 20)].{name}",
-    "degrees[all(years.modules.credits >= 15)].{name}",
-    "degrees[all(years.modules.credits > 15)].{name}",
+    "any(flatten(degrees.years.modules.credits) > 20)",
+    "degrees.{name, a: any(flatten(years.modules.credits) > 15),"
+    " b: all(flatten(years.modules.credits) > 15)}",
+    "degrees[any(flatten(years.modules.credits) > 20)].{name}",
+    "degrees[all(flatten(years.modules.credits) >= 15)].{name}",
+    "degrees[all(flatten(years.modules.credits) > 15)].{name}",
     "any(students[false].cohort > 0)",
     "all(students[false].cohort > 0)",
 ]
@@ -457,6 +470,7 @@ SCOPE_QUERIES = [
     "students.{current: it, nested: students}.{d: nested.cohort - current.cohort}",
     "count(courses)",
     "courses.{x: students.{n: count(courses)}}",
+    "courses.{n: count(flatten(courses.lectures))}",
     "courses.{n: count(courses.lectures)}",
     "students.{share: cohort / sum(students.cohort)}",
     'courses.{x: courses[title = "VLSI Design"]}',
@@ -573,7 +587,8 @@ PIPE_QUERIES = [
     "courses.{n: lectures | count(it)}",
     "degrees[years | count(it) > 0]",
     "count(students | it)",
-    "sum(courses | it.lectures.week)",
+    "count(courses | it.lectures.week)",
+    "sum(flatten(courses | it.lectures.week))",
     "group(students, by: {c: cohort | it})",
     # The pipe opens no fields, so names resolve as without it: through an
     # enclosing input frame...
@@ -631,7 +646,7 @@ PIPE_EQUIVALENCES = [
     ("42 | it + 1", "42 + 1"),
     ("term.weeks | it * 2", "term.weeks * 2"),
     ("students | it.{s: it, n: name}", "students.{s: it, n: name}"),
-    ("sum(courses | it.lectures.week)", "sum(courses.lectures.week)"),
+    ("count(courses | it.lectures.week)", "count(courses.lectures.week)"),
 ]
 
 # Pairs with the same type and result whose LQPs differ: the piped form
@@ -707,7 +722,7 @@ VALUE_PROJECTION_QUERIES = [
     "courses.(lectures.(it.week))",
     # An aggregate's context is the input's rows; a single struct adds none.
     "courses.(count(lectures))",
-    "degrees.(sum(years.modules.credits))",
+    "degrees.(sum(flatten(years.modules.credits)))",
     "degrees.years.(count(modules))",
     "term.(count(students))",
     "count(courses.(lectures))",
@@ -741,7 +756,7 @@ VALUE_PROJECTION_QUERIES = [
     # An operator between two lists is applied inside one of them.
     "students.(cohort + cohort)",
     "courses.{q: lectures.(week + week)}",
-    "sum(courses.lectures.(week * week))",
+    "sum(flatten(courses.lectures.(week * week)))",
     "degrees.{x: years.(modules.credits + year)}",
     "group(results, by: {student_name}).{d: value.(grade - grade)}",
     # With a pipe, the innermost binding of `it` wins either way.

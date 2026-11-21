@@ -138,8 +138,8 @@ class ListFunction(ABC):
 
 @dataclass(frozen=True)
 class AggregateFunction(ListFunction, Aggregate):
-    """An aggregate called as a list function: it folds every axis of its
-    operand past K into one value per row of K. The aggregates differ only
+    """An aggregate called as a list function: it folds the first axis of
+    its operand past K into one value per row of K. The aggregates differ only
     in their kernel (`Aggregate`); the planner and executor handle all of
     them with the same code."""
 
@@ -150,14 +150,16 @@ class AggregateFunction(ListFunction, Aggregate):
         An aggregate's result is at its context K: the cardinality of the
         innermost enclosing projection, value projection, filter predicate, or
         `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
-        it folds every axis of the operand past K; there must be at least one.
+        it folds the first axis of the operand past K. Only an aggregate that
+        accepts lists (`count`) takes an operand with more axes.
 
-        - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
+        - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
         - `courses.{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
-        - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
+        - error: `sum(courses.lectures.week)`, each element is a list of weeks
+        - error: `sum(sum(students.cohort))`, the inner sum is already `()`
         """
-        # Fold the operand's axes past the enclosing context.
+        # Fold the operand's first axis past the enclosing context.
         operand = call.argument("operand")
         operand_type = operand.output_type
         cardinality = call.context
@@ -173,6 +175,12 @@ class AggregateFunction(ListFunction, Aggregate):
         if element_type is None:
             raise AnnotationError(
                 f"aggregate '{self.name}' not supported for this type",
+                call.span,
+            )
+        if len(operand_type.cardinality) > len(cardinality) + 1 and not self.accepts_lists:
+            raise AnnotationError(
+                f"aggregate '{self.name}' takes scalar elements, but each element here"
+                f" is a list; flatten first: {self.name}(flatten(...))",
                 call.span,
             )
         return lqp.AggregateNode(

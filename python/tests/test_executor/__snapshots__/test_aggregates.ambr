@@ -8,7 +8,7 @@
 # name: test_aggregate_queries[all(students[false].cohort > 0)]
   'true'
 # ---
-# name: test_aggregate_queries[any(degrees.years.modules.credits > 20)]
+# name: test_aggregate_queries[any(flatten(degrees.years.modules.credits) > 20)]
   'true'
 # ---
 # name: test_aggregate_queries[any(students.cohort > 2024)]
@@ -20,7 +20,7 @@
 # name: test_aggregate_queries[any(students[false].cohort > 0)]
   'false'
 # ---
-# name: test_aggregate_queries[avg(degrees.years.modules.credits)]
+# name: test_aggregate_queries[avg(flatten(degrees.years.modules.credits))]
   '20.0'
 # ---
 # name: test_aggregate_queries[avg(students.cohort * 1.0)]
@@ -33,9 +33,15 @@
   '3'
 # ---
 # name: test_aggregate_queries[count(courses.lectures)]
-  '9'
+  '3'
 # ---
 # name: test_aggregate_queries[count(degrees.years.modules)]
+  '3'
+# ---
+# name: test_aggregate_queries[count(flatten(courses.lectures))]
+  '9'
+# ---
+# name: test_aggregate_queries[count(flatten(degrees.years.modules))]
   '4'
 # ---
 # name: test_aggregate_queries[count(students)]
@@ -54,6 +60,54 @@
   '0'
 # ---
 # name: test_aggregate_queries[courses.lectures.{week, n: count(courses.labs)}]
+  '''
+  [
+    [
+      {
+        "n": 3,
+        "week": 1
+      },
+      {
+        "n": 3,
+        "week": 2
+      },
+      {
+        "n": 3,
+        "week": 3
+      }
+    ],
+    [
+      {
+        "n": 3,
+        "week": 1
+      },
+      {
+        "n": 3,
+        "week": 2
+      },
+      {
+        "n": 3,
+        "week": 3
+      }
+    ],
+    [
+      {
+        "n": 3,
+        "week": 1
+      },
+      {
+        "n": 3,
+        "week": 2
+      },
+      {
+        "n": 3,
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[courses.lectures.{week, n: count(flatten(courses.labs))}]
   '''
   [
     [
@@ -443,7 +497,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[courses[true].{n: count(courses.lectures)}]
+# name: test_aggregate_queries[courses[true].{n: count(flatten(courses.lectures))}]
   '''
   [
     {
@@ -485,7 +539,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees.{credits_plus_one: sum(years.modules.credits) + 1}]
+# name: test_aggregate_queries[degrees.{credits_plus_one: sum(flatten(years.modules.credits)) + 1}]
   '''
   [
     {
@@ -500,7 +554,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees.{module_count: count(years.modules)}]
+# name: test_aggregate_queries[degrees.{module_count: count(flatten(years.modules))}]
   '''
   [
     {
@@ -515,7 +569,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees.{name, a: any(years.modules.credits > 15), b: all(years.modules.credits > 15)}]
+# name: test_aggregate_queries[degrees.{name, a: any(flatten(years.modules.credits) > 15), b: all(flatten(years.modules.credits) > 15)}]
   '''
   [
     {
@@ -536,7 +590,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees.{name, credits: sum(years.modules.credits)}]
+# name: test_aggregate_queries[degrees.{name, credits: sum(flatten(years.modules.credits))}]
   '''
   [
     {
@@ -569,7 +623,22 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees[all(years.modules.credits > 15)].{name}]
+# name: test_aggregate_queries[degrees.{year_count: count(years.modules)}]
+  '''
+  [
+    {
+      "year_count": 2
+    },
+    {
+      "year_count": 2
+    },
+    {
+      "year_count": 0
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees[all(flatten(years.modules.credits) > 15)].{name}]
   '''
   [
     {
@@ -578,7 +647,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees[all(years.modules.credits >= 15)].{name}]
+# name: test_aggregate_queries[degrees[all(flatten(years.modules.credits) >= 15)].{name}]
   '''
   [
     {
@@ -593,7 +662,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees[any(years.modules.credits > 20)].{name}]
+# name: test_aggregate_queries[degrees[any(flatten(years.modules.credits) > 20)].{name}]
   '''
   [
     {
@@ -602,7 +671,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees[count(years.modules) > 0].{name}]
+# name: test_aggregate_queries[degrees[count(flatten(years.modules)) > 0].{name}]
   '''
   [
     {
@@ -623,7 +692,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees[sum(years.modules.credits) > 50].{name}]
+# name: test_aggregate_queries[degrees[sum(flatten(years.modules.credits)) > 50].{name}]
   '''
   [
     {
@@ -632,7 +701,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[degrees[{y: years}.{n: count(y.modules)}.n > 2].{name}]
+# name: test_aggregate_queries[degrees[{y: years}.{n: count(flatten(y.modules))}.n > 2].{name}]
   '''
   [
     {
@@ -641,7 +710,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[max(degrees.years.modules.credits)]
+# name: test_aggregate_queries[max(flatten(degrees.years.modules.credits))]
   '30'
 # ---
 # name: test_aggregate_queries[max(students.cohort)]
@@ -692,10 +761,10 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[sum(courses.lectures.week)]
+# name: test_aggregate_queries[sum(flatten(courses.lectures.week))]
   '18'
 # ---
-# name: test_aggregate_queries[sum(degrees.years.modules.credits)]
+# name: test_aggregate_queries[sum(flatten(degrees.years.modules.credits))]
   '80'
 # ---
 # name: test_aggregate_queries[sum(students.cohort) / count(students)]
@@ -704,13 +773,16 @@
 # name: test_aggregate_queries[sum(students.cohort)]
   '6071'
 # ---
+# name: test_aggregate_queries[sum(students[false].(cohort * 1.0))]
+  '0.0'
+# ---
 # name: test_aggregate_queries[sum(students[false].cohort)]
   '0'
 # ---
 # name: test_aggregate_queries[{c: courses}.{n: count(c.lectures)}]
   '''
   {
-    "n": 9
+    "n": 3
   }
   '''
 # ---
@@ -721,7 +793,7 @@
   }
   '''
 # ---
-# name: test_aggregate_queries[{total: sum(degrees.years.modules.credits)}]
+# name: test_aggregate_queries[{total: sum(flatten(degrees.years.modules.credits))}]
   '''
   {
     "total": 80

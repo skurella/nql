@@ -473,6 +473,45 @@
   
   '''
 # ---
+# name: test_group_by_queries[group(courses, by: {staff_name}, into: {n: count(lectures), m: count(flatten(lectures))})]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "staff_name" : text @ (A,)
+  %2 = projection from %0 {staff_name: %1} : {staff_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {staff_name: text}, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {staff_name: text} @ (D,)
+  %5 = field_access %4 "staff_name" : text @ (D,)
+  %6 = field_access %3 "value" : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = field_access %6 "lectures" : {week: int, title: text} @ (D, E, B)
+  %8 = aggregate count %7 : int @ (D,)
+  %9 = flatten %7 : {week: int, title: text} @ (D, F)
+  %10 = aggregate count %9 : int @ (D,)
+  %11 = projection from %4 {n: %8, m: %10} : {n: int, m: int} @ (D,)
+  %12 = field_access %11 "n" : int @ (D,)
+  %13 = field_access %11 "m" : int @ (D,)
+  %14 = projection from %3 {staff_name: %5, n: %12, m: %13} : {staff_name: text, n: int, m: int} @ (D,)
+  
+  '''
+# ---
+# name: test_group_by_queries[group(courses, by: {staff_name}, into: {weeks: sum(flatten(lectures.week))})]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "staff_name" : text @ (A,)
+  %2 = projection from %0 {staff_name: %1} : {staff_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {staff_name: text}, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {staff_name: text} @ (D,)
+  %5 = field_access %4 "staff_name" : text @ (D,)
+  %6 = field_access %3 "value" : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = field_access %6 "lectures" : {week: int, title: text} @ (D, E, B)
+  %8 = field_access %7 "week" : int @ (D, E, B)
+  %9 = flatten %8 : int @ (D, F)
+  %10 = aggregate sum %9 : int @ (D,)
+  %11 = projection from %4 {weeks: %10} : {weeks: int} @ (D,)
+  %12 = field_access %11 "weeks" : int @ (D,)
+  %13 = projection from %3 {staff_name: %5, weeks: %12} : {staff_name: text, weeks: int} @ (D,)
+  
+  '''
+# ---
 # name: test_group_by_queries[group(courses, by: {title})]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
