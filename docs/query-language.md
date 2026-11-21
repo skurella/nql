@@ -529,13 +529,17 @@ race.{
 | Recurse | `recurse(start, step)` | always `ordered_table`; row structure follows step output type |
 | Comment | `-- text` | runs to the end of the line; `1--1` is `1` followed by a comment, so write `1 - -1` |
 
+#### Arithmetic
+
+`+`, `-`, `*` and `%` give an `int` for two `int`s and a `float` otherwise. `/` always gives a `float`: `7 / 2` is `3.5`. `//` divides two `int`s and rounds down, toward negative infinity: `7 // 2` is `3` and `-7 // 2` is `-4`; a `float` operand is a compile error. `%` is floored the same way, so the result takes the divisor's sign and `a = (a // b) * b + a % b`. Dividing by zero, with `/`, `//` or `%`, is a runtime error.
+
 #### Operator precedence
 
 | Precedence (tightest first) | Operators and constructs |
 |---|---|
 | 1 | Path steps, function calls, postfix brackets `[ ]` and `!` |
 | 2 | Unary `-`, `not` |
-| 3 | `*`, `/`, `%` |
+| 3 | `*`, `/`, `//`, `%` |
 | 4 | `+`, `-` |
 | 5 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
 | 6 | `and` |

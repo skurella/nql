@@ -39,14 +39,16 @@ those and `not`, `and`, `or`, and timestamps and structs have no operators.
 | Operator | Operand types | Result type |
 | --- | --- | --- |
 | Unary `-` | numeric | Operand type |
-| `+`, `-`, `*`, `/`, `%` | numeric, numeric | `int` for two integers, otherwise `float` |
+| `+`, `-`, `*`, `%` | numeric, numeric | `int` for two integers, otherwise `float` |
+| `/` | numeric, numeric | `float` |
+| `//` | `int`, `int` | `int` |
 | `<`, `<=`, `>`, `>=` | numeric, numeric | `bool` |
 | `=`, `!=` | numeric, numeric (including mixed types), or two `text`, or two `bool` | `bool` |
 | `not` | `bool` | `bool` |
 | `and`, `or` | `bool`, `bool` | `bool` |
 
-Integer `/` and `%` round down: `-3 / 2` is `-2` and `-3 % 2` is `1`. Division
-or `%` by zero is an execution error, for floats too. `and` and `or` evaluate
+`//` and `%` round down, as described under
+[arithmetic](query-language.md#arithmetic). `and` and `or` evaluate
 both operands, so `false and (1 / 0 = 1)` raises.
 
 Unary operators apply pointwise. For a binary operator, at least one operand
