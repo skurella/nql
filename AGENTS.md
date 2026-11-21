@@ -117,7 +117,8 @@ These apply to every agent that prepares a PR:
   report how many differ and whether any moved between success and
   error. A change to what the LQP builder accepts or rejects is always
   checked against a large set of generated queries, not only
-  hand-picked probes.
+  hand-picked probes. `python/tools/querydiff.py compare origin/main`
+  runs both and reports each difference.
 - **Changes to the plan are displayed with care.** A change that
   affects the query plan makes sure the plan still displays correctly
   and readably: the LQP text, `nql/tooling/plan_graph.py` and the

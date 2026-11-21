@@ -29,3 +29,16 @@ uv run ruff format .
 ```sh
 uv run pyright
 ```
+
+## Compare two revisions
+
+`tools/querydiff.py` runs the test corpus and thousands of generated queries
+on a base revision and on this checkout, and reports every query whose type,
+plan, hovers, plan graph, error or value differs:
+
+```sh
+uv run python tools/querydiff.py compare origin/main
+```
+
+The base must have the `nql/planner/lqp` package (#102 or later). With the
+default 5000 generated queries, a run takes a minute or two on 4 cores.
