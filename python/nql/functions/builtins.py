@@ -74,7 +74,10 @@ def _bool(left_element_type: ElementType, right_element_type: ElementType) -> El
 def _apply_div(a: Value, b: Value) -> Value:
     if b == 0:
         raise ExecutionError("division by zero")
-    return a / b  # type: ignore[operator]
+    try:
+        return a / b  # type: ignore[operator]
+    except OverflowError as error:
+        raise ExecutionError("division result too large for a float") from error
 
 
 def _apply_floordiv(a: Value, b: Value) -> Value:

@@ -196,6 +196,16 @@
   
   '''
 # ---
+# name: test_scalar_expression_queries[100 // 5 // 2]
+  '''
+  %0 = literal 100 : int
+  %1 = literal 5 : int
+  %2 = binary_expr // %0 %1 : int
+  %3 = literal 2 : int
+  %4 = binary_expr // %2 %3 : int
+  
+  '''
+# ---
 # name: test_scalar_expression_queries[11 / 2]
   '''
   %0 = literal 11 : int

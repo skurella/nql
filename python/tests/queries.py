@@ -56,6 +56,7 @@ SCALAR_EXPRESSION_QUERIES = [
     "7 // -2",
     "-7 // -2",
     "7 // 2 * 2 + 7 % 2",
+    "100 // 5 // 2",
     "results.{grade, q: grade // 10}",
     "-5",
     "-(2 + 3)",

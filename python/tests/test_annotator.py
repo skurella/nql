@@ -45,6 +45,7 @@ ANNOTATION_ERROR_QUERIES = [
     "true + 1",
     "7 // 2.0",
     "7.0 // 2",
+    "7 / 2 // 3",
     '"a" * 2',
     '"a" % 2',
     "true % 2",

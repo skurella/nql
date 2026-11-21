@@ -419,6 +419,14 @@
     | ^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[7 / 2 // 3]
+  '''
+  operator '//' not supported for these types
+  
+  1 | 7 / 2 // 3
+    | ^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[7 // 2.0]
   '''
   operator '//' not supported for these types
@@ -2878,6 +2886,9 @@
 # ---
 # name: test_scalar_expression_annotations[10.0 / 4]
   'float'
+# ---
+# name: test_scalar_expression_annotations[100 // 5 // 2]
+  'int'
 # ---
 # name: test_scalar_expression_annotations[11 / 2]
   'float'

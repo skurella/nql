@@ -535,9 +535,9 @@ race.{
 `+`, `-`, `*` and `%` give an `int` for two `int`s and a `float` otherwise.
 `/` always gives a `float`: `7 / 2` is `3.5`. `//` divides two `int`s and
 rounds down, toward negative infinity: `7 // 2` is `3` and `-7 // 2` is `-4`;
-a `float` operand is a compile error. `%` rounds the same way, so the result
+a `float` operand is a compile error. `%` is floored the same way, so the result
 takes the divisor's sign and `a = (a // b) * b + a % b`. Dividing by zero, with
-`/`, `//` or `%`, is a run-time error.
+`/`, `//` or `%`, is a runtime error.
 
 #### Operator precedence
 
