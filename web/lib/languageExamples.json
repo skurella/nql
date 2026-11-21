@@ -8,7 +8,7 @@
       ]
     },
     {
-      "name": "Nullability",
+      "name": "Optional values",
       "examples": [
         { "query": "price ?? 0.0", "comment": "float? → float, fallback" },
         { "query": "price!", "comment": "float? → float, runtime error if null" },

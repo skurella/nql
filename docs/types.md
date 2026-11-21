@@ -20,7 +20,7 @@ rules below are stated per row of the enclosing context `K`.
 
 Values also come from catalog fields, and operators yield `int`, `float` and
 `bool`. There
-is no list literal and no `null`. No current type is nullable.
+is no list literal and no `null`. No current type is optional.
 
 A struct type is an ordered sequence of uniquely named fields. A duplicate
 field name, as in `{a: 1, a: 2}`, is an annotation error. A field holds a
@@ -82,22 +82,22 @@ projection act on immediate elements instead.
 [Aggregates](query-language.md#aggregate-count-sum-avg-min-max-any-all) are
 specified in the language spec. The current implementation differs from it:
 an aggregate folds every axis past `K` (`count(arr)` is `3`); `min`, `max` and
-`avg` have non-nullable result types and raise an execution error on empty
+`avg` have result types that are not optional and raise an execution error on empty
 input; and `min` and `max` accept only numeric elements. The
 cardinality of `group`, `flatten` and the other operators is in
 [cardinality.md](cardinality.md#operator-survey).
 
-## Nullability (proposed)
+## Optional values (proposed)
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
-on `.` on nullable values, on the precedence of `??`, and on evaluation order.
+on `.` on nullable values, called optional values here, on the precedence of `??`, and on evaluation order.
 The rest of this section is proposed.
 
-### Nullable types
+### Optional types
 
 `T?` admits every value of `T` and one more value, `null`. A value is present
-when it is not null. There is no `null` literal. Any type can be nullable: a primitive, a struct or a
-list. `T??` is `T?`. A nullable field still belongs to its struct when its
+when it is not null. There is no `null` literal. Any type can be optional: a primitive, a struct or a
+list. `T??` is `T?`. An optional field still belongs to its struct when its
 value is null; looking up an undeclared field remains an annotation error.
 
 Write `list(T)` here for a list with elements of type `T`. The position of `?`
@@ -110,18 +110,18 @@ matters. Suppose `transcript` has type `struct{marks: list(int?)}?`. Then
 | `{marks: []}` | `[]` |
 | `{marks: [null, 8]}` | `[null, 8]` |
 
-How `NqlType` records nullability, whether as a flag or as the "0-or-1"
+How `NqlType` records that a type is optional, whether as a flag or as the "0-or-1"
 cardinality that [cardinality.md](cardinality.md) leaves room for, is decided
 with the implementation.
 
-### Steps on a nullable value
+### Steps on an optional value
 
 For `x: T?`, the steps `x.f`, `x.{…}`, `x.(e)` and `x[p]` are typed on a
 present `T`. If the step gives `U`, the result is `U?`, and a null `x` gives
 null. [Evaluation](#evaluation) says which parts of the step may still be
 evaluated for a null `x`.
 
-Over a list whose elements are nullable, `.f`, `.{…}` and `.(e)` apply per
+Over a list whose elements are optional, `.f`, `.{…}` and `.(e)` apply per
 element, and a null element gives a null element in its place. For a list
 `transcripts` of the transcripts above, `transcripts.marks` is
 `[null, [], [null, 8]]`. A filter over such a list is an open question.
@@ -130,15 +130,15 @@ The pipe does not propagate null: in `x | e`, `it` has the type `T?` of `x`.
 
 ### Scalar operators
 
-Check an operator's signature against the non-nullable forms of its operand
-types. If any operand is nullable, the result is nullable, and a null operand
+Check an operator's signature against its operand types with `?` removed.
+If any operand is optional, the result is optional, and a null operand
 gives null. This holds for unary and binary operators, including `=`, `!=`,
 `and` and `or`. For `mark: int?`, `mark + 0.5` has type `float?` and
 `mark > 0` has type `bool?`. If `flag: bool?` is null, `false and flag` and
 `true or flag` are both null, and `flag = flag` is null too, so `has_value` is
 the only test for null.
 
-Operands are lifted as when they are non-nullable, and nullability is per
+Operands are lifted as when they are not optional, and optionality is per
 element: for `xs: list(int?)`, `xs + 1` has type `list(int?)`. A null operand
 at `K` lifted to a list gives null in every element: for a null `mark`,
 `mark + xs` is a list of nulls. A null list operand gives null: for
@@ -153,7 +153,7 @@ may yield `[]` or raise a division-by-zero error.
 
 The parts of a step's body that depend on the element are evaluated only
 when the value the step applies to is present, or, for a step applied per
-element, when the element is present. This is agreed for `x.e` on a nullable
+element, when the element is present. This is agreed for `x.e` on an optional
 `x`; the rest is proposed. Those parts are also evaluated only for the
 elements an earlier filter kept. The plan may still
 evaluate it as a whole column, but over the list the step receives, after
@@ -161,16 +161,18 @@ those filters. So `rows[has_value(mark)].(mark!)` never raises, but
 `rows[has_value(mark) and mark! > 0]` may, because `and` does not skip its
 right side.
 
-### Resolving a nullable value
+### Resolving an optional value
 
 | Expression | Typing and evaluation |
 | --- | --- |
 | `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. |
-| `has_value(x)` | For `x: T?`, a non-nullable `bool`: true exactly when `x` is present. |
+| `has_value(x)` | For `x: T?`, a `bool` that is not optional: true exactly when `x` is present. |
 | `x!` | For `x: T?`, the present `T`, or an execution error on null. |
 
 `avg(marks) ?? 0` has type `float` and is `0.0` for an empty list of marks.
-On a non-nullable operand, `??`, `has_value` and `!` are annotation errors.
+On an operand that is not optional, `??`, `has_value` and `!` are annotation
+errors. This includes a list that is not optional but has optional elements:
+for `rows.mark : list(int?)`, write `rows.(mark ?? 0)`, not `rows.mark ?? 0`.
 `has_value` tests the outermost `?` of its operand. For the transcript above,
 `has_value(transcript.marks)` is false for a null transcript and true for a
 present list, including the empty one. A null mark inside a present list does
@@ -181,9 +183,9 @@ between `or` and the pipe, so `mark > (avg(marks) ?? 0)` needs its
 parentheses. `!` is a postfix operator with the precedence of a step;
 `mark!=0` is `mark != 0`.
 
-A nullable value comes from a catalog field declared nullable, from a step or
-operator with a nullable operand, from `??` with a nullable fallback, from a
-[cast](query-language.md#casts-and-nullability) to `T?`, or from `min`, `max` and `avg`.
+An optional value comes from a catalog field declared optional, from a step or
+operator with an optional operand, from `??` with an optional fallback, from a
+[cast](query-language.md#casts-and-optional-types) to `T?`, or from `min`, `max` and `avg`.
 
 A filter predicate must have type `bool`. For a row field `mark: int?`,
 `rows[mark > 0]` is an annotation error and `rows[(mark ?? 0) > 0]` is valid.
@@ -196,8 +198,6 @@ elements are an open question.
 
 ### Open questions
 
-- Whether `??`, `has_value` and `!` on a list that is not itself nullable but
-  has nullable elements, such as `rows.mark`, apply to each element.
 - What `sum`, `avg`, `min`, `max`, `any` and `all` do with null elements, and
   what any aggregate does with a null list.
 - What a filter does with null elements, as in `rows[f > 0]` for
