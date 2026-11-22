@@ -5,7 +5,7 @@ from typing import assert_never, cast
 from nql.catalog import SchemaCatalog
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
-from nql.types import NqlType, struct_element
+from nql.types import ElementType, FloatType, NqlType, struct_element
 from nql.values import Value
 
 
@@ -132,15 +132,21 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
+def _aggregate(
+    value: Value, function: Aggregate, result_depth: int, result_type: ElementType
+) -> Value:
     """Once per row of the aggregate's result cardinality, its first
     `result_depth` axes, reduces the list there with `function`: its
     elements are the values on the operand's next axis, lists when the
-    operand has more axes."""
+    operand has more axes. An int result of a float aggregate, such as the
+    `0` that `sum` gives for an empty input, is converted to a float."""
 
     def fold(operand_row: Value) -> Value:
         assert isinstance(operand_row, list)
-        return function.apply(operand_row)
+        result = function.apply(operand_row)
+        if isinstance(result_type, FloatType) and type(result) is int:
+            return float(result)
+        return result
 
     return _apply_per_row(result_depth, fold, value)
 
@@ -212,6 +218,11 @@ class Executor:
                 return operator.apply(self.execute(operand))
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self.execute(operand)
-                return _aggregate(operand_value, function, len(node.output_type.cardinality))
+                return _aggregate(
+                    operand_value,
+                    function,
+                    len(node.output_type.cardinality),
+                    node.output_type.element,
+                )
             case _:
                 assert_never(node)

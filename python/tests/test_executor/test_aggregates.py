@@ -32,3 +32,9 @@ def test_aggregate_on_empty_raises(
     plan = Builder(catalog).build(node)
     with pytest.raises(ExecutionError, match="empty"):
         Executor(catalog).execute(plan)
+
+
+def test_sum_of_empty_float_input_is_float_zero(parser: Parser, catalog: SchemaCatalog) -> None:
+    node = parser.parse("sum(students[false].(cohort / 2))")
+    result = Executor(catalog).execute(Builder(catalog).build(node))
+    assert result == 0.0 and type(result) is float
