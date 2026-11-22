@@ -73,12 +73,14 @@
   %5 = lift %4 to %2 zip_depth 0 : text @ (A, C)
   %6 = binary_expr = %3 %5 : bool @ (A, C)
   %7 = field_access %2 "week" : int @ (A, C)
-  %8 = literal 1 : int
-  %9 = lift %8 to %2 zip_depth 0 : int @ (A, C)
-  %10 = binary_expr > %7 %9 : bool @ (A, C)
-  %11 = binary_expr or %6 %10 : bool @ (A, C)
-  %12 = filter %2 by %11 : {week: int, room: text} @ (A, D)
-  %13 = projection from %0 {s: %1, x: %12} : {s: text, x: {week: int, room: text} @ (D,)} @ (A,)
+  %8 = guard %7 by %6 or depth 2 : int @ (A, C)
+  %9 = literal 1 : int
+  %10 = guard %2 by %6 or depth 2 : {week: int, room: text} @ (A, C)
+  %11 = lift %9 to %10 zip_depth 0 : int @ (A, C)
+  %12 = binary_expr > %8 %11 : bool @ (A, C)
+  %13 = binary_expr or %6 %12 : bool @ (A, C)
+  %14 = filter %2 by %13 : {week: int, room: text} @ (A, D)
+  %15 = projection from %0 {s: %1, x: %14} : {s: text, x: {week: int, room: text} @ (D,)} @ (A,)
   
   '''
 # ---
@@ -138,12 +140,14 @@
   %5 = lift %4 to %1 zip_depth 0 : text @ (A, C)
   %6 = binary_expr = %3 %5 : bool @ (A, C)
   %7 = field_access %1 "week" : int @ (A, C)
-  %8 = literal 1 : int
-  %9 = lift %8 to %1 zip_depth 0 : int @ (A, C)
-  %10 = binary_expr > %7 %9 : bool @ (A, C)
-  %11 = binary_expr and %6 %10 : bool @ (A, C)
-  %12 = projection from %1 {t: %11} : {t: bool} @ (A, C)
-  %13 = projection from %0 {x: %12} : {x: {t: bool} @ (C,)} @ (A,)
+  %8 = guard %7 by %6 and depth 2 : int @ (A, C)
+  %9 = literal 1 : int
+  %10 = guard %1 by %6 and depth 2 : {week: int, room: text} @ (A, C)
+  %11 = lift %9 to %10 zip_depth 0 : int @ (A, C)
+  %12 = binary_expr > %8 %11 : bool @ (A, C)
+  %13 = binary_expr and %6 %12 : bool @ (A, C)
+  %14 = projection from %1 {t: %13} : {t: bool} @ (A, C)
+  %15 = projection from %0 {x: %14} : {x: {t: bool} @ (C,)} @ (A,)
   
   '''
 # ---

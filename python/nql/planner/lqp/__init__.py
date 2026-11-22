@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import NqlType, StructType
@@ -384,6 +385,43 @@ class AssertPresentNode(AbstractLQPNode):
         )
 
 
+class GuardKind(Enum):
+    """Which rows of its context a GuardNode skips, by its condition there."""
+
+    # The right side of `and`: skipped where the left side is false.
+    AND = "and"
+    # The right side of `or`: skipped where the left side is true.
+    OR = "or"
+    # The fallback of `??`: skipped where the value is present.
+    COALESCE = "coalesce"
+    # A value read in the body of a step on an optional single value:
+    # skipped where the step skipped the row.
+    STEP = "step"
+
+
+@dataclass(eq=False)
+class GuardNode(AbstractLQPNode):
+    """`value`, read in a body that applies to only some rows of its context
+    `K`, the first `depth` axes: SKIPPED in the rows `condition` rules out
+    (`kind`), so errors from those rows do not propagate (docs/types.md,
+    Error propagation). Where `condition` is SKIPPED, so is the result."""
+
+    value: LQPNode
+    condition: LQPNode
+    depth: int
+    kind: GuardKind
+
+    def __post_init__(self) -> None:
+        context = self.value.output_type.cardinality[: self.depth]
+        assert len(self.value.output_type.cardinality) >= self.depth, (
+            "GuardNode value is shorter than its context"
+        )
+        assert self.condition.output_type.cardinality[: self.depth] == context, (
+            "GuardNode condition does not start with its context"
+        )
+        assert self.output_type == self.value.output_type, "GuardNode output is not its value's"
+
+
 def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNode) -> None:
     """`per_row` (the filter's predicate) is at the input's cardinality; the
     output keeps the input's outer levels and mints a fresh alignment for the
@@ -426,4 +464,5 @@ type LQPNode = (
     | CoalesceNode
     | HasValueNode
     | AssertPresentNode
+    | GuardNode
 )

@@ -27,8 +27,14 @@ TYPED = [
     ("price * 2", "float?", "19.0"),
     ("five > 0", "bool?", "true"),
     ("flag = flag", "bool?", "null"),
-    ("false and flag", "bool?", "null"),
-    ("true or flag", "bool?", "null"),
+    # `and` and `or` follow three-valued logic.
+    ("false and flag", "bool?", "false"),
+    ("flag and false", "bool?", "false"),
+    ("true or flag", "bool?", "true"),
+    ("flag or true", "bool?", "true"),
+    ("true and flag", "bool?", "null"),
+    ("false or flag", "bool?", "null"),
+    ("flag or xs.(it > 1)", "bool? @ (A,)", "[null, true, true]"),
     ("not flag", "bool?", "null"),
     ("-mark", "int?", "null"),
     ("marks + 1", "int? @ (A,)", "[7, null, 9]"),
@@ -164,6 +170,21 @@ TYPED = [
         "int @ (A,)",
         "[1, 1, 1]",
     ),
+    # Errors propagate only from the rows a body applies to.
+    ("xs[false].(1 / 0)", "float @ (A,)", "[]"),
+    ("r.(1 / 0)", "float?", "null"),
+    ("r.{a: 1 / 0}", "{a: float}?", "null"),
+    ("r.(s.(1 / 0))", "float?", "null"),
+    ("s.(r.(1 / 0))", "float?", "null"),
+    ("people.(address.(age!))", "int? @ (A,)", "[36, null, 20]"),
+    ("people[has_value(age) and age! > 30].name", "text @ (A,)", '["Ada"]'),
+    ("rows.(has_value(it) and it!.f > 0)", "bool @ (A,)", "[true, false, false]"),
+    ("has_value(mark) and mark! > 0", "bool", "false"),
+    ("{x: mark, y: has_value(x) and x! > 0}", "{x: int?, y: bool}", '{"x": null, "y": false}'),
+    ("xs.(false and 1 // 0 = 0)", "bool @ (A,)", "[false, false, false]"),
+    ("xs.(it > 1 and 1 // it = 0)", "bool @ (A,)", "[false, true, true]"),
+    ("five ?? 1 // 0", "int", "5"),
+    ("zs ?? xs.(1 // 0)", "int @ (A,)", "[1, 2]"),
     # The pipe binds the whole value, null included.
     ("mark | it + 1", "int?", "null"),
 ]
@@ -210,10 +231,11 @@ def test_optional_annotation_errors(
 EXECUTION_ERRORS: list[tuple[str, str]] = [
     ("mark!", "found null"),
     ("s.(g!)", "found null"),
-    # `and` does not skip its right side.
-    ("people[has_value(age) and age! > 30]", "found null"),
-    # `age` does not depend on the address, so it may be evaluated anyway.
-    ("people.(address.(age!))", "found null"),
+    ("r5.(1 / 0)", "division by zero"),
+    ("mark ?? 1 // 0", "division by zero"),
+    ("ys ?? xs.(1 // 0)", "division by zero"),
+    # Left side decides, but the right side is a list: not guarded (a gap).
+    ("false and xs.(1 // 0 = 0)", "division by zero"),
 ]
 
 

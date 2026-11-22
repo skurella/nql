@@ -63,8 +63,9 @@ def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int
         if value_row is SKIPPED:
             return SKIPPED
 
-        def repeat(_donor_item: Value) -> Value:
-            return value_row
+        def repeat(donor_item: Value) -> Value:
+            # A skipped row of the donor stays skipped.
+            return SKIPPED if donor_item is SKIPPED else value_row
 
         return _apply_per_row(broadcast_depth, repeat, donor_row)
 
@@ -206,6 +207,27 @@ def _to_float(value: Value) -> Value:
     return value
 
 
+def _guard(kind: lqp.GuardKind) -> Callable[[Value, Value], Value]:
+    """A guarded value in one row: SKIPPED where its condition rules the row
+    out (lqp.GuardNode)."""
+
+    def guard(value: Value, condition: Value) -> Value:
+        if condition is SKIPPED:
+            return SKIPPED
+        match kind:
+            case lqp.GuardKind.AND:
+                ruled_out = condition is False
+            case lqp.GuardKind.OR:
+                ruled_out = condition is True
+            case lqp.GuardKind.COALESCE:
+                ruled_out = condition is not None
+            case lqp.GuardKind.STEP:
+                ruled_out = False
+        return SKIPPED if ruled_out else value
+
+    return guard
+
+
 def _has_value(value: Value) -> Value:
     return SKIPPED if value is SKIPPED else value is not None
 
@@ -306,5 +328,9 @@ class Executor:
                 return _apply_per_row(depth, _has_value, self.execute(operand))
             case lqp.AssertPresentNode(operand=operand, depth=depth):
                 return _apply_per_row(depth, _assert_present, self.execute(operand))
+            case lqp.GuardNode(value=value, condition=condition, depth=depth, kind=kind):
+                return _apply_per_row(
+                    depth, _guard(kind), self.execute(value), self.execute(condition)
+                )
             case _:
                 assert_never(node)

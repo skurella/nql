@@ -119,6 +119,11 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"has_value {self.visit(operand)} depth {depth}"
             case lqp.AssertPresentNode(operand=operand, depth=depth):
                 expr = f"assert_present {self.visit(operand)} depth {depth}"
+            case lqp.GuardNode(value=value, condition=condition, depth=depth, kind=kind):
+                expr = (
+                    f"guard {self.visit(value)} by {self.visit(condition)}"
+                    f" {kind.value} depth {depth}"
+                )
             case _:
                 assert_never(node)
         node_ref = f"%{len(self.lines)}"

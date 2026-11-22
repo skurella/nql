@@ -12,7 +12,7 @@ from nql.functions.declarations import (
 )
 from nql.functions.kernels import BinaryOp, UnaryOp
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
-from nql.values import Value, is_missing, missing_of
+from nql.values import SKIPPED, Value, is_missing, missing_of
 
 
 def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
@@ -119,6 +119,26 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
     return wrapped
 
 
+def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
+    """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
+    SQL's three-valued logic: a side equal to `deciding` gives it whatever
+    the other side is, so a null or skipped right side does not matter
+    there (docs/types.md); otherwise a null side gives null."""
+
+    def wrapped(a: Value, b: Value) -> Value:
+        if isinstance(a, list) and isinstance(b, list):
+            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
+        if a is SKIPPED:
+            return SKIPPED
+        if a is deciding or b is deciding:
+            return deciding
+        if is_missing(a, b):
+            return missing_of(a, b)
+        return not deciding
+
+    return wrapped
+
+
 def _unary(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]:
     def wrapped(a: Value) -> Value:
         if is_missing(a):
@@ -145,8 +165,8 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "<=": BinaryOp("<=", _numeric_comparison, _binary(lambda a, b: a <= b)),  # type: ignore[operator]
     ">": BinaryOp(">", _numeric_comparison, _binary(lambda a, b: a > b)),  # type: ignore[operator]
     ">=": BinaryOp(">=", _numeric_comparison, _binary(lambda a, b: a >= b)),  # type: ignore[operator]
-    "and": BinaryOp("and", _bool, _binary(lambda a, b: a and b)),
-    "or": BinaryOp("or", _bool, _binary(lambda a, b: a or b)),
+    "and": BinaryOp("and", _bool, _logical(deciding=False)),
+    "or": BinaryOp("or", _bool, _logical(deciding=True)),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {

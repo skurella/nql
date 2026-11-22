@@ -108,6 +108,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "has_value"
             case lqp.AssertPresentNode():
                 kind = "assert_present"
+            case lqp.GuardNode(kind=guard_kind):
+                kind, detail = "guard", guard_kind.value
             case _:
                 assert_never(node)
 

@@ -1,5 +1,6 @@
+import dataclasses
 from collections.abc import Callable
-from typing import assert_never
+from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, singleton_message
@@ -10,10 +11,13 @@ from nql.planner.arguments import bind_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
+    Guard,
+    GuardFrame,
     InputFrame,
     SchemaFrame,
     Scope,
     StructFrame,
+    active_guards,
     bound_name,
     context_cardinality,
     context_input,
@@ -86,6 +90,12 @@ class Builder:
         # span yet. A call nested in the argument must not give them its own
         # span.
         self._argument_inputs: set[lqp.LQPNode] = set()
+        # Each guarded read, by the read node, the guard's condition and kind,
+        # so a value read twice under one guard is guarded once. The entries
+        # hold the nodes, so their `id`s stay in use.
+        self._guards: dict[
+            tuple[int, int, lqp.GuardKind], tuple[lqp.LQPNode, lqp.LQPNode, lqp.LQPNode]
+        ] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -188,7 +198,18 @@ class Builder:
         operands that are both lists in each row are a type error: which of
         their elements pair is not decided by their cardinalities."""
         left = self.visit(node.left, scope)
-        right = self.visit(node.right, scope)
+        # Errors from the right side of `and` and `or` propagate only where the
+        # left side, one value per row of the context, does not decide.
+        context_depth = len(context_cardinality(scope))
+        right_scope = scope
+        if node.op in ("and", "or") and len(left.output_type.cardinality) == context_depth:
+            kind = lqp.GuardKind.AND if node.op == "and" else lqp.GuardKind.OR
+            right_scope = [*scope, GuardFrame(left, context_depth, kind)]
+        right = self.visit(node.right, right_scope)
+        if right_scope is not scope and len(right.output_type.cardinality) > context_depth:
+            # A right side that is a list gives the result its shape, which
+            # the guard would skip with it: the right side is not guarded.
+            right = self._without_guard(right, left)
         left_type = left.output_type
         right_type = right.output_type
         operator = self._functions.binary_operator(node.op)
@@ -246,11 +267,13 @@ class Builder:
         optional where the fallback is; lists past `K` take fresh
         alignments, since their elements come from either side."""
         value = self.visit(node.value, scope)
-        fallback = self.visit(node.fallback, scope)
+        # Errors from the fallback propagate only where the value is null.
+        depth = len(context_cardinality(scope))
+        fallback_scope = [*scope, GuardFrame(value, depth, lqp.GuardKind.COALESCE)]
+        fallback = self.visit(node.fallback, fallback_scope)
         value_type = value.output_type
         fallback_type = fallback.output_type
         context = context_cardinality(scope)
-        depth = len(context)
         if not value_type.is_optional_at(depth):
             raise AnnotationError("'??' needs an optional value on its left", node.value.span)
         element = _coalesced_element(value_type, fallback_type, depth)
@@ -340,11 +363,66 @@ class Builder:
         broadcast over the rest; the lift's source is `span`. When
         `zip_depth` is the whole context, the value is already at the context
         and is returned unchanged."""
+        guards = active_guards(scope)
         if zip_depth == len(context_cardinality(scope)):
-            return stored
+            return self._guarded(stored, guards, span)
         donor = context_input(scope)
         assert donor is not None
-        return self._lift(stored, donor, zip_depth, span)
+        return self._lift(stored, self._guarded(donor, guards, span), zip_depth, span)
+
+    def _without_guard(self, node: lqp.LQPNode, condition: lqp.LQPNode) -> lqp.LQPNode:
+        """`node` with every GuardNode on `condition` replaced by its value."""
+        memo: dict[int, lqp.LQPNode] = {}
+
+        def rewrite(current: lqp.LQPNode) -> lqp.LQPNode:
+            if id(current) in memo:
+                return memo[id(current)]
+            if isinstance(current, lqp.GuardNode) and current.condition is condition:
+                result = rewrite(current.value)
+            else:
+                changes: dict[str, object] = {}
+                for field in dataclasses.fields(current):
+                    value = getattr(current, field.name)
+                    if isinstance(value, lqp.AbstractLQPNode):
+                        new = rewrite(cast(lqp.LQPNode, value))
+                        if new is not value:
+                            changes[field.name] = new
+                    elif field.name == "fields":
+                        pairs = cast(tuple[tuple[str, lqp.LQPNode], ...], value)
+                        new_pairs = tuple((name, rewrite(child)) for name, child in pairs)
+                        if any(a[1] is not b[1] for a, b in zip(pairs, new_pairs, strict=True)):
+                            changes[field.name] = new_pairs
+                result = dataclasses.replace(current, **changes) if changes else current
+                span = self._spans.get(current)
+                if result is not current and span is not None:
+                    self._spans.setdefault(result, span)
+            memo[id(current)] = result
+            return result
+
+        return rewrite(node)
+
+    def _guarded(
+        self,
+        node: lqp.LQPNode,
+        guards: list[Guard],
+        span: Span,
+    ) -> lqp.LQPNode:
+        """`node`, read at the context `K` of a body that applies to only some
+        of its rows, skipped in the rows each guard rules out."""
+        for condition, kind, depth in guards:
+            key = (id(node), id(condition), kind)
+            if key not in self._guards:
+                guarded = lqp.GuardNode(
+                    output_type=node.output_type,
+                    value=node,
+                    condition=condition,
+                    depth=depth,
+                    kind=kind,
+                )
+                self._spans.setdefault(guarded, span)
+                self._guards[key] = (node, condition, guarded)
+            node = self._guards[key][2]
+        return node
 
     def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
         """`operand` lifted to `other` when it is shorter: it is one value per

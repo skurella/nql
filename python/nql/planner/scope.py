@@ -102,6 +102,22 @@ class BoundNameFrame:
 
 
 @dataclass
+class GuardFrame:
+    """A frame over a body that applies to only some rows of the enclosing
+    context `K`, the right side of `and` or `or` or the fallback of `??`:
+    the rows that `condition`, at `K` (`depth` axes), does not rule out
+    (`kind`). Every value the body reads at `K` is guarded by it
+    (docs/types.md, Error propagation). It binds no name."""
+
+    condition: lqp.LQPNode
+    depth: int
+    kind: lqp.GuardKind
+
+    def lookup(self, name: str) -> lqp.LQPNode | None:
+        return None
+
+
+@dataclass
 class SchemaFrame:
     """Root frame backed by a SchemaCatalog. Sits at the bottom of the initial
     scope and is checked last, so local bindings always shadow catalog names.
@@ -115,7 +131,7 @@ class SchemaFrame:
         return None
 
 
-type Frame = StructFrame | InputFrame | BoundNameFrame | SchemaFrame
+type Frame = StructFrame | InputFrame | BoundNameFrame | GuardFrame | SchemaFrame
 type Scope = list[Frame]
 
 
@@ -196,3 +212,26 @@ def context_input(scope: Scope) -> lqp.LQPNode | None:
         if isinstance(frame, InputFrame):
             return frame.effective_donor
     return None
+
+
+type Guard = tuple[lqp.LQPNode, lqp.GuardKind, int]
+
+
+def active_guards(scope: Scope) -> list[Guard]:
+    """The guards on a value read at the context `K` of `scope`, outermost
+    first, as (condition, kind, depth of `K`): each `GuardFrame` at `K`, and each step on
+    an optional single value whose body is at `K`, which applies only where
+    the value is present."""
+    depth = len(context_cardinality(scope))
+    guards: list[Guard] = []
+    for frame in scope:
+        match frame:
+            case GuardFrame() if frame.depth == depth:
+                guards.append((frame.condition, frame.kind, depth))
+            case InputFrame(input_lqp=lqp.SkipNullNode() as present, donor=None) if (
+                present.depth == depth == len(present.output_type.cardinality)
+            ):
+                guards.append((present, lqp.GuardKind.STEP, depth))
+            case _:
+                pass
+    return guards
