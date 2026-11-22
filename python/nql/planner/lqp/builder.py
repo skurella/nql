@@ -1,7 +1,7 @@
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError, singleton_message
+from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
@@ -535,17 +535,21 @@ class Builder:
 
     @staticmethod
     def _check_step_input(input_lqp: lqp.LQPNode, scope: Scope, span: Span) -> None:
-        """A step's input is not optional at the context `K`, and has no
-        optional inner list: skipping null, and binding `it` to each optional
-        inner list (docs/types.md), are not implemented yet. A list that is
-        not optional may have optional elements; the step binds each as it
-        is."""
+        """The input of a projection or filter is not optional at the context
+        `K`, and has no optional inner list: skipping null, and binding `it`
+        to each optional inner list (docs/types.md), are not supported yet. A
+        list that is not optional may have optional elements; the projection
+        or filter binds each as it is."""
         input_type = input_lqp.output_type
         depth = len(context_cardinality(scope))
         if optional_at(input_type, depth):
-            raise AnnotationError("a step on an optional value is not supported yet", span)
+            raise UnsupportedError(
+                "projections and filters on an optional value are not supported yet", span
+            )
         if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
-            raise AnnotationError("a step on a list of optional lists is not supported yet", span)
+            raise UnsupportedError(
+                "projections and filters on a list of optional lists are not supported yet", span
+            )
 
     @staticmethod
     def _element_scope(

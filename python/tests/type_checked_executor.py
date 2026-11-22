@@ -58,7 +58,9 @@ def _check(value: Value, nql_type: NqlType, level: int) -> str | None:
     return None if ok else f"{value!r} is not a {type(nql_type.element).__name__}"
 
 
-class CheckedExecutor(Executor):
+class TypeCheckedExecutor(Executor):
+    """Checks the value of every node it evaluates against the node's type."""
+
     def _eval(self, node: lqp.LQPNode) -> Value:
         value = super()._eval(node)
         problem = conforms(value, node.output_type)

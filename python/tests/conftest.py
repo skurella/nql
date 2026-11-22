@@ -121,3 +121,11 @@ def annotation_error_matches_snapshot(parser: Parser, snapshot: Any) -> Annotati
         return format_error(exc_info.value, nql) == snapshot
 
     return check
+
+
+@pytest.fixture(scope="session")
+def optional_catalog() -> SchemaCatalog:
+    """A catalog with optional values and nulls (tests/optional_catalog.py)."""
+    from tests.optional_catalog import build_optional_catalog
+
+    return build_optional_catalog()

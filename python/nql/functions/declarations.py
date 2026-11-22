@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar
 
-from nql.errors import AnnotationError, singleton_message
+from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
@@ -188,11 +188,11 @@ class AggregateFunction(ListFunction, Aggregate):
             )
         # Aggregates over optional values are not supported yet.
         if optional_at(operand_type, len(cardinality)):
-            raise AnnotationError(
+            raise UnsupportedError(
                 f"aggregate '{self.name}' of an optional list is not supported yet", call.span
             )
         if optional_from(operand_type, len(cardinality) + 1):
-            raise AnnotationError(
+            raise UnsupportedError(
                 f"aggregate '{self.name}' over optional elements is not supported yet", call.span
             )
         return lqp.AggregateNode(
@@ -252,7 +252,7 @@ class GroupFunction(ListFunction):
                 call.span,
             )
         if optional_from(input_type, len(call.context)):
-            raise AnnotationError(
+            raise UnsupportedError(
                 "group of an optional list or optional elements is not supported yet", call.span
             )
 
@@ -263,7 +263,7 @@ class GroupFunction(ListFunction):
         # Optional keys are not supported yet.
         for key_field in key_struct.fields:
             if contains_optional(key_field.field_type):
-                raise AnnotationError(
+                raise UnsupportedError(
                     f"group key {key_field.name!r} may contain null, which is not supported yet",
                     call.function_span("by", key_field.name),
                 )
@@ -417,7 +417,7 @@ class FlattenFunction(ListFunction):
                 call.span,
             )
         if any(axis.optional for axis in input_type.cardinality[len(context) :]):
-            raise AnnotationError(
+            raise UnsupportedError(
                 "flatten of an optional list or optional inner lists is not supported yet",
                 call.span,
             )
