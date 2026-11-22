@@ -27,10 +27,19 @@ class ProjectionNode(AbstractLQPNode):
     the producing LQP node and serves as a uniform shape source — used
     by the executor when fields don't naturally cover the input
     (`customers.{}`) and as the donor for the lifts of names and literals
-    in its fields. Its cardinality is the output's; only a projection
-    without fields may have an input with more axes, and then gives one
-    empty struct per row of the output's axes: the rows of a step whose
-    elements are themselves lists."""
+    in its fields. Its cardinality is the output's.
+
+    Only a projection without fields may have an input with more axes than
+    its output; it then gives one empty struct per row of the output's
+    axes. That is the donor for a step whose elements are themselves
+    lists. For example, with `t = [[1, 2], [], [3]]` of type `int[][]`,
+    `t.{n: count(it)}` projects over `t`'s first axis only, one axis past
+    the enclosing context, and gives `[{n: 2}, {n: 0}, {n: 1}]`. Its
+    input and the donor for its lifts must be at that one axis: `t` itself
+    is at two, and a literal lifted to `t` would be too. So the builder
+    takes `ProjectionNode(fields=(), input=t)`, giving `[{}, {}, {}]`, as
+    the input of `{n: count(it)}`, whose input and output then have the
+    same cardinality."""
 
     fields: tuple[tuple[str, LQPNode], ...]
     input: LQPNode | None
