@@ -64,6 +64,9 @@ ANNOTATION_ERROR_QUERIES = [
     "{a: 1}.{}.{b: a}",
     "{x: 1}.{a: x + 1}.{b: x}",
     "{x: 1}.{a: x}.{x}",
+    # A later step of a path does not see an earlier step's names.
+    "courses.lectures.{week, s: staff_name}",
+    "courses.lectures[week > count(labs)].{week}",
     "{x: 1}.{y: 2, y}",
     # Keyless fields that imply the same name collide.
     "{x: students, x[cohort > 0]}",
@@ -249,6 +252,9 @@ IT_ANNOTATION_ERROR_QUERIES = [
     "students.cohort.{c: cohort}",
     # A filter still needs a non-singleton input.
     "(42)[it > 1]",
+    # In a body evaluated per element there is no list to filter; in the
+    # path `students.cohort[it > 2023]` the bracket filters the cohorts.
+    "students.(cohort[it > 2023])",
 ]
 
 PIPE_ANNOTATION_ERROR_QUERIES = [
@@ -284,6 +290,7 @@ BINDER_ANNOTATION_ERROR_QUERIES = [
     # `it` written directly in a named binder's body names nothing.
     "courses.(c => it.title)",
     "courses.(c => lectures[l => it.week > 1])",
+    "courses.lectures[l => it.week > 1]",
     "results[r => it.grade > 90]",
     "courses.{x: lectures.(l => it.week)}",
     "courses.{c => t: it.title}",
@@ -516,8 +523,10 @@ def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
     node = parser.parse("courses.lectures[week > 1]")
     builder = Builder(catalog)
     result_type = builder.build(node).output_type
-    assert isinstance(node, ast.Bracket)
-    input_type = builder.type_of(node.obj)
+    assert isinstance(node, ast.Path)
+    lectures, bracket = node.steps
+    assert isinstance(bracket, ast.Bracket)
+    input_type = builder.type_of(lectures)
     assert result_type.cardinality[0] is input_type.cardinality[0]
     assert result_type.cardinality[1] is not input_type.cardinality[1]
 
@@ -528,11 +537,12 @@ def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
     node = parser.parse('courses.lectures[week > 1][title = "Layout"]')
     builder = Builder(catalog)
     outer_result = builder.build(node).output_type
-    assert isinstance(node, ast.Bracket)
-    inner_filter = node.obj
-    inner_result = builder.type_of(inner_filter)
+    assert isinstance(node, ast.Path)
+    lectures, inner_filter, outer_filter = node.steps
     assert isinstance(inner_filter, ast.Bracket)
-    pre_filter = builder.type_of(inner_filter.obj)
+    assert isinstance(outer_filter, ast.Bracket)
+    inner_result = builder.type_of(inner_filter)
+    pre_filter = builder.type_of(lectures)
     assert pre_filter.cardinality[0] is inner_result.cardinality[0]
     assert inner_result.cardinality[0] is outer_result.cardinality[0]
     inner_axes = {
@@ -556,10 +566,10 @@ def test_catalog_local_binding_shadows_catalog(parser: Parser, catalog: SchemaCa
     builder = Builder(catalog)
     builder.build(node)
     assert builder.type_of(node) == NqlType(TextType(), optional=False)
-    assert isinstance(node, ast.FieldAccess)
-    assert isinstance(node.obj, ast.Struct)
-    local_department = _struct_field_value(node.obj, "department")
-    y_value = _struct_field_value(node.obj, "y")
+    assert isinstance(node, ast.Path)
+    assert isinstance(node.start, ast.Struct)
+    local_department = _struct_field_value(node.start, "department")
+    y_value = _struct_field_value(node.start, "y")
     # `y` is a direct edge to the LQP built for the local `department`.
     assert builder.lqp_of(y_value) is builder.lqp_of(local_department)
 

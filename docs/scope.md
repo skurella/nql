@@ -166,12 +166,22 @@ These apply to building the LQP.
   frame's rows (projection, value projection, filter predicate, `by:` or `into:` struct; `()`
   when there is none): the aggregate folds the first axis of its operand
   past `K`, and there must be at least one.
-- Literals, arithmetic, unary, aggregate, `flatten`, field access, and
-  field reference expressions pass scope to their children unchanged.
-- Names visible *across* a projection or value projection boundary are
-  bounded by the input expression's result — there is no automatic walk-through to
-  grandparent frames. If you want such a name to remain visible, plumb
-  it through.
+- Literals, arithmetic, unary, aggregate, `flatten` and field reference
+  expressions pass scope to their children unchanged.
+- `.` associates to the right: `x.s.t` is `x.(s.t)`, each step applied
+  to each element of what it follows. But in a path a step sees only the
+  names of the element it is applied to: names visible *across* a step
+  are bounded by its result — there is no automatic walk-through to
+  grandparent frames. Written as `x.(s.t)`, the body `(s.t)` sees the
+  names of `x`'s element.
+- One departure from right-association: a bracket filters the list the
+  path is walking. After a step that gives a list per element it filters
+  that list, within each element (`courses.lectures[week > 1]`); after a
+  step that gives a single value per element, the list the path was
+  walking before it (`students.cohort[it > 2023]` keeps the cohorts after
+  2023). Written as `students.(cohort[it > 2023])`, the filter is inside
+  a body evaluated per student, where there is nothing to filter: an
+  error.
 
 ## Build and execution
 
@@ -214,85 +224,5 @@ Note that the outer projection's scope contains only its input
 frame (`F_a_input` from the middle projection's type), its bound-name
 frame and its own growing output frame. `F_xy_input` is not present — it does not leak
 across the middle projection. So `{x:1}.{a: x+1}.{b: x}` is an
-annotation error: `x` is not in scope inside the outer projection.
-
-## Core primitives (pseudocode)
-
-```python
-type Frame = list[Entry]   # (name, LQP node)
-type Scope = list[Frame]
-
-def resolve(scope: Scope, name: str) -> Entry | None:
-    for frame in reversed(scope):          # innermost → outermost
-        for entry in frame:
-            if entry.name == name:
-                return entry
-    return None
-
-def visit(node, scope: Scope) -> Result:
-    # Returns the node's LQP. Scope is not returned.
-    match node:
-        case Literal | Arithmetic | FieldAccess | FieldRef:
-            return ... # uses scope, contributes nothing
-
-        case NameRef(name):
-            return resolve(scope, name)              # bound names included; `it` only innermost
-
-        case Struct(fields, binder):                       # a struct literal: applied alone, to `{}`
-            return visit_struct(fields, [*scope, BoundNameFrame(bound_name, unit())])
-
-        case Projection(input, Struct(fields, binder)):
-            input_result = visit(input, scope)
-            input_frame = frame_of(input_result)            # pure function; the element's fields
-            bound_name_frame = BoundNameFrame(bound_name(binder), input_result)  # the binder's name, or `it`
-            return visit_struct(fields, [*scope, input_frame, bound_name_frame])
-
-        case ValueProjection(input, expr, binder):
-            input_result = visit(input, scope)
-            input_frame = frame_of(input_result)
-            bound_name_frame = BoundNameFrame(bound_name, input_result)  # binds the binder's name, or `it`
-            return visit(expr, [*scope, input_frame, bound_name_frame])  # value per element
-
-        case Filter(input, predicate, binder):
-            input_result = visit(input, scope)
-            predicate_frame = frame_of(input_result)
-            bound_name_frame = BoundNameFrame(bound_name, input_result)  # binds the binder's name, or `it`
-            predicate_scope = [*scope, predicate_frame, bound_name_frame]
-            visit(predicate, predicate_scope)
-            return filter_result(input_result)
-
-        case Pipe(input, body, binder):
-            input_result = visit(input, scope)              # in the plan only if its name is read
-            return visit(body, [*scope, BoundNameFrame(bound_name, input_result)])  # binds only that
-
-        case Call("group", [input], by=keys, into=into):
-            input_result = visit(input, scope)
-            input_frame = frame_of(input_result)            # as in Projection
-            key_scope = [*scope, input_frame, BoundNameFrame(bound_name(keys.binder), input_result)]
-            key = visit_struct(keys.fields, key_scope)
-            groups = group_result(input_result, key)        # {key, value}
-            key_frame = frame_of(groups.key)
-            if into is None:                                # into: {value: it}
-                return frame_to_result(Frame(key_frame.entries + [Entry("value", groups.value)]))
-            elements_frame = frame_of(groups.value, donor=groups.key)  # fields as lists
-            # `it`, or the binder's name
-            elements_name = BoundNameFrame(bound_name(into.binder), groups.value)
-            into_scope = [*scope, key_frame, elements_frame, elements_name]
-            into_result = visit_struct(into.fields, into_scope)
-            return frame_to_result(Frame(key_frame.entries + into_result.entries))
-
-
-def visit_struct(fields, scope: Scope) -> Result:
-    output_frame = Frame()
-    inner = [*scope, output_frame]
-    for field in fields:
-        child_result = visit(field.expr, inner)
-        output_frame.append(Entry(field.name, child_result))  # mutated in place
-    return frame_to_result(output_frame)                    # a struct-typed LQP
-```
-
-`frame_of`, `frame_to_result` and `unit` (`{}`, once per row of the
-context) go through the fields of the LQP's `StructType`. `filter_result` keeps the
-input's value shape but mints a fresh alignment for its last axis
-because the row set changes. `group_result` similarly mints a fresh
-grouped alignment and a fresh nested `value` alignment.
+annotation error: `x` is not in scope inside the last step. In
+`{x:1}.({a: x+1}.{b: x})`, `x` is in scope.

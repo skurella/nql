@@ -546,6 +546,10 @@ race.{
 | 9 | Pipe `\|` |
 
 A comparison takes two operands. Write `low < x and x < high` to test both bounds.
+Path steps group from the right: in `x.a.b` the step `a.b` is applied to
+each element of `x`, though a later step does not see an earlier step's
+names, and a bracket filters the list the path is walking
+([scope.md](scope.md)).
 Other binary operators at the same precedence, `??` included, group from the left, so
 `a - b - c` means `(a - b) - c`. The pipe binds last, so
 `orders | count(it) + 1` means `orders | (count(it) + 1)`.

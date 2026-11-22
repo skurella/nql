@@ -2,6 +2,93 @@
 # name: test_scope_queries[count(courses)]
   '3'
 # ---
+# name: test_scope_queries[courses.(lectures.{week, s: staff_name})]
+  '''
+  [
+    [
+      {
+        "s": "Nyquist",
+        "week": 1
+      },
+      {
+        "s": "Nyquist",
+        "week": 2
+      },
+      {
+        "s": "Nyquist",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "s": "Shannon",
+        "week": 1
+      },
+      {
+        "s": "Shannon",
+        "week": 2
+      },
+      {
+        "s": "Shannon",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "s": "Mead",
+        "week": 1
+      },
+      {
+        "s": "Mead",
+        "week": 2
+      },
+      {
+        "s": "Mead",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_scope_queries[courses.lectures.{title}]
+  '''
+  [
+    [
+      {
+        "title": "Continuous-Time Signals"
+      },
+      {
+        "title": "Fourier Series"
+      },
+      {
+        "title": "Laplace Transforms"
+      }
+    ],
+    [
+      {
+        "title": "Entropy"
+      },
+      {
+        "title": "Mutual Information"
+      },
+      {
+        "title": "Channel Capacity"
+      }
+    ],
+    [
+      {
+        "title": "CMOS Logic"
+      },
+      {
+        "title": "Layout"
+      },
+      {
+        "title": "Timing"
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_scope_queries[courses.lectures.{week, c: courses.title}]
   '''
   [
@@ -1708,6 +1795,13 @@
         "name": "Katherine"
       }
     ]
+  }
+  '''
+# ---
+# name: test_scope_queries[{x: 1}.({a: x + 1}.{b: x})]
+  '''
+  {
+    "b": 1
   }
   '''
 # ---
