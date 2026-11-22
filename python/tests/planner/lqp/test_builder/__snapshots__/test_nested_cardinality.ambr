@@ -1,60 +1,21 @@
 # serializer version: 1
-# name: test_nested_cardinality_queries[(courses.lectures).(count(it))]
+# name: test_nested_cardinality_queries[(degrees.years).(count(it))]
   '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
   %2 = aggregate count %1 : int @ (A,)
   
   '''
 # ---
-# name: test_nested_cardinality_queries[(courses.lectures).(it[week > 1])]
+# name: test_nested_cardinality_queries[(degrees.years).(it[year > 1])]
   '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = field_access %1 "week" : int @ (A, B)
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "year" : int @ (A, B)
   %3 = literal 1 : int
   %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
   %5 = binary_expr > %2 %4 : bool @ (A, B)
-  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
-  
-  '''
-# ---
-# name: test_nested_cardinality_queries[(courses.lectures).week]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = field_access %1 "week" : int @ (A, B)
-  
-  '''
-# ---
-# name: test_nested_cardinality_queries[(courses.lectures).{*}]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = projection from %1 {} : {} @ (A,)
-  %3 = field_access %1 "week" : int @ (A, B)
-  %4 = field_access %1 "title" : text @ (A, B)
-  %5 = projection from %2 {week: %3, title: %4} : {week: int @ (B,), title: text @ (B,)} @ (A,)
-  
-  '''
-# ---
-# name: test_nested_cardinality_queries[(courses.lectures).{n: count(it)}]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = projection from %1 {} : {} @ (A,)
-  %3 = aggregate count %1 : int @ (A,)
-  %4 = projection from %2 {n: %3} : {n: int} @ (A,)
-  
-  '''
-# ---
-# name: test_nested_cardinality_queries[(courses.lectures).{week}]
-  '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = projection from %1 {} : {} @ (A,)
-  %3 = field_access %1 "week" : int @ (A, B)
-  %4 = projection from %2 {week: %3} : {week: int @ (B,)} @ (A,)
+  %6 = filter %1 by %5 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
   
   '''
 # ---
@@ -66,6 +27,91 @@
   %3 = projection from %2 {} : {} @ (A, B)
   %4 = aggregate count %2 : int @ (A, B)
   %5 = projection from %3 {n: %4} : {n: int} @ (A, B)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).year]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "year" : int @ (A, B)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{*}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = field_access %1 "year" : int @ (A, B)
+  %4 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %5 = projection from %2 {year: %3, modules: %4} : {year: int @ (B,), modules: {code: text, credits: int} @ (B, C)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{n: count(it)}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = aggregate count %1 : int @ (A,)
+  %4 = projection from %2 {n: %3} : {n: int} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{year}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = field_access %1 "year" : int @ (A, B)
+  %4 = projection from %2 {year: %3} : {year: int @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 0][count(it) > 1]]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = literal 0 : int
+  %4 = projection from %1 {} : {} @ (A,)
+  %5 = lift %3 to %4 zip_depth 0 : int @ (A,)
+  %6 = binary_expr > %2 %5 : bool @ (A,)
+  %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %8 = aggregate count %7 : int @ (D,)
+  %9 = literal 1 : int
+  %10 = projection from %7 {} : {} @ (D,)
+  %11 = lift %9 to %10 zip_depth 0 : int @ (D,)
+  %12 = binary_expr > %8 %11 : bool @ (D,)
+  %13 = filter %7 by %12 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E, B)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 1].(count(it))]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = literal 1 : int
+  %4 = projection from %1 {} : {} @ (A,)
+  %5 = lift %3 to %4 zip_depth 0 : int @ (A,)
+  %6 = binary_expr > %2 %5 : bool @ (A,)
+  %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %8 = aggregate count %7 : int @ (D,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 1]]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = literal 1 : int
+  %4 = projection from %1 {} : {} @ (A,)
+  %5 = lift %3 to %4 zip_depth 0 : int @ (A,)
+  %6 = binary_expr > %2 %5 : bool @ (A,)
+  %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
   
   '''
 # ---
@@ -320,6 +366,16 @@
   
   '''
 # ---
+# name: test_nested_cardinality_queries[degrees.years | it.{n: count(it)}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = aggregate count %1 : int @ (A,)
+  %4 = projection from %2 {n: %3} : {n: int} @ (A,)
+  
+  '''
+# ---
 # name: test_nested_cardinality_queries[degrees.{name, years.{modules.{credits}}}]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -343,12 +399,12 @@
   
   '''
 # ---
-# name: test_nested_cardinality_queries[{l: courses.lectures}.l.(count(it))]
+# name: test_nested_cardinality_queries[{y: degrees.years}.y.(count(it))]
   '''
-  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = projection {l: %1} : {l: {week: int, title: text} @ (A, B)}
-  %3 = field_access %2 "l" : {week: int, title: text} @ (A, B)
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = projection {y: %1} : {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)}
+  %3 = field_access %2 "y" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
   %4 = aggregate count %3 : int @ (A,)
   
   '''

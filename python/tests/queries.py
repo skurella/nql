@@ -525,20 +525,26 @@ NESTED_CARDINALITY_QUERIES = [
     "courses.{title, lectures.{week}}",
     "degrees.{name, years.{modules.{credits}}}",
     # A step acts on the immediate elements of what it follows. A parenthesized
-    # path is a name holding its value, so after `(courses.lectures)` a step
-    # acts on each course's list of lectures; after `courses.lectures` it acts
-    # on each lecture.
-    "(courses.lectures).week",
-    "(courses.lectures).{week}",
-    "(courses.lectures).{*}",
-    "(courses.lectures).{n: count(it)}",
-    "(courses.lectures).(count(it))",
-    "(courses.lectures).(it[week > 1])",
-    "{l: courses.lectures}.l.(count(it))",
+    # path is a name holding its value, so after `(degrees.years)` a step acts
+    # on each degree's list of years, an empty one included.
+    "(degrees.years).year",
+    "(degrees.years).{year}",
+    "(degrees.years).{*}",
+    "(degrees.years).{n: count(it)}",
+    "(degrees.years).(count(it))",
+    "(degrees.years).(it[year > 1])",
+    "(degrees.years)[count(it) > 1]",
+    "(degrees.years)[count(it) > 1].(count(it))",
+    "(degrees.years)[count(it) > 0][count(it) > 1]",
     "(degrees.years.modules)[count(it) > 1]",
     "(degrees.years.modules).(count(it))",
-    # After a field that adds a level, the next step goes one level deeper.
+    # So does a pipe's bound name, and a field holding a list of lists.
+    "degrees.years | it.{n: count(it)}",
+    "{y: degrees.years}.y.(count(it))",
+    # After a field that adds an axis, the next step goes one axis deeper:
+    # here it acts on each year's list of modules.
     "(degrees.years).modules.{n: count(it)}",
+    # A path inside a row starts one axis past the row's.
     "degrees.{y: (years.modules).(count(it))}",
 ]
 

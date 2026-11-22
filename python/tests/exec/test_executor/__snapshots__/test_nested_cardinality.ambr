@@ -1,151 +1,34 @@
 # serializer version: 1
-# name: test_nested_cardinality_queries[(courses.lectures).(count(it))]
+# name: test_nested_cardinality_queries[(degrees.years).(count(it))]
   '''
   [
-    3,
-    3,
-    3
+    2,
+    2,
+    0
   ]
   '''
 # ---
-# name: test_nested_cardinality_queries[(courses.lectures).(it[week > 1])]
+# name: test_nested_cardinality_queries[(degrees.years).(it[year > 1])]
   '''
   [
     [
       {
-        "title": "Fourier Series",
-        "week": 2
-      },
-      {
-        "title": "Laplace Transforms",
-        "week": 3
+        "modules": [
+          {
+            "code": "EE201",
+            "credits": 20
+          }
+        ],
+        "year": 2
       }
     ],
     [
       {
-        "title": "Mutual Information",
-        "week": 2
-      },
-      {
-        "title": "Channel Capacity",
-        "week": 3
+        "modules": [],
+        "year": 2
       }
     ],
-    [
-      {
-        "title": "Layout",
-        "week": 2
-      },
-      {
-        "title": "Timing",
-        "week": 3
-      }
-    ]
-  ]
-  '''
-# ---
-# name: test_nested_cardinality_queries[(courses.lectures).week]
-  '''
-  [
-    [
-      1,
-      2,
-      3
-    ],
-    [
-      1,
-      2,
-      3
-    ],
-    [
-      1,
-      2,
-      3
-    ]
-  ]
-  '''
-# ---
-# name: test_nested_cardinality_queries[(courses.lectures).{*}]
-  '''
-  [
-    {
-      "title": [
-        "Continuous-Time Signals",
-        "Fourier Series",
-        "Laplace Transforms"
-      ],
-      "week": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "title": [
-        "Entropy",
-        "Mutual Information",
-        "Channel Capacity"
-      ],
-      "week": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "title": [
-        "CMOS Logic",
-        "Layout",
-        "Timing"
-      ],
-      "week": [
-        1,
-        2,
-        3
-      ]
-    }
-  ]
-  '''
-# ---
-# name: test_nested_cardinality_queries[(courses.lectures).{n: count(it)}]
-  '''
-  [
-    {
-      "n": 3
-    },
-    {
-      "n": 3
-    },
-    {
-      "n": 3
-    }
-  ]
-  '''
-# ---
-# name: test_nested_cardinality_queries[(courses.lectures).{week}]
-  '''
-  [
-    {
-      "week": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "week": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "week": [
-        1,
-        2,
-        3
-      ]
-    }
+    []
   ]
   '''
 # ---
@@ -169,6 +52,204 @@
       }
     ],
     []
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).year]
+  '''
+  [
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      2
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{*}]
+  '''
+  [
+    {
+      "modules": [
+        [
+          {
+            "code": "EE101",
+            "credits": 15
+          },
+          {
+            "code": "EE102",
+            "credits": 30
+          }
+        ],
+        [
+          {
+            "code": "EE201",
+            "credits": 20
+          }
+        ]
+      ],
+      "year": [
+        1,
+        2
+      ]
+    },
+    {
+      "modules": [
+        [
+          {
+            "code": "EE103",
+            "credits": 15
+          }
+        ],
+        []
+      ],
+      "year": [
+        1,
+        2
+      ]
+    },
+    {
+      "modules": [],
+      "year": []
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{n: count(it)}]
+  '''
+  [
+    {
+      "n": 2
+    },
+    {
+      "n": 2
+    },
+    {
+      "n": 0
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{year}]
+  '''
+  [
+    {
+      "year": [
+        1,
+        2
+      ]
+    },
+    {
+      "year": [
+        1,
+        2
+      ]
+    },
+    {
+      "year": []
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 0][count(it) > 1]]
+  '''
+  [
+    [
+      {
+        "modules": [
+          {
+            "code": "EE101",
+            "credits": 15
+          },
+          {
+            "code": "EE102",
+            "credits": 30
+          }
+        ],
+        "year": 1
+      },
+      {
+        "modules": [
+          {
+            "code": "EE201",
+            "credits": 20
+          }
+        ],
+        "year": 2
+      }
+    ],
+    [
+      {
+        "modules": [
+          {
+            "code": "EE103",
+            "credits": 15
+          }
+        ],
+        "year": 1
+      },
+      {
+        "modules": [],
+        "year": 2
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 1].(count(it))]
+  '''
+  [
+    2,
+    2
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 1]]
+  '''
+  [
+    [
+      {
+        "modules": [
+          {
+            "code": "EE101",
+            "credits": 15
+          },
+          {
+            "code": "EE102",
+            "credits": 30
+          }
+        ],
+        "year": 1
+      },
+      {
+        "modules": [
+          {
+            "code": "EE201",
+            "credits": 20
+          }
+        ],
+        "year": 2
+      }
+    ],
+    [
+      {
+        "modules": [
+          {
+            "code": "EE103",
+            "credits": 15
+          }
+        ],
+        "year": 1
+      },
+      {
+        "modules": [],
+        "year": 2
+      }
+    ]
   ]
   '''
 # ---
@@ -1214,6 +1295,21 @@
   ]
   '''
 # ---
+# name: test_nested_cardinality_queries[degrees.years | it.{n: count(it)}]
+  '''
+  [
+    {
+      "n": 2
+    },
+    {
+      "n": 2
+    },
+    {
+      "n": 0
+    }
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[degrees.{name, years.{modules.{credits}}}]
   '''
   [
@@ -1282,12 +1378,12 @@
   ]
   '''
 # ---
-# name: test_nested_cardinality_queries[{l: courses.lectures}.l.(count(it))]
+# name: test_nested_cardinality_queries[{y: degrees.years}.y.(count(it))]
   '''
   [
-    3,
-    3,
-    3
+    2,
+    2,
+    0
   ]
   '''
 # ---
