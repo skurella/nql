@@ -175,9 +175,14 @@ These apply to every agent that prepares a PR:
   compound boolean expressions in asserts or conditions: split them
   with an `if` (where ruff forbids the nested `if`, name the
   condition), but don't name simple arithmetic like
-  `len(a) - len(b) == 1`. Give
-  each block
-  of a long function a one-line comment saying what it does.
+  `len(a) - len(b) == 1`. Build types and nodes with explicit
+  constructors, not `dataclasses.replace`. A field that records a
+  fact, such as a type's flags, has no default, so every construction
+  states it. Give each block of a long function a one-line comment
+  saying what it does.
+- **Tests mirror the source tree.** Tests for `nql/<path>/<module>.py`
+  go in `tests/<path>/test_<module>.py`; each test directory has an
+  `__init__.py`.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
 - **A new language capability reaches the site.** A PR that changes
