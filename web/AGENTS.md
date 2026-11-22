@@ -40,6 +40,13 @@ query fails it). It runs automatically before `npm run dev` and `npm test` (`pre
 `pretest`) and before `next build` (`prebuild`, so `preview` and `deploy` too). After
 editing `lib/tourExamples.json` or a file under `python/nql/` or `web/python/`, rerun it or
 restart `npm run dev`; the browser does not see the change until then.
+CI stages the assets once, in its own step, and runs the npm scripts with `--ignore-scripts`:
+a new `pre`/`post` script in `package.json` does not run in CI, so add its work to the
+workflow too.
+
+Snapshot tests are declared through `snapshots.test` / `snapshots.describe`
+(`tests/snapshotEntries.mjs`), one snapshot per test; a final test fails on snapshot entries
+no test produced.
 
 Before running the playground locally, do the one-time setup in `web/README.md`, including
 applying `schema.sql` to the local D1: without it the password login fails, runs are not
