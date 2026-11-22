@@ -57,6 +57,11 @@ about which rows a list holds. Alignments come from two places:
   a filter over `customer @ (A,)` gives `customer @ (A',)`, and `group`
   mints one for its groups and one for `value`.
 
+An alignment records its *origin*: the catalog entry it belongs to, or
+what an operator minted it as (a filter's or `flatten`'s rows, `group`'s
+groups, `group`'s `value`). Each minted alignment is minted by exactly
+one node, found by walking the plan.
+
 A reference mints nothing, so an alignment may repeat in a cardinality:
 in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
 never compared to decide which rows two values pair by; the scope
@@ -259,9 +264,9 @@ singleton will be the explicit slice `[0]`:
 
 A future extension is pre-paid by this shape:
 
-- **Alignments can carry metadata.** Today an alignment is opaque.
-  Later it's the natural place to hang row-count estimates, ordering
-  flags, and similar facts the optimizer will want.
+- **Alignments can carry metadata.** An alignment records only its
+  origin. It is the natural place to hang row-count estimates,
+  ordering flags, and similar facts the optimizer will want.
 
 ### `.{*}` Over a Table
 

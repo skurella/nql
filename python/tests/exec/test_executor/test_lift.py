@@ -2,14 +2,15 @@ from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.types import IntType, NqlType
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Axis
+from tests.catalog import table_alignment
 
 
 def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
     # `(S)` lifted to `(S, S)` either pairs with nothing (each row gets the
     # whole column) or pairs with the first position (each row gets its own
     # value, repeated); cardinalities alone cannot tell the two apart.
-    s = Alignment()
+    s = table_alignment()
     catalog = SchemaCatalog()
     catalog.register(
         "xs", NqlType(IntType(), cardinality=(Axis(s, optional=False),), optional=False), [1, 2]

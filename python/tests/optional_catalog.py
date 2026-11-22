@@ -11,7 +11,7 @@ from nql.types import (
     StructType,
     TextType,
 )
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Alignment, Axis, CatalogEntry
 
 __test__ = False
 
@@ -23,7 +23,9 @@ def _single(element: ElementType, *, optional: bool) -> NqlType:
 def _list(element: ElementType, *axes_optional: bool, element_optional: bool) -> NqlType:
     """A list nested once per entry of `axes_optional`, each saying whether
     the list along that axis may be null."""
-    axes = tuple(Axis(Alignment(), optional=optional) for optional in axes_optional)
+    axes = tuple(
+        Axis(Alignment(CatalogEntry("optional")), optional=optional) for optional in axes_optional
+    )
     return NqlType(element, axes, optional=element_optional)
 
 

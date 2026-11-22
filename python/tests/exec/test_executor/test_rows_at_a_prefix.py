@@ -5,12 +5,13 @@ from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
-from nql.types.cardinality import Alignment, Axis, Cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.values import Value
 
 
 def fresh() -> Axis:
-    return Axis(Alignment(), optional=False)
+    """An axis with a fresh alignment, minted as a filter's rows."""
+    return Axis(Alignment(Minted.ROWS), optional=False)
 
 
 a = fresh()

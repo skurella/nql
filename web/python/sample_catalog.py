@@ -3,7 +3,7 @@ queries against. stage-assets stages it next to the nql package."""
 
 from nql.catalog import SchemaCatalog
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Alignment, Axis, CatalogEntry
 from nql.values import Value
 
 # The rows, hand-aligned for reading; ruff leaves them as written.
@@ -65,7 +65,7 @@ def make_catalog():
     catalog = SchemaCatalog()
 
     # ── customers (with nested orders → items + shipments) ──────────
-    items_align = Alignment()
+    items_align = Alignment(CatalogEntry("customers.orders.items"))
     item_type = NqlType(
         StructType(
             fields=(
@@ -77,7 +77,7 @@ def make_catalog():
         cardinality=(Axis(items_align, optional=False),),
         optional=False,
     )
-    shipments_align = Alignment()
+    shipments_align = Alignment(CatalogEntry("customers.orders.shipments"))
     shipment_type = NqlType(
         StructType(
             fields=(
@@ -88,7 +88,7 @@ def make_catalog():
         cardinality=(Axis(shipments_align, optional=False),),
         optional=False,
     )
-    orders_align = Alignment()
+    orders_align = Alignment(CatalogEntry("customers.orders"))
     order_type = NqlType(
         StructType(
             fields=(
@@ -101,7 +101,7 @@ def make_catalog():
         cardinality=(Axis(orders_align, optional=False),),
         optional=False,
     )
-    customers_align = Alignment()
+    customers_align = Alignment(CatalogEntry("customers"))
     catalog.register(
         "customers",
         NqlType(
