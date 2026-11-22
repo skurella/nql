@@ -106,38 +106,36 @@ class Builder:
                 result = self._visit_literal(node, scope)
             case ast.Struct():
                 result = self._visit_struct_literal(node, scope)
-            case ast.FieldAccess():
-                result = self._visit_field_access(node, scope)
+            case ast.Path():
+                result = self._visit_path(node, scope)
             case ast.BinaryExpr():
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
                 result = self._visit_unary_expr(node, scope)
-            case ast.Bracket():
-                result = self._visit_filter(node, scope)
             case ast.Call():
                 result = self._visit_call(node, scope)
             case ast.NameRef():
                 result = self._visit_name_ref(node, scope)
-            case ast.Projection():
-                result = self._visit_projection(node, scope)
             case ast.Pipe():
                 result = self._visit_pipe(node, scope)
-            case ast.ValueProjection():
-                result = self._visit_value_projection(node, scope)
             case _:
                 assert_never(node)
-        # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
-        # keeps the inner span, and a sibling ref keeps its definition's.
+        return self._record(node, result)
+
+    def _record(self, node: ast.Expression | ast.Step, result: lqp.LQPNode) -> lqp.LQPNode:
+        """Record `result` as the LQP of `node`. First span wins: a node
+        shared by a wrapper (`x.(e)` returns e's LQP) keeps the inner span,
+        and a sibling ref keeps its definition's."""
         self._spans.setdefault(result, self._own_span(node))
         self._built[id(node)] = result
         return result
 
     @staticmethod
-    def _own_span(node: ast.Expression) -> Span:
-        """The query text of `node` itself: a bracket or projection is its own
-        `[...]` / `.{...}`, not its input."""
+    def _own_span(node: ast.Expression | ast.Step) -> Span:
+        """The query text of `node` itself: a bracket or struct projection is
+        its own `[...]` / `.{...}`, not its input."""
         match node:
-            case ast.Bracket(suffix_span=span) | ast.Projection(suffix_span=span):
+            case ast.Bracket(suffix_span=span) | ast.StructProjection(suffix_span=span):
                 return span
             case _:
                 return node.span
@@ -162,8 +160,36 @@ class Builder:
         self._spans.setdefault(literal, node.span)
         return self._lift_to_context(literal, 0, scope, node.span)
 
-    def _visit_field_access(self, node: ast.FieldAccess, scope: Scope) -> lqp.LQPNode:
-        obj = self.visit(node.obj, scope)
+    def _visit_path(self, node: ast.Path, scope: Scope) -> lqp.LQPNode:
+        """A path (docs/scope.md): each step is applied to each element of
+        the value before it, in the path's own scope, so a step does not see
+        the names of an earlier step's element."""
+        context = len(context_cardinality(scope))
+        value = self.visit(node.start, scope)
+        before = node.start.span
+        for step in node.steps:
+            assert id(step) not in self._built, "AST node built twice"
+            match step:
+                case ast.Bracket():
+                    # A bracket filters the list the path is walking: it needs
+                    # one in each row of the path's context.
+                    if len(value.output_type.cardinality) <= context:
+                        raise AnnotationError(
+                            singleton_message("filter", context_cardinality(scope)), before
+                        )
+                    value = self._filter(step, value, scope)
+                case ast.FieldAccess():
+                    value = self._field_access(step, value)
+                case ast.StructProjection(struct=struct):
+                    value = self._struct_projection(struct, value, scope)
+                case ast.ValueProjection():
+                    value = self._value_projection(step, value, scope)
+            self._record(step, value)
+            before = step.span
+        return value
+
+    def _field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
+        """The step `.name` applied to `obj`."""
         obj_type = obj.output_type
         if not isinstance(obj_type.element, StructType):
             raise AnnotationError("cannot access field on non-struct type", node.span)
@@ -428,14 +454,11 @@ class Builder:
         assert all(id(arguments[name]) in self._built for name in given_parameters)
         return result
 
-    def _visit_filter(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
-        input_lqp = self.visit(node.obj, scope)
+    def _filter(self, node: ast.Bracket, input_lqp: lqp.LQPNode, scope: Scope) -> lqp.LQPNode:
+        """The bracket `[p]` after `input_lqp`: it filters the list the path
+        is walking, with `p` evaluated once per element."""
         input_type = input_lqp.output_type
         input_cardinality = input_type.cardinality
-        if len(input_cardinality) <= len(context_cardinality(scope)):
-            raise AnnotationError(
-                singleton_message("filter", context_cardinality(scope)), node.obj.span
-            )
 
         self._record_binder(node.binder, input_lqp)
         predicate_scope = self._element_scope(input_lqp, scope, node.binder)
@@ -473,22 +496,25 @@ class Builder:
         bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(node.binder))
         return self.visit(node.body, [*scope, bound_name_frame])
 
-    def _visit_projection(self, node: ast.Projection, scope: Scope) -> lqp.LQPNode:
-        input_lqp = self.visit(node.obj, scope)
-        self._record_binder(node.struct.binder, input_lqp)
+    def _struct_projection(
+        self, struct: ast.Struct, input_lqp: lqp.LQPNode, scope: Scope
+    ) -> lqp.LQPNode:
+        """The step `.{...}`: `struct` applied to each element of `input_lqp`."""
+        self._record_binder(struct.binder, input_lqp)
         input_frame = InputFrame(input_lqp)
-        bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(node.struct.binder))
+        bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(struct.binder))
         projection, _ = self._visit_struct(
-            node.struct.fields, [*scope, input_frame, bound_name_frame], input_frame
+            struct.fields, [*scope, input_frame, bound_name_frame], input_frame
         )
         return projection
 
-    def _visit_value_projection(self, node: ast.ValueProjection, scope: Scope) -> lqp.LQPNode:
-        """`input.(expr)`, typed like one projection field (docs/scope.md):
+    def _value_projection(
+        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
+    ) -> lqp.LQPNode:
+        """The step `.(expr)`, typed like one projection field (docs/scope.md):
         `expr` is visited per element of the input, so its type starts with
         the input's cardinality. There is no node to assemble a struct: the
         value per element is its LQP."""
-        input_lqp = self.visit(node.obj, scope)
         self._record_binder(node.binder, input_lqp)
         element_scope = self._element_scope(input_lqp, scope, node.binder)
         return self.visit(node.expr, element_scope)

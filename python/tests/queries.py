@@ -442,6 +442,11 @@ ACCESS_AND_PROJECTION_QUERIES = [
 ]
 
 SCOPE_QUERIES = [
+    # `.` associates to the right, but in `x.s.t` the step `t` does not see
+    # the names of `x`'s element; in `x.(s.t)` it does.
+    "{x: 1}.({a: x + 1}.{b: x})",
+    "courses.(lectures.{week, s: staff_name})",
+    "courses.lectures.{title}",
     "{students: students, results: results}",
     "{student_names: students.name}",
     "{a: students, b: students}",

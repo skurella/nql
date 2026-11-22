@@ -57,11 +57,22 @@ class Struct(Node):
 
 
 @dataclass(eq=False)
-class FieldAccess(Node):
-    """A dot-access into a struct value, e.g. `{x: 1}.x`. `obj` may be any
-    expression that evaluates to a struct."""
+class Path(Node):
+    """`start` followed by `steps`, in source order: `x[p].a.{...}`. Each step
+    is applied to each element of the value before it (docs/scope.md). A
+    parenthesized path is a start: `(x.a).b` is the path `x.a` followed by
+    `b`. Every step spans the path up to its end: in `x.a.b`, the step `a`
+    spans `x.a`."""
 
-    obj: Expression
+    start: Expression
+    steps: list[Step]
+
+
+@dataclass(eq=False)
+class FieldAccess(Node):
+    """The step `.name`, e.g. the `x` in `{x: 1}.x`: reads a field of each
+    element."""
+
     name: str
 
 
@@ -101,7 +112,6 @@ class Bracket(Node):
     does not know `expr`'s type, so the LQP builder decides what the bracket
     does."""
 
-    obj: Expression
     expr: Expression
     # The bracket's own text, `[...]`, without its input.
     suffix_span: Span
@@ -140,18 +150,6 @@ class NameRef(Node):
 
 
 @dataclass(eq=False)
-class Projection(Node):
-    """A `<input>.{<fields>}` expression: `struct` applied to each element of
-    `obj`. The input frame and the growing output frame are both visible to
-    field expressions, but names do not walk past this boundary."""
-
-    obj: Expression
-    struct: Struct
-    # The projection's own text, `.{...}`, without its input.
-    suffix_span: Span
-
-
-@dataclass(eq=False)
 class Pipe(Node):
     """A `<input> | <body>` expression; see docs/scope.md for its scoping."""
 
@@ -161,27 +159,26 @@ class Pipe(Node):
 
 
 @dataclass(eq=False)
-class ValueProjection(Node):
-    """A `<input>.(<expr>)` expression, a value projection (docs/scope.md)."""
+class StructProjection(Node):
+    """The step `.{<fields>}`, a struct projection: `struct` applied to each
+    element. Compare a value projection, `.(<expr>)`."""
 
-    obj: Expression
+    struct: Struct
+    # The struct projection's own text, `.{...}`.
+    suffix_span: Span
+
+
+@dataclass(eq=False)
+class ValueProjection(Node):
+    """The step `.(<expr>)`, a value projection (docs/scope.md)."""
+
     expr: Expression
     binder: Binder | None = None
 
 
-Expression = (
-    Literal
-    | Struct
-    | FieldAccess
-    | BinaryExpr
-    | UnaryExpr
-    | Bracket
-    | Call
-    | NameRef
-    | Projection
-    | Pipe
-    | ValueProjection
-)
+Step = FieldAccess | StructProjection | ValueProjection | Bracket
+
+Expression = Literal | Struct | Path | BinaryExpr | UnaryExpr | Call | NameRef | Pipe
 
 
 def implied_name(expr: Expression) -> str | None:
@@ -191,7 +188,17 @@ def implied_name(expr: Expression) -> str | None:
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
-        case Projection(obj=obj) | Bracket(obj=obj):
-            return implied_name(obj)
+        case Path(start=start, steps=steps) if all(map(_keeps_name, steps)):
+            return implied_name(start)
         case _:
             return None
+
+
+def _keeps_name(step: Step) -> bool:
+    """Whether a step keeps the name of what it follows: struct projections
+    and brackets do."""
+    match step:
+        case StructProjection() | Bracket():
+            return True
+        case FieldAccess() | ValueProjection():
+            return False

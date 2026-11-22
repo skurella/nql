@@ -30,13 +30,18 @@
 
 ?factor: "-" factor -> neg
        | NOT factor -> not_expr
-       | postfix
+       | path
 
-?postfix: postfix "." IDENT -> field_access
-        | postfix DOT struct -> projection
-        | postfix "." "(" [binder] expression ")" -> value_projection
-        | postfix LSQB [binder] expression "]" -> bracket
-        | atom
+// A path: a start followed by steps. Each step is applied to each element
+// of the value before it: a field name, a projection's struct `{...}`, a
+// value projection `(...)`, or a bracket.
+?path: atom step+ -> path
+     | atom
+
+?step: "." IDENT -> field_access
+     | "." struct -> struct_projection
+     | "." "(" [binder] expression ")" -> value_projection
+     | "[" [binder] expression "]" -> bracket
 
 ?atom: FLOAT          -> float_literal
      | INT            -> int_literal
@@ -81,11 +86,6 @@ NOT: "not"
 ARROW.2: "=>"
 COMPARE: "=" | "!=" | "<=" | ">=" | "<" | ">"
 IDENT: /[a-zA-Z_][a-zA-Z0-9_]*/
-// Named so the parser keeps them: a projection's and a bracket's own text
-// starts at its operator.
-DOT: "."
-LSQB: "["
-
 %import common.INT
 %import common.FLOAT
 %import common.ESCAPED_STRING

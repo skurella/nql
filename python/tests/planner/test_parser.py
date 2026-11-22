@@ -126,6 +126,16 @@ def test_parse_struct_literals(ast_matches_snapshot: Callable[[str], bool], sour
         "{x: 1}.x",
         "{a: {b: 2}}.a.b",
         "{x: 1}.x",
+        # `.` associates to the right, and a bracket belongs to the step
+        # before it.
+        "x.a[p].b",
+        "x.a.b[p]",
+        "(x.a)[p]",
+        "x.(e)[p]",
+        "x[p].a",
+        "x.{a}.{b}",
+        "-x.a.b",
+        "x.a[l => l > 1]",
     ],
 )
 def test_parse_field_access(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:

@@ -687,12 +687,28 @@
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_annotation_error[courses.lectures.{week, s: staff_name}]
+  '''
+  name 'staff_name' not in scope
+  
+  1 | courses.lectures.{week, s: staff_name}
+    |                            ^^^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[courses.lectures[courses.staff_name = "Mead"]]
   '''
   filter predicate has incompatible cardinality
   
   1 | courses.lectures[courses.staff_name = "Mead"]
     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.lectures[week > count(labs)].{week}]
+  '''
+  name 'labs' not in scope
+  
+  1 | courses.lectures[week > count(labs)].{week}
+    |                               ^^^^
   '''
 # ---
 # name: test_annotation_error[courses.{a: lectures.week, b: a + a}]
@@ -1689,6 +1705,14 @@
     |                       ^
   '''
 # ---
+# name: test_binder_annotation_error[courses.lectures[l => it.week > 1]]
+  '''
+  'it' is not bound here: the binder 'l' takes its place
+  
+  1 | courses.lectures[l => it.week > 1]
+    |                       ^^
+  '''
+# ---
 # name: test_binder_annotation_error[courses.{c => t: it.title}]
   '''
   'it' is not bound here: the binder 'c' takes its place
@@ -2589,6 +2613,14 @@
     |                ^^^^^^^
   '''
 # ---
+# name: test_it_annotation_error[students.(cohort[it > 2023])]
+  '''
+  filter requires a non-singleton input; this is a single value per enclosing row
+  
+  1 | students.(cohort[it > 2023])
+    |           ^^^^^^
+  '''
+# ---
 # name: test_it_annotation_error[students.cohort.{*}]
   '''
   '*' needs a struct input to expand
@@ -3111,6 +3143,12 @@
 # name: test_scope_annotations[count(courses)]
   'int'
 # ---
+# name: test_scope_annotations[courses.(lectures.{week, s: staff_name})]
+  '{week: int, s: text} @ (A, B)'
+# ---
+# name: test_scope_annotations[courses.lectures.{title}]
+  '{title: text} @ (A, B)'
+# ---
 # name: test_scope_annotations[courses.lectures.{week, c: courses.title}]
   '{week: int, c: text @ (A,)} @ (A, B)'
 # ---
@@ -3224,6 +3262,9 @@
 # ---
 # name: test_scope_annotations[{students: students, results: results}]
   '{students: {name: text, cohort: int} @ (A,), results: {student_name: text, course_title: text, grade: int} @ (B,)}'
+# ---
+# name: test_scope_annotations[{x: 1}.({a: x + 1}.{b: x})]
+  '{b: int}'
 # ---
 # name: test_scope_annotations[{x: 1}.{a: 1, b: a}]
   '{a: int, b: int}'
