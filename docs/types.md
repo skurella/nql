@@ -197,7 +197,8 @@ right side.
 | `has_value(x)` | For `x: T?`, a `bool` that is not optional: true exactly when `x` is present. |
 | `x!` | For `x: T?`, the present `T`, or an execution error on null. |
 
-`avg(marks) ?? 0` has type `float` and is `0.0` for an empty list of marks.
+For `marks: list(int)`, `avg(marks) ?? 0` has type `float` and is `0.0` for an
+empty list.
 On an operand that is not optional, `??`, `has_value` and `!` are annotation
 errors. This includes a list that is not optional but has optional elements:
 for `rows.mark : list(int?)`, write `rows.(mark ?? 0)`, not `rows.mark ?? 0`.
@@ -228,10 +229,12 @@ the [language spec](query-language.md#aggregates).
 No field of a `group`'s `by:` struct may be optional; later, rows with a null
 key may form one group. `flatten` does not accept optional inner lists. Both
 are annotation errors. Write
-`flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`.
+`flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`, which is safe
+under the proposed filter rule in [Evaluation](#evaluation).
 
 Only steps, scalar operators and casts carry null; functions do not. A cast
-to `T?` gives null for a null value, per element over a list. An optional
+to `T?` gives null for a null value, per element over a list, and a null list
+gives null: for `ys: list(timestamp)?`, `ys::date?` has type `list(date?)?`. An optional
 argument to a scalar function, including a list with optional elements that
 it would lift over, and an optional list passed to an aggregate,
 `group` or `flatten`, are annotation errors: for
