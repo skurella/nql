@@ -135,14 +135,15 @@ def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozense
 
 def _concatenate_axes(value: Value, depth: int) -> Value:
     """Concatenates `depth` nested list levels into one row-major list.
-    Empty nested lists contribute no elements."""
+    Empty and null nested lists contribute no elements."""
     assert depth >= 1
     if value is SKIPPED:
         return SKIPPED
     assert isinstance(value, list)
     if depth == 1:
         return value
-    inner = [_concatenate_axes(item, depth - 1) for item in value]
+    # A null inner list adds no elements.
+    inner = [_concatenate_axes(item, depth - 1) for item in value if item is not None]
     if any(item is SKIPPED for item in inner):
         return SKIPPED
     return [element for item in cast(list[list[Value]], inner) for element in item]

@@ -3,6 +3,7 @@ typed and builds its LQP node. The LQP builder types a call through them;
 what a node holds for the executor is in `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar
@@ -137,6 +138,29 @@ class ListFunction(ABC):
     def build(self, call: Call) -> lqp.LQPNode: ...
 
 
+def carrying_null(
+    argument: lqp.LQPNode, depth: int, build: Callable[[lqp.LQPNode], lqp.LQPNode]
+) -> lqp.LQPNode:
+    """A function's node over `argument`, built by `build` from the argument
+    it takes. A function carries the outermost `?` of its argument, the
+    value `depth` levels in, one per row of the context K (docs/types.md):
+    `build` gets the argument made present, and the result is null where
+    the argument is, as with a step."""
+    argument_type = argument.output_type
+    if not argument_type.is_optional_at(depth):
+        return build(argument)
+    present = lqp.SkipNullNode(
+        output_type=argument_type.with_optional_at(depth, False), input=argument, depth=depth
+    )
+    result = build(present)
+    return lqp.RestoreNullNode(
+        output_type=result.output_type.with_optional_at(depth, True),
+        value=result,
+        mask=argument,
+        depth=depth,
+    )
+
+
 @dataclass(frozen=True)
 class AggregateFunction(ListFunction, Aggregate):
     """An aggregate called as a list function: it folds the first axis of
@@ -186,31 +210,28 @@ class AggregateFunction(ListFunction, Aggregate):
                 call.span,
             )
 
-        # An optional list is not folded (docs/types.md); only `count` takes
-        # optional elements, and counts them.
+        # Only `count` takes optional elements, and counts them.
         depth = len(cardinality)
-        if operand_type.is_optional_at(depth):
-            raise AnnotationError(
-                f"aggregate '{self.name}' takes a list that is not optional; assert it"
-                f" with '!', e.g. {self.name}(xs!), or apply the aggregate in a step on"
-                " the optional struct that holds it, e.g. transcript.(count(marks))",
-                call.span,
-            )
         if operand_type.is_optional_at(depth + 1) and not self.accepts_optional_elements:
             raise AnnotationError(
                 f"aggregate '{self.name}' takes elements that are not optional;"
                 f" resolve them first, e.g. {self.name}(xs.(it ?? 0))",
                 call.span,
             )
-        return lqp.AggregateNode(
-            output_type=NqlType(
-                element_type,
-                cardinality,
-                (*operand_type.optional[:depth], self.optional_result),
-            ),
-            function=self,
-            operand=operand,
-        )
+
+        # A null list gives null.
+        def fold(present: lqp.LQPNode) -> lqp.LQPNode:
+            return lqp.AggregateNode(
+                output_type=NqlType(
+                    element_type,
+                    cardinality,
+                    (*present.output_type.optional[:depth], self.optional_result),
+                ),
+                function=self,
+                operand=present,
+            )
+
+        return carrying_null(operand, depth, fold)
 
 
 @dataclass(frozen=True)
@@ -252,7 +273,6 @@ class GroupFunction(ListFunction):
         input_type = input_lqp.output_type
         if not isinstance(input_type.element, StructType):
             raise AnnotationError("group requires a struct", call.span)
-        input_struct = input_type.element
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(call.context):
             raise AnnotationError(singleton_message("group", call.context), call.span)
@@ -263,27 +283,25 @@ class GroupFunction(ListFunction):
                 call.span,
             )
         depth = len(call.context)
-        if input_type.is_optional_at(depth):
-            raise AnnotationError("group takes a list that is not optional", call.span)
         if input_type.is_optional_at(depth + 1):
             raise AnnotationError(
                 "group takes elements that are not optional; keep the present ones"
                 " first, e.g. group(xs[has_value(it)].(it!))",
                 call.span,
             )
+        # A null list gives null.
+        return carrying_null(input_lqp, depth, lambda present: self._groups(call, present))
+
+    def _groups(self, call: Call, input_lqp: lqp.LQPNode) -> lqp.LQPNode:
+        """The groups of `input_lqp`, a present list of structs one axis past
+        the context."""
+        input_type = input_lqp.output_type
+        input_struct = struct_element(input_type)
+        depth = len(call.context)
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
         key_struct = struct_element(key_lqp.output_type)
-
-        # No key may be optional: null keys do not form a group (yet).
-        for key_field in key_struct.fields:
-            if key_field.field_type.is_optional_at(0):
-                raise AnnotationError(
-                    f"group key {key_field.name!r} is optional; resolve it,"
-                    f" e.g. {{{key_field.name}: {key_field.name} ?? ...}}",
-                    call.function_span("by", key_field.name),
-                )
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
         if key_struct.has_field("value"):
@@ -433,18 +451,21 @@ class FlattenFunction(ListFunction):
                 " it needs a nested list",
                 call.span,
             )
-        # Neither the list nor its inner lists may be optional.
-        if any(input_type.optional[len(context) : len(input_type.cardinality)]):
-            raise AnnotationError(
-                "flatten takes lists that are not optional, inner lists included",
-                call.span,
+
+        # A null list gives null; a null inner list adds no elements. The
+        # concatenated list keeps whether its elements are optional.
+        def concatenate(present: lqp.LQPNode) -> lqp.LQPNode:
+            output_optional = (
+                *present.output_type.optional[: len(context)],
+                False,
+                input_type.optional[-1],
             )
-        # The concatenated list keeps whether its elements are optional.
-        output_optional = (*input_type.optional[: len(context)], False, input_type.optional[-1])
-        return lqp.FlattenNode(
-            output_type=NqlType(input_type.element, (*context, Alignment()), output_optional),
-            input=input_lqp,
-        )
+            return lqp.FlattenNode(
+                output_type=NqlType(input_type.element, (*context, Alignment()), output_optional),
+                input=present,
+            )
+
+        return carrying_null(input_lqp, len(context), concatenate)
 
 
 @dataclass(frozen=True)

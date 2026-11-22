@@ -141,6 +141,29 @@ TYPED = [
     ("r.(1 / count(xs[false].(f)))", "float?", "null"),
     ("r.(x => min(xs[false].(x.f))!)", "int?", "null"),
     ("s_null.(1 / count(group(xs[false].{a: g ?? 0})))", "float?", "null"),
+    # Aggregates, group and flatten carry null: a null list gives null.
+    ("count(zs)", "int?", "2"),
+    ("count(ys)", "int?", "null"),
+    ("zs | count(it)", "int?", "2"),
+    ("min(empty_zs)", "int?", "null"),
+    ("count(transcript.marks)", "int?", "null"),
+    ("transcripts.(count(marks))", "int? @ (A,)", "[null, 0, 2]"),
+    ("people.(sum(scores))", "int? @ (A,)", "[7, null, 0]"),
+    ("flatten(ys.(xs))", "int @ (A,)?", "null"),
+    # flatten skips a null inner list.
+    ("flatten(nested)", "int @ (A,)", "[1, 2]"),
+    ("flatten(transcripts.marks)", "int? @ (A,)", "[null, 8]"),
+    # Null keys form one group.
+    (
+        "group(xs.{k: mark}, by: {k}, into: {n: count(it)})",
+        "{k: int?, n: int} @ (A,)",
+        '[{"k": null, "n": 3}]',
+    ),
+    (
+        "group(people, by: {a: address}, into: {n: count(it)}).n",
+        "int @ (A,)",
+        "[1, 1, 1]",
+    ),
     # The pipe binds the whole value, null included.
     ("mark | it + 1", "int?", "null"),
 ]
@@ -171,14 +194,7 @@ ANNOTATION_ERRORS: list[tuple[str, str]] = [
     ("xs!", "needs an optional value"),
     ("sum(marks)", "elements that are not optional"),
     ("sum(people.age)", "elements that are not optional"),
-    ("count(transcript.marks)", "list that is not optional"),
-    ("transcripts.(count(marks))", "list that is not optional"),
-    ("count(zs)", "list that is not optional"),
-    ("zs | count(it)", "list that is not optional"),
-    ("people.(sum(scores))", "list that is not optional"),
-    ("flatten(nested)", "lists that are not optional"),
     ("group(rows)", "elements that are not optional"),
-    ("group(people, by: {age})", "key 'age' is optional"),
 ]
 
 
