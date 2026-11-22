@@ -271,7 +271,12 @@ FLATTEN_ANNOTATION_ERROR_QUERIES = [
     "flatten(courses.lectures, degrees.years)",
     # The inner flatten leaves one list: nothing left to flatten.
     "flatten(flatten(degrees.years.modules))",
-    "flatten(group(courses.lectures, by: {week}))",
+    "flatten(group(flatten(courses.lectures), by: {week}))",
+    # `group` groups the immediate elements of its input: over a nested
+    # list, flatten first. The hint is given only when flattening would help.
+    "group(courses.lectures, by: {week})",
+    "degrees.{g: group(years.modules, by: {credits})}",
+    "group(courses.lectures.week)",
 ]
 
 BINDER_ANNOTATION_ERROR_QUERIES = [

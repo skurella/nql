@@ -193,7 +193,7 @@ class AggregateFunction(ListFunction, Aggregate):
 
 @dataclass(frozen=True)
 class GroupFunction(ListFunction):
-    """Partitions the rows of its input past K by a key, `group`."""
+    """Partitions the immediate elements of its input by a key, `group`."""
 
     positional_parameters = (Parameter("input"),)
     named_parameters = (
@@ -211,12 +211,12 @@ class GroupFunction(ListFunction):
         element, as with `by: {*}`: `group` finds distinct elements and
         `value` holds each one's occurrences.
 
-        `group` takes its input as it is at the enclosing context K: every
-        axis of `x` past K is concatenated into one list of elements, which
-        the groups partition, once per row of K. At top level
-        `group(courses.lectures, by: {week})` groups all lectures by week, not
-        each course's; inside `courses.{...}`, `group(lectures, by: {week})`
-        groups each course's.
+        `group` groups the immediate elements of `x`, once per row of the
+        enclosing context K, so `x` has exactly one axis past K. At top level
+        `group(courses.lectures, by: {week})` is an error, since each element
+        is one course's list of lectures: `group(flatten(courses.lectures),
+        by: {week})` groups all lectures by week, and inside `courses.{...}`,
+        `group(lectures, by: {week})` groups each course's.
 
         `value` rows are the elements without the fields the key carries:
         an element field is dropped when `by:` has a field of that name
@@ -234,6 +234,12 @@ class GroupFunction(ListFunction):
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(call.context):
             raise AnnotationError(singleton_message("group", call.context), call.span)
+        if len(input_cardinality) > len(call.context) + 1:
+            raise AnnotationError(
+                "group takes struct elements, but each element here is a list;"
+                " flatten first: group(flatten(...), ...)",
+                call.span,
+            )
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
@@ -274,8 +280,8 @@ class GroupFunction(ListFunction):
             StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
             cardinality=(Alignment(),),
         )
-        # Every axis of the input past the context is concatenated into one
-        # list of rows, which the groups partition.
+        # The groups partition the input's elements, once per row of the
+        # context.
         output_cardinality = (*call.context, Alignment())
         group_struct = StructType(
             fields=(

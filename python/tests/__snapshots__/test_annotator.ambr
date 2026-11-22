@@ -2119,6 +2119,14 @@
     |             ^^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_flatten_annotation_error[degrees.{g: group(years.modules, by: {credits})}]
+  '''
+  group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)
+  
+  1 | degrees.{g: group(years.modules, by: {credits})}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_flatten_annotation_error[flatten(courses.lectures, by: {week})]
   '''
   function 'flatten' has no parameter 'by'
@@ -2151,12 +2159,12 @@
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_flatten_annotation_error[flatten(group(courses.lectures, by: {week}))]
+# name: test_flatten_annotation_error[flatten(group(flatten(courses.lectures), by: {week}))]
   '''
   flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
-  1 | flatten(group(courses.lectures, by: {week}))
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  1 | flatten(group(flatten(courses.lectures), by: {week}))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_flatten_annotation_error[flatten(students)]
@@ -2165,6 +2173,22 @@
   
   1 | flatten(students)
     | ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten_annotation_error[group(courses.lectures, by: {week})]
+  '''
+  group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)
+  
+  1 | group(courses.lectures, by: {week})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten_annotation_error[group(courses.lectures.week)]
+  '''
+  group requires a struct
+  
+  1 | group(courses.lectures.week)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_flatten_annotations[courses.{title, n: count(flatten(courses.lectures))}]
@@ -2221,13 +2245,16 @@
 # name: test_flatten_annotations[group(flatten(courses.lectures), by: {week}).{week, n: count(value)}]
   '{week: int, n: int} @ (A,)'
 # ---
+# name: test_group_by_annotations[courses.(group(lectures, by: {week}))]
+  '{week: int, value: {title: text} @ (C,)} @ (A, B)'
+# ---
 # name: test_group_by_annotations[courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))]
   '{late: bool, n: int} @ (A, B)'
 # ---
 # name: test_group_by_annotations[courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), t: c.title})}]
   '{weeks: {late: bool, n: int, t: text} @ (B,)} @ (A,)'
 # ---
-# name: test_group_by_annotations[courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}]
+# name: test_group_by_annotations[courses.{title, g: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}}]
   '{title: text, g: {week: int, n: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[courses.{title, weeks: group(lectures, by: {late: week > 1}, into: {n: count(it)})}]
@@ -2257,13 +2284,13 @@
 # name: test_group_by_annotations[degrees.{name, by_n: group(years, by: {n: count(modules)}, into: {years: it.year})}]
   '{name: text, by_n: {n: int, years: int @ (C,)} @ (B,)} @ (A,)'
 # ---
-# name: test_group_by_annotations[degrees.{name, g: group(years.modules, by: {big: credits >= 20}, into: {n: count(it)})}]
+# name: test_group_by_annotations[degrees.{name, g: group(flatten(years.modules), by: {big: credits >= 20}, into: {n: count(it)})}]
   '{name: text, g: {big: bool, n: int} @ (B,)} @ (A,)'
 # ---
-# name: test_group_by_annotations[degrees.{name, g: group(years.modules, by: {credits}).{credits, n: count(value)}}]
+# name: test_group_by_annotations[degrees.{name, g: group(flatten(years.modules), by: {credits}).{credits, n: count(value)}}]
   '{name: text, g: {credits: int, n: int} @ (B,)} @ (A,)'
 # ---
-# name: test_group_by_annotations[degrees.{name, g: group(years.modules, by: {d: name, credits}).{d, credits, n: count(value)}}]
+# name: test_group_by_annotations[degrees.{name, g: group(flatten(years.modules), by: {d: name, credits}).{d, credits, n: count(value)}}]
   '{name: text, g: {d: text, credits: int, n: int} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[degrees.{x: group(years, by: {n: count(modules)})}]
@@ -2305,22 +2332,22 @@
 # name: test_group_by_annotations[group(courses, by: {title})]
   '{title: text, value: {staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)} @ (A,)'
 # ---
-# name: test_group_by_annotations[group(courses.(lectures.{week, staff_name}), by: {week}).{week, s: value.staff_name}]
-  '{week: int, s: text @ (B,)} @ (A,)'
-# ---
-# name: test_group_by_annotations[group(courses.lectures, by: {late: week > 1})]
-  '{late: bool, value: {week: int, title: text} @ (B,)} @ (A,)'
-# ---
-# name: test_group_by_annotations[group(courses.lectures, by: {week})]
-  '{week: int, value: {title: text} @ (B,)} @ (A,)'
-# ---
-# name: test_group_by_annotations[group(courses.lectures, by: {week}, into: {n: count(it), titles: it.title})]
-  '{week: int, n: int, titles: text @ (B,)} @ (A,)'
-# ---
 # name: test_group_by_annotations[group(courses.{w: lectures.week}).{w, n: count(value)}]
   '{w: int @ (B,), n: int} @ (A,)'
 # ---
-# name: test_group_by_annotations[group(degrees.years.modules, by: {credits}).{credits, n: count(value)}]
+# name: test_group_by_annotations[group(flatten(courses.(lectures.{week, staff_name})), by: {week}).{week, s: value.staff_name}]
+  '{week: int, s: text @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(flatten(courses.lectures), by: {late: week > 1})]
+  '{late: bool, value: {week: int, title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(flatten(courses.lectures), by: {week})]
+  '{week: int, value: {title: text} @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(flatten(courses.lectures), by: {week}, into: {n: count(it), titles: it.title})]
+  '{week: int, n: int, titles: text @ (B,)} @ (A,)'
+# ---
+# name: test_group_by_annotations[group(flatten(degrees.years.modules), by: {credits}).{credits, n: count(value)}]
   '{credits: int, n: int} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(group(courses, by: {lectures}), by: {lectures})]

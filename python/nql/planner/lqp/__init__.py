@@ -131,9 +131,8 @@ class GroupByNode(AbstractLQPNode):
     listed by `value`'s type, which `group`'s declaration decides.
 
     The groups are formed once per row of the enclosing context `K`, the
-    output's cardinality without its last axis: every axis of `input` past
-    `K` is concatenated into one list of rows first. The output mints a fresh
-    alignment for its groups."""
+    output's cardinality without its last axis, from the rows on `input`'s
+    one axis past `K`. The output mints a fresh alignment for its groups."""
 
     input: LQPNode
     key: LQPNode
@@ -147,9 +146,12 @@ class GroupByNode(AbstractLQPNode):
         )
         assert output_cardinality, "GroupByNode output has empty cardinality"
         context = output_cardinality[:-1]
-        assert (
-            len(input_cardinality) > len(context) and input_cardinality[: len(context)] == context
-        ), f"GroupByNode input {input_cardinality} does not extend its context {context}"
+        assert len(input_cardinality) == len(context) + 1, (
+            f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
+        )
+        assert input_cardinality[:-1] == context, (
+            f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
+        )
         assert output_cardinality[-1] not in input_cardinality, (
             f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
             f"for its groups (input {input_cardinality})"
