@@ -153,7 +153,8 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
                 StructType(
                     fields=(FieldDef("key", row_type(())), FieldDef("value", row_type((a,))))
                 ),
-                cardinality=(Alignment(),),
+                cardinality=(Axis(Alignment(), optional=False),),
+                optional=False,
             ),
             rows(a),
             key_at(a),

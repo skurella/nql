@@ -71,11 +71,11 @@ It compared the shapes of all nodes with equal cardinality.
   alignments position by position) exist on branch
   `alignment-representatives`. They land with the first change that calls
   them (see "Representatives" below).
-- **Rejected: recording each axis's owning axis in the cardinality.** That
+- **Rejected: recording each axis's owning axis in its `Axis`.** That
   fixes a lift that regroups without new alignments, but not `single` or
-  row access: no position can name "the row `single` picked". It also
-  changes the shape of `Cardinality` everywhere, and the plan already
-  shows the regrouping through the `LiftNode`.
+  row access: no position can name "the row `single` picked", so those
+  still need fresh alignments. The plan already shows the regrouping
+  through the `LiftNode`.
 - **Not yet: sharing equal nodes.** On main a node stands for one place in
   the query, which the source spans, playground hover and plan graph rely
   on.

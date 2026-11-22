@@ -10,25 +10,37 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.parser import Parser
 from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
-from nql.types.cardinality import Alignment, Minted, claim
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, claim
 from tests import queries
 from tests.catalog import CatalogAlignments
 
 
-def rows(*cardinality: Alignment) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=row_type(cardinality), key="rows")
+def axis(alignment: Alignment) -> Axis:
+    return Axis(alignment, optional=False)
 
 
-def row_type(cardinality: tuple[Alignment, ...]) -> NqlType:
-    return NqlType(StructType(fields=(FieldDef("x", NqlType(IntType())),)), cardinality=cardinality)
+def rows(*alignments: Alignment) -> lqp.ScanNode:
+    return lqp.ScanNode(output_type=row_type(tuple(map(axis, alignments))), key="rows")
+
+
+def row_type(cardinality: Cardinality) -> NqlType:
+    return NqlType(
+        StructType(fields=(FieldDef("x", NqlType(IntType(), optional=False)),)),
+        cardinality=cardinality,
+        optional=False,
+    )
 
 
 def filtered(source: lqp.LQPNode) -> lqp.FilterNode:
     """`source` filtered on its last axis, minting a fresh alignment."""
     cardinality = source.output_type.cardinality
-    predicate = lqp.ScanNode(output_type=NqlType(BoolType(), cardinality=cardinality), key="keep")
+    predicate = lqp.ScanNode(
+        output_type=NqlType(BoolType(), cardinality=cardinality, optional=False), key="keep"
+    )
     return lqp.FilterNode(
-        output_type=row_type((*cardinality[:-1], Alignment())), input=source, predicate=predicate
+        output_type=row_type((*cardinality[:-1], axis(Alignment()))),
+        input=source,
+        predicate=predicate,
     )
 
 
@@ -53,7 +65,7 @@ def only_node[N](root: lqp.LQPNode, kind: type[N]) -> N:
 
 def test_filter_claims_its_rows_alignment() -> None:
     node = filtered(rows(Alignment()))
-    minted = node.output_type.cardinality[-1]
+    minted = node.output_type.cardinality[-1].alignment
     assert minted.minter is node
     assert minted.minted_as is Minted.ROWS
 
@@ -63,10 +75,10 @@ def test_group_claims_its_groups_and_value_alignments(
 ) -> None:
     root = Builder(catalog).build(parser.parse("group(results, by: {course_title})"))
     group = only_node(root, lqp.GroupByNode)
-    groups = group.output_type.cardinality[-1]
+    groups = group.output_type.cardinality[-1].alignment
     group_struct = group.output_type.element
     assert isinstance(group_struct, StructType)
-    value = group_struct.get_field("value").field_type.cardinality[0]
+    value = group_struct.get_field("value").field_type.cardinality[0].alignment
     assert (groups.minter, groups.minted_as) == (group, Minted.GROUPS)
     assert (value.minter, value.minted_as) == (group, Minted.VALUE)
 
@@ -74,19 +86,20 @@ def test_group_claims_its_groups_and_value_alignments(
 def test_flatten_claims_its_rows_alignment(parser: Parser, catalog: SchemaCatalog) -> None:
     root = Builder(catalog).build(parser.parse("flatten(degrees.years)"))
     flatten = only_node(root, lqp.FlattenNode)
-    minted = flatten.output_type.cardinality[-1]
+    minted = flatten.output_type.cardinality[-1].alignment
     assert (minted.minter, minted.minted_as) == (flatten, Minted.ROWS)
 
 
 def test_an_alignment_is_minted_once() -> None:
     first = filtered(rows(Alignment()))
-    minted = first.output_type.cardinality[-1]
+    minted = first.output_type.cardinality[-1].alignment
     source = rows(Alignment())
     predicate = lqp.ScanNode(
-        output_type=NqlType(BoolType(), cardinality=source.output_type.cardinality), key="keep"
+        output_type=NqlType(BoolType(), cardinality=source.output_type.cardinality, optional=False),
+        key="keep",
     )
     with pytest.raises(AssertionError, match="already minted"):
-        lqp.FilterNode(output_type=row_type((minted,)), input=source, predicate=predicate)
+        lqp.FilterNode(output_type=row_type((axis(minted),)), input=source, predicate=predicate)
     assert minted.minter is first
 
 
@@ -101,7 +114,7 @@ def test_a_node_mints_distinct_alignments() -> None:
 def test_a_claim_checks_every_alignment_before_claiming_any() -> None:
     node = filtered(rows(Alignment()))
     fresh = Alignment()
-    already_minted = filtered(rows(Alignment())).output_type.cardinality[-1]
+    already_minted = filtered(rows(Alignment())).output_type.cardinality[-1].alignment
     with pytest.raises(AssertionError, match="already minted"):
         claim(node, ((fresh, Minted.GROUPS), (already_minted, Minted.VALUE)))
     assert fresh.minter is None
