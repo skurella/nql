@@ -121,12 +121,17 @@ def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozense
 
 def _concatenate_axes(value: Value, depth: int) -> list[Value]:
     """Concatenates `depth` nested list levels into one row-major list.
-    Empty nested lists contribute no elements."""
+    Empty and null nested lists contribute no elements."""
     assert depth >= 1
     assert isinstance(value, list)
     if depth == 1:
         return value
-    return [element for item in value for element in _concatenate_axes(item, depth - 1)]
+    return [
+        element
+        for item in value
+        if item is not None
+        for element in _concatenate_axes(item, depth - 1)
+    ]
 
 
 def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:

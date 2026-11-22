@@ -245,13 +245,21 @@ def _apply_all(values: list[Value]) -> Value:
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
-    "count": AggregateFunction("count", _count_resolve, _apply_count, accepts_lists=True),
-    "sum": AggregateFunction("sum", _sum_min_max_resolve, _apply_sum),
-    "min": AggregateFunction("min", _sum_min_max_resolve, _apply_min),
-    "max": AggregateFunction("max", _sum_min_max_resolve, _apply_max),
-    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg),
-    "any": AggregateFunction("any", _bool_resolve, _apply_any),
-    "all": AggregateFunction("all", _bool_resolve, _apply_all),
+    "count": AggregateFunction(
+        "count", _count_resolve, _apply_count, accepts_lists=True, accepts_optional_elements=True
+    ),
+    "sum": AggregateFunction(
+        "sum", _sum_min_max_resolve, _apply_sum, accepts_optional_elements=False
+    ),
+    "min": AggregateFunction(
+        "min", _sum_min_max_resolve, _apply_min, accepts_optional_elements=False
+    ),
+    "max": AggregateFunction(
+        "max", _sum_min_max_resolve, _apply_max, accepts_optional_elements=False
+    ),
+    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg, accepts_optional_elements=False),
+    "any": AggregateFunction("any", _bool_resolve, _apply_any, accepts_optional_elements=False),
+    "all": AggregateFunction("all", _bool_resolve, _apply_all, accepts_optional_elements=False),
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
 }

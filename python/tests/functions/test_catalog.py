@@ -24,7 +24,9 @@ def _resolve_product(element_type: ElementType) -> ElementType | None:
 def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
     """The executor uses the declaration the builder resolved, so a catalog
     passed to the builder is all a query needs."""
-    product = AggregateFunction("product", _resolve_product, _apply_product)
+    product = AggregateFunction(
+        "product", _resolve_product, _apply_product, accepts_optional_elements=False
+    )
     functions = FunctionCatalog({**LIST_FUNCTIONS, "product": product}, BINARY_OPS, UNARY_OPS)
     catalog = build_test_catalog(build_catalog_alignments())
     query = Parser().parse("courses.{title, p: product(lectures.week)}")

@@ -11,6 +11,12 @@
   ]
   '''
 # ---
+# name: test_optional_results[count(marks)]
+  '3'
+# ---
+# name: test_optional_results[count(people.scores)]
+  '3'
+# ---
 # name: test_optional_results[customer.address.city]
   'null'
 # ---
@@ -56,6 +62,31 @@
   ]
   '''
 # ---
+# name: test_optional_results[flatten(deep)]
+  '''
+  [
+    1,
+    2,
+    3
+  ]
+  '''
+# ---
+# name: test_optional_results[flatten(nested)]
+  '''
+  [
+    1,
+    2
+  ]
+  '''
+# ---
+# name: test_optional_results[flatten(transcripts.marks)]
+  '''
+  [
+    null,
+    8
+  ]
+  '''
+# ---
 # name: test_optional_results[flatten(xs.(marks))]
   '''
   [
@@ -83,12 +114,116 @@
   ]
   '''
 # ---
+# name: test_optional_results[group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})]
+  '''
+  [
+    {
+      "m": 6,
+      "n": 3
+    },
+    {
+      "m": null,
+      "n": 3
+    },
+    {
+      "m": 8,
+      "n": 3
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[group(people, by: {a: {b: age}}, into: {n: count(it)}).a]
+  '''
+  [
+    {
+      "b": 36
+    },
+    {
+      "b": null
+    },
+    {
+      "b": 20
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[group(people, by: {address}, into: {n: count(it)}).address]
+  '''
+  [
+    {
+      "city": "London"
+    },
+    null,
+    {
+      "city": "Paris"
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[group(people, by: {age}, into: {n: count(it)})]
+  '''
+  [
+    {
+      "age": 36,
+      "n": 1
+    },
+    {
+      "age": null,
+      "n": 1
+    },
+    {
+      "age": 20,
+      "n": 1
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[group(people, by: {name}, into: {c: count(age)}).c]
+  '''
+  [
+    1,
+    1,
+    1
+  ]
+  '''
+# ---
 # name: test_optional_results[group(people, by: {name}, into: {n: count(it)}).n]
   '''
   [
     1,
     1,
     1
+  ]
+  '''
+# ---
+# name: test_optional_results[group(people, by: {scores}, into: {n: count(it)})]
+  '''
+  [
+    {
+      "n": 1,
+      "scores": [
+        3,
+        4
+      ]
+    },
+    {
+      "n": 1,
+      "scores": null
+    },
+    {
+      "n": 1,
+      "scores": []
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[group(xs.{k: mark}, by: {k}, into: {n: count(it)})]
+  '''
+  [
+    {
+      "k": null,
+      "n": 3
+    }
   ]
   '''
 # ---
@@ -295,6 +430,33 @@
 # ---
 # name: test_optional_results[true or flag]
   'true'
+# ---
+# name: test_optional_results[xs.(count(marks))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.(flatten(nested))]
+  '''
+  [
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      2
+    ]
+  ]
+  '''
 # ---
 # name: test_optional_results[xs.(mark)]
   '''

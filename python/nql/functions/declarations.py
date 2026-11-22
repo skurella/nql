@@ -15,7 +15,6 @@ from nql.types import (
     FieldDef,
     NqlType,
     StructType,
-    contains_optional,
     effective_field_type,
     optional_at,
     optional_from,
@@ -186,14 +185,16 @@ class AggregateFunction(ListFunction, Aggregate):
                 f" is a list; flatten first: {self.name}(flatten(...))",
                 call.span,
             )
-        # Aggregates over optional values are not supported yet.
+        # An aggregate of an optional list is not supported yet. Only an
+        # aggregate that accepts optional elements takes them: `count`
+        # counts them.
         if optional_at(operand_type, len(cardinality)):
             raise UnsupportedError(
                 f"aggregate '{self.name}' of an optional list is not supported yet", call.span
             )
-        if optional_from(operand_type, len(cardinality) + 1):
-            raise UnsupportedError(
-                f"aggregate '{self.name}' over optional elements is not supported yet", call.span
+        if optional_from(operand_type, len(cardinality) + 1) and not self.accepts_optional_elements:
+            raise AnnotationError(
+                f"aggregate '{self.name}' takes elements that are not optional", call.span
             )
         return lqp.AggregateNode(
             output_type=NqlType(element_type, cardinality, optional=False),
@@ -259,14 +260,6 @@ class GroupFunction(ListFunction):
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
         key_struct = struct_element(key_lqp.output_type)
-
-        # Optional keys are not supported yet.
-        for key_field in key_struct.fields:
-            if contains_optional(key_field.field_type):
-                raise UnsupportedError(
-                    f"group key {key_field.name!r} may contain null, which is not supported yet",
-                    call.function_span("by", key_field.name),
-                )
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
         if key_struct.has_field("value"):
@@ -416,11 +409,10 @@ class FlattenFunction(ListFunction):
                 " it needs a nested list",
                 call.span,
             )
-        if any(axis.optional for axis in input_type.cardinality[len(context) :]):
-            raise UnsupportedError(
-                "flatten of an optional list or optional inner lists is not supported yet",
-                call.span,
-            )
+        # An optional list is not supported yet; a null inner list adds no
+        # elements.
+        if optional_at(input_type, len(context)):
+            raise UnsupportedError("flatten of an optional list is not supported yet", call.span)
         return lqp.FlattenNode(
             # Concatenating keeps the elements as they are.
             output_type=NqlType(

@@ -17637,6 +17637,41 @@ error annotation at 5-10: "filter predicate must be bool, not bool?"
 check error: the run's error
 hover (none)
 
+query "sum(marks)"
+error annotation at 0-10: "aggregate 'sum' takes elements that are not optional"
+  1 | sum(marks)
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "min(marks)"
+error annotation at 0-10: "aggregate 'min' takes elements that are not optional"
+  1 | min(marks)
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(people.age)"
+error annotation at 0-15: "aggregate 'sum' takes elements that are not optional"
+  1 | sum(people.age)
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "any(marks.(it > 0))"
+error annotation at 0-19: "aggregate 'any' takes elements that are not optional"
+  1 | any(marks.(it > 0))
+    | ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(people, by: {name}, into: {s: sum(age)})"
+error annotation at 36-44: "aggregate 'sum' takes elements that are not optional"
+  1 | group(people, by: {name}, into: {s: sum(age)})
+    |                                     ^^^^^^^^
+check error: the run's error
+hover (none)
+
 `;
 
 exports[`python/tests/queries.py > OPTIONAL_QUERIES 1`] = `
@@ -18435,6 +18470,560 @@ hover
   16-17 int@(D)
   20-25 int@(B, C)
 
+query "count(marks)"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = aggregate count %0 : int
+graph root %1
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 6-11  tree int@(A)
+  %1 aggregate "count"  : int  span 0-12  tree int
+  %0 -> %1 operand
+result type int
+result 3
+hover
+  0-12 int
+  6-11 int@(A)
+
+query "count(people.scores)"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = aggregate count %1 : int
+graph root %2
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 6-19  tree int@(A, B)
+  %2 aggregate "count"  : int  span 0-20  tree int
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type int
+result 3
+hover
+  0-20 int
+  6-19 int@(A, B)
+  6-12 struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+
+query "xs.(count(marks))"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = scan 'xs' : int @ (B,)
+  %2 = lift %0 to %1 zip_depth 0 : int? @ (B, A)
+  %3 = aggregate count %2 : int @ (B,)
+graph root %3
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 10-15  tree int@(A)
+  %1 scan "xs"  : int @ (B,)  alignments (B)  span 0-2  tree int@(B)
+  %2 lift  : int? @ (B, A)  alignments (B, A)  zip_depth 0  span 10-15  tree int@(B, A)
+  %3 aggregate "count"  : int @ (B,)  alignments (B)  span 4-16  tree int@(B)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+result type int@(B)
+result [3,3,3]
+hover
+  0-17 int@(A)
+  0-2 int@(A)
+  4-16 int@(A)
+  10-15 int@(A, B)
+
+query "flatten(nested)"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = flatten %0 : int @ (C,)
+graph root %1
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 8-14  tree int@(A, B)
+  %1 flatten  : int @ (C,)  alignments (C)  span 0-15  tree int@(C)
+  %0 -> %1 input
+result type int@(C)
+result [1,2]
+hover
+  0-15 int@(A)
+  8-14 int@(B, C)
+
+query "flatten(deep)"
+plan
+  %0 = scan 'deep' : int @ (A, B, C?)
+  %1 = flatten %0 : int @ (D,)
+graph root %1
+  %0 scan "deep"  : int @ (A, B, C?)  alignments (A, B, C)  span 8-12  tree int@(A, B, C)
+  %1 flatten  : int @ (D,)  alignments (D)  span 0-13  tree int@(D)
+  %0 -> %1 input
+result type int@(D)
+result [1,2,3]
+hover
+  0-13 int@(A)
+  8-12 int@(B, C, D)
+
+query "flatten(transcripts.marks)"
+plan
+  %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+  %1 = field_access %0 "marks" : int? @ (A, B?)
+  %2 = flatten %1 : int? @ (C,)
+graph root %2
+  %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 8-19  tree struct@(A){marks: int@(B)}
+  %1 field_access "marks"  : int? @ (A, B?)  alignments (A, B)  span 8-25  tree int@(A, B)
+  %2 flatten  : int? @ (C,)  alignments (C)  span 0-26  tree int@(C)
+  %0 -> %1 producer
+  %1 -> %2 input
+result type int@(C)
+result [null,8]
+hover
+  0-26 int@(A)
+  8-25 int@(B, C)
+  8-19 struct@(B){marks: int@(C)}
+
+query "xs.(flatten(nested))"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = scan 'xs' : int @ (C,)
+  %2 = lift %0 to %1 zip_depth 0 : int @ (C, A, B?)
+  %3 = flatten %2 : int @ (C, D)
+graph root %3
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 12-18  tree int@(A, B)
+  %1 scan "xs"  : int @ (C,)  alignments (C)  span 0-2  tree int@(C)
+  %2 lift  : int @ (C, A, B?)  alignments (C, A, B)  zip_depth 0  span 12-18  tree int@(C, A, B)
+  %3 flatten  : int @ (C, D)  alignments (C, D)  span 4-19  tree int@(C, D)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 input
+result type int@(C, D)
+result [[1,2],[1,2],[1,2]]
+hover
+  0-20 int@(A, B)
+  0-2 int@(A)
+  4-19 int@(A, B)
+  12-18 int@(A, C, D)
+
+query "group(people, by: {age}, into: {n: count(it)})"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+  %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+  %3 = group %0 by %2 : {key: {age: int?}, value: {name: text, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
+  %4 = field_access %3 "key" : {age: int?} @ (C,)
+  %5 = field_access %4 "age" : int? @ (C,)
+  %6 = field_access %3 "value" : {name: text, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
+  %7 = aggregate count %6 : int @ (C,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (C,)
+  %9 = field_access %8 "n" : int @ (C,)
+  %10 = projection from %3 {age: %5, n: %9} : {age: int?, n: int} @ (C,)
+graph root %10
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "age"  : int? @ (A,)  alignments (A)  span 19-22  tree int@(A)
+  %2 projection  : {age: int?} @ (A,)  alignments (A)  span 18-23  tree struct@(A){age: int}
+  %3 group  : {key: {age: int?}, value: {name: text, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)  alignments (C)  span 0-46  tree struct@(C){key: struct{age: int}, value: struct@(D){name: text, address: struct{city: text}, scores: int@(B)}}
+  %4 field_access "key"  : {age: int?} @ (C,)  alignments (C)  span 0-46  tree struct@(C){age: int}
+  %5 field_access "age"  : int? @ (C,)  alignments (C)  span 19-22  tree int@(C)
+  %6 field_access "value"  : {name: text, address: {city: text}?, scores: int @ (B?,)} @ (C, D)  alignments (C, D)  span 41-43  tree struct@(C, D){name: text, address: struct{city: text}, scores: int@(B)}
+  %7 aggregate "count"  : int @ (C,)  alignments (C)  span 35-44  tree int@(C)
+  %8 projection  : {n: int} @ (C,)  alignments (C)  span 31-45  tree struct@(C){n: int}
+  %9 field_access "n"  : int @ (C,)  alignments (C)  span 32-44  tree int@(C)
+  %10 projection  : {age: int?, n: int} @ (C,)  alignments (C)  span 0-46  tree struct@(C){age: int, n: int}
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 age
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 operand
+  %4 -> %8 input shape=true
+  %7 -> %8 n
+  %8 -> %9 producer
+  %3 -> %10 input shape=true
+  %5 -> %10 age
+  %9 -> %10 n
+result type struct@(C){age: int, n: int}
+result [{"age":36,"n":1},{"age":null,"n":1},{"age":20,"n":1}]
+hover
+  0-46 struct@(A){age: int, n: int}
+  6-12 struct@(B){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  14-23 struct@(B){age: int}
+  18-23 struct@(B){age: int}
+  19-22 int@(B)
+  25-45 struct@(A){n: int}
+  31-45 struct@(A){n: int}
+  32-44 int@(A)
+  35-44 int@(A)
+  41-43 struct@(A, D){name: text, address: struct{city: text}, scores: int@(C)}
+
+query "group(people, by: {a: {b: age}}, into: {n: count(it)}).a"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+  %2 = projection from %0 {b: %1} : {b: int?} @ (A,)
+  %3 = projection from %0 {a: %2} : {a: {b: int?}} @ (A,)
+  %4 = group %0 by %3 : {key: {a: {b: int?}}, value: {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
+  %5 = field_access %4 "key" : {a: {b: int?}} @ (C,)
+  %6 = field_access %5 "a" : {b: int?} @ (C,)
+  %7 = field_access %4 "value" : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
+  %8 = aggregate count %7 : int @ (C,)
+  %9 = projection from %5 {n: %8} : {n: int} @ (C,)
+  %10 = field_access %9 "n" : int @ (C,)
+  %11 = projection from %4 {a: %6, n: %10} : {a: {b: int?}, n: int} @ (C,)
+  %12 = field_access %11 "a" : {b: int?} @ (C,)
+graph root %12
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "age"  : int? @ (A,)  alignments (A)  span 26-29  tree int@(A)
+  %2 projection  : {b: int?} @ (A,)  alignments (A)  span 22-30  tree struct@(A){b: int}
+  %3 projection  : {a: {b: int?}} @ (A,)  alignments (A)  span 18-31  tree struct@(A){a: struct{b: int}}
+  %4 group  : {key: {a: {b: int?}}, value: {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)  alignments (C)  span 0-54  tree struct@(C){key: struct{a: struct{b: int}}, value: struct@(D){name: text, age: int, address: struct{city: text}, scores: int@(B)}}
+  %5 field_access "key"  : {a: {b: int?}} @ (C,)  alignments (C)  span 0-54  tree struct@(C){a: struct{b: int}}
+  %6 field_access "a"  : {b: int?} @ (C,)  alignments (C)  span 19-30  tree struct@(C){b: int}
+  %7 field_access "value"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)  alignments (C, D)  span 49-51  tree struct@(C, D){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %8 aggregate "count"  : int @ (C,)  alignments (C)  span 43-52  tree int@(C)
+  %9 projection  : {n: int} @ (C,)  alignments (C)  span 39-53  tree struct@(C){n: int}
+  %10 field_access "n"  : int @ (C,)  alignments (C)  span 40-52  tree int@(C)
+  %11 projection  : {a: {b: int?}, n: int} @ (C,)  alignments (C)  span 0-54  tree struct@(C){a: struct{b: int}, n: int}
+  %12 field_access "a"  : {b: int?} @ (C,)  alignments (C)  span 0-56  tree struct@(C){b: int}
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 b
+  %0 -> %3 input shape=true
+  %2 -> %3 a
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+  %5 -> %6 producer
+  %4 -> %7 producer
+  %7 -> %8 operand
+  %5 -> %9 input shape=true
+  %8 -> %9 n
+  %9 -> %10 producer
+  %4 -> %11 input shape=true
+  %6 -> %11 a
+  %10 -> %11 n
+  %11 -> %12 producer
+result type struct@(C){b: int}
+result [{"b":36},{"b":null},{"b":20}]
+hover
+  0-56 struct@(A){b: int}
+  0-54 struct@(A){a: struct{b: int}, n: int}
+  6-12 struct@(B){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  14-31 struct@(B){a: struct{b: int}}
+  18-31 struct@(B){a: struct{b: int}}
+  19-30 struct@(B){b: int}
+  22-30 struct@(B){b: int}
+  23-29 int@(B)
+  26-29 int@(B)
+  33-53 struct@(A){n: int}
+  39-53 struct@(A){n: int}
+  40-52 int@(A)
+  43-52 int@(A)
+  49-51 struct@(A, D){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+
+query "group(xs.{k: mark}, by: {k}, into: {n: count(it)})"
+plan
+  %0 = scan 'xs' : int @ (A,)
+  %1 = scan 'mark' : int?
+  %2 = lift %1 to %0 zip_depth 0 : int? @ (A,)
+  %3 = projection from %0 {k: %2} : {k: int?} @ (A,)
+  %4 = field_access %3 "k" : int? @ (A,)
+  %5 = projection from %3 {k: %4} : {k: int?} @ (A,)
+  %6 = group %3 by %5 : {key: {k: int?}, value: {} @ (C,)} @ (B,)
+  %7 = field_access %6 "key" : {k: int?} @ (B,)
+  %8 = field_access %7 "k" : int? @ (B,)
+  %9 = field_access %6 "value" : {} @ (B, C)
+  %10 = aggregate count %9 : int @ (B,)
+  %11 = projection from %7 {n: %10} : {n: int} @ (B,)
+  %12 = field_access %11 "n" : int @ (B,)
+  %13 = projection from %6 {k: %8, n: %12} : {k: int?, n: int} @ (B,)
+graph root %13
+  %0 scan "xs"  : int @ (A,)  alignments (A)  span 6-8  tree int@(A)
+  %1 scan "mark"  : int?  span 13-17  tree int
+  %2 lift  : int? @ (A,)  alignments (A)  zip_depth 0  span 13-17  tree int@(A)
+  %3 projection  : {k: int?} @ (A,)  alignments (A)  span 8-18  tree struct@(A){k: int}
+  %4 field_access "k"  : int? @ (A,)  alignments (A)  span 25-26  tree int@(A)
+  %5 projection  : {k: int?} @ (A,)  alignments (A)  span 24-27  tree struct@(A){k: int}
+  %6 group  : {key: {k: int?}, value: {} @ (C,)} @ (B,)  alignments (B)  span 0-50  tree struct@(B){key: struct{k: int}, value: struct@(C){}}
+  %7 field_access "key"  : {k: int?} @ (B,)  alignments (B)  span 0-50  tree struct@(B){k: int}
+  %8 field_access "k"  : int? @ (B,)  alignments (B)  span 25-26  tree int@(B)
+  %9 field_access "value"  : {} @ (B, C)  alignments (B, C)  span 45-47  tree struct@(B, C){}
+  %10 aggregate "count"  : int @ (B,)  alignments (B)  span 39-48  tree int@(B)
+  %11 projection  : {n: int} @ (B,)  alignments (B)  span 35-49  tree struct@(B){n: int}
+  %12 field_access "n"  : int @ (B,)  alignments (B)  span 36-48  tree int@(B)
+  %13 projection  : {k: int?, n: int} @ (B,)  alignments (B)  span 0-50  tree struct@(B){k: int, n: int}
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input shape=true
+  %2 -> %3 k
+  %3 -> %4 producer
+  %3 -> %5 input shape=true
+  %4 -> %5 k
+  %3 -> %6 input
+  %5 -> %6 key
+  %6 -> %7 producer
+  %7 -> %8 producer
+  %6 -> %9 producer
+  %9 -> %10 operand
+  %7 -> %11 input shape=true
+  %10 -> %11 n
+  %11 -> %12 producer
+  %6 -> %13 input shape=true
+  %8 -> %13 k
+  %12 -> %13 n
+result type struct@(B){k: int, n: int}
+result [{"k":null,"n":3}]
+hover
+  0-50 struct@(A){k: int, n: int}
+  6-18 struct@(B){k: int}
+  6-8 int@(B)
+  10-17 int@(B)
+  13-17 int@(B)
+  20-27 struct@(B){k: int}
+  24-27 struct@(B){k: int}
+  25-26 int@(B)
+  29-49 struct@(A){n: int}
+  35-49 struct@(A){n: int}
+  36-48 int@(A)
+  39-48 int@(A)
+  45-47 struct@(A, C){}
+
+query "group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = scan 'xs' : int @ (B,)
+  %2 = lift %0 to %1 zip_depth 0 : int? @ (B, A)
+  %3 = flatten %2 : int? @ (C,)
+  %4 = projection from %3 {m: %3} : {m: int?} @ (C,)
+  %5 = field_access %4 "m" : int? @ (C,)
+  %6 = projection from %4 {m: %5} : {m: int?} @ (C,)
+  %7 = group %4 by %6 : {key: {m: int?}, value: {} @ (E,)} @ (D,)
+  %8 = field_access %7 "key" : {m: int?} @ (D,)
+  %9 = field_access %8 "m" : int? @ (D,)
+  %10 = field_access %7 "value" : {} @ (D, E)
+  %11 = aggregate count %10 : int @ (D,)
+  %12 = projection from %8 {n: %11} : {n: int} @ (D,)
+  %13 = field_access %12 "n" : int @ (D,)
+  %14 = projection from %7 {m: %9, n: %13} : {m: int?, n: int} @ (D,)
+graph root %14
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 18-23  tree int@(A)
+  %1 scan "xs"  : int @ (B,)  alignments (B)  span 14-16  tree int@(B)
+  %2 lift  : int? @ (B, A)  alignments (B, A)  zip_depth 0  span 18-23  tree int@(B, A)
+  %3 flatten  : int? @ (C,)  alignments (C)  span 6-25  tree int@(C)
+  %4 projection  : {m: int?} @ (C,)  alignments (C)  span 25-33  tree struct@(C){m: int}
+  %5 field_access "m"  : int? @ (C,)  alignments (C)  span 40-41  tree int@(C)
+  %6 projection  : {m: int?} @ (C,)  alignments (C)  span 39-42  tree struct@(C){m: int}
+  %7 group  : {key: {m: int?}, value: {} @ (E,)} @ (D,)  alignments (D)  span 0-65  tree struct@(D){key: struct{m: int}, value: struct@(E){}}
+  %8 field_access "key"  : {m: int?} @ (D,)  alignments (D)  span 0-65  tree struct@(D){m: int}
+  %9 field_access "m"  : int? @ (D,)  alignments (D)  span 40-41  tree int@(D)
+  %10 field_access "value"  : {} @ (D, E)  alignments (D, E)  span 60-62  tree struct@(D, E){}
+  %11 aggregate "count"  : int @ (D,)  alignments (D)  span 54-63  tree int@(D)
+  %12 projection  : {n: int} @ (D,)  alignments (D)  span 50-64  tree struct@(D){n: int}
+  %13 field_access "n"  : int @ (D,)  alignments (D)  span 51-63  tree int@(D)
+  %14 projection  : {m: int?, n: int} @ (D,)  alignments (D)  span 0-65  tree struct@(D){m: int, n: int}
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 input
+  %3 -> %4 input shape=true
+  %3 -> %4 m
+  %4 -> %5 producer
+  %4 -> %6 input shape=true
+  %5 -> %6 m
+  %4 -> %7 input
+  %6 -> %7 key
+  %7 -> %8 producer
+  %8 -> %9 producer
+  %7 -> %10 producer
+  %10 -> %11 operand
+  %8 -> %12 input shape=true
+  %11 -> %12 n
+  %12 -> %13 producer
+  %7 -> %14 input shape=true
+  %9 -> %14 m
+  %13 -> %14 n
+result type struct@(D){m: int, n: int}
+result [{"m":6,"n":3},{"m":null,"n":3},{"m":8,"n":3}]
+hover
+  0-65 struct@(A){m: int, n: int}
+  6-33 struct@(B){m: int}
+  6-25 int@(B)
+  14-24 int@(C, D)
+  14-16 int@(C)
+  18-23 int@(C, D)
+  27-32 int@(B)
+  30-32 int@(B)
+  35-42 struct@(B){m: int}
+  39-42 struct@(B){m: int}
+  40-41 int@(B)
+  44-64 struct@(A){n: int}
+  50-64 struct@(A){n: int}
+  51-63 int@(A)
+  54-63 int@(A)
+  60-62 struct@(A, E){}
+
+query "group(people, by: {scores}, into: {n: count(it)})"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = projection from %0 {scores: %1} : {scores: int @ (B?,)} @ (A,)
+  %3 = group %0 by %2 : {key: {scores: int @ (B?,)}, value: {name: text, age: int?, address: {city: text}?} @ (D,)} @ (C,)
+  %4 = field_access %3 "key" : {scores: int @ (B?,)} @ (C,)
+  %5 = field_access %4 "scores" : int @ (C, B?)
+  %6 = field_access %3 "value" : {name: text, age: int?, address: {city: text}?} @ (C, D)
+  %7 = aggregate count %6 : int @ (C,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (C,)
+  %9 = field_access %8 "n" : int @ (C,)
+  %10 = projection from %3 {scores: %5, n: %9} : {scores: int @ (B?,), n: int} @ (C,)
+graph root %10
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 19-25  tree int@(A, B)
+  %2 projection  : {scores: int @ (B?,)} @ (A,)  alignments (A)  span 18-26  tree struct@(A){scores: int@(B)}
+  %3 group  : {key: {scores: int @ (B?,)}, value: {name: text, age: int?, address: {city: text}?} @ (D,)} @ (C,)  alignments (C)  span 0-49  tree struct@(C){key: struct{scores: int@(B)}, value: struct@(D){name: text, age: int, address: struct{city: text}}}
+  %4 field_access "key"  : {scores: int @ (B?,)} @ (C,)  alignments (C)  span 0-49  tree struct@(C){scores: int@(B)}
+  %5 field_access "scores"  : int @ (C, B?)  alignments (C, B)  span 19-25  tree int@(C, B)
+  %6 field_access "value"  : {name: text, age: int?, address: {city: text}?} @ (C, D)  alignments (C, D)  span 44-46  tree struct@(C, D){name: text, age: int, address: struct{city: text}}
+  %7 aggregate "count"  : int @ (C,)  alignments (C)  span 38-47  tree int@(C)
+  %8 projection  : {n: int} @ (C,)  alignments (C)  span 34-48  tree struct@(C){n: int}
+  %9 field_access "n"  : int @ (C,)  alignments (C)  span 35-47  tree int@(C)
+  %10 projection  : {scores: int @ (B?,), n: int} @ (C,)  alignments (C)  span 0-49  tree struct@(C){scores: int@(B), n: int}
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 scores
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 operand
+  %4 -> %8 input shape=true
+  %7 -> %8 n
+  %8 -> %9 producer
+  %3 -> %10 input shape=true
+  %5 -> %10 scores
+  %9 -> %10 n
+result type struct@(C){scores: int@(B), n: int}
+result [{"scores":[3,4],"n":1},{"scores":null,"n":1},{"scores":[],"n":1}]
+hover
+  0-49 struct@(A){scores: int@(B), n: int}
+  6-12 struct@(C){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  14-26 struct@(C){scores: int@(B)}
+  18-26 struct@(C){scores: int@(B)}
+  19-25 int@(C, B)
+  28-48 struct@(A){n: int}
+  34-48 struct@(A){n: int}
+  35-47 int@(A)
+  38-47 int@(A)
+  44-46 struct@(A, D){name: text, age: int, address: struct{city: text}}
+
+query "group(people, by: {address}, into: {n: count(it)}).address"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "address" : {city: text}? @ (A,)
+  %2 = projection from %0 {address: %1} : {address: {city: text}?} @ (A,)
+  %3 = group %0 by %2 : {key: {address: {city: text}?}, value: {name: text, age: int?, scores: int @ (B?,)} @ (D,)} @ (C,)
+  %4 = field_access %3 "key" : {address: {city: text}?} @ (C,)
+  %5 = field_access %4 "address" : {city: text}? @ (C,)
+  %6 = field_access %3 "value" : {name: text, age: int?, scores: int @ (B?,)} @ (C, D)
+  %7 = aggregate count %6 : int @ (C,)
+  %8 = projection from %4 {n: %7} : {n: int} @ (C,)
+  %9 = field_access %8 "n" : int @ (C,)
+  %10 = projection from %3 {address: %5, n: %9} : {address: {city: text}?, n: int} @ (C,)
+  %11 = field_access %10 "address" : {city: text}? @ (C,)
+graph root %11
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 19-26  tree struct@(A){city: text}
+  %2 projection  : {address: {city: text}?} @ (A,)  alignments (A)  span 18-27  tree struct@(A){address: struct{city: text}}
+  %3 group  : {key: {address: {city: text}?}, value: {name: text, age: int?, scores: int @ (B?,)} @ (D,)} @ (C,)  alignments (C)  span 0-50  tree struct@(C){key: struct{address: struct{city: text}}, value: struct@(D){name: text, age: int, scores: int@(B)}}
+  %4 field_access "key"  : {address: {city: text}?} @ (C,)  alignments (C)  span 0-50  tree struct@(C){address: struct{city: text}}
+  %5 field_access "address"  : {city: text}? @ (C,)  alignments (C)  span 19-26  tree struct@(C){city: text}
+  %6 field_access "value"  : {name: text, age: int?, scores: int @ (B?,)} @ (C, D)  alignments (C, D)  span 45-47  tree struct@(C, D){name: text, age: int, scores: int@(B)}
+  %7 aggregate "count"  : int @ (C,)  alignments (C)  span 39-48  tree int@(C)
+  %8 projection  : {n: int} @ (C,)  alignments (C)  span 35-49  tree struct@(C){n: int}
+  %9 field_access "n"  : int @ (C,)  alignments (C)  span 36-48  tree int@(C)
+  %10 projection  : {address: {city: text}?, n: int} @ (C,)  alignments (C)  span 0-50  tree struct@(C){address: struct{city: text}, n: int}
+  %11 field_access "address"  : {city: text}? @ (C,)  alignments (C)  span 0-58  tree struct@(C){city: text}
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 address
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 operand
+  %4 -> %8 input shape=true
+  %7 -> %8 n
+  %8 -> %9 producer
+  %3 -> %10 input shape=true
+  %5 -> %10 address
+  %9 -> %10 n
+  %10 -> %11 producer
+result type struct@(C){city: text}
+result [{"city":"London"},null,{"city":"Paris"}]
+hover
+  0-58 struct@(A){city: text}
+  0-50 struct@(A){address: struct{city: text}, n: int}
+  6-12 struct@(B){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  14-27 struct@(B){address: struct{city: text}}
+  18-27 struct@(B){address: struct{city: text}}
+  19-26 struct@(B){city: text}
+  29-49 struct@(A){n: int}
+  35-49 struct@(A){n: int}
+  36-48 int@(A)
+  39-48 int@(A)
+  45-47 struct@(A, D){name: text, age: int, scores: int@(C)}
+
+query "group(people, by: {name}, into: {c: count(age)}).c"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {name: text}, value: {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
+  %4 = field_access %3 "key" : {name: text} @ (C,)
+  %5 = field_access %4 "name" : text @ (C,)
+  %6 = field_access %3 "value" : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
+  %7 = field_access %6 "age" : int? @ (C, D)
+  %8 = aggregate count %7 : int @ (C,)
+  %9 = projection from %4 {c: %8} : {c: int} @ (C,)
+  %10 = field_access %9 "c" : int @ (C,)
+  %11 = projection from %3 {name: %5, c: %10} : {name: text, c: int} @ (C,)
+  %12 = field_access %11 "c" : int @ (C,)
+graph root %12
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 19-23  tree text@(A)
+  %2 projection  : {name: text} @ (A,)  alignments (A)  span 18-24  tree struct@(A){name: text}
+  %3 group  : {key: {name: text}, value: {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)  alignments (C)  span 0-48  tree struct@(C){key: struct{name: text}, value: struct@(D){age: int, address: struct{city: text}, scores: int@(B)}}
+  %4 field_access "key"  : {name: text} @ (C,)  alignments (C)  span 0-48  tree struct@(C){name: text}
+  %5 field_access "name"  : text @ (C,)  alignments (C)  span 19-23  tree text@(C)
+  %6 field_access "value"  : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)  alignments (C, D)  span 32-47  tree struct@(C, D){age: int, address: struct{city: text}, scores: int@(B)}
+  %7 field_access "age"  : int? @ (C, D)  alignments (C, D)  span 42-45  tree int@(C, D)
+  %8 aggregate "count"  : int @ (C,)  alignments (C)  span 36-46  tree int@(C)
+  %9 projection  : {c: int} @ (C,)  alignments (C)  span 32-47  tree struct@(C){c: int}
+  %10 field_access "c"  : int @ (C,)  alignments (C)  span 33-46  tree int@(C)
+  %11 projection  : {name: text, c: int} @ (C,)  alignments (C)  span 0-48  tree struct@(C){name: text, c: int}
+  %12 field_access "c"  : int @ (C,)  alignments (C)  span 0-50  tree int@(C)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 name
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 producer
+  %7 -> %8 operand
+  %4 -> %9 input shape=true
+  %8 -> %9 c
+  %9 -> %10 producer
+  %3 -> %11 input shape=true
+  %5 -> %11 name
+  %10 -> %11 c
+  %11 -> %12 producer
+result type int@(C)
+result [1,1,1]
+hover
+  0-50 int@(A)
+  0-48 struct@(A){name: text, c: int}
+  6-12 struct@(B){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  14-24 struct@(B){name: text}
+  18-24 struct@(B){name: text}
+  19-23 text@(B)
+  26-47 struct@(A){c: int}
+  32-47 struct@(A){c: int}
+  33-46 int@(A)
+  36-46 int@(A)
+  42-45 int@(A, D)
+
 query "people.scores + five"
 plan
   %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -18609,38 +19198,10 @@ hover
 
 exports[`python/tests/queries.py > OPTIONAL_UNSUPPORTED_QUERIES 1`] = `
 
-query "count(marks)"
-error annotation at 0-12: "aggregate 'count' over optional elements is not supported yet"
-  1 | count(marks)
-    | ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
 query "count(zs)"
 error annotation at 0-9: "aggregate 'count' of an optional list is not supported yet"
   1 | count(zs)
     | ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(people.age)"
-error annotation at 0-15: "aggregate 'sum' over optional elements is not supported yet"
-  1 | sum(people.age)
-    | ^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "count(people.scores)"
-error annotation at 0-20: "aggregate 'count' over optional elements is not supported yet"
-  1 | count(people.scores)
-    | ^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(people, by: {name}, into: {s: sum(age)})"
-error annotation at 36-44: "aggregate 'sum' over optional elements is not supported yet"
-  1 | group(people, by: {name}, into: {s: sum(age)})
-    |                                     ^^^^^^^^
 check error: the run's error
 hover (none)
 
@@ -18658,38 +19219,10 @@ error annotation at 0-15: "group of an optional list or optional elements is not
 check error: the run's error
 hover (none)
 
-query "group(people, by: {age})"
-error annotation at 19-22: "group key 'age' may contain null, which is not supported yet"
-  1 | group(people, by: {age})
-    |                    ^^^
-check error: the run's error
-hover (none)
-
-query "group(people, by: {a: {b: age}})"
-error annotation at 19-30: "group key 'a' may contain null, which is not supported yet"
-  1 | group(people, by: {a: {b: age}})
-    |                    ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(xs.{k: mark}, by: {k})"
-error annotation at 25-26: "group key 'k' may contain null, which is not supported yet"
-  1 | group(xs.{k: mark}, by: {k})
-    |                          ^
-check error: the run's error
-hover (none)
-
 query "flatten(grid)"
-error annotation at 0-13: "flatten of an optional list or optional inner lists is not supported yet"
+error annotation at 0-13: "flatten of an optional list is not supported yet"
   1 | flatten(grid)
     | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "flatten(nested)"
-error annotation at 0-15: "flatten of an optional list or optional inner lists is not supported yet"
-  1 | flatten(nested)
-    | ^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 

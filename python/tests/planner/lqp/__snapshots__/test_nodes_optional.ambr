@@ -1,9 +1,9 @@
 # serializer version: 1
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_elements]
-  'AggregateNode folds optional values'
+  'AggregateNode sum does not accept optional elements'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_list]
-  'AggregateNode folds optional values'
+  'AggregateNode folds an optional list'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_output_optional]
   'AggregateNode output is optional'
@@ -26,8 +26,8 @@
 # name: test_node_rejects_inconsistent_optional_flags[flatten_drops_element_optional]
   "FlattenNode output element optional differs from its input's"
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[flatten_of_optional_inner_lists]
-  'FlattenNode input has an optional list'
+# name: test_node_rejects_inconsistent_optional_flags[flatten_of_optional_list]
+  'FlattenNode input is an optional list'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[flatten_output_list_optional]
   'FlattenNode output list is optional'

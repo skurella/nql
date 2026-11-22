@@ -1,18 +1,10 @@
 # serializer version: 1
-# name: test_optional_annotation_errors[count(marks)]
+# name: test_optional_annotation_errors[any(marks.(it > 0))]
   '''
-  aggregate 'count' over optional elements is not supported yet
+  aggregate 'any' takes elements that are not optional
   
-  1 | count(marks)
-    | ^^^^^^^^^^^^
-  '''
-# ---
-# name: test_optional_annotation_errors[count(people.scores)]
-  '''
-  aggregate 'count' over optional elements is not supported yet
-  
-  1 | count(people.scores)
-    | ^^^^^^^^^^^^^^^^^^^^
+  1 | any(marks.(it > 0))
+    | ^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[count(zs)]
@@ -25,18 +17,10 @@
 # ---
 # name: test_optional_annotation_errors[flatten(grid)]
   '''
-  flatten of an optional list or optional inner lists is not supported yet
+  flatten of an optional list is not supported yet
   
   1 | flatten(grid)
     | ^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_optional_annotation_errors[flatten(nested)]
-  '''
-  flatten of an optional list or optional inner lists is not supported yet
-  
-  1 | flatten(nested)
-    | ^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[group(opt_rows)]
@@ -47,25 +31,9 @@
     | ^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[group(people, by: {a: {b: age}})]
-  '''
-  group key 'a' may contain null, which is not supported yet
-  
-  1 | group(people, by: {a: {b: age}})
-    |                    ^^^^^^^^^^^
-  '''
-# ---
-# name: test_optional_annotation_errors[group(people, by: {age})]
-  '''
-  group key 'age' may contain null, which is not supported yet
-  
-  1 | group(people, by: {age})
-    |                    ^^^
-  '''
-# ---
 # name: test_optional_annotation_errors[group(people, by: {name}, into: {s: sum(age)})]
   '''
-  aggregate 'sum' over optional elements is not supported yet
+  aggregate 'sum' takes elements that are not optional
   
   1 | group(people, by: {name}, into: {s: sum(age)})
     |                                     ^^^^^^^^
@@ -79,20 +47,20 @@
     | ^^^^^^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[group(xs.{k: mark}, by: {k})]
-  '''
-  group key 'k' may contain null, which is not supported yet
-  
-  1 | group(xs.{k: mark}, by: {k})
-    |                          ^
-  '''
-# ---
 # name: test_optional_annotation_errors[mark[true]]
   '''
   filter requires a non-singleton input
   
   1 | mark[true]
     | ^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[min(marks)]
+  '''
+  aggregate 'min' takes elements that are not optional
+  
+  1 | min(marks)
+    | ^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[nested.(it)]
@@ -143,9 +111,17 @@
     |      ^^^^^
   '''
 # ---
+# name: test_optional_annotation_errors[sum(marks)]
+  '''
+  aggregate 'sum' takes elements that are not optional
+  
+  1 | sum(marks)
+    | ^^^^^^^^^^
+  '''
+# ---
 # name: test_optional_annotation_errors[sum(people.age)]
   '''
-  aggregate 'sum' over optional elements is not supported yet
+  aggregate 'sum' takes elements that are not optional
   
   1 | sum(people.age)
     | ^^^^^^^^^^^^^^^
@@ -189,6 +165,12 @@
 # name: test_optional_annotations[-marks]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[count(marks)]
+  'int'
+# ---
+# name: test_optional_annotations[count(people.scores)]
+  'int'
+# ---
 # name: test_optional_annotations[customer.address.city]
   'text?'
 # ---
@@ -222,14 +204,44 @@
 # name: test_optional_annotations[flag or xs.(it > 1)]
   'bool? @ (A,)'
 # ---
+# name: test_optional_annotations[flatten(deep)]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[flatten(nested)]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[flatten(transcripts.marks)]
+  'int? @ (A,)'
+# ---
 # name: test_optional_annotations[flatten(xs.(marks))]
   'int? @ (A,)'
 # ---
 # name: test_optional_annotations[flatten(xs[it < 3].(marks))]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})]
+  '{m: int?, n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {a: {b: age}}, into: {n: count(it)}).a]
+  '{b: int?} @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {address}, into: {n: count(it)}).address]
+  '{city: text}? @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {age}, into: {n: count(it)})]
+  '{age: int?, n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {name}, into: {c: count(age)}).c]
+  'int @ (A,)'
+# ---
 # name: test_optional_annotations[group(people, by: {name}, into: {n: count(it)}).n]
   'int @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {scores}, into: {n: count(it)})]
+  '{scores: int @ (B?,), n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[group(xs.{k: mark}, by: {k}, into: {n: count(it)})]
+  '{k: int?, n: int} @ (A,)'
 # ---
 # name: test_optional_annotations[mark + 1]
   'int?'
@@ -311,6 +323,12 @@
 # ---
 # name: test_optional_annotations[true or flag]
   'bool?'
+# ---
+# name: test_optional_annotations[xs.(count(marks))]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(flatten(nested))]
+  'int @ (A, B)'
 # ---
 # name: test_optional_annotations[xs.(mark)]
   'int? @ (A,)'
