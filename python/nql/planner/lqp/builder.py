@@ -170,9 +170,7 @@ class Builder:
         if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
         return lqp.FieldAccessNode(
-            output_type=effective_field_type(
-                obj_struct.get_field(node.name).field_type, obj_type.cardinality
-            ),
+            output_type=effective_field_type(obj_struct.get_field(node.name).field_type, obj_type),
             producer=obj,
             field_name=node.name,
         )
@@ -206,8 +204,16 @@ class Builder:
         # with those rows.
         lifted_left = self._lift_operand(left, right, node.left.span)
         lifted_right = self._lift_operand(right, lifted_left, node.right.span)
+        # A null operand gives null: the result is optional wherever either
+        # lifted operand is.
+        optional = tuple(
+            left_optional or right_optional
+            for left_optional, right_optional in zip(
+                lifted_left.output_type.optional, lifted_right.output_type.optional, strict=True
+            )
+        )
         return lqp.BinaryExprNode(
-            output_type=NqlType(element_type, cardinality),
+            output_type=NqlType(element_type, cardinality, optional),
             op=operator,
             left=lifted_left,
             right=lifted_right,
@@ -221,7 +227,7 @@ class Builder:
         if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
-            output_type=NqlType(element_type, operand_type.cardinality),
+            output_type=NqlType(element_type, operand_type.cardinality, operand_type.optional),
             op=operator,
             operand=operand,
         )
@@ -298,9 +304,20 @@ class Builder:
         """`producer` zipped with the first `zip_depth` axes of `donor` and
         broadcast over the rest; its source is `span`."""
         producer_type = producer.output_type
-        output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]
+        donor_type = donor.output_type
+        output_cardinality = donor_type.cardinality + producer_type.cardinality[zip_depth:]
+        # The donor's levels are null where the donor's are, or, on the
+        # zipped levels, the producer's; past them, the producer's value is
+        # repeated, nulls included.
+        output_optional = (
+            *(
+                donor_type.optional[level] or (level < zip_depth and producer_type.optional[level])
+                for level in range(len(donor_type.cardinality))
+            ),
+            *producer_type.optional[zip_depth:],
+        )
         lift = lqp.LiftNode(
-            output_type=NqlType(producer_type.element, output_cardinality),
+            output_type=NqlType(producer_type.element, output_cardinality, output_optional),
             producer=producer,
             donor=donor,
             zip_depth=zip_depth,
@@ -446,7 +463,9 @@ class Builder:
             raise AnnotationError("filter predicate must be bool", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
-            output_type=NqlType(input_type.element, (*input_cardinality[:-1], Alignment())),
+            output_type=NqlType(
+                input_type.element, (*input_cardinality[:-1], Alignment()), input_type.optional
+            ),
             input=input_lqp,
             predicate=predicate,
         )
@@ -559,7 +578,15 @@ class Builder:
                         raise AnnotationError(f"duplicate field {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)
 
-        output_type = NqlType(StructType(fields=tuple(out_fields)), input_cardinality)
+        # One struct per row: null only where the rows' lists are.
+        output_optional = (
+            (*projection_input.output_type.optional[: len(input_cardinality)], False)
+            if projection_input is not None
+            else (False,)
+        )
+        output_type = NqlType(
+            StructType(fields=tuple(out_fields)), input_cardinality, output_optional
+        )
         projection = lqp.ProjectionNode(
             output_type=output_type,
             fields=tuple(output_frame.entries),

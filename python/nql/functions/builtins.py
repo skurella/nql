@@ -107,6 +107,9 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
     cardinality."""
 
     def wrapped(a: Value, b: Value) -> Value:
+        # A null operand gives null, a null list as a whole or an element.
+        if a is None or b is None:
+            return None
         if isinstance(a, list) and isinstance(b, list):
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         assert not isinstance(a, list) and not isinstance(b, list)
@@ -117,6 +120,8 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
 
 def _unary(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]:
     def wrapped(a: Value) -> Value:
+        if a is None:
+            return None
         if isinstance(a, list):
             return [wrapped(x) for x in a]
         assert not isinstance(a, list)

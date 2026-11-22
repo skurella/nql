@@ -12,7 +12,10 @@ class TypeFormatter:
         self._alignment_names: dict[types.Alignment, str] = {}
 
     def format(self, nql_type: types.NqlType) -> str:
-        cardinality = self._format_cardinality(nql_type.cardinality)
+        """`element @ (A, B)`. An optional element is `element?`; an optional
+        list on an inner axis marks its alignment, `(A?, B)` for a list of
+        optional lists; an optional value as a whole ends in `?`."""
+        cardinality = self._format_cardinality(nql_type.cardinality, nql_type.optional)
         match nql_type.element:
             case types.IntType():
                 base = "int"
@@ -27,14 +30,25 @@ class TypeFormatter:
             case types.StructType(fields=fields):
                 inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
                 base = "{" + ", ".join(inner) + "}"
+        if nql_type.optional[-1]:
+            base += "?"
         return base + cardinality
 
-    def _format_cardinality(self, cardinality: types.Cardinality) -> str:
+    def _format_cardinality(
+        self, cardinality: types.Cardinality, optional: tuple[bool, ...]
+    ) -> str:
         if not cardinality:
             return ""
-        parts = ", ".join(self.alignment_names(cardinality))
+        names = self.alignment_names(cardinality)
+        # An inner list is optional when the element of the axis before it is.
+        marked = [
+            name + ("?" if level + 1 < len(cardinality) and optional[level + 1] else "")
+            for level, name in enumerate(names)
+        ]
+        parts = ", ".join(marked)
         suffix = f"({parts},)" if len(cardinality) == 1 else f"({parts})"
-        return f" @ {suffix}"
+        whole = "?" if optional[0] else ""
+        return f" @ {suffix}{whole}"
 
     def alignment_names(self, cardinality: types.Cardinality) -> list[str]:
         """Names for the cardinality's alignments, outermost first; an alignment

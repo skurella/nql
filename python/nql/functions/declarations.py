@@ -185,7 +185,9 @@ class AggregateFunction(ListFunction, Aggregate):
                 call.span,
             )
         return lqp.AggregateNode(
-            output_type=NqlType(element_type, cardinality),
+            output_type=NqlType(
+                element_type, cardinality, (*operand_type.optional[: len(cardinality)], False)
+            ),
             function=self,
             operand=operand,
         )
@@ -300,7 +302,7 @@ class GroupFunction(ListFunction):
             field_name="key",
         )
         group_value_lqp = lqp.FieldAccessNode(
-            output_type=effective_field_type(value_type, output_cardinality),
+            output_type=effective_field_type(value_type, group_lqp.output_type),
             producer=group_lqp,
             field_name="value",
         )
@@ -310,7 +312,9 @@ class GroupFunction(ListFunction):
             (
                 key_field.name,
                 lqp.FieldAccessNode(
-                    output_type=effective_field_type(key_field.field_type, output_cardinality),
+                    output_type=effective_field_type(
+                        key_field.field_type, group_key_lqp.output_type
+                    ),
                     producer=group_key_lqp,
                     field_name=key_field.name,
                 ),
@@ -334,7 +338,9 @@ class GroupFunction(ListFunction):
                 (
                     into_field.name,
                     lqp.FieldAccessNode(
-                        output_type=effective_field_type(into_field.field_type, output_cardinality),
+                        output_type=effective_field_type(
+                            into_field.field_type, into_lqp.output_type
+                        ),
                         producer=into_lqp,
                         field_name=into_field.name,
                     ),
@@ -384,7 +390,9 @@ class FlattenFunction(ListFunction):
                 " it needs a nested list",
                 call.span,
             )
+        # The concatenated list keeps whether its elements are optional.
+        output_optional = (*input_type.optional[: len(context)], False, input_type.optional[-1])
         return lqp.FlattenNode(
-            output_type=NqlType(input_type.element, (*context, Alignment())),
+            output_type=NqlType(input_type.element, (*context, Alignment()), output_optional),
             input=input_lqp,
         )

@@ -13,10 +13,14 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     """Applies `function` once per row of the first `depth` axes that `values`
     share: walks those list levels of all `values` in parallel and calls
     `function` with what each holds at that row, keeping the levels around
-    the results. At depth 0 it is `function(*values)`."""
+    the results. At depth 0 it is `function(*values)`. Where one of the
+    `values` has a null list on the way, the result there is null: a row
+    that does not exist computes nothing."""
     assert depth >= 0
     if depth == 0:
         return function(*values)
+    if any(value is None for value in values):
+        return None
     assert all(isinstance(value, list) for value in values)
     return [
         _apply_per_row(depth - 1, function, *row_values)
@@ -26,6 +30,8 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
+        if struct is None:
+            return None
         assert isinstance(struct, dict)
         return struct[name]
 
@@ -63,6 +69,8 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     `depth` axes) whose predicate is true."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
+        if elements is None:
+            return None
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
         assert all(type(keep) is bool for keep in keeps)
@@ -88,6 +96,8 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     occurrence."""
 
     def group_rows(rows: Value, row_keys: Value) -> Value:
+        if rows is None:
+            return None
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
         groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
@@ -127,6 +137,8 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     `input_depth - context_depth` axes of `value` concatenated into one list."""
 
     def concatenate(nested: Value) -> Value:
+        if nested is None:
+            return None
         return _concatenate_axes(nested, input_depth - context_depth)
 
     return _apply_per_row(context_depth, concatenate, value)
@@ -142,6 +154,8 @@ def _aggregate(
     `0` that `sum` gives for an empty input, is converted to a float."""
 
     def fold(operand_row: Value) -> Value:
+        if operand_row is None:
+            return None
         assert isinstance(operand_row, list)
         result = function.apply(operand_row)
         if isinstance(result_type, FloatType) and type(result) is int:
