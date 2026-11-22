@@ -89,7 +89,7 @@ cardinality of `group`, `flatten` and the other operators is in
 ## Optional values (proposed)
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
-on `.` on optional values, on the precedence of `??`, and on evaluation order.
+on `.` and the pipe on optional values, on the precedence of `??`, and on evaluation order.
 The rest of this section is proposed.
 
 ### Optional types
@@ -123,9 +123,10 @@ gives null. In a chain, `customer.address.city` is `text?` when `customer` or
 
 On a list that is not optional, `.{…}`, `.(e)` and `[p]` bind `it` to each
 element as it is, null included, so `it` may be optional. A bare field name
-`f` stands for `it.f`, so on an element of type `struct{f: int}?` it skips a
-null element and has type `int?`; field access `xs.f` does the same per
-element. For `rows = [{f: 5}, null, {f: -1}]`:
+`f` stands for `it.f` (or for the field of the enclosing element it resolves
+to), so on an element of type `struct{f: int}?` it skips a null element and
+has type `int?`; field access `xs.f` does the same per element, and `*`
+expands to every field read this way, each optional. For `rows = [{f: 5}, null, {f: -1}]`:
 
 | Query | Result |
 | --- | --- |
@@ -163,7 +164,9 @@ element, and an optional list an optional list. A null operand gives null. This 
 `true or flag` are both null, and `flag = flag` is null too, so equality cannot
 test for null; use `has_value`.
 
-Operands are lifted as when they are not optional, and optionality is per
+Operands are lifted as when they are not optional: the check that at least
+one operand is at `K` is made with `?` removed, so for `xs: list(int?)` and
+`ys: list(int)?`, `xs + ys` is an annotation error. Optionality is per
 element: for `xs: list(int?)`, `xs + 1` has type `list(int?)`. A null operand
 at `K` lifted to a list gives null in every element: for a null `mark`,
 `mark + xs` is a list of nulls. A null list operand gives null: for
@@ -190,7 +193,7 @@ right side.
 
 | Expression | Typing and evaluation |
 | --- | --- |
-| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. The fallback must have the type of `x` apart from `?` and the `int`/`float` conversion, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
+| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. The fallback must have the type of `x` apart from the outermost `?` and the `int`/`float` conversion, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
 | `has_value(x)` | For `x: T?`, a `bool` that is not optional: true exactly when `x` is present. |
 | `x!` | For `x: T?`, the present `T`, or an execution error on null. |
 
@@ -216,7 +219,8 @@ optional value, from an operator with an optional operand, from `??` with an opt
 A filter predicate must have type `bool`. For a row field `mark: int?`,
 `rows[mark > 0]` is an annotation error and `rows[(mark ?? 0) > 0]` is valid.
 A filter does not change field types: `rows[has_value(mark)]` keeps
-`mark: int?`, and `rows[has_value(mark)][mark! > 0]` asserts it.
+`mark: int?`, and `rows[has_value(mark)][mark! > 0]` asserts it; this is safe
+under the proposed filter rule in [Evaluation](#evaluation).
 
 How aggregates treat optional results and optional elements is specified in
 the [language spec](query-language.md#aggregates).
@@ -226,7 +230,8 @@ key may form one group. `flatten` does not accept optional inner lists. Both
 are annotation errors. Write
 `flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`.
 
-Only steps and scalar operators carry null; functions do not. An optional
+Only steps, scalar operators and casts carry null; functions do not. A cast
+to `T?` gives null for a null value, per element over a list. An optional
 argument to a scalar function, including a list with optional elements that
 it would lift over, and an optional list passed to an aggregate,
 `group` or `flatten`, are annotation errors: for

@@ -129,7 +129,7 @@ their right side.
 
 ## Punted
 
-- Optional values beyond `.`, including the typing of
+- Optional values beyond `.` and the pipe, including the typing of
   `??`.
 - Hidden fields.
 - Ordering (list versus bag), `zip`, compound sort keys, out-of-range

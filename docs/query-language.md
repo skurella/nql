@@ -70,7 +70,7 @@ struct(name: text, address: struct(street: text)?)   -- address is optional, nam
 
 #### Propagation
 
-Null propagates through steps and operators. A step, or an operator other than `!` and `??` with a fallback that is not optional, on an optional value produces an optional result:
+Null propagates through steps and operators. A step or a scalar operator on an optional value gives an optional result; `!` and `??` resolve it:
 
 ```
 price * 0.9           -- float? if price: float?, float if price: float
@@ -142,7 +142,7 @@ Filter conditions must be `bool`, not `bool?`. Using an optional value directly 
 ```
 product[price > 10]                             -- compile error if price: float?
 product[(price ?? 0) > 10]                     -- null treated as 0
-product[has_value(price)][price! > 10]         -- filter nulls first; price is still float?, so assert
+product[has_value(price)][price! > 10]         -- filter nulls first; price is still float?, so assert (relies on the proposed filter rule in types.md)
 ```
 
 ---
