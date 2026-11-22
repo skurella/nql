@@ -598,7 +598,7 @@
   
   '''
 # ---
-# name: test_binder_queries[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})]
+# name: test_binder_queries[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)!].course_title})]
   '''
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
@@ -610,13 +610,14 @@
   %7 = field_access %6 "grade" : int @ (B, C)
   %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
   %9 = field_access %8 "grade" : int @ (B, C, C)
-  %10 = aggregate max %9 : int @ (B, C)
-  %11 = binary_expr = %7 %10 : bool @ (B, C)
-  %12 = filter %6 by %11 : {course_title: text, grade: int} @ (B, D)
-  %13 = field_access %12 "course_title" : text @ (B, D)
-  %14 = projection from %4 {top: %13} : {top: text @ (D,)} @ (B,)
-  %15 = field_access %14 "top" : text @ (B, D)
-  %16 = projection from %3 {student_name: %5, top: %15} : {student_name: text, top: text @ (D,)} @ (B,)
+  %10 = aggregate max %9 : int? @ (B, C)
+  %11 = assert_present %10 depth 2 : int @ (B, C)
+  %12 = binary_expr = %7 %11 : bool @ (B, C)
+  %13 = filter %6 by %12 : {course_title: text, grade: int} @ (B, D)
+  %14 = field_access %13 "course_title" : text @ (B, D)
+  %15 = projection from %4 {top: %14} : {top: text @ (D,)} @ (B,)
+  %16 = field_access %15 "top" : text @ (B, D)
+  %17 = projection from %3 {student_name: %5, top: %16} : {student_name: text, top: text @ (D,)} @ (B,)
   
   '''
 # ---
@@ -632,12 +633,12 @@
   %7 = field_access %6 "grade" : int @ (B, C)
   %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
   %9 = field_access %8 "grade" : int @ (B, C, C)
-  %10 = aggregate avg %9 : float @ (B, C)
-  %11 = binary_expr - %7 %10 : float @ (B, C)
-  %12 = projection from %6 {d: %11} : {d: float} @ (B, C)
-  %13 = projection from %4 {x: %12} : {x: {d: float} @ (C,)} @ (B,)
-  %14 = field_access %13 "x" : {d: float} @ (B, C)
-  %15 = projection from %3 {student_name: %5, x: %14} : {student_name: text, x: {d: float} @ (C,)} @ (B,)
+  %10 = aggregate avg %9 : float? @ (B, C)
+  %11 = binary_expr - %7 %10 : float? @ (B, C)
+  %12 = projection from %6 {d: %11} : {d: float?} @ (B, C)
+  %13 = projection from %4 {x: %12} : {x: {d: float?} @ (C,)} @ (B,)
+  %14 = field_access %13 "x" : {d: float?} @ (B, C)
+  %15 = projection from %3 {student_name: %5, x: %14} : {student_name: text, x: {d: float?} @ (C,)} @ (B,)
   
   '''
 # ---

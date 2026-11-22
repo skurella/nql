@@ -191,7 +191,7 @@ def _apply_sum(values: list[Value]) -> Value:
 
 def _apply_min(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("min of an empty input")
+        return None
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
     return min(values)  # type: ignore[type-var]
@@ -199,7 +199,7 @@ def _apply_min(values: list[Value]) -> Value:
 
 def _apply_max(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("max of an empty input")
+        return None
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
     return max(values)  # type: ignore[type-var]
@@ -207,7 +207,7 @@ def _apply_max(values: list[Value]) -> Value:
 
 def _apply_avg(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("avg of an empty input")
+        return None
     total: float = 0.0
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -228,11 +228,13 @@ def _apply_all(values: list[Value]) -> Value:
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
-    "count": AggregateFunction("count", _count_resolve, _apply_count, accepts_lists=True),
+    "count": AggregateFunction(
+        "count", _count_resolve, _apply_count, accepts_lists=True, accepts_optional_elements=True
+    ),
     "sum": AggregateFunction("sum", _sum_min_max_resolve, _apply_sum),
-    "min": AggregateFunction("min", _sum_min_max_resolve, _apply_min),
-    "max": AggregateFunction("max", _sum_min_max_resolve, _apply_max),
-    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg),
+    "min": AggregateFunction("min", _sum_min_max_resolve, _apply_min, optional_result=True),
+    "max": AggregateFunction("max", _sum_min_max_resolve, _apply_max, optional_result=True),
+    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg, optional_result=True),
     "any": AggregateFunction("any", _bool_resolve, _apply_any),
     "all": AggregateFunction("all", _bool_resolve, _apply_all),
     "group": GroupFunction("group"),

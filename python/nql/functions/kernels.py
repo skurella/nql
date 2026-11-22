@@ -38,10 +38,14 @@ class Aggregate:
     """`resolve` types one element: it takes the operand's element type and
     returns the result's element type, or None if the aggregate does not
     apply. `apply` folds the list of element values to one result value.
-    `accepts_lists` says whether the elements may be lists, as with
-    `count`."""
+    `accepts_lists` says whether the elements may be lists, and
+    `accepts_optional_elements` whether they may be optional, as with
+    `count`; `optional_result` says whether the result is optional, null for
+    an empty input, as with `min`."""
 
     name: str
     resolve: Callable[[ElementType], ElementType | None]
     apply: Callable[[list[Value]], Value]
     accepts_lists: bool = False
+    accepts_optional_elements: bool = False
+    optional_result: bool = False

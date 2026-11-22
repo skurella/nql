@@ -1,7 +1,6 @@
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.errors import ExecutionError
 from nql.exec.executor import Executor
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
@@ -25,13 +24,13 @@ def test_aggregate_queries(
         "degrees.{{x: {op}(flatten(years.modules.credits))}}",
     ],
 )
-def test_aggregate_on_empty_raises(
+def test_aggregate_on_empty_is_null(
     op: str, template: str, parser: Parser, catalog: SchemaCatalog
 ) -> None:
     node = parser.parse(template.format(op=op))
     plan = Builder(catalog).build(node)
-    with pytest.raises(ExecutionError, match="empty"):
-        Executor(catalog).execute(plan)
+    result = Executor(catalog).execute(plan)
+    assert result is None or None in [row["x"] for row in result]  # type: ignore[index, union-attr]
 
 
 def test_sum_of_empty_float_input_is_float_zero(parser: Parser, catalog: SchemaCatalog) -> None:

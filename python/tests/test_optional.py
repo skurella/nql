@@ -111,6 +111,36 @@ TYPED = [
     # `!` in a body runs only where the step's input is present.
     ("s_null.(g!)", "int?", "null"),
     ("people[has_value(age)][age! > 30].name", "text @ (A,)", '["Ada"]'),
+    # Aggregates: count counts nulls, the others reject optional elements;
+    # min, max and avg are optional, null for an empty input.
+    ("count(marks)", "int", "3"),
+    ("sum(marks.(it ?? 0))", "int", "14"),
+    ("min(xs)", "int?", "1"),
+    ("min(xs[false])", "int?", "null"),
+    ("avg(xs[false]) ?? 0", "float", "0.0"),
+    ("transcript.(count(marks))", "int?", "null"),
+    ("transcripts.(marks.(count(xs)))", "int @ (A?, B)", "[null, [], [3, 3]]"),
+    ("people.(scores.(max(xs)! + it))", "int @ (A?, B)", "[[6, 7], null, []]"),
+    ("any(people.(has_value(age)))", "bool", "true"),
+    (
+        "group(people, by: {a: age ?? 0}, into: {n: count(it)})",
+        "{a: int, n: int} @ (A,)",
+        '[{"a": 36, "n": 1}, {"a": 0, "n": 1}, {"a": 20, "n": 1}]',
+    ),
+    (
+        "group(people, by: {name}, into: {c: count(it.age)})",
+        "{name: text, c: int} @ (A,)",
+        '[{"c": 1, "name": "Ada"}, {"c": 1, "name": "Bo"}, {"c": 1, "name": "Cy"}]',
+    ),
+    (
+        "people.scores.(group(rows[false].(it!), into: {n: count(it)}))",
+        "{f: int, n: int} @ (A?, B, C)",
+        "[[[], []], null, []]",
+    ),
+    # A skipped row stays skipped through lifts into empty lists.
+    ("r.(1 / count(xs[false].(f)))", "float?", "null"),
+    ("r.(x => min(xs[false].(x.f))!)", "int?", "null"),
+    ("s_null.(1 / count(group(xs[false].{a: g ?? 0})))", "float?", "null"),
     # The pipe binds the whole value, null included.
     ("mark | it + 1", "int?", "null"),
 ]
@@ -139,6 +169,16 @@ ANNOTATION_ERRORS: list[tuple[str, str]] = [
     ("has_value(xs)", "needs an optional value"),
     ("has_value(marks)", "needs an optional value"),
     ("xs!", "needs an optional value"),
+    ("sum(marks)", "elements that are not optional"),
+    ("sum(people.age)", "elements that are not optional"),
+    ("count(transcript.marks)", "list that is not optional"),
+    ("transcripts.(count(marks))", "list that is not optional"),
+    ("count(zs)", "list that is not optional"),
+    ("zs | count(it)", "list that is not optional"),
+    ("people.(sum(scores))", "list that is not optional"),
+    ("flatten(nested)", "lists that are not optional"),
+    ("group(rows)", "elements that are not optional"),
+    ("group(people, by: {age})", "key 'age' is optional"),
 ]
 
 

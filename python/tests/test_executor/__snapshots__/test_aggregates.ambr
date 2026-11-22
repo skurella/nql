@@ -737,7 +737,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[students[cohort = max(students.cohort)].{name}]
+# name: test_aggregate_queries[students[cohort = max(students.cohort)!].{name}]
   '''
   [
     {
@@ -749,7 +749,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[students[cohort = max(students[true].cohort)].{name}]
+# name: test_aggregate_queries[students[cohort = max(students[true].cohort)!].{name}]
   '''
   [
     {

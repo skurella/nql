@@ -357,8 +357,8 @@ AGGREGATE_QUERIES = [
     "degrees.{x: count(years[count(modules) > 1])}",
     "degrees[count(years[count(modules) > 0]) > 1].{name}",
     # ...and inside a projection or filter over itself.
-    "students[cohort = max(students.cohort)].{name}",
-    "students[cohort = max(students[true].cohort)].{name}",
+    "students[cohort = max(students.cohort)!].{name}",
+    "students[cohort = max(students[true].cohort)!].{name}",
     "students[any(students.cohort > 2000)]",
     "courses.{n: count(courses)}",
     "courses[true].{n: count(flatten(courses.lectures))}",
@@ -825,7 +825,7 @@ BINDER_QUERIES = [
     # `by:` the element, `into:` the group's elements. Their fields stay open.
     "group(results, by: {student_name}, into: {g => n: count(g)})",
     "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
-    "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})",
+    "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)!].course_title})",
     "group(results, by: {student_name}, into: {g => *})",
     "group(results, by: {student_name}, into: {g => g})",
     "group(results, by: {student_name}, into: {g => n: count(g), grade})",

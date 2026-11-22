@@ -185,9 +185,28 @@ class AggregateFunction(ListFunction, Aggregate):
                 f" is a list; flatten first: {self.name}(flatten(...))",
                 call.span,
             )
+
+        # An optional list is not folded (docs/types.md); only `count` takes
+        # optional elements, and counts them.
+        depth = len(cardinality)
+        if operand_type.is_optional_at(depth):
+            raise AnnotationError(
+                f"aggregate '{self.name}' takes a list that is not optional; assert it"
+                f" with '!', e.g. {self.name}(xs!), or apply the aggregate in a step on"
+                " the optional struct that holds it, e.g. transcript.(count(marks))",
+                call.span,
+            )
+        if operand_type.is_optional_at(depth + 1) and not self.accepts_optional_elements:
+            raise AnnotationError(
+                f"aggregate '{self.name}' takes elements that are not optional;"
+                f" resolve them first, e.g. {self.name}(xs.(it ?? 0))",
+                call.span,
+            )
         return lqp.AggregateNode(
             output_type=NqlType(
-                element_type, cardinality, (*operand_type.optional[: len(cardinality)], False)
+                element_type,
+                cardinality,
+                (*operand_type.optional[:depth], self.optional_result),
             ),
             function=self,
             operand=operand,
@@ -243,10 +262,28 @@ class GroupFunction(ListFunction):
                 " flatten first: group(flatten(...), ...)",
                 call.span,
             )
+        depth = len(call.context)
+        if input_type.is_optional_at(depth):
+            raise AnnotationError("group takes a list that is not optional", call.span)
+        if input_type.is_optional_at(depth + 1):
+            raise AnnotationError(
+                "group takes elements that are not optional; keep the present ones"
+                " first, e.g. group(xs[has_value(it)].(it!))",
+                call.span,
+            )
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
         key_struct = struct_element(key_lqp.output_type)
+
+        # No key may be optional: null keys do not form a group (yet).
+        for key_field in key_struct.fields:
+            if key_field.field_type.is_optional_at(0):
+                raise AnnotationError(
+                    f"group key {key_field.name!r} is optional; resolve it,"
+                    f" e.g. {{{key_field.name}: {key_field.name} ?? ...}}",
+                    call.function_span("by", key_field.name),
+                )
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
         if key_struct.has_field("value"):
@@ -292,13 +329,16 @@ class GroupFunction(ListFunction):
                 FieldDef(name="value", field_type=value_type),
             )
         )
+        # The groups are present; the context's lists are null where the
+        # input's are.
+        output_optional = (*input_type.optional[:depth], False, False)
         group_lqp = lqp.GroupByNode(
-            output_type=NqlType(group_struct, cardinality=output_cardinality),
+            output_type=NqlType(group_struct, output_cardinality, output_optional),
             input=input_lqp,
             key=key_lqp,
         )
         group_key_lqp = lqp.FieldAccessNode(
-            output_type=NqlType(key_struct, output_cardinality),
+            output_type=NqlType(key_struct, output_cardinality, output_optional),
             producer=group_lqp,
             field_name="key",
         )
@@ -359,7 +399,9 @@ class GroupFunction(ListFunction):
                 call.set_span(into_access, call.function_span("into", into_name))
         return lqp.ProjectionNode(
             output_type=NqlType(
-                StructType(fields=(*key_struct.fields, *into_struct.fields)), output_cardinality
+                StructType(fields=(*key_struct.fields, *into_struct.fields)),
+                output_cardinality,
+                output_optional,
             ),
             fields=(*key_field_lqps, *into_field_lqps),
             input=group_lqp,
@@ -389,6 +431,12 @@ class FlattenFunction(ListFunction):
             raise AnnotationError(
                 "flatten input has nothing to flatten beneath the enclosing context;"
                 " it needs a nested list",
+                call.span,
+            )
+        # Neither the list nor its inner lists may be optional.
+        if any(input_type.optional[len(context) : len(input_type.cardinality)]):
+            raise AnnotationError(
+                "flatten takes lists that are not optional, inner lists included",
                 call.span,
             )
         # The concatenated list keeps whether its elements are optional.
