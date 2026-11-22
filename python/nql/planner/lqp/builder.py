@@ -177,12 +177,15 @@ class Builder:
                         raise AnnotationError(
                             singleton_message("filter", context_cardinality(scope)), before
                         )
+                    self._check_step_input(value, scope, before)
                     value = self._filter(step, value, scope)
                 case ast.FieldAccess():
                     value = self._field_access(step, value)
                 case ast.StructProjection(struct=struct):
+                    self._check_step_input(value, scope, before)
                     value = self._struct_projection(struct, value, scope)
                 case ast.ValueProjection():
+                    self._check_step_input(value, scope, before)
                     value = self._value_projection(step, value, scope)
             self._record(step, value)
             before = step.span
@@ -232,7 +235,13 @@ class Builder:
         lifted_left = self._lift_operand(left, right, node.left.span)
         lifted_right = self._lift_operand(right, lifted_left, node.right.span)
         return lqp.BinaryExprNode(
-            output_type=NqlType(element_type, cardinality, optional=False),
+            # A null operand gives null. The lifted operands share their axes,
+            # so only the element can differ.
+            output_type=NqlType(
+                element_type,
+                cardinality,
+                optional=lifted_left.output_type.optional or lifted_right.output_type.optional,
+            ),
             op=operator,
             left=lifted_left,
             right=lifted_right,
@@ -246,7 +255,9 @@ class Builder:
         if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
-            output_type=NqlType(element_type, operand_type.cardinality, optional=False),
+            output_type=NqlType(
+                element_type, operand_type.cardinality, optional=operand_type.optional
+            ),
             op=operator,
             operand=operand,
         )
@@ -470,6 +481,8 @@ class Builder:
             raise AnnotationError("filter predicate has incompatible cardinality", node.expr.span)
         if not isinstance(predicate_type.element, BoolType):
             raise AnnotationError("filter predicate must be bool", node.expr.span)
+        if predicate_type.optional:
+            raise AnnotationError("filter predicate must be bool, not bool?", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
             # The filter keeps the elements as they are, and the filtered list
@@ -518,6 +531,20 @@ class Builder:
         self._record_binder(node.binder, input_lqp)
         element_scope = self._element_scope(input_lqp, scope, node.binder)
         return self.visit(node.expr, element_scope)
+
+    @staticmethod
+    def _check_step_input(input_lqp: lqp.LQPNode, scope: Scope, span: Span) -> None:
+        """A step's input is not optional at the context `K`, and has no
+        optional inner list: skipping null, and binding `it` to each optional
+        inner list (docs/types.md), are not implemented yet. A list that is
+        not optional may have optional elements; the step binds each as it
+        is."""
+        input_type = input_lqp.output_type
+        depth = len(context_cardinality(scope))
+        if any(axis.optional for axis in input_type.cardinality[depth:]):
+            raise AnnotationError("a step on an optional value is not supported yet", span)
+        if depth == len(input_type.cardinality) and input_type.optional:
+            raise AnnotationError("a step on an optional value is not supported yet", span)
 
     @staticmethod
     def _element_scope(

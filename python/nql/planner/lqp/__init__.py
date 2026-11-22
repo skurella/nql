@@ -3,7 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
-from nql.types import NqlType, StructType, same_element, same_type
+from nql.types import (
+    NqlType,
+    StructType,
+    effective_field_type,
+    optional_from,
+    same_element,
+    same_type,
+)
 from nql.types.cardinality import has_alignment, same_cardinality
 
 
@@ -69,6 +76,7 @@ class ProjectionNode(AbstractLQPNode):
                     f"ProjectionNode input {input_cardinality} does not start with output "
                     f"{output_cardinality}"
                 )
+        assert not self.output_type.optional, "ProjectionNode output struct is optional"
         for name, field in self.fields:
             field_cardinality = field.output_type.cardinality
             assert same_cardinality(
@@ -98,6 +106,12 @@ class FieldAccessNode(AbstractLQPNode):
             f"FieldAccessNode output {output_cardinality} "
             f"does not start with producer {producer_cardinality}"
         )
+        producer_struct = self.producer.output_type.element
+        assert isinstance(producer_struct, StructType), "FieldAccessNode producer is not a struct"
+        field_type = producer_struct.get_field(self.field_name).field_type
+        assert same_type(
+            self.output_type, effective_field_type(field_type, self.producer.output_type)
+        ), f"FieldAccessNode output is not the effective type of field {self.field_name!r}"
 
 
 @dataclass(eq=False)
@@ -132,6 +146,9 @@ class LiftNode(AbstractLQPNode):
         ), (
             f"LiftNode output {self.output_type.cardinality} inconsistent with producer "
             f"{producer_cardinality}, donor {donor_cardinality} and zip_depth {self.zip_depth}"
+        )
+        assert self.output_type.optional == self.producer.output_type.optional, (
+            "LiftNode output element optional differs from its producer's"
         )
 
 
@@ -171,6 +188,14 @@ class FilterNode(AbstractLQPNode):
             f"FilterNode output {output_cardinality} does not mint a fresh alignment "
             f"for axis {rows - 1} of input {input_cardinality}"
         )
+        input_type = self.input.output_type
+        assert self.output_type.optional == input_type.optional, (
+            "FilterNode output element optional differs from its input's"
+        )
+        assert output_cardinality[rows - 1].optional == input_cardinality[rows - 1].optional, (
+            "FilterNode output list optional differs from its input's"
+        )
+        assert not self.predicate.output_type.optional, "FilterNode predicate is optional"
 
 
 @dataclass(eq=False)
@@ -203,6 +228,10 @@ class GroupByNode(AbstractLQPNode):
         assert same_cardinality(input_cardinality[:-1], context), (
             f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
         )
+        assert not optional_from(self.input.output_type, len(context)), (
+            "GroupByNode input is an optional list or has optional elements"
+        )
+        assert not output_cardinality[-1].optional, "GroupByNode groups list is optional"
         assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
             f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
             f"for its groups (input {input_cardinality})"
@@ -247,10 +276,13 @@ class FlattenNode(AbstractLQPNode):
     input: LQPNode
 
     def __post_init__(self) -> None:
-        # The element type is kept.
+        # The element type is kept, and whether it may be null.
         assert same_element(self.output_type.element, self.input.output_type.element), (
             f"FlattenNode output element {self.output_type.element} "
             f"differs from input element {self.input.output_type.element}"
+        )
+        assert self.output_type.optional == self.input.output_type.optional, (
+            "FlattenNode output element optional differs from its input's"
         )
         # The input extends K by at least two axes.
         assert self.output_type.cardinality, "FlattenNode output has empty cardinality"
@@ -261,6 +293,11 @@ class FlattenNode(AbstractLQPNode):
             f"FlattenNode input {self.input.output_type.cardinality} does not have two axes "
             f"past its context {context}"
         )
+        # Its lists past K are present, and so is the concatenated list.
+        assert not any(
+            axis.optional for axis in self.input.output_type.cardinality[len(context) :]
+        ), "FlattenNode input has an optional list"
+        assert not self.output_type.cardinality[-1].optional, "FlattenNode output list is optional"
         # The concatenated list has a fresh alignment.
         assert not has_alignment(
             self.input.output_type.cardinality, self.output_type.cardinality[-1].alignment
@@ -296,6 +333,10 @@ class BinaryExprNode(AbstractLQPNode):
             f"BinaryExprNode left {left_cardinality}, right {right_cardinality} "
             f"and output {output_cardinality} differ"
         )
+        either_optional = self.left.output_type.optional or self.right.output_type.optional
+        assert self.output_type.optional == either_optional, (
+            "BinaryExprNode output is not optional exactly where an operand is"
+        )
 
 
 @dataclass(eq=False)
@@ -308,6 +349,9 @@ class UnaryExprNode(AbstractLQPNode):
         output_cardinality = self.output_type.cardinality
         assert same_cardinality(operand_cardinality, output_cardinality), (
             f"UnaryExprNode operand {operand_cardinality} differs from output {output_cardinality}"
+        )
+        assert self.output_type.optional == self.operand.output_type.optional, (
+            "UnaryExprNode output element optional differs from its operand's"
         )
 
 
@@ -335,6 +379,9 @@ class AggregateNode(AbstractLQPNode):
             assert len(operand_cardinality) - len(output_cardinality) == 1, (
                 f"AggregateNode {self.function.name} does not accept list elements"
             )
+        assert not optional_from(self.operand.output_type, len(output_cardinality)), (
+            "AggregateNode folds optional values"
+        )
 
 
 type LQPNode = (

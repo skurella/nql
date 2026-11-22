@@ -107,6 +107,9 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
     cardinality."""
 
     def wrapped(a: Value, b: Value) -> Value:
+        # A null operand gives null, a null list as a whole or an element.
+        if a is None or b is None:
+            return None
         if isinstance(a, list) and isinstance(b, list):
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         assert not isinstance(a, list) and not isinstance(b, list)
@@ -115,8 +118,28 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
     return wrapped
 
 
+def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
+    """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
+    SQL's three-valued logic: a side equal to `deciding` gives it whatever
+    the other side is; otherwise a null side gives null (docs/types.md). A
+    null list gives null."""
+
+    def wrapped(a: Value, b: Value) -> Value:
+        if isinstance(a, list) and isinstance(b, list):
+            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
+        if a is deciding or b is deciding:
+            return deciding
+        if a is None or b is None:
+            return None
+        return not deciding
+
+    return wrapped
+
+
 def _unary(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]:
     def wrapped(a: Value) -> Value:
+        if a is None:
+            return None
         if isinstance(a, list):
             return [wrapped(x) for x in a]
         assert not isinstance(a, list)
@@ -139,8 +162,8 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "<=": BinaryOp("<=", _numeric_comparison, _binary(lambda a, b: a <= b)),  # type: ignore[operator]
     ">": BinaryOp(">", _numeric_comparison, _binary(lambda a, b: a > b)),  # type: ignore[operator]
     ">=": BinaryOp(">=", _numeric_comparison, _binary(lambda a, b: a >= b)),  # type: ignore[operator]
-    "and": BinaryOp("and", _bool, _binary(lambda a, b: a and b)),
-    "or": BinaryOp("or", _bool, _binary(lambda a, b: a or b)),
+    "and": BinaryOp("and", _bool, _logical(deciding=False)),
+    "or": BinaryOp("or", _bool, _logical(deciding=True)),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {

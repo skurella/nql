@@ -38,7 +38,7 @@ def _catalog() -> SchemaCatalog:
         "nest",
         NqlType(
             IntType(),
-            (Axis(Alignment(), optional=False), Axis(Alignment(), optional=True)),
+            (Axis(Alignment(), optional=False), Axis(Alignment(), optional=False)),
             optional=True,
         ),
         [],
@@ -55,7 +55,6 @@ def _catalog() -> SchemaCatalog:
         ("rows.f", "int? @ (A,)"),
         # A filter keeps the elements as they are, and whether the list may be null.
         ("marks[true]", "int? @ (A,)"),
-        ("ys[true]", "int @ (A?,)"),
         ("rows[true]", "{f: int}? @ (A,)"),
         # flatten keeps the elements as they are.
         ("flatten(nest)", "int? @ (A,)"),
