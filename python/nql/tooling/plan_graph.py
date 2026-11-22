@@ -98,6 +98,12 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "unary_expr", operator.symbol
             case lqp.AggregateNode(function=function):
                 kind, detail = "aggregate", function.name
+            case lqp.CoalesceNode():
+                kind = "coalesce"
+            case lqp.HasValueNode():
+                kind = "has_value"
+            case lqp.AssertPresentNode():
+                kind = "assert_present"
             case _:
                 assert_never(node)
 

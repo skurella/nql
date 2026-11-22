@@ -986,6 +986,33 @@ OPTIONAL_QUERIES = [
     # A lift repeats values, nulls included.
     "rows.{a: mark}",
     "{a: mark}",
+    # `??` takes the fallback where the value is null.
+    "mark ?? 0",
+    "five ?? 0",
+    "mark ?? 1.5",
+    "price ?? 1",
+    "mark ?? five",
+    "mark ?? five ?? 0",
+    "marks.(it ?? 0)",
+    "rows.(it ?? {f: 0}).f",
+    "people.(age ?? 0)",
+    'customer.address.city ?? "none"',
+    "flag ?? false or true",
+    # has_value tests one value or one list per row; it does not lift.
+    "has_value(mark)",
+    "has_value(five)",
+    "has_value(ys)",
+    "has_value(zs)",
+    "marks.(has_value(it))",
+    "people.(has_value(scores))",
+    # `!` makes a present value present in the type.
+    "five!",
+    "five! + 1",
+    "zs!",
+    "r5!.f",
+    "(r5!).f",
+    "xs.(five!)",
+    "five!=5",
 ]
 
 # Errors in queries with optional values.
@@ -999,6 +1026,25 @@ OPTIONAL_ANNOTATION_ERROR_QUERIES = [
     "sum(people.age)",
     "any(marks.(it > 0))",
     "group(people, by: {name}, into: {s: sum(age)})",
+    # `??`, has_value and `!` take an optional value.
+    "xs ?? 0",
+    "1 ?? 0",
+    "marks ?? 0",
+    'mark ?? "none"',
+    "has_value(1)",
+    "has_value(marks)",
+    "xs!",
+    "1!",
+    "marks!",
+    "five!!",
+]
+
+# `!` on a null value is an execution error.
+OPTIONAL_EXECUTION_ERROR_QUERIES = [
+    "mark!",
+    "ys!",
+    "marks.(it!)",
+    "people.(age!)",
 ]
 
 # Optional values in projections, filters, aggregates, group and flatten
@@ -1008,6 +1054,8 @@ OPTIONAL_UNSUPPORTED_QUERIES = [
     "group(rows)",
     "group(opt_rows)",
     "flatten(grid)",
+    "zs ?? xs",
+    "ys ?? zs",
     # Projections and filters on an optional value.
     "r.(f)",
     "r.{f}",
@@ -1019,4 +1067,5 @@ OPTIONAL_UNSUPPORTED_QUERIES = [
     "people.scores[it > 3]",
     "nested.(it)",
     "transcripts.marks.{a: it}",
+    "nested.(has_value(it))",
 ]

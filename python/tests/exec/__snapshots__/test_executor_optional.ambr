@@ -1,4 +1,19 @@
 # serializer version: 1
+# name: test_optional_execution_errors[mark!]
+  "'!' found null"
+# ---
+# name: test_optional_execution_errors[marks.(it!)]
+  "'!' found null"
+# ---
+# name: test_optional_execution_errors[people.(age!)]
+  "'!' found null"
+# ---
+# name: test_optional_execution_errors[ys!]
+  "'!' found null"
+# ---
+# name: test_optional_results[(r5!).f]
+  '5'
+# ---
 # name: test_optional_results[-mark]
   'null'
 # ---
@@ -16,6 +31,9 @@
 # ---
 # name: test_optional_results[count(people.scores)]
   '3'
+# ---
+# name: test_optional_results[customer.address.city ?? "none"]
+  '"none"'
 # ---
 # name: test_optional_results[customer.address.city]
   'null'
@@ -44,8 +62,23 @@
 # name: test_optional_results[five > 0]
   'true'
 # ---
+# name: test_optional_results[five ?? 0]
+  '5'
+# ---
+# name: test_optional_results[five! + 1]
+  '6'
+# ---
+# name: test_optional_results[five!=5]
+  'false'
+# ---
+# name: test_optional_results[five!]
+  '5'
+# ---
 # name: test_optional_results[flag = flag]
   'null'
+# ---
+# name: test_optional_results[flag ?? false or true]
+  'true'
 # ---
 # name: test_optional_results[flag and false]
   'false'
@@ -227,6 +260,18 @@
   ]
   '''
 # ---
+# name: test_optional_results[has_value(five)]
+  'true'
+# ---
+# name: test_optional_results[has_value(mark)]
+  'false'
+# ---
+# name: test_optional_results[has_value(ys)]
+  'false'
+# ---
+# name: test_optional_results[has_value(zs)]
+  'true'
+# ---
 # name: test_optional_results[mark + 1]
   'null'
 # ---
@@ -247,6 +292,18 @@
   ]
   '''
 # ---
+# name: test_optional_results[mark ?? 0]
+  '0'
+# ---
+# name: test_optional_results[mark ?? 1.5]
+  '1.5'
+# ---
+# name: test_optional_results[mark ?? five ?? 0]
+  '5'
+# ---
+# name: test_optional_results[mark ?? five]
+  '5'
+# ---
 # name: test_optional_results[mark | it + 1]
   'null'
 # ---
@@ -256,6 +313,24 @@
     7,
     null,
     9
+  ]
+  '''
+# ---
+# name: test_optional_results[marks.(has_value(it))]
+  '''
+  [
+    true,
+    false,
+    true
+  ]
+  '''
+# ---
+# name: test_optional_results[marks.(it ?? 0)]
+  '''
+  [
+    6,
+    0,
+    8
   ]
   '''
 # ---
@@ -270,6 +345,24 @@
 # ---
 # name: test_optional_results[not flag]
   'null'
+# ---
+# name: test_optional_results[people.(age ?? 0)]
+  '''
+  [
+    36,
+    0,
+    20
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(has_value(scores))]
+  '''
+  [
+    true,
+    false,
+    true
+  ]
+  '''
 # ---
 # name: test_optional_results[people.address.city]
   '''
@@ -325,8 +418,14 @@
 # name: test_optional_results[price * 2]
   '19.0'
 # ---
+# name: test_optional_results[price ?? 1]
+  '9.5'
+# ---
 # name: test_optional_results[r.f]
   'null'
+# ---
+# name: test_optional_results[r5!.f]
+  '5'
 # ---
 # name: test_optional_results[r5.f]
   '5'
@@ -345,6 +444,15 @@
   [
     5,
     null,
+    -1
+  ]
+  '''
+# ---
+# name: test_optional_results[rows.(it ?? {f: 0}).f]
+  '''
+  [
+    5,
+    0,
     -1
   ]
   '''
@@ -440,6 +548,15 @@
   ]
   '''
 # ---
+# name: test_optional_results[xs.(five!)]
+  '''
+  [
+    5,
+    5,
+    5
+  ]
+  '''
+# ---
 # name: test_optional_results[xs.(flatten(nested))]
   '''
   [
@@ -493,6 +610,14 @@
   [
     2,
     3
+  ]
+  '''
+# ---
+# name: test_optional_results[zs!]
+  '''
+  [
+    1,
+    2
   ]
   '''
 # ---

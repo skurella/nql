@@ -12,6 +12,7 @@ from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
 from nql.types import (
+    BoolType,
     FieldDef,
     NqlType,
     StructType,
@@ -421,4 +422,23 @@ class FlattenFunction(ListFunction):
                 optional=input_type.optional,
             ),
             input=input_lqp,
+        )
+
+
+@dataclass(frozen=True)
+class HasValueFunction(ListFunction):
+    """`has_value(x)`: whether `x` is present."""
+
+    positional_parameters = (Parameter("operand"),)
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        """`has_value(x)` tests `x` once per row of the enclosing context K,
+        and does not lift over a list: for `ys: list(int)?`, `has_value(ys)`
+        is one bool."""
+        operand = call.argument("operand")
+        if not optional_at(operand.output_type, len(call.context)):
+            raise AnnotationError("has_value needs an optional value", call.span)
+        return lqp.HasValueNode(
+            output_type=NqlType(BoolType(), call.context, optional=False),
+            operand=operand,
         )

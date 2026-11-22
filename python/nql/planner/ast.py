@@ -178,7 +178,36 @@ class ValueProjection(Node):
 
 Step = FieldAccess | StructProjection | ValueProjection | Bracket
 
-Expression = Literal | Struct | Path | BinaryExpr | UnaryExpr | Call | NameRef | Pipe
+
+@dataclass(eq=False)
+class Coalesce(Node):
+    """`value ?? fallback`: `value` where it is present, otherwise
+    `fallback`."""
+
+    value: Expression
+    fallback: Expression
+
+
+@dataclass(eq=False)
+class AssertPresent(Node):
+    """`operand!`: the operand, which must be present; null is an execution
+    error."""
+
+    operand: Expression
+
+
+Expression = (
+    Literal
+    | Struct
+    | Path
+    | BinaryExpr
+    | UnaryExpr
+    | Call
+    | NameRef
+    | Pipe
+    | Coalesce
+    | AssertPresent
+)
 
 
 def implied_name(expr: Expression) -> str | None:

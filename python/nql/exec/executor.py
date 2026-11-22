@@ -3,6 +3,7 @@ from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
+from nql.errors import ExecutionError
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.types import NqlType, struct_element
@@ -157,6 +158,23 @@ def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
     return _apply_per_row(result_depth, fold, value)
 
 
+def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
+    chosen = fallback if value is None else value
+    if to_float and type(chosen) is int:
+        return float(chosen)
+    return chosen
+
+
+def _has_value(value: Value) -> Value:
+    return value is not None
+
+
+def _assert_present(value: Value) -> Value:
+    if value is None:
+        raise ExecutionError("'!' found null")
+    return value
+
+
 class Executor:
     """Memoizes node values, so any LQP node shared between multiple
     parents (a sibling-ref direct edge, or a FieldAccessNode shared
@@ -225,5 +243,20 @@ class Executor:
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self.execute(operand)
                 return _aggregate(operand_value, function, len(node.output_type.cardinality))
+            case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
+                return _apply_per_row(
+                    len(node.output_type.cardinality),
+                    functools.partial(_coalesce, to_float=to_float),
+                    self.execute(value),
+                    self.execute(fallback),
+                )
+            case lqp.HasValueNode(operand=operand):
+                return _apply_per_row(
+                    len(node.output_type.cardinality),
+                    _has_value,
+                    self.execute(operand),
+                )
+            case lqp.AssertPresentNode(operand=operand, depth=depth):
+                return _apply_per_row(depth, _assert_present, self.execute(operand))
             case _:
                 assert_never(node)

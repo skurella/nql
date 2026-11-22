@@ -31,7 +31,7 @@ const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 2;
 
 // Consumers whose input slots are not self-explanatory get their role on the edge.
-const ROLE_KINDS = new Set(["projection", "lift", "filter", "group", "binary_expr"]);
+const ROLE_KINDS = new Set(["projection", "lift", "filter", "group", "binary_expr", "coalesce"]);
 
 interface Point {
   x: number;

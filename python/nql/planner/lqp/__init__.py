@@ -9,6 +9,7 @@ from nql.types import (
     effective_field_type,
     optional_at,
     optional_from,
+    present_at,
     same_element,
     same_type,
 )
@@ -312,7 +313,8 @@ class FlattenNode(AbstractLQPNode):
             f"FlattenNode input {self.input.output_type.cardinality} does not have two axes "
             f"past its context {context}"
         )
-        # Its lists past K are present, and so is the concatenated list.
+        # The list at K is present (inner lists past it may be null), and so
+        # is the concatenated list.
         assert not optional_at(self.input.output_type, len(context)), (
             "FlattenNode input is an optional list"
         )
@@ -411,6 +413,65 @@ class AggregateNode(AbstractLQPNode):
         assert not self.output_type.optional, "AggregateNode output is optional"
 
 
+@dataclass(eq=False)
+class CoalesceNode(AbstractLQPNode):
+    """`value ?? fallback`: per row of the enclosing context `K`, `value`
+    where it is present, otherwise `fallback`. Both are one value per row
+    of `K`. With `to_float`, an int taken from either side becomes a
+    float."""
+
+    value: LQPNode
+    fallback: LQPNode
+    to_float: bool
+
+    def __post_init__(self) -> None:
+        value_type = self.value.output_type
+        fallback_type = self.fallback.output_type
+        cardinality = self.output_type.cardinality
+        assert value_type.optional, "CoalesceNode value is not optional"
+        assert same_cardinality(value_type.cardinality, cardinality) and same_cardinality(
+            fallback_type.cardinality, cardinality
+        ), "CoalesceNode value, fallback and output differ in cardinality"
+        assert self.output_type.optional == fallback_type.optional, (
+            "CoalesceNode output element optional differs from its fallback's"
+        )
+
+
+@dataclass(eq=False)
+class HasValueNode(AbstractLQPNode):
+    """`has_value(operand)`: per row of the enclosing context `K`, whether
+    `operand` is present there. `K` is the output's cardinality; the operand
+    is one value or one list per row of `K`."""
+
+    operand: LQPNode
+
+    def __post_init__(self) -> None:
+        operand_type = self.operand.output_type
+        depth = len(self.output_type.cardinality)
+        assert optional_at(operand_type, depth), "HasValueNode operand is not optional"
+        assert same_cardinality(self.output_type.cardinality, operand_type.cardinality[:depth]), (
+            "HasValueNode output is not at the operand's enclosing context"
+        )
+        assert not self.output_type.optional, "HasValueNode output is optional"
+
+
+@dataclass(eq=False)
+class AssertPresentNode(AbstractLQPNode):
+    """`operand!`: `operand` with its value `depth` levels in, one value or
+    one list per row of the enclosing context `K`, present; null there is
+    an execution error."""
+
+    operand: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        operand_type = self.operand.output_type
+        assert optional_at(operand_type, self.depth), "AssertPresentNode operand is not optional"
+        assert same_type(self.output_type, present_at(operand_type, self.depth)), (
+            "AssertPresentNode output is not its operand made present"
+        )
+
+
 type LQPNode = (
     LiteralNode
     | ProjectionNode
@@ -423,4 +484,7 @@ type LQPNode = (
     | UnaryExprNode
     | AggregateNode
     | ScanNode
+    | CoalesceNode
+    | HasValueNode
+    | AssertPresentNode
 )
