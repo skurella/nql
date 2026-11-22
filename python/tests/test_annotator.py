@@ -4,7 +4,8 @@ from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import Alignment, FieldDef, IntType, NqlType, StructType, TextType
+from nql.types import FieldDef, IntType, NqlType, StructType, TextType
+from nql.types.cardinality import Alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,

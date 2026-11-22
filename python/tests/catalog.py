@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 
 from nql.catalog import SchemaCatalog
-from nql.types import Alignment, FieldDef, IntType, NqlType, StructType, TextType
+from nql.types import FieldDef, IntType, NqlType, StructType, TextType
+from nql.types.cardinality import Alignment
 
 __test__ = False
 

@@ -5,11 +5,12 @@ from typing import assert_never
 from nql import types
 from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
+from nql.types.cardinality import Alignment, Cardinality
 
 
 class TypeFormatter:
     def __init__(self) -> None:
-        self._alignment_names: dict[types.Alignment, str] = {}
+        self._alignment_names: dict[Alignment, str] = {}
 
     def format(self, nql_type: types.NqlType) -> str:
         cardinality = self._format_cardinality(nql_type.cardinality)
@@ -29,19 +30,19 @@ class TypeFormatter:
                 base = "{" + ", ".join(inner) + "}"
         return base + cardinality
 
-    def _format_cardinality(self, cardinality: types.Cardinality) -> str:
+    def _format_cardinality(self, cardinality: Cardinality) -> str:
         if not cardinality:
             return ""
         parts = ", ".join(self.alignment_names(cardinality))
         suffix = f"({parts},)" if len(cardinality) == 1 else f"({parts})"
         return f" @ {suffix}"
 
-    def alignment_names(self, cardinality: types.Cardinality) -> list[str]:
+    def alignment_names(self, cardinality: Cardinality) -> list[str]:
         """Names for the cardinality's alignments, outermost first; an alignment
         keeps its name for the life of this formatter."""
         return [self._alignment_name(alignment) for alignment in cardinality]
 
-    def _alignment_name(self, alignment: types.Alignment) -> str:
+    def _alignment_name(self, alignment: Alignment) -> str:
         if alignment not in self._alignment_names:
             n = len(self._alignment_names) + 1
             name = ""

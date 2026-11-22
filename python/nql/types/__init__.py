@@ -2,15 +2,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-# --- Cardinality ------------------------------------------------------------
+from nql.types.cardinality import Cardinality, same_cardinality
+
+# --- Comparing and composing types ----------------------------------------
 
 
-@dataclass(eq=False)
-class Alignment:
-    pass
+def same_element(a: ElementType, b: ElementType) -> bool:
+    """Equal scalars, or structs with the same field names in order and the
+    same field types."""
+    match a, b:
+        case StructType(fields=a_fields), StructType(fields=b_fields):
+            return len(a_fields) == len(b_fields) and all(
+                x.name == y.name and same_type(x.field_type, y.field_type)
+                for x, y in zip(a_fields, b_fields, strict=True)
+            )
+        case _:
+            return a == b
 
 
-type Cardinality = tuple[Alignment, ...]
+def same_type(a: NqlType, b: NqlType) -> bool:
+    return same_element(a.element, b.element) and same_cardinality(a.cardinality, b.cardinality)
 
 
 def effective_field_type(field_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
@@ -31,7 +42,7 @@ def relative_field_type(value_type: NqlType, struct_cardinality: Cardinality) ->
     Paired with `effective_field_type`, its inverse."""
     if not struct_cardinality:
         return value_type
-    assert value_type.cardinality[: len(struct_cardinality)] == struct_cardinality
+    assert same_cardinality(value_type.cardinality[: len(struct_cardinality)], struct_cardinality)
     return replace(value_type, cardinality=value_type.cardinality[len(struct_cardinality) :])
 
 
@@ -94,6 +105,11 @@ type ElementType = ScalarType | StructType
 
 @dataclass(frozen=True)
 class NqlType:
+    """An element type at a cardinality. In `nql/`, compare alignments,
+    cardinalities and types with `same_alignment`, `same_cardinality`,
+    `same_element` and `same_type`, so that what makes two alignments the
+    same is decided in one place."""
+
     element: ElementType
     cardinality: Cardinality = ()
 

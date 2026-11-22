@@ -3,15 +3,7 @@ import pytest
 from nql.errors import ExecutionError
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
-from nql.types import (
-    BoolType,
-    ElementType,
-    FloatType,
-    IntType,
-    StructType,
-    TextType,
-    TimestampType,
-)
+from nql.types import BoolType, ElementType, FloatType, IntType, StructType, TextType, TimestampType
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TextType(),

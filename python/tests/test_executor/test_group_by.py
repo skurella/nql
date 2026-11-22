@@ -4,7 +4,8 @@ from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import Alignment, FieldDef, FloatType, IntType, NqlType, StructType, TextType
+from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
+from nql.types.cardinality import Alignment
 from tests.conftest import ExecutorChecker, compile_query
 from tests.queries import (
     GROUP_BY_QUERIES,

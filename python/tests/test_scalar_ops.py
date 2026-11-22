@@ -1,15 +1,7 @@
 import pytest
 
 from nql.functions.builtins import BINARY_OPS, UNARY_OPS
-from nql.types import (
-    BoolType,
-    ElementType,
-    FloatType,
-    IntType,
-    StructType,
-    TextType,
-    TimestampType,
-)
+from nql.types import BoolType, ElementType, FloatType, IntType, StructType, TextType, TimestampType
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TextType(),
