@@ -7,7 +7,8 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
-from nql.types import Alignment, BoolType, Cardinality, FieldDef, IntType, NqlType, StructType
+from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
+from nql.types.cardinality import Alignment, Cardinality
 
 
 def _sum() -> AggregateFunction:

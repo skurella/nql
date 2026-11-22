@@ -1,7 +1,8 @@
 from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
-from nql.types import Alignment, IntType, NqlType
+from nql.types import IntType, NqlType
+from nql.types.cardinality import Alignment
 
 
 def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:

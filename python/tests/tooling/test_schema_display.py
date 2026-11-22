@@ -1,6 +1,7 @@
 from nql.catalog import SchemaCatalog
 from nql.tooling.schema_display import describe_schema
-from nql.types import Alignment, FieldDef, FloatType, IntType, NqlType, StructType, TextType
+from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
+from nql.types.cardinality import Alignment
 
 
 def test_describe_marks_each_list_level_in_registration_order() -> None:
