@@ -29,6 +29,7 @@ from nql.types import (
     StructType,
     TextType,
     effective_field_type,
+    optional_at,
     relative_field_type,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, same_cardinality
@@ -541,10 +542,10 @@ class Builder:
         is."""
         input_type = input_lqp.output_type
         depth = len(context_cardinality(scope))
-        if any(axis.optional for axis in input_type.cardinality[depth:]):
+        if optional_at(input_type, depth):
             raise AnnotationError("a step on an optional value is not supported yet", span)
-        if depth == len(input_type.cardinality) and input_type.optional:
-            raise AnnotationError("a step on an optional value is not supported yet", span)
+        if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
+            raise AnnotationError("a step on a list of optional lists is not supported yet", span)
 
     @staticmethod
     def _element_scope(

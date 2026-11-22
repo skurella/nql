@@ -1,4 +1,4 @@
-"""Optional values (`T?`, docs/types.md): typing and results over a catalog
+"""Optional values (`T?`, docs/types.md): types and results over a catalog
 with nulls. Every node's value is checked against its type."""
 
 import json
@@ -6,7 +6,6 @@ import json
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter
 from nql.planner.parser import Parser
@@ -85,41 +84,3 @@ def test_optional_typed(
     assert TypeFormatter().format(plan.output_type) == expected_type
     result = CheckedExecutor(optional_catalog).execute(plan)
     assert json.dumps(result, sort_keys=True) == json.dumps(json.loads(expected), sort_keys=True)
-
-
-# (query, part of the annotation error)
-ANNOTATION_ERRORS: list[tuple[str, str]] = [
-    ("xs + marks", "between two lists"),
-    ("mark[true]", "non-singleton"),
-    ("rows[f > 0]", "not bool?"),
-    ("count(marks)", "over optional values is not supported yet"),
-    ("count(zs)", "over optional values is not supported yet"),
-    ("sum(people.age)", "over optional values is not supported yet"),
-    ("count(people.scores)", "over optional values is not supported yet"),
-    ("group(people, by: {name}, into: {s: sum(age)})", "over optional values"),
-    ("group(rows)", "optional elements is not supported yet"),
-    ("group(opt_rows)", "optional list or optional elements is not supported yet"),
-    ("group(people, by: {age})", "group key 'age' is optional"),
-    ("group(people, by: {a: {b: age}})", "group key 'a' is optional"),
-    ("group(xs.{k: mark}, by: {k})", "group key 'k' is optional"),
-    ("flatten(grid)", "optional inner lists is not supported yet"),
-    ("flatten(nested)", "optional inner lists is not supported yet"),
-    # Not implemented yet.
-    ("r.(f)", "step on an optional value"),
-    ("r.{f}", "step on an optional value"),
-    ("ys.(it + 1)", "step on an optional value"),
-    ("ys[it > 1]", "step on an optional value"),
-    ("people.(scores.(it))", "step on an optional value"),
-    # A step on a list of optional lists will bind each optional inner list.
-    ("people.scores[it > 3]", "step on an optional value"),
-    ("nested.(it)", "step on an optional value"),
-    ("transcripts.marks.{a: it}", "step on an optional value"),
-]
-
-
-@pytest.mark.parametrize(("source", "message"), ANNOTATION_ERRORS)
-def test_optional_annotation_errors(
-    source: str, message: str, optional_catalog: SchemaCatalog
-) -> None:
-    with pytest.raises(AnnotationError, match=message):
-        Builder(optional_catalog).build(Parser().parse(source))

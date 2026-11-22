@@ -17,6 +17,7 @@ from nql.types import (
     StructType,
     contains_optional,
     effective_field_type,
+    optional_at,
     optional_from,
     struct_element,
 )
@@ -186,9 +187,13 @@ class AggregateFunction(ListFunction, Aggregate):
                 call.span,
             )
         # Aggregates over optional values are not supported yet.
-        if optional_from(operand_type, len(cardinality)):
+        if optional_at(operand_type, len(cardinality)):
             raise AnnotationError(
-                f"aggregate '{self.name}' over optional values is not supported yet", call.span
+                f"aggregate '{self.name}' of an optional list is not supported yet", call.span
+            )
+        if optional_from(operand_type, len(cardinality) + 1):
+            raise AnnotationError(
+                f"aggregate '{self.name}' over optional elements is not supported yet", call.span
             )
         return lqp.AggregateNode(
             output_type=NqlType(element_type, cardinality, optional=False),
@@ -259,7 +264,7 @@ class GroupFunction(ListFunction):
         for key_field in key_struct.fields:
             if contains_optional(key_field.field_type):
                 raise AnnotationError(
-                    f"group key {key_field.name!r} is optional, which is not supported yet",
+                    f"group key {key_field.name!r} may contain null, which is not supported yet",
                     call.function_span("by", key_field.name),
                 )
 

@@ -96,6 +96,18 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.FlattenNode(_int(_axis(Alignment())), ints(_axis(a), _axis(b), optional=True)),
         "FlattenNode output element optional",
     ),
+    "flatten_output_list_optional": (
+        lambda: lqp.FlattenNode(_int(_axis(Alignment(), optional=True)), ints(_axis(a), _axis(b))),
+        "FlattenNode output list is optional",
+    ),
+    "aggregate_output_optional": (
+        lambda: lqp.AggregateNode(_int(optional=True), _sum(), ints(_axis(a))),
+        "AggregateNode output is optional",
+    ),
+    "literal_optional": (
+        lambda: lqp.LiteralNode(_int(optional=True), 1),
+        "LiteralNode output is optional",
+    ),
 }
 
 

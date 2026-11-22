@@ -23,6 +23,9 @@ class AbstractLQPNode:
 class LiteralNode(AbstractLQPNode):
     value: int | float | str | bool
 
+    def __post_init__(self) -> None:
+        assert not self.output_type.optional, "LiteralNode output is optional"
+
 
 @dataclass(eq=False)
 class ProjectionNode(AbstractLQPNode):
@@ -382,6 +385,7 @@ class AggregateNode(AbstractLQPNode):
         assert not optional_from(self.operand.output_type, len(output_cardinality)), (
             "AggregateNode folds optional values"
         )
+        assert not self.output_type.optional, "AggregateNode output is optional"
 
 
 type LQPNode = (
