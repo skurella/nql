@@ -143,6 +143,23 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.FilterNode(row_type((a,)), rows(a), bools(a)),
         "does not mint a fresh alignment",
     ),
+    "filter_reuses_an_outer_alignment": (
+        lambda: lqp.FilterNode(row_type((a, a)), rows(a, b), bools(a, b)),
+        "does not mint a fresh alignment",
+    ),
+    "group_value_reuses_input_alignment": (
+        lambda: lqp.GroupByNode(
+            NqlType(
+                StructType(
+                    fields=(FieldDef("key", row_type(())), FieldDef("value", row_type((a,))))
+                ),
+                cardinality=(Alignment(),),
+            ),
+            rows(a),
+            key_at(a),
+        ),
+        "GroupByNode output value",
+    ),
     "group_singleton_input": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
         "is not one axis past its context",

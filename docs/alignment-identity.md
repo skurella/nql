@@ -61,7 +61,8 @@ It compared the shapes of all nodes with equal cardinality.
   Keeping them as a mere record of where a list came from, identifying
   nothing, was rejected.
 - An alignment is identified by the node that minted it and what it was
-  minted as. This is implemented: see cardinality.md.
+  minted as. Today a minted alignment records both (see cardinality.md),
+  and alignments still compare by object identity.
 - A rewrite may merge two alignments, but only when it proves the two
   nodes give the same rows in the same order. Each alignment has a
   *representative*, at first itself. Merging two alignments makes them
@@ -71,7 +72,7 @@ It compared the shapes of all nodes with equal cardinality.
   `alignment-representatives`. They land with the first change that calls
   them (see "Representatives" below).
 - **Rejected: recording each axis's owning axis in the cardinality.** That
-  fixes the regrouping lift without new alignments, but not `single` or
+  fixes a lift that regroups without new alignments, but not `single` or
   row access: no position can name "the row `single` picked". It also
   changes the shape of `Cardinality` everywhere, and the plan already
   shows the regrouping through the `LiftNode`.
@@ -142,9 +143,9 @@ or each mints its own alignment and the product is rejected.
 
 A pointwise operation between two different lists, such as
 `xs * xs + ys * ys` with `xs` and `ys` two `float` lists, also needs a
-language rule that accepts operands at the same cardinality. Without
-sharing or merging, that works when both lists come from the same
-source: `points.x * points.x + points.y * points.y` is at `points`'
+language rule that accepts operands at the same cardinality (today such
+an operator is a type error). With that rule, and without sharing or
+merging, it works when both lists come from the same source: `points.x * points.x + points.y * points.y` is at `points`'
 alignment on both sides. Two lists from different sources can't be
 proved to have the same length. Pairing them needs a construct that
 checks their lengths when the query runs, which is a language decision.
@@ -251,12 +252,12 @@ reorder the rest. Each group keeps its rows, in input order.
    in the plan. The minter reference keeps the replaced nodes in memory for
    as long as a type mentions D or C.
 
-#### One plan, or an e-graph
+#### Rewriting one plan in place, or an e-graph
 
 There are two ways to drive rewrites, and both use the same alignments,
 representatives and `unify`.
 
-- **One plan.** As in the example: each rewrite replaces a node,
+- **Rewriting one plan in place.** As in the example: each rewrite replaces a node,
   rebuilds above it and merges alignments.
 - **An e-graph.** The optimizer keeps *classes*: sets of nodes known to
   compute the same value, with inputs pointing to classes, not nodes.
@@ -265,7 +266,7 @@ representatives and `unify`.
   - After a merge, nodes whose inputs became the same class merge too.
   - At the end, one node per class is chosen by a cost model.
 
-| | One plan | E-graph |
+| | Rewriting one plan in place | E-graph |
 |---|---|---|
 | Built on | representatives, `unify`, per-node type rules | the same, plus: the class structure, merging after merges, matching against classes, stopping limits, a cost model, and choosing a plan |
 | Plans found | rule order is chosen by hand, and an early rewrite can block a better one | explores all forms and picks by cost. On generated queries the spike measured slightly fewer nodes (−19.9% vs −18.5%) but less work saved (−20.4% vs −25.1% with a tree-size cost); better on both for nested queries |
