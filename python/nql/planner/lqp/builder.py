@@ -165,64 +165,73 @@ class Builder:
         """A path (docs/scope.md): each step is applied to each element of
         the path before it, in the path's own scope, so a step does not see
         the names of an earlier step's element. `path_lqp` is the LQP of the
-        path so far, and the next step is evaluated once per row of its first
-        `depth` axes."""
+        path so far, and the next step is evaluated once per row of its
+        cardinality up to `depth`."""
         context = len(context_cardinality(scope))
         path_lqp = self.visit(node.start, scope)
-        depth = self._next_depth(path_lqp, context)
+        depth = len(path_lqp.output_type.cardinality)
         before = node.start.span
         for step in node.steps:
             assert id(step) not in self._built, "AST node built twice"
+
+            # A step that binds the path's elements needs an input it supports;
+            # field access skips null instead.
+            match step:
+                case ast.Bracket() if depth <= context:
+                    # A bracket filters the list the path is walking: it needs
+                    # one in each row of the path's context.
+                    raise AnnotationError(
+                        singleton_message("filter", context_cardinality(scope)), before
+                    )
+                case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
+                    self._check_step_input(path_lqp, scope, before)
+                case ast.FieldAccess():
+                    pass
+
+            # Build the step.
             match step:
                 case ast.FieldAccess():
                     path_lqp = self._field_access(step, path_lqp)
-                    depth = self._next_depth(path_lqp, depth)
                 case ast.StructProjection(struct=struct):
-                    self._check_step_input(path_lqp, scope, before)
-                    input_frame = self._step_input_frame(path_lqp, depth, before)
+                    donor = self._step_donor(path_lqp, depth, before)
+                    input_frame = InputFrame(path_lqp, donor=donor)
                     path_lqp = self._struct_projection(struct, input_frame, scope)
-                    depth = self._next_depth(path_lqp, depth)
                 case ast.ValueProjection():
-                    self._check_step_input(path_lqp, scope, before)
-                    input_frame = self._step_input_frame(path_lqp, depth, before)
+                    donor = self._step_donor(path_lqp, depth, before)
+                    input_frame = InputFrame(path_lqp, donor=donor)
                     path_lqp = self._value_projection(step, input_frame, scope)
-                    depth = self._next_depth(path_lqp, depth)
                 case ast.Bracket():
-                    # A bracket filters the list the path is walking: it needs
-                    # one in each row of the path's context.
-                    if depth <= context:
-                        raise AnnotationError(
-                            singleton_message("filter", context_cardinality(scope)), before
-                        )
-                    self._check_step_input(path_lqp, scope, before)
-                    # The filter keeps the axes the path is walking: `depth` stays.
-                    input_frame = self._step_input_frame(path_lqp, depth, before)
+                    donor = self._step_donor(path_lqp, depth, before)
+                    input_frame = InputFrame(path_lqp, donor=donor)
                     path_lqp = self._filter(step, input_frame, scope)
             self._record(step, path_lqp)
             before = step.span
+
+            # The depth the next step is evaluated at; a filter keeps the
+            # axes the path is walking.
+            match step:
+                case ast.FieldAccess() | ast.StructProjection() | ast.ValueProjection():
+                    depth = len(path_lqp.output_type.cardinality)
+                case ast.Bracket():
+                    pass
         return path_lqp
 
-    @staticmethod
-    def _next_depth(path_lqp: lqp.LQPNode, depth: int) -> int:
-        """The depth the step after `path_lqp` is evaluated at, given that
-        `path_lqp`'s own step was evaluated at `depth`: all of its axes."""
-        return len(path_lqp.output_type.cardinality)
-
-    def _step_input_frame(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> InputFrame:
-        """The input frame of a step over `path_lqp`, written at `span` and
-        evaluated once per row of its first `depth` axes. When those are not
-        all its axes, the frame's donor is a projection without fields at
-        them: one `{}` per row, and each field of the element is a list."""
+    def _step_donor(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> lqp.LQPNode | None:
+        """The donor of a step over `path_lqp`, written at `span` and evaluated
+        once per row of `path_lqp`'s cardinality up to `depth`: a projection
+        without fields at that cardinality, one `{}` per row, so each field of
+        the element is a list. None when that is all of `path_lqp`'s
+        cardinality: the step's rows are its input's."""
         cardinality = path_lqp.output_type.cardinality
         if depth == len(cardinality):
-            return InputFrame(path_lqp)
+            return None
         donor = lqp.ProjectionNode(
             output_type=NqlType(StructType(fields=()), cardinality[:depth], optional=False),
             fields=(),
             input=path_lqp,
         )
         self._spans.setdefault(donor, span)
-        return InputFrame(path_lqp, donor=donor)
+        return donor
 
     def _field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` applied to `obj`."""
