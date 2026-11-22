@@ -7,6 +7,7 @@ from nql.types import (
     NqlType,
     StructType,
     effective_field_type,
+    optional_at,
     optional_from,
     same_element,
     same_type,
@@ -312,9 +313,9 @@ class FlattenNode(AbstractLQPNode):
             f"past its context {context}"
         )
         # Its lists past K are present, and so is the concatenated list.
-        assert not any(
-            axis.optional for axis in self.input.output_type.cardinality[len(context) :]
-        ), "FlattenNode input has an optional list"
+        assert not optional_at(self.input.output_type, len(context)), (
+            "FlattenNode input is an optional list"
+        )
         assert not self.output_type.cardinality[-1].optional, "FlattenNode output list is optional"
         # The concatenated list has a fresh alignment.
         assert not has_alignment(
@@ -400,9 +401,13 @@ class AggregateNode(AbstractLQPNode):
             assert len(operand_cardinality) - len(output_cardinality) == 1, (
                 f"AggregateNode {self.function.name} does not accept list elements"
             )
-        assert not optional_from(self.operand.output_type, len(output_cardinality)), (
-            "AggregateNode folds optional values"
-        )
+        depth = len(output_cardinality)
+        operand_type = self.operand.output_type
+        assert not optional_at(operand_type, depth), "AggregateNode folds an optional list"
+        if not self.function.accepts_optional_elements:
+            assert not optional_from(operand_type, depth + 1), (
+                f"AggregateNode {self.function.name} does not accept optional elements"
+            )
         assert not self.output_type.optional, "AggregateNode output is optional"
 
 

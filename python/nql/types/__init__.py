@@ -152,18 +152,6 @@ def optional_from(nql_type: NqlType, depth: int) -> bool:
     return nql_type.optional or any(axis.optional for axis in nql_type.cardinality[depth:])
 
 
-def contains_optional(nql_type: NqlType) -> bool:
-    """Whether a value of `nql_type`, or any part of it, struct fields
-    included, may be null."""
-    if optional_from(nql_type, 0):
-        return True
-    match nql_type.element:
-        case StructType(fields=fields):
-            return any(contains_optional(field_def.field_type) for field_def in fields)
-        case _:
-            return False
-
-
 def struct_element(t: NqlType) -> StructType:
     """The element of `t`, which must be a struct."""
     assert isinstance(t.element, StructType)

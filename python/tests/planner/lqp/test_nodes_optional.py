@@ -72,8 +72,8 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "aggregate_folds_optional_elements": lambda: lqp.AggregateNode(
         _int(), _sum(), ints(_axis(a), optional=True)
     ),
-    "flatten_of_optional_inner_lists": lambda: lqp.FlattenNode(
-        _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a), _axis(b, optional=True))
+    "flatten_of_optional_list": lambda: lqp.FlattenNode(
+        _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a, optional=True), _axis(b))
     ),
     "flatten_drops_element_optional": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a), _axis(b), optional=True)

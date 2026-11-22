@@ -6,7 +6,6 @@ from nql.types import (
     NqlType,
     StructType,
     TextType,
-    contains_optional,
     effective_field_type,
     optional_at,
     optional_from,
@@ -147,9 +146,3 @@ def test_optional_from_looks_at_that_level_and_deeper() -> None:
     assert optional_from(nql_type, 0)
     assert not optional_from(nql_type, 1)
     assert optional_from(NqlType(IntType(), (), optional=True), 0)
-
-
-def test_contains_optional_looks_into_struct_fields() -> None:
-    inner = _struct(("x", NqlType(IntType(), (), optional=True)))
-    assert contains_optional(_struct(("s", inner)))
-    assert not contains_optional(_struct(("x", NqlType(IntType(), (), optional=False))))

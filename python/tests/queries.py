@@ -932,6 +932,23 @@ OPTIONAL_QUERIES = [
     # fields elsewhere.
     "group(people, by: {name}, into: {n: count(it)}).n",
     "flatten(xs[it < 3].(marks))",
+    # count counts null elements and null inner lists.
+    "count(marks)",
+    "count(people.scores)",
+    "xs.(count(marks))",
+    # flatten skips a null inner list.
+    "flatten(nested)",
+    "flatten(deep)",
+    "flatten(transcripts.marks)",
+    "xs.(flatten(nested))",
+    # For each `by:` field, the rows where it is null form their own key.
+    "group(people, by: {age}, into: {n: count(it)})",
+    "group(people, by: {a: {b: age}}, into: {n: count(it)}).a",
+    "group(xs.{k: mark}, by: {k}, into: {n: count(it)})",
+    "group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})",
+    "group(people, by: {scores}, into: {n: count(it)})",
+    "group(people, by: {address}, into: {n: count(it)}).address",
+    "group(people, by: {name}, into: {c: count(age)}).c",
     # Operators keep the null inner lists of a list of optional lists.
     "people.scores + five",
     # The pipe binds the whole value, null included.
@@ -954,23 +971,21 @@ OPTIONAL_ANNOTATION_ERROR_QUERIES = [
     "xs + marks",
     "mark[true]",
     "rows[f > 0]",
+    # Aggregates other than count take elements that are not optional.
+    "sum(marks)",
+    "min(marks)",
+    "sum(people.age)",
+    "any(marks.(it > 0))",
+    "group(people, by: {name}, into: {s: sum(age)})",
 ]
 
 # Optional values in projections, filters, aggregates, group and flatten
 # that are not supported yet.
 OPTIONAL_UNSUPPORTED_QUERIES = [
-    "count(marks)",
     "count(zs)",
-    "sum(people.age)",
-    "count(people.scores)",
-    "group(people, by: {name}, into: {s: sum(age)})",
     "group(rows)",
     "group(opt_rows)",
-    "group(people, by: {age})",
-    "group(people, by: {a: {b: age}})",
-    "group(xs.{k: mark}, by: {k})",
     "flatten(grid)",
-    "flatten(nested)",
     # Projections and filters on an optional value.
     "r.(f)",
     "r.{f}",
