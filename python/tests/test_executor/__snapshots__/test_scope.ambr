@@ -681,6 +681,21 @@
   '''
   [
     {
+      "n": 3
+    },
+    {
+      "n": 3
+    },
+    {
+      "n": 3
+    }
+  ]
+  '''
+# ---
+# name: test_scope_queries[courses.{n: count(flatten(courses.lectures))}]
+  '''
+  [
+    {
       "n": 9
     },
     {

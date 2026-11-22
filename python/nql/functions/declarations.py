@@ -138,8 +138,8 @@ class ListFunction(ABC):
 
 @dataclass(frozen=True)
 class AggregateFunction(ListFunction, Aggregate):
-    """An aggregate called as a list function: it folds every axis of its
-    operand past K into one value per row of K. The aggregates differ only
+    """An aggregate called as a list function: it folds the first axis of
+    its operand past K into one value per row of K. The aggregates differ only
     in their kernel (`Aggregate`); the planner and executor handle all of
     them with the same code."""
 
@@ -150,14 +150,16 @@ class AggregateFunction(ListFunction, Aggregate):
         An aggregate's result is at its context K: the cardinality of the
         innermost enclosing projection, value projection, filter predicate, or
         `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
-        it folds every axis of the operand past K; there must be at least one.
+        it folds the first axis of the operand past K. Only an aggregate that
+        accepts lists (`count`) takes an operand with more axes.
 
-        - top level, `sum(courses.lectures.week)`: `(C, L)` → `()`
+        - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
         - `courses.{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
-        - error: `sum(sum(courses.lectures.week))`, the inner sum is already `()`
+        - error: `sum(courses.lectures.week)`, each element is a list of weeks
+        - error: `sum(sum(students.cohort))`, the inner sum is already `()`
         """
-        # Fold the operand's axes past the enclosing context.
+        # Fold the operand's first axis past the enclosing context.
         operand = call.argument("operand")
         operand_type = operand.output_type
         cardinality = call.context
@@ -175,6 +177,13 @@ class AggregateFunction(ListFunction, Aggregate):
                 f"aggregate '{self.name}' not supported for this type",
                 call.span,
             )
+        elements_are_lists = len(operand_type.cardinality) > len(cardinality) + 1
+        if elements_are_lists and not self.accepts_lists:
+            raise AnnotationError(
+                f"aggregate '{self.name}' takes scalar elements, but each element here"
+                f" is a list; flatten first: {self.name}(flatten(...))",
+                call.span,
+            )
         return lqp.AggregateNode(
             output_type=NqlType(element_type, cardinality),
             function=self,
@@ -184,7 +193,7 @@ class AggregateFunction(ListFunction, Aggregate):
 
 @dataclass(frozen=True)
 class GroupFunction(ListFunction):
-    """Partitions the rows of its input past K by a key, `group`."""
+    """Partitions the immediate elements of its input by a key, `group`."""
 
     positional_parameters = (Parameter("input"),)
     named_parameters = (
@@ -202,12 +211,12 @@ class GroupFunction(ListFunction):
         element, as with `by: {*}`: `group` finds distinct elements and
         `value` holds each one's occurrences.
 
-        `group` takes its input as it is at the enclosing context K: every
-        axis of `x` past K is concatenated into one list of elements, which
-        the groups partition, once per row of K. At top level
-        `group(courses.lectures, by: {week})` groups all lectures by week, not
-        each course's; inside `courses.{...}`, `group(lectures, by: {week})`
-        groups each course's.
+        `group` groups the immediate elements of `x`, once per row of the
+        enclosing context K, so `x` has exactly one axis past K. At top level
+        `group(courses.lectures, by: {week})` is an error, since each element
+        is one course's list of lectures: `group(flatten(courses.lectures),
+        by: {week})` groups all lectures by week, and inside `courses.{...}`,
+        `group(lectures, by: {week})` groups each course's.
 
         `value` rows are the elements without the fields the key carries:
         an element field is dropped when `by:` has a field of that name
@@ -225,6 +234,12 @@ class GroupFunction(ListFunction):
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(call.context):
             raise AnnotationError(singleton_message("group", call.context), call.span)
+        if len(input_cardinality) > len(call.context) + 1:
+            raise AnnotationError(
+                "group takes struct elements, but each element here is a list;"
+                " flatten first: group(flatten(...), ...)",
+                call.span,
+            )
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
@@ -265,8 +280,8 @@ class GroupFunction(ListFunction):
             StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
             cardinality=(Alignment(),),
         )
-        # Every axis of the input past the context is concatenated into one
-        # list of rows, which the groups partition.
+        # The groups partition the input's elements, once per row of the
+        # context.
         output_cardinality = (*call.context, Alignment())
         group_struct = StructType(
             fields=(

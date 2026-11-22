@@ -1,8 +1,7 @@
 /**
  * The NQL interpreter in Node, through Pyodide, over the sample catalog: the
  * same staged Python runtime the playground runs (from stage-assets).
- * Used by tests/examples.test.mjs, tests/result-json.test.mjs and
- * scripts/tour-results.mjs.
+ * Used by scripts/tour-results.mjs and the tests in tests/.
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -62,11 +61,11 @@ def describe_query(query):
         {"start": span.start, "end": span.end, "type_tree": describe_type("", t, formatter)}
         for span, t in typed_spans(ast, builder)
     ]
-    return json.dumps({"result": result, "type": describe_type("", result_type, formatter), "spans": spans})
+    return {"result": json.loads(json.dumps(result)), "type": describe_type("", result_type, formatter), "spans": spans}
 
 
 def describe_sample_schema():
-    return json.dumps(describe_schema(catalog))
+    return describe_schema(catalog)
 `;
 
 /** A Pyodide with the staged runtime mounted and `bridge` (Python source) run. */
@@ -84,12 +83,21 @@ export async function loadNql() {
     pyodide.globals.set("_q", query);
     return pyodide.runPython(`${fn}(_q)`);
   };
+  // As the playground converts (lib/nqlCompilerClient.ts): an int with
+  // |n| >= 2^53 - 1 arrives as a `bigint`, None as `undefined`.
+  const toJs = (proxy) => {
+    try {
+      return proxy.toJs({ dict_converter: Object.fromEntries });
+    } finally {
+      proxy.destroy();
+    }
+  };
   return {
     /** Runs a query, discarding the result. */
     run: (query) => void call("run_query", query),
     /** A query's result, result type and hover spans. */
-    describe: (query) => JSON.parse(call("describe_query", query)),
+    describe: (query) => toJs(call("describe_query", query)),
     /** The sample catalog as the schema panel shows it. */
-    schema: () => JSON.parse(pyodide.runPython("describe_sample_schema()")),
+    schema: () => toJs(pyodide.runPython("describe_sample_schema()")),
   };
 }

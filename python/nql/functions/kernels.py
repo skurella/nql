@@ -37,14 +37,11 @@ class UnaryOp:
 class Aggregate:
     """`resolve` types one element: it takes the operand's element type and
     returns the result's element type, or None if the aggregate does not
-    apply. `apply` folds a flat list of element values to one result value;
-    the executor walks the aggregate's context and concatenates the folded
-    axes.
-
-    Folding several axes into one flat list is order-independent only
-    because all implemented aggregates are commutative; an order-sensitive
-    aggregate would see values outermost axis first."""
+    apply. `apply` folds the list of element values to one result value.
+    `accepts_lists` says whether the elements may be lists, as with
+    `count`."""
 
     name: str
     resolve: Callable[[ElementType], ElementType | None]
     apply: Callable[[list[Value]], Value]
+    accepts_lists: bool = False

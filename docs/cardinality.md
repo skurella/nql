@@ -88,7 +88,7 @@ The last axis is the innermost. The *enclosing context* `K` of an
 expression is the cardinality of the innermost input frame around it,
 `()` when there is none ([scope.md](scope.md)): the rows the expression
 is evaluated for. A single-row slice pops the last axis, an aggregate
-folds every axis past `K`, and a filter replaces the last axis's
+folds the first axis past `K`, and a filter replaces the last axis's
 alignment with a fresh one.
 
 Two useful operations show up throughout the design:
@@ -517,8 +517,8 @@ operators. Not all operators exist yet.
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `(..., A) -> (..., A')` | Fresh innermost alignment because row set changes. |
-| GroupBy | `K ++ C -> K ++ (G,)`, `C` non-empty, plus `value @ (V,)` | Every axis in `C` is concatenated into one list of rows: `group(courses.lectures, by: {week})` groups all lectures. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `K ++ C -> K`, `C` non-empty | Every axis in `C` is folded into one reduction. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(courses.lectures.week))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, and nested empties (a degree with no years) contribute nothing to the fold, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
+| GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A`. Over a nested list, flatten first: `group(flatten(courses.lectures), by: {week})` groups all lectures, and `group(courses.lectures, by: {week})` is a type error. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
+| Aggregate | `K ++ (A,) ++ R -> K` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty. Only `count` accepts list elements: `count(courses.lectures)` counts courses, `sum(courses.lectures.week)` is a type error, and `sum(flatten(courses.lectures.week))` totals every lecture. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(students.cohort))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`/`max`/`avg` over empty inputs currently raise at execution until nullable result types exist. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `sort` | preserves stack | Ordered flag on the innermost alignment. |
@@ -531,17 +531,20 @@ from aggregate even when the top-level cardinality transition looks
 similar.
 
 For aggregates, `count(students)` reduces `students @ (A,)` to
-`int @ ()`. Nested operands collapse every axis past `K`, not just the
-innermost one: at top level, `count(courses.lectures)` takes
-`{...} @ (A, B)` to `int @ ()` (the total number of lectures), while
-inside `courses.{n: count(lectures)}` the context is `(A,)` and the same
-operand reduces to `int @ (A,)`. Likewise
-`degrees.{c: sum(years.modules.credits)}` folds `int @ (A, B, C)` to one
-total per degree, `int @ (A,)`. Because the rule is relative to `K`, an
+`int @ ()`. Over a nested operand, the aggregate folds only the first
+axis past `K`: at top level, `count(courses.lectures)` takes
+`{...} @ (A, B)` to `int @ ()`, the number of courses, each element
+being one course's lectures, while inside `courses.{n: count(lectures)}`
+the context is `(A,)` and the same operand reduces to `int @ (A,)`, the
+number of lectures of each course. To fold several axes, flatten them
+first:
+`degrees.{c: sum(flatten(years.modules.credits))}` concatenates
+`int @ (A, B, C)` into `int @ (A, F)` and folds it to one total per
+degree, `int @ (A,)`. Because the rule is relative to `K`, an
 aggregate over a path that starts at the row (`count(lectures)` inside
 `courses.{...}`) means the same thing whatever outer prefix the query
 adds. In the same way, inside `courses.{...}`, `count(courses.lectures)`
-counts all lectures in every row, and
+counts all courses in every row, and
 `students[cohort = max(students.cohort)]` keeps the students of the
 latest cohort.
 Compare this with `LiftNode`, which extends cardinality, and with

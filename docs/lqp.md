@@ -178,9 +178,9 @@ struct constructors, projections, scans, filters and lifts
   with equal keys form a group. The output is a new table with two
   fields: `key`, the group's key struct, and `value`, a nested table of
   the non-key input fields in each group. Which input fields `value` keeps is read from
-  the node's `output_type`, so that type is load-bearing. Grouping
-  concatenates every input axis past its enclosing context `K` into one list
-  of rows, replaces them with one fresh grouped alignment and gives
+  the node's `output_type`, so that type is load-bearing. The input has
+  exactly one axis past its enclosing context `K`; grouping replaces it
+  with one fresh grouped alignment and gives
   `value` its own fresh nested alignment, because the row set changes.
   `group` assembles its output rows with a `ProjectionNode` over the
   `GroupByNode`: the fields of `key`, then `value`, or the fields of
@@ -192,24 +192,26 @@ struct constructors, projections, scans, filters and lifts
   concatenates every axis of `x` past its enclosing context `K` into one
   list with a fresh alignment, once per row of `K`: `flatten(courses.lectures)`
   takes `(A, B)` to `(C,)`. The input needs at least two axes past `K`.
-- **`AggregateNode` folds every axis past `K`.** It carries a
+- **`AggregateNode` folds the first axis past `K`.** It carries a
   single `operand` edge — the value being folded — and a `function`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   aggregate's enclosing context `K`
   (the row cardinality of the innermost projection, value projection,
   filter predicate, or `group` `by:` or `into:` struct,
   `()` at top level). The operand starts with `K` and must be longer;
-  every axis past `K` is folded into
-  one reduction. `output_type` alone records the target —
-  there is no separate axis-merge node. At top level
-  `count(customers)` reduces `(A,)` to `()` and
-  `sum(customers.orders.total)` reduces `(A, B)` to `()`; inside
-  `customers.{t: sum(orders.total)}` the same path reduces to `(A,)`.
+  the first axis past `K` is folded, and any axes
+  past it belong to the folded elements. `output_type` alone records
+  the target. At top level `count(customers)` reduces `(A,)` to `()`
+  and `count(customers.orders)` reduces `(A, B)` to `()`, counting
+  customers; `sum(flatten(customers.orders.total))` totals every
+  order; inside `customers.{t: sum(orders.total)}` the path
+  reduces `(A, B)` to `(A,)`.
   Inside `courses.{n: count(students)}`, `students` is lifted to each
   course, `(A, D)`, and reduces to `(A,)`. Compare with `LiftNode` (depth-additive), `FilterNode`
   (depth-preserving, alignment-replacing), `ProjectionNode`
   and `UnaryExprNode` (depth-preserving, alignment-preserving).
-  `count` accepts any element type; `sum`, `min`, `max` preserve the
+  `count` accepts any element type, lists included; the others take
+  scalar elements: `sum`, `min`, `max` preserve the
   numeric scalar kind; `avg` always returns `float`; `any` and `all` take
   and return `bool`. Lowering is
   one-armed: build the operand under the same parent and wrap it in an
@@ -682,17 +684,18 @@ users.{name, doubled_age: age * 2}
   ```nql
   customer.{
     name,
-    lifetime_spend: sum(orders.items.(price * quantity))
+    lifetime_spend: sum(flatten(orders.items).(price * quantity))
   }
   ```
 
-  The value projection evaluates `price * quantity` once per
-  order_item, so both operands are fields of the same order_item:
-  columns at the same (customer, order, order_item) alignment. The
+  `flatten` concatenates the order and order_item levels into one
+  list of items, and the value projection evaluates
+  `price * quantity` once per item, so both operands are fields of
+  the same item: columns at the same cardinality. The
   BinaryExpr sees one column-typed input on each side —
   column+column dispatch, unambiguous iteration. `sum(...)` is
-  itself a reducing operator that folds the order and order_item
-  levels into a scalar per outer customer row; the surrounding
+  itself a reducing operator that folds the list of items into a
+  scalar per outer customer row; the surrounding
   `customer.{...}` projection sees `lifetime_spend` as a scalar.
   At no point is a single BinaryExpr asked "of these two table
   inputs, which iteration are you in?" — NQL's correlation

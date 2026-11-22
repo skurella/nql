@@ -23,11 +23,14 @@
 # name: test_pipe_queries[42 | it + 1]
   '43'
 # ---
+# name: test_pipe_queries[count(courses | it.lectures.week)]
+  '3'
+# ---
 # name: test_pipe_queries[count(students | it)]
   '3'
 # ---
 # name: test_pipe_queries[courses.lectures | count(it)]
-  '9'
+  '3'
 # ---
 # name: test_pipe_queries[courses.{c: it, n: lectures | count(it), t: c.title}]
   '''
@@ -446,7 +449,7 @@
   ]
   '''
 # ---
-# name: test_pipe_queries[sum(courses | it.lectures.week)]
+# name: test_pipe_queries[sum(flatten(courses | it.lectures.week))]
   '18'
 # ---
 # name: test_pipe_queries[term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}]

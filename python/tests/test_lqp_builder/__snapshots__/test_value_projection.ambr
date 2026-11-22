@@ -167,13 +167,14 @@
   
   '''
 # ---
-# name: test_value_projection_queries[degrees.(sum(years.modules.credits))]
+# name: test_value_projection_queries[degrees.(sum(flatten(years.modules.credits)))]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
   %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
-  %4 = aggregate sum %3 : int @ (A,)
+  %4 = flatten %3 : int @ (A, D)
+  %5 = aggregate sum %4 : int @ (A,)
   
   '''
 # ---
@@ -369,13 +370,14 @@
   
   '''
 # ---
-# name: test_value_projection_queries[sum(courses.lectures.(week * week))]
+# name: test_value_projection_queries[sum(flatten(courses.lectures.(week * week)))]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = binary_expr * %2 %2 : int @ (A, B)
-  %4 = aggregate sum %3 : int
+  %4 = flatten %3 : int @ (D,)
+  %5 = aggregate sum %4 : int
   
   '''
 # ---

@@ -186,8 +186,8 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
         ],
     )
 
-    # Three levels of nesting, for aggregates that collapse more than one
-    # axis. Includes a year with no modules and a degree with no years.
+    # Three levels of nesting, for nested lists and `flatten`. Includes a
+    # year with no modules and a degree with no years.
     module_type = NqlType(
         StructType(
             fields=(FieldDef("code", NqlType(TextType())), FieldDef("credits", NqlType(IntType())))

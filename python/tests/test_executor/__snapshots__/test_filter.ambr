@@ -185,7 +185,7 @@
   ]
   '''
 # ---
-# name: test_filter_queries[degrees.{name, count: count(years.modules)}[count > 2]]
+# name: test_filter_queries[degrees.{name, count: count(flatten(years.modules))}[count > 2]]
   '''
   [
     {

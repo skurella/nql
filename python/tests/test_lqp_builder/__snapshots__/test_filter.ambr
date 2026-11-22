@@ -69,19 +69,20 @@
   
   '''
 # ---
-# name: test_filter_queries[degrees.{name, count: count(years.modules)}[count > 2]]
+# name: test_filter_queries[degrees.{name, count: count(flatten(years.modules))}[count > 2]]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
   %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
   %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
-  %4 = aggregate count %3 : int @ (A,)
-  %5 = projection from %0 {name: %1, count: %4} : {name: text, count: int} @ (A,)
-  %6 = field_access %5 "count" : int @ (A,)
-  %7 = literal 2 : int
-  %8 = lift %7 to %5 zip_depth 0 : int @ (A,)
-  %9 = binary_expr > %6 %8 : bool @ (A,)
-  %10 = filter %5 by %9 : {name: text, count: int} @ (D,)
+  %4 = flatten %3 : {code: text, credits: int} @ (A, D)
+  %5 = aggregate count %4 : int @ (A,)
+  %6 = projection from %0 {name: %1, count: %5} : {name: text, count: int} @ (A,)
+  %7 = field_access %6 "count" : int @ (A,)
+  %8 = literal 2 : int
+  %9 = lift %8 to %6 zip_depth 0 : int @ (A,)
+  %10 = binary_expr > %7 %9 : bool @ (A,)
+  %11 = filter %6 by %10 : {name: text, count: int} @ (E,)
   
   '''
 # ---

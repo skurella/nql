@@ -50,8 +50,10 @@ const PROSE: Record<string, ReactNode> = {
   ),
   aggregates: (
     <p className="prose">
-      Aggregating functions reduce their entire input to a single value, regardless of its level
-      of nesting. The resulting granularity depends on where the function is invoked: a single
+      Aggregating functions reduce the elements of a list to a single value. On a nested list
+      those elements are lists: <code>count</code> counts them, and other aggregates
+      need <code>flatten</code> first to reach the values inside. The resulting granularity
+      depends on where the function is invoked: a single
       value for the entire catalog when called at the top level, a value per customer
       inside <code>customers.{"{"}&hellip;{"}"}</code>, and per order
       inside <code>orders.{"{"}&hellip;{"}"}</code>.

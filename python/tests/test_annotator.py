@@ -180,8 +180,17 @@ ANNOTATION_ERROR_QUERIES = [
     "any(any(students.cohort > 0))",
     "count(lectures)",
     "count(cohort)",
-    "sum(sum(courses.lectures.week))",
+    "sum(sum(students.cohort))",
+    "sum(sum(flatten(courses.lectures.week)))",
     "courses.{n: sum(sum(lectures.week))}",
+    # An aggregate other than `count` needs scalar elements: over a nested
+    # list, flatten first. The hint is given only when flattening would help.
+    "sum(courses.lectures.week)",
+    "degrees.{c: sum(years.modules.credits)}",
+    "any(degrees.years.modules.credits > 20)",
+    "group(courses, by: {staff_name}, into: {t: sum(lectures.week)})",
+    "sum(courses.lectures.title)",
+    "sum(courses.lectures)",
     "degrees.{n: count(years)}.{m: count(n)}",
     # Function names are ordinary names outside call position...
     "count",
@@ -262,7 +271,12 @@ FLATTEN_ANNOTATION_ERROR_QUERIES = [
     "flatten(courses.lectures, degrees.years)",
     # The inner flatten leaves one list: nothing left to flatten.
     "flatten(flatten(degrees.years.modules))",
-    "flatten(group(courses.lectures, by: {week}))",
+    "flatten(group(flatten(courses.lectures), by: {week}))",
+    # `group` groups the immediate elements of its input: over a nested
+    # list, flatten first. The hint is given only when flattening would help.
+    "group(courses.lectures, by: {week})",
+    "degrees.{g: group(years.modules, by: {credits})}",
+    "group(courses.lectures.week)",
 ]
 
 BINDER_ANNOTATION_ERROR_QUERIES = [

@@ -1,4 +1,88 @@
 # serializer version: 1
+# name: test_group_by_queries[courses.(group(lectures, by: {week}))]
+  '''
+  [
+    [
+      {
+        "value": [
+          {
+            "title": "Continuous-Time Signals"
+          }
+        ],
+        "week": 1
+      },
+      {
+        "value": [
+          {
+            "title": "Fourier Series"
+          }
+        ],
+        "week": 2
+      },
+      {
+        "value": [
+          {
+            "title": "Laplace Transforms"
+          }
+        ],
+        "week": 3
+      }
+    ],
+    [
+      {
+        "value": [
+          {
+            "title": "Entropy"
+          }
+        ],
+        "week": 1
+      },
+      {
+        "value": [
+          {
+            "title": "Mutual Information"
+          }
+        ],
+        "week": 2
+      },
+      {
+        "value": [
+          {
+            "title": "Channel Capacity"
+          }
+        ],
+        "week": 3
+      }
+    ],
+    [
+      {
+        "value": [
+          {
+            "title": "CMOS Logic"
+          }
+        ],
+        "week": 1
+      },
+      {
+        "value": [
+          {
+            "title": "Layout"
+          }
+        ],
+        "week": 2
+      },
+      {
+        "value": [
+          {
+            "title": "Timing"
+          }
+        ],
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_group_by_queries[courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))]
   '''
   [
@@ -83,7 +167,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}]
+# name: test_group_by_queries[courses.{title, g: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}}]
   '''
   [
     {
@@ -751,7 +835,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[degrees.{name, g: group(years.modules, by: {big: credits >= 20}, into: {n: count(it)})}]
+# name: test_group_by_queries[degrees.{name, g: group(flatten(years.modules), by: {big: credits >= 20}, into: {n: count(it)})}]
   '''
   [
     {
@@ -783,7 +867,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[degrees.{name, g: group(years.modules, by: {credits}).{credits, n: count(value)}}]
+# name: test_group_by_queries[degrees.{name, g: group(flatten(years.modules), by: {credits}).{credits, n: count(value)}}]
   '''
   [
     {
@@ -819,7 +903,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[degrees.{name, g: group(years.modules, by: {d: name, credits}).{d, credits, n: count(value)}}]
+# name: test_group_by_queries[degrees.{name, g: group(flatten(years.modules), by: {d: name, credits}).{d, credits, n: count(value)}}]
   '''
   [
     {
@@ -1600,6 +1684,45 @@
   ]
   '''
 # ---
+# name: test_group_by_queries[group(courses, by: {staff_name}, into: {n: count(lectures), m: count(flatten(lectures))})]
+  '''
+  [
+    {
+      "m": 3,
+      "n": 1,
+      "staff_name": "Nyquist"
+    },
+    {
+      "m": 3,
+      "n": 1,
+      "staff_name": "Shannon"
+    },
+    {
+      "m": 3,
+      "n": 1,
+      "staff_name": "Mead"
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(courses, by: {staff_name}, into: {weeks: sum(flatten(lectures.week))})]
+  '''
+  [
+    {
+      "staff_name": "Nyquist",
+      "weeks": 6
+    },
+    {
+      "staff_name": "Shannon",
+      "weeks": 6
+    },
+    {
+      "staff_name": "Mead",
+      "weeks": 6
+    }
+  ]
+  '''
+# ---
 # name: test_group_by_queries[group(courses, by: {title})]
   '''
   [
@@ -1702,7 +1825,21 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[group(courses.(lectures.{week, staff_name}), by: {week}).{week, s: value.staff_name}]
+# name: test_group_by_queries[group(courses.{w: lectures.week}).{w, n: count(value)}]
+  '''
+  [
+    {
+      "n": 3,
+      "w": [
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_group_by_queries[group(flatten(courses.(lectures.{week, staff_name})), by: {week}).{week, s: value.staff_name}]
   '''
   [
     {
@@ -1732,7 +1869,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[group(courses.lectures, by: {late: week > 1})]
+# name: test_group_by_queries[group(flatten(courses.lectures), by: {late: week > 1})]
   '''
   [
     {
@@ -1784,7 +1921,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[group(courses.lectures, by: {week})]
+# name: test_group_by_queries[group(flatten(courses.lectures), by: {week})]
   '''
   [
     {
@@ -1832,7 +1969,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[group(courses.lectures, by: {week}, into: {n: count(it), titles: it.title})]
+# name: test_group_by_queries[group(flatten(courses.lectures), by: {week}, into: {n: count(it), titles: it.title})]
   '''
   [
     {
@@ -1865,21 +2002,7 @@
   ]
   '''
 # ---
-# name: test_group_by_queries[group(courses.{w: lectures.week}).{w, n: count(value)}]
-  '''
-  [
-    {
-      "n": 3,
-      "w": [
-        1,
-        2,
-        3
-      ]
-    }
-  ]
-  '''
-# ---
-# name: test_group_by_queries[group(degrees.years.modules, by: {credits}).{credits, n: count(value)}]
+# name: test_group_by_queries[group(flatten(degrees.years.modules), by: {credits}).{credits, n: count(value)}]
   '''
   [
     {

@@ -1,4 +1,4 @@
-import tourResults from "./.generated/tourResults.json";
+import tourResults from "./.generated/tourResults";
 import rawTour from "./tourExamples.json";
 
 import type { SchemaDisplayNode, TypedSpan } from "./types";
@@ -19,7 +19,7 @@ export interface TourStepData {
   examples: TourExampleData[];
 }
 
-// The JSON import infers `type: string` where SchemaDisplayNode has a union.
+// The recorded results are typed `unknown`.
 const results = tourResults as {
   schema: SchemaDisplayNode[];
   examples: Record<string, Omit<TourExampleData, "query">>;

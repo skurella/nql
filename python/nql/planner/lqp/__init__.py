@@ -131,9 +131,8 @@ class GroupByNode(AbstractLQPNode):
     listed by `value`'s type, which `group`'s declaration decides.
 
     The groups are formed once per row of the enclosing context `K`, the
-    output's cardinality without its last axis: every axis of `input` past
-    `K` is concatenated into one list of rows first. The output mints a fresh
-    alignment for its groups."""
+    output's cardinality without its last axis, from the rows on `input`'s
+    one axis past `K`. The output mints a fresh alignment for its groups."""
 
     input: LQPNode
     key: LQPNode
@@ -147,9 +146,12 @@ class GroupByNode(AbstractLQPNode):
         )
         assert output_cardinality, "GroupByNode output has empty cardinality"
         context = output_cardinality[:-1]
-        assert (
-            len(input_cardinality) > len(context) and input_cardinality[: len(context)] == context
-        ), f"GroupByNode input {input_cardinality} does not extend its context {context}"
+        assert len(input_cardinality) == len(context) + 1, (
+            f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
+        )
+        assert input_cardinality[:-1] == context, (
+            f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
+        )
         assert output_cardinality[-1] not in input_cardinality, (
             f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
             f"for its groups (input {input_cardinality})"
@@ -250,10 +252,11 @@ class UnaryExprNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class AggregateNode(AbstractLQPNode):
-    """Reduces `operand` along every axis past the aggregate's enclosing
-    context `K`. `output_type.cardinality` is `K`, and the operand's
-    cardinality starts with `K` and is longer; all axes past it fold into
-    one reduction (no separate merge node)."""
+    """Reduces `operand` along its first axis past the aggregate's
+    enclosing context `K`. `output_type.cardinality` is `K`, and the
+    operand's cardinality starts with `K` and is longer; any axes past the
+    folded one belong to its elements, which only a `function` that accepts
+    lists takes."""
 
     function: Aggregate
     operand: LQPNode
@@ -268,6 +271,10 @@ class AggregateNode(AbstractLQPNode):
             f"AggregateNode output {output_cardinality} "
             f"is not a strict prefix of operand {operand_cardinality}"
         )
+        if not self.function.accepts_lists:
+            assert len(operand_cardinality) - len(output_cardinality) == 1, (
+                f"AggregateNode {self.function.name} does not accept list elements"
+            )
 
 
 def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNode) -> None:

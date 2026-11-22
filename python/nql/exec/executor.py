@@ -81,18 +81,15 @@ def _frozen(value: Value) -> Hashable:
     return value
 
 
-def _group_by(
-    value: Value, key: Value, dropped: frozenset[str], context_depth: int, input_depth: int
-) -> Value:
+def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: int) -> Value:
     """Groups the rows of `value` by `key`, the key struct of each row (same
-    nesting as `value`), once per row of the first `context_depth` axes: the
-    remaining `input_depth - context_depth` axes of `value` and `key` are
-    concatenated into one list of rows each. Groups appear in order of first
+    nesting as `value`), once per row of the first `context_depth` axes, in
+    the list of rows on the next axis. Groups appear in order of first
     occurrence."""
 
-    def group_rows(nested_rows: Value, nested_row_keys: Value) -> Value:
-        rows = _concatenate_axes(nested_rows, input_depth - context_depth)
-        row_keys = _concatenate_axes(nested_row_keys, input_depth - context_depth)
+    def group_rows(rows: Value, row_keys: Value) -> Value:
+        assert isinstance(rows, list)
+        assert isinstance(row_keys, list)
         groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
         for row, row_key in zip(rows, row_keys, strict=True):
             assert isinstance(row, dict)
@@ -127,8 +124,7 @@ def _concatenate_axes(value: Value, depth: int) -> list[Value]:
 
 def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     """Once per row of the first `context_depth` axes, the remaining
-    `input_depth - context_depth` axes of `value` concatenated into one list,
-    as `group` concatenates its rows."""
+    `input_depth - context_depth` axes of `value` concatenated into one list."""
 
     def concatenate(nested: Value) -> Value:
         return _concatenate_axes(nested, input_depth - context_depth)
@@ -136,18 +132,15 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(value: Value, function: Aggregate, result_depth: int, operand_depth: int) -> Value:
-    """Folds every cardinality axis of `value` past the aggregate's result
-    cardinality.
-
-    `result_depth` is the length of the result cardinality (the aggregate's
-    enclosing context): once per row of those axes, the remaining
-    `operand_depth - result_depth` levels are concatenated into one list and
-    reduced with `function`."""
-    assert 0 <= result_depth < operand_depth
+def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
+    """Once per row of the aggregate's result cardinality, its first
+    `result_depth` axes, reduces the list there with `function`: its
+    elements are the values on the operand's next axis, lists when the
+    operand has more axes."""
 
     def fold(operand_row: Value) -> Value:
-        return function.apply(_concatenate_axes(operand_row, operand_depth - result_depth))
+        assert isinstance(operand_row, list)
+        return function.apply(operand_row)
 
     return _apply_per_row(result_depth, fold, value)
 
@@ -206,7 +199,6 @@ class Executor:
                     self.execute(key_node),
                     _group_dropped_fields(input_node.output_type, output_type),
                     len(output_type.cardinality) - 1,
-                    len(input_node.output_type.cardinality),
                 )
             case lqp.FlattenNode(input=input_node, output_type=output_type):
                 return _flatten(
@@ -220,11 +212,6 @@ class Executor:
                 return operator.apply(self.execute(operand))
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self.execute(operand)
-                return _aggregate(
-                    operand_value,
-                    function,
-                    len(node.output_type.cardinality),
-                    len(operand.output_type.cardinality),
-                )
+                return _aggregate(operand_value, function, len(node.output_type.cardinality))
             case _:
                 assert_never(node)
