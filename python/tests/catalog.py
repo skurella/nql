@@ -2,9 +2,14 @@ from dataclasses import dataclass
 
 from nql.catalog import SchemaCatalog
 from nql.types import FieldDef, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Alignment, Axis, CatalogEntry
 
 __test__ = False
+
+
+def table_alignment() -> Alignment:
+    """The alignment of a catalog table, for tests that build types by hand."""
+    return Alignment(CatalogEntry("table"))
 
 
 @dataclass(frozen=True)
@@ -22,15 +27,15 @@ class CatalogAlignments:
 
 def build_catalog_alignments() -> CatalogAlignments:
     return CatalogAlignments(
-        students=Alignment(),
-        staff=Alignment(),
-        courses=Alignment(),
-        lectures=Alignment(),
-        labs=Alignment(),
-        results=Alignment(),
-        degrees=Alignment(),
-        years=Alignment(),
-        modules=Alignment(),
+        students=Alignment(CatalogEntry("students")),
+        staff=Alignment(CatalogEntry("staff")),
+        courses=Alignment(CatalogEntry("courses")),
+        lectures=Alignment(CatalogEntry("courses.lectures")),
+        labs=Alignment(CatalogEntry("courses.labs")),
+        results=Alignment(CatalogEntry("results")),
+        degrees=Alignment(CatalogEntry("degrees")),
+        years=Alignment(CatalogEntry("degrees.years")),
+        modules=Alignment(CatalogEntry("degrees.years.modules")),
     )
 
 

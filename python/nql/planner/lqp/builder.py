@@ -32,7 +32,7 @@ from nql.types import (
     optional_at,
     relative_field_type,
 )
-from nql.types.cardinality import Alignment, Axis, Cardinality, same_cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
 
 class Builder:
@@ -492,7 +492,7 @@ class Builder:
                 input_type.element,
                 (
                     *input_cardinality[:-1],
-                    Axis(Alignment(), optional=input_cardinality[-1].optional),
+                    Axis(Alignment(Minted.ROWS), optional=input_cardinality[-1].optional),
                 ),
                 optional=input_type.optional,
             ),

@@ -3,11 +3,32 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 
 
-@dataclass(eq=False)
+class Minted(Enum):
+    """What an operator minted an alignment as."""
+
+    ROWS = "rows"  # a filter's kept rows, a flatten's concatenated list
+    GROUPS = "groups"  # a group's groups
+    VALUE = "value"  # one list per group: the group's rows
+
+
+@dataclass(frozen=True)
+class CatalogEntry:
+    """The catalog entry an alignment belongs to: a table, or a nested list
+    field, as a dotted path (`degrees.years`)."""
+
+    path: str
+
+
+@dataclass(frozen=True, eq=False)
 class Alignment:
-    pass
+    """An alignment (docs/cardinality.md), and how it was made: by the
+    catalog, or minted by an operator. Which node minted it is found in the
+    plan."""
+
+    origin: CatalogEntry | Minted
 
 
 @dataclass(frozen=True)

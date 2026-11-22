@@ -1,7 +1,8 @@
 from nql.catalog import SchemaCatalog
 from nql.tooling.schema_display import describe_schema
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Axis
+from tests.catalog import table_alignment
 
 
 def test_describe_marks_each_list_level_in_registration_order() -> None:
@@ -9,7 +10,7 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
     catalog.register("department", NqlType(TextType(), optional=False), "Engineering")
     lines = NqlType(
         StructType(fields=(FieldDef("price", NqlType(FloatType(), optional=False)),)),
-        cardinality=(Axis(Alignment(), optional=False),),
+        cardinality=(Axis(table_alignment(), optional=False),),
         optional=False,
     )
     address = NqlType(
@@ -27,7 +28,7 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
                         "tags",
                         NqlType(
                             TextType(),
-                            cardinality=(Axis(Alignment(), optional=False),),
+                            cardinality=(Axis(table_alignment(), optional=False),),
                             optional=False,
                         ),
                     ),
@@ -36,15 +37,15 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
                         NqlType(
                             IntType(),
                             cardinality=(
-                                Axis(Alignment(), optional=False),
-                                Axis(Alignment(), optional=False),
+                                Axis(table_alignment(), optional=False),
+                                Axis(table_alignment(), optional=False),
                             ),
                             optional=False,
                         ),
                     ),
                 )
             ),
-            cardinality=(Axis(Alignment(), optional=False),),
+            cardinality=(Axis(table_alignment(), optional=False),),
             optional=False,
         ),
         [],

@@ -11,7 +11,7 @@ from nql.types import (
     same_element,
     same_type,
 )
-from nql.types.cardinality import has_alignment, same_cardinality
+from nql.types.cardinality import Minted, has_alignment, same_cardinality
 
 
 @dataclass(eq=False)
@@ -199,6 +199,9 @@ class FilterNode(AbstractLQPNode):
             "FilterNode output list optional differs from its input's"
         )
         assert not self.predicate.output_type.optional, "FilterNode predicate is optional"
+        assert output_cardinality[rows - 1].alignment.origin is Minted.ROWS, (
+            "FilterNode output is not minted as rows"
+        )
 
 
 @dataclass(eq=False)
@@ -267,6 +270,18 @@ class GroupByNode(AbstractLQPNode):
         assert same_element(value_struct, input_value_struct), (
             "GroupByNode output value has fields its input does not, or in another order"
         )
+        # The node mints fresh alignments for its groups and its values.
+        value_alignment = value_type.cardinality[0].alignment
+        assert not has_alignment(output_cardinality, value_alignment) and not has_alignment(
+            input_cardinality, value_alignment
+        ), (
+            f"GroupByNode output value {value_type.cardinality} does not mint a fresh alignment "
+            f"(input {input_cardinality}, output {output_cardinality})"
+        )
+        assert output_cardinality[-1].alignment.origin is Minted.GROUPS, (
+            "GroupByNode groups are not minted as groups"
+        )
+        assert value_alignment.origin is Minted.VALUE, "GroupByNode value is not minted as a value"
 
 
 @dataclass(eq=False)
@@ -307,6 +322,9 @@ class FlattenNode(AbstractLQPNode):
         ), (
             f"FlattenNode output {self.output_type.cardinality} does not mint a fresh "
             f"alignment (input {self.input.output_type.cardinality})"
+        )
+        assert self.output_type.cardinality[-1].alignment.origin is Minted.ROWS, (
+            "FlattenNode output is not minted as rows"
         )
 
 

@@ -5,7 +5,8 @@ from nql.exec.executor import Executor
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Axis
+from tests.catalog import table_alignment
 from tests.conftest import ExecutorChecker, compile_query
 from tests.queries import (
     GROUP_BY_QUERIES,
@@ -57,7 +58,7 @@ def test_group_by_empty_input_executes(source: str, parser: Parser) -> None:
                     FieldDef("grade", NqlType(IntType(), optional=False)),
                 )
             ),
-            cardinality=(Axis(Alignment(), optional=False),),
+            cardinality=(Axis(table_alignment(), optional=False),),
             optional=False,
         ),
         [],
@@ -71,7 +72,7 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
     # Equal struct and list keys share a group whatever the stored field order;
     # lists compare in order, so [2, 1] is a different key from [1, 2].
     catalog = SchemaCatalog()
-    tag_alignment = Alignment()
+    tag_alignment = table_alignment()
     catalog.register(
         "rows",
         NqlType(
@@ -100,7 +101,7 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
                     ),
                 )
             ),
-            cardinality=(Axis(Alignment(), optional=False),),
+            cardinality=(Axis(table_alignment(), optional=False),),
             optional=False,
         ),
         [

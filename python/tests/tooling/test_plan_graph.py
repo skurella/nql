@@ -9,7 +9,8 @@ from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
 from nql.types import IntType, NqlType
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Axis
+from tests.catalog import table_alignment
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     AGGREGATE_QUERIES,
@@ -161,7 +162,7 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     node = Parser().parse("students[cohort >= 2023].{name}")
     root = Builder(catalog).build(node)
     formatter = TypeFormatter()
-    seed = Alignment()
+    seed = table_alignment()
     assert (
         formatter.format(
             NqlType(IntType(), cardinality=(Axis(seed, optional=False),), optional=False)

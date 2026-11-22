@@ -5,7 +5,8 @@ from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types import FieldDef, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Axis
+from tests.catalog import table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
@@ -499,7 +500,7 @@ def test_group_by_rejects_value_key_conflict(
         "rows",
         NqlType(
             StructType(fields=(FieldDef("value", NqlType(IntType(), optional=False)),)),
-            cardinality=(Axis(Alignment(), optional=False),),
+            cardinality=(Axis(table_alignment(), optional=False),),
             optional=False,
         ),
         [{"value": 1}],
@@ -585,11 +586,11 @@ def test_annotation_error(
 
 def _repeated_alignment_catalog() -> SchemaCatalog:
     catalog = SchemaCatalog()
-    course_alignment = Alignment()
-    module_alignment = Alignment()
-    session_alignment = Alignment()
-    lab_alignment = Alignment()
-    record_alignment = Alignment()
+    course_alignment = table_alignment()
+    module_alignment = table_alignment()
+    session_alignment = table_alignment()
+    lab_alignment = table_alignment()
+    record_alignment = table_alignment()
     module_session_type = NqlType(
         StructType(fields=(FieldDef("number", NqlType(IntType(), optional=False)),)),
         cardinality=(Axis(session_alignment, optional=False),),

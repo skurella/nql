@@ -9,10 +9,11 @@ from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
 from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
-from nql.types.cardinality import Alignment, Axis
+from nql.types.cardinality import Alignment, Axis, Minted
+from tests.catalog import table_alignment
 
-a = Alignment()
-b = Alignment()
+a = table_alignment()
+b = table_alignment()
 
 
 def _axis(alignment: Alignment, *, optional: bool = False) -> Axis:
@@ -72,13 +73,13 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(), _sum(), ints(_axis(a), optional=True)
     ),
     "flatten_of_optional_inner_lists": lambda: lqp.FlattenNode(
-        _int(_axis(Alignment())), ints(_axis(a), _axis(b, optional=True))
+        _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a), _axis(b, optional=True))
     ),
     "flatten_drops_element_optional": lambda: lqp.FlattenNode(
-        _int(_axis(Alignment())), ints(_axis(a), _axis(b), optional=True)
+        _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a), _axis(b), optional=True)
     ),
     "flatten_output_list_optional": lambda: lqp.FlattenNode(
-        _int(_axis(Alignment(), optional=True)), ints(_axis(a), _axis(b))
+        _int(_axis(Alignment(Minted.ROWS), optional=True)), ints(_axis(a), _axis(b))
     ),
     "aggregate_output_optional": lambda: lqp.AggregateNode(
         _int(optional=True), _sum(), ints(_axis(a))

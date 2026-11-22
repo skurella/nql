@@ -21,7 +21,7 @@ from nql.types import (
     optional_from,
     struct_element,
 )
-from nql.types.cardinality import Alignment, Axis, Cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 
 
 class Default(Enum):
@@ -301,12 +301,12 @@ class GroupFunction(ListFunction):
         key_names = {key_field.name for key_field in key_struct.fields}
         value_type = NqlType(
             StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
-            cardinality=(Axis(Alignment(), optional=False),),
+            cardinality=(Axis(Alignment(Minted.VALUE), optional=False),),
             optional=False,
         )
         # The groups partition the input's elements, once per row of the
         # context.
-        output_cardinality = (*call.context, Axis(Alignment(), optional=False))
+        output_cardinality = (*call.context, Axis(Alignment(Minted.GROUPS), optional=False))
         group_struct = StructType(
             fields=(
                 FieldDef(name="key", field_type=NqlType(key_struct, optional=False)),
@@ -425,7 +425,7 @@ class FlattenFunction(ListFunction):
             # Concatenating keeps the elements as they are.
             output_type=NqlType(
                 input_type.element,
-                (*context, Axis(Alignment(), optional=False)),
+                (*context, Axis(Alignment(Minted.ROWS), optional=False)),
                 optional=input_type.optional,
             ),
             input=input_lqp,

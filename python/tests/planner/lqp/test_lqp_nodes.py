@@ -8,7 +8,8 @@ from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
 from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
-from nql.types.cardinality import Alignment, Axis, Cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from tests.catalog import table_alignment
 
 
 def _sum() -> AggregateFunction:
@@ -17,8 +18,8 @@ def _sum() -> AggregateFunction:
     return function
 
 
-a = Axis(Alignment(), optional=False)
-b = Axis(Alignment(), optional=False)
+a = Axis(table_alignment(), optional=False)
+b = Axis(table_alignment(), optional=False)
 
 
 def ints(*cardinality: Axis) -> lqp.ScanNode:
@@ -50,7 +51,7 @@ def group_type(cardinality: Cardinality) -> NqlType:
         StructType(
             fields=(
                 FieldDef("key", row_type(())),
-                FieldDef("value", row_type((Axis(Alignment(), optional=False),))),
+                FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
             )
         ),
         cardinality=cardinality,
@@ -59,7 +60,8 @@ def group_type(cardinality: Cardinality) -> NqlType:
 
 
 def fresh() -> Axis:
-    return Axis(Alignment(), optional=False)
+    """An axis with a fresh alignment, minted as a filter's rows."""
+    return Axis(Alignment(Minted.ROWS), optional=False)
 
 
 def empty_struct(cardinality: Cardinality) -> NqlType:
@@ -146,7 +148,9 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "FilterNode predicate",
     ),
     "filter_predicate_at_different_alignment": (
-        lambda: lqp.FilterNode(row_type((Axis(Alignment(), optional=False),)), rows(a), bools(b)),
+        lambda: lqp.FilterNode(
+            row_type((Axis(table_alignment(), optional=False),)), rows(a), bools(b)
+        ),
         "FilterNode predicate",
     ),
     "filter_changes_outer_level": (
@@ -173,16 +177,36 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.FilterNode(row_type((a,)), rows(a), bools(a)),
         "does not mint a fresh alignment",
     ),
+    "filter_reuses_an_outer_alignment": (
+        lambda: lqp.FilterNode(row_type((a, a)), rows(a, b), bools(a, b)),
+        "does not mint a fresh alignment",
+    ),
+    "group_value_reuses_input_alignment": (
+        lambda: lqp.GroupByNode(
+            NqlType(
+                StructType(
+                    fields=(FieldDef("key", row_type(())), FieldDef("value", row_type((a,))))
+                ),
+                cardinality=(Axis(table_alignment(), optional=False),),
+                optional=False,
+            ),
+            rows(a),
+            key_at(a),
+        ),
+        "GroupByNode output value",
+    ),
     "group_singleton_input": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
         "is not one axis past its context",
     ),
     "flatten_one_axis_past_context": (
-        lambda: lqp.FlattenNode(row_type((Axis(Alignment(), optional=False),)), rows(a)),
+        lambda: lqp.FlattenNode(row_type((Axis(table_alignment(), optional=False),)), rows(a)),
         "does not have two axes past its context",
     ),
     "flatten_changes_context": (
-        lambda: lqp.FlattenNode(row_type((b, Axis(Alignment(), optional=False))), rows(a, a, a)),
+        lambda: lqp.FlattenNode(
+            row_type((b, Axis(table_alignment(), optional=False))), rows(a, a, a)
+        ),
         "does not have two axes past its context",
     ),
     "flatten_reuses_alignment": (
@@ -191,7 +215,8 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "flatten_changes_element": (
         lambda: lqp.FlattenNode(
-            NqlType(IntType(), (Axis(Alignment(), optional=False),), optional=False), rows(a, b)
+            NqlType(IntType(), (Axis(table_alignment(), optional=False),), optional=False),
+            rows(a, b),
         ),
         "differs from input element",
     ),
@@ -205,13 +230,17 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_changes_context": (
         lambda: lqp.GroupByNode(
-            group_type((b, Axis(Alignment(), optional=False))), rows(a, a), key_at(a, a)
+            group_type((b, Axis(table_alignment(), optional=False))),
+            rows(a, a),
+            key_at(a, a),
         ),
         "is not one axis past its context",
     ),
     "group_input_two_axes_past_context": (
         lambda: lqp.GroupByNode(
-            group_type((Axis(Alignment(), optional=False),)), rows(a, b), key_at(a, b)
+            group_type((Axis(table_alignment(), optional=False),)),
+            rows(a, b),
+            key_at(a, b),
         ),
         "is not one axis past its context",
     ),
@@ -229,7 +258,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
                 StructType(
                     fields=(
                         FieldDef("x", NqlType(IntType(), optional=False)),
-                        FieldDef("value", row_type((Axis(Alignment(), optional=False),))),
+                        FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
                     )
                 ),
                 cardinality=(b,),
@@ -246,7 +275,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
                 StructType(
                     fields=(
                         FieldDef("key", NqlType(IntType(), optional=False)),
-                        FieldDef("value", row_type((Axis(Alignment(), optional=False),))),
+                        FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
                     )
                 ),
                 cardinality=(b,),
@@ -283,7 +312,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
                                 StructType(
                                     fields=(FieldDef("y", NqlType(IntType(), optional=False)),)
                                 ),
-                                (Axis(Alignment(), optional=False),),
+                                (Axis(table_alignment(), optional=False),),
                                 optional=False,
                             ),
                         ),
