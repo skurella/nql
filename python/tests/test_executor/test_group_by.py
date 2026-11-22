@@ -5,7 +5,7 @@ from nql.exec.executor import Executor
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment
+from nql.types.cardinality import Alignment, Axis
 from tests.conftest import ExecutorChecker, compile_query
 from tests.queries import (
     GROUP_BY_QUERIES,
@@ -57,7 +57,7 @@ def test_group_by_empty_input_executes(source: str, parser: Parser) -> None:
                     FieldDef("grade", NqlType(IntType())),
                 )
             ),
-            cardinality=(Alignment(),),
+            cardinality=(Axis(Alignment()),),
         ),
         [],
     )
@@ -88,10 +88,10 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
                             )
                         ),
                     ),
-                    FieldDef("tags", NqlType(IntType(), cardinality=(tag_alignment,))),
+                    FieldDef("tags", NqlType(IntType(), cardinality=(Axis(tag_alignment),))),
                 )
             ),
-            cardinality=(Alignment(),),
+            cardinality=(Axis(Alignment()),),
         ),
         [
             {"id": 1, "m": {"a": 1, "b": 2.0}, "tags": [1, 2]},

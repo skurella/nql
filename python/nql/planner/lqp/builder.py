@@ -31,7 +31,7 @@ from nql.types import (
     effective_field_type,
     relative_field_type,
 )
-from nql.types.cardinality import Alignment, Cardinality, same_cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, same_cardinality
 
 
 class Builder:
@@ -169,9 +169,7 @@ class Builder:
         if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
         return lqp.FieldAccessNode(
-            output_type=effective_field_type(
-                obj_struct.get_field(node.name).field_type, obj_type.cardinality
-            ),
+            output_type=effective_field_type(obj_struct.get_field(node.name).field_type, obj_type),
             producer=obj,
             field_name=node.name,
         )
@@ -445,7 +443,11 @@ class Builder:
             raise AnnotationError("filter predicate must be bool", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
-            output_type=NqlType(input_type.element, (*input_cardinality[:-1], Alignment())),
+            output_type=NqlType(
+                input_type.element,
+                # The filtered list may be null where the input's is.
+                (*input_cardinality[:-1], Axis(Alignment(), input_cardinality[-1].optional)),
+            ),
             input=input_lqp,
             predicate=predicate,
         )

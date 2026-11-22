@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import NqlType, StructType, same_element, same_type
-from nql.types.cardinality import same_alignment, same_cardinality
+from nql.types.cardinality import has_alignment, same_alignment, same_cardinality
 
 
 @dataclass(eq=False)
@@ -158,7 +158,7 @@ class GroupByNode(AbstractLQPNode):
         assert same_cardinality(input_cardinality[:-1], context), (
             f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
         )
-        assert not any(same_alignment(output_cardinality[-1], a) for a in input_cardinality), (
+        assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
             f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
             f"for its groups (input {input_cardinality})"
         )
@@ -216,9 +216,8 @@ class FlattenNode(AbstractLQPNode):
             f"past its context {context}"
         )
         # The concatenated list has a fresh alignment.
-        assert not any(
-            same_alignment(self.output_type.cardinality[-1], a)
-            for a in self.input.output_type.cardinality
+        assert not has_alignment(
+            self.input.output_type.cardinality, self.output_type.cardinality[-1].alignment
         ), (
             f"FlattenNode output {self.output_type.cardinality} does not mint a fresh "
             f"alignment (input {self.input.output_type.cardinality})"
@@ -310,7 +309,7 @@ def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNod
         f"{kind} output {output_cardinality} does not keep the outer levels "
         f"of input {input_cardinality}"
     )
-    assert not same_alignment(output_cardinality[-1], input_cardinality[-1]), (
+    assert not same_alignment(output_cardinality[-1].alignment, input_cardinality[-1].alignment), (
         f"{kind} output {output_cardinality} does not mint a fresh alignment "
         f"for the last level of input {input_cardinality}"
     )

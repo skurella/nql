@@ -3,7 +3,7 @@ queries against. stage-assets stages it next to the nql package."""
 
 from nql.catalog import SchemaCatalog
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment
+from nql.types.cardinality import Alignment, Axis
 from nql.values import Value
 
 # The rows, hand-aligned for reading; ruff leaves them as written.
@@ -74,7 +74,7 @@ def make_catalog():
                 FieldDef("price", NqlType(FloatType())),
             )
         ),
-        cardinality=(items_align,),
+        cardinality=(Axis(items_align),),
     )
     shipments_align = Alignment()
     shipment_type = NqlType(
@@ -84,7 +84,7 @@ def make_catalog():
                 FieldDef("cost", NqlType(FloatType())),
             )
         ),
-        cardinality=(shipments_align,),
+        cardinality=(Axis(shipments_align),),
     )
     orders_align = Alignment()
     order_type = NqlType(
@@ -96,7 +96,7 @@ def make_catalog():
                 FieldDef("shipments", shipment_type),
             )
         ),
-        cardinality=(orders_align,),
+        cardinality=(Axis(orders_align),),
     )
     customers_align = Alignment()
     catalog.register(
@@ -111,7 +111,7 @@ def make_catalog():
                     FieldDef("orders", order_type),
                 )
             ),
-            cardinality=(customers_align,),
+            cardinality=(Axis(customers_align),),
         ),
         CUSTOMERS,
     )

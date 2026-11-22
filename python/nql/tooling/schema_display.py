@@ -11,11 +11,16 @@ class SchemaDisplayNode(TypedDict):
     """A catalog entry, field or value type as shown to a user. `type` is the
     base type (`int`, `struct`, ...); `alignments` names one alignment per level of
     list this node adds over its parent, outermost first (a nested table has
-    one, a list of lists two); `fields` lists a struct's fields."""
+    one, a list of lists two); `optional`, present when true, says the
+    element may be null, and `optional_alignments`, present when one is
+    true, says per alignment whether its list may be null; `fields` lists a
+    struct's fields."""
 
     name: str
     type: str
     alignments: list[str]
+    optional: NotRequired[bool]
+    optional_alignments: NotRequired[list[bool]]
     fields: NotRequired[list["SchemaDisplayNode"]]
 
 
@@ -32,6 +37,10 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
     list over its parent."""
     alignments = type_formatter.alignment_names(nql_type.cardinality)
     node: SchemaDisplayNode = {"name": name, "type": "", "alignments": alignments}
+    if nql_type.optional:
+        node["optional"] = True
+    if any(axis.optional for axis in nql_type.cardinality):
+        node["optional_alignments"] = [axis.optional for axis in nql_type.cardinality]
     match nql_type.element:
         case StructType(fields=fields):
             node["type"] = "struct"

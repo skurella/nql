@@ -5,7 +5,7 @@ from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types import FieldDef, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment
+from nql.types.cardinality import Alignment, Axis
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
@@ -491,7 +491,8 @@ def test_group_by_rejects_value_key_conflict(
     catalog.register(
         "rows",
         NqlType(
-            StructType(fields=(FieldDef("value", NqlType(IntType())),)), cardinality=(Alignment(),)
+            StructType(fields=(FieldDef("value", NqlType(IntType())),)),
+            cardinality=(Axis(Alignment()),),
         ),
         [{"value": 1}],
     )
@@ -580,20 +581,23 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
     record_alignment = Alignment()
     module_session_type = NqlType(
         StructType(fields=(FieldDef("number", NqlType(IntType())),)),
-        cardinality=(session_alignment,),
+        cardinality=(Axis(session_alignment),),
     )
     module_type = NqlType(
         StructType(fields=(FieldDef("sessions", module_session_type),)),
-        cardinality=(module_alignment,),
+        cardinality=(Axis(module_alignment),),
     )
     lab_record_type = NqlType(
-        StructType(fields=(FieldDef("id", NqlType(IntType())),)), cardinality=(record_alignment,)
+        StructType(fields=(FieldDef("id", NqlType(IntType())),)),
+        cardinality=(Axis(record_alignment),),
     )
     lab_session_type = NqlType(
-        StructType(fields=(FieldDef("records", lab_record_type),)), cardinality=(session_alignment,)
+        StructType(fields=(FieldDef("records", lab_record_type),)),
+        cardinality=(Axis(session_alignment),),
     )
     lab_type = NqlType(
-        StructType(fields=(FieldDef("sessions", lab_session_type),)), cardinality=(lab_alignment,)
+        StructType(fields=(FieldDef("sessions", lab_session_type),)),
+        cardinality=(Axis(lab_alignment),),
     )
     catalog.register(
         "courses",
@@ -604,7 +608,7 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
                     FieldDef("labs", lab_type),
                 )
             ),
-            cardinality=(course_alignment,),
+            cardinality=(Axis(course_alignment),),
         ),
         [],
     )

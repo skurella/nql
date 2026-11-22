@@ -64,10 +64,12 @@ decides that (see "Pairing by Position").
 
 ### Cardinality
 
-A **cardinality** is a stack of alignments:
+A **cardinality** is a stack of axes, one per level of list. An axis is an
+alignment and whether a list along it may be null
+([optional values](types.md#optional-values-proposed)):
 
 ```python
-type Cardinality = tuple[Alignment, ...]
+type Cardinality = tuple[Axis, ...]  # Axis(alignment, optional)
 ```
 
 Notation:
@@ -78,6 +80,7 @@ Notation:
 | `int @ (A,)` | one integer per row of a list with alignment A |
 | `struct{name: text, age: int} @ (A,)` | a flat table of customer-shaped rows |
 | `struct{id: int, total: float} @ (A, B)` | for each A row, many B rows |
+| `int? @ (A?,)` | a list of optional integers that may itself be null |
 
 An *axis* is one position in a cardinality: one level of list nesting,
 with one list per row of the axes before it. An axis is read together

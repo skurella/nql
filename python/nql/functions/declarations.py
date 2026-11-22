@@ -12,7 +12,7 @@ from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
 from nql.types import FieldDef, NqlType, StructType, effective_field_type, struct_element
-from nql.types.cardinality import Alignment, Cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality
 
 
 class Default(Enum):
@@ -271,11 +271,11 @@ class GroupFunction(ListFunction):
         key_names = {key_field.name for key_field in key_struct.fields}
         value_type = NqlType(
             StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
-            cardinality=(Alignment(),),
+            cardinality=(Axis(Alignment()),),
         )
         # The groups partition the input's elements, once per row of the
         # context.
-        output_cardinality = (*call.context, Alignment())
+        output_cardinality = (*call.context, Axis(Alignment()))
         group_struct = StructType(
             fields=(
                 FieldDef(name="key", field_type=NqlType(key_struct)),
@@ -293,7 +293,7 @@ class GroupFunction(ListFunction):
             field_name="key",
         )
         group_value_lqp = lqp.FieldAccessNode(
-            output_type=effective_field_type(value_type, output_cardinality),
+            output_type=effective_field_type(value_type, group_lqp.output_type),
             producer=group_lqp,
             field_name="value",
         )
@@ -303,7 +303,9 @@ class GroupFunction(ListFunction):
             (
                 key_field.name,
                 lqp.FieldAccessNode(
-                    output_type=effective_field_type(key_field.field_type, output_cardinality),
+                    output_type=effective_field_type(
+                        key_field.field_type, group_key_lqp.output_type
+                    ),
                     producer=group_key_lqp,
                     field_name=key_field.name,
                 ),
@@ -327,7 +329,9 @@ class GroupFunction(ListFunction):
                 (
                     into_field.name,
                     lqp.FieldAccessNode(
-                        output_type=effective_field_type(into_field.field_type, output_cardinality),
+                        output_type=effective_field_type(
+                            into_field.field_type, into_lqp.output_type
+                        ),
                         producer=into_lqp,
                         field_name=into_field.name,
                     ),
@@ -378,6 +382,6 @@ class FlattenFunction(ListFunction):
                 call.span,
             )
         return lqp.FlattenNode(
-            output_type=NqlType(input_type.element, (*context, Alignment())),
+            output_type=NqlType(input_type.element, (*context, Axis(Alignment()))),
             input=input_lqp,
         )

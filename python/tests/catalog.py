@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from nql.catalog import SchemaCatalog
 from nql.types import FieldDef, IntType, NqlType, StructType, TextType
-from nql.types.cardinality import Alignment
+from nql.types.cardinality import Alignment, Axis
 
 __test__ = False
 
@@ -72,7 +72,7 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
                     FieldDef("cohort", NqlType(IntType())),
                 )
             ),
-            cardinality=(alignments.students,),
+            cardinality=(Axis(alignments.students),),
         ),
         [
             {"name": "Ada", "cohort": 2024},
@@ -90,7 +90,7 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
                     FieldDef("title", NqlType(TextType())),
                 )
             ),
-            cardinality=(alignments.staff,),
+            cardinality=(Axis(alignments.staff),),
         ),
         [
             {"name": "Nyquist", "title": "Professor"},
@@ -103,13 +103,13 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
         StructType(
             fields=(FieldDef("week", NqlType(IntType())), FieldDef("title", NqlType(TextType())))
         ),
-        cardinality=(alignments.lectures,),
+        cardinality=(Axis(alignments.lectures),),
     )
     lab_type = NqlType(
         StructType(
             fields=(FieldDef("week", NqlType(IntType())), FieldDef("room", NqlType(TextType())))
         ),
-        cardinality=(alignments.labs,),
+        cardinality=(Axis(alignments.labs),),
     )
     catalog.register(
         "courses",
@@ -122,7 +122,7 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
                     FieldDef("labs", lab_type),
                 )
             ),
-            cardinality=(alignments.courses,),
+            cardinality=(Axis(alignments.courses),),
         ),
         [
             {
@@ -177,7 +177,7 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
                     FieldDef("grade", NqlType(IntType())),
                 )
             ),
-            cardinality=(alignments.results,),
+            cardinality=(Axis(alignments.results),),
         ),
         [
             {"student_name": "Ada", "course_title": "Signals and Systems", "grade": 91},
@@ -193,11 +193,11 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
         StructType(
             fields=(FieldDef("code", NqlType(TextType())), FieldDef("credits", NqlType(IntType())))
         ),
-        cardinality=(alignments.modules,),
+        cardinality=(Axis(alignments.modules),),
     )
     year_type = NqlType(
         StructType(fields=(FieldDef("year", NqlType(IntType())), FieldDef("modules", module_type))),
-        cardinality=(alignments.years,),
+        cardinality=(Axis(alignments.years),),
     )
     catalog.register(
         "degrees",
@@ -205,7 +205,7 @@ def build_test_catalog(alignments: CatalogAlignments) -> SchemaCatalog:
             StructType(
                 fields=(FieldDef("name", NqlType(TextType())), FieldDef("years", year_type))
             ),
-            cardinality=(alignments.degrees,),
+            cardinality=(Axis(alignments.degrees),),
         ),
         [
             {
