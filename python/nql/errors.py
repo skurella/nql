@@ -1,5 +1,5 @@
 from nql.span import Span
-from nql.types import Cardinality
+from nql.types.cardinality import Cardinality
 
 
 class NqlError(Exception):

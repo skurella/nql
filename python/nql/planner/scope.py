@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
-from nql.types import Cardinality, NqlType, StructType, effective_field_type, same_cardinality
+from nql.types import NqlType, StructType, effective_field_type
+from nql.types.cardinality import Cardinality, same_cardinality
 
 
 @dataclass

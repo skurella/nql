@@ -1,7 +1,6 @@
 import pytest
 
 from nql.types import (
-    Alignment,
     FieldDef,
     IntType,
     NqlType,
@@ -9,10 +8,10 @@ from nql.types import (
     TextType,
     effective_field_type,
     relative_field_type,
-    same_cardinality,
     same_element,
     same_type,
 )
+from nql.types.cardinality import Alignment, same_cardinality
 
 
 def test_effective_field_type_of_a_field_at_the_struct_is_the_struct_cardinality() -> None:

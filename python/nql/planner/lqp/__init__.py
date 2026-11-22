@@ -3,14 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
-from nql.types import (
-    NqlType,
-    StructType,
-    same_alignment,
-    same_cardinality,
-    same_element,
-    same_type,
-)
+from nql.types import NqlType, StructType, same_element, same_type
+from nql.types.cardinality import same_alignment, same_cardinality
 
 
 @dataclass(eq=False)

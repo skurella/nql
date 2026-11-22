@@ -21,9 +21,7 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import (
-    Alignment,
     BoolType,
-    Cardinality,
     FieldDef,
     FloatType,
     IntType,
@@ -32,8 +30,8 @@ from nql.types import (
     TextType,
     effective_field_type,
     relative_field_type,
-    same_cardinality,
 )
+from nql.types.cardinality import Alignment, Cardinality, same_cardinality
 
 
 class Builder:
