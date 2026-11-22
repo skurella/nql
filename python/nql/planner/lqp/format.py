@@ -113,6 +113,12 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"skip_null {self.visit(input_node)} depth {depth}"
             case lqp.RestoreNullNode(value=value, mask=mask, depth=depth):
                 expr = f"restore_null {self.visit(value)} where {self.visit(mask)} depth {depth}"
+            case lqp.CoalesceNode(value=value, fallback=fallback, depth=depth):
+                expr = f"coalesce {self.visit(value)} {self.visit(fallback)} depth {depth}"
+            case lqp.HasValueNode(operand=operand, depth=depth):
+                expr = f"has_value {self.visit(operand)} depth {depth}"
+            case lqp.AssertPresentNode(operand=operand, depth=depth):
+                expr = f"assert_present {self.visit(operand)} depth {depth}"
             case _:
                 assert_never(node)
         node_ref = f"%{len(self.lines)}"

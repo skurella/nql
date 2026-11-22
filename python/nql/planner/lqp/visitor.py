@@ -45,6 +45,10 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("input", "input", input_node),)
         case lqp.RestoreNullNode(value=value, mask=mask):
             return (Slot("value", "value", value), Slot("mask", "mask", mask))
+        case lqp.CoalesceNode(value=value, fallback=fallback):
+            return (Slot("value", "value", value), Slot("fallback", "fallback", fallback))
+        case lqp.HasValueNode(operand=operand) | lqp.AssertPresentNode(operand=operand):
+            return (Slot("operand", "operand", operand),)
         case _:
             assert_never(node)
 

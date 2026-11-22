@@ -85,6 +85,22 @@ class UnaryExpr(Node):
 
 
 @dataclass(eq=False)
+class Coalesce(Node):
+    """`value ?? fallback`: `value` when present, otherwise `fallback`."""
+
+    value: Expression
+    fallback: Expression
+
+
+@dataclass(eq=False)
+class AssertPresent(Node):
+    """`operand!`: the operand, which must be present; null is an execution
+    error."""
+
+    operand: Expression
+
+
+@dataclass(eq=False)
 class Binder(Node):
     """`name =>` at the start of a `{ }` struct, a `.( )` body, a bracket's
     expression or a pipe's body: it names what the struct or body is applied
@@ -181,6 +197,8 @@ Expression = (
     | Projection
     | Pipe
     | ValueProjection
+    | Coalesce
+    | AssertPresent
 )
 
 

@@ -325,6 +325,65 @@ class RestoreNullNode(AbstractLQPNode):
         )
 
 
+@dataclass(eq=False)
+class CoalesceNode(AbstractLQPNode):
+    """`value ?? fallback`: per row of the enclosing context `K`, the first
+    `depth` axes, `value` where it is present, otherwise `fallback`. With
+    `to_float`, an int taken from either side is converted to a float."""
+
+    value: LQPNode
+    fallback: LQPNode
+    depth: int
+    to_float: bool
+
+    def __post_init__(self) -> None:
+        value_type = self.value.output_type
+        fallback_type = self.fallback.output_type
+        context = self.output_type.cardinality[: self.depth]
+        assert value_type.is_optional_at(self.depth), "CoalesceNode value is not optional"
+        assert (
+            value_type.cardinality[: self.depth] == context
+            and fallback_type.cardinality[: self.depth] == context
+        ), "CoalesceNode value and fallback do not share the enclosing context"
+        assert (
+            len(value_type.cardinality)
+            == len(fallback_type.cardinality)
+            == len(self.output_type.cardinality)
+        ), "CoalesceNode value, fallback and output differ in their number of axes"
+
+
+@dataclass(eq=False)
+class HasValueNode(AbstractLQPNode):
+    """`has_value(operand)`: per row of the enclosing context `K`, the first
+    `depth` axes, whether `operand` is present there."""
+
+    operand: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        operand_type = self.operand.output_type
+        assert operand_type.is_optional_at(self.depth), "HasValueNode operand is not optional"
+        assert self.output_type.cardinality == operand_type.cardinality[: self.depth], (
+            "HasValueNode output is not at the operand's enclosing context"
+        )
+
+
+@dataclass(eq=False)
+class AssertPresentNode(AbstractLQPNode):
+    """`operand!`: `operand` with its value `depth` levels in, one per row of
+    the enclosing context `K`, present; null there is an execution error."""
+
+    operand: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        operand_type = self.operand.output_type
+        assert operand_type.is_optional_at(self.depth), "AssertPresentNode operand is not optional"
+        assert self.output_type == operand_type.with_optional_at(self.depth, False), (
+            "AssertPresentNode output is not its operand made present"
+        )
+
+
 def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNode) -> None:
     """`per_row` (the filter's predicate) is at the input's cardinality; the
     output keeps the input's outer levels and mints a fresh alignment for the
@@ -364,4 +423,7 @@ type LQPNode = (
     | ScanNode
     | SkipNullNode
     | RestoreNullNode
+    | CoalesceNode
+    | HasValueNode
+    | AssertPresentNode
 )

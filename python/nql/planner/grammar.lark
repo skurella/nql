@@ -6,8 +6,12 @@
 
 // `x | e`: the loosest binary operator. A binder (`x | xs => e`) names
 // the left side for one stage: its body ends at the next `|`.
-?pipe_expr: pipe_expr "|" [binder] or_expr -> pipe
-          | or_expr
+?pipe_expr: pipe_expr "|" [binder] coalesce_expr -> pipe
+          | coalesce_expr
+
+// `x ?? fallback`: x when present, otherwise the fallback.
+?coalesce_expr: coalesce_expr "??" or_expr -> coalesce
+              | or_expr
 
 ?or_expr: or_expr OR and_expr -> or_expr
         | and_expr
@@ -36,6 +40,9 @@
         | postfix DOT struct -> projection
         | postfix "." "(" [binder] expression ")" -> value_projection
         | postfix LSQB [binder] expression "]" -> bracket
+        // `x!`: x, which must be present. The lexer takes the longest
+        // match, so `x!=0` is `x != 0`.
+        | postfix "!" -> assert_present
         | atom
 
 ?atom: FLOAT          -> float_literal

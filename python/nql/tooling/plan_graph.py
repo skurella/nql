@@ -102,6 +102,12 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "skip_null"
             case lqp.RestoreNullNode():
                 kind = "restore_null"
+            case lqp.CoalesceNode():
+                kind = "coalesce"
+            case lqp.HasValueNode():
+                kind = "has_value"
+            case lqp.AssertPresentNode():
+                kind = "assert_present"
             case _:
                 assert_never(node)
 

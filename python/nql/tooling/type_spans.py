@@ -41,9 +41,13 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
                 walk_binder(binder)
                 for field in fields:
                     walk(field)
-            case ast.FieldAccess(obj=obj) | ast.UnaryExpr(operand=obj):
+            case (
+                ast.FieldAccess(obj=obj)
+                | ast.UnaryExpr(operand=obj)
+                | ast.AssertPresent(operand=obj)
+            ):
                 walk(obj)
-            case ast.BinaryExpr(left=left, right=right):
+            case ast.BinaryExpr(left=left, right=right) | ast.Coalesce(value=left, fallback=right):
                 walk(left)
                 walk(right)
             case ast.Bracket(obj=obj, expr=expr, binder=binder):

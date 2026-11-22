@@ -18,10 +18,12 @@ from lark.tree import Meta
 from nql.errors import ParseError
 from nql.planner.ast import (
     IT,
+    AssertPresent,
     BinaryExpr,
     Binder,
     Bracket,
     Call,
+    Coalesce,
     Expression,
     Field,
     FieldAccess,
@@ -151,6 +153,17 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def or_expr(self, meta: Meta, children: list[object]) -> BinaryExpr:
         return self._binary("or", meta, [children[0], children[2]])
+
+    @v_args(meta=True)
+    def coalesce(self, meta: Meta, children: list[object]) -> Coalesce:
+        value = cast(Expression, children[0])
+        fallback = cast(Expression, children[1])
+        return Coalesce(span=self._meta_span(meta), value=value, fallback=fallback)
+
+    @v_args(meta=True)
+    def assert_present(self, meta: Meta, children: list[object]) -> AssertPresent:
+        operand = cast(Expression, children[0])
+        return AssertPresent(span=self._meta_span(meta), operand=operand)
 
     def binder(self, children: list[Token]) -> Binder:
         name_tok = children[0]

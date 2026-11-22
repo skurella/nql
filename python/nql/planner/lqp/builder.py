@@ -25,6 +25,7 @@ from nql.types import (
     Alignment,
     BoolType,
     Cardinality,
+    ElementType,
     FieldDef,
     FloatType,
     IntType,
@@ -33,6 +34,7 @@ from nql.types import (
     TextType,
     effective_field_type,
     relative_field_type,
+    same_element_shape,
 )
 
 
@@ -126,6 +128,10 @@ class Builder:
                 result = self._visit_pipe(node, scope)
             case ast.ValueProjection():
                 result = self._visit_value_projection(node, scope)
+            case ast.Coalesce():
+                result = self._visit_coalesce(node, scope)
+            case ast.AssertPresent():
+                result = self._visit_assert_present(node, scope)
             case _:
                 assert_never(node)
         # First wins: a node shared by a wrapper (`x.(e)` returns e's LQP)
@@ -231,6 +237,55 @@ class Builder:
             output_type=NqlType(element_type, operand_type.cardinality, operand_type.optional),
             op=operator,
             operand=operand,
+        )
+
+    def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:
+        """`x ?? fallback` (docs/types.md): per row of the context `K`, `x`
+        is optional, and the fallback has `x`'s type apart from that
+        outermost `?` and int/float. Neither side is lifted. The result is
+        optional where the fallback is; lists past `K` take fresh
+        alignments, since their elements come from either side."""
+        value = self.visit(node.value, scope)
+        fallback = self.visit(node.fallback, scope)
+        value_type = value.output_type
+        fallback_type = fallback.output_type
+        context = context_cardinality(scope)
+        depth = len(context)
+        if not value_type.is_optional_at(depth):
+            raise AnnotationError("'??' needs an optional value on its left", node.value.span)
+        element = _coalesced_element(value_type, fallback_type, depth)
+        if element is None:
+            raise AnnotationError(
+                "'??' fallback must have the type of the value apart from its '?'",
+                node.fallback.span,
+            )
+        axes_past_context = len(value_type.cardinality) - depth
+        return lqp.CoalesceNode(
+            output_type=NqlType(
+                element,
+                (*context, *(Alignment() for _ in range(axes_past_context))),
+                (
+                    *value_type.optional[:depth],
+                    fallback_type.optional[depth],
+                    *value_type.optional[depth + 1 :],
+                ),
+            ),
+            value=value,
+            fallback=fallback,
+            depth=depth,
+            to_float=element != value_type.element or element != fallback_type.element,
+        )
+
+    def _visit_assert_present(self, node: ast.AssertPresent, scope: Scope) -> lqp.LQPNode:
+        """`x!`: `x`, optional per row of the context `K`, made present."""
+        operand = self.visit(node.operand, scope)
+        depth = len(context_cardinality(scope))
+        if not operand.output_type.is_optional_at(depth):
+            raise AnnotationError("'!' needs an optional value", node.operand.span)
+        return lqp.AssertPresentNode(
+            output_type=operand.output_type.with_optional_at(depth, False),
+            operand=operand,
+            depth=depth,
         )
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
@@ -647,6 +702,25 @@ class Builder:
             input=projection_input,
         )
         return projection, spans
+
+
+def _coalesced_element(
+    value_type: NqlType, fallback_type: NqlType, depth: int
+) -> ElementType | None:
+    """The element type of `value ?? fallback` at a context of length
+    `depth`, or None when the fallback does not have the value's type apart
+    from its outermost `?` and int/float."""
+    if len(value_type.cardinality) != len(fallback_type.cardinality):
+        return None
+    if value_type.optional[depth + 1 :] != fallback_type.optional[depth + 1 :]:
+        return None
+    match value_type.element, fallback_type.element:
+        case (IntType(), FloatType()) | (FloatType(), IntType()):
+            return FloatType()
+        case value_element, fallback_element if same_element_shape(value_element, fallback_element):
+            return value_element
+        case _:
+            return None
 
 
 class _NodeSpans:

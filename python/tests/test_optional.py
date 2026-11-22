@@ -82,6 +82,35 @@ TYPED = [
         '[{"city": "London", "n": "Ada"}, null, {"city": "Paris", "n": "Cy"}]',
     ),
     ("transcripts.(marks.(it + 1))", "int? @ (A?, B)", "[null, [], [null, 9]]"),
+    # `??`, `has_value` and `!` resolve the outermost `?`.
+    ("mark ?? 0", "int", "0"),
+    ("five ?? 0", "int", "5"),
+    ("mark ?? five", "int?", "5"),
+    ("mark ?? mark ?? 1", "int", "1"),
+    ("mark ?? 0.5", "float", "0.5"),
+    ("five ?? 0.5", "float", "5.0"),
+    ("price ?? 0", "float", "9.5"),
+    ("rows.(f ?? 0)", "int @ (A,)", "[5, 0, -1]"),
+    ("rows[(f ?? 0) > 0]", "{f: int}? @ (A,)", '[{"f": 5}]'),
+    ("rows[has_value(it)]", "{f: int}? @ (A,)", '[{"f": 5}, {"f": -1}]'),
+    ("rows[has_value(it)].(it!.f)", "int @ (A,)", "[5, -1]"),
+    ("rows.(it ?? {f: 0})", "{f: int} @ (A,)", '[{"f": 5}, {"f": 0}, {"f": -1}]'),
+    ("marks.(it ?? 0)", "int @ (A,)", "[6, 0, 8]"),
+    ("r.f ?? 0", "int", "0"),
+    ("r ?? r5", "{f: int}?", '{"f": 5}'),
+    ("ys ?? xs", "int @ (A,)", "[1, 2, 3]"),
+    ("zs ?? xs", "int @ (A,)", "[1, 2]"),
+    ("has_value(transcript.marks)", "bool", "false"),
+    ("transcripts.(has_value(marks))", "bool @ (A,)", "[false, true, true]"),
+    ("has_value(ys)", "bool", "false"),
+    ("mark | has_value(it)", "bool", "false"),
+    ("five!", "int", "5"),
+    ("zs!", "int @ (A,)", "[1, 2]"),
+    ("mark!=0", "bool?", "null"),
+    ("five! = 5", "bool", "true"),
+    # `!` in a body runs only where the step's input is present.
+    ("s_null.(g!)", "int?", "null"),
+    ("people[has_value(age)][age! > 30].name", "text @ (A,)", '["Ada"]'),
     # The pipe binds the whole value, null included.
     ("mark | it + 1", "int?", "null"),
 ]
@@ -102,6 +131,14 @@ ANNOTATION_ERRORS: list[tuple[str, str]] = [
     ("xs + marks", "between two lists"),
     ("rows[f > 0]", "not bool?"),
     ("people[age > 30]", "not bool?"),
+    ("r.(f ?? 0)", "needs an optional value"),
+    ("xs ?? 0", "needs an optional value"),
+    ("marks ?? 0", "needs an optional value"),
+    ("mark ?? xs", "fallback must have the type"),
+    ("mark > five ?? 0", "fallback must have the type"),
+    ("has_value(xs)", "needs an optional value"),
+    ("has_value(marks)", "needs an optional value"),
+    ("xs!", "needs an optional value"),
 ]
 
 
@@ -114,7 +151,14 @@ def test_optional_annotation_errors(
 
 
 # (query, part of the execution error)
-EXECUTION_ERRORS: list[tuple[str, str]] = []
+EXECUTION_ERRORS: list[tuple[str, str]] = [
+    ("mark!", "found null"),
+    ("s.(g!)", "found null"),
+    # `and` does not skip its right side.
+    ("people[has_value(age) and age! > 30]", "found null"),
+    # `age` does not depend on the address, so it may be evaluated anyway.
+    ("people.(address.(age!))", "found null"),
+]
 
 
 @pytest.mark.parametrize(("source", "message"), EXECUTION_ERRORS)

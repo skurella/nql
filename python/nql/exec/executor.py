@@ -3,6 +3,7 @@ from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
+from nql.errors import ExecutionError
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.types import ElementType, FloatType, NqlType, struct_element
@@ -195,6 +196,25 @@ def _restore_null(value: Value, mask: Value) -> Value:
     return value
 
 
+def _to_float(value: Value) -> Value:
+    """`value` with its ints converted to floats, in lists too."""
+    if isinstance(value, list):
+        return [_to_float(item) for item in value]
+    if type(value) is int:
+        return float(value)
+    return value
+
+
+def _has_value(value: Value) -> Value:
+    return SKIPPED if value is SKIPPED else value is not None
+
+
+def _assert_present(value: Value) -> Value:
+    if value is None:
+        raise ExecutionError("'!' found null")
+    return value
+
+
 class Executor:
     """Memoizes node values, so any LQP node shared between multiple
     parents (a sibling-ref direct edge, or a FieldAccessNode shared
@@ -272,5 +292,18 @@ class Executor:
                 return _apply_per_row(depth, _skip_null, self.execute(input_node))
             case lqp.RestoreNullNode(value=value, mask=mask, depth=depth):
                 return _apply_per_row(depth, _restore_null, self.execute(value), self.execute(mask))
+            case lqp.CoalesceNode(value=value, fallback=fallback, depth=depth, to_float=to_float):
+
+                def coalesce(value_row: Value, fallback_row: Value) -> Value:
+                    if value_row is SKIPPED:
+                        return SKIPPED
+                    chosen = fallback_row if value_row is None else value_row
+                    return _to_float(chosen) if to_float else chosen
+
+                return _apply_per_row(depth, coalesce, self.execute(value), self.execute(fallback))
+            case lqp.HasValueNode(operand=operand, depth=depth):
+                return _apply_per_row(depth, _has_value, self.execute(operand))
+            case lqp.AssertPresentNode(operand=operand, depth=depth):
+                return _apply_per_row(depth, _assert_present, self.execute(operand))
             case _:
                 assert_never(node)

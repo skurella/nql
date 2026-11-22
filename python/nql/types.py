@@ -145,3 +145,25 @@ def struct_element(t: NqlType) -> StructType:
     """The element of `t`, which must be a struct."""
     assert isinstance(t.element, StructType)
     return t.element
+
+
+def same_shape(a: NqlType, b: NqlType) -> bool:
+    """Whether `a` and `b` are the same type apart from their alignments."""
+    return (
+        len(a.cardinality) == len(b.cardinality)
+        and a.optional == b.optional
+        and same_element_shape(a.element, b.element)
+    )
+
+
+def same_element_shape(a: ElementType, b: ElementType) -> bool:
+    """Whether `a` and `b` are the same element type apart from the
+    alignments of their fields."""
+    match a, b:
+        case StructType(fields=a_fields), StructType(fields=b_fields):
+            return len(a_fields) == len(b_fields) and all(
+                a_field.name == b_field.name and same_shape(a_field.field_type, b_field.field_type)
+                for a_field, b_field in zip(a_fields, b_fields, strict=True)
+            )
+        case _:
+            return a == b

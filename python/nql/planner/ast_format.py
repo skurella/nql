@@ -79,6 +79,13 @@ def format_ast(root: ast.Expression) -> str:
                 walk(obj, indent + 4)
                 lines.append(f"{prefix}  expr:")
                 walk(expr, indent + 4)
+            case ast.Coalesce(value=value, fallback=fallback):
+                lines.append(f"{prefix}coalesce {span(node)}")
+                walk(value, indent + 2)
+                walk(fallback, indent + 2)
+            case ast.AssertPresent(operand=operand):
+                lines.append(f"{prefix}assert_present {span(node)}")
+                walk(operand, indent + 2)
             case _:
                 assert_never(node)
 

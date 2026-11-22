@@ -13,6 +13,7 @@ from nql.planner import lqp
 from nql.span import Span
 from nql.types import (
     Alignment,
+    BoolType,
     Cardinality,
     FieldDef,
     NqlType,
@@ -395,4 +396,26 @@ class FlattenFunction(ListFunction):
         return lqp.FlattenNode(
             output_type=NqlType(input_type.element, (*context, Alignment()), output_optional),
             input=input_lqp,
+        )
+
+
+@dataclass(frozen=True)
+class HasValueFunction(ListFunction):
+    """Whether its operand is present, `has_value`."""
+
+    positional_parameters = (Parameter("operand"),)
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        """`has_value(x)` tests the outermost `?` of `x`, one value per row
+        of the enclosing context K, and does not lift over a list: for
+        `ys: list(int)?`, `has_value(ys)` is one bool."""
+        operand = call.argument("operand")
+        operand_type = operand.output_type
+        depth = len(call.context)
+        if not operand_type.is_optional_at(depth):
+            raise AnnotationError("has_value needs an optional value", call.span)
+        return lqp.HasValueNode(
+            output_type=NqlType(BoolType(), call.context, (*operand_type.optional[:depth], False)),
+            operand=operand,
+            depth=depth,
         )
