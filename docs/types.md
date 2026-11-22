@@ -241,8 +241,7 @@ How aggregates treat optional results and optional elements is specified in
 the [language spec](query-language.md#aggregates).
 
 A field of a `group`'s `by:` struct may be optional, and so may a part of
-one. Rows whose keys are equal form a group, where a null key equals a null
-key, unlike with `=`. `flatten` skips a null inner list: it adds no elements.
+one. For each `by:` field, the rows where it is null form their own key. `flatten` skips a null inner list: it adds no elements.
 For `xss = [[1], null, [2, 3]]` of type `list(list(int)?)`, `flatten(xss)` is
 `[1, 2, 3]` of type `list(int)`.
 
