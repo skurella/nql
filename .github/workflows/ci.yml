@@ -28,12 +28,17 @@ jobs:
           # branch. Without renames, a file moved to a .md path lists its old path too.
           files=$(git diff --no-renames --name-only HEAD^1 HEAD)
           echo "$files"
-          docs_only=false
-          python_only=false
-          if [ -n "$files" ]; then
-            grep -qv '\.md$' <<<"$files" || docs_only=true
-            grep -qvE '^python/|\.md$' <<<"$files" || python_only=true
-          fi
+          # Whether every changed file matches the pattern; false for no files.
+          # A grep error (status 2) fails the job, so everything runs.
+          only() {
+            local status=0
+            [ -n "$files" ] || { echo false; return; }
+            grep -qvE "$1" <<<"$files" || status=$?
+            [ "$status" -le 1 ] || exit "$status"
+            [ "$status" -eq 1 ] && echo true || echo false
+          }
+          docs_only=$(only '\.md$')
+          python_only=$(only '^python/|\.md$')
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "python_only=$python_only" >> "$GITHUB_OUTPUT"
 
