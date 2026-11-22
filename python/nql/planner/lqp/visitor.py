@@ -41,6 +41,10 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("left", "left", left), Slot("right", "right", right))
         case lqp.UnaryExprNode(operand=operand) | lqp.AggregateNode(operand=operand):
             return (Slot("operand", "operand", operand),)
+        case lqp.SkipNullNode(input=input_node):
+            return (Slot("input", "input", input_node),)
+        case lqp.RestoreNullNode(value=value, mask=mask):
+            return (Slot("value", "value", value), Slot("mask", "mask", mask))
         case _:
             assert_never(node)
 

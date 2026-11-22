@@ -277,6 +277,54 @@ class AggregateNode(AbstractLQPNode):
             )
 
 
+@dataclass(eq=False)
+class SkipNullNode(AbstractLQPNode):
+    """The input of a step on an optional value (docs/types.md): `input`, with
+    the value `depth` levels in, one per row of the step's enclosing context
+    `K`, present. Where that value is null, the step skips the row: the value
+    there is SKIPPED, which every node passes through without computing, so
+    the step's body is not evaluated for it. The step's RestoreNullNode turns
+    the result back into null there."""
+
+    input: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        input_type = self.input.output_type
+        assert input_type.is_optional_at(self.depth), (
+            f"SkipNullNode input is not optional at depth {self.depth}"
+        )
+        assert self.output_type == input_type.with_optional_at(self.depth, False), (
+            "SkipNullNode output is not its input made present"
+        )
+
+
+@dataclass(eq=False)
+class RestoreNullNode(AbstractLQPNode):
+    """The result of a step on an optional value: `value`, the step's result
+    computed over a SkipNullNode of `mask`, null in each row of the step's
+    enclosing context `K`, the first `depth` axes, where `mask`, the step's
+    input, is null."""
+
+    value: LQPNode
+    mask: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        value_type = self.value.output_type
+        mask_type = self.mask.output_type
+        assert mask_type.is_optional_at(self.depth), (
+            f"RestoreNullNode mask is not optional at depth {self.depth}"
+        )
+        assert (
+            value_type.cardinality[: self.depth] == mask_type.cardinality[: self.depth]
+            and len(value_type.cardinality) >= self.depth
+        ), "RestoreNullNode value and mask do not share the step's context"
+        assert self.output_type == value_type.with_optional_at(self.depth, True), (
+            "RestoreNullNode output is not its value made optional"
+        )
+
+
 def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNode) -> None:
     """`per_row` (the filter's predicate) is at the input's cardinality; the
     output keeps the input's outer levels and mints a fresh alignment for the
@@ -314,4 +362,6 @@ type LQPNode = (
     | UnaryExprNode
     | AggregateNode
     | ScanNode
+    | SkipNullNode
+    | RestoreNullNode
 )

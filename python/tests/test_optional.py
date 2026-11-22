@@ -55,6 +55,33 @@ TYPED = [
     ),
     ("people.(scores.(it + age))", "int? @ (A?, B)", "[[39, 40], null, []]"),
     ("nested.(it)", "int @ (A?, B)", "[[1, 2], null, []]"),
+    # A step on an optional value skips null; its body sees a present value.
+    ("r.(f)", "int?", "null"),
+    ("r5.(f)", "int?", "5"),
+    ("r.(1)", "int?", "null"),
+    ("r.{f, g: 1}", "{f: int, g: int}?", "null"),
+    ("r5.{f, g: 1}", "{f: int, g: int}?", '{"f": 5, "g": 1}'),
+    ("ys.(it + 1)", "int @ (A,)?", "null"),
+    ("zs.(it + 1)", "int @ (A,)?", "[2, 3]"),
+    ("ys[it > 1]", "int @ (A,)?", "null"),
+    ("zs[it > 1]", "int @ (A,)?", "[2]"),
+    ("s_null.(count(marks))", "int?", "null"),
+    ("s.(marks.(it + g))", "int? @ (A,)?", "[null, null]"),
+    ("s_null.(marks.(it + g))", "int? @ (A,)?", "null"),
+    ("customer.(address.(city))", "text?", "null"),
+    ("people.(scores.(it + 1))", "int @ (A?, B)", "[[4, 5], null, []]"),
+    ("people.(scores[it > 3])", "int @ (A?, B)", "[[4], null, []]"),
+    (
+        "people.{name, top: scores.(it * 2)}",
+        "{name: text, top: int @ (B,)?} @ (A,)",
+        '[{"name": "Ada", "top": [6, 8]}, {"name": "Bo", "top": null}, {"name": "Cy", "top": []}]',
+    ),
+    (
+        "people.(address.{city, n: name})",
+        "{city: text, n: text}? @ (A,)",
+        '[{"city": "London", "n": "Ada"}, null, {"city": "Paris", "n": "Cy"}]',
+    ),
+    ("transcripts.(marks.(it + 1))", "int? @ (A?, B)", "[null, [], [null, 9]]"),
     # The pipe binds the whole value, null included.
     ("mark | it + 1", "int?", "null"),
 ]
@@ -73,6 +100,8 @@ def test_optional_typed(
 # (query, part of the annotation error)
 ANNOTATION_ERRORS: list[tuple[str, str]] = [
     ("xs + marks", "between two lists"),
+    ("rows[f > 0]", "not bool?"),
+    ("people[age > 30]", "not bool?"),
 ]
 
 

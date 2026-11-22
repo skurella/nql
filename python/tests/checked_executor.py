@@ -4,18 +4,21 @@ from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.types import BoolType, FloatType, IntType, NqlType, StructType, TextType
-from nql.values import Value
+from nql.values import SKIPPED, Value
 
 __test__ = False
 
 
 def conforms(value: Value, nql_type: NqlType, *, internal: bool = False) -> str | None:
     """Why `value` does not have type `nql_type`, or None if it does. Null
-    may appear only where the type is optional."""
+    may appear only where the type is optional. Inside a plan (`internal`),
+    a value may also be SKIPPED anywhere: in a row a step skipped."""
     return _check(value, nql_type, 0, internal)
 
 
 def _check(value: Value, nql_type: NqlType, level: int, internal: bool) -> str | None:
+    if value is SKIPPED:
+        return None if internal else "SKIPPED outside a plan"
     if value is None:
         return None if nql_type.optional[level] else f"null at level {level} of a non-optional"
     if level < len(nql_type.cardinality):

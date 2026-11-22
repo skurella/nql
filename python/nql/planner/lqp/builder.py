@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -443,7 +444,14 @@ class Builder:
         return result
 
     def _visit_filter(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
-        input_lqp = self.visit(node.obj, scope)
+        return self._step(
+            self.visit(node.obj, scope),
+            scope,
+            node.obj.span,
+            lambda input_lqp: self._build_filter(node, input_lqp, scope),
+        )
+
+    def _build_filter(self, node: ast.Bracket, input_lqp: lqp.LQPNode, scope: Scope) -> lqp.LQPNode:
         input_type = input_lqp.output_type
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(context_cardinality(scope)):
@@ -461,6 +469,11 @@ class Builder:
             raise AnnotationError("filter predicate has incompatible cardinality", node.expr.span)
         if not isinstance(predicate_type.element, BoolType):
             raise AnnotationError("filter predicate must be bool", node.expr.span)
+        if predicate_type.is_optional_at(len(input_cardinality)):
+            raise AnnotationError(
+                "filter predicate must be bool, not bool?; resolve it, e.g. [(x ?? 0) > 0]",
+                node.expr.span,
+            )
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
             output_type=NqlType(
@@ -481,7 +494,16 @@ class Builder:
         return self.visit(node.body, [*scope, bound_name_frame])
 
     def _visit_projection(self, node: ast.Projection, scope: Scope) -> lqp.LQPNode:
-        input_lqp = self.visit(node.obj, scope)
+        return self._step(
+            self.visit(node.obj, scope),
+            scope,
+            node.obj.span,
+            lambda input_lqp: self._build_projection(node, input_lqp, scope),
+        )
+
+    def _build_projection(
+        self, node: ast.Projection, input_lqp: lqp.LQPNode, scope: Scope
+    ) -> lqp.LQPNode:
         self._record_binder(node.struct.binder, input_lqp)
         input_frame = InputFrame(input_lqp)
         bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(node.struct.binder))
@@ -495,10 +517,42 @@ class Builder:
         `expr` is visited per element of the input, so its type starts with
         the input's cardinality. There is no node to assemble a struct: the
         value per element is its LQP."""
-        input_lqp = self.visit(node.obj, scope)
-        self._record_binder(node.binder, input_lqp)
-        element_scope = self._element_scope(input_lqp, scope, node.binder)
-        return self.visit(node.expr, element_scope)
+
+        def build(input_lqp: lqp.LQPNode) -> lqp.LQPNode:
+            self._record_binder(node.binder, input_lqp)
+            element_scope = self._element_scope(input_lqp, scope, node.binder)
+            return self.visit(node.expr, element_scope)
+
+        return self._step(self.visit(node.obj, scope), scope, node.obj.span, build)
+
+    def _step(
+        self,
+        input_lqp: lqp.LQPNode,
+        scope: Scope,
+        input_span: Span,
+        build: Callable[[lqp.LQPNode], lqp.LQPNode],
+    ) -> lqp.LQPNode:
+        """A step (`.{...}`, `.(e)` or `[p]`) on `input_lqp`, built by
+        `build` from the input it binds. On an optional value, one per row
+        of the context `K`, the step skips null (docs/types.md): `build`
+        gets the input made present, and the result is null where the input
+        is. On a list that is not optional the input is bound as it is, so
+        its elements may be optional."""
+        depth = len(context_cardinality(scope))
+        input_type = input_lqp.output_type
+        if not input_type.is_optional_at(depth):
+            return build(input_lqp)
+        present = lqp.SkipNullNode(
+            output_type=input_type.with_optional_at(depth, False), input=input_lqp, depth=depth
+        )
+        self._spans.setdefault(present, input_span)
+        result = build(present)
+        return lqp.RestoreNullNode(
+            output_type=result.output_type.with_optional_at(depth, True),
+            value=result,
+            mask=input_lqp,
+            depth=depth,
+        )
 
     @staticmethod
     def _element_scope(

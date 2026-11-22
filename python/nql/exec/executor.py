@@ -6,7 +6,7 @@ from nql.catalog import SchemaCatalog
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.types import ElementType, FloatType, NqlType, struct_element
-from nql.values import Value
+from nql.values import SKIPPED, Value, is_missing, missing_of
 
 
 def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -> Value:
@@ -19,8 +19,8 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     assert depth >= 0
     if depth == 0:
         return function(*values)
-    if any(value is None for value in values):
-        return None
+    if is_missing(*values):
+        return missing_of(*values)
     assert all(isinstance(value, list) for value in values)
     return [
         _apply_per_row(depth - 1, function, *row_values)
@@ -30,8 +30,8 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
-        if struct is None:
-            return None
+        if is_missing(struct):
+            return missing_of(struct)
         assert isinstance(struct, dict)
         return struct[name]
 
@@ -56,6 +56,12 @@ def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int
     lqp.LiftNode). The rest of `value` is kept as the inner value."""
 
     def broadcast(value_row: Value, donor_row: Value) -> Value:
+        # A skipped row stays skipped as a whole: repeated over an empty
+        # donor list it would otherwise vanish, and the step's body would
+        # compute on the empty list as if the row were present.
+        if value_row is SKIPPED:
+            return SKIPPED
+
         def repeat(_donor_item: Value) -> Value:
             return value_row
 
@@ -69,10 +75,12 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     `depth` axes) whose predicate is true."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
-        if elements is None:
-            return None
+        if is_missing(elements):
+            return missing_of(elements)
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
+        if SKIPPED in keeps:
+            return SKIPPED
         assert all(type(keep) is bool for keep in keeps)
         return [element for element, keep in zip(elements, keeps, strict=True) if keep]
 
@@ -96,10 +104,12 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     occurrence."""
 
     def group_rows(rows: Value, row_keys: Value) -> Value:
-        if rows is None:
-            return None
+        if is_missing(rows):
+            return missing_of(rows)
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
+        if any(SKIPPED in row_key.values() for row_key in row_keys if isinstance(row_key, dict)):
+            return SKIPPED
         groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
         for row, row_key in zip(rows, row_keys, strict=True):
             assert isinstance(row, dict)
@@ -122,14 +132,19 @@ def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozense
     return frozenset(f.name for f in input_struct.fields if f.name not in kept)
 
 
-def _concatenate_axes(value: Value, depth: int) -> list[Value]:
+def _concatenate_axes(value: Value, depth: int) -> Value:
     """Concatenates `depth` nested list levels into one row-major list.
     Empty nested lists contribute no elements."""
     assert depth >= 1
+    if value is SKIPPED:
+        return SKIPPED
     assert isinstance(value, list)
     if depth == 1:
         return value
-    return [element for item in value for element in _concatenate_axes(item, depth - 1)]
+    inner = [_concatenate_axes(item, depth - 1) for item in value]
+    if any(item is SKIPPED for item in inner):
+        return SKIPPED
+    return [element for item in cast(list[list[Value]], inner) for element in item]
 
 
 def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
@@ -137,8 +152,8 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     `input_depth - context_depth` axes of `value` concatenated into one list."""
 
     def concatenate(nested: Value) -> Value:
-        if nested is None:
-            return None
+        if is_missing(nested):
+            return missing_of(nested)
         return _concatenate_axes(nested, input_depth - context_depth)
 
     return _apply_per_row(context_depth, concatenate, value)
@@ -154,15 +169,30 @@ def _aggregate(
     `0` that `sum` gives for an empty input, is converted to a float."""
 
     def fold(operand_row: Value) -> Value:
-        if operand_row is None:
-            return None
+        if is_missing(operand_row):
+            return missing_of(operand_row)
         assert isinstance(operand_row, list)
+        if SKIPPED in operand_row:
+            return SKIPPED
         result = function.apply(operand_row)
         if isinstance(result_type, FloatType) and type(result) is int:
             return float(result)
         return result
 
     return _apply_per_row(result_depth, fold, value)
+
+
+def _skip_null(value: Value) -> Value:
+    """A step's input in one row: SKIPPED where it is null (lqp.SkipNullNode)."""
+    return SKIPPED if value is None else value
+
+
+def _restore_null(value: Value, mask: Value) -> Value:
+    """A step's result in one row: null where its input, `mask`, is null, and
+    skipped where an enclosing step skipped the row (lqp.RestoreNullNode)."""
+    if is_missing(mask):
+        return missing_of(mask)
+    return value
 
 
 class Executor:
@@ -238,5 +268,9 @@ class Executor:
                     len(node.output_type.cardinality),
                     node.output_type.element,
                 )
+            case lqp.SkipNullNode(input=input_node, depth=depth):
+                return _apply_per_row(depth, _skip_null, self.execute(input_node))
+            case lqp.RestoreNullNode(value=value, mask=mask, depth=depth):
+                return _apply_per_row(depth, _restore_null, self.execute(value), self.execute(mask))
             case _:
                 assert_never(node)

@@ -98,6 +98,10 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "unary_expr", operator.symbol
             case lqp.AggregateNode(function=function):
                 kind, detail = "aggregate", function.name
+            case lqp.SkipNullNode():
+                kind = "skip_null"
+            case lqp.RestoreNullNode():
+                kind = "restore_null"
             case _:
                 assert_never(node)
 
