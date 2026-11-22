@@ -94,6 +94,11 @@ npm run deploy
 `wrangler deploy` will prompt about custom domains (`nql.dev`, `www.nql.dev`) if they
 point to another worker. Answer Y to cut over.
 
+To check a deploy, `GET https://nql.dev/api/health` reports the deployed `git_sha`. The rest
+of the site is password-gated, so a session without the password can reach only the health
+and auth routes; ask the owner to run a query. A cloud session needs `nql.dev` in its
+environment's allowed hosts.
+
 ## Authentication in local testing
 
 The local password is `nql` (from `.dev.vars`).

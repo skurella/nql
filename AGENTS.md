@@ -197,6 +197,10 @@ These apply to every agent that prepares a PR:
 - **One open PR edits a doc at a time.** When another open PR is
   rewriting a doc, send your edits for it to that PR through the
   orchestrator instead of editing the doc yourself.
+- **A dependency bump lists the behaviour it turns on.** When an
+  update turns on new runtime behaviour, such as a newer wrangler
+  `compatibility_date`, the PR description lists what it turns on, so
+  the owner decides knowingly; it is not just silencing a warning.
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
