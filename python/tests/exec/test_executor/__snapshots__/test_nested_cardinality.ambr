@@ -1,4 +1,219 @@
 # serializer version: 1
+# name: test_nested_cardinality_queries[(courses.lectures).(count(it))]
+  '''
+  [
+    3,
+    3,
+    3
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).(it[week > 1])]
+  '''
+  [
+    [
+      {
+        "title": "Fourier Series",
+        "week": 2
+      },
+      {
+        "title": "Laplace Transforms",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "title": "Mutual Information",
+        "week": 2
+      },
+      {
+        "title": "Channel Capacity",
+        "week": 3
+      }
+    ],
+    [
+      {
+        "title": "Layout",
+        "week": 2
+      },
+      {
+        "title": "Timing",
+        "week": 3
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).week]
+  '''
+  [
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).{*}]
+  '''
+  [
+    {
+      "title": [
+        "Continuous-Time Signals",
+        "Fourier Series",
+        "Laplace Transforms"
+      ],
+      "week": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "title": [
+        "Entropy",
+        "Mutual Information",
+        "Channel Capacity"
+      ],
+      "week": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "title": [
+        "CMOS Logic",
+        "Layout",
+        "Timing"
+      ],
+      "week": [
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).{n: count(it)}]
+  '''
+  [
+    {
+      "n": 3
+    },
+    {
+      "n": 3
+    },
+    {
+      "n": 3
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).{week}]
+  '''
+  [
+    {
+      "week": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "week": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "week": [
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).modules.{n: count(it)}]
+  '''
+  [
+    [
+      {
+        "n": 2
+      },
+      {
+        "n": 1
+      }
+    ],
+    [
+      {
+        "n": 1
+      },
+      {
+        "n": 0
+      }
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years.modules).(count(it))]
+  '''
+  [
+    2,
+    2,
+    0
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years.modules)[count(it) > 1]]
+  '''
+  [
+    [
+      [
+        {
+          "code": "EE101",
+          "credits": 15
+        },
+        {
+          "code": "EE102",
+          "credits": 30
+        }
+      ],
+      [
+        {
+          "code": "EE201",
+          "credits": 20
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "code": "EE103",
+          "credits": 15
+        }
+      ],
+      []
+    ]
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[courses.lectures.title]
   '''
   [
@@ -1043,6 +1258,36 @@
       "name": "MSc Communications",
       "years": []
     }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[degrees.{y: (years.modules).(count(it))}]
+  '''
+  [
+    {
+      "y": [
+        2,
+        1
+      ]
+    },
+    {
+      "y": [
+        1,
+        0
+      ]
+    },
+    {
+      "y": []
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[{l: courses.lectures}.l.(count(it))]
+  '''
+  [
+    3,
+    3,
+    3
   ]
   '''
 # ---

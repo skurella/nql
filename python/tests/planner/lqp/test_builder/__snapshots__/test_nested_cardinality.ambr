@@ -1,4 +1,97 @@
 # serializer version: 1
+# name: test_nested_cardinality_queries[(courses.lectures).(count(it))]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).(it[week > 1])]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).week]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).{*}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = field_access %1 "week" : int @ (A, B)
+  %4 = field_access %1 "title" : text @ (A, B)
+  %5 = projection from %2 {week: %3, title: %4} : {week: int @ (B,), title: text @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).{n: count(it)}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = aggregate count %1 : int @ (A,)
+  %4 = projection from %2 {n: %3} : {n: int} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(courses.lectures).{week}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = field_access %1 "week" : int @ (A, B)
+  %4 = projection from %2 {week: %3} : {week: int @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).modules.{n: count(it)}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = projection from %2 {} : {} @ (A, B)
+  %4 = aggregate count %2 : int @ (A, B)
+  %5 = projection from %3 {n: %4} : {n: int} @ (A, B)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years.modules).(count(it))]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = aggregate count %2 : int @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years.modules)[count(it) > 1]]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = aggregate count %2 : int @ (A,)
+  %4 = literal 1 : int
+  %5 = projection from %2 {} : {} @ (A,)
+  %6 = lift %4 to %5 zip_depth 0 : int @ (A,)
+  %7 = binary_expr > %3 %6 : bool @ (A,)
+  %8 = filter %2 by %7 : {code: text, credits: int} @ (D, B, C)
+  
+  '''
+# ---
 # name: test_nested_cardinality_queries[courses.lectures.title]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -237,6 +330,26 @@
   %5 = projection from %3 {credits: %4} : {credits: int} @ (A, B, C)
   %6 = projection from %2 {modules: %5} : {modules: {credits: int} @ (C,)} @ (A, B)
   %7 = projection from %0 {name: %1, years: %6} : {name: text, years: {modules: {credits: int} @ (C,)} @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[degrees.{y: (years.modules).(count(it))}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = aggregate count %2 : int @ (A, B)
+  %4 = projection from %0 {y: %3} : {y: int @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[{l: courses.lectures}.l.(count(it))]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = projection {l: %1} : {l: {week: int, title: text} @ (A, B)}
+  %3 = field_access %2 "l" : {week: int, title: text} @ (A, B)
+  %4 = aggregate count %3 : int @ (A,)
   
   '''
 # ---

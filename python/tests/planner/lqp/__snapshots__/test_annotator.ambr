@@ -375,6 +375,14 @@
     |       ^
   '''
 # ---
+# name: test_annotation_error[(courses.lectures)[week > 1]]
+  '''
+  filter predicate has incompatible cardinality
+  
+  1 | (courses.lectures)[week > 1]
+    |                    ^^^^^^^^
+  '''
+# ---
 # name: test_annotation_error[-"x"]
   '''
   unary '-' not supported for this type
@@ -669,6 +677,14 @@
   
   1 | count
     | ^^^^^
+  '''
+# ---
+# name: test_annotation_error[courses.lectures.(count(it))]
+  '''
+  aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+  1 | courses.lectures.(count(it))
+    |                   ^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
@@ -2759,6 +2775,33 @@
 # name: test_it_annotations[{x: 1}.{y: it}]
   '{y: {x: int}}'
 # ---
+# name: test_nested_cardinality_annotations[(courses.lectures).(count(it))]
+  'int @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[(courses.lectures).(it[week > 1])]
+  '{week: int, title: text} @ (A, B)'
+# ---
+# name: test_nested_cardinality_annotations[(courses.lectures).week]
+  'int @ (A, B)'
+# ---
+# name: test_nested_cardinality_annotations[(courses.lectures).{*}]
+  '{week: int @ (B,), title: text @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[(courses.lectures).{n: count(it)}]
+  '{n: int} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[(courses.lectures).{week}]
+  '{week: int @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[(degrees.years).modules.{n: count(it)}]
+  '{n: int} @ (A, B)'
+# ---
+# name: test_nested_cardinality_annotations[(degrees.years.modules).(count(it))]
+  'int @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[(degrees.years.modules)[count(it) > 1]]
+  '{code: text, credits: int} @ (A, B, C)'
+# ---
 # name: test_nested_cardinality_annotations[courses.lectures.title]
   'text @ (A, B)'
 # ---
@@ -2815,6 +2858,12 @@
 # ---
 # name: test_nested_cardinality_annotations[degrees.{name, years.{modules.{credits}}}]
   '{name: text, years: {modules: {credits: int} @ (C,)} @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[degrees.{y: (years.modules).(count(it))}]
+  '{y: int @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[{l: courses.lectures}.l.(count(it))]
+  'int @ (A,)'
 # ---
 # name: test_pipe_annotation_error[it | 1]
   '''

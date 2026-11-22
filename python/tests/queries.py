@@ -524,6 +524,22 @@ NESTED_CARDINALITY_QUERIES = [
     # Keyless fields through nested tables.
     "courses.{title, lectures.{week}}",
     "degrees.{name, years.{modules.{credits}}}",
+    # A step acts on the immediate elements of what it follows. A parenthesized
+    # path is a name holding its value, so after `(courses.lectures)` a step
+    # acts on each course's list of lectures; after `courses.lectures` it acts
+    # on each lecture.
+    "(courses.lectures).week",
+    "(courses.lectures).{week}",
+    "(courses.lectures).{*}",
+    "(courses.lectures).{n: count(it)}",
+    "(courses.lectures).(count(it))",
+    "(courses.lectures).(it[week > 1])",
+    "{l: courses.lectures}.l.(count(it))",
+    "(degrees.years.modules)[count(it) > 1]",
+    "(degrees.years.modules).(count(it))",
+    # After a field that adds a level, the next step goes one level deeper.
+    "(degrees.years).modules.{n: count(it)}",
+    "degrees.{y: (years.modules).(count(it))}",
 ]
 
 IT_QUERIES = [

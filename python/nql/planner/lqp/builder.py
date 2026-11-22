@@ -169,7 +169,9 @@ class Builder:
         cardinality up to `depth`."""
         context = len(context_cardinality(scope))
         path_lqp = self.visit(node.start, scope)
-        depth = len(path_lqp.output_type.cardinality)
+        # The first step acts on the start's immediate elements, one axis past
+        # the context, or on the start itself when it has no axis past it.
+        depth = min(len(path_lqp.output_type.cardinality), context + 1)
         before = node.start.span
         for step in node.steps:
             assert id(step) not in self._built, "AST node built twice"
@@ -207,11 +209,12 @@ class Builder:
             self._record(step, path_lqp)
             before = step.span
 
-            # The depth the next step is evaluated at; a filter keeps the
-            # axes the path is walking.
+            # The depth the next step is evaluated at: the immediate elements
+            # of this step's result, one axis deeper, or all its axes when it
+            # has no more; a filter keeps the axes the path is walking.
             match step:
                 case ast.FieldAccess() | ast.StructProjection() | ast.ValueProjection():
-                    depth = len(path_lqp.output_type.cardinality)
+                    depth = min(len(path_lqp.output_type.cardinality), depth + 1)
                 case ast.Bracket():
                     pass
         return path_lqp

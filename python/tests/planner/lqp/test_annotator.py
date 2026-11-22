@@ -232,6 +232,11 @@ ANNOTATION_ERROR_QUERIES = [
     "courses.{x: {a: 1, a: 2}}",
     "group(results, by: {student_name}, into: {n: 1, n: 2})",
     "group(results, by: {student_name}, into: {x: {a: 1, a: 2}})",
+    # A step acts on the immediate elements of what it follows: here a list
+    # of lectures per course, so the predicate has a week per lecture, not
+    # one bool per list; and after `courses.lectures`, `it` is one lecture.
+    "(courses.lectures)[week > 1]",
+    "courses.lectures.(count(it))",
 ]
 
 IT_ANNOTATION_ERROR_QUERIES = [

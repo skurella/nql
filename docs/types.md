@@ -64,18 +64,17 @@ parses as `(not a) = b`.
 | Construct | Typing rule |
 | --- | --- |
 | `x.f` | The element of `x` must be a struct declaring `f`; otherwise annotation error. Field access composes cardinality: `struct{f: T @ R} @ C` gives `T @ (C ++ R)`. |
-| `x.{…}` | One struct per element of `x`, or one struct if `x` is not a list. The result has the cardinality of `x`. |
-| `x.(e)` | The value of `e` per element of `x`, or once if `x` is not a list. The result's cardinality is that of `x` followed by the axes of `e`. |
-| `xs[p]` | `xs` must be a list. `p` must be `bool`, one per element or one at `K` (lifted). A predicate longer than `xs` is an annotation error. The result keeps the element type, and its innermost axis gets a fresh alignment. |
+| `x.{…}` | One struct per immediate element of `x`, or one struct if `x` is not a list. The result has the cardinality of `x` up to its immediate elements. |
+| `x.(e)` | The value of `e` per immediate element of `x`, or once if `x` is not a list. The result's cardinality is that of `x` up to its immediate elements, followed by the axes of `e`. |
+| `xs[p]` | `xs` must be a list. `p` must be `bool`, one per immediate element or one at `K` (lifted). A predicate longer than that is an annotation error. The result keeps the element type; the axis of the immediate elements gets a fresh alignment, and the axes inside them are kept. |
 | `x \| e` | The body receives the whole type of `x` through `it` or the binder. The expression takes the type of `e`. |
 
-[Scope](scope.md) defines the input visible to each body. On a nested list,
-`.{…}`, `.(e)` and `[p]` currently act on the innermost axis: for `arr = [[1, 2], [3]]`,
-`arr.(it + 1)` is `[[2, 3], [4]]`, `arr[it > 1]` is `[[2], [3]]` and
-`arr.(count(it))` is an annotation error. The agreed
-"Projection over a nested list" in the
-[language evolution spec](2026-11-10%20language%20evolution.md) makes a
-projection act on immediate elements instead.
+[Scope](scope.md) defines the input visible to each body and which
+elements of a path are its immediate ones. On a nested list, `.{…}`, `.(e)`
+and `[p]` act on the immediate elements, themselves lists: for
+`arr = [[1, 2], [3]]`, `arr.(count(it))` is `[2, 1]`, `arr[count(it) > 1]`
+is `[[1, 2]]`, `arr.(it + 1)` is `[[2, 3], [4]]` and `arr[it > 1]` is an
+annotation error; `arr.(it[it > 1])` is `[[2], [3]]`.
 
 ### Aggregates
 
