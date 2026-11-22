@@ -47,11 +47,13 @@ class TypeFormatter:
         return f" @ {suffix}"
 
     def alignment_names(self, cardinality: Cardinality) -> list[str]:
-        """Names for the cardinality's alignments, outermost first; an alignment
-        keeps its name for the life of this formatter."""
+        """Names for the cardinality's alignments, outermost first: one name
+        per representative, kept for the life of this formatter as long as no
+        alignments are unioned meanwhile."""
         return [self._alignment_name(axis.alignment) for axis in cardinality]
 
     def _alignment_name(self, alignment: Alignment) -> str:
+        alignment = alignment.representative()
         if alignment not in self._alignment_names:
             n = len(self._alignment_names) + 1
             name = ""

@@ -60,6 +60,12 @@ about which rows a list holds. Alignments come from two places:
   as (a filter's or `flatten`'s rows, `group`'s groups, `group`'s
   `value`); each is minted by exactly one node.
 
+Two alignments are the same when they have the same *representative*.
+Each alignment starts as its own representative; a rewrite that proves
+two nodes give the same rows in the same order may merge their
+alignments' representatives, so that types written with either compare
+equal. No rewrite does this yet.
+
 A reference mints nothing, so an alignment may repeat in a cardinality:
 in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
 never compared to decide which rows two values pair by; the scope

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from nql.types.cardinality import Axis, Cardinality, same_cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, same_cardinality, union_all
 
 # --- Comparing and composing types ----------------------------------------
 
@@ -26,6 +26,41 @@ def same_type(a: NqlType, b: NqlType) -> bool:
         and same_cardinality(a.cardinality, b.cardinality)
         and a.optional == b.optional
     )
+
+
+def unify(kept: NqlType, absorbed: NqlType) -> None:
+    """Unions the alignments of two types of the same shape position by
+    position, in their cardinalities and their struct fields' types: what a
+    rewrite does once it proves two nodes give the same value. Every check
+    is made before any alignment is unioned."""
+    union_all(_alignment_pairs(kept, absorbed))
+
+
+def _alignment_pairs(kept: NqlType, absorbed: NqlType) -> list[tuple[Alignment, Alignment]]:
+    """The alignments of two types of the same shape, paired by position.
+    The same value has the same nullability, so each pair of axes, and the
+    two elements, must agree on `optional`."""
+    assert len(kept.cardinality) == len(absorbed.cardinality), (
+        f"cannot unify cardinalities of {len(kept.cardinality)} and "
+        f"{len(absorbed.cardinality)} axes"
+    )
+    assert kept.optional == absorbed.optional, "cannot unify an optional and a required element"
+    pairs: list[tuple[Alignment, Alignment]] = []
+    for kept_axis, absorbed_axis in zip(kept.cardinality, absorbed.cardinality, strict=True):
+        assert kept_axis.optional == absorbed_axis.optional, (
+            "cannot unify an optional and a required axis"
+        )
+        pairs.append((kept_axis.alignment, absorbed_axis.alignment))
+    match kept.element, absorbed.element:
+        case StructType(fields=kept_fields), StructType(fields=absorbed_fields):
+            assert [f.name for f in kept_fields] == [f.name for f in absorbed_fields], (
+                "cannot unify structs with different fields"
+            )
+            for kept_field, absorbed_field in zip(kept_fields, absorbed_fields, strict=True):
+                pairs += _alignment_pairs(kept_field.field_type, absorbed_field.field_type)
+        case _:
+            assert kept.element == absorbed.element, "cannot unify different element types"
+    return pairs
 
 
 def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:
