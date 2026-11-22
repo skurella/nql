@@ -118,7 +118,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: web/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.mjs', 'web/**/*.css', '!web/node_modules/**') }}
+          key: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/app/**', 'web/components/**', 'web/lib/**', 'web/*.mjs', 'web/*.ts', 'web/*.json', 'web/wrangler.jsonc') }}
           restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
 
       - name: Browser smoke test
@@ -176,7 +176,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: web/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.mjs', 'web/**/*.css', '!web/node_modules/**') }}
+          key: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/app/**', 'web/components/**', 'web/lib/**', 'web/*.mjs', 'web/*.ts', 'web/*.json', 'web/wrangler.jsonc') }}
           restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
 
       - name: Deploy
