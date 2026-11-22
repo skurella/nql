@@ -22,6 +22,7 @@ from nql.planner.scope import (
 from nql.span import Span
 from nql.types import (
     BoolType,
+    ElementType,
     FieldDef,
     FloatType,
     IntType,
@@ -30,7 +31,9 @@ from nql.types import (
     TextType,
     effective_field_type,
     optional_at,
+    present_at,
     relative_field_type,
+    same_element,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
@@ -119,6 +122,10 @@ class Builder:
                 result = self._visit_name_ref(node, scope)
             case ast.Pipe():
                 result = self._visit_pipe(node, scope)
+            case ast.Coalesce():
+                result = self._visit_coalesce(node, scope)
+            case ast.AssertPresent():
+                result = self._visit_assert_present(node, scope)
             case _:
                 assert_never(node)
         return self._record(node, result)
@@ -309,6 +316,50 @@ class Builder:
             ),
             op=operator,
             operand=operand,
+        )
+
+    def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:
+        """`x ?? fallback` (docs/types.md): per row of the context `K`, `x`
+        is optional, and the fallback has `x`'s element type or the other of
+        int and float. The result is optional where the fallback is."""
+        value = self.visit(node.value, scope)
+        fallback = self.visit(node.fallback, scope)
+        value_type = value.output_type
+        fallback_type = fallback.output_type
+        depth = len(context_cardinality(scope))
+        if not optional_at(value_type, depth):
+            raise AnnotationError("'??' needs an optional value on its left", node.value.span)
+        if len(value_type.cardinality) > depth or len(fallback_type.cardinality) > depth:
+            raise UnsupportedError("'??' on lists is not supported yet", node.span)
+        match value_type.element, fallback_type.element:
+            case (IntType(), FloatType()) | (FloatType(), IntType()):
+                element: ElementType = FloatType()
+            case value_element, fallback_element if same_element(value_element, fallback_element):
+                element = value_element
+            case _:
+                raise AnnotationError(
+                    "'??' fallback must have the type of the value on its left",
+                    node.fallback.span,
+                )
+        return lqp.CoalesceNode(
+            output_type=NqlType(element, value_type.cardinality, optional=fallback_type.optional),
+            value=value,
+            fallback=fallback,
+            to_float=not same_element(element, value_type.element)
+            or not same_element(element, fallback_type.element),
+        )
+
+    def _visit_assert_present(self, node: ast.AssertPresent, scope: Scope) -> lqp.LQPNode:
+        """`x!`: `x`, optional per row of the context `K`, made present
+        there."""
+        operand = self.visit(node.operand, scope)
+        depth = len(context_cardinality(scope))
+        if not optional_at(operand.output_type, depth):
+            raise AnnotationError("'!' needs an optional value", node.operand.span)
+        return lqp.AssertPresentNode(
+            output_type=present_at(operand.output_type, depth),
+            operand=operand,
+            depth=depth,
         )
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:

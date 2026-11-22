@@ -6,8 +6,12 @@
 
 // `x | e`: the loosest binary operator. A binder (`x | xs => e`) names
 // the left side for one stage: its body ends at the next `|`.
-?pipe_expr: pipe_expr "|" [binder] or_expr -> pipe
-          | or_expr
+?pipe_expr: pipe_expr "|" [binder] coalesce_expr -> pipe
+          | coalesce_expr
+
+// `x ?? fallback`: x where it is present, otherwise the fallback.
+?coalesce_expr: coalesce_expr "??" or_expr -> coalesce
+              | or_expr
 
 ?or_expr: or_expr OR and_expr -> or_expr
         | and_expr
@@ -30,7 +34,14 @@
 
 ?factor: "-" factor -> neg
        | NOT factor -> not_expr
-       | path
+       | postfix
+
+// `x!`: x, which must be present. It binds like a step, so `r!.f` is
+// `(r!).f`. The lexer takes the longest match, so `x!=0` is `x != 0`.
+?postfix: present step+ -> path
+        | present
+        | path
+?present: postfix "!" -> assert_present
 
 // A path: a start followed by steps. Each step is applied to each element
 // of the value before it: a field name, a projection's struct `{...}`, a

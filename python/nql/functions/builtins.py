@@ -7,6 +7,7 @@ from nql.functions.declarations import (
     AggregateFunction,
     FlattenFunction,
     GroupFunction,
+    HasValueFunction,
     ListFunction,
 )
 from nql.functions.kernels import BinaryOp, UnaryOp
@@ -262,4 +263,5 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     "all": AggregateFunction("all", _bool_resolve, _apply_all, accepts_optional_elements=False),
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
+    "has_value": HasValueFunction("has_value"),
 }

@@ -20,10 +20,14 @@ def _axis(alignment: Alignment, *, optional: bool = False) -> Axis:
     return Axis(alignment, optional=optional)
 
 
-def _sum() -> AggregateFunction:
-    function = LIST_FUNCTIONS["sum"]
+def _aggregate(name: str) -> AggregateFunction:
+    function = LIST_FUNCTIONS[name]
     assert isinstance(function, AggregateFunction)
     return function
+
+
+def _sum() -> AggregateFunction:
+    return _aggregate("sum")
 
 
 def ints(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
@@ -84,7 +88,33 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "aggregate_output_optional": lambda: lqp.AggregateNode(
         _int(optional=True), _sum(), ints(_axis(a))
     ),
+    "count_folds_optional_list": lambda: lqp.AggregateNode(
+        _int(), _aggregate("count"), ints(_axis(a, optional=True))
+    ),
     "literal_optional": lambda: lqp.LiteralNode(_int(optional=True), 1),
+    "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints(), to_float=False),
+    "coalesce_drops_fallback_optional": lambda: lqp.CoalesceNode(
+        _int(), ints(optional=True), ints(optional=True), to_float=False
+    ),
+    "coalesce_value_is_list": lambda: lqp.CoalesceNode(
+        _int(), ints(_axis(a), optional=True), ints(), to_float=False
+    ),
+    "has_value_operand_not_optional": lambda: lqp.HasValueNode(
+        NqlType(BoolType(), (), optional=False), ints()
+    ),
+    "has_value_output_optional": lambda: lqp.HasValueNode(
+        NqlType(BoolType(), (), optional=True), ints(optional=True)
+    ),
+    "has_value_output_off_context": lambda: lqp.HasValueNode(
+        NqlType(BoolType(), (_axis(b),), optional=False), ints(_axis(a), optional=True)
+    ),
+    "assert_present_operand_not_optional": lambda: lqp.AssertPresentNode(_int(), ints(), depth=0),
+    "assert_present_keeps_optional": lambda: lqp.AssertPresentNode(
+        _int(optional=True), ints(optional=True), depth=0
+    ),
+    "assert_present_keeps_list_optional": lambda: lqp.AssertPresentNode(
+        _int(_axis(a, optional=True)), ints(_axis(a, optional=True)), depth=0
+    ),
 }
 
 
