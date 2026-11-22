@@ -84,9 +84,8 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
 }
 
 /**
- * Runs a query in a Pyodide that has loaded `compilerBridge`. An int beyond
- * An int with |n| >= 2^53 - 1
- * arrives as a `bigint`.
+ * Runs a query in a Pyodide that has loaded `compilerBridge`. An int with
+ * |n| >= 2^53 arrives as a `bigint`.
  */
 export function runQueryIn(pyodide: Pick<PyodideApi, "globals" | "runPython">, query: string): RunResponse {
   pyodide.globals.set("query_source", query);

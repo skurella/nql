@@ -9,7 +9,7 @@ import { resultLiteral } from "../lib/resultJson.ts";
 /**
  * `nql` is `loadNql()`'s interpreter. `onError(query, error)` is called for
  * a query that fails, before the error is thrown. Results keep every int
- * exact: one with |n| >= 2^53 - 1 is written as a bigint literal.
+ * exact: one with |n| >= 2^53 is written as a bigint literal.
  */
 export function tourResultsModule(nql, queries, onError = () => {}) {
   const examples = {};

@@ -1,6 +1,6 @@
 /**
  * A query result as JSON text. NQL ints are arbitrary-precision; Pyodide hands
- * one with |n| >= 2^53 - 1 over as a `bigint`, which
+ * one with |n| >= 2^53 over as a `bigint`, which
  * `JSON.stringify` rejects. Here it is written as its exact digits, a plain
  * JSON number. Python's None arrives as `undefined` and is written as `null`.
  *
