@@ -89,7 +89,7 @@ cardinality of `group`, `flatten` and the other operators is in
 ## Optional values (proposed)
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
-on `.` and the pipe on optional values, on the precedence of `??`, and on evaluation order.
+on `.` and the pipe on optional values, on the precedence of `??`, and on error propagation.
 The rest of this section is proposed.
 
 ### Optional types
@@ -142,7 +142,7 @@ For `marks = [6, null, 8]`, `marks.(it ?? 0)` is `[6, 0, 8]` of type
 
 The same body can therefore type differently on one optional value and on a
 list of them. For `r: struct{f: int}?`, `r.(f ?? 0)` is an annotation error:
-the body runs only for a present `r`, so `f` is `int`. Write `r.f ?? 0`.
+the body applies only to a present `r`, so `f` is `int`. Write `r.f ?? 0`.
 
 An optional list skips null first and then applies the step to the present
 list: for `ys: list(int)?`, `ys.(it + 1)` has type `list(int)?`. An optional
@@ -158,11 +158,22 @@ This section covers the operators in the table under
 [Operators](#operators); `??` and `!` resolve null instead (see below). Check an
 operator's signature against its operand types with `?` removed. The result
 is optional where an operand is: an optional element gives an optional
-element, and an optional list an optional list. A null operand gives null. This holds for unary and binary operators, including `=`, `!=`,
-`and` and `or`. For `mark: int?`, `mark + 0.5` has type `float?` and
-`mark > 0` has type `bool?`. If `flag: bool?` is null, `false and flag` and
-`true or flag` are both null, and `flag = flag` is null too, so equality cannot
-test for null; use `has_value`.
+element, and an optional list an optional list. A null operand gives null. This holds for unary and binary operators, including `=`, `!=` and `not`,
+except `and` and `or` (below). For `mark: int?`, `mark + 0.5` has type
+`float?` and `mark > 0` has type `bool?`. If `flag: bool?` is null, `not flag`
+and `flag = flag` are null too, so equality cannot test for null; use `has_value`.
+
+`and` and `or` are the exception: they follow SQL's three-valued logic, so a
+side that decides the result gives it whatever the other side is. With
+`flag` null:
+
+| Expression | Value |
+| --- | --- |
+| `false and flag`, `flag and false` | `false` |
+| `true or flag`, `flag or true` | `true` |
+| `true and flag`, `false or flag` | null |
+
+The result is still `bool?` when an operand is.
 
 Operands are lifted as when they are not optional: the check that at least
 one operand is at `K` is made with `?` removed, so for `xs: list(int?)` and
@@ -173,27 +184,30 @@ at `K` lifted to a list gives null in every element: for a null `mark`,
 `ys: list(int)?`, `ys + 1` has type `list(int)?`, and `mark + ys` has type
 `list(int?)?`.
 
-### Evaluation
+### Error propagation
 
-Evaluation order is unspecified, and `and`, `or` and `??` do not promise to
-skip their right side. The plan may evaluate parts that do not depend on the
-element up front, even for a null value or an empty list: `a[false].(1 / 0)`
-may yield `[]` or raise a division-by-zero error.
+A body's errors propagate only from the rows it applies to: each element of
+the list the step receives, after any earlier filter, and an optional value
+only where it is present. This covers the whole body, not only the parts that
+depend on the element. `and`, `or` and `??` propagate errors from their right
+side only where the left side does not decide the result. The plan may
+compute anything early, as long as an error from elsewhere does not
+propagate.
 
-The parts of a step's body that depend on the element are evaluated only
-when the optional value the step applies to is present; this is agreed.
-Proposed: they are also evaluated only for the elements an earlier filter
-kept. The plan may still
-evaluate them as a whole column, but over the list the step receives, after
-those filters. So `rows[has_value(mark)].(mark!)` never raises, but
-`rows[has_value(mark) and mark! > 0]` may, because `and` does not skip its
-right side.
+| Query | Result |
+| --- | --- |
+| `xs[false].(1 / 0)` | `[]` |
+| `r.(1 / 0)` for a null `r` | null |
+| `rows[has_value(mark)].(mark!)` | never raises |
+| `rows[has_value(mark) and mark! > 0]` | never raises |
+| `mark ?? 1 // 0` for a present `mark` | `mark` |
+| `people.(address.(age!))`, for `people: list(struct{age: int?, address: struct{city: text}?})` | raises only for a person with an address and a null age |
 
 ### Resolving an optional value
 
-| Expression | Typing and evaluation |
+| Expression | Meaning |
 | --- | --- |
-| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback may be evaluated either way. The fallback must have the type of `x` apart from the outermost `?` and the `int`/`float` conversion, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
+| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback must have the type of `x` apart from the outermost `?` and the `int`/`float` conversion, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
 | `has_value(x)` | For `x: T?`, a `bool` that is not optional: true exactly when `x` is present. |
 | `x!` | For `x: T?`, the present `T`, or an execution error on null. |
 
@@ -215,29 +229,32 @@ parentheses. `!` is a postfix operator with the precedence of a step;
 
 An optional value comes from a field declared optional, from a step on an
 optional value, from an operator with an optional operand, from `??` with an optional fallback, from a
-[cast](query-language.md#casts-and-optional-types) to `T?`, or from `min`, `max` and `avg`.
+[cast](query-language.md#casts-and-optional-types) to `T?`, from `min`, `max` and `avg`, or from a function given an optional argument.
 
 A filter predicate must have type `bool`. For a row field `mark: int?`,
 `rows[mark > 0]` is an annotation error and `rows[(mark ?? 0) > 0]` is valid.
 A filter does not change field types: `rows[has_value(mark)]` keeps
-`mark: int?`, and `rows[has_value(mark)][mark! > 0]` asserts it; this is safe
-under the proposed filter rule in [Evaluation](#evaluation).
+`mark: int?`, and `rows[has_value(mark)][mark! > 0]` asserts it, which never
+raises (see [Error propagation](#error-propagation)).
 
 How aggregates treat optional results and optional elements is specified in
 the [language spec](query-language.md#aggregates).
 
-No field of a `group`'s `by:` struct may be optional; later, rows with a null
-key may form one group. `flatten` does not accept optional inner lists. Both
-are annotation errors. Write
-`flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`, which is safe
-under the proposed filter rule in [Evaluation](#evaluation).
+A field of a `group`'s `by:` struct may be optional, and so may a part of
+one. Rows whose keys are equal form a group, where a null key equals a null
+key, unlike with `=`. `flatten` skips a null inner list: it adds no elements.
+For `xss = [[1], null, [2, 3]]` of type `list(list(int)?)`, `flatten(xss)` is
+`[1, 2, 3]` of type `list(int)`.
 
-Steps, scalar operators, casts and scalar functions carry null. A scalar
+Steps, scalar operators, casts, scalar functions, aggregates, `group` and
+`flatten` carry null. A scalar
 function, one that takes single values such as a future `round(x)`, follows
 the rules for scalar operators: for `price: float?`, `round(price)` is
 `float?`. A cast to `T?` gives null for a null value, per element over a list,
 and a null list gives null: for `ys: list(timestamp)?`, `ys::date?` has type
-`list(date?)?`. An optional list passed to an aggregate, `group` or `flatten`
-is an annotation error: for
-`transcript: struct{marks: list(int)}?`, `count(transcript.marks)` is an
-error, and `transcript.(count(marks))` is an `int?`.
+`list(date?)?`. An aggregate, `group` and `flatten` carry the outermost `?` of
+the list they take: a null list gives null. For
+`transcript: struct{marks: list(int)}?`, `count(transcript.marks)` and
+`transcript.(count(marks))` are both `int?`, null for a null transcript. For
+`min`, `max` and `avg`, null then means a null or an empty list. What a
+function does with optional elements is unchanged.

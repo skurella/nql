@@ -70,7 +70,7 @@ struct(name: text, address: struct(street: text)?)   -- address is optional, nam
 
 #### Propagation
 
-Null propagates through steps and operators. A step or a scalar operator on an optional value gives an optional result; `!` and `??` resolve it:
+Null propagates through steps, operators and functions. A step or a scalar operator on an optional value gives an optional result; `!` and `??` resolve it:
 
 ```
 price * 0.9           -- float? if price: float?, float if price: float
@@ -117,7 +117,7 @@ maybe_created!::date        -- timestamp? → date, runtime error if null
 
 #### Aggregates
 
-`count`, `sum`, `any` and `all` have a natural value for an empty input, so their result is not optional: `0` for `count`, zero of the element type for `sum`, `false` for `any`, `true` for `all`. `min` and `max` have none, so they return `T?`, and `avg` returns `float?`; each is null when there is nothing to aggregate. This is the static result type even for data that is never empty: if two rows have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is `[7.0, null]` and `rows.(sum(marks))` is `[14, 0]`. `count` counts every element of a present list, including null elements: for `marks = [null, 8]`, `count(marks)` is `2`. The other aggregates do not accept optional elements: `sum(marks)` is a compile error, and `sum(marks.(it ?? 0))` is `8`.
+`count`, `sum`, `any` and `all` have a natural value for an empty input, so their result is not optional for a list that is not optional (a null list gives null: for `zs: list(int)?`, `count(zs)` is `int?`): `0` for `count`, zero of the element type for `sum`, `false` for `any`, `true` for `all`. `min` and `max` have none, so they return `T?`, and `avg` returns `float?`; each is null when there is nothing to aggregate. This is the static result type even for data that is never empty: if two rows have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is `[7.0, null]` and `rows.(sum(marks))` is `[14, 0]`. `count` counts every element of a present list, including null elements: for `marks = [null, 8]`, `count(marks)` is `2`. The other aggregates do not accept optional elements: `sum(marks)` is a compile error, and `sum(marks.(it ?? 0))` is `8`.
 
 ```
 count(orders)             -- int   (0 if no orders)
@@ -142,7 +142,7 @@ Filter conditions must be `bool`, not `bool?`. Using an optional value directly 
 ```
 product[price > 10]                             -- compile error if price: float?
 product[(price ?? 0) > 10]                     -- null treated as 0
-product[has_value(price)][price! > 10]         -- filter nulls first; price is still float?, so assert (relies on the proposed filter rule in types.md)
+product[has_value(price)][price! > 10]         -- filter nulls first; price is still float?, so assert
 ```
 
 ---
@@ -400,7 +400,7 @@ group(T, by: {key})
 -- produces: table(key: ..., value: table(non_key_fields...))
 ```
 
-The `by:` struct is evaluated for each row like the struct of a projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
+The `by:` struct is evaluated for each row like the struct of a projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order, and a null key equals a null key. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
 
 A projection can be applied on the result to perform aggregation. Inside the block, `value` is the nested rows table and aggregate functions can be called on it:
 
@@ -413,7 +413,7 @@ group(T, by: {key}).{ key, count: count(value) }
 ```
 group(T, by: {key}, into: { count: count(it), total: sum(amount) })
 group(T, by: {key}, into: {*})   -- each group as a struct of lists
-group(T, by: {key}, into: { g => above_avg: g[amount > avg(g.amount)] })   -- `g` names the group's rows
+group(T, by: {key}, into: { g => above_avg: g[amount > avg(g.amount)!] })   -- `g` names the group's rows; a group is never empty
 ```
 
 `.distinct(fields)` is syntactic sugar for a `group` that immediately projects away the `value` field:
@@ -444,7 +444,7 @@ group(T).{*}
 
 #### Flatten `flatten(x)`
 
-Concatenates every list level of its argument beneath the enclosing context into one flat `table`. An argument with only one list level there has nothing to flatten and is an error. Always produces an unordered `table` — both outer and inner orderings are discarded.
+Concatenates every list level of its argument beneath the enclosing context into one flat `table`. A null inner list adds no elements. An argument with only one list level there has nothing to flatten and is an error. Always produces an unordered `table` — both outer and inner orderings are discarded.
 
 | Input           | Output  |
 |-----------------|---------|
