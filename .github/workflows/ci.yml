@@ -112,6 +112,15 @@ jobs:
         if: env.BROWSER_TESTS == 'true'
         run: npx playwright install --only-shell chromium
 
+      # next build reuses unchanged compiled output; Next.js checks the restored cache itself.
+      - name: Cache Next.js build
+        if: env.BROWSER_TESTS == 'true'
+        uses: actions/cache@v6
+        with:
+          path: web/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.mjs', 'web/**/*.css', '!web/node_modules/**') }}
+          restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
+
       - name: Browser smoke test
         if: env.BROWSER_TESTS == 'true'
         run: npm run test:smoke
@@ -161,6 +170,14 @@ jobs:
 
       - name: Generate Cloudflare types
         run: npm run cf-typegen
+
+      # next build reuses unchanged compiled output; Next.js checks the restored cache itself.
+      - name: Cache Next.js build
+        uses: actions/cache@v6
+        with:
+          path: web/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.mjs', 'web/**/*.css', '!web/node_modules/**') }}
+          restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
 
       - name: Deploy
         run: npm run deploy
