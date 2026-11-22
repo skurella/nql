@@ -38,7 +38,8 @@ jobs:
             [ "$status" -eq 1 ] && echo true || echo false
           }
           docs_only=$(only '\.md$')
-          python_only=$(only '^python/|\.md$')
+          # A Python change that alters what a query shows updates the playground snapshot.
+          python_only=$(only '^python/|\.md$|^web/tests/playground-snapshots\.test\.mjs\.snapshot$')
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "python_only=$python_only" >> "$GITHUB_OUTPUT"
 
@@ -49,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Building the site and the smoke test run on pushes and on ready PRs
-      # that change more than Python and docs.
+      # that change more than Python, docs and the playground snapshot.
       BROWSER_TESTS: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && needs.changes.outputs.python_only != 'true') }}
     defaults:
       run:
@@ -188,3 +189,23 @@ jobs:
 
       - name: Test
         run: uv run pytest -n auto --cov=nql --cov-report=term-missing
+
+  # The one required check: fails if a job failed or was cancelled; skipped jobs
+  # pass. Pull requests only; on `main` the jobs themselves gate the deploy.
+  # It needs every job except deploy-web.
+  pr-ok:
+    needs: [changes, python, web]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the jobs' results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
