@@ -7,11 +7,20 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar
 
-from nql.errors import AnnotationError, singleton_message
+from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
-from nql.types import FieldDef, NqlType, StructType, effective_field_type, struct_element
+from nql.types import (
+    FieldDef,
+    NqlType,
+    StructType,
+    contains_optional,
+    effective_field_type,
+    optional_at,
+    optional_from,
+    struct_element,
+)
 from nql.types.cardinality import Alignment, Axis, Cardinality
 
 
@@ -177,6 +186,15 @@ class AggregateFunction(ListFunction, Aggregate):
                 f" is a list; flatten first: {self.name}(flatten(...))",
                 call.span,
             )
+        # Aggregates over optional values are not supported yet.
+        if optional_at(operand_type, len(cardinality)):
+            raise UnsupportedError(
+                f"aggregate '{self.name}' of an optional list is not supported yet", call.span
+            )
+        if optional_from(operand_type, len(cardinality) + 1):
+            raise UnsupportedError(
+                f"aggregate '{self.name}' over optional elements is not supported yet", call.span
+            )
         return lqp.AggregateNode(
             output_type=NqlType(element_type, cardinality, optional=False),
             function=self,
@@ -233,10 +251,22 @@ class GroupFunction(ListFunction):
                 " flatten first: group(flatten(...), ...)",
                 call.span,
             )
+        if optional_from(input_type, len(call.context)):
+            raise UnsupportedError(
+                "group of an optional list or optional elements is not supported yet", call.span
+            )
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
         key_struct = struct_element(key_lqp.output_type)
+
+        # Optional keys are not supported yet.
+        for key_field in key_struct.fields:
+            if contains_optional(key_field.field_type):
+                raise UnsupportedError(
+                    f"group key {key_field.name!r} may contain null, which is not supported yet",
+                    call.function_span("by", key_field.name),
+                )
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
         if key_struct.has_field("value"):
@@ -384,6 +414,11 @@ class FlattenFunction(ListFunction):
             raise AnnotationError(
                 "flatten input has nothing to flatten beneath the enclosing context;"
                 " it needs a nested list",
+                call.span,
+            )
+        if any(axis.optional for axis in input_type.cardinality[len(context) :]):
+            raise UnsupportedError(
+                "flatten of an optional list or optional inner lists is not supported yet",
                 call.span,
             )
         return lqp.FlattenNode(

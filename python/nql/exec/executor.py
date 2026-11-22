@@ -13,10 +13,14 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     """Applies `function` once per row of the first `depth` axes that `values`
     share: walks those list levels of all `values` in parallel and calls
     `function` with what each holds at that row, keeping the levels around
-    the results. At depth 0 it is `function(*values)`."""
+    the results. At depth 0 it is `function(*values)`. Where one of the
+    `values` has a null list on the way, the result there is null: a row
+    that does not exist computes nothing."""
     assert depth >= 0
     if depth == 0:
         return function(*values)
+    if any(value is None for value in values):
+        return None
     assert all(isinstance(value, list) for value in values)
     return [
         _apply_per_row(depth - 1, function, *row_values)
@@ -26,6 +30,8 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
+        if struct is None:
+            return None
         assert isinstance(struct, dict)
         return struct[name]
 

@@ -6,7 +6,10 @@ from nql.types import (
     NqlType,
     StructType,
     TextType,
+    contains_optional,
     effective_field_type,
+    optional_at,
+    optional_from,
     relative_field_type,
     same_element,
     same_type,
@@ -118,3 +121,29 @@ def test_same_type_compares_cardinalities_and_whether_the_element_may_be_null() 
         NqlType(IntType(), (Axis(Alignment(), optional=False),), optional=False),
     )
     assert not same_type(NqlType(IntType(), optional=False), NqlType(IntType(), optional=True))
+
+
+def test_optional_at_reads_the_list_at_that_level_or_the_element() -> None:
+    nql_type = NqlType(
+        IntType(),
+        (Axis(Alignment(), optional=False), Axis(Alignment(), optional=True)),
+        optional=False,
+    )
+    assert [optional_at(nql_type, depth) for depth in range(3)] == [False, True, False]
+
+
+def test_optional_from_looks_at_that_level_and_deeper() -> None:
+    nql_type = NqlType(
+        IntType(),
+        (Axis(Alignment(), optional=True), Axis(Alignment(), optional=False)),
+        optional=False,
+    )
+    assert optional_from(nql_type, 0)
+    assert not optional_from(nql_type, 1)
+    assert optional_from(NqlType(IntType(), (), optional=True), 0)
+
+
+def test_contains_optional_looks_into_struct_fields() -> None:
+    inner = _struct(("x", NqlType(IntType(), (), optional=True)))
+    assert contains_optional(_struct(("s", inner)))
+    assert not contains_optional(_struct(("x", NqlType(IntType(), (), optional=False))))

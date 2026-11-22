@@ -4,7 +4,8 @@
  * the result and its type, the hover types and errors, as the playground's own
  * bridge (`compilerBridge`) returns them. Also the schema panel of each catalog.
  * Site queries run on the sample catalog; python/tests/queries.py on
- * python/tests/catalog.py, as the Python tests run them.
+ * python/tests/catalog.py, and its `OPTIONAL_` lists on
+ * python/tests/optional_catalog.py, as the Python tests run them.
  *
  * A change to what a query plans, returns or types shows up as a diff of
  * tests/playground-snapshots.test.mjs.snapshot. After an intended change,
@@ -36,7 +37,11 @@ const pyodide = await loadWithBridge(compilerBridge);
 
 // The corpus and its catalog import nothing but `nql`.
 pyodide.FS.mkdirTree(corpusDir);
-for (const [file, module] of [["catalog.py", "corpus_catalog"], ["queries.py", "corpus_queries"]]) {
+for (const [file, module] of [
+  ["catalog.py", "corpus_catalog"],
+  ["optional_catalog.py", "corpus_optional_catalog"],
+  ["queries.py", "corpus_queries"],
+]) {
   pyodide.FS.writeFile(`${corpusDir}/${module}.py`, readFileSync(join(repoDir, "python/tests", file), "utf8"));
 }
 
@@ -45,8 +50,13 @@ pyodide.runPython(`
 sys.path.insert(0, "${corpusDir}")
 import corpus_queries
 from corpus_catalog import build_catalog_alignments, build_test_catalog
+from corpus_optional_catalog import build_optional_catalog
 
-catalogs = {"sample": catalog, "corpus": build_test_catalog(build_catalog_alignments())}
+catalogs = {
+    "sample": catalog,
+    "corpus": build_test_catalog(build_catalog_alignments()),
+    "optional": build_optional_catalog(),
+}
 `);
 
 // Every upper-case list; an equivalence list's tuples contribute each query once.
@@ -82,10 +92,12 @@ snapshots.test("errors", (t) => {
   snapshot(t, ERROR_QUERIES.map(describeQuery));
 });
 
+// The `OPTIONAL_` lists run on python/tests/optional_catalog.py, as the
+// Python tests run them; the others on python/tests/catalog.py.
 snapshots.describe("python/tests/queries.py", () => {
   for (const [name, queries] of corpusLists) {
     snapshots.test(name, (t) => {
-      useCatalog("corpus");
+      useCatalog(name.startsWith("OPTIONAL_") ? "optional" : "corpus");
       snapshot(t, queries.map(describeQuery));
     });
   }

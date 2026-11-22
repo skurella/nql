@@ -16,6 +16,11 @@ class AnnotationError(NqlError):
     pass
 
 
+class UnsupportedError(AnnotationError):
+    """A query the language allows but this implementation does not support
+    yet."""
+
+
 class ExecutionError(Exception):
     """A query whose LQP was built fails at run time, e.g. division by zero. It
     carries no span: the executor does not yet know which query text an LQP
