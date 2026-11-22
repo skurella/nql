@@ -8,6 +8,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - `docs/scope.md` — **authoritative spec** for the scope / name-resolution model, which the LQP builder implements. Read this before touching `lqp/builder.py` or `scope.py`.
 - `docs/lqp.md` — **authoritative spec** for the LQP shape (single-tier DAG with access nodes for destructuring). Read this before touching the `nql/planner/lqp/` package or `executor.py`.
 - `docs/cardinality.md` — **authoritative spec** for alignment, cardinality and lifts.
+- `docs/types.md` — current type rules and the proposed rules for optional values (`T?`).
 - `python/` — the only implementation. Python commands run from there.
 - `web/` — the site and playground; see `web/AGENTS.md`.
 

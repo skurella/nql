@@ -8,7 +8,7 @@ Working document.
 
 ### Logical Types
 
-These are the types of values that can appear at any node in the Logical Query Plan (LQP). Primitive types (int, text, float, timestamp, …) are not specified here.
+These are the types of values that can appear at any node in the Logical Query Plan (LQP). Primitive types (int, text, float, timestamp, …) are specified in [types.md](types.md).
 
 #### `scalar`
 
@@ -29,14 +29,12 @@ address.city
 address.country.code     -- arbitrary depth
 ```
 
-If any step in the path is nullable (`struct?`), null propagates automatically and the result type becomes nullable:
+If a step in the path is optional (`struct?`), the step gives null when the value is null, and the result type becomes optional:
 
 ```
 -- address: struct(city: text)?
-address.city             -- text?  (null if address is absent)
+address.city             -- text?  (null if address is null)
 ```
-
-No special operator is needed — `.` always propagates null. The result type makes the nullability explicit.
 
 #### `table`
 
@@ -60,68 +58,66 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 
 ---
 
-### Nullability
+### Optional values
 
-Every type is non-nullable by default. A trailing `?` marks a type as nullable:
+No type is optional by default. A trailing `?` marks a type as optional. The typing rules are in [types.md](types.md#optional-values-proposed).
 
 ```
 int       -- cannot be null
 int?      -- may be null
-struct(name: text, address: struct(street: text)?)   -- address is nullable, name is not
+struct(name: text, address: struct(street: text)?)   -- address is optional, name is not
 ```
 
 #### Propagation
 
-Null propagates automatically through expressions. Any operation on a nullable value produces a nullable result — no special syntax required:
+Null propagates through steps, operators and functions. A step or a scalar operator on an optional value gives an optional result; `!` and `??` resolve it:
 
 ```
 price * 0.9           -- float? if price: float?, float if price: float
-address.city          -- text?  if address: struct?, text if address: struct
+address.city          -- text?  if address: struct?
 ```
 
-Casts are an exception — the output nullability is determined by the target type, not inferred from the source (see Casts and nullability below).
+Casts are an exception — whether the output is optional is determined by the target type, not inferred from the source (see Casts and optional types below).
 
-The type system tracks nullability at every step, so the output type always reflects whether null can appear.
+The type system tracks at every step whether a type is optional, so the output type always reflects whether null can appear.
 
-#### Resolving nullability
+#### Resolving optional values
 
-Three ways to resolve a `T?` to `T`:
+Two ways to resolve a `T?` to `T`, and a test:
 
-**`.or(default)`** — provide a fallback value:
+**`??`** — provide a fallback value:
 
 ```
-price.or(0.0)              -- float? → float
-address.city.or("unknown") -- text?  → text
+price ?? 0.0               -- float? → float
+address.city ?? "unknown"  -- text?  → text
 ```
 
-**`!`** — assert non-null; runtime error if null. Shorthand for `.or_error()`:
+**`!`** — assert present; runtime error if null:
 
 ```
 price!                     -- float? → float, error if null
-price.or_error()           -- equivalent
-price.or_error("price must be set")   -- with message
 ```
 
-**`.has_value()`** — filter nulls out; narrows the type in the result:
+**`has_value(x)`** — test for a value; a filter on it does not change the field's type:
 ```
-product[price.has_value()].{name, price}   -- price is float in the projection, not float?
+product[has_value(price)].{name, price}    -- price is still float?
 ```
 
-#### Casts and nullability
+#### Casts and optional types
 
-`::type` requires the target type to explicitly match the source nullability — a mismatch is a compile error. This makes intent visible at the cast site:
+`::type` requires an optional target type for an optional source — a mismatch that way is a compile error. This makes intent visible at the cast site:
 
 ```
 created::date               -- timestamp  → date        ✓
 created::date?              -- timestamp  → date?       ✓ always date?, regardless of source
 maybe_created::date?        -- timestamp? → date?       ✓
-maybe_created::date         -- compile error: source is nullable, target is not
+maybe_created::date         -- compile error: source is optional, target is not
 maybe_created!::date        -- timestamp? → date, runtime error if null
 ```
 
 #### Aggregates
 
-`count`, `sum`, `any` and `all` have a natural value for an empty input, so they return a non-nullable result: `0` for `count` and `sum`, `false` for `any`, `true` for `all`. `avg`, `min` and `max` have none, so they return `T?`, which is null when there is nothing to aggregate.
+`count`, `sum`, `any` and `all` have a natural value for an empty input, so their result is not optional for a list that is not optional (a null list gives null: for `zs: list(int)?`, `count(zs)` is `int?`): `0` for `count`, zero of the element type for `sum`, `false` for `any`, `true` for `all`. `min` and `max` have none, so they return `T?`, and `avg` returns `float?`; each is null when there is nothing to aggregate. This is the static result type even for data that is never empty: if two rows have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is `[7.0, null]` and `rows.(sum(marks))` is `[14, 0]`. `count` counts every element of a present list, including null elements: for `marks = [null, 8]`, `count(marks)` is `2`. The other aggregates do not accept optional elements: `sum(marks)` is a compile error, and `sum(marks.(it ?? 0))` is `8`.
 
 ```
 count(orders)             -- int   (0 if no orders)
@@ -130,23 +126,23 @@ avg(orders.total)         -- float? (null if no orders)
 max(orders.created)       -- timestamp? (null if no orders)
 ```
 
-This means `avg`, `min` and `max` results almost always require null handling before use in a non-nullable context:
+This means `avg`, `min` and `max` results almost always require null handling before use where an optional value is not allowed:
 
 ```
 customer.{
-    avg_order_value: avg(orders.total).or(0.0),   -- float, 0 for new customers
+    avg_order_value: avg(orders.total) ?? 0.0,    -- float, 0 for new customers
     last_order:      max(orders.created)           -- timestamp?, caller decides
 }
 ```
 
 #### Filters
 
-Filter conditions must be `bool`, not `bool?`. Using a nullable value directly in a condition is a compile error — null must be resolved first:
+Filter conditions must be `bool`, not `bool?`. Using an optional value directly in a condition is a compile error — null must be resolved first:
 
 ```
 product[price > 10]                             -- compile error if price: float?
-product[price.or(0) > 10]                      -- null treated as 0
-product[price.has_value()][price > 10]         -- filter nulls first; price is float in second filter
+product[(price ?? 0) > 10]                     -- null treated as 0
+product[has_value(price)][price! > 10]         -- filter nulls first; price is still float?, so assert
 ```
 
 ---
@@ -353,8 +349,8 @@ The order in which values reach an aggregate does not matter for `count`, `sum`,
 
 | Input | Output |
 |-------|--------|
-| `table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for the others), one per row it is evaluated in |
-| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for the others), one per row it is evaluated in |
+| `table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), one per row it is evaluated in |
+| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), one per row it is evaluated in |
 
 ```
 count(T)
@@ -404,7 +400,7 @@ group(T, by: {key})
 -- produces: table(key: ..., value: table(non_key_fields...))
 ```
 
-The `by:` struct is evaluated for each row like the struct of a projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
+The `by:` struct is evaluated for each row like the struct of a projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order. For each `by:` field, the rows where it is null form their own key. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
 
 A projection can be applied on the result to perform aggregation. Inside the block, `value` is the nested rows table and aggregate functions can be called on it:
 
@@ -417,7 +413,7 @@ group(T, by: {key}).{ key, count: count(value) }
 ```
 group(T, by: {key}, into: { count: count(it), total: sum(amount) })
 group(T, by: {key}, into: {*})   -- each group as a struct of lists
-group(T, by: {key}, into: { g => above_avg: g[amount > avg(g.amount)] })   -- `g` names the group's rows
+group(T, by: {key}, into: { g => above_avg: g[amount > avg(g.amount)!] })   -- `g` names the group's rows; a group is never empty
 ```
 
 `.distinct(fields)` is syntactic sugar for a `group` that immediately projects away the `value` field:
@@ -448,7 +444,7 @@ group(T).{*}
 
 #### Flatten `flatten(x)`
 
-Concatenates every list level of its argument beneath the enclosing context into one flat `table`. An argument with only one list level there has nothing to flatten and is an error. Always produces an unordered `table` — both outer and inner orderings are discarded.
+Concatenates every list level of its argument beneath the enclosing context into one flat `table`. A null inner list adds no elements. An argument with only one list level there has nothing to flatten and is an error. Always produces an unordered `table` — both outer and inner orderings are discarded.
 
 | Input           | Output  |
 |-----------------|---------|
@@ -513,13 +509,13 @@ race.{
 | Scan | `Table` | bare name |
 | Project | `T.{ fields }` | `.{*}` for all |
 | Computed field | `name: expr` inside `.{}` | |
-| Field path | `a.b.c` | navigate nested structs; null propagates automatically |
+| Field path | `a.b.c` | navigate nested structs; skips a null value |
 | Filter | `T[condition]` | chainable |
 | Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})` | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
-| Cast | `expr::type` | target type must match source nullability; compile error otherwise |
-| Null assert | `expr!` | `T?` → `T`; runtime error if null; shorthand for `.or_error()` |
-| Null coalesce | `expr.or(default)` | `T?` → `T`; substitute default if null |
-| Null check | `expr.has_value()` | `T?` → `bool`; true if non-null; narrows type in filter |
+| Cast | `expr::type` | an optional source needs an optional target; a mismatch that way is a compile error |
+| Null assert | `expr!` | `T?` → `T`; runtime error if null |
+| Null coalesce | `expr ?? default` | `T?` → `T` (`T?` if the default is optional); substitute default if null |
+| Null check | `has_value(expr)` | `T?` → `bool`; true if present |
 | Order | `sort(T, by: desc(f))` | produces `ordered_table` |
 | Slice | `T[:n]`, `T[n]`, `T[n:m]` | `[n]` → `struct`; non-deterministic on `table` |
 | Aggregate | `count(T)`, `sum(T.f)` etc. | one scalar from the immediate elements of the input list |
@@ -531,21 +527,26 @@ race.{
 | Recurse | `recurse(start, step)` | always `ordered_table`; row structure follows step output type |
 | Comment | `-- text` | runs to the end of the line; `1--1` is `1` followed by a comment, so write `1 - -1` |
 
+#### Arithmetic
+
+`+`, `-`, `*` and `%` give an `int` for two `int`s and a `float` otherwise. `/` always gives a `float`: `7 / 2` is `3.5`. `//` divides two `int`s and rounds down, toward negative infinity: `7 // 2` is `3` and `-7 // 2` is `-4`; a `float` operand is a compile error. `%` is floored the same way, so the result takes the divisor's sign and `a = (a // b) * b + a % b`. Dividing by zero, with `/`, `//` or `%`, is a runtime error.
+
 #### Operator precedence
 
 | Precedence (tightest first) | Operators and constructs |
 |---|---|
-| 1 | Path steps, function calls and postfix brackets `[ ]` |
+| 1 | Path steps, function calls, postfix brackets `[ ]` and `!` |
 | 2 | Unary `-`, `not` |
-| 3 | `*`, `/`, `%` |
+| 3 | `*`, `/`, `//`, `%` |
 | 4 | `+`, `-` |
 | 5 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
 | 6 | `and` |
 | 7 | `or` |
-| 8 | Pipe `\|` |
+| 8 | `??` |
+| 9 | Pipe `\|` |
 
 A comparison takes two operands. Write `low < x and x < high` to test both bounds.
-Other binary operators at the same precedence group from the left, so
+Other binary operators at the same precedence, `??` included, group from the left, so
 `a - b - c` means `(a - b) - c`. The pipe binds last, so
 `orders | count(it) + 1` means `orders | (count(it) + 1)`.
 
@@ -605,25 +606,19 @@ product.{name, discounted_price: price * 0.9}
 
 ### 4. Type Casts
 
-`::type` is a postfix cast operator (Postgres-inspired). The target type must match the nullability of the source — a mismatch is a compile error, forcing explicit intent:
+`::type` is a postfix cast operator (Postgres-inspired). An optional source needs an optional target type — a mismatch that way is a compile error, forcing explicit intent:
 
 ```
 order.{number, created::date}       -- timestamp  → date        ✓
 order.{number, maybe_created::date?}     -- timestamp? → date?  ✓ explicit: null accepted
-order.{number, maybe_created::date}      -- compile error: source is nullable, target is not
+order.{number, maybe_created::date}      -- compile error: source is optional, target is not
 ```
 
-`!` asserts that a nullable value is non-null at runtime, producing a non-nullable type. It errors if the value is null:
+`!` asserts that an optional value is present at runtime, producing a type that is not optional. It errors if the value is null:
 
 ```
 order.{number, shipped!::date}      -- timestamp? → date, runtime error if null
-```
-
-`!` is also the shorthand for `.or_error()`:
-
-```
-price!            -- T? → T, equivalent to price.or_error()
-price!::int       -- T? → int, assert then cast
+price!::int                         -- T? → int, assert then cast
 ```
 
 ---
