@@ -138,7 +138,7 @@ GROUP_BY_QUERIES = [
     "group(students.{cohort}).{cohort, n: count(value)}",
     "group(staff)",
     "group(results, by: {student_name, *})",
-    "group(courses.lectures, by: {week})",
+    "group(flatten(courses.lectures), by: {week})",
     "group(staff, by: {})",
     "group(results.{count: grade, student_name}, by: {count})",
     "group(results.{count: grade, student_name}, by: {count}).{count, n: count(value)}",
@@ -162,7 +162,7 @@ GROUP_BY_QUERIES = [
     "group(results, by: {g: grade, grade: g})",
     "group(results, by: {half: grade / 2.0})",
     "group(results, by: {passed: grade >= 90, *})",
-    "group(courses.lectures, by: {late: week > 1})",
+    "group(flatten(courses.lectures), by: {late: week > 1})",
     "courses.{x: group(lectures, by: {staff_name})}",
     "{k: 1, g: group(staff, by: {k})}",
     "group(courses, by: {n: count(lectures)})",
@@ -185,22 +185,24 @@ GROUP_BY_QUERIES = [
     "group(courses, by: {k: {l: lectures, t: title}})",
     # Element fields shadow outer names in `by:`; groups nest and compose.
     "courses.{x: group(lectures, by: {title})}",
+    "courses.(group(lectures, by: {week}))",
     "courses.{x: group(lectures[week > 1], by: {w: week})}",
     "courses.{x: group(lectures, by: {})}",
     # A table named in `by:` is the whole table, the same for every element.
     "group(results, by: {n: count(results)})",
     "group(results, by: {student_name}).{v: group(value, by: {passed: grade >= 90})}",
-    # `group` concatenates every axis of its input past the enclosing context:
-    # at top level all modules of all years and degrees form one list of
-    # rows; inside `degrees.{...}`, each degree's modules do. A degree with
+    # `group` groups the immediate elements of its input; to group across
+    # levels, flatten first: at top level all modules of all years and
+    # degrees; inside `degrees.{...}`, each degree's modules. A degree with
     # no years, or a year with no modules, contributes no rows.
-    "group(degrees.years.modules, by: {credits}).{credits, n: count(value)}",
-    "degrees.{name, g: group(years.modules, by: {credits}).{credits, n: count(value)}}",
-    "group(courses.(lectures.{week, staff_name}), by: {week}).{week, s: value.staff_name}",
-    # A key reading an enclosing name stays with its row across the
-    # concatenated axes; a whole table read in a row is grouped whole.
-    "degrees.{name, g: group(years.modules, by: {d: name, credits}).{d, credits, n: count(value)}}",
-    "courses.{title, g: group(courses.lectures, by: {week}).{week, n: count(value)}}",
+    "group(flatten(degrees.years.modules), by: {credits}).{credits, n: count(value)}",
+    "degrees.{name, g: group(flatten(years.modules), by: {credits}).{credits, n: count(value)}}",
+    "group(flatten(courses.(lectures.{week, staff_name})), by: {week}).{week, s: value.staff_name}",
+    # A key reading an enclosing name stays with its row; a whole table read
+    # in a row is grouped whole.
+    "degrees.{name, g: group(flatten(years.modules), by: {d: name, credits})"
+    ".{d, credits, n: count(value)}}",
+    "courses.{title, g: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}}",
     # `into:` is evaluated once per group: `it` is the group's elements (the
     # `value` list), key fields are kept and in scope, and aggregates fold
     # the group.
@@ -259,9 +261,10 @@ GROUP_BY_QUERIES = [
     "group(results.{student_name, value: grade}, by: {student_name}, into: {v: value})",
     "courses.{title, weeks: group(lectures, by: {late: week > 1}, into: {n: count(it)})}",
     "degrees.{name, by_n: group(years, by: {n: count(modules)}, into: {years: it.year})}",
-    # Over a nested input, `into:` folds each group of the concatenated rows.
-    "group(courses.lectures, by: {week}, into: {n: count(it), titles: it.title})",
-    "degrees.{name, g: group(years.modules, by: {big: credits >= 20}, into: {n: count(it)})}",
+    # Over a flattened input, `into:` folds each group.
+    "group(flatten(courses.lectures), by: {week}, into: {n: count(it), titles: it.title})",
+    "degrees.{name, g: group(flatten(years.modules), by: {big: credits >= 20},"
+    " into: {n: count(it)})}",
     # Other names resolve outward: here the outer group's `value`.
     (
         "group(results, by: {student_name})"

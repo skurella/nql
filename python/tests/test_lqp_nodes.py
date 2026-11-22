@@ -126,7 +126,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_singleton_input": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
-        "does not extend its context",
+        "is not one axis past its context",
     ),
     "flatten_one_axis_past_context": (
         lambda: lqp.FlattenNode(row_type((Alignment(),)), rows(a)),
@@ -154,7 +154,11 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_changes_context": (
         lambda: lqp.GroupByNode(group_type((b, Alignment())), rows(a, a), key_at(a, a)),
-        "does not extend its context",
+        "is not one axis past its context",
+    ),
+    "group_input_two_axes_past_context": (
+        lambda: lqp.GroupByNode(group_type((Alignment(),)), rows(a, b), key_at(a, b)),
+        "is not one axis past its context",
     ),
     "group_key_differs": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(a), key_at()),

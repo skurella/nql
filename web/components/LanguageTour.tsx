@@ -64,7 +64,7 @@ const PROSE: Record<string, ReactNode> = {
       <code>group(x, by: {"{"}&hellip;{"}"})</code> partitions a table&rsquo;s rows by a provided
       grouping key. The table it returns contains one row per distinct key, holding the
       key&rsquo;s fields, and <code>value</code>, a nested table with the input data belonging
-      to each key.
+      to each key. On a nested list, <code>flatten</code> it first to group the inner rows.
       The grouping key can be an arbitrary projection.
       Passing <code>into: {"{"}&hellip;{"}"}</code> applies a projection on each
       group&rsquo;s <code>value</code>, with the key&rsquo;s fields in scope.

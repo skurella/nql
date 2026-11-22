@@ -178,9 +178,9 @@ struct constructors, projections, scans, filters and lifts
   with equal keys form a group. The output is a new table with two
   fields: `key`, the group's key struct, and `value`, a nested table of
   the non-key input fields in each group. Which input fields `value` keeps is read from
-  the node's `output_type`, so that type is load-bearing. Grouping
-  concatenates every input axis past its enclosing context `K` into one list
-  of rows, replaces them with one fresh grouped alignment and gives
+  the node's `output_type`, so that type is load-bearing. The input has
+  exactly one axis past its enclosing context `K`; grouping replaces it
+  with one fresh grouped alignment and gives
   `value` its own fresh nested alignment, because the row set changes.
   `group` assembles its output rows with a `ProjectionNode` over the
   `GroupByNode`: the fields of `key`, then `value`, or the fields of

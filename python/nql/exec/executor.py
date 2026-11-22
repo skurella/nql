@@ -81,18 +81,15 @@ def _frozen(value: Value) -> Hashable:
     return value
 
 
-def _group_by(
-    value: Value, key: Value, dropped: frozenset[str], context_depth: int, input_depth: int
-) -> Value:
+def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: int) -> Value:
     """Groups the rows of `value` by `key`, the key struct of each row (same
-    nesting as `value`), once per row of the first `context_depth` axes: the
-    remaining `input_depth - context_depth` axes of `value` and `key` are
-    concatenated into one list of rows each. Groups appear in order of first
+    nesting as `value`), once per row of the first `context_depth` axes, in
+    the list of rows on the next axis. Groups appear in order of first
     occurrence."""
 
-    def group_rows(nested_rows: Value, nested_row_keys: Value) -> Value:
-        rows = _concatenate_axes(nested_rows, input_depth - context_depth)
-        row_keys = _concatenate_axes(nested_row_keys, input_depth - context_depth)
+    def group_rows(rows: Value, row_keys: Value) -> Value:
+        assert isinstance(rows, list)
+        assert isinstance(row_keys, list)
         groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
         for row, row_key in zip(rows, row_keys, strict=True):
             assert isinstance(row, dict)
@@ -127,8 +124,7 @@ def _concatenate_axes(value: Value, depth: int) -> list[Value]:
 
 def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     """Once per row of the first `context_depth` axes, the remaining
-    `input_depth - context_depth` axes of `value` concatenated into one list,
-    as `group` concatenates its rows."""
+    `input_depth - context_depth` axes of `value` concatenated into one list."""
 
     def concatenate(nested: Value) -> Value:
         return _concatenate_axes(nested, input_depth - context_depth)
@@ -203,7 +199,6 @@ class Executor:
                     self.execute(key_node),
                     _group_dropped_fields(input_node.output_type, output_type),
                     len(output_type.cardinality) - 1,
-                    len(input_node.output_type.cardinality),
                 )
             case lqp.FlattenNode(input=input_node, output_type=output_type):
                 return _flatten(
