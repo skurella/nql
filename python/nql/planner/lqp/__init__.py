@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import NqlType, StructType, same_element, same_type
-from nql.types.cardinality import has_alignment, same_alignment, same_cardinality
+from nql.types.cardinality import Minted, claim, has_alignment, same_cardinality
 
 
 @dataclass(eq=False)
@@ -190,6 +190,18 @@ class GroupByNode(AbstractLQPNode):
         assert same_element(value_struct, input_value_struct), (
             "GroupByNode output value has fields its input does not, or in another order"
         )
+        # The node mints its groups' and its values' alignments.
+        value_alignment = value_type.cardinality[0].alignment
+        assert not has_alignment(output_cardinality, value_alignment) and not has_alignment(
+            input_cardinality, value_alignment
+        ), (
+            f"GroupByNode output value {value_type.cardinality} does not mint a fresh alignment "
+            f"(input {input_cardinality}, output {output_cardinality})"
+        )
+        claim(
+            self,
+            ((output_cardinality[-1].alignment, Minted.GROUPS), (value_alignment, Minted.VALUE)),
+        )
 
 
 @dataclass(eq=False)
@@ -223,6 +235,7 @@ class FlattenNode(AbstractLQPNode):
             f"FlattenNode output {self.output_type.cardinality} does not mint a fresh "
             f"alignment (input {self.input.output_type.cardinality})"
         )
+        claim(self, ((self.output_type.cardinality[-1].alignment, Minted.ROWS),))
 
 
 @dataclass(eq=False)
@@ -310,10 +323,11 @@ def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNod
         f"{kind} output {output_cardinality} does not keep the outer levels "
         f"of input {input_cardinality}"
     )
-    assert not same_alignment(output_cardinality[-1].alignment, input_cardinality[-1].alignment), (
+    assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
         f"{kind} output {output_cardinality} does not mint a fresh alignment "
         f"for the last level of input {input_cardinality}"
     )
+    claim(node, ((output_cardinality[-1].alignment, Minted.ROWS),))
 
 
 type LQPNode = (

@@ -55,7 +55,10 @@ about which rows a list holds. Alignments come from two places:
   alignment is shared by that field's list in every parent row.
 - An operator that changes a row set mints a fresh one for its output:
   a filter over `customer @ (A,)` gives `customer @ (A',)`, and `group`
-  mints one for its groups and one for `value`.
+  mints one for its groups and one for `value`. A minted alignment
+  records its *minter*, the node that minted it, and what it was minted
+  as (a filter's or `flatten`'s rows, `group`'s groups, `group`'s
+  `value`); each is minted by exactly one node.
 
 A reference mints nothing, so an alignment may repeat in a cardinality:
 in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
@@ -259,9 +262,9 @@ singleton will be the explicit slice `[0]`:
 
 A future extension is pre-paid by this shape:
 
-- **Alignments can carry metadata.** Today an alignment is opaque.
-  Later it's the natural place to hang row-count estimates, ordering
-  flags, and similar facts the optimizer will want.
+- **Alignments can carry metadata.** A minted alignment records only
+  what minted it. It is the natural place to hang row-count estimates,
+  ordering flags, and similar facts the optimizer will want.
 
 ### `.{*}` Over a Table
 
