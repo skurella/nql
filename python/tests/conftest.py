@@ -23,13 +23,13 @@ type AnnotationErrorChecker = Callable[[str, SchemaCatalog], bool]
 
 
 def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str) -> str | None:
-    """Name a test by its whole query, so snapshot names show it however long it is.
+    """Name a test by a string parameter's whole text, so snapshot names show a query however long.
 
-    pytest replaces a string parameter over 100 characters with `argname` plus its index.
+    pytest replaces a string parameter over 100 characters with `argname` plus its index;
+    this escapes the text as pytest does for a shorter one.
     """
     if isinstance(val, str) and len(val) > 100:
-        assert val.isascii(), val
-        return val
+        return val.encode("unicode_escape").decode("ascii")
     return None
 
 
