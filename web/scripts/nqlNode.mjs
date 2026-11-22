@@ -84,7 +84,7 @@ export async function loadNql() {
     return pyodide.runPython(`${fn}(_q)`);
   };
   // As the playground converts (lib/nqlCompilerClient.ts): an int with
-  // |n| >= 2^53 - 1 arrives as a `bigint`, None as `undefined`.
+  // |n| >= 2^53 arrives as a `bigint`, None as `undefined`.
   const toJs = (proxy) => {
     try {
       return proxy.toJs({ dict_converter: Object.fromEntries });

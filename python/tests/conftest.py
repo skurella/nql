@@ -22,6 +22,17 @@ type ParseErrorChecker = Callable[[str], bool]
 type AnnotationErrorChecker = Callable[[str, SchemaCatalog], bool]
 
 
+def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str) -> str | None:
+    """Name a test by its whole query, so snapshot names show it however long it is.
+
+    pytest replaces a string parameter over 100 characters with `argname` plus its index.
+    """
+    if isinstance(val, str) and len(val) > 100:
+        assert val.isascii(), val
+        return val
+    return None
+
+
 def compile_query(parser: Parser, source: str, catalog: SchemaCatalog) -> tuple[str, str, object]:
     """The query's type, text plan and result, for comparing two queries."""
     node = parser.parse(source)
