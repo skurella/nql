@@ -8,11 +8,12 @@
       ]
     },
     {
-      "name": "Nullability",
+      "name": "Optional values",
       "examples": [
+        { "query": "address.city", "comment": "text?, null if address is null" },
         { "query": "price ?? 0.0", "comment": "float? → float, fallback" },
         { "query": "price!", "comment": "float? → float, runtime error if null" },
-        { "query": "has_value(price)", "comment": "float? → bool, narrow in filter" }
+        { "query": "has_value(price)", "comment": "float? → bool, true if present" }
       ]
     },
     {

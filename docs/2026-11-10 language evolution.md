@@ -40,11 +40,13 @@ and `o2`, and Bob has order `o3`. Then `customers.orders` produces
 | `(customers.orders).{n: count(it)}` | One customer's list of orders | `[{n: 2}, {n: 1}]` |
 | `customers.orders \| it.{n: count(it)}` | One customer's list of orders | `[{n: 2}, {n: 1}]` |
 
-### `.` on nullable values (Agreed)
+### `.` on optional values (Agreed)
 
-`x.e` on a `T?` evaluates `e` only when `x` is present, and the result
-is nullable. Nullability does not nest: a nullable step inside a
-nullable step yields `T?`, not `T??`. The rest of nullability is
+`x.e` on a `T?` gives null for a null `x`, and the result is optional;
+errors in `e` propagate only where `x` is present (see Execution). On a list that is not
+optional, `.` binds each element as it is, so an optional element is
+seen as `T?`. The pipe binds a whole optional value, null included. Optional types do not nest: an optional step inside an
+optional step yields `T?`, not `T??`. The rest of optional values is
 punted.
 
 ### Integer indexing (Agreed)
@@ -120,14 +122,18 @@ max(collate(customers.name, "de"))
 
 ## Execution
 
-The language is defined per element. The plan may evaluate whole
-columns and row-independent parts up front; evaluation order is
-unspecified, as in SQL, so `and`, `or` and `??` do not promise to skip
-their right side.
+The language is defined per element. A body's errors propagate only
+from the rows it applies to: each element a step receives, after any
+earlier filter, and an optional value only where it is present. This
+covers the whole body, not only the parts that depend on the element.
+`and`, `or` and `??` propagate errors from their right side only where
+the left side does not decide the result. The plan may evaluate whole
+columns and row-independent parts up front, as long as an error from
+elsewhere does not propagate.
 
 ## Punted
 
-- Nullability beyond `.` on a nullable value, including the typing of
+- Optional values beyond `.` and the pipe, including the typing of
   `??`.
 - Hidden fields.
 - Ordering (list versus bag), `zip`, compound sort keys, out-of-range
