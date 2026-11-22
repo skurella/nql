@@ -360,6 +360,12 @@ Run the checks, read the result, then push:
 cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q -n auto
 ```
 
+A Python change that alters what any query plans, returns or types
+also runs `npm run test:update-snapshots` in `web/` (it restages the
+Python first) and commits the snapshot diff: the playground snapshot
+covers every query in `python/tests/queries.py` and on the site, so
+without it the web tests fail in CI.
+
 CI is file-selective; the `changes` job in `.github/workflows/ci.yml`
 classifies a PR's files. A PR that changes only `.md` files skips the
 Python and web jobs. One that changes only `python/`, `.md` files and
