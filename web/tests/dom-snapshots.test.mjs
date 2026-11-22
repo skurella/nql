@@ -13,16 +13,18 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, before, test } from "node:test";
+import { after, before } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { build } from "esbuild";
 
 import { emptyView } from "../lib/resultLayout.ts";
 import { loadNql } from "../scripts/nqlNode.mjs";
+import { snapshotEntries } from "./snapshotEntries.mjs";
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = mkdtempSync(join(tmpdir(), "dom-snapshots-"));
+const snapshots = snapshotEntries(import.meta.url);
 let nql;
 let render;
 
@@ -77,7 +79,7 @@ const GRID_CASES = [
 ];
 
 for (const [query, viewName, gridView] of GRID_CASES) {
-  test(`grid: ${query}${viewName ? ` (${viewName})` : ""}`, (t) => {
+  snapshots.test(`grid: ${query}${viewName ? ` (${viewName})` : ""}`, (t) => {
     const { result, type } = nql.describe(query);
     snapshot(t, render.renderGrid({ value: result, type, view: gridView, onViewChange: gridView && (() => {}) }));
   });
@@ -91,11 +93,13 @@ const MENU_VIEWS = [
 ];
 
 for (const [viewName, menuView] of MENU_VIEWS) {
-  test(`columns menu: customers.{name, orders} (${viewName})`, (t) => {
+  snapshots.test(`columns menu: customers.{name, orders} (${viewName})`, (t) => {
     const { type } = nql.describe("customers.{name, orders}");
     snapshot(t, render.renderMenu({ type, view: menuView }));
   });
 }
+
+snapshots.testNoStaleEntries();
 
 /** Compares the markup, one tag per line, with the stored snapshot. */
 function snapshot(t, markup) {
