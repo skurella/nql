@@ -14,21 +14,33 @@ from nql.types.cardinality import Alignment, Axis
 
 def _catalog() -> SchemaCatalog:
     catalog = SchemaCatalog()
-    int_ = NqlType(IntType())
+    int_ = NqlType(IntType(), optional=False)
     optional_int = NqlType(IntType(), optional=True)
 
     def struct(**fields: NqlType) -> StructType:
         return StructType(fields=tuple(FieldDef(name, t) for name, t in fields.items()))
 
     catalog.register("mark", optional_int, 0)
-    catalog.register("xs", NqlType(IntType(), (Axis(Alignment()),)), [])
-    catalog.register("marks", NqlType(IntType(), (Axis(Alignment()),), optional=True), [])
-    catalog.register("ys", NqlType(IntType(), (Axis(Alignment(), optional=True),)), [])
+    catalog.register(
+        "xs", NqlType(IntType(), (Axis(Alignment(), optional=False),), optional=False), []
+    )
+    catalog.register(
+        "marks", NqlType(IntType(), (Axis(Alignment(), optional=False),), optional=True), []
+    )
+    catalog.register(
+        "ys", NqlType(IntType(), (Axis(Alignment(), optional=True),), optional=False), []
+    )
     catalog.register("r", NqlType(struct(f=int_, g=optional_int), optional=True), {"f": 0, "g": 0})
-    catalog.register("rows", NqlType(struct(f=int_), (Axis(Alignment()),), optional=True), [])
+    catalog.register(
+        "rows", NqlType(struct(f=int_), (Axis(Alignment(), optional=False),), optional=True), []
+    )
     catalog.register(
         "nest",
-        NqlType(IntType(), (Axis(Alignment()), Axis(Alignment(), optional=True)), optional=True),
+        NqlType(
+            IntType(),
+            (Axis(Alignment(), optional=False), Axis(Alignment(), optional=True)),
+            optional=True,
+        ),
         [],
     )
     return catalog

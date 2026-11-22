@@ -21,8 +21,8 @@ from nql.types.cardinality import Alignment, Axis
 def test_optional_levels_are_marked(
     axes: tuple[bool, ...], element_optional: bool, text: str
 ) -> None:
-    cardinality = tuple(Axis(Alignment(), optional) for optional in axes)
-    nql_type = NqlType(IntType(), cardinality, element_optional)
+    cardinality = tuple(Axis(Alignment(), optional=optional) for optional in axes)
+    nql_type = NqlType(IntType(), cardinality, optional=element_optional)
     assert TypeFormatter().format(nql_type) == text
 
 

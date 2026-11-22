@@ -6,28 +6,46 @@ from nql.types.cardinality import Alignment, Axis
 
 def test_describe_marks_each_list_level_in_registration_order() -> None:
     catalog = SchemaCatalog()
-    catalog.register("department", NqlType(TextType()), "Engineering")
+    catalog.register("department", NqlType(TextType(), optional=False), "Engineering")
     lines = NqlType(
-        StructType(fields=(FieldDef("price", NqlType(FloatType())),)),
-        cardinality=(Axis(Alignment()),),
+        StructType(fields=(FieldDef("price", NqlType(FloatType(), optional=False)),)),
+        cardinality=(Axis(Alignment(), optional=False),),
+        optional=False,
     )
-    address = NqlType(StructType(fields=(FieldDef("city", NqlType(TextType())),)))
+    address = NqlType(
+        StructType(fields=(FieldDef("city", NqlType(TextType(), optional=False)),)), optional=False
+    )
     catalog.register(
         "orders",
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("id", NqlType(IntType())),
+                    FieldDef("id", NqlType(IntType(), optional=False)),
                     FieldDef("address", address),
                     FieldDef("lines", lines),
-                    FieldDef("tags", NqlType(TextType(), cardinality=(Axis(Alignment()),))),
+                    FieldDef(
+                        "tags",
+                        NqlType(
+                            TextType(),
+                            cardinality=(Axis(Alignment(), optional=False),),
+                            optional=False,
+                        ),
+                    ),
                     FieldDef(
                         "grid",
-                        NqlType(IntType(), cardinality=(Axis(Alignment()), Axis(Alignment()))),
+                        NqlType(
+                            IntType(),
+                            cardinality=(
+                                Axis(Alignment(), optional=False),
+                                Axis(Alignment(), optional=False),
+                            ),
+                            optional=False,
+                        ),
                     ),
                 )
             ),
-            cardinality=(Axis(Alignment()),),
+            cardinality=(Axis(Alignment(), optional=False),),
+            optional=False,
         ),
         [],
     )

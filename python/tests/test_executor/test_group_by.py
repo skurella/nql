@@ -53,11 +53,12 @@ def test_group_by_empty_input_executes(source: str, parser: Parser) -> None:
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("student_name", NqlType(TextType())),
-                    FieldDef("grade", NqlType(IntType())),
+                    FieldDef("student_name", NqlType(TextType(), optional=False)),
+                    FieldDef("grade", NqlType(IntType(), optional=False)),
                 )
             ),
-            cardinality=(Axis(Alignment()),),
+            cardinality=(Axis(Alignment(), optional=False),),
+            optional=False,
         ),
         [],
     )
@@ -76,22 +77,31 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("id", NqlType(IntType())),
+                    FieldDef("id", NqlType(IntType(), optional=False)),
                     FieldDef(
                         "m",
                         NqlType(
                             StructType(
                                 fields=(
-                                    FieldDef("a", NqlType(IntType())),
-                                    FieldDef("b", NqlType(FloatType())),
+                                    FieldDef("a", NqlType(IntType(), optional=False)),
+                                    FieldDef("b", NqlType(FloatType(), optional=False)),
                                 )
-                            )
+                            ),
+                            optional=False,
                         ),
                     ),
-                    FieldDef("tags", NqlType(IntType(), cardinality=(Axis(tag_alignment),))),
+                    FieldDef(
+                        "tags",
+                        NqlType(
+                            IntType(),
+                            cardinality=(Axis(tag_alignment, optional=False),),
+                            optional=False,
+                        ),
+                    ),
                 )
             ),
-            cardinality=(Axis(Alignment()),),
+            cardinality=(Axis(Alignment(), optional=False),),
+            optional=False,
         ),
         [
             {"id": 1, "m": {"a": 1, "b": 2.0}, "tags": [1, 2]},

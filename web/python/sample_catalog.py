@@ -69,34 +69,37 @@ def make_catalog():
     item_type = NqlType(
         StructType(
             fields=(
-                FieldDef("name", NqlType(TextType())),
-                FieldDef("quantity", NqlType(IntType())),
-                FieldDef("price", NqlType(FloatType())),
+                FieldDef("name", NqlType(TextType(), optional=False)),
+                FieldDef("quantity", NqlType(IntType(), optional=False)),
+                FieldDef("price", NqlType(FloatType(), optional=False)),
             )
         ),
-        cardinality=(Axis(items_align),),
+        cardinality=(Axis(items_align, optional=False),),
+        optional=False,
     )
     shipments_align = Alignment()
     shipment_type = NqlType(
         StructType(
             fields=(
-                FieldDef("carrier", NqlType(TextType())),
-                FieldDef("cost", NqlType(FloatType())),
+                FieldDef("carrier", NqlType(TextType(), optional=False)),
+                FieldDef("cost", NqlType(FloatType(), optional=False)),
             )
         ),
-        cardinality=(Axis(shipments_align),),
+        cardinality=(Axis(shipments_align, optional=False),),
+        optional=False,
     )
     orders_align = Alignment()
     order_type = NqlType(
         StructType(
             fields=(
-                FieldDef("created", NqlType(TextType())),
-                FieldDef("status", NqlType(TextType())),
+                FieldDef("created", NqlType(TextType(), optional=False)),
+                FieldDef("status", NqlType(TextType(), optional=False)),
                 FieldDef("items", item_type),
                 FieldDef("shipments", shipment_type),
             )
         ),
-        cardinality=(Axis(orders_align),),
+        cardinality=(Axis(orders_align, optional=False),),
+        optional=False,
     )
     customers_align = Alignment()
     catalog.register(
@@ -104,14 +107,15 @@ def make_catalog():
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("id", NqlType(IntType())),
-                    FieldDef("name", NqlType(TextType())),
-                    FieldDef("email", NqlType(TextType())),
-                    FieldDef("country", NqlType(TextType())),
+                    FieldDef("id", NqlType(IntType(), optional=False)),
+                    FieldDef("name", NqlType(TextType(), optional=False)),
+                    FieldDef("email", NqlType(TextType(), optional=False)),
+                    FieldDef("country", NqlType(TextType(), optional=False)),
                     FieldDef("orders", order_type),
                 )
             ),
-            cardinality=(Axis(customers_align),),
+            cardinality=(Axis(customers_align, optional=False),),
+            optional=False,
         ),
         CUSTOMERS,
     )

@@ -491,8 +491,9 @@ def test_group_by_rejects_value_key_conflict(
     catalog.register(
         "rows",
         NqlType(
-            StructType(fields=(FieldDef("value", NqlType(IntType())),)),
-            cardinality=(Axis(Alignment()),),
+            StructType(fields=(FieldDef("value", NqlType(IntType(), optional=False)),)),
+            cardinality=(Axis(Alignment(), optional=False),),
+            optional=False,
         ),
         [{"value": 1}],
     )
@@ -547,14 +548,14 @@ def test_catalog_name_resolves_to_registered_type(parser: Parser, catalog: Schem
     root = Builder(catalog).build(node)
     assert isinstance(root, lqp.ScanNode)
     assert root.key == "department"
-    assert root.output_type == NqlType(TextType())
+    assert root.output_type == NqlType(TextType(), optional=False)
 
 
 def test_catalog_local_binding_shadows_catalog(parser: Parser, catalog: SchemaCatalog) -> None:
     node = parser.parse('{department: "Local Lab", y: department}.y')
     builder = Builder(catalog)
     builder.build(node)
-    assert builder.type_of(node) == NqlType(TextType())
+    assert builder.type_of(node) == NqlType(TextType(), optional=False)
     assert isinstance(node, ast.FieldAccess)
     assert isinstance(node.obj, ast.Struct)
     local_department = _struct_field_value(node.obj, "department")
@@ -580,24 +581,29 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
     lab_alignment = Alignment()
     record_alignment = Alignment()
     module_session_type = NqlType(
-        StructType(fields=(FieldDef("number", NqlType(IntType())),)),
-        cardinality=(Axis(session_alignment),),
+        StructType(fields=(FieldDef("number", NqlType(IntType(), optional=False)),)),
+        cardinality=(Axis(session_alignment, optional=False),),
+        optional=False,
     )
     module_type = NqlType(
         StructType(fields=(FieldDef("sessions", module_session_type),)),
-        cardinality=(Axis(module_alignment),),
+        cardinality=(Axis(module_alignment, optional=False),),
+        optional=False,
     )
     lab_record_type = NqlType(
-        StructType(fields=(FieldDef("id", NqlType(IntType())),)),
-        cardinality=(Axis(record_alignment),),
+        StructType(fields=(FieldDef("id", NqlType(IntType(), optional=False)),)),
+        cardinality=(Axis(record_alignment, optional=False),),
+        optional=False,
     )
     lab_session_type = NqlType(
         StructType(fields=(FieldDef("records", lab_record_type),)),
-        cardinality=(Axis(session_alignment),),
+        cardinality=(Axis(session_alignment, optional=False),),
+        optional=False,
     )
     lab_type = NqlType(
         StructType(fields=(FieldDef("sessions", lab_session_type),)),
-        cardinality=(Axis(lab_alignment),),
+        cardinality=(Axis(lab_alignment, optional=False),),
+        optional=False,
     )
     catalog.register(
         "courses",
@@ -608,7 +614,8 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
                     FieldDef("labs", lab_type),
                 )
             ),
-            cardinality=(Axis(course_alignment),),
+            cardinality=(Axis(course_alignment, optional=False),),
+            optional=False,
         ),
         [],
     )

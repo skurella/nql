@@ -173,7 +173,8 @@ class GroupByNode(AbstractLQPNode):
             f"GroupByNode output fields {output_names} are not ['key', 'value']"
         )
         assert same_type(
-            output_struct.get_field("key").field_type, NqlType(self.key.output_type.element)
+            output_struct.get_field("key").field_type,
+            NqlType(self.key.output_type.element, optional=False),
         ), "GroupByNode output key is not its key's element"
         value_type = output_struct.get_field("value").field_type
         value_struct = value_type.element

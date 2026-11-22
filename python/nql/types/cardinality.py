@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(eq=False)
@@ -16,7 +16,7 @@ class Axis:
     level, and whether such a list may be null (`optional`)."""
 
     alignment: Alignment
-    optional: bool = False
+    optional: bool = field(kw_only=True)
 
 
 type Cardinality = tuple[Axis, ...]

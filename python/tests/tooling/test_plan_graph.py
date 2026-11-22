@@ -162,7 +162,12 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     root = Builder(catalog).build(node)
     formatter = TypeFormatter()
     seed = Alignment()
-    assert formatter.format(NqlType(IntType(), cardinality=(Axis(seed),))) == "int @ (A,)"
+    assert (
+        formatter.format(
+            NqlType(IntType(), cardinality=(Axis(seed, optional=False),), optional=False)
+        )
+        == "int @ (A,)"
+    )
     text = format_lqp(root, type_formatter=formatter)
     assert text != format_lqp(root)
     assert re.findall(r"@ \(([A-Z]+)", text)[0] == "B"
@@ -170,7 +175,7 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     lines = text.splitlines()
     for graph_node, line in zip(graph["nodes"], lines, strict=True):
         assert graph_node["type"] == line.rsplit(" : ", 1)[1]
-    assert formatter.alignment_names((Axis(seed),)) == ["A"]
+    assert formatter.alignment_names((Axis(seed, optional=False),)) == ["A"]
 
 
 @pytest.mark.parametrize("source", ALL_QUERIES)

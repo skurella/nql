@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field
 
-from nql.types.cardinality import Cardinality, same_cardinality
+from nql.types.cardinality import Axis, Cardinality, same_cardinality
 
 # --- Comparing and composing types ----------------------------------------
 
@@ -37,15 +37,21 @@ def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:
     field's first level: its outermost list, or the field itself. Paired
     with `relative_field_type`, its inverse when the struct is not
     optional."""
-    if not struct_type.optional:
-        if not struct_type.cardinality:
-            return field_type
-        return replace(field_type, cardinality=struct_type.cardinality + field_type.cardinality)
-    if not field_type.cardinality:
-        return replace(field_type, cardinality=struct_type.cardinality, optional=True)
-    first, *rest = field_type.cardinality
-    optional_first = replace(first, optional=True)
-    return replace(field_type, cardinality=(*struct_type.cardinality, optional_first, *rest))
+    field_cardinality = field_type.cardinality
+    element_optional = field_type.optional
+    # Reading a field of a null struct gives null: the field's first level,
+    # its outermost list or the field itself, becomes optional.
+    if struct_type.optional:
+        if field_cardinality:
+            first, *rest = field_cardinality
+            field_cardinality = (Axis(first.alignment, optional=True), *rest)
+        else:
+            element_optional = True
+    return NqlType(
+        field_type.element,
+        (*struct_type.cardinality, *field_cardinality),
+        optional=element_optional,
+    )
 
 
 def relative_field_type(value_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
@@ -53,10 +59,9 @@ def relative_field_type(value_type: NqlType, struct_cardinality: Cardinality) ->
     at `struct_cardinality`, has effective type `value_type`: `value_type`
     with `struct_cardinality` stripped from the start of its cardinality.
     Paired with `effective_field_type`, its inverse."""
-    if not struct_cardinality:
-        return value_type
-    assert same_cardinality(value_type.cardinality[: len(struct_cardinality)], struct_cardinality)
-    return replace(value_type, cardinality=value_type.cardinality[len(struct_cardinality) :])
+    depth = len(struct_cardinality)
+    assert same_cardinality(value_type.cardinality[:depth], struct_cardinality)
+    return NqlType(value_type.element, value_type.cardinality[depth:], optional=value_type.optional)
 
 
 # --- Scalar types -----------------------------------------------------------
@@ -120,16 +125,16 @@ type ElementType = ScalarType | StructType
 class NqlType:
     """An element type at a cardinality. `optional` says whether the element
     may be null; whether a list may be null is its axis's (`Axis.optional`).
-    `list(int?)` is `NqlType(IntType(), (Axis(A),), optional=True)`, and
-    `list(int)?` is `NqlType(IntType(), (Axis(A, optional=True),))`. In
-    `nql/`, compare alignments, axes, cardinalities and types with
-    `same_alignment`, `same_axis`, `same_cardinality`, `same_element` and
-    `same_type`, so
-    that what makes two alignments the same is decided in one place."""
+    `list(int?)` is `NqlType(IntType(), (Axis(A, optional=False),),
+    optional=True)`, and `list(int)?` is `NqlType(IntType(),
+    (Axis(A, optional=True),), optional=False)`. In `nql/`, compare
+    alignments, axes, cardinalities and types with `same_alignment`,
+    `same_axis`, `same_cardinality`, `same_element` and `same_type`, so that
+    what makes two alignments the same is decided in one place."""
 
     element: ElementType
     cardinality: Cardinality = ()
-    optional: bool = False
+    optional: bool = field(kw_only=True)
 
 
 def struct_element(t: NqlType) -> StructType:
