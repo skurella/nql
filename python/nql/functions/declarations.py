@@ -3,7 +3,7 @@ typed and builds its LQP node. The LQP builder types a call through them;
 what a node holds for the executor is in `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import ClassVar
 
@@ -288,7 +288,7 @@ class GroupFunction(ListFunction):
             key=key_lqp,
         )
         group_key_lqp = lqp.FieldAccessNode(
-            output_type=NqlType(key_struct, output_cardinality),
+            output_type=effective_field_type(NqlType(key_struct), group_lqp.output_type),
             producer=group_lqp,
             field_name="key",
         )
@@ -382,6 +382,7 @@ class FlattenFunction(ListFunction):
                 call.span,
             )
         return lqp.FlattenNode(
-            output_type=NqlType(input_type.element, (*context, Axis(Alignment()))),
+            # Concatenating keeps the elements as they are.
+            output_type=replace(input_type, cardinality=(*context, Axis(Alignment()))),
             input=input_lqp,
         )

@@ -95,10 +95,6 @@ export interface SchemaDisplayNode {
   type: "struct" | "int" | "float" | "text" | "bool" | "timestamp";
   /** One alignment name per level of list this node adds, outermost first. */
   alignments: string[];
-  /** Present and true when the element may be null. */
-  optional?: boolean;
-  /** Present when some alignment's list may be null: per alignment, whether it may. */
-  optional_alignments?: boolean[];
   fields?: SchemaDisplayNode[];
 }
 

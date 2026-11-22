@@ -4,7 +4,7 @@
 
 Every node in the [logical query plan](lqp.md) has an `NqlType`: an element
 type and a [cardinality](cardinality.md). The element is a primitive or a
-struct. The cardinality is the stack of alignments, one axis per level of list
+struct. The cardinality is the stack of axes, one per level of list
 nesting: `int @ ()` is one integer and `int @ (A,)` is a list of integers. The
 rules below are stated per row of the enclosing context `K`.
 

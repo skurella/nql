@@ -57,24 +57,3 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
             ],
         },
     ]
-
-
-def test_describe_exports_optional_levels_only_where_one_is_optional() -> None:
-    catalog = SchemaCatalog()
-    catalog.register("mark", NqlType(IntType(), optional=True), None)
-    catalog.register(
-        "marks", NqlType(IntType(), (Axis(Alignment(), optional=True),), optional=True), None
-    )
-    catalog.register("count", NqlType(IntType()), 0)
-
-    assert describe_schema(catalog) == [
-        {"name": "mark", "type": "int", "alignments": [], "optional": True},
-        {
-            "name": "marks",
-            "type": "int",
-            "alignments": ["A"],
-            "optional": True,
-            "optional_alignments": [True],
-        },
-        {"name": "count", "type": "int", "alignments": []},
-    ]

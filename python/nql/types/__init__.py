@@ -41,14 +41,11 @@ def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:
         if not struct_type.cardinality:
             return field_type
         return replace(field_type, cardinality=struct_type.cardinality + field_type.cardinality)
-    match field_type.cardinality:
-        case (first, *rest):
-            optional_first = replace(first, optional=True)
-            return replace(
-                field_type, cardinality=(*struct_type.cardinality, optional_first, *rest)
-            )
-        case _:
-            return replace(field_type, cardinality=struct_type.cardinality, optional=True)
+    if not field_type.cardinality:
+        return replace(field_type, cardinality=struct_type.cardinality, optional=True)
+    first, *rest = field_type.cardinality
+    optional_first = replace(first, optional=True)
+    return replace(field_type, cardinality=(*struct_type.cardinality, optional_first, *rest))
 
 
 def relative_field_type(value_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
@@ -125,8 +122,9 @@ class NqlType:
     may be null; whether a list may be null is its axis's (`Axis.optional`).
     `list(int?)` is `NqlType(IntType(), (Axis(A),), optional=True)`, and
     `list(int)?` is `NqlType(IntType(), (Axis(A, optional=True),))`. In
-    `nql/`, compare alignments, cardinalities and types with
-    `same_alignment`, `same_cardinality`, `same_element` and `same_type`, so
+    `nql/`, compare alignments, axes, cardinalities and types with
+    `same_alignment`, `same_axis`, `same_cardinality`, `same_element` and
+    `same_type`, so
     that what makes two alignments the same is decided in one place."""
 
     element: ElementType

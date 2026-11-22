@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -297,7 +298,9 @@ class Builder:
         producer_type = producer.output_type
         output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]
         lift = lqp.LiftNode(
-            output_type=NqlType(producer_type.element, output_cardinality),
+            # A lift repeats values: the element is optional where the
+            # producer's is.
+            output_type=replace(producer_type, cardinality=output_cardinality),
             producer=producer,
             donor=donor,
             zip_depth=zip_depth,
@@ -443,10 +446,14 @@ class Builder:
             raise AnnotationError("filter predicate must be bool", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
-            output_type=NqlType(
-                input_type.element,
-                # The filtered list may be null where the input's is.
-                (*input_cardinality[:-1], Axis(Alignment(), input_cardinality[-1].optional)),
+            # The filter keeps the elements as they are, and the filtered list
+            # may be null where the input's is.
+            output_type=replace(
+                input_type,
+                cardinality=(
+                    *input_cardinality[:-1],
+                    Axis(Alignment(), input_cardinality[-1].optional),
+                ),
             ),
             input=input_lqp,
             predicate=predicate,
