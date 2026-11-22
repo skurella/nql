@@ -1,6 +1,6 @@
 /**
  * The NQL interpreter in Node, through Pyodide, over the sample catalog: the
- * same staged Python runtime the playground runs (from stage-assets).
+ * same staged Python runtime (from stage-assets) and bridge the playground runs.
  * Used by scripts/tour-results.mjs and the tests in tests/.
  */
 
@@ -8,6 +8,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPyodide } from "pyodide";
+
+import { checkQueryIn, compilerBridge, runQueryIn } from "../lib/nqlCompilerClient.ts";
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const stagedPythonDir = join(webDir, ".generated/python");
@@ -25,49 +27,6 @@ function mountDir(pyodide, pyPath, localPath) {
   }
 }
 
-const BOOTSTRAP = `
-import json
-import sys
-sys.path.insert(0, "/home/pyodide/staged-python")
-
-from nql.exec.executor import Executor
-from nql.planner.lqp.builder import Builder
-from nql.planner.lqp.format import TypeFormatter
-from nql.planner.parser import Parser
-from nql.tooling.schema_display import describe_schema, describe_type
-from nql.tooling.type_spans import typed_spans
-from sample_catalog import make_catalog
-
-parser = Parser()
-catalog = make_catalog()
-
-
-def run_query(query):
-    ast = parser.parse(query)
-    return Executor(catalog).execute(Builder(catalog).build(ast))
-
-
-def describe_query(query):
-    # The result and its type as the playground's Result tab gets them, and
-    # the editor's hover types: keep in step with run_nql, describe_result_type
-    # and nql_check in lib/nqlCompilerClient.ts.
-    ast = parser.parse(query)
-    builder = Builder(catalog)
-    lqp_node = builder.build(ast)
-    result_type = lqp_node.output_type
-    result = Executor(catalog).execute(lqp_node)
-    formatter = TypeFormatter()
-    spans = [
-        {"start": span.start, "end": span.end, "type_tree": describe_type("", t, formatter)}
-        for span, t in typed_spans(ast, builder)
-    ]
-    return {"result": json.loads(json.dumps(result)), "type": describe_type("", result_type, formatter), "spans": spans}
-
-
-def describe_sample_schema():
-    return describe_schema(catalog)
-`;
-
 /** A Pyodide with the staged runtime mounted and `bridge` (Python source) run. */
 export async function loadWithBridge(bridge) {
   const pyodide = await loadPyodide();
@@ -76,28 +35,46 @@ export async function loadWithBridge(bridge) {
   return pyodide;
 }
 
-/** Boots the interpreter. Each method throws the Python error on failure. */
+/**
+ * Boots the interpreter on the playground's own bridge (`compilerBridge`), so
+ * what a caller gets is what the playground computes. Each method throws on a
+ * failed query and on a fact the playground would quietly go without.
+ */
 export async function loadNql() {
-  const pyodide = await loadWithBridge(BOOTSTRAP);
-  const call = (fn, query) => {
-    pyodide.globals.set("_q", query);
-    return pyodide.runPython(`${fn}(_q)`);
-  };
-  // As the playground converts (lib/nqlCompilerClient.ts): an int with
-  // |n| >= 2^53 arrives as a `bigint`, None as `undefined`.
-  const toJs = (proxy) => {
-    try {
-      return proxy.toJs({ dict_converter: Object.fromEntries });
-    } finally {
-      proxy.destroy();
-    }
+  const pyodide = await loadWithBridge(compilerBridge);
+  const run = (query) => {
+    const response = runQueryIn(pyodide, query);
+    if (!response.ok) throw queryError(response.error);
+    return response;
   };
   return {
     /** Runs a query, discarding the result. */
-    run: (query) => void call("run_query", query),
-    /** A query's result, result type and hover spans. */
-    describe: (query) => toJs(call("describe_query", query)),
+    run: (query) => void run(query),
+    /**
+     * A query's result and result type, as the Result tab gets them, and the
+     * editor's hover types.
+     */
+    describe: (query) => {
+      const { result, result_type } = run(query);
+      if (result_type === undefined) throw new Error("describe_result_type() failed");
+      const { error, spans } = checkQueryIn(pyodide, query);
+      if (error !== null) throw queryError(error);
+      if (spans === null) throw new Error("describe_spans() failed");
+      return { result, type: result_type, spans };
+    },
     /** The sample catalog as the schema panel shows it. */
-    schema: () => toJs(pyodide.runPython("describe_sample_schema()")),
+    schema: () => {
+      const proxy = pyodide.runPython("describe_schema()");
+      if (proxy === undefined) throw new Error("describe_schema() failed");
+      try {
+        return proxy.toJs({ dict_converter: Object.fromEntries });
+      } finally {
+        proxy.destroy();
+      }
+    },
   };
+}
+
+function queryError({ kind, message }) {
+  return new Error(`${kind} error: ${message}`);
 }

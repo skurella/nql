@@ -84,11 +84,13 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      # Staged once: the steps below pass --ignore-scripts, which skips the
+      # staging in `pretest` and in `prebuild` (run by cf-build).
       - name: Stage assets
         run: npm run stage-assets
 
       - name: Unit tests
-        run: npm test
+        run: npm test --ignore-scripts
 
       - name: Generate Cloudflare types
         run: npm run cf-typegen
@@ -123,7 +125,7 @@ jobs:
 
       - name: Browser smoke test
         if: env.BROWSER_TESTS == 'true'
-        run: npm run test:smoke
+        run: npm run test:smoke --ignore-scripts
 
       - name: Upload smoke test traces
         if: failure()
@@ -165,6 +167,7 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      # Staged once: --ignore-scripts skips the staging in `prebuild` (run by cf-build).
       - name: Stage assets
         run: npm run stage-assets
 
@@ -180,7 +183,7 @@ jobs:
           restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
 
       - name: Deploy
-        run: npm run deploy
+        run: npm run deploy --ignore-scripts
 
   python:
     needs: changes
