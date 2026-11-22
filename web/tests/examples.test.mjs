@@ -12,16 +12,10 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "fs";
 import { before, test } from "node:test";
-import { join, dirname } from "path";
-import { fileURLToPath } from "url";
 
 import { loadNql } from "../scripts/nqlNode.mjs";
-
-const webDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json"), "utf8"));
-const tour = JSON.parse(readFileSync(join(webDir, "lib/tourExamples.json"), "utf8"));
+import { landing, siteQueries } from "./siteQueries.mjs";
 
 test("landingExamples.json snippets have a boolean `runs` and a string `query`", () => {
   for (const [name, s] of Object.entries(landing.snippets)) {
@@ -30,11 +24,7 @@ test("landingExamples.json snippets have a boolean `runs` and a string `query`",
   }
 });
 
-const queries = [
-  ...landing.playground,
-  ...Object.values(landing.snippets).filter((s) => s.runs).map((s) => s.query),
-  ...tour.steps.flatMap((step) => step.examples.map((ex) => ex.query)),
-];
+const queries = Object.values(siteQueries).flat();
 
 let nql;
 
