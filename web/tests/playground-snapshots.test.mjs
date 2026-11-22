@@ -9,6 +9,8 @@
  * A change to what a query plans, returns or types shows up as a diff of
  * tests/playground-snapshots.test.mjs.snapshot. After an intended change,
  * rewrite the snapshots with `npm run test:update-snapshots` and review the diff.
+ * Update without `--test-name-pattern`: node:test rewrites the whole file with
+ * only the tests that ran.
  *
  * Run with `npm test` (Node 22.18+, for .ts imports and snapshots).
  */
@@ -147,7 +149,7 @@ function describeQuery(query) {
   if (spans === null) {
     lines.push("hover (none)");
   } else {
-    const hovers = spans.map(({ start, end, type_tree, ...span }) => `${start}-${end} ${typeTree(type_tree)}${otherSuffix(span)}`);
+    const hovers = spans.map(({ start, end, type_tree, ...spanRest }) => `${start}-${end} ${typeTree(type_tree)}${otherSuffix(spanRest)}`);
     lines.push("hover", ...indent(hovers));
   }
   return lines.join("\n");
