@@ -13,7 +13,7 @@ const webDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => JSON.parse(readFileSync(join(webDir, "lib", file), "utf8"));
 
 export const landing = read("landingExamples.json");
-export const tour = read("tourExamples.json");
+const tour = read("tourExamples.json");
 
 export const siteQueries = {
   "landingExamples.json": [

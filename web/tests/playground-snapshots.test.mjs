@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { before, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { checkQueryIn, compilerBridge, runQueryIn } from "../lib/nqlCompilerClient.ts";
@@ -27,26 +27,27 @@ import { siteQueries } from "./siteQueries.mjs";
 const repoDir = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const corpusDir = "/home/pyodide/corpus";
 
-let pyodide;
-let corpusLists;
+// Loaded before the tests are declared, so the corpus lists are tests of their
+// own that `--test-name-pattern` can pick out.
+const pyodide = await loadWithBridge(compilerBridge);
 
-before(async () => {
-  pyodide = await loadWithBridge(compilerBridge);
-  // The corpus and its catalog import nothing but `nql`.
-  pyodide.FS.mkdirTree(corpusDir);
-  for (const [file, module] of [["catalog.py", "corpus_catalog"], ["queries.py", "corpus_queries"]]) {
-    pyodide.FS.writeFile(`${corpusDir}/${module}.py`, readFileSync(join(repoDir, "python/tests", file), "utf8"));
-  }
-  // The bridge's functions read its global `catalog`; each test picks one.
-  pyodide.runPython(`
+// The corpus and its catalog import nothing but `nql`.
+pyodide.FS.mkdirTree(corpusDir);
+for (const [file, module] of [["catalog.py", "corpus_catalog"], ["queries.py", "corpus_queries"]]) {
+  pyodide.FS.writeFile(`${corpusDir}/${module}.py`, readFileSync(join(repoDir, "python/tests", file), "utf8"));
+}
+
+// The bridge's functions read its global `catalog`; each test picks one.
+pyodide.runPython(`
 sys.path.insert(0, "${corpusDir}")
 import corpus_queries
 from corpus_catalog import build_catalog_alignments, build_test_catalog
 
 catalogs = {"sample": catalog, "corpus": build_test_catalog(build_catalog_alignments())}
 `);
-  // Every upper-case list; an equivalence list's tuples contribute each query once.
-  corpusLists = toJs(pyodide.runPython(`
+
+// Every upper-case list; an equivalence list's tuples contribute each query once.
+const corpusLists = toJs(pyodide.runPython(`
 def corpus_list(entries):
     queries = []
     for entry in entries:
@@ -57,7 +58,44 @@ def corpus_list(entries):
 
 [[name, corpus_list(entries)] for name, entries in vars(corpus_queries).items() if name.isupper()]
 `));
+
+// The site's queries and the corpus all run; these show how each kind of error does not.
+const ERROR_QUERIES = [
+  "{x: 1",
+  "customers.{\n  name,\n  nope\n}",
+  "{x: 1}.{a: y}",
+  "1 // 0",
+];
+
+for (const [file, queries] of Object.entries(siteQueries)) {
+  test(`site: ${file}`, (t) => {
+    useCatalog("sample");
+    snapshot(t, queries.map(describeQuery));
+  });
+}
+
+test("errors", (t) => {
+  useCatalog("sample");
+  snapshot(t, ERROR_QUERIES.map(describeQuery));
 });
+
+describe("python/tests/queries.py", () => {
+  for (const [name, queries] of corpusLists) {
+    test(name, (t) => {
+      useCatalog("corpus");
+      snapshot(t, queries.map(describeQuery));
+    });
+  }
+});
+
+for (const name of ["sample", "corpus"]) {
+  test(`schema panel: ${name} catalog`, (t) => {
+    useCatalog(name);
+    const proxy = pyodide.runPython("describe_schema()");
+    assert.notEqual(proxy, undefined, "describe_schema() failed");
+    snapshot(t, [toJs(proxy).map(typeTree).join("\n")]);
+  });
+}
 
 function useCatalog(name) {
   pyodide.runPython(`catalog = catalogs[${JSON.stringify(name)}]`);
@@ -71,67 +109,37 @@ function toJs(proxy) {
   }
 }
 
-for (const [file, queries] of Object.entries(siteQueries)) {
-  test(`site: ${file}`, (t) => {
-    useCatalog("sample");
-    snapshot(t, queries.map(describeQuery));
-  });
-}
-
-// The site's queries and the corpus all run; these show how each kind of error does not.
-const ERROR_QUERIES = [
-  "{x: 1",
-  "customers.{\n  name,\n  nope\n}",
-  "{x: 1}.{a: y}",
-  "1 // 0",
-];
-
-test("errors", (t) => {
-  useCatalog("sample");
-  snapshot(t, ERROR_QUERIES.map(describeQuery));
-});
-
-test("python/tests/queries.py", async (t) => {
-  for (const [name, queries] of corpusLists) {
-    await t.test(name, (t) => {
-      useCatalog("corpus");
-      snapshot(t, queries.map(describeQuery));
-    });
-  }
-});
-
-for (const name of ["sample", "corpus"]) {
-  test(`schema panel: ${name} catalog`, (t) => {
-    useCatalog(name);
-    const proxy = pyodide.runPython("describe_schema()");
-    assert.notEqual(proxy, undefined, "describe_schema() failed");
-    snapshot(t, [toJs(proxy).map((entry) => typeTree(entry)).join("\n")]);
-  });
-}
-
 /** Writes the blocks as is, not JSON-escaped, so the snapshot file diffs line by line. */
 function snapshot(t, blocks) {
   t.assert.snapshot(`\n${blocks.join("\n\n")}\n`, { serializers: [(value) => value] });
 }
+
+// The rendering. Python's None arrives as `undefined`, and a key the bridge
+// leaves out is absent: optional facts are printed only when their key is there.
 
 /** What the Run button and the check while typing show for a query. */
 function describeQuery(query) {
   const run = runQueryIn(pyodide, query);
   const check = checkQueryIn(pyodide, query);
   const lines = [`query ${JSON.stringify(query)}`];
+
+  // The run: its plan, graph, result type and result, or its error.
   if (run.ok) {
     const { ok, result, plan, plan_graph, result_type, ...rest } = run;
     lines.push("plan", ...indent(plan.trimEnd().split("\n")));
     lines.push(...planGraph(plan_graph));
     lines.push(`result type ${result_type === undefined ? "(none)" : typeTree(result_type)}`);
-    lines.push(`result ${resultJson(result)}`);
-    lines.push(...others(rest));
+    lines.push(`result ${showValue(result)}`);
+    lines.push(...otherLines(rest));
   } else {
     const { ok, error, ...rest } = run;
-    lines.push(...queryError("error", error), ...others(rest));
+    lines.push(...queryError("error", error), ...otherLines(rest));
   }
-  const { error, spans, ...rest } = check;
-  if (error !== null && run.ok === false && same(error, run.error)) {
+
+  // The check while typing: its error, unless it is the run's, and the hover types.
+  // `checkQueryIn` keeps only `error` and `spans`, as the playground does.
+  const { error, spans } = check;
+  if (error !== null && !run.ok && showValue(error) === showValue(run.error)) {
     lines.push("check error: the run's error");
   } else if (error !== null) {
     lines.push(...queryError("check error", error));
@@ -139,67 +147,68 @@ function describeQuery(query) {
   if (spans === null) {
     lines.push("hover (none)");
   } else {
-    lines.push("hover", ...indent(spans.map(({ start, end, type_tree, ...span }) => `${start}-${end} ${typeTree(type_tree)}${others(span, " ")}`)));
+    const hovers = spans.map(({ start, end, type_tree, ...span }) => `${start}-${end} ${typeTree(type_tree)}${otherSuffix(span)}`);
+    lines.push("hover", ...indent(hovers));
   }
-  lines.push(...others(rest));
   return lines.join("\n");
 }
 
 function queryError(label, { kind, message, span, snippet, ...rest }) {
-  const lines = [`${label} ${kind} at ${spanText(span)}: ${JSON.stringify(message)}${others(rest, " ")}`];
-  // None arrives as undefined.
-  if (snippet !== undefined && snippet !== null) lines.push(...indent(snippet.split("\n")));
+  const lines = [`${label} ${kind} at ${spanText(span)}: ${JSON.stringify(message)}${otherSuffix(rest)}`];
+  if (snippet !== undefined) lines.push(...indent(snippet.split("\n")));
   return lines;
 }
 
 function planGraph(graph) {
   if (graph === undefined) return ["graph (none)"];
   const { root, nodes, edges, ...rest } = graph;
-  const lines = [`graph root %${root}${others(rest, " ")}`];
-  for (const { id, kind, detail, type, alignments, zip_depth, type_tree, span, ...node } of nodes) {
-    const parts = [`%${id} ${kind}${detail === undefined ? "" : ` ${JSON.stringify(detail)}`}`];
-    parts.push(`: ${type}`, `alignments (${alignments.join(", ")})`);
-    if (zip_depth !== undefined) parts.push(`zip_depth ${zip_depth}`);
-    parts.push(`span ${spanText(span)}`, `tree ${typeTree(type_tree)}`);
-    lines.push(`  ${parts.join("  ")}${others(node, " ")}`);
+  const lines = [`graph root %${root}${otherSuffix(rest)}`];
+  for (const node of nodes) {
+    const { id, kind, detail, type, alignments, zip_depth, type_tree, span, ...nodeRest } = node;
+    const parts = ["detail" in node ? `%${id} ${kind} ${showValue(detail)}` : `%${id} ${kind}`, `: ${type}`];
+    if (alignments.length > 0) parts.push(`alignments (${alignments.join(", ")})`);
+    if ("zip_depth" in node) parts.push(`zip_depth ${showValue(zip_depth)}`);
+    if ("span" in node) parts.push(`span ${spanText(span)}`);
+    parts.push(`tree ${typeTree(type_tree)}`);
+    lines.push(`  ${parts.join("  ")}${otherSuffix(nodeRest)}`);
   }
-  for (const { source, target, role, shape, ...edge } of edges) {
-    lines.push(`  %${source} -> %${target} ${role}${shape === undefined ? "" : ` shape=${shape}`}${others(edge, " ")}`);
+  for (const edge of edges) {
+    const { source, target, role, shape, ...edgeRest } = edge;
+    const shapeText = "shape" in edge ? ` shape=${showValue(shape)}` : "";
+    lines.push(`  %${source} -> %${target} ${role}${shapeText}${otherSuffix(edgeRest)}`);
   }
   return lines;
 }
 
 /** A type tree on one line: `name: type@(A, B){field, …}`. */
-function typeTree({ name, type, alignments, fields, ...rest }) {
+function typeTree(tree) {
+  const { name, type, alignments, fields, ...rest } = tree;
   let text = name === "" ? type : `${name}: ${type}`;
   if (alignments.length > 0) text += `@(${alignments.join(", ")})`;
-  if (fields !== undefined) text += `{${fields.map(typeTree).join(", ")}}`;
-  return text + others(rest, " ");
+  if ("fields" in tree) text += `{${fields.map(typeTree).join(", ")}}`;
+  return text + otherSuffix(rest);
 }
 
 function spanText(span) {
-  return span === null || span === undefined ? "(none)" : `${span.start}-${span.end}`;
+  return span === undefined ? "(none)" : `${span.start}-${span.end}`;
 }
 
-/**
- * Keys the rendering does not know, so a new fact in the bridge's output shows
- * up in the snapshot instead of being dropped: a list of lines, or one string
- * appended after `separator` when one is given.
- */
-function others(rest, separator) {
-  const keys = Object.keys(rest);
-  if (keys.length === 0) return separator === undefined ? [] : "";
-  const text = `other ${keys.map((key) => `${key}=${showValue(rest[key])}`).join(" ")}`;
-  return separator === undefined ? [text] : separator + text;
+/** Keys the rendering does not know, so a new fact in the bridge's output shows up instead of being dropped. */
+function otherText(rest) {
+  return `other ${Object.keys(rest).map((key) => `${key}=${showValue(rest[key])}`).join(" ")}`;
+}
+
+function otherLines(rest) {
+  return Object.keys(rest).length === 0 ? [] : [otherText(rest)];
+}
+
+function otherSuffix(rest) {
+  return Object.keys(rest).length === 0 ? "" : ` ${otherText(rest)}`;
 }
 
 /** Any value converted from Python, `undefined` (None) and bigints included. */
 function showValue(value) {
   return value === undefined ? "undefined" : resultJson(value);
-}
-
-function same(a, b) {
-  return showValue(a) === showValue(b);
 }
 
 function indent(lines) {
