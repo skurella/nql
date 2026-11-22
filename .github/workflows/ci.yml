@@ -8,7 +8,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
-  # What a pull request changes. On a push both outputs are empty: everything runs.
+  # What a pull request or a push to main changes. Pull requests skip tests by
+  # it; on main every test runs and only the deploy is skipped for docs.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -16,17 +17,19 @@ jobs:
       python_only: ${{ steps.classify.outputs.python_only }}
     steps:
       - uses: actions/checkout@v4
-        if: github.event_name == 'pull_request'
         with:
-          fetch-depth: 2
+          # A push may hold several commits; a PR's merge commit needs only its parent.
+          # Strings: a number 0 would be falsy here and give 2.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
 
       - name: Classify changed files
         id: classify
-        if: github.event_name == 'pull_request'
+        env:
+          # A PR's checkout is its merge commit, whose first parent is the base branch.
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
-          # The checkout is the PR's merge commit; its first parent is the base
-          # branch. Without renames, a file moved to a .md path lists its old path too.
-          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          # Without renames, a file moved to a .md path lists its old path too.
+          files=$(git diff --no-renames --name-only "$BASE" HEAD)
           echo "$files"
           # Whether every changed file matches the pattern; false for no files.
           # A grep error (status 2) fails the job, so everything runs.
@@ -45,8 +48,8 @@ jobs:
 
   web:
     needs: changes
-    # Doc-only PRs skip it. If `changes` fails, it runs.
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    # Doc-only PRs skip it. On main, or if `changes` fails, it runs.
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
     env:
       # Building the site and the smoke test run on pushes and on ready PRs
@@ -121,9 +124,11 @@ jobs:
           path: web/test-results
           if-no-files-found: ignore
 
+  # After the tests pass on main, unless the push changed only docs. If `changes`
+  # fails, it deploys.
   deploy-web:
-    needs: [web, python]
-    if: github.ref == 'refs/heads/main'
+    needs: [changes, web, python]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.web.result == 'success' && needs.python.result == 'success' && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -162,7 +167,7 @@ jobs:
 
   python:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
