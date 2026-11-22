@@ -4,10 +4,57 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: a draft's browser tests run once it is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
-  web:
+  # What a pull request or a push to main changes. Pull requests skip tests by
+  # it; on main every test runs and only the deploy is skipped for docs.
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      python_only: ${{ steps.classify.outputs.python_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A push may hold several commits; a PR's merge commit needs only its parent.
+          # Strings: a number 0 would be falsy here and give 2.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+
+      - name: Classify changed files
+        id: classify
+        env:
+          # A PR's checkout is its merge commit, whose first parent is the base branch.
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          # Without renames, a file moved to a .md path lists its old path too.
+          files=$(git diff --no-renames --name-only "$BASE" HEAD)
+          echo "$files"
+          # Whether every changed file matches the pattern; false for no files.
+          # A grep error (status 2) fails the job, so everything runs.
+          only() {
+            local status=0
+            [ -n "$files" ] || { echo false; return; }
+            grep -qvE "$1" <<<"$files" || status=$?
+            [ "$status" -le 1 ] || exit "$status"
+            [ "$status" -eq 1 ] && echo true || echo false
+          }
+          docs_only=$(only '\.md$')
+          # A Python change that alters what a query shows updates the playground snapshot.
+          python_only=$(only '^python/|\.md$|^web/tests/playground-snapshots\.test\.mjs\.snapshot$')
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "python_only=$python_only" >> "$GITHUB_OUTPUT"
+
+  web:
+    needs: changes
+    # Doc-only PRs skip it. On main, or if `changes` fails, it runs.
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs_only != 'true') }}
+    runs-on: ubuntu-latest
+    env:
+      # Building the site and the smoke test run on pushes and on ready PRs
+      # that change more than Python, docs and the playground snapshot.
+      BROWSER_TESTS: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && needs.changes.outputs.python_only != 'true') }}
     defaults:
       run:
         working-directory: web
@@ -50,19 +97,23 @@ jobs:
         run: npm run typecheck
 
       - name: Get Playwright version
+        if: env.BROWSER_TESTS == 'true'
         id: playwright
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browser
+        if: env.BROWSER_TESTS == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: Install Playwright browser
+        if: env.BROWSER_TESTS == 'true'
         run: npx playwright install --only-shell chromium
 
       - name: Browser smoke test
+        if: env.BROWSER_TESTS == 'true'
         run: npm run test:smoke
 
       - name: Upload smoke test traces
@@ -73,9 +124,11 @@ jobs:
           path: web/test-results
           if-no-files-found: ignore
 
+  # After the tests pass on main, unless the push changed only docs. If `changes`
+  # fails, it deploys.
   deploy-web:
-    needs: [web, python]
-    if: github.ref == 'refs/heads/main'
+    needs: [changes, web, python]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.web.result == 'success' && needs.python.result == 'success' && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -113,6 +166,8 @@ jobs:
         run: npm run deploy
 
   python:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -139,3 +194,23 @@ jobs:
 
       - name: Test
         run: uv run pytest -n auto --cov=nql --cov-report=term-missing
+
+  # The one required check: fails if a job failed or was cancelled; skipped jobs
+  # pass. Pull requests only; on `main` the jobs themselves gate the deploy.
+  # It needs every job except deploy-web.
+  pr-ok:
+    needs: [changes, python, web]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the jobs' results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
