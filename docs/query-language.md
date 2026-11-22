@@ -29,12 +29,11 @@ address.city
 address.country.code     -- arbitrary depth
 ```
 
-`.` does not skip null: if a step in the path is optional (`struct?`), use `?.`, which gives null when the value is null, and the result type becomes optional:
+If a step in the path is optional (`struct?`), the step gives null when the value is null, and the result type becomes optional:
 
 ```
 -- address: struct(city: text)?
-address?.city            -- text?  (null if address is null)
-address.city             -- compile error: address is optional
+address.city             -- text?  (null if address is null)
 ```
 
 #### `table`
@@ -71,11 +70,11 @@ struct(name: text, address: struct(street: text)?)   -- address is optional, nam
 
 #### Propagation
 
-Null propagates through operators and `?.` steps. An operator (other than `!`, and `??` with a fallback that is not optional) or a `?.` step on an optional value produces an optional result:
+Null propagates through steps and operators. A step, or an operator other than `!` and `??` with a fallback that is not optional, on an optional value produces an optional result:
 
 ```
 price * 0.9           -- float? if price: float?, float if price: float
-address?.city         -- text?  if address: struct?
+address.city          -- text?  if address: struct?
 ```
 
 Casts are an exception — whether the output is optional is determined by the target type, not inferred from the source (see Casts and optional types below).
@@ -90,7 +89,7 @@ Two ways to resolve a `T?` to `T`, and a test:
 
 ```
 price ?? 0.0               -- float? → float
-address?.city ?? "unknown" -- text?  → text
+address.city ?? "unknown"  -- text?  → text
 ```
 
 **`!`** — assert present; runtime error if null:
@@ -510,8 +509,7 @@ race.{
 | Scan | `Table` | bare name |
 | Project | `T.{ fields }` | `.{*}` for all |
 | Computed field | `name: expr` inside `.{}` | |
-| Field path | `a.b.c` | navigate nested structs |
-| Optional step | `a?.b`, `a?.{…}`, `a?.(e)`, `a?[p]` | skip a null value; on a list, `?.` also skips null elements |
+| Field path | `a.b.c` | navigate nested structs; skips a null value |
 | Filter | `T[condition]` | chainable |
 | Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})` | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
 | Cast | `expr::type` | an optional source needs an optional target; a mismatch that way is a compile error |
@@ -537,7 +535,7 @@ race.{
 
 | Precedence (tightest first) | Operators and constructs |
 |---|---|
-| 1 | Path steps (including `?.` and `?[ ]`), function calls, postfix brackets `[ ]` and `!` |
+| 1 | Path steps, function calls, postfix brackets `[ ]` and `!` |
 | 2 | Unary `-`, `not` |
 | 3 | `*`, `/`, `//`, `%` |
 | 4 | `+`, `-` |

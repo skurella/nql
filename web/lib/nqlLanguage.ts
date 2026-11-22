@@ -128,12 +128,6 @@ function significantToken(stream: StringStream, state: State): NqlToken {
     return "operator";
   }
   if (stream.match(/^(\?\?|=>|!=|<=|>=|\/\/|[=<>+\-*/%|!])/)) return "operator";
-  // `?.` and `?[` are steps that skip null; `??` is matched above.
-  if (stream.match("?.")) {
-    state.afterDot = true;
-    return "punctuation";
-  }
-  if (stream.match(/^\?(?=\[)/)) return "punctuation";
   if (stream.match(/^[{}()[\]]/)) return "bracket";
   if (stream.eat(".")) {
     state.afterDot = true;

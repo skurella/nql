@@ -40,13 +40,12 @@ and `o2`, and Bob has order `o3`. Then `customers.orders` produces
 | `(customers.orders).{n: count(it)}` | One customer's list of orders | `[{n: 2}, {n: 1}]` |
 | `customers.orders \| it.{n: count(it)}` | One customer's list of orders | `[{n: 2}, {n: 1}]` |
 
-### `.` and `?.` on optional values (Agreed)
+### `.` on optional values (Agreed)
 
-`.` never skips null: on a `T?`, `x.f` and `x[p]` are type errors and
-`x.(e)` binds `it` to `x` as it is. The `?.` steps (`?.f`, `?.{…}`,
-`?.(e)`, `?[p]`) evaluate the element-dependent parts of their body
-only when `x` is present, and the result is optional; on a list,
-`?.f`, `?.{…}` and `?.(e)` also skip null elements. Optional types do not nest: an optional step inside an
+`x.e` on a `T?` evaluates the element-dependent parts of `e` only when
+`x` is present, and the result is optional. On a list that is not
+optional, `.` binds each element as it is, so an optional element is
+seen as `T?`. The pipe binds a whole optional value, null included. Optional types do not nest: an optional step inside an
 optional step yields `T?`, not `T??`. The rest of optional values is
 punted.
 
@@ -130,7 +129,7 @@ their right side.
 
 ## Punted
 
-- Optional values beyond `.` and `?.`, including the typing of
+- Optional values beyond `.`, including the typing of
   `??`.
 - Hidden fields.
 - Ordering (list versus bag), `zip`, compound sort keys, out-of-range
