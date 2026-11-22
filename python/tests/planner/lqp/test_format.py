@@ -1,0 +1,32 @@
+"""The plan text's notation for optional types."""
+
+import pytest
+
+from nql.planner.lqp.format import TypeFormatter
+from nql.types import FieldDef, IntType, NqlType, StructType
+from nql.types.cardinality import Alignment, Axis
+
+
+@pytest.mark.parametrize(
+    ("axes", "element_optional", "text"),
+    [
+        ((), True, "int?"),
+        ((False,), True, "int? @ (A,)"),
+        ((True,), False, "int @ (A?,)"),
+        ((True,), True, "int? @ (A?,)"),
+        ((False, True), False, "int @ (A, B?)"),
+        ((True, False), False, "int @ (A?, B)"),
+    ],
+)
+def test_optional_levels_are_marked(
+    axes: tuple[bool, ...], element_optional: bool, text: str
+) -> None:
+    cardinality = tuple(Axis(Alignment(), optional=optional) for optional in axes)
+    nql_type = NqlType(IntType(), cardinality, optional=element_optional)
+    assert TypeFormatter().format(nql_type) == text
+
+
+def test_struct_fields_mark_their_own_optional_levels() -> None:
+    field = NqlType(IntType(), (Axis(Alignment(), optional=True),), optional=True)
+    struct = NqlType(StructType(fields=(FieldDef("a", field),)), optional=True)
+    assert TypeFormatter().format(struct) == "{a: int? @ (A?,)}?"

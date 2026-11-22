@@ -9,7 +9,7 @@ from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
 from nql.types import IntType, NqlType
-from nql.types.cardinality import Alignment
+from nql.types.cardinality import Alignment, Axis
 from tests.queries import (
     ACCESS_AND_PROJECTION_QUERIES,
     AGGREGATE_QUERIES,
@@ -162,7 +162,12 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     root = Builder(catalog).build(node)
     formatter = TypeFormatter()
     seed = Alignment()
-    assert formatter.format(NqlType(IntType(), cardinality=(seed,))) == "int @ (A,)"
+    assert (
+        formatter.format(
+            NqlType(IntType(), cardinality=(Axis(seed, optional=False),), optional=False)
+        )
+        == "int @ (A,)"
+    )
     text = format_lqp(root, type_formatter=formatter)
     assert text != format_lqp(root)
     assert re.findall(r"@ \(([A-Z]+)", text)[0] == "B"
@@ -170,7 +175,7 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     lines = text.splitlines()
     for graph_node, line in zip(graph["nodes"], lines, strict=True):
         assert graph_node["type"] == line.rsplit(" : ", 1)[1]
-    assert formatter.alignment_names((seed,)) == ["A"]
+    assert formatter.alignment_names((Axis(seed, optional=False),)) == ["A"]
 
 
 @pytest.mark.parametrize("source", ALL_QUERIES)

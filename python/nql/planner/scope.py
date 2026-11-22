@@ -73,7 +73,7 @@ class InputFrame:
             case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
                 access = lqp.FieldAccessNode(
                     output_type=effective_field_type(
-                        input_struct.get_field(name).field_type, input_type.cardinality
+                        input_struct.get_field(name).field_type, input_type
                     ),
                     producer=self.input_lqp,
                     field_name=name,

@@ -31,7 +31,7 @@ from nql.types import (
     effective_field_type,
     relative_field_type,
 )
-from nql.types.cardinality import Alignment, Cardinality, same_cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, same_cardinality
 
 
 class Builder:
@@ -156,7 +156,9 @@ class Builder:
                 element_type = TextType()
             case _ as unreachable:
                 raise AnnotationError(f"unexpected literal type: {type(unreachable)}", node.span)
-        literal = lqp.LiteralNode(output_type=NqlType(element_type), value=node.value)
+        literal = lqp.LiteralNode(
+            output_type=NqlType(element_type, optional=False), value=node.value
+        )
         self._spans.setdefault(literal, node.span)
         return self._lift_to_context(literal, 0, scope, node.span)
 
@@ -169,9 +171,7 @@ class Builder:
         if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
         return lqp.FieldAccessNode(
-            output_type=effective_field_type(
-                obj_struct.get_field(node.name).field_type, obj_type.cardinality
-            ),
+            output_type=effective_field_type(obj_struct.get_field(node.name).field_type, obj_type),
             producer=obj,
             field_name=node.name,
         )
@@ -206,7 +206,7 @@ class Builder:
         lifted_left = self._lift_operand(left, right, node.left.span)
         lifted_right = self._lift_operand(right, lifted_left, node.right.span)
         return lqp.BinaryExprNode(
-            output_type=NqlType(element_type, cardinality),
+            output_type=NqlType(element_type, cardinality, optional=False),
             op=operator,
             left=lifted_left,
             right=lifted_right,
@@ -220,7 +220,7 @@ class Builder:
         if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
-            output_type=NqlType(element_type, operand_type.cardinality),
+            output_type=NqlType(element_type, operand_type.cardinality, optional=False),
             op=operator,
             operand=operand,
         )
@@ -299,7 +299,11 @@ class Builder:
         producer_type = producer.output_type
         output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]
         lift = lqp.LiftNode(
-            output_type=NqlType(producer_type.element, output_cardinality),
+            # A lift repeats values: the element is optional where the
+            # producer's is.
+            output_type=NqlType(
+                producer_type.element, output_cardinality, optional=producer_type.optional
+            ),
             producer=producer,
             donor=donor,
             zip_depth=zip_depth,
@@ -445,7 +449,16 @@ class Builder:
             raise AnnotationError("filter predicate must be bool", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
-            output_type=NqlType(input_type.element, (*input_cardinality[:-1], Alignment())),
+            # The filter keeps the elements as they are, and the filtered list
+            # may be null where the input's is.
+            output_type=NqlType(
+                input_type.element,
+                (
+                    *input_cardinality[:-1],
+                    Axis(Alignment(), optional=input_cardinality[-1].optional),
+                ),
+                optional=input_type.optional,
+            ),
             input=input_lqp,
             predicate=predicate,
         )
@@ -558,7 +571,9 @@ class Builder:
                         raise AnnotationError(f"duplicate field {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)
 
-        output_type = NqlType(StructType(fields=tuple(out_fields)), input_cardinality)
+        output_type = NqlType(
+            StructType(fields=tuple(out_fields)), input_cardinality, optional=False
+        )
         projection = lqp.ProjectionNode(
             output_type=output_type,
             fields=tuple(output_frame.entries),
