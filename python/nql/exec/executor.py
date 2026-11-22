@@ -33,9 +33,9 @@ def _field_access(value: Value, name: str, depth: int) -> Value:
 
 
 def _project(input_value: Value, columns: dict[str, Value], depth: int) -> Value:
-    """One struct per row of the input's `depth` axes, from the columns'
+    """One struct per row of the first `depth` axes, from the columns'
     values at that row. The input gives the rows even when there are no
-    columns (`customers.{}`)."""
+    columns (`customers.{}`), and may have more axes than `depth`."""
     names = list(columns)
 
     def assemble(_input_row: Value, *field_values: Value) -> Value:
@@ -59,8 +59,9 @@ def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int
 
 
 def _filter(value: Value, predicate: Value, depth: int) -> Value:
-    """Keeps the elements of each list on the last axis (past the first
-    `depth` axes) whose predicate is true."""
+    """Keeps the elements of each list on axis `depth` whose predicate is
+    true; an element may itself be a list, when the input has more axes
+    than the predicate."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
         assert isinstance(elements, list)
@@ -168,7 +169,7 @@ class Executor:
                     return {name: self.execute(child) for name, child in fields}
                 input_value = self.execute(input_node)
                 columns = {name: self.execute(child) for name, child in fields}
-                return _project(input_value, columns, len(input_node.output_type.cardinality))
+                return _project(input_value, columns, len(node.output_type.cardinality))
             case lqp.FieldAccessNode(producer=producer, field_name=field_name):
                 return _field_access(
                     self.execute(producer),
@@ -190,7 +191,7 @@ class Executor:
                 return _filter(
                     input_value,
                     predicate_value,
-                    len(input_node.output_type.cardinality) - 1,
+                    len(predicate.output_type.cardinality) - 1,
                 )
             case lqp.GroupByNode(input=input_node, key=key_node, output_type=output_type):
                 input_value = self.execute(input_node)
