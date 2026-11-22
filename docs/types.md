@@ -232,11 +232,12 @@ are annotation errors. Write
 `flatten(xs[has_value(it)].(it!))` for `xs: list(list(int)?)`, which is safe
 under the proposed filter rule in [Evaluation](#evaluation).
 
-Only steps, scalar operators and casts carry null; functions do not. A cast
-to `T?` gives null for a null value, per element over a list, and a null list
-gives null: for `ys: list(timestamp)?`, `ys::date?` has type `list(date?)?`. An optional
-argument to a scalar function, including a list with optional elements that
-it would lift over, and an optional list passed to an aggregate,
-`group` or `flatten`, are annotation errors: for
+Steps, scalar operators, casts and scalar functions carry null. A scalar
+function, one that takes single values such as a future `round(x)`, follows
+the rules for scalar operators: for `price: float?`, `round(price)` is
+`float?`. A cast to `T?` gives null for a null value, per element over a list,
+and a null list gives null: for `ys: list(timestamp)?`, `ys::date?` has type
+`list(date?)?`. An optional list passed to an aggregate, `group` or `flatten`
+is an annotation error: for
 `transcript: struct{marks: list(int)}?`, `count(transcript.marks)` is an
 error, and `transcript.(count(marks))` is an `int?`.
