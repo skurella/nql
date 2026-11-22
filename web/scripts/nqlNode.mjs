@@ -52,7 +52,16 @@ def rerun_uncaught(query, step):
     if step == "execution":
         Executor(catalog).execute(lqp_node)
     elif step == "result type":
-        describe_type("", lqp_node.output_type, TypeFormatter())
+        # The formatter has named the plan's alignments first, as in run_nql.
+        from nql.tooling.plan_graph import lqp_graph
+
+        formatter = TypeFormatter()
+        format_lqp(lqp_node, type_formatter=formatter)
+        try:
+            lqp_graph(lqp_node, source_span=builder.source_span, type_formatter=formatter)
+        except Exception:
+            pass
+        describe_type("", lqp_node.output_type, formatter)
     elif step == "hover types":
         formatter = TypeFormatter()
         for _, nql_type in typed_spans(ast_node, builder):
