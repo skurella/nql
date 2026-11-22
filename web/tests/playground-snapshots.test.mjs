@@ -18,16 +18,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { checkQueryIn, compilerBridge, runQueryIn } from "../lib/nqlCompilerClient.ts";
 import { resultJson } from "../lib/resultJson.ts";
 import { loadWithBridge } from "../scripts/nqlNode.mjs";
 import { siteQueries } from "./siteQueries.mjs";
+import { snapshotEntries } from "./snapshotEntries.mjs";
 
 const repoDir = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const corpusDir = "/home/pyodide/corpus";
+const snapshots = snapshotEntries(import.meta.url);
 
 // Loaded before the tests are declared, so the corpus lists are tests of their
 // own that `--test-name-pattern` can pick out.
@@ -70,20 +71,20 @@ const ERROR_QUERIES = [
 ];
 
 for (const [file, queries] of Object.entries(siteQueries)) {
-  test(`site: ${file}`, (t) => {
+  snapshots.test(`site: ${file}`, (t) => {
     useCatalog("sample");
     snapshot(t, queries.map(describeQuery));
   });
 }
 
-test("errors", (t) => {
+snapshots.test("errors", (t) => {
   useCatalog("sample");
   snapshot(t, ERROR_QUERIES.map(describeQuery));
 });
 
-describe("python/tests/queries.py", () => {
+snapshots.describe("python/tests/queries.py", () => {
   for (const [name, queries] of corpusLists) {
-    test(name, (t) => {
+    snapshots.test(name, (t) => {
       useCatalog("corpus");
       snapshot(t, queries.map(describeQuery));
     });
@@ -91,13 +92,15 @@ describe("python/tests/queries.py", () => {
 });
 
 for (const name of ["sample", "corpus"]) {
-  test(`schema panel: ${name} catalog`, (t) => {
+  snapshots.test(`schema panel: ${name} catalog`, (t) => {
     useCatalog(name);
     const proxy = pyodide.runPython("describe_schema()");
     assert.notEqual(proxy, undefined, "describe_schema() failed");
     snapshot(t, [toJs(proxy).map(typeTree).join("\n")]);
   });
 }
+
+snapshots.testNoStaleEntries();
 
 function useCatalog(name) {
   pyodide.runPython(`catalog = catalogs[${JSON.stringify(name)}]`);
