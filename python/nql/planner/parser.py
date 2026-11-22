@@ -1,5 +1,5 @@
 import ast as _ast
-from pathlib import Path
+import pathlib
 from typing import Any, cast
 
 from lark import (
@@ -29,10 +29,12 @@ from nql.planner.ast import (
     NamedArgument,
     NamedField,
     NameRef,
+    Path,
     Pipe,
-    Projection,
     Star,
+    Step,
     Struct,
+    StructProjection,
     UnaryExpr,
     ValueProjection,
     implied_name,
@@ -104,12 +106,6 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def _meta_span(meta: Meta) -> Span:
         return Span(meta.start_pos, meta.end_pos)
 
-    @staticmethod
-    def _operator_span(operator: Token, meta: Meta) -> Span:
-        """A postfix's own text: from its operator (`.` or `[`) to its end."""
-        assert operator.start_pos is not None
-        return Span(operator.start_pos, meta.end_pos)
-
     def _binary(self, op: str, meta: Meta, children: list[object]) -> BinaryExpr:
         left = cast(Expression, children[0])
         right = cast(Expression, children[1])
@@ -174,10 +170,22 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return UnaryExpr(span=self._meta_span(meta), op="not", operand=operand)
 
     @v_args(meta=True)
-    def field_access(self, meta: Meta, children: list[object]) -> FieldAccess:
-        obj = cast(Expression, children[0])
-        name_tok = cast(Token, children[1])
-        return FieldAccess(span=self._meta_span(meta), obj=obj, name=str(name_tok))
+    def path(self, meta: Meta, children: list[object]) -> Path:
+        start = cast(Expression, children[0])
+        steps = cast("list[Step]", children[1:])
+        # Each step spans the path up to its end.
+        for step in steps:
+            step.span = Span(meta.start_pos, step.span.end)
+        return Path(span=self._meta_span(meta), start=start, steps=steps)
+
+    @v_args(meta=True)
+    def struct_projection(self, meta: Meta, children: list[Struct]) -> StructProjection:
+        own = self._meta_span(meta)
+        return StructProjection(span=own, struct=children[0], suffix_span=own)
+
+    @v_args(meta=True)
+    def field_access(self, meta: Meta, children: list[Token]) -> FieldAccess:
+        return FieldAccess(span=self._meta_span(meta), name=str(children[0]))
 
     def name_ref(self, children: list[Token]) -> NameRef:
         tok = children[0]
@@ -188,37 +196,17 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return Star(span=Span(meta.start_pos, meta.end_pos))
 
     @v_args(meta=True)
-    def projection(self, meta: Meta, children: list[object]) -> Projection:
-        obj = cast(Expression, children[0])
-        dot = cast(Token, children[1])
-        struct = cast(Struct, children[2])
-        return Projection(
-            span=self._meta_span(meta),
-            obj=obj,
-            struct=struct,
-            suffix_span=self._operator_span(dot, meta),
-        )
-
-    @v_args(meta=True)
     def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
-        obj = cast(Expression, children[0])
-        binder = cast(Binder | None, children[1])
-        expr = cast(Expression, children[2])
-        return ValueProjection(span=self._meta_span(meta), obj=obj, expr=expr, binder=binder)
+        binder = cast(Binder | None, children[0])
+        expr = cast(Expression, children[1])
+        return ValueProjection(span=self._meta_span(meta), expr=expr, binder=binder)
 
     @v_args(meta=True)
     def bracket(self, meta: Meta, children: list[object]) -> Bracket:
-        obj = cast(Expression, children[0])
-        open_bracket = cast(Token, children[1])
-        binder = cast(Binder | None, children[2])
-        expr = cast(Expression, children[3])
-        return Bracket(
-            span=self._meta_span(meta),
-            obj=obj,
-            expr=expr,
-            suffix_span=self._operator_span(open_bracket, meta),
-            binder=binder,
-        )
+        own = self._meta_span(meta)
+        binder = cast(Binder | None, children[0])
+        expr = cast(Expression, children[1])
+        return Bracket(span=own, expr=expr, suffix_span=own, binder=binder)
 
     @v_args(meta=True)
     def named_arg(self, meta: Meta, children: list[object]) -> NamedArgument:
@@ -245,7 +233,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 class Parser:
     def __init__(self) -> None:
         self._lark = Lark(
-            (Path(__file__).parent / "grammar.lark").read_text(),
+            (pathlib.Path(__file__).parent / "grammar.lark").read_text(),
             parser="lalr",
             propagate_positions=True,
             # An absent `[binder]` is a None child, so transformers read fixed positions.

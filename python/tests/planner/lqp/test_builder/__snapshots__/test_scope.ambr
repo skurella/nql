@@ -6,6 +6,26 @@
   
   '''
 # ---
+# name: test_scope_queries[courses.(lectures.{week, s: staff_name})]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %0 "staff_name" : text @ (A,)
+  %4 = lift %3 to %1 zip_depth 1 : text @ (A, B)
+  %5 = projection from %1 {week: %2, s: %4} : {week: int, s: text} @ (A, B)
+  
+  '''
+# ---
+# name: test_scope_queries[courses.lectures.{title}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "title" : text @ (A, B)
+  %3 = projection from %1 {title: %2} : {title: text} @ (A, B)
+  
+  '''
+# ---
 # name: test_scope_queries[courses.lectures.{week, c: courses.title}]
   '''
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -434,6 +454,15 @@
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
   %2 = projection {students: %0, results: %1} : {students: {name: text, cohort: int} @ (A,), results: {student_name: text, course_title: text, grade: int} @ (B,)}
+  
+  '''
+# ---
+# name: test_scope_queries[{x: 1}.({a: x + 1}.{b: x})]
+  '''
+  %0 = literal 1 : int
+  %1 = projection {x: %0} : {x: int}
+  %2 = field_access %1 "x" : int
+  %3 = projection {b: %2} : {b: int}
   
   '''
 # ---

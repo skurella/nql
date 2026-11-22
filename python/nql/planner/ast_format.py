@@ -18,7 +18,7 @@ def format_ast(root: ast.Expression) -> str:
             lines.append(f'{" " * indent}  binder "{binder.name}" {span(binder)}')
 
     def walk(
-        node: ast.Expression | ast.Field | ast.NamedArgument,
+        node: ast.Expression | ast.Step | ast.Field | ast.NamedArgument,
         indent: int,
     ) -> None:
         prefix = " " * indent
@@ -33,9 +33,16 @@ def format_ast(root: ast.Expression) -> str:
                 write_binder(binder, indent)
                 for field in fields:
                     walk(field, indent + 2)
-            case ast.FieldAccess(obj=obj, name=name):
+            case ast.Path(start=start, steps=steps):
+                lines.append(f"{prefix}path {span(node)}")
+                walk(start, indent + 2)
+                for step in steps:
+                    walk(step, indent + 2)
+            case ast.FieldAccess(name=name):
                 lines.append(f'{prefix}field_access "{name}" {span(node)}')
-                walk(obj, indent + 2)
+            case ast.StructProjection(struct=struct):
+                lines.append(f"{prefix}struct_projection {span(node)}")
+                walk(struct, indent + 2)
             case ast.BinaryExpr(op=operator, left=left, right=right):
                 lines.append(f"{prefix}binary_expr {operator} {span(node)}")
                 walk(left, indent + 2)
@@ -43,13 +50,10 @@ def format_ast(root: ast.Expression) -> str:
             case ast.UnaryExpr(op=operator, operand=operand):
                 lines.append(f"{prefix}unary_expr {operator} {span(node)}")
                 walk(operand, indent + 2)
-            case ast.Bracket(obj=obj, expr=expr, binder=binder):
+            case ast.Bracket(expr=expr, binder=binder):
                 lines.append(f"{prefix}bracket {span(node)}")
                 write_binder(binder, indent)
-                lines.append(f"{prefix}  obj:")
-                walk(obj, indent + 4)
-                lines.append(f"{prefix}  expr:")
-                walk(expr, indent + 4)
+                walk(expr, indent + 2)
             case ast.Call(name=name, args=args, named_args=named_args):
                 lines.append(f'{prefix}call "{name}" {span(node)}')
                 for arg in [*args, *named_args]:
@@ -61,10 +65,6 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f'{prefix}name_ref "{name}" {span(node)}')
             case ast.Star():
                 lines.append(f"{prefix}star {span(node)}")
-            case ast.Projection(obj=obj, struct=struct):
-                lines.append(f"{prefix}projection {span(node)}")
-                walk(obj, indent + 2)
-                walk(struct, indent + 2)
             case ast.Pipe(input=input, body=body, binder=binder):
                 lines.append(f"{prefix}pipe {span(node)}")
                 write_binder(binder, indent)
@@ -72,13 +72,10 @@ def format_ast(root: ast.Expression) -> str:
                 walk(input, indent + 4)
                 lines.append(f"{prefix}  body:")
                 walk(body, indent + 4)
-            case ast.ValueProjection(obj=obj, expr=expr, binder=binder):
+            case ast.ValueProjection(expr=expr, binder=binder):
                 lines.append(f"{prefix}value_projection {span(node)}")
                 write_binder(binder, indent)
-                lines.append(f"{prefix}  obj:")
-                walk(obj, indent + 4)
-                lines.append(f"{prefix}  expr:")
-                walk(expr, indent + 4)
+                walk(expr, indent + 2)
             case _:
                 assert_never(node)
 

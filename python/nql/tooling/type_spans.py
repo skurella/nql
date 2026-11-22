@@ -31,6 +31,16 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
                 return
             case ast.Star():
                 return
+            case ast.Path(start=start, steps=steps):
+                # Each step spans the path up to its end, the last first, then
+                # the start, then what each step contains: outer spans before
+                # the spans inside them, in `x.a.b` `x.a.b`, `x.a`, `x`.
+                for step in reversed(steps):
+                    entries.append((step.span, builder.type_of(step)))
+                walk(start)
+                for step in steps:
+                    walk_step(step)
+                return
             case _:
                 pass
         entries.append((node.span, builder.type_of(node)))
@@ -41,33 +51,36 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
                 walk_binder(binder)
                 for field in fields:
                     walk(field)
-            case ast.FieldAccess(obj=obj) | ast.UnaryExpr(operand=obj):
-                walk(obj)
+            case ast.UnaryExpr(operand=operand):
+                walk(operand)
             case ast.BinaryExpr(left=left, right=right):
                 walk(left)
                 walk(right)
-            case ast.Bracket(obj=obj, expr=expr, binder=binder):
-                walk(obj)
-                walk_binder(binder)
-                walk(expr)
             case ast.Call(args=args, named_args=named_args):
                 for arg in [*args, *named_args]:
                     walk(arg)
-            case ast.Projection(obj=obj, struct=struct):
-                walk(obj)
-                walk_binder(struct.binder)
-                for field in struct.fields:
-                    walk(field)
             case ast.Pipe(input=input_expr, body=body, binder=binder):
                 walk(input_expr)
                 walk_binder(binder)
                 walk(body)
-            case ast.ValueProjection(obj=obj, expr=expr, binder=binder):
-                walk(obj)
-                walk_binder(binder)
-                walk(expr)
             case _:
                 assert_never(node)
+
+    def walk_step(step: ast.Step) -> None:
+        """What a step contains."""
+        match step:
+            case ast.FieldAccess():
+                pass
+            case ast.StructProjection(struct=struct):
+                walk_binder(struct.binder)
+                for field in struct.fields:
+                    walk(field)
+            case (
+                ast.ValueProjection(expr=expr, binder=binder)
+                | ast.Bracket(expr=expr, binder=binder)
+            ):
+                walk_binder(binder)
+                walk(expr)
 
     walk(root)
     return entries
