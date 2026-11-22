@@ -99,7 +99,9 @@ These apply to every agent that prepares a PR:
 - **Keeping a branch current.** Before each push of code changes,
   rebase your own branch onto a freshly fetched `origin/main` and push
   with `--force-with-lease`; if the push is refused, merge
-  `origin/main` in and say so. Never rewrite a branch you did not
+  `origin/main` in and say so. Never soft-reset onto a newer
+  `origin/main` to move your changes: it reverts others' merges in
+  your commit. Never rewrite a branch you did not
   create. Keep a reviewed branch's commits when rebasing, so the
   reviewer still sees how each comment was addressed; collapse them
   only when replaying them one by one is so complex that the separate
@@ -124,6 +126,10 @@ These apply to every agent that prepares a PR:
   merge uses the PR title with ` (#N)` appended as the commit title
   and the PR description verbatim as the body. Do not write a shorter
   or different message by hand.
+- **Start from the smallest change.** Try the smallest edit to the
+  existing check or code path that meets the goal; generalize an
+  interface or add a refactor only when that edit can't express it,
+  and say why in the plan.
 - **Refactors go first, in their own PR.** A behaviour change does
   not carry the restructuring that prepares for it. A refactor that
   rewrites executor code compares old against new on generated
@@ -162,7 +168,11 @@ These apply to every agent that prepares a PR:
   node in one record rather than parallel side tables, and name a dict
   from nodes to facts for the fact (`spans`), not for its keys
   (`nodes`). Error messages state the fact (`no field 'x'`); don't
-  add hints that guess the user's intent unless the owner asks. Give
+  add hints that guess the user's intent unless the owner asks. No
+  compound boolean expressions in asserts or conditions: split them
+  with an `if` (where ruff forbids the nested `if`, name the
+  condition), but don't name simple arithmetic like
+  `len(a) - len(b) == 1`. Give
   each block
   of a long function a one-line comment saying what it does.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
