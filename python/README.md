@@ -14,7 +14,7 @@ uv sync --extra dev
 ```sh
 uv run pytest
 uv run pytest -v                  # verbose
-uv run pytest tests/test_parser.py  # single file
+uv run pytest tests/planner/test_parser.py  # single file
 ```
 
 ## Lint & format

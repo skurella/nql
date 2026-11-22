@@ -277,7 +277,7 @@ All run from `python/`:
 ```sh
 uv sync --extra dev                 # one-time setup (Python 3.12+, uv required)
 uv run pytest -q                    # full test suite
-uv run pytest tests/test_annotator.py::test_scope_annotations   # single test
+uv run pytest tests/planner/lqp/test_annotator.py::test_scope_annotations   # single test
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
 ```
