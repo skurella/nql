@@ -1,9 +1,17 @@
+import pytest
+
 from nql.types import (
     Alignment,
+    FieldDef,
     IntType,
     NqlType,
+    StructType,
+    TextType,
     effective_field_type,
     relative_field_type,
+    same_cardinality,
+    same_element,
+    same_type,
 )
 
 
@@ -36,3 +44,39 @@ def test_relative_field_type_drops_the_leading_axes() -> None:
         IntType(), cardinality=(inner_alignment,)
     )
     assert relative_field_type(nql_type, ()) is nql_type
+
+
+def test_same_cardinality_compares_alignments_by_position() -> None:
+    a, b = Alignment(), Alignment()
+    assert same_cardinality((a, b), (a, b))
+    assert same_cardinality((), ())
+    assert not same_cardinality((a, b), (b, a))
+    assert not same_cardinality((a,), (a, a))
+    assert not same_cardinality((a,), (Alignment(),))
+
+
+def _struct(*fields: tuple[str, NqlType]) -> NqlType:
+    return NqlType(StructType(fields=tuple(FieldDef(name, t) for name, t in fields)))
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        _struct(("y", NqlType(IntType()))),
+        _struct(),
+        _struct(("x", NqlType(IntType())), ("y", NqlType(IntType()))),
+        _struct(("x", NqlType(TextType()))),
+        _struct(("x", NqlType(IntType(), cardinality=(Alignment(),)))),
+    ],
+)
+def test_same_type_compares_struct_fields_by_name_and_type(other: NqlType) -> None:
+    struct = _struct(("x", NqlType(IntType())))
+    assert same_type(struct, _struct(("x", NqlType(IntType()))))
+    assert not same_type(struct, other)
+    assert not same_element(struct.element, other.element)
+
+
+def test_same_type_compares_cardinalities() -> None:
+    alignment = Alignment()
+    assert same_type(NqlType(IntType(), (alignment,)), NqlType(IntType(), (alignment,)))
+    assert not same_type(NqlType(IntType(), (alignment,)), NqlType(IntType(), (Alignment(),)))

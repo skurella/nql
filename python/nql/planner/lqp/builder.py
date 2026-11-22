@@ -32,6 +32,7 @@ from nql.types import (
     TextType,
     effective_field_type,
     relative_field_type,
+    same_cardinality,
 )
 
 
@@ -191,8 +192,8 @@ class Builder:
         if element_type is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         context = context_cardinality(scope)
-        assert left_type.cardinality[: len(context)] == context
-        assert right_type.cardinality[: len(context)] == context
+        assert same_cardinality(left_type.cardinality[: len(context)], context)
+        assert same_cardinality(right_type.cardinality[: len(context)], context)
         left_is_list = len(left_type.cardinality) > len(context)
         right_is_list = len(right_type.cardinality) > len(context)
         if left_is_list and right_is_list:

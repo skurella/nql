@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
-from nql.types import Cardinality, NqlType, StructType, effective_field_type
+from nql.types import Cardinality, NqlType, StructType, effective_field_type, same_cardinality
 
 
 @dataclass
@@ -48,9 +48,9 @@ class InputFrame:
     def __post_init__(self) -> None:
         if self.donor is not None:
             donor_cardinality = self.donor.output_type.cardinality
-            assert (
-                self.input_lqp.output_type.cardinality[: len(donor_cardinality)]
-                == donor_cardinality
+            assert same_cardinality(
+                self.input_lqp.output_type.cardinality[: len(donor_cardinality)],
+                donor_cardinality,
             ), "an input frame's input must start with its donor's cardinality"
 
     @property

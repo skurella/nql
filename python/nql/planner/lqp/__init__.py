@@ -3,7 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
-from nql.types import NqlType, StructType
+from nql.types import (
+    NqlType,
+    StructType,
+    same_alignment,
+    same_cardinality,
+    same_element,
+    same_type,
+)
 
 
 @dataclass(eq=False)
@@ -44,12 +51,14 @@ class ProjectionNode(AbstractLQPNode):
             )
         if self.input is not None:
             input_cardinality = self.input.output_type.cardinality
-            assert input_cardinality == output_cardinality, (
+            assert same_cardinality(input_cardinality, output_cardinality), (
                 f"ProjectionNode input {input_cardinality} differs from output {output_cardinality}"
             )
         for name, field in self.fields:
             field_cardinality = field.output_type.cardinality
-            assert field_cardinality[: len(output_cardinality)] == output_cardinality, (
+            assert same_cardinality(
+                field_cardinality[: len(output_cardinality)], output_cardinality
+            ), (
                 f"ProjectionNode field {name!r} at {field_cardinality} "
                 f"does not start with output {output_cardinality}"
             )
@@ -68,7 +77,9 @@ class FieldAccessNode(AbstractLQPNode):
     def __post_init__(self) -> None:
         producer_cardinality = self.producer.output_type.cardinality
         output_cardinality = self.output_type.cardinality
-        assert output_cardinality[: len(producer_cardinality)] == producer_cardinality, (
+        assert same_cardinality(
+            output_cardinality[: len(producer_cardinality)], producer_cardinality
+        ), (
             f"FieldAccessNode output {output_cardinality} "
             f"does not start with producer {producer_cardinality}"
         )
@@ -95,13 +106,14 @@ class LiftNode(AbstractLQPNode):
         assert 0 <= self.zip_depth < len(donor_cardinality), (
             f"zip_depth {self.zip_depth} leaves no donor level to add to {donor_cardinality}"
         )
-        assert producer_cardinality[: self.zip_depth] == donor_cardinality[: self.zip_depth], (
+        assert same_cardinality(
+            producer_cardinality[: self.zip_depth], donor_cardinality[: self.zip_depth]
+        ), (
             f"producer {producer_cardinality} and donor {donor_cardinality} "
             f"differ in their first {self.zip_depth} levels"
         )
-        assert (
-            self.output_type.cardinality
-            == donor_cardinality + producer_cardinality[self.zip_depth :]
+        assert same_cardinality(
+            self.output_type.cardinality, donor_cardinality + producer_cardinality[self.zip_depth :]
         ), (
             f"LiftNode output {self.output_type.cardinality} inconsistent with producer "
             f"{producer_cardinality}, donor {donor_cardinality} and zip_depth {self.zip_depth}"
@@ -141,7 +153,7 @@ class GroupByNode(AbstractLQPNode):
         input_cardinality = self.input.output_type.cardinality
         key_cardinality = self.key.output_type.cardinality
         output_cardinality = self.output_type.cardinality
-        assert key_cardinality == input_cardinality, (
+        assert same_cardinality(key_cardinality, input_cardinality), (
             f"GroupByNode key at {key_cardinality} differs from input {input_cardinality}"
         )
         assert output_cardinality, "GroupByNode output has empty cardinality"
@@ -149,10 +161,10 @@ class GroupByNode(AbstractLQPNode):
         assert len(input_cardinality) == len(context) + 1, (
             f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
         )
-        assert input_cardinality[:-1] == context, (
+        assert same_cardinality(input_cardinality[:-1], context), (
             f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
         )
-        assert output_cardinality[-1] not in input_cardinality, (
+        assert not any(same_alignment(output_cardinality[-1], a) for a in input_cardinality), (
             f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
             f"for its groups (input {input_cardinality})"
         )
@@ -166,17 +178,23 @@ class GroupByNode(AbstractLQPNode):
         assert output_names == ["key", "value"], (
             f"GroupByNode output fields {output_names} are not ['key', 'value']"
         )
-        assert output_struct.get_field("key").field_type == NqlType(self.key.output_type.element), (
-            "GroupByNode output key is not its key's element"
-        )
+        assert same_type(
+            output_struct.get_field("key").field_type, NqlType(self.key.output_type.element)
+        ), "GroupByNode output key is not its key's element"
         value_type = output_struct.get_field("value").field_type
         value_struct = value_type.element
         assert isinstance(value_struct, StructType) and len(value_type.cardinality) == 1, (
             "GroupByNode output value is not a list of structs"
         )
-        assert value_struct.fields == tuple(
-            field_def for field_def in input_struct.fields if field_def in value_struct.fields
-        ), "GroupByNode output value has fields its input does not, or in another order"
+        value_names = {field_def.name for field_def in value_struct.fields}
+        input_value_struct = StructType(
+            fields=tuple(
+                field_def for field_def in input_struct.fields if field_def.name in value_names
+            )
+        )
+        assert same_element(value_struct, input_value_struct), (
+            "GroupByNode output value has fields its input does not, or in another order"
+        )
 
 
 @dataclass(eq=False)
@@ -190,22 +208,24 @@ class FlattenNode(AbstractLQPNode):
 
     def __post_init__(self) -> None:
         # The element type is kept.
-        assert self.output_type.element == self.input.output_type.element, (
+        assert same_element(self.output_type.element, self.input.output_type.element), (
             f"FlattenNode output element {self.output_type.element} "
             f"differs from input element {self.input.output_type.element}"
         )
         # The input extends K by at least two axes.
         assert self.output_type.cardinality, "FlattenNode output has empty cardinality"
         context = self.output_type.cardinality[:-1]
-        assert (
-            len(self.input.output_type.cardinality) >= len(context) + 2
-            and self.input.output_type.cardinality[: len(context)] == context
+        assert len(self.input.output_type.cardinality) >= len(context) + 2 and same_cardinality(
+            self.input.output_type.cardinality[: len(context)], context
         ), (
             f"FlattenNode input {self.input.output_type.cardinality} does not have two axes "
             f"past its context {context}"
         )
         # The concatenated list has a fresh alignment.
-        assert self.output_type.cardinality[-1] not in self.input.output_type.cardinality, (
+        assert not any(
+            same_alignment(self.output_type.cardinality[-1], a)
+            for a in self.input.output_type.cardinality
+        ), (
             f"FlattenNode output {self.output_type.cardinality} does not mint a fresh "
             f"alignment (input {self.input.output_type.cardinality})"
         )
@@ -231,7 +251,9 @@ class BinaryExprNode(AbstractLQPNode):
         left_cardinality = self.left.output_type.cardinality
         right_cardinality = self.right.output_type.cardinality
         output_cardinality = self.output_type.cardinality
-        assert left_cardinality == right_cardinality == output_cardinality, (
+        assert same_cardinality(left_cardinality, right_cardinality) and same_cardinality(
+            right_cardinality, output_cardinality
+        ), (
             f"BinaryExprNode left {left_cardinality}, right {right_cardinality} "
             f"and output {output_cardinality} differ"
         )
@@ -245,7 +267,7 @@ class UnaryExprNode(AbstractLQPNode):
     def __post_init__(self) -> None:
         operand_cardinality = self.operand.output_type.cardinality
         output_cardinality = self.output_type.cardinality
-        assert operand_cardinality == output_cardinality, (
+        assert same_cardinality(operand_cardinality, output_cardinality), (
             f"UnaryExprNode operand {operand_cardinality} differs from output {output_cardinality}"
         )
 
@@ -264,9 +286,8 @@ class AggregateNode(AbstractLQPNode):
     def __post_init__(self) -> None:
         operand_cardinality = self.operand.output_type.cardinality
         output_cardinality = self.output_type.cardinality
-        assert (
-            len(output_cardinality) < len(operand_cardinality)
-            and operand_cardinality[: len(output_cardinality)] == output_cardinality
+        assert len(output_cardinality) < len(operand_cardinality) and same_cardinality(
+            operand_cardinality[: len(output_cardinality)], output_cardinality
         ), (
             f"AggregateNode output {output_cardinality} "
             f"is not a strict prefix of operand {operand_cardinality}"
@@ -286,17 +307,16 @@ def _check_mints_last_level(node: FilterNode, per_row_name: str, per_row: LQPNod
     per_row_cardinality = per_row.output_type.cardinality
     output_cardinality = node.output_type.cardinality
     assert input_cardinality, f"{kind} input has empty cardinality"
-    assert per_row_cardinality == input_cardinality, (
+    assert same_cardinality(per_row_cardinality, input_cardinality), (
         f"{kind} {per_row_name} at {per_row_cardinality} differs from input {input_cardinality}"
     )
-    assert (
-        len(output_cardinality) == len(input_cardinality)
-        and output_cardinality[:-1] == input_cardinality[:-1]
+    assert len(output_cardinality) == len(input_cardinality) and same_cardinality(
+        output_cardinality[:-1], input_cardinality[:-1]
     ), (
         f"{kind} output {output_cardinality} does not keep the outer levels "
         f"of input {input_cardinality}"
     )
-    assert output_cardinality[-1] is not input_cardinality[-1], (
+    assert not same_alignment(output_cardinality[-1], input_cardinality[-1]), (
         f"{kind} output {output_cardinality} does not mint a fresh alignment "
         f"for the last level of input {input_cardinality}"
     )
