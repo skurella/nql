@@ -4,7 +4,7 @@
 
 Every node in the [logical query plan](lqp.md) has an `NqlType`: an element
 type and a [cardinality](cardinality.md). The element is a primitive or a
-struct. The cardinality is the stack of alignments, one axis per level of list
+struct. The cardinality is the stack of axes, one per level of list
 nesting: `int @ ()` is one integer and `int @ (A,)` is a list of integers. The
 rules below are stated per row of the enclosing context `K`.
 
@@ -109,9 +109,11 @@ matters. Suppose `transcript` has type `struct{marks: list(int?)}?`. Then
 | `{marks: []}` | `[]` |
 | `{marks: [null, 8]}` | `[null, 8]` |
 
-How `NqlType` records that a type is optional, whether as a flag or as the "0-or-1"
-cardinality that [cardinality.md](cardinality.md) leaves room for, is decided
-with the implementation.
+Each axis of a cardinality records whether a list along it may be null, and
+`NqlType` whether its element may be null. The plan text writes an optional
+element as `int?` and marks the alignment of a list that may be null:
+`int @ (A?,)` is an optional list, and `int @ (A, B?)` a list of optional
+lists.
 
 ### Steps on an optional value
 

@@ -1,6 +1,6 @@
 /**
  * NQL ints are arbitrary-precision. Runs queries through the playground's own
- * Pyodide bridge, where an int with |n| >= 2^53 - 1 arrives as a `bigint`, and checks that resultJson writes every one with its exact digits,
+ * Pyodide bridge, where an int with |n| >= 2^53 arrives as a `bigint`, and checks that resultJson writes every one with its exact digits,
  * wherever it sits in the result.
  *
  * Run with `npm test` (Node 22.18+, for .ts imports).
@@ -27,8 +27,8 @@ function resultOf(query) {
 const cases = [
   ["9007199254740993", "9007199254740993"],
   [
-    "{big: 9007199254740993, neg: -9007199254740993, first_bigint: 9007199254740991, last_number: 9007199254740990}",
-    '{"big":9007199254740993,"neg":-9007199254740993,"first_bigint":9007199254740991,"last_number":9007199254740990}',
+    "{big: 9007199254740993, neg: -9007199254740993, first_bigint: 9007199254740992, last_number: 9007199254740991}",
+    '{"big":9007199254740993,"neg":-9007199254740993,"first_bigint":9007199254740992,"last_number":9007199254740991}',
   ],
   ["customers.{x: id * 9007199254740993}.x", "[9007199254740993,18014398509481986,27021597764222979]"],
   [
@@ -44,11 +44,11 @@ for (const [query, expected] of cases) {
   });
 }
 
-test("ints from 2^53 - 1 up arrive as bigints, smaller ones as numbers", () => {
+test("ints from 2^53 up arrive as bigints, smaller ones as numbers", () => {
   assert.equal(resultOf("9007199254740993"), 9007199254740993n);
-  assert.equal(resultOf("9007199254740991"), 9007199254740991n);
-  assert.equal(resultOf("-9007199254740991"), -9007199254740991n);
-  assert.equal(resultOf("9007199254740990"), 9007199254740990);
+  assert.equal(resultOf("9007199254740992"), 9007199254740992n);
+  assert.equal(resultOf("-9007199254740992"), -9007199254740992n);
+  assert.equal(resultOf("9007199254740991"), 9007199254740991);
 });
 
 test("without bigints, resultJson matches JSON.stringify", () => {

@@ -2,7 +2,7 @@ from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.types import IntType, NqlType
-from nql.types.cardinality import Alignment
+from nql.types.cardinality import Alignment, Axis
 
 
 def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
@@ -11,13 +11,29 @@ def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
     # value, repeated); cardinalities alone cannot tell the two apart.
     s = Alignment()
     catalog = SchemaCatalog()
-    catalog.register("xs", NqlType(IntType(), cardinality=(s,)), [1, 2])
-    xs = lqp.ScanNode(output_type=NqlType(IntType(), cardinality=(s,)), key="xs")
+    catalog.register(
+        "xs", NqlType(IntType(), cardinality=(Axis(s, optional=False),), optional=False), [1, 2]
+    )
+    xs = lqp.ScanNode(
+        output_type=NqlType(IntType(), cardinality=(Axis(s, optional=False),), optional=False),
+        key="xs",
+    )
     whole_column = lqp.LiftNode(
-        output_type=NqlType(IntType(), cardinality=(s, s)), producer=xs, donor=xs, zip_depth=0
+        output_type=NqlType(
+            IntType(),
+            cardinality=(Axis(s, optional=False), Axis(s, optional=False)),
+            optional=False,
+        ),
+        producer=xs,
+        donor=xs,
+        zip_depth=0,
     )
     own_value = lqp.LiftNode(
-        output_type=NqlType(IntType(), cardinality=(s, s)),
+        output_type=NqlType(
+            IntType(),
+            cardinality=(Axis(s, optional=False), Axis(s, optional=False)),
+            optional=False,
+        ),
         producer=xs,
         donor=whole_column,
         zip_depth=1,

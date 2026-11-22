@@ -181,8 +181,11 @@ These apply to every agent that prepares a PR:
   states it. Give each block of a long function a one-line comment
   saying what it does.
 - **Tests mirror the source tree.** Tests for `nql/<path>/<module>.py`
-  go in `tests/<path>/test_<module>.py`; each test directory has an
-  `__init__.py`.
+  go in `tests/<path>/test_<module>.py`: test directories carry the
+  source directories' names, and a `test_` name stands for a source
+  file. When one module's tests span several files, they go in a
+  `tests/<path>/test_<module>/` package, as `test_builder/` and
+  `test_executor/` do. Each test directory has an `__init__.py`.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
 - **A new language capability reaches the site.** A PR that changes
@@ -344,10 +347,15 @@ All run from `python/`:
 
 ```sh
 uv sync --extra dev                 # one-time setup (Python 3.12+, uv required)
+<<<<<<< HEAD
 uv run pytest -q -n auto            # full test suite, in parallel
 uv run pytest -q --snapshot-update  # update snapshots; never with -n
 uv run pytest --snapshot-update tests/test_x.py::test_y  # update some; never with -k or --deselect, which delete the excluded tests' snapshots
 uv run pytest tests/test_annotator.py::test_scope_annotations   # single test
+=======
+uv run pytest -q                    # full test suite
+uv run pytest tests/planner/lqp/test_annotator.py::test_scope_annotations   # single test
+>>>>>>> origin/main
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
 ```
