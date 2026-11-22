@@ -195,6 +195,7 @@ class Builder:
                             singleton_message("filter", context_cardinality(scope)), before
                         )
                     self._check_step_input(value, scope, before)
+                    # The filter keeps the rows the path is walking: `rows` stays.
                     value = self._filter(step, self._input_frame(value, rows, before), scope)
             self._record(step, value)
             before = step.span
@@ -499,12 +500,11 @@ class Builder:
     def _filter(self, node: ast.Bracket, input_frame: InputFrame, scope: Scope) -> lqp.LQPNode:
         """The bracket `[p]` over `input_frame`'s input: it filters the last
         of the rows the path is walking, with `p` evaluated once per row."""
-        input_lqp = input_frame.input_lqp
-        input_type = input_lqp.output_type
+        input_type = input_frame.input_lqp.output_type
         input_cardinality = input_type.cardinality
         rows = len(input_frame.effective_donor.output_type.cardinality)
 
-        self._record_binder(node.binder, input_lqp)
+        self._record_binder(node.binder, input_frame.input_lqp)
         predicate_scope = self._element_scope(input_frame, scope, node.binder)
         predicate = self.visit(node.expr, predicate_scope)
         predicate_type = predicate.output_type
@@ -529,7 +529,7 @@ class Builder:
                 ),
                 optional=input_type.optional,
             ),
-            input=input_lqp,
+            input=input_frame.input_lqp,
             predicate=predicate,
         )
 
@@ -547,9 +547,10 @@ class Builder:
         self, struct: ast.Struct, input_frame: InputFrame, scope: Scope
     ) -> lqp.LQPNode:
         """The step `.{...}`: `struct` applied once per row of `input_frame`."""
-        input_lqp = input_frame.input_lqp
-        self._record_binder(struct.binder, input_lqp)
-        bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(struct.binder))
+        self._record_binder(struct.binder, input_frame.input_lqp)
+        bound_name_frame = BoundNameFrame(
+            input_frame.input_lqp, bound_name=bound_name(struct.binder)
+        )
         projection, _ = self._visit_struct(
             struct.fields, [*scope, input_frame, bound_name_frame], input_frame
         )
@@ -559,8 +560,8 @@ class Builder:
         self, node: ast.ValueProjection, input_frame: InputFrame, scope: Scope
     ) -> lqp.LQPNode:
         """The step `.(expr)`, typed like one projection field (docs/scope.md):
-        `expr` is visited per element of the input, so its type starts with
-        the input's cardinality. There is no node to assemble a struct: the
+        `expr` is visited once per row of `input_frame`, so its type starts
+        with the rows' cardinality. There is no node to assemble a struct: the
         value per element is its LQP."""
         self._record_binder(node.binder, input_frame.input_lqp)
         element_scope = self._element_scope(input_frame, scope, node.binder)
