@@ -9,7 +9,7 @@ npm run dev          # Next.js dev server (fast iteration; reads .dev.vars)
 npm run preview      # Cloudflare local preview via wrangler (reads .dev.vars; closest to prod)
 npm run typecheck    # tsc --noEmit
 npm test             # unit tests in tests/ (node:test); stages assets first
-npm run test:update-snapshots  # rewrite the DOM snapshots after an intended rendering change
+npm run test:update-snapshots  # rewrite the DOM and playground snapshots after an intended change
 npm run deploy       # full build + wrangler deploy (requires CLOUDFLARE_API_TOKEN in env)
 npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI does)
 ```
