@@ -4,10 +4,48 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: a draft's browser tests run once it is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
-  web:
+  # What a pull request changes. On a push both outputs are empty: everything runs.
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      python_only: ${{ steps.classify.outputs.python_only }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+
+      - name: Classify changed files
+        id: classify
+        if: github.event_name == 'pull_request'
+        run: |
+          # The checkout is the PR's merge commit; its first parent is the base
+          # branch. Without renames, a file moved to a .md path lists its old path too.
+          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          echo "$files"
+          docs_only=false
+          python_only=false
+          if [ -n "$files" ]; then
+            grep -qv '\.md$' <<<"$files" || docs_only=true
+            grep -qvE '^python/|\.md$' <<<"$files" || python_only=true
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "python_only=$python_only" >> "$GITHUB_OUTPUT"
+
+  web:
+    needs: changes
+    # Doc-only PRs skip it. If `changes` fails, it runs.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      # Building the site and the smoke test run on pushes and on ready PRs
+      # that change more than Python and docs.
+      BROWSER_TESTS: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && needs.changes.outputs.python_only != 'true') }}
     defaults:
       run:
         working-directory: web
@@ -50,19 +88,23 @@ jobs:
         run: npm run typecheck
 
       - name: Get Playwright version
+        if: env.BROWSER_TESTS == 'true'
         id: playwright
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browser
+        if: env.BROWSER_TESTS == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: Install Playwright browser
+        if: env.BROWSER_TESTS == 'true'
         run: npx playwright install --only-shell chromium
 
       - name: Browser smoke test
+        if: env.BROWSER_TESTS == 'true'
         run: npm run test:smoke
 
       - name: Upload smoke test traces
@@ -113,6 +155,8 @@ jobs:
         run: npm run deploy
 
   python:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
