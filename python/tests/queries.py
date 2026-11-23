@@ -1013,6 +1013,28 @@ OPTIONAL_QUERIES = [
     "(r5!).f",
     "xs.(five!)",
     "five!=5",
+    # The examples of docs/types.md.
+    "rows.(f ?? 0)",
+    "rows[(f ?? 0) > 0]",
+    "rows[has_value(it)]",
+    "r.f ?? 0",
+    "has_value(transcript.marks)",
+    "marks[has_value(it)].(it!)",
+    # Values from an enclosing context, optional fallbacks, pipes, group.
+    "xs.(mark ?? it)",
+    "xs.(has_value(ys))",
+    "people.(marks.(it ?? age))",
+    "marks.(it ?? mark)",
+    "five ?? price",
+    "rows.(it ?? r)",
+    "s_null ?? s",
+    "mark | it ?? 0",
+    "zs | has_value(it)",
+    "zs | it!",
+    "group(people, by: {a: age ?? 0}, into: {n: count(it)})",
+    "people[has_value(scores)].(scores!)",
+    "grid!",
+    "flatten(grid!)",
 ]
 
 # Errors in queries with optional values.
@@ -1037,6 +1059,13 @@ OPTIONAL_ANNOTATION_ERROR_QUERIES = [
     "1!",
     "marks!",
     "five!!",
+    "has_value(mark!)",
+    "mark ?? 0 ?? 1",
+    "mark ?? xs",
+    "ys ?? 0",
+    "r5 ?? {f: mark}",
+    "r5 ?? {f: 1.5}",
+    "group(people, by: {name}, into: {s: sum(age ?? 0)})",
 ]
 
 # `!` on a null value is an execution error.
@@ -1056,6 +1085,7 @@ OPTIONAL_UNSUPPORTED_QUERIES = [
     "flatten(grid)",
     "zs ?? xs",
     "ys ?? zs",
+    "s_null ?? {g: mark, marks: xs}",
     # Projections and filters on an optional value.
     "r.(f)",
     "r.{f}",
