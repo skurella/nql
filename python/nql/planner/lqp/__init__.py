@@ -12,9 +12,9 @@ from nql.types import (
     effective_field_type,
     optional_at,
     optional_from,
-    present_at,
     same_element,
     same_type,
+    with_optional_at,
 )
 from nql.types.cardinality import Minted, has_alignment, same_cardinality
 
@@ -417,6 +417,48 @@ class AggregateNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class SkipNullNode(AbstractLQPNode):
+    """The input of a projection or filter on an optional value
+    (docs/types.md): `input`, with its value `depth` levels in, one per row
+    of the enclosing context `K`, present. Where that value is null, the
+    row is skipped: the value there is SKIPPED, which every node passes
+    through without computing, so the body is not evaluated for it. The
+    RestoreNullNode over the result turns it back into null."""
+
+    input: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        input_type = self.input.output_type
+        assert optional_at(input_type, self.depth), "SkipNullNode input is not optional"
+        assert same_type(
+            self.output_type, with_optional_at(input_type, self.depth, optional=False)
+        ), "SkipNullNode output is not its input made present"
+
+
+@dataclass(eq=False)
+class RestoreNullNode(AbstractLQPNode):
+    """The result of a projection or filter on an optional value: `value`,
+    computed over a SkipNullNode of `mask`, null in each row of the enclosing
+    context `K`, the first `depth` axes, where `mask` is null."""
+
+    value: LQPNode
+    mask: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        value_type = self.value.output_type
+        mask_type = self.mask.output_type
+        assert optional_at(mask_type, self.depth), "RestoreNullNode mask is not optional"
+        assert len(value_type.cardinality) >= self.depth and same_cardinality(
+            value_type.cardinality[: self.depth], mask_type.cardinality[: self.depth]
+        ), "RestoreNullNode value and mask do not share the enclosing context"
+        assert same_type(
+            self.output_type, with_optional_at(value_type, self.depth, optional=True)
+        ), "RestoreNullNode output is not its value made optional"
+
+
+@dataclass(eq=False)
 class CoalesceNode(AbstractLQPNode):
     """`value ?? fallback`: per row of the enclosing context `K`, `value`
     where it is present, otherwise `fallback`. Both are one value per row
@@ -486,9 +528,9 @@ class AssertPresentNode(AbstractLQPNode):
             f"AssertPresentNode depth {self.depth} is past its operand's cardinality"
         )
         assert optional_at(operand_type, self.depth), "AssertPresentNode operand is not optional"
-        assert same_type(self.output_type, present_at(operand_type, self.depth)), (
-            "AssertPresentNode output is not its operand made present"
-        )
+        assert same_type(
+            self.output_type, with_optional_at(operand_type, self.depth, optional=False)
+        ), "AssertPresentNode output is not its operand made present"
 
 
 type LQPNode = (
@@ -503,6 +545,8 @@ type LQPNode = (
     | UnaryExprNode
     | AggregateNode
     | ScanNode
+    | SkipNullNode
+    | RestoreNullNode
     | CoalesceNode
     | HasValueNode
     | AssertPresentNode

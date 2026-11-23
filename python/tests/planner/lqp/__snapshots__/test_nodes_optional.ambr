@@ -86,6 +86,21 @@
 # name: test_node_rejects_inconsistent_optional_flags[projection_output_optional]
   'ProjectionNode output struct is optional'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[restore_null_mask_not_optional]
+  'RestoreNullNode mask is not optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[restore_null_off_context]
+  'RestoreNullNode value and mask do not share the enclosing context'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[restore_null_output_present]
+  'RestoreNullNode output is not its value made optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[skip_null_input_not_optional]
+  'SkipNullNode input is not optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[skip_null_keeps_optional]
+  'SkipNullNode output is not its input made present'
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[unary_drops_optional]
   "UnaryExprNode output element optional differs from its operand's"
 # ---

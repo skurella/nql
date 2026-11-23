@@ -32,6 +32,9 @@
 # name: test_optional_results[count(people.scores)]
   '3'
 # ---
+# name: test_optional_results[customer.(address.(city))]
+  'null'
+# ---
 # name: test_optional_results[customer.address.city ?? "none"]
   '"none"'
 # ---
@@ -39,6 +42,9 @@
   'null'
 # ---
 # name: test_optional_results[empty_zs + 1]
+  '[]'
+# ---
+# name: test_optional_results[empty_zs.(it + 1)]
   '[]'
 # ---
 # name: test_optional_results[false and flag]
@@ -392,6 +398,15 @@
   ]
   '''
 # ---
+# name: test_optional_results[marks.(it.(it + 1))]
+  '''
+  [
+    7,
+    null,
+    9
+  ]
+  '''
+# ---
 # name: test_optional_results[marks[has_value(it)].(it!)]
   '''
   [
@@ -411,6 +426,31 @@
 # ---
 # name: test_optional_results[not flag]
   'null'
+# ---
+# name: test_optional_results[opt_rows.{k}]
+  '''
+  [
+    {
+      "k": 1
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[opt_rows[k > 0].k]
+  '''
+  [
+    1
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(address.(city))]
+  '''
+  [
+    "London",
+    null,
+    "Paris"
+  ]
+  '''
 # ---
 # name: test_optional_results[people.(age ?? 0)]
   '''
@@ -448,6 +488,41 @@
       20,
       8
     ]
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(scores.(five! + it))]
+  '''
+  [
+    [
+      8,
+      9
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(scores.(it * 2))]
+  '''
+  [
+    [
+      6,
+      8
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(scores[it > 3])]
+  '''
+  [
+    [
+      4
+    ],
+    null,
+    []
   ]
   '''
 # ---
@@ -502,6 +577,26 @@
   ]
   '''
 # ---
+# name: test_optional_results[people.{name, top: scores[it > 3]}]
+  '''
+  [
+    {
+      "name": "Ada",
+      "top": [
+        4
+      ]
+    },
+    {
+      "name": "Bo",
+      "top": null
+    },
+    {
+      "name": "Cy",
+      "top": []
+    }
+  ]
+  '''
+# ---
 # name: test_optional_results[people[has_value(scores)].(scores!)]
   '''
   [
@@ -519,17 +614,52 @@
 # name: test_optional_results[price ?? 1]
   '9.5'
 # ---
+# name: test_optional_results[r.(f)]
+  'null'
+# ---
+# name: test_optional_results[r.(has_value(mark))]
+  'null'
+# ---
+# name: test_optional_results[r.(mark ?? 0)]
+  'null'
+# ---
+# name: test_optional_results[r.(xs)]
+  'null'
+# ---
 # name: test_optional_results[r.f ?? 0]
   '0'
 # ---
 # name: test_optional_results[r.f]
   'null'
 # ---
+# name: test_optional_results[r.{f}]
+  'null'
+# ---
 # name: test_optional_results[r5!.f]
   '5'
 # ---
+# name: test_optional_results[r5.(f)]
+  '5'
+# ---
+# name: test_optional_results[r5.(xs.(it + f))]
+  '''
+  [
+    6,
+    7,
+    8
+  ]
+  '''
+# ---
 # name: test_optional_results[r5.f]
   '5'
+# ---
+# name: test_optional_results[r5.{f, g: f + 1}]
+  '''
+  {
+    "f": 5,
+    "g": 6
+  }
+  '''
 # ---
 # name: test_optional_results[rows.(1)]
   '''
@@ -576,6 +706,15 @@
   [
     5,
     0,
+    -1
+  ]
+  '''
+# ---
+# name: test_optional_results[rows.(it.(f))]
+  '''
+  [
+    5,
+    null,
     -1
   ]
   '''
@@ -653,6 +792,14 @@
   ]
   '''
 # ---
+# name: test_optional_results[s.(marks)]
+  '''
+  [
+    1,
+    2
+  ]
+  '''
+# ---
 # name: test_optional_results[s.g]
   'null'
 # ---
@@ -667,14 +814,32 @@
   }
   '''
 # ---
+# name: test_optional_results[s_null.(marks[it > 1])]
+  'null'
+# ---
 # name: test_optional_results[s_null.g]
   'null'
 # ---
 # name: test_optional_results[s_null.marks]
   'null'
 # ---
+# name: test_optional_results[transcript.(marks.(it ?? 0))]
+  'null'
+# ---
 # name: test_optional_results[transcript.marks]
   'null'
+# ---
+# name: test_optional_results[transcripts.(it.(marks))]
+  '''
+  [
+    null,
+    [],
+    [
+      null,
+      8
+    ]
+  ]
+  '''
 # ---
 # name: test_optional_results[transcripts.marks]
   '''
@@ -757,6 +922,24 @@
   ]
   '''
 # ---
+# name: test_optional_results[xs.(r.(f))]
+  '''
+  [
+    null,
+    null,
+    null
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.(ys.(it + 1))]
+  '''
+  [
+    null,
+    null,
+    null
+  ]
+  '''
+# ---
 # name: test_optional_results[xs.(zs)]
   '''
   [
@@ -778,6 +961,18 @@
 # name: test_optional_results[ys + 1]
   'null'
 # ---
+# name: test_optional_results[ys.(five!)]
+  'null'
+# ---
+# name: test_optional_results[ys.(it + 1)]
+  'null'
+# ---
+# name: test_optional_results[ys.(mark!)]
+  'null'
+# ---
+# name: test_optional_results[ys[it > 1]]
+  'null'
+# ---
 # name: test_optional_results[zs + 1]
   '''
   [
@@ -797,10 +992,48 @@
   ]
   '''
 # ---
+# name: test_optional_results[zs | it.(it + 1)]
+  '''
+  [
+    2,
+    3
+  ]
+  '''
+# ---
 # name: test_optional_results[zs!]
   '''
   [
     1,
+    2
+  ]
+  '''
+# ---
+# name: test_optional_results[zs.(it + 1)]
+  '''
+  [
+    2,
+    3
+  ]
+  '''
+# ---
+# name: test_optional_results[zs.(mark)]
+  '''
+  [
+    null,
+    null
+  ]
+  '''
+# ---
+# name: test_optional_results[zs[it > 1].(it * 10)]
+  '''
+  [
+    20
+  ]
+  '''
+# ---
+# name: test_optional_results[zs[it > 1]]
+  '''
+  [
     2
   ]
   '''

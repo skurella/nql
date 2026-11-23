@@ -12,7 +12,7 @@ from nql.functions.declarations import (
 )
 from nql.functions.kernels import BinaryOp, UnaryOp
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
-from nql.values import Value
+from nql.values import SKIPPED, Value, is_missing, missing_of
 
 
 def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
@@ -109,8 +109,8 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
 
     def wrapped(a: Value, b: Value) -> Value:
         # A null operand gives null, a null list as a whole or an element.
-        if a is None or b is None:
-            return None
+        if is_missing(a, b):
+            return missing_of(a, b)
         if isinstance(a, list) and isinstance(b, list):
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         assert not isinstance(a, list) and not isinstance(b, list)
@@ -126,12 +126,14 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     null list gives null."""
 
     def wrapped(a: Value, b: Value) -> Value:
+        if a is SKIPPED or b is SKIPPED:
+            return SKIPPED
         if isinstance(a, list) and isinstance(b, list):
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         if a is deciding or b is deciding:
             return deciding
-        if a is None or b is None:
-            return None
+        if is_missing(a, b):
+            return missing_of(a, b)
         return not deciding
 
     return wrapped
@@ -139,8 +141,8 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
 
 def _unary(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]:
     def wrapped(a: Value) -> Value:
-        if a is None:
-            return None
+        if is_missing(a):
+            return missing_of(a)
         if isinstance(a, list):
             return [wrapped(x) for x in a]
         assert not isinstance(a, list)

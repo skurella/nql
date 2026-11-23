@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from functools import partial
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -31,10 +33,10 @@ from nql.types import (
     TextType,
     effective_field_type,
     optional_at,
-    present_at,
     relative_field_type,
     same_element,
     same_shape,
+    with_optional_at,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
@@ -186,8 +188,6 @@ class Builder:
         for step in node.steps:
             assert id(step) not in self._built, "AST node built twice"
 
-            # A step that binds the path's elements needs an input it supports;
-            # field access skips null instead.
             match step:
                 case ast.Bracket() if depth <= context:
                     # A bracket filters the list the path is walking: it needs
@@ -195,27 +195,18 @@ class Builder:
                     raise AnnotationError(
                         singleton_message("filter", context_cardinality(scope)), before
                     )
-                case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
-                    self._check_step_input(path_lqp, scope, before)
-                case ast.FieldAccess():
+                case _:
                     pass
 
-            # Build the step.
+            # Build the step. Field access skips null itself; a step that binds
+            # the path's elements skips null around it.
             match step:
                 case ast.FieldAccess():
                     path_lqp = self._field_access(step, path_lqp)
-                case ast.StructProjection(struct=struct):
-                    donor = self._step_donor(path_lqp, depth, before)
-                    input_frame = InputFrame(path_lqp, donor=donor)
-                    path_lqp = self._struct_projection(struct, input_frame, scope)
-                case ast.ValueProjection():
-                    donor = self._step_donor(path_lqp, depth, before)
-                    input_frame = InputFrame(path_lqp, donor=donor)
-                    path_lqp = self._value_projection(step, input_frame, scope)
-                case ast.Bracket():
-                    donor = self._step_donor(path_lqp, depth, before)
-                    input_frame = InputFrame(path_lqp, donor=donor)
-                    path_lqp = self._filter(step, input_frame, scope)
+                case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
+                    path_lqp = self._skipping_null(
+                        path_lqp, scope, before, partial(self._step, step, depth, before, scope)
+                    )
             self._record(step, path_lqp)
             before = step.span
 
@@ -230,6 +221,25 @@ class Builder:
                 case ast.Bracket():
                     pass
         return path_lqp
+
+    def _step(
+        self,
+        step: ast.StructProjection | ast.ValueProjection | ast.Bracket,
+        depth: int,
+        span: Span,
+        scope: Scope,
+        path_lqp: lqp.LQPNode,
+    ) -> lqp.LQPNode:
+        """A step that binds the elements of `path_lqp`, evaluated once per
+        row of its cardinality up to `depth`; `span` is the path before it."""
+        input_frame = InputFrame(path_lqp, donor=self._step_donor(path_lqp, depth, span))
+        match step:
+            case ast.StructProjection(struct=struct):
+                return self._struct_projection(struct, input_frame, scope)
+            case ast.ValueProjection():
+                return self._value_projection(step, input_frame, scope)
+            case ast.Bracket():
+                return self._filter(step, input_frame, scope)
 
     def _step_donor(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> lqp.LQPNode | None:
         """The donor of a step over `path_lqp`, written at `span` and evaluated
@@ -384,7 +394,7 @@ class Builder:
         if not optional_at(operand.output_type, depth):
             raise AnnotationError("'!' needs an optional value", node.operand.span)
         return lqp.AssertPresentNode(
-            output_type=present_at(operand.output_type, depth),
+            output_type=with_optional_at(operand.output_type, depth, optional=False),
             operand=operand,
             depth=depth,
         )
@@ -666,23 +676,42 @@ class Builder:
         element_scope = self._element_scope(input_frame, scope, node.binder)
         return self.visit(node.expr, element_scope)
 
-    @staticmethod
-    def _check_step_input(input_lqp: lqp.LQPNode, scope: Scope, span: Span) -> None:
-        """The input of a projection or filter is not optional at the context
-        `K`, and has no optional inner list: skipping null, and binding `it`
-        to each optional inner list (docs/types.md), are not supported yet. A
-        list that is not optional may have optional elements; the projection
-        or filter binds each as it is."""
-        input_type = input_lqp.output_type
+    def _skipping_null(
+        self,
+        input_lqp: lqp.LQPNode,
+        scope: Scope,
+        input_span: Span,
+        build: Callable[[lqp.LQPNode], lqp.LQPNode],
+    ) -> lqp.LQPNode:
+        """A projection or filter on `input_lqp`, built by `build` from the
+        input it binds. On an optional value, one value or one list per row
+        of the context `K`, it skips null (docs/types.md): `build` gets the
+        input made present, and the result is null where the input is. On a
+        list that is not optional the input is bound as it is, so its
+        elements may be null. Binding `it` to each optional inner list of a
+        list of optional lists is not supported yet."""
         depth = len(context_cardinality(scope))
-        if optional_at(input_type, depth):
-            raise UnsupportedError(
-                "projections and filters on an optional value are not supported yet", span
-            )
+        input_type = input_lqp.output_type
         if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
             raise UnsupportedError(
-                "projections and filters on a list of optional lists are not supported yet", span
+                "projections and filters on a list of optional lists are not supported yet",
+                input_span,
             )
+        if not optional_at(input_type, depth):
+            return build(input_lqp)
+        present = lqp.SkipNullNode(
+            output_type=with_optional_at(input_type, depth, optional=False),
+            input=input_lqp,
+            depth=depth,
+        )
+        self._spans.setdefault(present, input_span)
+        result = build(present)
+        return lqp.RestoreNullNode(
+            output_type=with_optional_at(result.output_type, depth, optional=True),
+            value=result,
+            mask=input_lqp,
+            depth=depth,
+        )
 
     @staticmethod
     def _element_scope(

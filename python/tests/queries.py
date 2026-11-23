@@ -1035,6 +1035,43 @@ OPTIONAL_QUERIES = [
     "people[has_value(scores)].(scores!)",
     "grid!",
     "flatten(grid!)",
+    # Projections and filters on an optional value skip null: the body is
+    # evaluated where the value is present, and the result is null where it
+    # is null.
+    "r.(f)",
+    "r5.(f)",
+    "r.{f}",
+    "r5.{f, g: f + 1}",
+    "r.(xs)",
+    "r5.(xs.(it + f))",
+    "s.(marks)",
+    "s_null.(marks[it > 1])",
+    "ys.(it + 1)",
+    "zs.(it + 1)",
+    "empty_zs.(it + 1)",
+    "ys[it > 1]",
+    "zs[it > 1]",
+    "zs[it > 1].(it * 10)",
+    "opt_rows.{k}",
+    "opt_rows[k > 0].k",
+    "people.(scores.(it * 2))",
+    "people.(scores[it > 3])",
+    "people.{name, top: scores[it > 3]}",
+    "rows.(it.(f))",
+    "marks.(it.(it + 1))",
+    "people.(address.(city))",
+    "customer.(address.(city))",
+    "transcripts.(it.(marks))",
+    "transcript.(marks.(it ?? 0))",
+    "zs.(mark)",
+    "ys.(five!)",
+    "ys.(mark!)",
+    "people.(scores.(five! + it))",
+    "xs.(ys.(it + 1))",
+    "xs.(r.(f))",
+    "r.(has_value(mark))",
+    "r.(mark ?? 0)",
+    "zs | it.(it + 1)",
 ]
 
 # Errors in queries with optional values.
@@ -1069,6 +1106,11 @@ OPTIONAL_ANNOTATION_ERROR_QUERIES = [
     "zs ?? marks",
     "zs ?? grid",
     "group(people, by: {name}, into: {s: sum(age ?? 0)})",
+    # A body applies to a present value: its fields keep their own types.
+    "r.(f ?? 0)",
+    "r.(it!)",
+    "ys.(it!)",
+    "ys[it ?? true]",
 ]
 
 # `!` on a null value is an execution error.
@@ -1089,16 +1131,12 @@ OPTIONAL_UNSUPPORTED_QUERIES = [
     "zs ?? xs",
     "ys ?? zs",
     "s_null ?? {g: mark, marks: xs}",
-    # Projections and filters on an optional value.
-    "r.(f)",
-    "r.{f}",
-    "ys.(it + 1)",
-    "ys[it > 1]",
-    "people.(scores.(it))",
     # Projections and filters on a list of optional lists will bind each
     # optional inner list.
     "people.scores[it > 3]",
     "nested.(it)",
-    "transcripts.marks.{a: it}",
     "nested.(has_value(it))",
+    "transcripts.marks.{a: it}",
+    "deep.(it.(it))",
+    "xs.(people.scores.(it))",
 ]

@@ -96,6 +96,19 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(), _aggregate("count"), ints(_axis(a, optional=True))
     ),
     "literal_optional": lambda: lqp.LiteralNode(_int(optional=True), 1),
+    "skip_null_input_not_optional": lambda: lqp.SkipNullNode(_int(), ints(), depth=0),
+    "skip_null_keeps_optional": lambda: lqp.SkipNullNode(
+        _int(_axis(a, optional=True)), ints(_axis(a, optional=True)), depth=0
+    ),
+    "restore_null_mask_not_optional": lambda: lqp.RestoreNullNode(
+        _int(optional=True), ints(), ints(), depth=0
+    ),
+    "restore_null_off_context": lambda: lqp.RestoreNullNode(
+        _int(_axis(b), optional=True), ints(_axis(b)), ints(_axis(a), optional=True), depth=1
+    ),
+    "restore_null_output_present": lambda: lqp.RestoreNullNode(
+        _int(_axis(a)), ints(_axis(a)), ints(_axis(a, optional=True)), depth=0
+    ),
     "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints(), to_float=False),
     "coalesce_drops_fallback_optional": lambda: lqp.CoalesceNode(
         _int(), ints(optional=True), ints(optional=True), to_float=False

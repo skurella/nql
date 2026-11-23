@@ -7,7 +7,7 @@ from nql.errors import ExecutionError
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.types import NqlType, struct_element
-from nql.values import Value
+from nql.values import SKIPPED, Value, is_missing, missing_of
 
 
 def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -> Value:
@@ -16,12 +16,13 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     `function` with what each holds at that row, keeping the levels around
     the results. At depth 0 it is `function(*values)`. Where one of the
     `values` has a null list on the way, the result there is null: a row
-    that does not exist computes nothing."""
+    that does not exist computes nothing. Where one is skipped, the result
+    is skipped."""
     assert depth >= 0
     if depth == 0:
         return function(*values)
-    if any(value is None for value in values):
-        return None
+    if is_missing(*values):
+        return missing_of(*values)
     assert all(isinstance(value, list) for value in values)
     return [
         _apply_per_row(depth - 1, function, *row_values)
@@ -31,8 +32,8 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
-        if struct is None:
-            return None
+        if is_missing(struct):
+            return missing_of(struct)
         assert isinstance(struct, dict)
         return struct[name]
 
@@ -45,7 +46,9 @@ def _project(input_value: Value, columns: dict[str, Value], depth: int) -> Value
     columns (`customers.{}`), and may have more axes than `depth`."""
     names = list(columns)
 
-    def assemble(_input_row: Value, *field_values: Value) -> Value:
+    def assemble(input_row: Value, *field_values: Value) -> Value:
+        if input_row is SKIPPED:
+            return SKIPPED
         return dict(zip(names, field_values, strict=True))
 
     return _apply_per_row(depth, assemble, input_value, *columns.values())
@@ -57,6 +60,12 @@ def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int
     lqp.LiftNode). The rest of `value` is kept as the inner value."""
 
     def broadcast(value_row: Value, donor_row: Value) -> Value:
+        # A skipped row stays skipped as a whole: repeated over an empty
+        # donor list it would otherwise vanish, and the body would compute
+        # on the empty list as if the row were present.
+        if value_row is SKIPPED:
+            return SKIPPED
+
         def repeat(_donor_item: Value) -> Value:
             return value_row
 
@@ -71,8 +80,12 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     than the predicate."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
+        if elements is SKIPPED or keeps is SKIPPED:
+            return SKIPPED
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
+        if SKIPPED in keeps:
+            return SKIPPED
         assert all(type(keep) is bool for keep in keeps)
         return [element for element, keep in zip(elements, keeps, strict=True) if keep]
 
@@ -96,8 +109,12 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     occurrence."""
 
     def group_rows(rows: Value, row_keys: Value) -> Value:
+        if rows is SKIPPED or row_keys is SKIPPED:
+            return SKIPPED
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
+        if any(row_key is SKIPPED for row_key in row_keys):
+            return SKIPPED
         groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
         for row, row_key in zip(rows, row_keys, strict=True):
             assert isinstance(row, dict)
@@ -120,19 +137,20 @@ def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozense
     return frozenset(f.name for f in input_struct.fields if f.name not in kept)
 
 
-def _concatenate_axes(value: Value, depth: int) -> list[Value]:
+def _concatenate_axes(value: Value, depth: int) -> Value:
     """Concatenates `depth` nested list levels into one row-major list.
-    Empty and null nested lists contribute no elements."""
+    Empty and null nested lists contribute no elements; a skipped one skips
+    the whole."""
     assert depth >= 1
+    if value is SKIPPED:
+        return SKIPPED
     assert isinstance(value, list)
     if depth == 1:
         return value
-    return [
-        element
-        for item in value
-        if item is not None
-        for element in _concatenate_axes(item, depth - 1)
-    ]
+    inner = [_concatenate_axes(item, depth - 1) for item in value if item is not None]
+    if SKIPPED in inner:
+        return SKIPPED
+    return [element for item in cast(list[list[Value]], inner) for element in item]
 
 
 def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
@@ -152,13 +170,34 @@ def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
     operand has more axes."""
 
     def fold(operand_row: Value) -> Value:
+        if operand_row is SKIPPED:
+            return SKIPPED
         assert isinstance(operand_row, list)
+        if SKIPPED in operand_row:
+            return SKIPPED
         return function.apply(operand_row)
 
     return _apply_per_row(result_depth, fold, value)
 
 
+def _skip_null(value: Value) -> Value:
+    """The input of a projection or filter in one row: SKIPPED where it is
+    null (lqp.SkipNullNode)."""
+    return SKIPPED if value is None else value
+
+
+def _restore_null(value: Value, mask: Value) -> Value:
+    """The result of a projection or filter in one row: null where its
+    input, `mask`, is null, and skipped where an enclosing projection or
+    filter skipped the row (lqp.RestoreNullNode)."""
+    if is_missing(mask):
+        return missing_of(mask)
+    return value
+
+
 def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
+    if value is SKIPPED or fallback is SKIPPED:
+        return SKIPPED
     chosen = fallback if value is None else value
     if to_float and type(chosen) is int:
         return float(chosen)
@@ -166,6 +205,8 @@ def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
 
 
 def _has_value(value: Value) -> Value:
+    if value is SKIPPED:
+        return SKIPPED
     return value is not None
 
 
@@ -243,6 +284,10 @@ class Executor:
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self.execute(operand)
                 return _aggregate(operand_value, function, len(node.output_type.cardinality))
+            case lqp.SkipNullNode(input=input_node, depth=depth):
+                return _apply_per_row(depth, _skip_null, self.execute(input_node))
+            case lqp.RestoreNullNode(value=value, mask=mask, depth=depth):
+                return _apply_per_row(depth, _restore_null, self.execute(value), self.execute(mask))
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 return _apply_per_row(
                     len(node.output_type.cardinality),

@@ -31,6 +31,14 @@
     | ^^^^^^^^^
   '''
 # ---
+# name: test_optional_annotation_errors[deep.(it.(it))]
+  '''
+  projections and filters on a list of optional lists are not supported yet
+  
+  1 | deep.(it.(it))
+    | ^^^^
+  '''
+# ---
 # name: test_optional_annotation_errors[five!!]
   '''
   '!' needs an optional value
@@ -175,14 +183,6 @@
     | ^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[people.(scores.(it))]
-  '''
-  projections and filters on an optional value are not supported yet
-  
-  1 | people.(scores.(it))
-    |         ^^^^^^
-  '''
-# ---
 # name: test_optional_annotation_errors[people.scores[it > 3]]
   '''
   projections and filters on a list of optional lists are not supported yet
@@ -191,20 +191,20 @@
     | ^^^^^^^^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[r.(f)]
+# name: test_optional_annotation_errors[r.(f ?? 0)]
   '''
-  projections and filters on an optional value are not supported yet
+  '??' needs an optional value on its left
   
-  1 | r.(f)
-    | ^
+  1 | r.(f ?? 0)
+    |    ^
   '''
 # ---
-# name: test_optional_annotation_errors[r.{f}]
+# name: test_optional_annotation_errors[r.(it!)]
   '''
-  projections and filters on an optional value are not supported yet
+  '!' needs an optional value
   
-  1 | r.{f}
-    | ^
+  1 | r.(it!)
+    |    ^^
   '''
 # ---
 # name: test_optional_annotation_errors[r5 ?? {f: 1.5}]
@@ -287,6 +287,14 @@
     | ^^
   '''
 # ---
+# name: test_optional_annotation_errors[xs.(people.scores.(it))]
+  '''
+  projections and filters on a list of optional lists are not supported yet
+  
+  1 | xs.(people.scores.(it))
+    |     ^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional_annotation_errors[ys ?? 0]
   '''
   '??' fallback must have the type of the value on its left
@@ -303,20 +311,20 @@
     | ^^^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[ys.(it + 1)]
+# name: test_optional_annotation_errors[ys.(it!)]
   '''
-  projections and filters on an optional value are not supported yet
+  '!' needs an optional value
   
-  1 | ys.(it + 1)
-    | ^^
+  1 | ys.(it!)
+    |     ^^
   '''
 # ---
-# name: test_optional_annotation_errors[ys[it > 1]]
+# name: test_optional_annotation_errors[ys[it ?? true]]
   '''
-  projections and filters on an optional value are not supported yet
+  '??' needs an optional value on its left
   
-  1 | ys[it > 1]
-    | ^^
+  1 | ys[it ?? true]
+    |    ^^
   '''
 # ---
 # name: test_optional_annotation_errors[zs ?? grid]
@@ -366,6 +374,9 @@
 # name: test_optional_annotations[count(people.scores)]
   'int'
 # ---
+# name: test_optional_annotations[customer.(address.(city))]
+  'text?'
+# ---
 # name: test_optional_annotations[customer.address.city ?? "none"]
   'text'
 # ---
@@ -373,6 +384,9 @@
   'text?'
 # ---
 # name: test_optional_annotations[empty_zs + 1]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[empty_zs.(it + 1)]
   'int @ (A?,)'
 # ---
 # name: test_optional_annotations[false and flag]
@@ -522,6 +536,9 @@
 # name: test_optional_annotations[marks.(it ?? mark)]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[marks.(it.(it + 1))]
+  'int? @ (A,)'
+# ---
 # name: test_optional_annotations[marks[has_value(it)].(it!)]
   'int @ (A,)'
 # ---
@@ -531,6 +548,15 @@
 # name: test_optional_annotations[not flag]
   'bool?'
 # ---
+# name: test_optional_annotations[opt_rows.{k}]
+  '{k: int} @ (A?,)'
+# ---
+# name: test_optional_annotations[opt_rows[k > 0].k]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[people.(address.(city))]
+  'text? @ (A,)'
+# ---
 # name: test_optional_annotations[people.(age ?? 0)]
   'int @ (A,)'
 # ---
@@ -539,6 +565,15 @@
 # ---
 # name: test_optional_annotations[people.(marks.(it ?? age))]
   'int? @ (A, B)'
+# ---
+# name: test_optional_annotations[people.(scores.(five! + it))]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.(scores.(it * 2))]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.(scores[it > 3])]
+  'int @ (A, B?)'
 # ---
 # name: test_optional_annotations[people.address.city]
   'text? @ (A,)'
@@ -552,6 +587,9 @@
 # name: test_optional_annotations[people.{name, n: age + 1}]
   '{name: text, n: int?} @ (A,)'
 # ---
+# name: test_optional_annotations[people.{name, top: scores[it > 3]}]
+  '{name: text, top: int @ (B?,)} @ (A,)'
+# ---
 # name: test_optional_annotations[people[has_value(scores)].(scores!)]
   'int @ (A, B)'
 # ---
@@ -561,17 +599,41 @@
 # name: test_optional_annotations[price ?? 1]
   'float'
 # ---
+# name: test_optional_annotations[r.(f)]
+  'int?'
+# ---
+# name: test_optional_annotations[r.(has_value(mark))]
+  'bool?'
+# ---
+# name: test_optional_annotations[r.(mark ?? 0)]
+  'int?'
+# ---
+# name: test_optional_annotations[r.(xs)]
+  'int @ (A?,)'
+# ---
 # name: test_optional_annotations[r.f ?? 0]
   'int'
 # ---
 # name: test_optional_annotations[r.f]
   'int?'
 # ---
+# name: test_optional_annotations[r.{f}]
+  '{f: int}?'
+# ---
 # name: test_optional_annotations[r5!.f]
   'int'
 # ---
+# name: test_optional_annotations[r5.(f)]
+  'int?'
+# ---
+# name: test_optional_annotations[r5.(xs.(it + f))]
+  'int @ (A?,)'
+# ---
 # name: test_optional_annotations[r5.f]
   'int?'
+# ---
+# name: test_optional_annotations[r5.{f, g: f + 1}]
+  '{f: int, g: int}?'
 # ---
 # name: test_optional_annotations[rows.(1)]
   'int @ (A,)'
@@ -587,6 +649,9 @@
 # ---
 # name: test_optional_annotations[rows.(it ?? {f: 0}).f]
   'int @ (A,)'
+# ---
+# name: test_optional_annotations[rows.(it.(f))]
+  'int? @ (A,)'
 # ---
 # name: test_optional_annotations[rows.f]
   'int? @ (A,)'
@@ -606,11 +671,17 @@
 # name: test_optional_annotations[rows[true]]
   '{f: int}? @ (A,)'
 # ---
+# name: test_optional_annotations[s.(marks)]
+  'int @ (A?,)'
+# ---
 # name: test_optional_annotations[s.g]
   'int?'
 # ---
 # name: test_optional_annotations[s_null ?? s]
   '{g: int?, marks: int @ (A,)}?'
+# ---
+# name: test_optional_annotations[s_null.(marks[it > 1])]
+  'int @ (A?,)'
 # ---
 # name: test_optional_annotations[s_null.g]
   'int?'
@@ -618,8 +689,14 @@
 # name: test_optional_annotations[s_null.marks]
   'int @ (A?,)'
 # ---
+# name: test_optional_annotations[transcript.(marks.(it ?? 0))]
+  'int @ (A?,)'
+# ---
 # name: test_optional_annotations[transcript.marks]
   'int? @ (A?,)'
+# ---
+# name: test_optional_annotations[transcripts.(it.(marks))]
+  'int? @ (A, B?)'
 # ---
 # name: test_optional_annotations[transcripts.marks]
   'int? @ (A, B?)'
@@ -648,10 +725,28 @@
 # name: test_optional_annotations[xs.(mark)]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[xs.(r.(f))]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(ys.(it + 1))]
+  'int @ (A, B?)'
+# ---
 # name: test_optional_annotations[xs.(zs)]
   'int @ (A, B?)'
 # ---
 # name: test_optional_annotations[ys + 1]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[ys.(five!)]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[ys.(it + 1)]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[ys.(mark!)]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[ys[it > 1]]
   'int @ (A?,)'
 # ---
 # name: test_optional_annotations[zs + 1]
@@ -663,8 +758,23 @@
 # name: test_optional_annotations[zs | it!]
   'int @ (A,)'
 # ---
+# name: test_optional_annotations[zs | it.(it + 1)]
+  'int @ (A?,)'
+# ---
 # name: test_optional_annotations[zs!]
   'int @ (A,)'
+# ---
+# name: test_optional_annotations[zs.(it + 1)]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[zs.(mark)]
+  'int? @ (A?,)'
+# ---
+# name: test_optional_annotations[zs[it > 1].(it * 10)]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[zs[it > 1]]
+  'int @ (A?,)'
 # ---
 # name: test_optional_annotations[{a: mark}]
   '{a: int?}'

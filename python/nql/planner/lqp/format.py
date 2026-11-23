@@ -105,6 +105,10 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"unary_expr {operator.symbol} {self.visit(operand)}"
             case lqp.AggregateNode(function=function, operand=operand):
                 expr = f"aggregate {function.name} {self.visit(operand)}"
+            case lqp.SkipNullNode(input=input_node, depth=depth):
+                expr = f"skip_null {self.visit(input_node)} depth {depth}"
+            case lqp.RestoreNullNode(value=value, mask=mask, depth=depth):
+                expr = f"restore_null {self.visit(value)} where {self.visit(mask)} depth {depth}"
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 expr = f"coalesce {self.visit(value)} {self.visit(fallback)} to_float {to_float}"
             case lqp.HasValueNode(operand=operand):
