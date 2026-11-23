@@ -29,6 +29,9 @@
 # name: test_optional_results[any(zs.(it > 1))]
   'true'
 # ---
+# name: test_optional_results[avg(zs)]
+  '1.5'
+# ---
 # name: test_optional_results[count(empty_zs)]
   '0'
 # ---
@@ -411,6 +414,9 @@
 # name: test_optional_results[group(ys.{v: it}, by: {v})]
   'null'
 # ---
+# name: test_optional_results[group(ys.{v: it}, by: {w: v * 0}, into: {m: max(it.v)})]
+  'null'
+# ---
 # name: test_optional_results[group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})]
   'null'
 # ---
@@ -539,6 +545,12 @@
     8
   ]
   '''
+# ---
+# name: test_optional_results[min(empty_zs)]
+  'null'
+# ---
+# name: test_optional_results[min(ys)]
+  'null'
 # ---
 # name: test_optional_results[nested.(has_value(it))]
   '''
@@ -797,6 +809,15 @@
   ]
   '''
 # ---
+# name: test_optional_results[people.(max(scores) ?? 0)]
+  '''
+  [
+    4,
+    0,
+    0
+  ]
+  '''
+# ---
 # name: test_optional_results[people.(scores.(five! + it))]
   '''
   [
@@ -910,6 +931,27 @@
     ],
     null,
     []
+  ]
+  '''
+# ---
+# name: test_optional_results[people.{name, m: min(scores), a: avg(scores)}]
+  '''
+  [
+    {
+      "a": 3.5,
+      "m": 3,
+      "name": "Ada"
+    },
+    {
+      "a": null,
+      "m": null,
+      "name": "Bo"
+    },
+    {
+      "a": null,
+      "m": null,
+      "name": "Cy"
+    }
   ]
   '''
 # ---

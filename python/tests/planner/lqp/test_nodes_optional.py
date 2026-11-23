@@ -95,6 +95,9 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "count_folds_optional_list": lambda: lqp.AggregateNode(
         _int(), _aggregate("count"), ints(_axis(a, optional=True))
     ),
+    "sum_output_optional": lambda: lqp.AggregateNode(
+        _int(optional=True), _aggregate("sum"), ints(_axis(a))
+    ),
     "min_output_present": lambda: lqp.AggregateNode(_int(), _aggregate("min"), ints(_axis(a))),
     "literal_optional": lambda: lqp.LiteralNode(_int(optional=True), 1),
     "skip_null_depth_past_cardinality": lambda: lqp.SkipNullNode(

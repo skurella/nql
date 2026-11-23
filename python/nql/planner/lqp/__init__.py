@@ -388,7 +388,8 @@ class AggregateNode(AbstractLQPNode):
     enclosing context `K`. `output_type.cardinality` is `K`, and the
     operand's cardinality starts with `K` and is longer; any axes past the
     folded one belong to its elements, which only a `function` that accepts
-    lists takes."""
+    lists takes. The output is optional exactly when the function's result
+    is (`optional_result`)."""
 
     function: Aggregate
     operand: LQPNode

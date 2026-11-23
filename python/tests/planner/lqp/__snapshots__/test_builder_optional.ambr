@@ -307,6 +307,9 @@
 # name: test_optional_annotations[any(zs.(it > 1))]
   'bool?'
 # ---
+# name: test_optional_annotations[avg(zs)]
+  'float?'
+# ---
 # name: test_optional_annotations[count(empty_zs)]
   'int?'
 # ---
@@ -454,6 +457,9 @@
 # name: test_optional_annotations[group(ys.{v: it}, by: {v})]
   '{v: int, value: {} @ (B,)} @ (A?,)'
 # ---
+# name: test_optional_annotations[group(ys.{v: it}, by: {w: v * 0}, into: {m: max(it.v)})]
+  '{w: int, m: int?} @ (A?,)'
+# ---
 # name: test_optional_annotations[group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})]
   '{w: int, n: int, t: int} @ (A?,)'
 # ---
@@ -526,6 +532,12 @@
 # name: test_optional_annotations[marks[true]]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[min(empty_zs)]
+  'int?'
+# ---
+# name: test_optional_annotations[min(ys)]
+  'int?'
+# ---
 # name: test_optional_annotations[nested.(has_value(it))]
   'bool @ (A,)'
 # ---
@@ -580,6 +592,9 @@
 # name: test_optional_annotations[people.(marks.(it ?? age))]
   'int? @ (A, B)'
 # ---
+# name: test_optional_annotations[people.(max(scores) ?? 0)]
+  'int @ (A,)'
+# ---
 # name: test_optional_annotations[people.(scores.(five! + it))]
   'int @ (A, B?)'
 # ---
@@ -609,6 +624,9 @@
 # ---
 # name: test_optional_annotations[people.scores]
   'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.{name, m: min(scores), a: avg(scores)}]
+  '{name: text, m: int?, a: float?} @ (A,)'
 # ---
 # name: test_optional_annotations[people.{name, n: age + 1}]
   '{name: text, n: int?} @ (A,)'
