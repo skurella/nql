@@ -452,6 +452,91 @@
   ]
   '''
 # ---
+# name: test_optional_results[people.(address.(flatten(xs.(xs.(city)))))]
+  '''
+  [
+    [
+      "London",
+      "London",
+      "London",
+      "London",
+      "London",
+      "London",
+      "London",
+      "London",
+      "London"
+    ],
+    null,
+    [
+      "Paris",
+      "Paris",
+      "Paris",
+      "Paris",
+      "Paris",
+      "Paris",
+      "Paris",
+      "Paris",
+      "Paris"
+    ]
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(address.(group(xs.{a: it}, by: {a}, into: {n: count(it), c: city})))]
+  '''
+  [
+    [
+      {
+        "a": 1,
+        "c": "London",
+        "n": 1
+      },
+      {
+        "a": 2,
+        "c": "London",
+        "n": 1
+      },
+      {
+        "a": 3,
+        "c": "London",
+        "n": 1
+      }
+    ],
+    null,
+    [
+      {
+        "a": 1,
+        "c": "Paris",
+        "n": 1
+      },
+      {
+        "a": 2,
+        "c": "Paris",
+        "n": 1
+      },
+      {
+        "a": 3,
+        "c": "Paris",
+        "n": 1
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(address.{c: city, n: name})]
+  '''
+  [
+    {
+      "c": "London",
+      "n": "Ada"
+    },
+    null,
+    {
+      "c": "Paris",
+      "n": "Cy"
+    }
+  ]
+  '''
+# ---
 # name: test_optional_results[people.(age ?? 0)]
   '''
   [
@@ -617,13 +702,28 @@
 # name: test_optional_results[r.(f)]
   'null'
 # ---
+# name: test_optional_results[r.(flatten(xs.(xs.(f))))]
+  'null'
+# ---
+# name: test_optional_results[r.(group(xs.{a: it, b: f}, by: {a}))]
+  'null'
+# ---
+# name: test_optional_results[r.(group(xs.{a: it}, by: {k: f}))]
+  'null'
+# ---
 # name: test_optional_results[r.(has_value(mark))]
   'null'
 # ---
 # name: test_optional_results[r.(mark ?? 0)]
   'null'
 # ---
+# name: test_optional_results[r.(max(xs[false].(f)))]
+  'null'
+# ---
 # name: test_optional_results[r.(xs)]
+  'null'
+# ---
+# name: test_optional_results[r.(xs[false].(f) | max(it))]
   'null'
 # ---
 # name: test_optional_results[r.f ?? 0]
@@ -814,6 +914,12 @@
   }
   '''
 # ---
+# name: test_optional_results[s_null.(has_value(g))]
+  'null'
+# ---
+# name: test_optional_results[s_null.(marks.(g ?? it))]
+  'null'
+# ---
 # name: test_optional_results[s_null.(marks[it > 1])]
   'null'
 # ---
@@ -827,6 +933,9 @@
   'null'
 # ---
 # name: test_optional_results[transcript.marks]
+  'null'
+# ---
+# name: test_optional_results[transcript.{a: count(marks), *}.(marks)]
   'null'
 # ---
 # name: test_optional_results[transcripts.(it.(marks))]
@@ -922,7 +1031,34 @@
   ]
   '''
 # ---
+# name: test_optional_results[xs.(r.(1 // 0))]
+  '''
+  [
+    null,
+    null,
+    null
+  ]
+  '''
+# ---
 # name: test_optional_results[xs.(r.(f))]
+  '''
+  [
+    null,
+    null,
+    null
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.(r.(mark!))]
+  '''
+  [
+    null,
+    null,
+    null
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.(r.({a: mark!}))]
   '''
   [
     null,

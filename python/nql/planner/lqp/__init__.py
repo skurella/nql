@@ -430,6 +430,9 @@ class SkipNullNode(AbstractLQPNode):
 
     def __post_init__(self) -> None:
         input_type = self.input.output_type
+        assert 0 <= self.depth <= len(input_type.cardinality), (
+            f"SkipNullNode depth {self.depth} is past its input's cardinality"
+        )
         assert optional_at(input_type, self.depth), "SkipNullNode input is not optional"
         assert same_type(
             self.output_type, with_optional_at(input_type, self.depth, optional=False)

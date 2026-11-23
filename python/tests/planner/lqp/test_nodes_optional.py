@@ -96,6 +96,9 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(), _aggregate("count"), ints(_axis(a, optional=True))
     ),
     "literal_optional": lambda: lqp.LiteralNode(_int(optional=True), 1),
+    "skip_null_depth_past_cardinality": lambda: lqp.SkipNullNode(
+        _int(), ints(optional=True), depth=3
+    ),
     "skip_null_input_not_optional": lambda: lqp.SkipNullNode(_int(), ints(), depth=0),
     "skip_null_keeps_optional": lambda: lqp.SkipNullNode(
         _int(_axis(a, optional=True)), ints(_axis(a, optional=True)), depth=0

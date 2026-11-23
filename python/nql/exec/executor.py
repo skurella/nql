@@ -66,8 +66,9 @@ def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int
         if value_row is SKIPPED:
             return SKIPPED
 
-        def repeat(_donor_item: Value) -> Value:
-            return value_row
+        def repeat(donor_item: Value) -> Value:
+            # A skipped row of the donor stays skipped.
+            return SKIPPED if donor_item is SKIPPED else value_row
 
         return _apply_per_row(broadcast_depth, repeat, donor_row)
 
@@ -84,8 +85,6 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
             return SKIPPED
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
-        if SKIPPED in keeps:
-            return SKIPPED
         assert all(type(keep) is bool for keep in keeps)
         return [element for element, keep in zip(elements, keeps, strict=True) if keep]
 
@@ -113,8 +112,6 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
             return SKIPPED
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
-        if any(row_key is SKIPPED for row_key in row_keys):
-            return SKIPPED
         groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
         for row, row_key in zip(rows, row_keys, strict=True):
             assert isinstance(row, dict)
@@ -147,10 +144,12 @@ def _concatenate_axes(value: Value, depth: int) -> Value:
     assert isinstance(value, list)
     if depth == 1:
         return value
-    inner = [_concatenate_axes(item, depth - 1) for item in value if item is not None]
-    if SKIPPED in inner:
-        return SKIPPED
-    return [element for item in cast(list[list[Value]], inner) for element in item]
+    return [
+        element
+        for item in value
+        if item is not None
+        for element in cast(list[Value], _concatenate_axes(item, depth - 1))
+    ]
 
 
 def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
@@ -173,8 +172,6 @@ def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
         if operand_row is SKIPPED:
             return SKIPPED
         assert isinstance(operand_row, list)
-        if SKIPPED in operand_row:
-            return SKIPPED
         return function.apply(operand_row)
 
     return _apply_per_row(result_depth, fold, value)

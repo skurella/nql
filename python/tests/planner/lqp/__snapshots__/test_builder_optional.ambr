@@ -557,6 +557,15 @@
 # name: test_optional_annotations[people.(address.(city))]
   'text? @ (A,)'
 # ---
+# name: test_optional_annotations[people.(address.(flatten(xs.(xs.(city)))))]
+  'text @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.(address.(group(xs.{a: it}, by: {a}, into: {n: count(it), c: city})))]
+  '{a: int, n: int, c: text} @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.(address.{c: city, n: name})]
+  '{c: text, n: text}? @ (A,)'
+# ---
 # name: test_optional_annotations[people.(age ?? 0)]
   'int @ (A,)'
 # ---
@@ -602,14 +611,29 @@
 # name: test_optional_annotations[r.(f)]
   'int?'
 # ---
+# name: test_optional_annotations[r.(flatten(xs.(xs.(f))))]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[r.(group(xs.{a: it, b: f}, by: {a}))]
+  '{a: int, value: {b: int} @ (B,)} @ (A?,)'
+# ---
+# name: test_optional_annotations[r.(group(xs.{a: it}, by: {k: f}))]
+  '{k: int, value: {a: int} @ (B,)} @ (A?,)'
+# ---
 # name: test_optional_annotations[r.(has_value(mark))]
   'bool?'
 # ---
 # name: test_optional_annotations[r.(mark ?? 0)]
   'int?'
 # ---
+# name: test_optional_annotations[r.(max(xs[false].(f)))]
+  'int?'
+# ---
 # name: test_optional_annotations[r.(xs)]
   'int @ (A?,)'
+# ---
+# name: test_optional_annotations[r.(xs[false].(f) | max(it))]
+  'int?'
 # ---
 # name: test_optional_annotations[r.f ?? 0]
   'int'
@@ -680,6 +704,12 @@
 # name: test_optional_annotations[s_null ?? s]
   '{g: int?, marks: int @ (A,)}?'
 # ---
+# name: test_optional_annotations[s_null.(has_value(g))]
+  'bool?'
+# ---
+# name: test_optional_annotations[s_null.(marks.(g ?? it))]
+  'int @ (A?,)'
+# ---
 # name: test_optional_annotations[s_null.(marks[it > 1])]
   'int @ (A?,)'
 # ---
@@ -693,6 +723,9 @@
   'int @ (A?,)'
 # ---
 # name: test_optional_annotations[transcript.marks]
+  'int? @ (A?,)'
+# ---
+# name: test_optional_annotations[transcript.{a: count(marks), *}.(marks)]
   'int? @ (A?,)'
 # ---
 # name: test_optional_annotations[transcripts.(it.(marks))]
@@ -725,8 +758,17 @@
 # name: test_optional_annotations[xs.(mark)]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[xs.(r.(1 // 0))]
+  'int? @ (A,)'
+# ---
 # name: test_optional_annotations[xs.(r.(f))]
   'int? @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(r.(mark!))]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(r.({a: mark!}))]
+  '{a: int}? @ (A,)'
 # ---
 # name: test_optional_annotations[xs.(ys.(it + 1))]
   'int @ (A, B?)'

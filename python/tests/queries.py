@@ -1072,6 +1072,22 @@ OPTIONAL_QUERIES = [
     "r.(has_value(mark))",
     "r.(mark ?? 0)",
     "zs | it.(it + 1)",
+    # A skipped row skips what is lifted into it, and what is computed
+    # from it.
+    "xs.(r.(mark!))",
+    "xs.(r.(1 // 0))",
+    "xs.(r.({a: mark!}))",
+    "r.(group(xs.{a: it, b: f}, by: {a}))",
+    "r.(group(xs.{a: it}, by: {k: f}))",
+    "r.(flatten(xs.(xs.(f))))",
+    "people.(address.(flatten(xs.(xs.(city)))))",
+    "people.(address.(group(xs.{a: it}, by: {a}, into: {n: count(it), c: city})))",
+    "r.(max(xs[false].(f)))",
+    "r.(xs[false].(f) | max(it))",
+    "transcript.{a: count(marks), *}.(marks)",
+    "s_null.(marks.(g ?? it))",
+    "s_null.(has_value(g))",
+    "people.(address.{c: city, n: name})",
 ]
 
 # Errors in queries with optional values.
