@@ -27,7 +27,9 @@ function isStruct(value: unknown): value is Struct {
 }
 
 /** Whether `value` has the shape `type` describes, so the grid can draw it. */
-export function fitsType(value: unknown, type: SchemaDisplayNode, levels = type.alignments.length): boolean {
+export function fitsType(value: unknown, type: SchemaDisplayNode, levels = type.axes.length): boolean {
+  // Null fits where the list at this level, or past the lists the element, is optional.
+  if (value === null) return levels > 0 ? type.axes[type.axes.length - levels].optional : type.optional;
   if (levels > 0) return Array.isArray(value) && value.every((item) => fitsType(item, type, levels - 1));
   if (type.type === "struct") {
     return (
@@ -68,7 +70,7 @@ export function joinPath(prefix: string, name: string): string {
  * the formatter hands out by first use and can change with unrelated edits.
  */
 export function viewKey(type: SchemaDisplayNode): string {
-  return JSON.stringify(type, (key, value) => (key === "alignments" ? (value as string[]).length : value));
+  return JSON.stringify(type, (key, value) => (key === "alignment" ? undefined : value));
 }
 
 // --- Columns ---
@@ -86,7 +88,7 @@ export type Col =
 /** The column for `type` under `view`; null when it is hidden, or all its fields are. */
 export function columnOf(type: SchemaDisplayNode, label: string, path: string, view: ResultView, root = false): Col | null {
   if (!root && view.hidden.has(path)) return null;
-  const levels = type.alignments.length;
+  const levels = type.axes.length;
   const float = type.type === "float";
   const isGroup = levels > 0 || type.type === "struct";
   if (!root && isGroup && view.folded.has(path)) return { kind: "folded", label, path, levels };
@@ -213,8 +215,10 @@ class Layout {
     const slots: { col: Col; value: unknown; c: number }[] = [];
     const flatten = (rec: Struct, cs: Col[], c: number) => {
       for (const col of cs) {
-        if (col.kind === "record") flatten(rec[col.label] as Struct, col.children, c);
-        else slots.push({ col, value: rec[col.label], c });
+        const value = rec[col.label];
+        // A null struct is one null cell across its fields' columns.
+        if (col.kind === "record" && value !== null) flatten(value as Struct, col.children, c);
+        else slots.push({ col, value, c });
         c += width(col);
       }
     };
@@ -224,7 +228,10 @@ class Layout {
     const lists: { col: Col; c: number; height: number }[] = [];
     let height = 1;
     for (const { col, value, c } of slots) {
-      if (col.kind === "list") {
+      if (value === null) {
+        this.add(`${col.path}@${at}`, line, c, 1, width(col), { kind: "value", value: null, float: false });
+        spanning.push(this.cells[this.cells.length - 1]);
+      } else if (col.kind === "list") {
         const h = this.list(value as unknown[], col, c, line, at, true);
         lists.push({ col, c, height: h });
         height = Math.max(height, h);
@@ -262,7 +269,13 @@ class Layout {
     let l = line;
     items.forEach((item, i) => {
       const itemAt = `${at}/${i}`;
-      if (levels > 1) {
+      if (item === null) {
+        // A null inner list or element: one null cell across the columns.
+        if (levels > 1) this.add(`${col.path}@${itemAt}:n`, l, c, 1, 1, { kind: "number", n: i + 1 });
+        const inner = levels > 1 ? c + 1 : c;
+        this.add(`${col.path}@${itemAt}`, l, inner, 1, levels > 1 ? w - 1 : w, { kind: "value", value: null, float: false });
+        l += 1;
+      } else if (levels > 1) {
         const h = this.list(item as unknown[], col, c + 1, l, itemAt, true, levels - 1);
         this.add(`${col.path}@${itemAt}:n`, l, c, h, 1, { kind: "number", n: i + 1 });
         l += h;

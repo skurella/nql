@@ -197,11 +197,11 @@ function planGraph(graph) {
   return lines;
 }
 
-/** A type tree on one line: `name: type@(A, B){field, …}`. */
+/** A type tree on one line: `name: type?@(A, B?){field, …}`, `?` where a value may be null. */
 function typeTree(tree) {
-  const { name, type, alignments, fields, ...rest } = tree;
-  let text = name === "" ? type : `${name}: ${type}`;
-  if (alignments.length > 0) text += `@(${alignments.join(", ")})`;
+  const { name, type, optional, axes, fields, ...rest } = tree;
+  let text = (name === "" ? type : `${name}: ${type}`) + (optional ? "?" : "");
+  if (axes.length > 0) text += `@(${axes.map((axis) => axis.alignment + (axis.optional ? "?" : "")).join(", ")})`;
   if ("fields" in tree) text += `{${fields.map(typeTree).join(", ")}}`;
   return text + otherSuffix(rest);
 }

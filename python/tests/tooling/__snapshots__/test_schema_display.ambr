@@ -1,0 +1,479 @@
+# serializer version: 1
+# name: test_describe_marks_each_list_level_in_registration_order
+  list([
+    dict({
+      'axes': list([
+      ]),
+      'name': 'department',
+      'optional': False,
+      'type': 'text',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'A',
+          'optional': False,
+        }),
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'id',
+          'optional': False,
+          'type': 'int',
+        }),
+        dict({
+          'axes': list([
+          ]),
+          'fields': list([
+            dict({
+              'axes': list([
+              ]),
+              'name': 'city',
+              'optional': False,
+              'type': 'text',
+            }),
+          ]),
+          'name': 'address',
+          'optional': False,
+          'type': 'struct',
+        }),
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'B',
+              'optional': False,
+            }),
+          ]),
+          'fields': list([
+            dict({
+              'axes': list([
+              ]),
+              'name': 'price',
+              'optional': False,
+              'type': 'float',
+            }),
+          ]),
+          'name': 'lines',
+          'optional': False,
+          'type': 'struct',
+        }),
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'C',
+              'optional': False,
+            }),
+          ]),
+          'name': 'tags',
+          'optional': False,
+          'type': 'text',
+        }),
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'D',
+              'optional': False,
+            }),
+            dict({
+              'alignment': 'E',
+              'optional': False,
+            }),
+          ]),
+          'name': 'grid',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'orders',
+      'optional': False,
+      'type': 'struct',
+    }),
+  ])
+# ---
+# name: test_describe_marks_optional_values
+  list([
+    dict({
+      'axes': list([
+      ]),
+      'name': 'mark',
+      'optional': True,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'name': 'five',
+      'optional': True,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'name': 'price',
+      'optional': True,
+      'type': 'float',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'name': 'flag',
+      'optional': True,
+      'type': 'bool',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'f',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'r',
+      'optional': True,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'f',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'r5',
+      'optional': True,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'g',
+          'optional': True,
+          'type': 'int',
+        }),
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'A',
+              'optional': False,
+            }),
+          ]),
+          'name': 'marks',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 's',
+      'optional': True,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'g',
+          'optional': True,
+          'type': 'int',
+        }),
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'A',
+              'optional': False,
+            }),
+          ]),
+          'name': 'marks',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 's_null',
+      'optional': True,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'B',
+          'optional': False,
+        }),
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'f',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'rows',
+      'optional': True,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'C',
+          'optional': False,
+        }),
+      ]),
+      'name': 'marks',
+      'optional': True,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'D',
+          'optional': False,
+        }),
+      ]),
+      'name': 'xs',
+      'optional': False,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'E',
+          'optional': True,
+        }),
+      ]),
+      'name': 'ys',
+      'optional': False,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'F',
+          'optional': True,
+        }),
+      ]),
+      'name': 'zs',
+      'optional': False,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'G',
+          'optional': True,
+        }),
+      ]),
+      'name': 'empty_zs',
+      'optional': False,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'H',
+          'optional': True,
+        }),
+        dict({
+          'alignment': 'I',
+          'optional': False,
+        }),
+      ]),
+      'name': 'grid',
+      'optional': False,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'J',
+          'optional': True,
+        }),
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'k',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'opt_rows',
+      'optional': False,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'K',
+          'optional': False,
+        }),
+        dict({
+          'alignment': 'L',
+          'optional': True,
+        }),
+      ]),
+      'name': 'nested',
+      'optional': False,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'M',
+          'optional': False,
+        }),
+        dict({
+          'alignment': 'N',
+          'optional': False,
+        }),
+        dict({
+          'alignment': 'O',
+          'optional': True,
+        }),
+      ]),
+      'name': 'deep',
+      'optional': False,
+      'type': 'int',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'P',
+              'optional': False,
+            }),
+          ]),
+          'name': 'marks',
+          'optional': True,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'transcript',
+      'optional': True,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'Q',
+          'optional': False,
+        }),
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'P',
+              'optional': False,
+            }),
+          ]),
+          'name': 'marks',
+          'optional': True,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'transcripts',
+      'optional': True,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'fields': list([
+            dict({
+              'axes': list([
+              ]),
+              'name': 'city',
+              'optional': False,
+              'type': 'text',
+            }),
+          ]),
+          'name': 'address',
+          'optional': True,
+          'type': 'struct',
+        }),
+      ]),
+      'name': 'customer',
+      'optional': True,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'R',
+          'optional': False,
+        }),
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'name',
+          'optional': False,
+          'type': 'text',
+        }),
+        dict({
+          'axes': list([
+          ]),
+          'name': 'age',
+          'optional': True,
+          'type': 'int',
+        }),
+        dict({
+          'axes': list([
+          ]),
+          'fields': list([
+            dict({
+              'axes': list([
+              ]),
+              'name': 'city',
+              'optional': False,
+              'type': 'text',
+            }),
+          ]),
+          'name': 'address',
+          'optional': True,
+          'type': 'struct',
+        }),
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'S',
+              'optional': True,
+            }),
+          ]),
+          'name': 'scores',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'people',
+      'optional': False,
+      'type': 'struct',
+    }),
+  ])
+# ---

@@ -252,7 +252,7 @@ function edgeOn(focus: AlignmentFocus | null, from: number, to: number | null, r
 
 /** Every alignment in a type, nested ones included: a struct whose field is a table carries the table's alignment. */
 function typeAlignments(node: SchemaDisplayNode, into: Set<string> = new Set()): Set<string> {
-  for (const name of node.alignments) into.add(name);
+  for (const axis of node.axes) into.add(axis.alignment);
   for (const field of node.fields ?? []) typeAlignments(field, into);
   return into;
 }

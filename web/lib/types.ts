@@ -93,9 +93,17 @@ export interface RunLogResponse {
 export interface SchemaDisplayNode {
   name: string;
   type: "struct" | "int" | "float" | "text" | "bool" | "timestamp";
-  /** One alignment name per level of list this node adds, outermost first. */
-  alignments: string[];
+  /** Whether the element may be null. */
+  optional: boolean;
+  /** One entry per level of list this node adds, outermost first. */
+  axes: SchemaDisplayAxis[];
   fields?: SchemaDisplayNode[];
+}
+
+/** One level of list: its alignment's name, and whether the list may be null. */
+export interface SchemaDisplayAxis {
+  alignment: string;
+  optional: boolean;
 }
 
 export interface QueryRunRecord {
