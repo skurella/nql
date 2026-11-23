@@ -260,10 +260,11 @@ class Builder:
         )
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> lqp.LQPNode:
-        """Both operands start with the context `K`. At least one must be at
-        exactly `K`, one value per row; it is lifted to the other. Two
-        operands that are both lists in each row are a type error: which of
-        their elements pair is not decided by their cardinalities."""
+        """Both operands start with the context `K`. An operand at exactly `K`,
+        one value per row, is lifted to the other. Two operands that are both
+        lists in each row must be at the same cardinality: their elements pair
+        by position (docs/alignment-identity.md). Lists at different
+        cardinalities are a type error: nothing says which elements pair."""
         left = self.visit(node.left, scope)
         right = self.visit(node.right, scope)
         left_type = left.output_type
@@ -277,10 +278,14 @@ class Builder:
         assert same_cardinality(right_type.cardinality[: len(context)], context)
         left_is_list = len(left_type.cardinality) > len(context)
         right_is_list = len(right_type.cardinality) > len(context)
-        if left_is_list and right_is_list:
+        if (
+            left_is_list
+            and right_is_list
+            and not same_cardinality(left_type.cardinality, right_type.cardinality)
+        ):
             raise AnnotationError(
-                f"operator '{node.op}' cannot be applied between two lists;"
-                " write it inside a value projection, e.g. items.(count * price)",
+                f"operator '{node.op}' cannot be applied between two lists of different"
+                " rows; pair them inside a value projection, e.g. items.(count * price)",
                 node.span,
             )
         cardinality = left_type.cardinality if left_is_list else right_type.cardinality

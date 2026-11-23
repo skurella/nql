@@ -85,20 +85,14 @@ ANNOTATION_ERROR_QUERIES = [
     "{x: 1} = {x: 1}",
     "{x: 1}[x = 1]",
     "students[cohort]",
+    # An operator between two lists of different rows: different
+    # cardinalities, so nothing says which elements pair.
     "students.cohort + students[cohort >= 2024].cohort",
     "courses.lectures.week + courses.lectures[week > 1].week",
-    # An operator cannot combine two lists, whatever their alignments.
-    "students.cohort + students.cohort",
-    "courses.{q: lectures.week + lectures.week}",
-    "sum(courses.lectures.week * courses.lectures.week)",
     "degrees.{x: years.modules.credits + years.year}",
-    "group(results, by: {student_name}).{d: value.grade - value.grade}",
-    "group(courses, by: {k: lectures.week + lectures.week})",
-    "courses[any(lectures.week > 1 and lectures.week < 3)]",
-    "courses.{a: lectures.week, b: a + a}",
     "courses.lectures.week + courses.title",
-    "students.cohort = students.cohort",
-    "students.cohort > 2023 and students.cohort < 2025",
+    # The product is a list per course, which `sum` does not take.
+    "sum(courses.lectures.week * courses.lectures.week)",
     "students.cohort[cohort >= 2024]",
     # A table named inside its own filter is the whole table, a list per
     # element: write `students.cohort[it >= 2024]`.
@@ -106,8 +100,7 @@ ANNOTATION_ERROR_QUERIES = [
     'courses.lectures[courses.staff_name = "Mead"]',
     "students.cohort[value >= 2024]",
     "students[results.grade > 90]",
-    # An operator between two lists is an error, whatever their cardinalities.
-    "students.{c: cohort}.c + students.cohort",
+    # `d.years` are the outer degree's years, `years` the inner degree's.
     "degrees.{d: it, x: degrees.{a: d.years.year + years.year}}",
     # A filter or `group` of a value that is single per row.
     'courses.{x: title[title = "VLSI Design"]}',
@@ -273,8 +266,6 @@ PIPE_ANNOTATION_ERROR_QUERIES = [
     "term | weeks",
     "students | count(name)",
     "{a: 1} | a + 1",
-    # `it` is the whole list, so this is an operator between two lists.
-    "students.cohort | it + it",
 ]
 
 FLATTEN_ANNOTATION_ERROR_QUERIES = [
@@ -326,8 +317,6 @@ BINDER_ANNOTATION_ERROR_QUERIES = [
 ]
 
 VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES = [
-    # A struct's list fields are still two lists inside a value projection.
-    "{a: students.cohort, b: students.cohort}.(a + b)",
     "students.(nope)",
     "students.(it.nope)",
     # Names and `it` do not leak out of a value projection.

@@ -302,8 +302,10 @@ alignments are never compared:
   alignments (see "Lifts"). A table read inside a row (`d = 0`) is the whole
   table; a field of an outer current element is that element's field.
 - **A literal** is lifted to `K` with `zip_depth` 0.
-- **A binary operator** needs at least one operand at exactly `K`, one
-  value per row; it is lifted to the other with `zip_depth = len(K)`.
+- **A binary operator** with one operand at exactly `K`, one value per
+  row, lifts it to the other with `zip_depth = len(K)`. Two operands that
+  are both lists in each row must be at the same cardinality, and pair
+  element by element; at different cardinalities they are a type error.
 
 ### Projection Relativizes Fields
 
@@ -539,7 +541,7 @@ operators. Not all operators exist yet.
 | Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | Composes producer and relative field cardinality. |
 | Projection | preserves the input's cardinality | Fields are stored relative to the input's cardinality. Carries an explicit `input` edge when its cardinality is non-empty. |
 | Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). A lift that regroups mints a fresh alignment for the producer's axis at `zip_depth` (see "Lifts"). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
-| Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
+| Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists pair element by element when at the same cardinality, and are a type error otherwise. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `P ++ (A,) ++ R -> P ++ (A',) ++ R` | `P ++ (A,)` are the axes the path is walking ([scope.md](scope.md)). Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
 | GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A`. Over a nested list, flatten first: `group(flatten(courses.lectures), by: {week})` groups all lectures, and `group(courses.lectures, by: {week})` is a type error. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |

@@ -219,9 +219,10 @@ struct constructors, projections, scans, filters and lifts
   `AggregateNode`.
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
-  the *types* of its inputs. Today's dispatch is strict: at least one
-  operand must be one value per row of the enclosing context `K`; two
-  operands that are both lists in each row are an annotation error.
+  the *types* of its inputs. An operand that is one value per row of
+  the enclosing context `K` is lifted to the other; two operands that
+  are both lists in each row must be at the same cardinality, or they
+  are an annotation error.
   Broadcasting the per-row operand over the other is represented by an
   explicit `LiftNode` (`zip_depth = len(K)`) inserted by the LQP builder,
   so the BinaryExpr itself still only sees matching cardinalities —

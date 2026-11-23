@@ -105,8 +105,9 @@ context is lifted once, and the shared lift keeps the first read's span.
 
 ### Pointwise operations between lists
 
-Accepting an operator between two list operands at the same cardinality is
-a language rule. What it then accepts depends on the sharing above:
+An operator between two list operands at the same cardinality pairs their
+elements by position. Which queries that accepts depends on the sharing
+above:
 
 | Query (`xs` a nested list, `+` pointwise between two lists) | Without sharing | With sharing |
 |---|---|---|

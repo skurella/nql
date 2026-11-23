@@ -370,6 +370,59 @@
   
   '''
 # ---
+# name: test_scalar_expression_queries[courses.lectures.week * courses.lectures.week]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %4 = field_access %3 "lectures" : {week: int, title: text} @ (A, B)
+  %5 = field_access %4 "week" : int @ (A, B)
+  %6 = binary_expr * %2 %5 : int @ (A, B)
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[courses.{a: lectures.week, b: a + a}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = binary_expr + %2 %2 : int @ (A, B)
+  %4 = projection from %0 {a: %2, b: %3} : {a: int @ (B,), b: int @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[courses.{q: lectures.week + lectures.week}]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %1 "week" : int @ (A, B)
+  %4 = binary_expr + %2 %3 : int @ (A, B)
+  %5 = projection from %0 {q: %4} : {q: int @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[courses[any(lectures.week > 1 and lectures.week < 3)]]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+  %5 = lift %4 to %2 zip_depth 1 : int @ (A, B)
+  %6 = binary_expr > %2 %5 : bool @ (A, B)
+  %7 = field_access %1 "week" : int @ (A, B)
+  %8 = literal 3 : int
+  %9 = lift %8 to %0 zip_depth 0 : int @ (A,)
+  %10 = lift %9 to %7 zip_depth 1 : int @ (A, B)
+  %11 = binary_expr < %7 %10 : bool @ (A, B)
+  %12 = binary_expr and %6 %11 : bool @ (A, B)
+  %13 = aggregate any %12 : bool @ (A,)
+  %14 = filter %0 by %13 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  
+  '''
+# ---
 # name: test_scalar_expression_queries[grading.distinction_mark - grading.pass_mark]
   '''
   %0 = scan 'grading' : {pass_mark: int, distinction_mark: int}
@@ -387,6 +440,40 @@
   %2 = scan 'grading' : {pass_mark: int, distinction_mark: int}
   %3 = field_access %2 "distinction_mark" : int
   %4 = binary_expr + %1 %3 : int
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[group(courses, by: {k: lectures.week + lectures.week})]
+  '''
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %1 "week" : int @ (A, B)
+  %4 = binary_expr + %2 %3 : int @ (A, B)
+  %5 = projection from %0 {k: %4} : {k: int @ (B,)} @ (A,)
+  %6 = group %0 by %5 : {key: {k: int @ (B,)}, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %7 = field_access %6 "key" : {k: int @ (B,)} @ (D,)
+  %8 = field_access %7 "k" : int @ (D, B)
+  %9 = field_access %6 "value" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %10 = projection from %6 {k: %8, value: %9} : {k: int @ (B,), value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[group(results, by: {student_name}).{d: value.grade - value.grade}]
+  '''
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "student_name" : text @ (A,)
+  %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {student_name: text} @ (B,)
+  %5 = field_access %4 "student_name" : text @ (B,)
+  %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+  %7 = projection from %3 {student_name: %5, value: %6} : {student_name: text, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+  %8 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
+  %9 = field_access %8 "grade" : int @ (B, C)
+  %10 = field_access %8 "grade" : int @ (B, C)
+  %11 = binary_expr - %9 %10 : int @ (B, C)
+  %12 = projection from %7 {d: %11} : {d: int @ (C,)} @ (B,)
   
   '''
 # ---
@@ -449,6 +536,42 @@
   
   '''
 # ---
+# name: test_scalar_expression_queries[students.cohort + students.cohort]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %3 = field_access %2 "cohort" : int @ (A,)
+  %4 = binary_expr + %1 %3 : int @ (A,)
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[students.cohort = students.cohort]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %3 = field_access %2 "cohort" : int @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[students.cohort > 2023 and students.cohort < 2025]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2023 : int
+  %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+  %4 = binary_expr > %1 %3 : bool @ (A,)
+  %5 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %6 = field_access %5 "cohort" : int @ (A,)
+  %7 = literal 2025 : int
+  %8 = lift %7 to %6 zip_depth 0 : int @ (A,)
+  %9 = binary_expr < %6 %8 : bool @ (A,)
+  %10 = binary_expr and %4 %9 : bool @ (A,)
+  
+  '''
+# ---
 # name: test_scalar_expression_queries[students.cohort >= 2024]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -456,6 +579,26 @@
   %2 = literal 2024 : int
   %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
   %4 = binary_expr >= %1 %3 : bool @ (A,)
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[students.cohort | it + it]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = binary_expr + %1 %1 : int @ (A,)
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[students.{c: cohort}.c + students.cohort]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = projection from %0 {c: %1} : {c: int} @ (A,)
+  %3 = field_access %2 "c" : int @ (A,)
+  %4 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %5 = field_access %4 "cohort" : int @ (A,)
+  %6 = binary_expr + %3 %5 : int @ (A,)
   
   '''
 # ---
@@ -489,6 +632,19 @@
   %0 = literal True : bool
   %1 = literal False : bool
   %2 = binary_expr or %0 %1 : bool
+  
+  '''
+# ---
+# name: test_scalar_expression_queries[{a: students.cohort, b: students.cohort}.(a + b)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %3 = field_access %2 "cohort" : int @ (A,)
+  %4 = projection {a: %1, b: %3} : {a: int @ (A,), b: int @ (A,)}
+  %5 = field_access %4 "a" : int @ (A,)
+  %6 = field_access %4 "b" : int @ (A,)
+  %7 = binary_expr + %5 %6 : int @ (A,)
   
   '''
 # ---

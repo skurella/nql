@@ -122,11 +122,312 @@
 # name: test_scalar_expression_queries[7.5 % 2]
   '1.5'
 # ---
+# name: test_scalar_expression_queries[courses.lectures.week * courses.lectures.week]
+  '''
+  [
+    [
+      1,
+      4,
+      9
+    ],
+    [
+      1,
+      4,
+      9
+    ],
+    [
+      1,
+      4,
+      9
+    ]
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[courses.{a: lectures.week, b: a + a}]
+  '''
+  [
+    {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "b": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "b": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "b": [
+        2,
+        4,
+        6
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[courses.{q: lectures.week + lectures.week}]
+  '''
+  [
+    {
+      "q": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "q": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "q": [
+        2,
+        4,
+        6
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[courses[any(lectures.week > 1 and lectures.week < 3)]]
+  '''
+  [
+    {
+      "labs": [
+        {
+          "room": "Analog Lab",
+          "week": 1
+        },
+        {
+          "room": "Signals Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      "staff_name": "Nyquist",
+      "title": "Signals and Systems"
+    },
+    {
+      "labs": [
+        {
+          "room": "Comms Lab",
+          "week": 1
+        },
+        {
+          "room": "Networks Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      "staff_name": "Shannon",
+      "title": "Information Theory"
+    },
+    {
+      "labs": [
+        {
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "staff_name": "Mead",
+      "title": "VLSI Design"
+    }
+  ]
+  '''
+# ---
 # name: test_scalar_expression_queries[grading.distinction_mark - grading.pass_mark]
   '20'
 # ---
 # name: test_scalar_expression_queries[grading.pass_mark + grading.distinction_mark]
   '120'
+# ---
+# name: test_scalar_expression_queries[group(courses, by: {k: lectures.week + lectures.week})]
+  '''
+  [
+    {
+      "k": [
+        2,
+        4,
+        6
+      ],
+      "value": [
+        {
+          "labs": [
+            {
+              "room": "Analog Lab",
+              "week": 1
+            },
+            {
+              "room": "Signals Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Continuous-Time Signals",
+              "week": 1
+            },
+            {
+              "title": "Fourier Series",
+              "week": 2
+            },
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ],
+          "staff_name": "Nyquist",
+          "title": "Signals and Systems"
+        },
+        {
+          "labs": [
+            {
+              "room": "Comms Lab",
+              "week": 1
+            },
+            {
+              "room": "Networks Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Entropy",
+              "week": 1
+            },
+            {
+              "title": "Mutual Information",
+              "week": 2
+            },
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ],
+          "staff_name": "Shannon",
+          "title": "Information Theory"
+        },
+        {
+          "labs": [
+            {
+              "room": "Clean Room",
+              "week": 1
+            },
+            {
+              "room": "CAD Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "CMOS Logic",
+              "week": 1
+            },
+            {
+              "title": "Layout",
+              "week": 2
+            },
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ],
+          "staff_name": "Mead",
+          "title": "VLSI Design"
+        }
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[group(results, by: {student_name}).{d: value.grade - value.grade}]
+  '''
+  [
+    {
+      "d": [
+        0,
+        0
+      ]
+    },
+    {
+      "d": [
+        0
+      ]
+    },
+    {
+      "d": [
+        0
+      ]
+    }
+  ]
+  '''
 # ---
 # name: test_scalar_expression_queries[not (1 = 1)]
   'false'
@@ -206,12 +507,57 @@
   ]
   '''
 # ---
+# name: test_scalar_expression_queries[students.cohort + students.cohort]
+  '''
+  [
+    4048,
+    4046,
+    4048
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[students.cohort = students.cohort]
+  '''
+  [
+    true,
+    true,
+    true
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[students.cohort > 2023 and students.cohort < 2025]
+  '''
+  [
+    true,
+    false,
+    true
+  ]
+  '''
+# ---
 # name: test_scalar_expression_queries[students.cohort >= 2024]
   '''
   [
     true,
     false,
     true
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[students.cohort | it + it]
+  '''
+  [
+    4048,
+    4046,
+    4048
+  ]
+  '''
+# ---
+# name: test_scalar_expression_queries[students.{c: cohort}.c + students.cohort]
+  '''
+  [
+    4048,
+    4046,
+    4048
   ]
   '''
 # ---
@@ -226,6 +572,15 @@
 # ---
 # name: test_scalar_expression_queries[true or false]
   'true'
+# ---
+# name: test_scalar_expression_queries[{a: students.cohort, b: students.cohort}.(a + b)]
+  '''
+  [
+    4048,
+    4046,
+    4048
+  ]
+  '''
 # ---
 # name: test_scalar_expression_queries[{x: 3}.x * 2]
   '6'

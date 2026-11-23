@@ -60,6 +60,9 @@
         },
         {
           "query": "customers.orders.items.(price * quantity)"
+        },
+        {
+          "query": "customers.orders.items.price * customers.orders.items.quantity"
         }
       ]
     },

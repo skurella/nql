@@ -41,6 +41,20 @@ VALUE_CONSTRUCTION_QUERIES = [
 ]
 
 SCALAR_EXPRESSION_QUERIES = [
+    # An operator between two lists at the same cardinality pairs their
+    # elements by position.
+    "students.cohort + students.cohort",
+    "courses.lectures.week * courses.lectures.week",
+    "courses.{q: lectures.week + lectures.week}",
+    "courses.{a: lectures.week, b: a + a}",
+    "students.{c: cohort}.c + students.cohort",
+    "students.cohort = students.cohort",
+    "students.cohort > 2023 and students.cohort < 2025",
+    "courses[any(lectures.week > 1 and lectures.week < 3)]",
+    "group(results, by: {student_name}).{d: value.grade - value.grade}",
+    "group(courses, by: {k: lectures.week + lectures.week})",
+    "{a: students.cohort, b: students.cohort}.(a + b)",
+    "students.cohort | it + it",
     "1 + 2",
     "1 + 2.0",
     "10 - 3",

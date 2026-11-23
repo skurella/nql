@@ -137,7 +137,7 @@
 # ---
 # name: test_optional_annotation_errors[xs + marks]
   '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  operator '+' cannot be applied between two lists of different rows; pair them inside a value projection, e.g. items.(count * price)
   
   1 | xs + marks
     | ^^^^^^^^^^

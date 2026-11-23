@@ -50,10 +50,11 @@ those and `not`, `and`, `or`, and timestamps and structs have no operators.
 [arithmetic](query-language.md#arithmetic). `and` and `or` evaluate
 both operands, so `false and (1 / 0 = 1)` raises.
 
-Unary operators apply pointwise. For a binary operator, at least one operand
-must be at `K`; it is lifted to the other. Two operands longer than `K` are an
-annotation error: `students.cohort + 1` is valid and
-`students.cohort + students.cohort` is not.
+Unary operators apply pointwise. For a binary operator, an operand at `K` is
+lifted to the other. Two operands longer than `K` must be at the same
+cardinality, and pair element by element: `students.cohort + 1` and
+`students.cohort + students.cohort` are valid, and
+`students.cohort + students[cohort >= 2024].cohort` is an annotation error.
 
 Because prefix `not` binds more tightly than comparison (see
 [operator precedence](query-language.md#operator-precedence)), `not a = b`

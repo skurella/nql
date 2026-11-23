@@ -689,7 +689,7 @@
 # ---
 # name: test_annotation_error[courses.lectures.week + courses.lectures[week > 1].week]
   '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  operator '+' cannot be applied between two lists of different rows; pair them inside a value projection, e.g. items.(count * price)
   
   1 | courses.lectures.week + courses.lectures[week > 1].week
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -727,28 +727,12 @@
     |                               ^^^^
   '''
 # ---
-# name: test_annotation_error[courses.{a: lectures.week, b: a + a}]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | courses.{a: lectures.week, b: a + a}
-    |                               ^^^^^
-  '''
-# ---
 # name: test_annotation_error[courses.{n: sum(sum(lectures.week))}]
   '''
   aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
   1 | courses.{n: sum(sum(lectures.week))}
     |             ^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[courses.{q: lectures.week + lectures.week}]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | courses.{q: lectures.week + lectures.week}
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[courses.{x: lectures.{g: group(it)}}]
@@ -783,14 +767,6 @@
     |                    ^^^^
   '''
 # ---
-# name: test_annotation_error[courses[any(lectures.week > 1 and lectures.week < 3)]]
-  '''
-  operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | courses[any(lectures.week > 1 and lectures.week < 3)]
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
 # name: test_annotation_error[degrees.years.(count(it))]
   '''
   aggregate 'count' operand has nothing to fold beneath the enclosing context
@@ -809,7 +785,7 @@
 # ---
 # name: test_annotation_error[degrees.{d: it, x: degrees.{a: d.years.year + years.year}}]
   '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  operator '+' cannot be applied between two lists of different rows; pair them inside a value projection, e.g. items.(count * price)
   
   1 | degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
     |                                ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -825,7 +801,7 @@
 # ---
 # name: test_annotation_error[degrees.{x: years.modules.credits + years.year}]
   '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  operator '+' cannot be applied between two lists of different rows; pair them inside a value projection, e.g. items.(count * price)
   
   1 | degrees.{x: years.modules.credits + years.year}
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -877,14 +853,6 @@
   
   1 | group(by: {title})
     | ^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[group(courses, by: {k: lectures.week + lectures.week})]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | group(courses, by: {k: lectures.week + lectures.week})
-    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[group(courses, by: {lectures.{week}})]
@@ -973,14 +941,6 @@
   
   1 | group(results, by: {student_name}).value.{student_name}
     |                                           ^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[group(results, by: {student_name}).{d: value.grade - value.grade}]
-  '''
-  operator '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | group(results, by: {student_name}).{d: value.grade - value.grade}
-    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[group(results, by: {student_name}).{grade}]
@@ -1287,35 +1247,11 @@
     | ^^^^^
   '''
 # ---
-# name: test_annotation_error[students.cohort + students.cohort]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | students.cohort + students.cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
 # name: test_annotation_error[students.cohort + students[cohort >= 2024].cohort]
   '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  operator '+' cannot be applied between two lists of different rows; pair them inside a value projection, e.g. items.(count * price)
   
   1 | students.cohort + students[cohort >= 2024].cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[students.cohort = students.cohort]
-  '''
-  operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | students.cohort = students.cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_annotation_error[students.cohort > 2023 and students.cohort < 2025]
-  '''
-  operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | students.cohort > 2023 and students.cohort < 2025
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
@@ -1341,14 +1277,6 @@
   
   1 | students.cohort[value >= 2024]
     |                 ^^^^^
-  '''
-# ---
-# name: test_annotation_error[students.{c: cohort}.c + students.cohort]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | students.{c: cohort}.c + students.cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[students.{x: cohort, x[it > 0]}]
@@ -1409,10 +1337,10 @@
 # ---
 # name: test_annotation_error[sum(courses.lectures.week * courses.lectures.week)]
   '''
-  operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
   1 | sum(courses.lectures.week * courses.lectures.week)
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_annotation_error[sum(courses.lectures.week)]
@@ -2910,14 +2838,6 @@
     |                  ^^^^
   '''
 # ---
-# name: test_pipe_annotation_error[students.cohort | it + it]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | students.cohort | it + it
-    |                   ^^^^^^^
-  '''
-# ---
 # name: test_pipe_annotation_error[students.{a: name} | a]
   '''
   name 'a' not in scope
@@ -3176,11 +3096,29 @@
 # name: test_scalar_expression_annotations[7.5 % 2]
   'float'
 # ---
+# name: test_scalar_expression_annotations[courses.lectures.week * courses.lectures.week]
+  'int @ (A, B)'
+# ---
+# name: test_scalar_expression_annotations[courses.{a: lectures.week, b: a + a}]
+  '{a: int @ (B,), b: int @ (B,)} @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[courses.{q: lectures.week + lectures.week}]
+  '{q: int @ (B,)} @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[courses[any(lectures.week > 1 and lectures.week < 3)]]
+  '{title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)'
+# ---
 # name: test_scalar_expression_annotations[grading.distinction_mark - grading.pass_mark]
   'int'
 # ---
 # name: test_scalar_expression_annotations[grading.pass_mark + grading.distinction_mark]
   'int'
+# ---
+# name: test_scalar_expression_annotations[group(courses, by: {k: lectures.week + lectures.week})]
+  '{k: int @ (B,), value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (D,)} @ (C,)} @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[group(results, by: {student_name}).{d: value.grade - value.grade}]
+  '{d: int @ (B,)} @ (A,)'
 # ---
 # name: test_scalar_expression_annotations[not (1 = 1)]
   'bool'
@@ -3200,8 +3138,23 @@
 # name: test_scalar_expression_annotations[results.{grade, r: grade % 10}]
   '{grade: int, r: int} @ (A,)'
 # ---
+# name: test_scalar_expression_annotations[students.cohort + students.cohort]
+  'int @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[students.cohort = students.cohort]
+  'bool @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[students.cohort > 2023 and students.cohort < 2025]
+  'bool @ (A,)'
+# ---
 # name: test_scalar_expression_annotations[students.cohort >= 2024]
   'bool @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[students.cohort | it + it]
+  'int @ (A,)'
+# ---
+# name: test_scalar_expression_annotations[students.{c: cohort}.c + students.cohort]
+  'int @ (A,)'
 # ---
 # name: test_scalar_expression_annotations[term.weeks * 2]
   'int'
@@ -3214,6 +3167,9 @@
 # ---
 # name: test_scalar_expression_annotations[true or false]
   'bool'
+# ---
+# name: test_scalar_expression_annotations[{a: students.cohort, b: students.cohort}.(a + b)]
+  'int @ (A,)'
 # ---
 # name: test_scalar_expression_annotations[{x: 3}.x * 2]
   'int'
@@ -3482,14 +3438,6 @@
   
   1 | term.(nope)
     |       ^^^^
-  '''
-# ---
-# name: test_value_projection_annotation_error[{a: students.cohort, b: students.cohort}.(a + b)]
-  '''
-  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-  1 | {a: students.cohort, b: students.cohort}.(a + b)
-    |                                           ^^^^^
   '''
 # ---
 # name: test_value_projection_annotation_error[{x: 1}.(x + 1).(x)]
