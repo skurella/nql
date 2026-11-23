@@ -1434,11 +1434,11 @@ query "min(students.cohort)"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
-  %2 = aggregate min %1 : int
+  %2 = aggregate min %1 : int?
 graph root %2
   %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
   %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 4-19  tree int@(A)
-  %2 aggregate "min"  : int  span 0-20  tree int
+  %2 aggregate "min"  : int?  span 0-20  tree int
   %0 -> %1 producer
   %1 -> %2 operand
 result type int
@@ -1452,11 +1452,11 @@ query "max(students.cohort)"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
-  %2 = aggregate max %1 : int
+  %2 = aggregate max %1 : int?
 graph root %2
   %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
   %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 4-19  tree int@(A)
-  %2 aggregate "max"  : int  span 0-20  tree int
+  %2 aggregate "max"  : int?  span 0-20  tree int
   %0 -> %1 producer
   %1 -> %2 operand
 result type int
@@ -1470,11 +1470,11 @@ query "avg(students.cohort)"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
-  %2 = aggregate avg %1 : float
+  %2 = aggregate avg %1 : float?
 graph root %2
   %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
   %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 4-19  tree int@(A)
-  %2 aggregate "avg"  : float  span 0-20  tree float
+  %2 aggregate "avg"  : float?  span 0-20  tree float
   %0 -> %1 producer
   %1 -> %2 operand
 result type float
@@ -1491,14 +1491,14 @@ plan
   %2 = literal 1.0 : float
   %3 = lift %2 to %1 zip_depth 0 : float @ (A,)
   %4 = binary_expr * %1 %3 : float @ (A,)
-  %5 = aggregate avg %4 : float
+  %5 = aggregate avg %4 : float?
 graph root %5
   %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
   %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 4-19  tree int@(A)
   %2 literal "1.0"  : float  span 22-25  tree float
   %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 22-25  tree float@(A)
   %4 binary_expr "*"  : float @ (A,)  alignments (A)  span 4-25  tree float@(A)
-  %5 aggregate "avg"  : float  span 0-26  tree float
+  %5 aggregate "avg"  : float?  span 0-26  tree float
   %0 -> %1 producer
   %2 -> %3 producer
   %1 -> %3 donor shape=true
@@ -1882,14 +1882,14 @@ plan
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = flatten %3 : int @ (D,)
-  %5 = aggregate max %4 : int
+  %5 = aggregate max %4 : int?
 graph root %5
   %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 12-19  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
   %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 12-25  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
   %2 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 12-33  tree struct@(A, B, C){code: text, credits: int}
   %3 field_access "credits"  : int @ (A, B, C)  alignments (A, B, C)  span 12-41  tree int@(A, B, C)
   %4 flatten  : int @ (D,)  alignments (D)  span 4-42  tree int@(D)
-  %5 aggregate "max"  : int  span 0-43  tree int
+  %5 aggregate "max"  : int?  span 0-43  tree int
   %0 -> %1 producer
   %1 -> %2 producer
   %2 -> %3 producer
@@ -1912,14 +1912,14 @@ plan
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = flatten %3 : int @ (D,)
-  %5 = aggregate avg %4 : float
+  %5 = aggregate avg %4 : float?
 graph root %5
   %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 12-19  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
   %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 12-25  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
   %2 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 12-33  tree struct@(A, B, C){code: text, credits: int}
   %3 field_access "credits"  : int @ (A, B, C)  alignments (A, B, C)  span 12-41  tree int@(A, B, C)
   %4 flatten  : int @ (D,)  alignments (D)  span 4-42  tree int@(D)
-  %5 aggregate "avg"  : float  span 0-43  tree float
+  %5 aggregate "avg"  : float?  span 0-43  tree float
   %0 -> %1 producer
   %1 -> %2 producer
   %2 -> %3 producer
@@ -1934,6 +1934,180 @@ hover
   12-33 struct@(B, C, D){code: text, credits: int}
   12-25 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
   12-19 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+
+query "min(students[false].cohort)"
+plan
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
+  %4 = field_access %3 "cohort" : int @ (B,)
+  %5 = aggregate min %4 : int?
+graph root %5
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
+  %1 literal "false"  : bool  span 13-18  tree bool
+  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 13-18  tree bool@(A)
+  %3 filter  : {name: text, cohort: int} @ (B,)  alignments (B)  span 12-19  tree struct@(B){name: text, cohort: int}
+  %4 field_access "cohort"  : int @ (B,)  alignments (B)  span 4-26  tree int@(B)
+  %5 aggregate "min"  : int?  span 0-27  tree int
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %4 -> %5 operand
+result type int
+result undefined
+hover
+  0-27 int
+  4-26 int@(A)
+  4-19 struct@(A){name: text, cohort: int}
+  4-12 struct@(B){name: text, cohort: int}
+  13-18 bool@(B)
+
+query "max(students[false].cohort)"
+plan
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
+  %4 = field_access %3 "cohort" : int @ (B,)
+  %5 = aggregate max %4 : int?
+graph root %5
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
+  %1 literal "false"  : bool  span 13-18  tree bool
+  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 13-18  tree bool@(A)
+  %3 filter  : {name: text, cohort: int} @ (B,)  alignments (B)  span 12-19  tree struct@(B){name: text, cohort: int}
+  %4 field_access "cohort"  : int @ (B,)  alignments (B)  span 4-26  tree int@(B)
+  %5 aggregate "max"  : int?  span 0-27  tree int
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %4 -> %5 operand
+result type int
+result undefined
+hover
+  0-27 int
+  4-26 int@(A)
+  4-19 struct@(A){name: text, cohort: int}
+  4-12 struct@(B){name: text, cohort: int}
+  13-18 bool@(B)
+
+query "avg(students[false].cohort)"
+plan
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
+  %4 = field_access %3 "cohort" : int @ (B,)
+  %5 = aggregate avg %4 : float?
+graph root %5
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
+  %1 literal "false"  : bool  span 13-18  tree bool
+  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 13-18  tree bool@(A)
+  %3 filter  : {name: text, cohort: int} @ (B,)  alignments (B)  span 12-19  tree struct@(B){name: text, cohort: int}
+  %4 field_access "cohort"  : int @ (B,)  alignments (B)  span 4-26  tree int@(B)
+  %5 aggregate "avg"  : float?  span 0-27  tree float
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %4 -> %5 operand
+result type float
+result undefined
+hover
+  0-27 float
+  4-26 int@(A)
+  4-19 struct@(A){name: text, cohort: int}
+  4-12 struct@(B){name: text, cohort: int}
+  13-18 bool@(B)
+
+query "degrees.{x: min(flatten(years.modules.credits))}"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = field_access %2 "credits" : int @ (A, B, C)
+  %4 = flatten %3 : int @ (A, D)
+  %5 = aggregate min %4 : int? @ (A,)
+  %6 = projection from %0 {x: %5} : {x: int?} @ (A,)
+graph root %6
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 24-29  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 24-37  tree struct@(A, B, C){code: text, credits: int}
+  %3 field_access "credits"  : int @ (A, B, C)  alignments (A, B, C)  span 24-45  tree int@(A, B, C)
+  %4 flatten  : int @ (A, D)  alignments (A, D)  span 16-46  tree int@(A, D)
+  %5 aggregate "min"  : int? @ (A,)  alignments (A)  span 12-47  tree int@(A)
+  %6 projection  : {x: int?} @ (A,)  alignments (A)  span 7-48  tree struct@(A){x: int}
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 operand
+  %0 -> %6 input shape=true
+  %5 -> %6 x
+result type struct@(A){x: int}
+result [{"x":15},{"x":15},{"x":null}]
+hover
+  0-48 struct@(A){x: int}
+  0-7 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  9-47 int@(A)
+  12-47 int@(A)
+  16-46 int@(A, D)
+  24-45 int@(A, B, C)
+  24-37 struct@(A, B, C){code: text, credits: int}
+  24-29 struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+
+query "degrees.{x: avg(flatten(years.modules.credits)) ?? 0}"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = field_access %2 "credits" : int @ (A, B, C)
+  %4 = flatten %3 : int @ (A, D)
+  %5 = aggregate avg %4 : float? @ (A,)
+  %6 = literal 0 : int
+  %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
+  %8 = coalesce %5 %7 to_float True : float @ (A,)
+  %9 = projection from %0 {x: %8} : {x: float} @ (A,)
+graph root %9
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 24-29  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 24-37  tree struct@(A, B, C){code: text, credits: int}
+  %3 field_access "credits"  : int @ (A, B, C)  alignments (A, B, C)  span 24-45  tree int@(A, B, C)
+  %4 flatten  : int @ (A, D)  alignments (A, D)  span 16-46  tree int@(A, D)
+  %5 aggregate "avg"  : float? @ (A,)  alignments (A)  span 12-47  tree float@(A)
+  %6 literal "0"  : int  span 51-52  tree int
+  %7 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 51-52  tree int@(A)
+  %8 coalesce  : float @ (A,)  alignments (A)  span 12-52  tree float@(A) other to_float=true
+  %9 projection  : {x: float} @ (A,)  alignments (A)  span 7-53  tree struct@(A){x: float}
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 operand
+  %6 -> %7 producer
+  %0 -> %7 donor shape=true
+  %5 -> %8 value
+  %7 -> %8 fallback
+  %0 -> %9 input shape=true
+  %8 -> %9 x
+result type struct@(A){x: float}
+result [{"x":21.666666666666668},{"x":15},{"x":0}]
+hover
+  0-53 struct@(A){x: float}
+  0-7 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  9-52 float@(A)
+  12-52 float@(A)
+  12-47 float@(A)
+  16-46 int@(A, D)
+  24-45 int@(A, B, C)
+  24-37 struct@(A, B, C){code: text, credits: int}
+  24-29 struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  51-52 int@(A)
 
 query "{total: sum(flatten(degrees.years.modules.credits))}"
 plan
@@ -2752,55 +2926,59 @@ hover
   43-44 int@(D)
   47-51 text@(A)
 
-query "students[cohort = max(students.cohort)].{name}"
+query "students[cohort = max(students.cohort)!].{name}"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = scan 'students' : {name: text, cohort: int} @ (A,)
   %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, A)
   %4 = field_access %3 "cohort" : int @ (A, A)
-  %5 = aggregate max %4 : int @ (A,)
-  %6 = binary_expr = %1 %5 : bool @ (A,)
-  %7 = filter %0 by %6 : {name: text, cohort: int} @ (B,)
-  %8 = field_access %7 "name" : text @ (B,)
-  %9 = projection from %7 {name: %8} : {name: text} @ (B,)
-graph root %9
+  %5 = aggregate max %4 : int? @ (A,)
+  %6 = assert_present %5 depth 1 : int @ (A,)
+  %7 = binary_expr = %1 %6 : bool @ (A,)
+  %8 = filter %0 by %7 : {name: text, cohort: int} @ (B,)
+  %9 = field_access %8 "name" : text @ (B,)
+  %10 = projection from %8 {name: %9} : {name: text} @ (B,)
+graph root %10
   %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
   %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 9-15  tree int@(A)
   %2 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 22-30  tree struct@(A){name: text, cohort: int}
   %3 lift  : {name: text, cohort: int} @ (A, A)  alignments (A, A)  zip_depth 0  span 22-30  tree struct@(A, A){name: text, cohort: int}
   %4 field_access "cohort"  : int @ (A, A)  alignments (A, A)  span 22-37  tree int@(A, A)
-  %5 aggregate "max"  : int @ (A,)  alignments (A)  span 18-38  tree int@(A)
-  %6 binary_expr "="  : bool @ (A,)  alignments (A)  span 9-38  tree bool@(A)
-  %7 filter  : {name: text, cohort: int} @ (B,)  alignments (B)  span 8-39  tree struct@(B){name: text, cohort: int}
-  %8 field_access "name"  : text @ (B,)  alignments (B)  span 41-45  tree text@(B)
-  %9 projection  : {name: text} @ (B,)  alignments (B)  span 39-46  tree struct@(B){name: text}
+  %5 aggregate "max"  : int? @ (A,)  alignments (A)  span 18-38  tree int@(A)
+  %6 assert_present  : int @ (A,)  alignments (A)  span 18-39  tree int@(A) other depth=1
+  %7 binary_expr "="  : bool @ (A,)  alignments (A)  span 9-39  tree bool@(A)
+  %8 filter  : {name: text, cohort: int} @ (B,)  alignments (B)  span 8-40  tree struct@(B){name: text, cohort: int}
+  %9 field_access "name"  : text @ (B,)  alignments (B)  span 42-46  tree text@(B)
+  %10 projection  : {name: text} @ (B,)  alignments (B)  span 40-47  tree struct@(B){name: text}
   %0 -> %1 producer
   %2 -> %3 producer
   %0 -> %3 donor shape=true
   %3 -> %4 producer
   %4 -> %5 operand
-  %1 -> %6 left
-  %5 -> %6 right
-  %0 -> %7 input
-  %6 -> %7 predicate
-  %7 -> %8 producer
-  %7 -> %9 input shape=true
-  %8 -> %9 name
+  %5 -> %6 operand
+  %1 -> %7 left
+  %6 -> %7 right
+  %0 -> %8 input
+  %7 -> %8 predicate
+  %8 -> %9 producer
+  %8 -> %10 input shape=true
+  %9 -> %10 name
 result type struct@(B){name: text}
 result [{"name":"Ada"},{"name":"Katherine"}]
 hover
-  0-46 struct@(A){name: text}
-  0-39 struct@(A){name: text, cohort: int}
+  0-47 struct@(A){name: text}
+  0-40 struct@(A){name: text, cohort: int}
   0-8 struct@(B){name: text, cohort: int}
-  9-38 bool@(B)
+  9-39 bool@(B)
   9-15 int@(B)
+  18-39 int@(B)
   18-38 int@(B)
   22-37 int@(B, B)
   22-30 struct@(B, B){name: text, cohort: int}
-  41-45 text@(A)
+  42-46 text@(A)
 
-query "students[cohort = max(students[true].cohort)].{name}"
+query "students[cohort = max(students[true].cohort)!].{name}"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -2810,12 +2988,13 @@ plan
   %5 = lift %4 to %3 zip_depth 0 : bool @ (A, A)
   %6 = filter %3 by %5 : {name: text, cohort: int} @ (A, B)
   %7 = field_access %6 "cohort" : int @ (A, B)
-  %8 = aggregate max %7 : int @ (A,)
-  %9 = binary_expr = %1 %8 : bool @ (A,)
-  %10 = filter %0 by %9 : {name: text, cohort: int} @ (C,)
-  %11 = field_access %10 "name" : text @ (C,)
-  %12 = projection from %10 {name: %11} : {name: text} @ (C,)
-graph root %12
+  %8 = aggregate max %7 : int? @ (A,)
+  %9 = assert_present %8 depth 1 : int @ (A,)
+  %10 = binary_expr = %1 %9 : bool @ (A,)
+  %11 = filter %0 by %10 : {name: text, cohort: int} @ (C,)
+  %12 = field_access %11 "name" : text @ (C,)
+  %13 = projection from %11 {name: %12} : {name: text} @ (C,)
+graph root %13
   %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
   %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 9-15  tree int@(A)
   %2 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 22-30  tree struct@(A){name: text, cohort: int}
@@ -2824,11 +3003,12 @@ graph root %12
   %5 lift  : bool @ (A, A)  alignments (A, A)  zip_depth 0  span 31-35  tree bool@(A, A)
   %6 filter  : {name: text, cohort: int} @ (A, B)  alignments (A, B)  span 30-36  tree struct@(A, B){name: text, cohort: int}
   %7 field_access "cohort"  : int @ (A, B)  alignments (A, B)  span 22-43  tree int@(A, B)
-  %8 aggregate "max"  : int @ (A,)  alignments (A)  span 18-44  tree int@(A)
-  %9 binary_expr "="  : bool @ (A,)  alignments (A)  span 9-44  tree bool@(A)
-  %10 filter  : {name: text, cohort: int} @ (C,)  alignments (C)  span 8-45  tree struct@(C){name: text, cohort: int}
-  %11 field_access "name"  : text @ (C,)  alignments (C)  span 47-51  tree text@(C)
-  %12 projection  : {name: text} @ (C,)  alignments (C)  span 45-52  tree struct@(C){name: text}
+  %8 aggregate "max"  : int? @ (A,)  alignments (A)  span 18-44  tree int@(A)
+  %9 assert_present  : int @ (A,)  alignments (A)  span 18-45  tree int@(A) other depth=1
+  %10 binary_expr "="  : bool @ (A,)  alignments (A)  span 9-45  tree bool@(A)
+  %11 filter  : {name: text, cohort: int} @ (C,)  alignments (C)  span 8-46  tree struct@(C){name: text, cohort: int}
+  %12 field_access "name"  : text @ (C,)  alignments (C)  span 48-52  tree text@(C)
+  %13 projection  : {name: text} @ (C,)  alignments (C)  span 46-53  tree struct@(C){name: text}
   %0 -> %1 producer
   %2 -> %3 producer
   %0 -> %3 donor shape=true
@@ -2838,27 +3018,29 @@ graph root %12
   %5 -> %6 predicate
   %6 -> %7 producer
   %7 -> %8 operand
-  %1 -> %9 left
-  %8 -> %9 right
-  %0 -> %10 input
-  %9 -> %10 predicate
-  %10 -> %11 producer
-  %10 -> %12 input shape=true
-  %11 -> %12 name
+  %8 -> %9 operand
+  %1 -> %10 left
+  %9 -> %10 right
+  %0 -> %11 input
+  %10 -> %11 predicate
+  %11 -> %12 producer
+  %11 -> %13 input shape=true
+  %12 -> %13 name
 result type struct@(C){name: text}
 result [{"name":"Ada"},{"name":"Katherine"}]
 hover
-  0-52 struct@(A){name: text}
-  0-45 struct@(A){name: text, cohort: int}
+  0-53 struct@(A){name: text}
+  0-46 struct@(A){name: text, cohort: int}
   0-8 struct@(B){name: text, cohort: int}
-  9-44 bool@(B)
+  9-45 bool@(B)
   9-15 int@(B)
+  18-45 int@(B)
   18-44 int@(B)
   22-43 int@(B, C)
   22-36 struct@(B, C){name: text, cohort: int}
   22-30 struct@(B, B){name: text, cohort: int}
   31-35 bool@(B, B)
-  47-51 text@(A)
+  48-52 text@(A)
 
 query "students[any(students.cohort > 2000)]"
 plan
@@ -3789,11 +3971,11 @@ plan
   %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
   %7 = aggregate count %6 : int @ (B,)
   %8 = field_access %6 "grade" : int @ (B, C)
-  %9 = aggregate max %8 : int @ (B,)
-  %10 = projection from %4 {n: %7, m: %9} : {n: int, m: int} @ (B,)
+  %9 = aggregate max %8 : int? @ (B,)
+  %10 = projection from %4 {n: %7, m: %9} : {n: int, m: int?} @ (B,)
   %11 = field_access %10 "n" : int @ (B,)
-  %12 = field_access %10 "m" : int @ (B,)
-  %13 = projection from %3 {student_name: %5, n: %11, m: %12} : {student_name: text, n: int, m: int} @ (B,)
+  %12 = field_access %10 "m" : int? @ (B,)
+  %13 = projection from %3 {student_name: %5, n: %11, m: %12} : {student_name: text, n: int, m: int?} @ (B,)
 graph root %13
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
@@ -3804,11 +3986,11 @@ graph root %13
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 56-57  tree struct@(B, C){course_title: text, grade: int}
   %7 aggregate "count"  : int @ (B,)  alignments (B)  span 50-58  tree int@(B)
   %8 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 67-74  tree int@(B, C)
-  %9 aggregate "max"  : int @ (B,)  alignments (B)  span 63-75  tree int@(B)
-  %10 projection  : {n: int, m: int} @ (B,)  alignments (B)  span 41-76  tree struct@(B){n: int, m: int}
+  %9 aggregate "max"  : int? @ (B,)  alignments (B)  span 63-75  tree int@(B)
+  %10 projection  : {n: int, m: int?} @ (B,)  alignments (B)  span 41-76  tree struct@(B){n: int, m: int}
   %11 field_access "n"  : int @ (B,)  alignments (B)  span 47-58  tree int@(B)
-  %12 field_access "m"  : int @ (B,)  alignments (B)  span 60-75  tree int@(B)
-  %13 projection  : {student_name: text, n: int, m: int} @ (B,)  alignments (B)  span 0-77  tree struct@(B){student_name: text, n: int, m: int}
+  %12 field_access "m"  : int? @ (B,)  alignments (B)  span 60-75  tree int@(B)
+  %13 projection  : {student_name: text, n: int, m: int?} @ (B,)  alignments (B)  span 0-77  tree struct@(B){student_name: text, n: int, m: int}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -3859,11 +4041,11 @@ plan
   %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
   %7 = aggregate count %6 : int @ (B,)
   %8 = field_access %6 "grade" : int @ (B, C)
-  %9 = aggregate max %8 : int @ (B,)
-  %10 = projection from %4 {n: %7, m: %9} : {n: int, m: int} @ (B,)
+  %9 = aggregate max %8 : int? @ (B,)
+  %10 = projection from %4 {n: %7, m: %9} : {n: int, m: int?} @ (B,)
   %11 = field_access %10 "n" : int @ (B,)
-  %12 = field_access %10 "m" : int @ (B,)
-  %13 = projection from %3 {student_name: %5, n: %11, m: %12} : {student_name: text, n: int, m: int} @ (B,)
+  %12 = field_access %10 "m" : int? @ (B,)
+  %13 = projection from %3 {student_name: %5, n: %11, m: %12} : {student_name: text, n: int, m: int?} @ (B,)
 graph root %13
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
@@ -3874,11 +4056,11 @@ graph root %13
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 51-53  tree struct@(B, C){course_title: text, grade: int}
   %7 aggregate "count"  : int @ (B,)  alignments (B)  span 45-54  tree int@(B)
   %8 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 63-71  tree int@(B, C)
-  %9 aggregate "max"  : int @ (B,)  alignments (B)  span 59-72  tree int@(B)
-  %10 projection  : {n: int, m: int} @ (B,)  alignments (B)  span 41-73  tree struct@(B){n: int, m: int}
+  %9 aggregate "max"  : int? @ (B,)  alignments (B)  span 59-72  tree int@(B)
+  %10 projection  : {n: int, m: int?} @ (B,)  alignments (B)  span 41-73  tree struct@(B){n: int, m: int}
   %11 field_access "n"  : int @ (B,)  alignments (B)  span 42-54  tree int@(B)
-  %12 field_access "m"  : int @ (B,)  alignments (B)  span 56-72  tree int@(B)
-  %13 projection  : {student_name: text, n: int, m: int} @ (B,)  alignments (B)  span 0-74  tree struct@(B){student_name: text, n: int, m: int}
+  %12 field_access "m"  : int? @ (B,)  alignments (B)  span 56-72  tree int@(B)
+  %13 projection  : {student_name: text, n: int, m: int?} @ (B,)  alignments (B)  span 0-74  tree struct@(B){student_name: text, n: int, m: int}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -5443,12 +5625,12 @@ plan
   %7 = field_access %6 "grade" : int @ (B, C)
   %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
   %9 = field_access %8 "grade" : int @ (B, C, C)
-  %10 = aggregate avg %9 : float @ (B, C)
-  %11 = binary_expr - %7 %10 : float @ (B, C)
-  %12 = projection from %6 {d: %11} : {d: float} @ (B, C)
-  %13 = projection from %4 {x: %12} : {x: {d: float} @ (C,)} @ (B,)
-  %14 = field_access %13 "x" : {d: float} @ (B, C)
-  %15 = projection from %3 {student_name: %5, x: %14} : {student_name: text, x: {d: float} @ (C,)} @ (B,)
+  %10 = aggregate avg %9 : float? @ (B, C)
+  %11 = binary_expr - %7 %10 : float? @ (B, C)
+  %12 = projection from %6 {d: %11} : {d: float?} @ (B, C)
+  %13 = projection from %4 {x: %12} : {x: {d: float?} @ (C,)} @ (B,)
+  %14 = field_access %13 "x" : {d: float?} @ (B, C)
+  %15 = projection from %3 {student_name: %5, x: %14} : {student_name: text, x: {d: float?} @ (C,)} @ (B,)
 graph root %15
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
@@ -5460,12 +5642,12 @@ graph root %15
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 56-61  tree int@(B, C)
   %8 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 68-69  tree struct@(B, C, C){course_title: text, grade: int}
   %9 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 68-75  tree int@(B, C, C)
-  %10 aggregate "avg"  : float @ (B, C)  alignments (B, C)  span 64-76  tree float@(B, C)
-  %11 binary_expr "-"  : float @ (B, C)  alignments (B, C)  span 56-76  tree float@(B, C)
-  %12 projection  : {d: float} @ (B, C)  alignments (B, C)  span 51-77  tree struct@(B, C){d: float}
-  %13 projection  : {x: {d: float} @ (C,)} @ (B,)  alignments (B)  span 41-78  tree struct@(B){x: struct@(C){d: float}}
-  %14 field_access "x"  : {d: float} @ (B, C)  alignments (B, C)  span 47-77  tree struct@(B, C){d: float}
-  %15 projection  : {student_name: text, x: {d: float} @ (C,)} @ (B,)  alignments (B)  span 0-79  tree struct@(B){student_name: text, x: struct@(C){d: float}}
+  %10 aggregate "avg"  : float? @ (B, C)  alignments (B, C)  span 64-76  tree float@(B, C)
+  %11 binary_expr "-"  : float? @ (B, C)  alignments (B, C)  span 56-76  tree float@(B, C)
+  %12 projection  : {d: float?} @ (B, C)  alignments (B, C)  span 51-77  tree struct@(B, C){d: float}
+  %13 projection  : {x: {d: float?} @ (C,)} @ (B,)  alignments (B)  span 41-78  tree struct@(B){x: struct@(C){d: float}}
+  %14 field_access "x"  : {d: float?} @ (B, C)  alignments (B, C)  span 47-77  tree struct@(B, C){d: float}
+  %15 projection  : {student_name: text, x: {d: float?} @ (C,)} @ (B,)  alignments (B)  span 0-79  tree struct@(B){student_name: text, x: struct@(C){d: float}}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -5510,7 +5692,7 @@ hover
   68-75 int@(A, B, B)
   68-69 struct@(A, B, B){course_title: text, grade: int}
 
-query "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})"
+query "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)!].course_title})"
 plan
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
   %1 = field_access %0 "student_name" : text @ (A,)
@@ -5522,31 +5704,33 @@ plan
   %7 = field_access %6 "grade" : int @ (B, C)
   %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
   %9 = field_access %8 "grade" : int @ (B, C, C)
-  %10 = aggregate max %9 : int @ (B, C)
-  %11 = binary_expr = %7 %10 : bool @ (B, C)
-  %12 = filter %6 by %11 : {course_title: text, grade: int} @ (B, D)
-  %13 = field_access %12 "course_title" : text @ (B, D)
-  %14 = projection from %4 {top: %13} : {top: text @ (D,)} @ (B,)
-  %15 = field_access %14 "top" : text @ (B, D)
-  %16 = projection from %3 {student_name: %5, top: %15} : {student_name: text, top: text @ (D,)} @ (B,)
-graph root %16
+  %10 = aggregate max %9 : int? @ (B, C)
+  %11 = assert_present %10 depth 2 : int @ (B, C)
+  %12 = binary_expr = %7 %11 : bool @ (B, C)
+  %13 = filter %6 by %12 : {course_title: text, grade: int} @ (B, D)
+  %14 = field_access %13 "course_title" : text @ (B, D)
+  %15 = projection from %4 {top: %14} : {top: text @ (D,)} @ (B,)
+  %16 = field_access %15 "top" : text @ (B, D)
+  %17 = projection from %3 {student_name: %5, top: %16} : {student_name: text, top: text @ (D,)} @ (B,)
+graph root %17
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
   %2 projection  : {student_name: text} @ (A,)  alignments (A)  span 19-33  tree struct@(A){student_name: text}
-  %3 group  : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)  alignments (B)  span 0-90  tree struct@(B){key: struct{student_name: text}, value: struct@(C){course_title: text, grade: int}}
-  %4 field_access "key"  : {student_name: text} @ (B,)  alignments (B)  span 0-90  tree struct@(B){student_name: text}
+  %3 group  : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)  alignments (B)  span 0-91  tree struct@(B){key: struct{student_name: text}, value: struct@(C){course_title: text, grade: int}}
+  %4 field_access "key"  : {student_name: text} @ (B,)  alignments (B)  span 0-91  tree struct@(B){student_name: text}
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 52-53  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 54-59  tree int@(B, C)
   %8 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 66-67  tree struct@(B, C, C){course_title: text, grade: int}
   %9 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 66-73  tree int@(B, C, C)
-  %10 aggregate "max"  : int @ (B, C)  alignments (B, C)  span 62-74  tree int@(B, C)
-  %11 binary_expr "="  : bool @ (B, C)  alignments (B, C)  span 54-74  tree bool@(B, C)
-  %12 filter  : {course_title: text, grade: int} @ (B, D)  alignments (B, D)  span 53-75  tree struct@(B, D){course_title: text, grade: int}
-  %13 field_access "course_title"  : text @ (B, D)  alignments (B, D)  span 52-88  tree text@(B, D)
-  %14 projection  : {top: text @ (D,)} @ (B,)  alignments (B)  span 41-89  tree struct@(B){top: text@(D)}
-  %15 field_access "top"  : text @ (B, D)  alignments (B, D)  span 47-88  tree text@(B, D)
-  %16 projection  : {student_name: text, top: text @ (D,)} @ (B,)  alignments (B)  span 0-90  tree struct@(B){student_name: text, top: text@(D)}
+  %10 aggregate "max"  : int? @ (B, C)  alignments (B, C)  span 62-74  tree int@(B, C)
+  %11 assert_present  : int @ (B, C)  alignments (B, C)  span 62-75  tree int@(B, C) other depth=2
+  %12 binary_expr "="  : bool @ (B, C)  alignments (B, C)  span 54-75  tree bool@(B, C)
+  %13 filter  : {course_title: text, grade: int} @ (B, D)  alignments (B, D)  span 53-76  tree struct@(B, D){course_title: text, grade: int}
+  %14 field_access "course_title"  : text @ (B, D)  alignments (B, D)  span 52-89  tree text@(B, D)
+  %15 projection  : {top: text @ (D,)} @ (B,)  alignments (B)  span 41-90  tree struct@(B){top: text@(D)}
+  %16 field_access "top"  : text @ (B, D)  alignments (B, D)  span 47-89  tree text@(B, D)
+  %17 projection  : {student_name: text, top: text @ (D,)} @ (B,)  alignments (B)  span 0-91  tree struct@(B){student_name: text, top: text@(D)}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -5560,34 +5744,36 @@ graph root %16
   %6 -> %8 donor shape=true
   %8 -> %9 producer
   %9 -> %10 operand
-  %7 -> %11 left
-  %10 -> %11 right
-  %6 -> %12 input
-  %11 -> %12 predicate
-  %12 -> %13 producer
-  %4 -> %14 input shape=true
-  %13 -> %14 top
-  %14 -> %15 producer
-  %3 -> %16 input shape=true
-  %5 -> %16 student_name
-  %15 -> %16 top
+  %10 -> %11 operand
+  %7 -> %12 left
+  %11 -> %12 right
+  %6 -> %13 input
+  %12 -> %13 predicate
+  %13 -> %14 producer
+  %4 -> %15 input shape=true
+  %14 -> %15 top
+  %15 -> %16 producer
+  %3 -> %17 input shape=true
+  %5 -> %17 student_name
+  %16 -> %17 top
 result type struct@(B){student_name: text, top: text@(D)}
 result [{"student_name":"Ada","top":["Signals and Systems"]},{"student_name":"Grace","top":["Information Theory"]},{"student_name":"Katherine","top":["VLSI Design"]}]
 hover
-  0-90 struct@(A){student_name: text, top: text@(B)}
+  0-91 struct@(A){student_name: text, top: text@(B)}
   6-13 struct@(C){student_name: text, course_title: text, grade: int}
   15-33 struct@(C){student_name: text}
   19-33 struct@(C){student_name: text}
   20-32 text@(C)
-  35-89 struct@(A){top: text@(B)}
-  41-89 struct@(A){top: text@(B)}
+  35-90 struct@(A){top: text@(B)}
+  41-90 struct@(A){top: text@(B)}
   42-43 struct@(A, D){course_title: text, grade: int}
-  47-88 text@(A, B)
-  52-88 text@(A, B)
-  52-75 struct@(A, B){course_title: text, grade: int}
+  47-89 text@(A, B)
+  52-89 text@(A, B)
+  52-76 struct@(A, B){course_title: text, grade: int}
   52-53 struct@(A, D){course_title: text, grade: int}
-  54-74 bool@(A, D)
+  54-75 bool@(A, D)
   54-59 int@(A, D)
+  62-75 int@(A, D)
   62-74 int@(A, D)
   66-73 int@(A, D, D)
   66-67 struct@(A, D, D){course_title: text, grade: int}
@@ -11785,17 +11971,17 @@ plan
   %5 = field_access %4 "student_name" : text @ (B,)
   %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
   %7 = field_access %6 "grade" : int @ (B, C)
-  %8 = aggregate max %7 : int @ (B,)
+  %8 = aggregate max %7 : int? @ (B,)
   %9 = field_access %6 "grade" : int @ (B, C)
   %10 = literal 90 : int
   %11 = lift %10 to %6 zip_depth 0 : int @ (B, C)
   %12 = binary_expr >= %9 %11 : bool @ (B, C)
   %13 = filter %6 by %12 : {course_title: text, grade: int} @ (B, D)
   %14 = aggregate count %13 : int @ (B,)
-  %15 = projection from %4 {top: %8, n: %14} : {top: int, n: int} @ (B,)
-  %16 = field_access %15 "top" : int @ (B,)
+  %15 = projection from %4 {top: %8, n: %14} : {top: int?, n: int} @ (B,)
+  %16 = field_access %15 "top" : int? @ (B,)
   %17 = field_access %15 "n" : int @ (B,)
-  %18 = projection from %3 {student_name: %5, top: %16, n: %17} : {student_name: text, top: int, n: int} @ (B,)
+  %18 = projection from %3 {student_name: %5, top: %16, n: %17} : {student_name: text, top: int?, n: int} @ (B,)
 graph root %18
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
@@ -11805,17 +11991,17 @@ graph root %18
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 51-53  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 51-59  tree int@(B, C)
-  %8 aggregate "max"  : int @ (B,)  alignments (B)  span 47-60  tree int@(B)
+  %8 aggregate "max"  : int? @ (B,)  alignments (B)  span 47-60  tree int@(B)
   %9 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 74-79  tree int@(B, C)
   %10 literal "90"  : int  span 83-85  tree int
   %11 lift  : int @ (B, C)  alignments (B, C)  zip_depth 0  span 83-85  tree int@(B, C)
   %12 binary_expr ">="  : bool @ (B, C)  alignments (B, C)  span 74-85  tree bool@(B, C)
   %13 filter  : {course_title: text, grade: int} @ (B, D)  alignments (B, D)  span 73-86  tree struct@(B, D){course_title: text, grade: int}
   %14 aggregate "count"  : int @ (B,)  alignments (B)  span 65-87  tree int@(B)
-  %15 projection  : {top: int, n: int} @ (B,)  alignments (B)  span 41-88  tree struct@(B){top: int, n: int}
-  %16 field_access "top"  : int @ (B,)  alignments (B)  span 42-60  tree int@(B)
+  %15 projection  : {top: int?, n: int} @ (B,)  alignments (B)  span 41-88  tree struct@(B){top: int, n: int}
+  %16 field_access "top"  : int? @ (B,)  alignments (B)  span 42-60  tree int@(B)
   %17 field_access "n"  : int @ (B,)  alignments (B)  span 62-87  tree int@(B)
-  %18 projection  : {student_name: text, top: int, n: int} @ (B,)  alignments (B)  span 0-89  tree struct@(B){student_name: text, top: int, n: int}
+  %18 projection  : {student_name: text, top: int?, n: int} @ (B,)  alignments (B)  span 0-89  tree struct@(B){student_name: text, top: int, n: int}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -13071,13 +13257,13 @@ plan
   %7 = field_access %6 "grade" : int @ (B, C)
   %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
   %9 = field_access %8 "grade" : int @ (B, C, C)
-  %10 = aggregate avg %9 : float @ (B, C)
-  %11 = binary_expr - %7 %10 : float @ (B, C)
-  %12 = projection from %6 {g: %7, d: %11} : {g: int, d: float} @ (B, C)
-  %13 = projection from %4 {all: %6, x: %12} : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+  %10 = aggregate avg %9 : float? @ (B, C)
+  %11 = binary_expr - %7 %10 : float? @ (B, C)
+  %12 = projection from %6 {g: %7, d: %11} : {g: int, d: float?} @ (B, C)
+  %13 = projection from %4 {all: %6, x: %12} : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)
   %14 = field_access %13 "all" : {course_title: text, grade: int} @ (B, C)
-  %15 = field_access %13 "x" : {g: int, d: float} @ (B, C)
-  %16 = projection from %3 {student_name: %5, all: %14, x: %15} : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+  %15 = field_access %13 "x" : {g: int, d: float?} @ (B, C)
+  %16 = projection from %3 {student_name: %5, all: %14, x: %15} : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)
 graph root %16
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
@@ -13089,13 +13275,13 @@ graph root %16
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 61-66  tree int@(B, C)
   %8 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 83-86  tree struct@(B, C, C){course_title: text, grade: int}
   %9 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 83-92  tree int@(B, C, C)
-  %10 aggregate "avg"  : float @ (B, C)  alignments (B, C)  span 79-93  tree float@(B, C)
-  %11 binary_expr "-"  : float @ (B, C)  alignments (B, C)  span 71-93  tree float@(B, C)
-  %12 projection  : {g: int, d: float} @ (B, C)  alignments (B, C)  span 56-94  tree struct@(B, C){g: int, d: float}
-  %13 projection  : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)  alignments (B)  span 41-95  tree struct@(B){all: struct@(C){course_title: text, grade: int}, x: struct@(C){g: int, d: float}}
+  %10 aggregate "avg"  : float? @ (B, C)  alignments (B, C)  span 79-93  tree float@(B, C)
+  %11 binary_expr "-"  : float? @ (B, C)  alignments (B, C)  span 71-93  tree float@(B, C)
+  %12 projection  : {g: int, d: float?} @ (B, C)  alignments (B, C)  span 56-94  tree struct@(B, C){g: int, d: float}
+  %13 projection  : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)  alignments (B)  span 41-95  tree struct@(B){all: struct@(C){course_title: text, grade: int}, x: struct@(C){g: int, d: float}}
   %14 field_access "all"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 42-49  tree struct@(B, C){course_title: text, grade: int}
-  %15 field_access "x"  : {g: int, d: float} @ (B, C)  alignments (B, C)  span 51-94  tree struct@(B, C){g: int, d: float}
-  %16 projection  : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)  alignments (B)  span 0-96  tree struct@(B){student_name: text, all: struct@(C){course_title: text, grade: int}, x: struct@(C){g: int, d: float}}
+  %15 field_access "x"  : {g: int, d: float?} @ (B, C)  alignments (B, C)  span 51-94  tree struct@(B, C){g: int, d: float}
+  %16 projection  : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)  alignments (B)  span 0-96  tree struct@(B){student_name: text, all: struct@(C){course_title: text, grade: int}, x: struct@(C){g: int, d: float}}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -15321,12 +15507,12 @@ plan
   %7 = field_access %6 "grade" : int @ (B, C)
   %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
   %9 = field_access %8 "grade" : int @ (B, C, C)
-  %10 = aggregate avg %9 : float @ (B, C)
-  %11 = binary_expr - %7 %10 : float @ (B, C)
-  %12 = projection from %6 {d: %11} : {d: float} @ (B, C)
-  %13 = projection from %4 {x: %12} : {x: {d: float} @ (C,)} @ (B,)
-  %14 = field_access %13 "x" : {d: float} @ (B, C)
-  %15 = projection from %3 {student_name: %5, x: %14} : {student_name: text, x: {d: float} @ (C,)} @ (B,)
+  %10 = aggregate avg %9 : float? @ (B, C)
+  %11 = binary_expr - %7 %10 : float? @ (B, C)
+  %12 = projection from %6 {d: %11} : {d: float?} @ (B, C)
+  %13 = projection from %4 {x: %12} : {x: {d: float?} @ (C,)} @ (B,)
+  %14 = field_access %13 "x" : {d: float?} @ (B, C)
+  %15 = projection from %3 {student_name: %5, x: %14} : {student_name: text, x: {d: float?} @ (C,)} @ (B,)
 graph root %15
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
@@ -15338,12 +15524,12 @@ graph root %15
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 56-61  tree int@(B, C)
   %8 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 68-69  tree struct@(B, C, C){course_title: text, grade: int}
   %9 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 68-75  tree int@(B, C, C)
-  %10 aggregate "avg"  : float @ (B, C)  alignments (B, C)  span 64-76  tree float@(B, C)
-  %11 binary_expr "-"  : float @ (B, C)  alignments (B, C)  span 56-76  tree float@(B, C)
-  %12 projection  : {d: float} @ (B, C)  alignments (B, C)  span 51-77  tree struct@(B, C){d: float}
-  %13 projection  : {x: {d: float} @ (C,)} @ (B,)  alignments (B)  span 41-78  tree struct@(B){x: struct@(C){d: float}}
-  %14 field_access "x"  : {d: float} @ (B, C)  alignments (B, C)  span 47-77  tree struct@(B, C){d: float}
-  %15 projection  : {student_name: text, x: {d: float} @ (C,)} @ (B,)  alignments (B)  span 0-79  tree struct@(B){student_name: text, x: struct@(C){d: float}}
+  %10 aggregate "avg"  : float? @ (B, C)  alignments (B, C)  span 64-76  tree float@(B, C)
+  %11 binary_expr "-"  : float? @ (B, C)  alignments (B, C)  span 56-76  tree float@(B, C)
+  %12 projection  : {d: float?} @ (B, C)  alignments (B, C)  span 51-77  tree struct@(B, C){d: float}
+  %13 projection  : {x: {d: float?} @ (C,)} @ (B,)  alignments (B)  span 41-78  tree struct@(B){x: struct@(C){d: float}}
+  %14 field_access "x"  : {d: float?} @ (B, C)  alignments (B, C)  span 47-77  tree struct@(B, C){d: float}
+  %15 projection  : {student_name: text, x: {d: float?} @ (C,)} @ (B,)  alignments (B)  span 0-79  tree struct@(B){student_name: text, x: struct@(C){d: float}}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -15403,10 +15589,10 @@ plan
   %10 = field_access %9 "grade" : int @ (B, C)
   %11 = lift %9 to %9 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
   %12 = field_access %11 "grade" : int @ (B, C, C)
-  %13 = aggregate avg %12 : float @ (B, C)
-  %14 = binary_expr - %10 %13 : float @ (B, C)
-  %15 = projection from %9 {d: %14} : {d: float} @ (B, C)
-  %16 = projection from %7 {student_name: %8, x: %15} : {student_name: text, x: {d: float} @ (C,)} @ (B,)
+  %13 = aggregate avg %12 : float? @ (B, C)
+  %14 = binary_expr - %10 %13 : float? @ (B, C)
+  %15 = projection from %9 {d: %14} : {d: float?} @ (B, C)
+  %16 = projection from %7 {student_name: %8, x: %15} : {student_name: text, x: {d: float?} @ (C,)} @ (B,)
 graph root %16
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
@@ -15421,10 +15607,10 @@ graph root %16
   %10 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 63-68  tree int@(B, C)
   %11 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 75-80  tree struct@(B, C, C){course_title: text, grade: int}
   %12 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 75-86  tree int@(B, C, C)
-  %13 aggregate "avg"  : float @ (B, C)  alignments (B, C)  span 71-87  tree float@(B, C)
-  %14 binary_expr "-"  : float @ (B, C)  alignments (B, C)  span 63-87  tree float@(B, C)
-  %15 projection  : {d: float} @ (B, C)  alignments (B, C)  span 58-88  tree struct@(B, C){d: float}
-  %16 projection  : {student_name: text, x: {d: float} @ (C,)} @ (B,)  alignments (B)  span 34-89  tree struct@(B){student_name: text, x: struct@(C){d: float}}
+  %13 aggregate "avg"  : float? @ (B, C)  alignments (B, C)  span 71-87  tree float@(B, C)
+  %14 binary_expr "-"  : float? @ (B, C)  alignments (B, C)  span 63-87  tree float@(B, C)
+  %15 projection  : {d: float?} @ (B, C)  alignments (B, C)  span 58-88  tree struct@(B, C){d: float}
+  %16 projection  : {student_name: text, x: {d: float?} @ (C,)} @ (B,)  alignments (B)  span 34-89  tree struct@(B){student_name: text, x: struct@(C){d: float}}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -22397,7 +22583,7 @@ plan
   %5 = lift %4 to %3 zip_depth 0 : bool @ (A,)
   %6 = filter %3 by %5 : int @ (B,)
   %7 = lift %2 to %6 zip_depth 0 : int @ (B,)
-  %8 = aggregate max %7 : int
+  %8 = aggregate max %7 : int?
   %9 = restore_null %8 where %0 depth 0 : int?
 graph root %9
   %0 scan "r"  : {f: int}?  span 0-1  tree struct{f: int}
@@ -22408,7 +22594,7 @@ graph root %9
   %5 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 10-15  tree bool@(A)
   %6 filter  : int @ (B,)  alignments (B)  span 9-16  tree int@(B)
   %7 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 18-19  tree int@(B)
-  %8 aggregate "max"  : int  span 3-21  tree int
+  %8 aggregate "max"  : int?  span 3-21  tree int
   %9 restore_null  : int?  span 0-22  tree int
   %0 -> %1 input
   %1 -> %2 producer
@@ -22443,7 +22629,7 @@ plan
   %5 = lift %4 to %3 zip_depth 0 : bool @ (A,)
   %6 = filter %3 by %5 : int @ (B,)
   %7 = lift %2 to %6 zip_depth 0 : int @ (B,)
-  %8 = aggregate max %7 : int
+  %8 = aggregate max %7 : int?
   %9 = restore_null %8 where %0 depth 0 : int?
 graph root %9
   %0 scan "r"  : {f: int}?  span 0-1  tree struct{f: int}
@@ -22454,7 +22640,7 @@ graph root %9
   %5 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 6-11  tree bool@(A)
   %6 filter  : int @ (B,)  alignments (B)  span 5-12  tree int@(B)
   %7 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 14-15  tree int@(B)
-  %8 aggregate "max"  : int  span 19-26  tree int
+  %8 aggregate "max"  : int?  span 19-26  tree int
   %9 restore_null  : int?  span 0-27  tree int
   %0 -> %1 input
   %1 -> %2 producer

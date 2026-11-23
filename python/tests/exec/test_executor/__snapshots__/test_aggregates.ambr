@@ -29,6 +29,9 @@
 # name: test_aggregate_queries[avg(students.cohort)]
   '2023.6666666666667'
 # ---
+# name: test_aggregate_queries[avg(students[false].cohort)]
+  'null'
+# ---
 # name: test_aggregate_queries[count (students)]
   '3'
 # ---
@@ -608,6 +611,21 @@
   ]
   '''
 # ---
+# name: test_aggregate_queries[degrees.{x: avg(flatten(years.modules.credits)) ?? 0}]
+  '''
+  [
+    {
+      "x": 21.666666666666668
+    },
+    {
+      "x": 15.0
+    },
+    {
+      "x": 0.0
+    }
+  ]
+  '''
+# ---
 # name: test_aggregate_queries[degrees.{x: count(years[count(modules) > 1])}]
   '''
   [
@@ -619,6 +637,21 @@
     },
     {
       "x": 0
+    }
+  ]
+  '''
+# ---
+# name: test_aggregate_queries[degrees.{x: min(flatten(years.modules.credits))}]
+  '''
+  [
+    {
+      "x": 15
+    },
+    {
+      "x": 15
+    },
+    {
+      "x": null
     }
   ]
   '''
@@ -716,8 +749,14 @@
 # name: test_aggregate_queries[max(students.cohort)]
   '2024'
 # ---
+# name: test_aggregate_queries[max(students[false].cohort)]
+  'null'
+# ---
 # name: test_aggregate_queries[min(students.cohort)]
   '2023'
+# ---
+# name: test_aggregate_queries[min(students[false].cohort)]
+  'null'
 # ---
 # name: test_aggregate_queries[students[any(students.cohort > 2000)]]
   '''
@@ -737,7 +776,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[students[cohort = max(students.cohort)].{name}]
+# name: test_aggregate_queries[students[cohort = max(students.cohort)!].{name}]
   '''
   [
     {
@@ -749,7 +788,7 @@
   ]
   '''
 # ---
-# name: test_aggregate_queries[students[cohort = max(students[true].cohort)].{name}]
+# name: test_aggregate_queries[students[cohort = max(students[true].cohort)!].{name}]
   '''
   [
     {

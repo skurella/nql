@@ -162,13 +162,16 @@
   'bool'
 # ---
 # name: test_aggregate_annotations[avg(flatten(degrees.years.modules.credits))]
-  'float'
+  'float?'
 # ---
 # name: test_aggregate_annotations[avg(students.cohort * 1.0)]
-  'float'
+  'float?'
 # ---
 # name: test_aggregate_annotations[avg(students.cohort)]
-  'float'
+  'float?'
+# ---
+# name: test_aggregate_annotations[avg(students[false].cohort)]
+  'float?'
 # ---
 # name: test_aggregate_annotations[count (students)]
   'int'
@@ -266,8 +269,14 @@
 # name: test_aggregate_annotations[degrees.{name, credits: sum(flatten(years.modules.credits))}]
   '{name: text, credits: int} @ (A,)'
 # ---
+# name: test_aggregate_annotations[degrees.{x: avg(flatten(years.modules.credits)) ?? 0}]
+  '{x: float} @ (A,)'
+# ---
 # name: test_aggregate_annotations[degrees.{x: count(years[count(modules) > 1])}]
   '{x: int} @ (A,)'
+# ---
+# name: test_aggregate_annotations[degrees.{x: min(flatten(years.modules.credits))}]
+  '{x: int?} @ (A,)'
 # ---
 # name: test_aggregate_annotations[degrees.{year_count: count(years.modules)}]
   '{year_count: int} @ (A,)'
@@ -294,21 +303,27 @@
   '{name: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[max(flatten(degrees.years.modules.credits))]
-  'int'
+  'int?'
 # ---
 # name: test_aggregate_annotations[max(students.cohort)]
-  'int'
+  'int?'
+# ---
+# name: test_aggregate_annotations[max(students[false].cohort)]
+  'int?'
 # ---
 # name: test_aggregate_annotations[min(students.cohort)]
-  'int'
+  'int?'
+# ---
+# name: test_aggregate_annotations[min(students[false].cohort)]
+  'int?'
 # ---
 # name: test_aggregate_annotations[students[any(students.cohort > 2000)]]
   '{name: text, cohort: int} @ (A,)'
 # ---
-# name: test_aggregate_annotations[students[cohort = max(students.cohort)].{name}]
+# name: test_aggregate_annotations[students[cohort = max(students.cohort)!].{name}]
   '{name: text} @ (A,)'
 # ---
-# name: test_aggregate_annotations[students[cohort = max(students[true].cohort)].{name}]
+# name: test_aggregate_annotations[students[cohort = max(students[true].cohort)!].{name}]
   '{name: text} @ (A,)'
 # ---
 # name: test_aggregate_annotations[sum(flatten(courses.lectures.week))]
@@ -2015,11 +2030,11 @@
 # name: test_binder_annotations[group(results, by: {student_name}, into: {g => n: count(g)})]
   '{student_name: text, n: int} @ (A,)'
 # ---
-# name: test_binder_annotations[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})]
+# name: test_binder_annotations[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)!].course_title})]
   '{student_name: text, top: text @ (B,)} @ (A,)'
 # ---
 # name: test_binder_annotations[group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})]
-  '{student_name: text, x: {d: float} @ (B,)} @ (A,)'
+  '{student_name: text, x: {d: float?} @ (B,)} @ (A,)'
 # ---
 # name: test_binder_annotations[group(results, by: {student_name}, into: {g =>})]
   '{student_name: text} @ (A,)'
@@ -2474,7 +2489,7 @@
   '{student_name: text, a: {p: bool, n: int, s: text} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results, by: {student_name}, into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})]
-  '{student_name: text, all: {course_title: text, grade: int} @ (B,), x: {g: int, d: float} @ (B,)} @ (A,)'
+  '{student_name: text, all: {course_title: text, grade: int} @ (B,), x: {g: int, d: float?} @ (B,)} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results, by: {student_name}, into: {grade: count(it), *})]
   '{student_name: text, grade: int, course_title: text @ (B,)} @ (A,)'
@@ -2504,7 +2519,7 @@
   '{student_name: text, n: int} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results, by: {student_name}, into: {top: max(it.grade), n: count(it[grade >= 90])})]
-  '{student_name: text, top: int, n: int} @ (A,)'
+  '{student_name: text, top: int?, n: int} @ (A,)'
 # ---
 # name: test_group_by_annotations[group(results, by: {student_name}, into: {total: sum(grade)})]
   '{student_name: text, total: int} @ (A,)'

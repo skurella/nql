@@ -92,7 +92,7 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = flatten %3 : int @ (D,)
-  %5 = aggregate avg %4 : float
+  %5 = aggregate avg %4 : float?
   
   '''
 # ---
@@ -103,7 +103,7 @@
   %2 = literal 1.0 : float
   %3 = lift %2 to %1 zip_depth 0 : float @ (A,)
   %4 = binary_expr * %1 %3 : float @ (A,)
-  %5 = aggregate avg %4 : float
+  %5 = aggregate avg %4 : float?
   
   '''
 # ---
@@ -111,7 +111,18 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
-  %2 = aggregate avg %1 : float
+  %2 = aggregate avg %1 : float?
+  
+  '''
+# ---
+# name: test_aggregate_queries[avg(students[false].cohort)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
+  %4 = field_access %3 "cohort" : int @ (B,)
+  %5 = aggregate avg %4 : float?
   
   '''
 # ---
@@ -481,6 +492,21 @@
   
   '''
 # ---
+# name: test_aggregate_queries[degrees.{x: avg(flatten(years.modules.credits)) ?? 0}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = field_access %2 "credits" : int @ (A, B, C)
+  %4 = flatten %3 : int @ (A, D)
+  %5 = aggregate avg %4 : float? @ (A,)
+  %6 = literal 0 : int
+  %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
+  %8 = coalesce %5 %7 to_float True : float @ (A,)
+  %9 = projection from %0 {x: %8} : {x: float} @ (A,)
+  
+  '''
+# ---
 # name: test_aggregate_queries[degrees.{x: count(years[count(modules) > 1])}]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -493,6 +519,18 @@
   %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
   %8 = aggregate count %7 : int @ (A,)
   %9 = projection from %0 {x: %8} : {x: int} @ (A,)
+  
+  '''
+# ---
+# name: test_aggregate_queries[degrees.{x: min(flatten(years.modules.credits))}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = field_access %2 "credits" : int @ (A, B, C)
+  %4 = flatten %3 : int @ (A, D)
+  %5 = aggregate min %4 : int? @ (A,)
+  %6 = projection from %0 {x: %5} : {x: int?} @ (A,)
   
   '''
 # ---
@@ -640,7 +678,7 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = field_access %2 "credits" : int @ (A, B, C)
   %4 = flatten %3 : int @ (D,)
-  %5 = aggregate max %4 : int
+  %5 = aggregate max %4 : int?
   
   '''
 # ---
@@ -648,7 +686,18 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
-  %2 = aggregate max %1 : int
+  %2 = aggregate max %1 : int?
+  
+  '''
+# ---
+# name: test_aggregate_queries[max(students[false].cohort)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
+  %4 = field_access %3 "cohort" : int @ (B,)
+  %5 = aggregate max %4 : int?
   
   '''
 # ---
@@ -656,7 +705,18 @@
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
-  %2 = aggregate min %1 : int
+  %2 = aggregate min %1 : int?
+  
+  '''
+# ---
+# name: test_aggregate_queries[min(students[false].cohort)]
+  '''
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, cohort: int} @ (B,)
+  %4 = field_access %3 "cohort" : int @ (B,)
+  %5 = aggregate min %4 : int?
   
   '''
 # ---
@@ -675,22 +735,23 @@
   
   '''
 # ---
-# name: test_aggregate_queries[students[cohort = max(students.cohort)].{name}]
+# name: test_aggregate_queries[students[cohort = max(students.cohort)!].{name}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
   %2 = scan 'students' : {name: text, cohort: int} @ (A,)
   %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, A)
   %4 = field_access %3 "cohort" : int @ (A, A)
-  %5 = aggregate max %4 : int @ (A,)
-  %6 = binary_expr = %1 %5 : bool @ (A,)
-  %7 = filter %0 by %6 : {name: text, cohort: int} @ (B,)
-  %8 = field_access %7 "name" : text @ (B,)
-  %9 = projection from %7 {name: %8} : {name: text} @ (B,)
+  %5 = aggregate max %4 : int? @ (A,)
+  %6 = assert_present %5 depth 1 : int @ (A,)
+  %7 = binary_expr = %1 %6 : bool @ (A,)
+  %8 = filter %0 by %7 : {name: text, cohort: int} @ (B,)
+  %9 = field_access %8 "name" : text @ (B,)
+  %10 = projection from %8 {name: %9} : {name: text} @ (B,)
   
   '''
 # ---
-# name: test_aggregate_queries[students[cohort = max(students[true].cohort)].{name}]
+# name: test_aggregate_queries[students[cohort = max(students[true].cohort)!].{name}]
   '''
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -700,11 +761,12 @@
   %5 = lift %4 to %3 zip_depth 0 : bool @ (A, A)
   %6 = filter %3 by %5 : {name: text, cohort: int} @ (A, B)
   %7 = field_access %6 "cohort" : int @ (A, B)
-  %8 = aggregate max %7 : int @ (A,)
-  %9 = binary_expr = %1 %8 : bool @ (A,)
-  %10 = filter %0 by %9 : {name: text, cohort: int} @ (C,)
-  %11 = field_access %10 "name" : text @ (C,)
-  %12 = projection from %10 {name: %11} : {name: text} @ (C,)
+  %8 = aggregate max %7 : int? @ (A,)
+  %9 = assert_present %8 depth 1 : int @ (A,)
+  %10 = binary_expr = %1 %9 : bool @ (A,)
+  %11 = filter %0 by %10 : {name: text, cohort: int} @ (C,)
+  %12 = field_access %11 "name" : text @ (C,)
+  %13 = projection from %11 {name: %12} : {name: text} @ (C,)
   
   '''
 # ---
