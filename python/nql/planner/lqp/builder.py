@@ -8,6 +8,7 @@ from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
+from nql.planner.lqp.optional import skipping_null
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
@@ -692,22 +693,14 @@ class Builder:
         (docs/types.md): `build` gets the input made present, and the result
         is null where the input is. Otherwise the input is bound as it is, so
         its elements, inner lists included, may be null."""
-        input_type = input_lqp.output_type
-        if not optional_at(input_type, depth):
-            return build(input_lqp)
-        present = lqp.SkipNullNode(
-            output_type=with_optional_at(input_type, depth, optional=False),
-            input=input_lqp,
-            depth=depth,
-        )
-        self._spans.setdefault(present, input_span)
-        result = build(present)
-        return lqp.RestoreNullNode(
-            output_type=with_optional_at(result.output_type, depth, optional=True),
-            value=result,
-            mask=input_lqp,
-            depth=depth,
-        )
+
+        def build_on(present: lqp.LQPNode) -> lqp.LQPNode:
+            # The input made present spans the input.
+            if present is not input_lqp:
+                self._spans.setdefault(present, input_span)
+            return build(present)
+
+        return skipping_null(input_lqp, depth, build_on)
 
     @staticmethod
     def _element_scope(
