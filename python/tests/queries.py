@@ -1148,6 +1148,13 @@ OPTIONAL_QUERIES = [
     "group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})",
     "r.(count(ys))",
     "zs.(count(ys))",
+    # min, max and avg are null for a null list and for an empty one.
+    "min(ys)",
+    "min(empty_zs)",
+    "avg(zs)",
+    "people.{name, m: min(scores), a: avg(scores)}",
+    "group(ys.{v: it}, by: {w: v * 0}, into: {m: max(it.v)})",
+    "people.(max(scores) ?? 0)",
 ]
 
 # Errors in queries with optional values.

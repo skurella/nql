@@ -107,6 +107,9 @@
 # name: test_node_rejects_inconsistent_optional_flags[skip_null_keeps_optional]
   'SkipNullNode output is not its input made present'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[sum_output_optional]
+  "AggregateNode sum output optional differs from its function's"
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[unary_drops_optional]
   "UnaryExprNode output element optional differs from its operand's"
 # ---

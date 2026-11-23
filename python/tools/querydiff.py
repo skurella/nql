@@ -211,6 +211,11 @@ class Generator:
                     return f"count({source}[{binder}{self.predicate(inner, depth - 1)}])"
                 binder_text, name, _ = self.pipe_binder(env, t)
                 return f"({source} | {binder_text}count({name}))"
+        # The min or max of a list of ints, null when it is empty.
+        if depth > 0 and kind == 3:
+            found = self.path(env, lambda t: t == List(ANY_INT))
+            if found:
+                return f"({self.random.choice(['min', 'max'])}({found[0]}) ?? 0)"
         # An int field, maybe plus one.
         found = self.path(env, lambda t: t == ANY_INT)
         if found:
