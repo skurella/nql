@@ -84,11 +84,14 @@ specified in the language spec. The current implementation differs from it:
 cardinality of `group`, `flatten` and the other operators is in
 [cardinality.md](cardinality.md#operator-survey).
 
-## Optional values (proposed)
+## Optional values
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
 on `.` and the pipe on optional values, on the precedence of `??`, and on error propagation.
-The rest of this section is proposed.
+Not implemented yet: `??` on lists, `and` and `or` with one value on the
+left and a list on the right, and `group` over a list with optional
+elements. With a list on the left, `and`
+and `or` still propagate errors from their whole right side.
 
 ### Optional types
 

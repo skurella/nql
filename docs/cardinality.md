@@ -88,7 +88,7 @@ Notation:
 An *axis* is one position in a cardinality: one level of list nesting,
 with one list per row of the axes before it. It records its alignment and
 whether such a list may be null
-([optional values](types.md#optional-values-proposed)). An axis is read together
+([optional values](types.md#optional-values)). An axis is read together
 with the axes before it; its alignment alone does not identify its
 lists. `(C, L)` has two axes: courses, then each course's lectures.
 

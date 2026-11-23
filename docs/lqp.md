@@ -213,10 +213,23 @@ struct constructors, projections, scans, filters and lifts
   projection without fields may keep only a prefix of its input's axes).
   `count` accepts any element type, lists included; the others take
   scalar elements: `sum`, `min`, `max` preserve the
-  numeric scalar kind; `avg` always returns `float`; `any` and `all` take
-  and return `bool`. Lowering is
+  numeric scalar kind, `min` and `max` made optional; `avg` returns
+  `float?`; `any` and `all` take and return `bool`. Lowering is
   one-armed: build the operand under the same parent and wrap it in an
   `AggregateNode`.
+- **Optional values are skipped, not branched on.** A projection,
+  filter, aggregate, `group` or `flatten` of a value that is optional at
+  `K` is built on a `SkipNullNode` of it, the value made present, and
+  wrapped in a `RestoreNullNode` with the value as `mask`. In the rows
+  where the value is null, the `SkipNullNode` gives `SKIPPED`, which every
+  node passes through without computing, and the `RestoreNullNode` turns
+  the result back into null. A value read at `K` in a body that applies to
+  only some rows goes through a `GuardNode`, `SKIPPED` in the rows its
+  `condition` rules out: the right side of `and` and `or` where the left
+  side decides, the fallback of `??` where the value is present, and the
+  body of a projection on an optional single value where it is null
+  (docs/types.md, error propagation). `??`, `has_value` and `!` are
+  `CoalesceNode`, `HasValueNode` and `AssertPresentNode`.
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
   the *types* of its inputs. Today's dispatch is strict: at least one
