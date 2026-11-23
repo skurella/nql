@@ -23,36 +23,12 @@
     | ^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[count(zs)]
-  '''
-  aggregate 'count' of an optional list is not supported yet
-  
-  1 | count(zs)
-    | ^^^^^^^^^
-  '''
-# ---
 # name: test_optional_annotation_errors[five!!]
   '''
   '!' needs an optional value
   
   1 | five!!
     | ^^^^^
-  '''
-# ---
-# name: test_optional_annotation_errors[flatten(grid)]
-  '''
-  flatten of an optional list is not supported yet
-  
-  1 | flatten(grid)
-    | ^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_optional_annotation_errors[group(opt_rows)]
-  '''
-  group of an optional list or optional elements is not supported yet
-  
-  1 | group(opt_rows)
-    | ^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[group(people, by: {name}, into: {s: sum(age ?? 0)})]
@@ -71,9 +47,17 @@
     |                                     ^^^^^^^^
   '''
 # ---
+# name: test_optional_annotation_errors[group(people.{a: address}.a)]
+  '''
+  group of a list with optional elements is not supported yet
+  
+  1 | group(people.{a: address}.a)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional_annotation_errors[group(rows)]
   '''
-  group of an optional list or optional elements is not supported yet
+  group of a list with optional elements is not supported yet
   
   1 | group(rows)
     | ^^^^^^^^^^^
@@ -320,11 +304,26 @@
 # name: test_optional_annotations[-marks]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[any(zs.(it > 1))]
+  'bool?'
+# ---
+# name: test_optional_annotations[count(empty_zs)]
+  'int?'
+# ---
+# name: test_optional_annotations[count(grid)]
+  'int?'
+# ---
 # name: test_optional_annotations[count(marks)]
   'int'
 # ---
 # name: test_optional_annotations[count(people.scores)]
   'int'
+# ---
+# name: test_optional_annotations[count(ys)]
+  'int?'
+# ---
+# name: test_optional_annotations[count(zs)]
+  'int?'
 # ---
 # name: test_optional_annotations[customer.(address.(city))]
   'text?'
@@ -398,6 +397,9 @@
 # name: test_optional_annotations[flatten(grid!)]
   'int @ (A,)'
 # ---
+# name: test_optional_annotations[flatten(grid)]
+  'int @ (A?,)'
+# ---
 # name: test_optional_annotations[flatten(nested)]
   'int @ (A,)'
 # ---
@@ -418,6 +420,12 @@
 # ---
 # name: test_optional_annotations[group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})]
   '{m: int?, n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[group(opt_rows)]
+  '{k: int, value: {} @ (B,)} @ (A?,)'
+# ---
+# name: test_optional_annotations[group(opt_rows, by: {k}, into: {n: count(it)})]
+  '{k: int, n: int} @ (A?,)'
 # ---
 # name: test_optional_annotations[group(people, by: {a: age ?? 0}, into: {n: count(it)})]
   '{a: int, n: int} @ (A,)'
@@ -442,6 +450,15 @@
 # ---
 # name: test_optional_annotations[group(xs.{k: mark}, by: {k}, into: {n: count(it)})]
   '{k: int?, n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[group(ys.{v: it}, by: {v})]
+  '{v: int, value: {} @ (B,)} @ (A?,)'
+# ---
+# name: test_optional_annotations[group(zs.{v: it}, by: {v}, into: {n: count(it)}).n]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[has_value(count(ys))]
+  'bool'
 # ---
 # name: test_optional_annotations[has_value(five)]
   'bool'
@@ -545,6 +562,12 @@
 # name: test_optional_annotations[people.(age ?? 0)]
   'int @ (A,)'
 # ---
+# name: test_optional_annotations[people.(count(scores))]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))]
+  '{v: int, n: int} @ (A, B?)'
+# ---
 # name: test_optional_annotations[people.(has_value(scores))]
   'bool @ (A,)'
 # ---
@@ -559,6 +582,9 @@
 # ---
 # name: test_optional_annotations[people.(scores[it > 3])]
   'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.(sum(scores) ?? 0)]
+  'int @ (A,)'
 # ---
 # name: test_optional_annotations[people.address.city]
   'text? @ (A,)'
@@ -583,6 +609,9 @@
 # ---
 # name: test_optional_annotations[people.{name, top: scores[it > 3]}]
   '{name: text, top: int @ (B?,)} @ (A,)'
+# ---
+# name: test_optional_annotations[people.{name, total: sum(scores)}]
+  '{name: text, total: int?} @ (A,)'
 # ---
 # name: test_optional_annotations[people[has_value(scores)].(scores!)]
   'int @ (A, B)'
@@ -689,6 +718,9 @@
 # name: test_optional_annotations[s_null ?? s]
   '{g: int?, marks: int @ (A,)}?'
 # ---
+# name: test_optional_annotations[s_null.(count(marks))]
+  'int?'
+# ---
 # name: test_optional_annotations[s_null.(has_value(g))]
   'bool?'
 # ---
@@ -703,6 +735,12 @@
 # ---
 # name: test_optional_annotations[s_null.marks]
   'int @ (A?,)'
+# ---
+# name: test_optional_annotations[sum(ys)]
+  'int?'
+# ---
+# name: test_optional_annotations[sum(zs)]
+  'int?'
 # ---
 # name: test_optional_annotations[transcript.(marks.(it ?? 0))]
   'int @ (A?,)'
@@ -736,6 +774,9 @@
 # ---
 # name: test_optional_annotations[xs.(five!)]
   'int @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(flatten(grid))]
+  'int @ (A, B?)'
 # ---
 # name: test_optional_annotations[xs.(flatten(nested))]
   'int @ (A, B)'

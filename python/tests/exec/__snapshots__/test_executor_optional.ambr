@@ -26,11 +26,26 @@
   ]
   '''
 # ---
+# name: test_optional_results[any(zs.(it > 1))]
+  'true'
+# ---
+# name: test_optional_results[count(empty_zs)]
+  '0'
+# ---
+# name: test_optional_results[count(grid)]
+  '2'
+# ---
 # name: test_optional_results[count(marks)]
   '3'
 # ---
 # name: test_optional_results[count(people.scores)]
   '3'
+# ---
+# name: test_optional_results[count(ys)]
+  'null'
+# ---
+# name: test_optional_results[count(zs)]
+  '2'
 # ---
 # name: test_optional_results[customer.(address.(city))]
   'null'
@@ -162,6 +177,15 @@
   ]
   '''
 # ---
+# name: test_optional_results[flatten(grid)]
+  '''
+  [
+    1,
+    2,
+    3
+  ]
+  '''
+# ---
 # name: test_optional_results[flatten(nested)]
   '''
   [
@@ -245,6 +269,28 @@
     {
       "m": 8,
       "n": 3
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[group(opt_rows)]
+  '''
+  [
+    {
+      "k": 1,
+      "value": [
+        {}
+      ]
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[group(opt_rows, by: {k}, into: {n: count(it)})]
+  '''
+  [
+    {
+      "k": 1,
+      "n": 1
     }
   ]
   '''
@@ -361,6 +407,20 @@
     }
   ]
   '''
+# ---
+# name: test_optional_results[group(ys.{v: it}, by: {v})]
+  'null'
+# ---
+# name: test_optional_results[group(zs.{v: it}, by: {v}, into: {n: count(it)}).n]
+  '''
+  [
+    1,
+    1
+  ]
+  '''
+# ---
+# name: test_optional_results[has_value(count(ys))]
+  'false'
 # ---
 # name: test_optional_results[has_value(five)]
   'true'
@@ -661,6 +721,33 @@
   ]
   '''
 # ---
+# name: test_optional_results[people.(count(scores))]
+  '''
+  [
+    2,
+    null,
+    0
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))]
+  '''
+  [
+    [
+      {
+        "n": 1,
+        "v": 3
+      },
+      {
+        "n": 1,
+        "v": 4
+      }
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
 # name: test_optional_results[people.(has_value(scores))]
   '''
   [
@@ -723,6 +810,15 @@
     ],
     null,
     []
+  ]
+  '''
+# ---
+# name: test_optional_results[people.(sum(scores) ?? 0)]
+  '''
+  [
+    7,
+    0,
+    0
   ]
   '''
 # ---
@@ -832,6 +928,24 @@
     {
       "name": "Cy",
       "top": []
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[people.{name, total: sum(scores)}]
+  '''
+  [
+    {
+      "name": "Ada",
+      "total": 7
+    },
+    {
+      "name": "Bo",
+      "total": null
+    },
+    {
+      "name": "Cy",
+      "total": 0
     }
   ]
   '''
@@ -1068,6 +1182,9 @@
   }
   '''
 # ---
+# name: test_optional_results[s_null.(count(marks))]
+  'null'
+# ---
 # name: test_optional_results[s_null.(has_value(g))]
   'null'
 # ---
@@ -1082,6 +1199,12 @@
 # ---
 # name: test_optional_results[s_null.marks]
   'null'
+# ---
+# name: test_optional_results[sum(ys)]
+  'null'
+# ---
+# name: test_optional_results[sum(zs)]
+  '3'
 # ---
 # name: test_optional_results[transcript.(marks.(it ?? 0))]
   'null'
@@ -1165,6 +1288,27 @@
     5,
     5,
     5
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.(flatten(grid))]
+  '''
+  [
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3
+    ]
   ]
   '''
 # ---

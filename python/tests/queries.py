@@ -1104,6 +1104,27 @@ OPTIONAL_QUERIES = [
     "deep.(it).(it).(it + 1)",
     "xs.(people.scores.(it))",
     "grid.(it).(it + 1)",
+    # Aggregates, group and flatten of an optional list are null where the
+    # list is null.
+    "count(zs)",
+    "count(ys)",
+    "count(empty_zs)",
+    "sum(zs)",
+    "sum(ys)",
+    "any(zs.(it > 1))",
+    "count(grid)",
+    "people.(count(scores))",
+    "people.{name, total: sum(scores)}",
+    "people.(sum(scores) ?? 0)",
+    "s_null.(count(marks))",
+    "flatten(grid)",
+    "xs.(flatten(grid))",
+    "group(opt_rows)",
+    "group(opt_rows, by: {k}, into: {n: count(it)})",
+    "group(ys.{v: it}, by: {v})",
+    "group(zs.{v: it}, by: {v}, into: {n: count(it)}).n",
+    "people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))",
+    "has_value(count(ys))",
 ]
 
 # Errors in queries with optional values.
@@ -1156,10 +1177,8 @@ OPTIONAL_EXECUTION_ERROR_QUERIES = [
 # Optional values in projections, filters, aggregates, group and flatten
 # that are not supported yet.
 OPTIONAL_UNSUPPORTED_QUERIES = [
-    "count(zs)",
     "group(rows)",
-    "group(opt_rows)",
-    "flatten(grid)",
+    "group(people.{a: address}.a)",
     "zs ?? xs",
     "ys ?? zs",
     "s_null ?? {g: mark, marks: xs}",
