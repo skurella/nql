@@ -18278,6 +18278,27 @@ error annotation at 6-14: "'??' fallback must have the type of the value on its 
 check error: the run's error
 hover (none)
 
+query "zs ?? rows"
+error annotation at 6-10: "'??' fallback must have the type of the value on its left"
+  1 | zs ?? rows
+    |       ^^^^
+check error: the run's error
+hover (none)
+
+query "zs ?? marks"
+error annotation at 6-11: "'??' fallback must have the type of the value on its left"
+  1 | zs ?? marks
+    |       ^^^^^
+check error: the run's error
+hover (none)
+
+query "zs ?? grid"
+error annotation at 6-10: "'??' fallback must have the type of the value on its left"
+  1 | zs ?? grid
+    |       ^^^^
+check error: the run's error
+hover (none)
+
 query "group(people, by: {name}, into: {s: sum(age ?? 0)})"
 error annotation at 40-43: "'??' needs an optional value on its left"
   1 | group(people, by: {name}, into: {s: sum(age ?? 0)})

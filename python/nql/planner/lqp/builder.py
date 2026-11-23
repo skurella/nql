@@ -338,6 +338,21 @@ class Builder:
         if value_is_list != fallback_is_list:
             raise mismatch
         if value_is_list:
+            # Lists that could only differ in their alignments are not
+            # supported yet; any other difference is a type error.
+            value_flags = [axis.optional for axis in value_type.cardinality[depth + 1 :]]
+            fallback_flags = [axis.optional for axis in fallback_type.cardinality[depth + 1 :]]
+            match value_type.element, fallback_type.element:
+                case (IntType(), FloatType()) | (FloatType(), IntType()):
+                    same_elements = True
+                case value_element, fallback_element:
+                    same_elements = same_shape(value_element, fallback_element)
+            if (
+                not same_elements
+                or value_flags != fallback_flags
+                or value_type.optional != fallback_type.optional
+            ):
+                raise mismatch
             raise UnsupportedError("'??' on lists is not supported yet", node.span)
         match value_type.element, fallback_type.element:
             case (IntType(), FloatType()) | (FloatType(), IntType()):
