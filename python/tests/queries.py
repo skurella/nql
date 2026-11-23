@@ -1065,6 +1065,9 @@ OPTIONAL_ANNOTATION_ERROR_QUERIES = [
     "ys ?? 0",
     "r5 ?? {f: mark}",
     "r5 ?? {f: 1.5}",
+    "zs ?? rows",
+    "zs ?? marks",
+    "zs ?? grid",
     "group(people, by: {name}, into: {s: sum(age ?? 0)})",
 ]
 
