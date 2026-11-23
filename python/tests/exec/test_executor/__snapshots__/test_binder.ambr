@@ -2044,7 +2044,7 @@
   ]
   '''
 # ---
-# name: test_binder_queries[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})]
+# name: test_binder_queries[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)!].course_title})]
   '''
   [
     {

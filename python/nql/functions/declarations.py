@@ -197,7 +197,7 @@ class AggregateFunction(ListFunction, Aggregate):
         # Of an optional list, the result is null where the list is.
         def fold(present: lqp.LQPNode) -> lqp.LQPNode:
             return lqp.AggregateNode(
-                output_type=NqlType(element_type, cardinality, optional=False),
+                output_type=NqlType(element_type, cardinality, optional=self.optional_result),
                 function=self,
                 operand=present,
             )

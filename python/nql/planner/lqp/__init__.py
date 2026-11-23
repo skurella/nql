@@ -413,7 +413,9 @@ class AggregateNode(AbstractLQPNode):
             assert not optional_from(operand_type, depth + 1), (
                 f"AggregateNode {self.function.name} does not accept optional elements"
             )
-        assert not self.output_type.optional, "AggregateNode output is optional"
+        assert self.output_type.optional == self.function.optional_result, (
+            f"AggregateNode {self.function.name} output optional differs from its function's"
+        )
 
 
 @dataclass(eq=False)

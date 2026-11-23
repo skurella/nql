@@ -1128,13 +1128,13 @@
   %7 = field_access %6 "grade" : int @ (B, C)
   %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
   %9 = field_access %8 "grade" : int @ (B, C, C)
-  %10 = aggregate avg %9 : float @ (B, C)
-  %11 = binary_expr - %7 %10 : float @ (B, C)
-  %12 = projection from %6 {g: %7, d: %11} : {g: int, d: float} @ (B, C)
-  %13 = projection from %4 {all: %6, x: %12} : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+  %10 = aggregate avg %9 : float? @ (B, C)
+  %11 = binary_expr - %7 %10 : float? @ (B, C)
+  %12 = projection from %6 {g: %7, d: %11} : {g: int, d: float?} @ (B, C)
+  %13 = projection from %4 {all: %6, x: %12} : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)
   %14 = field_access %13 "all" : {course_title: text, grade: int} @ (B, C)
-  %15 = field_access %13 "x" : {g: int, d: float} @ (B, C)
-  %16 = projection from %3 {student_name: %5, all: %14, x: %15} : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+  %15 = field_access %13 "x" : {g: int, d: float?} @ (B, C)
+  %16 = projection from %3 {student_name: %5, all: %14, x: %15} : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)
   
   '''
 # ---
@@ -1318,17 +1318,17 @@
   %5 = field_access %4 "student_name" : text @ (B,)
   %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
   %7 = field_access %6 "grade" : int @ (B, C)
-  %8 = aggregate max %7 : int @ (B,)
+  %8 = aggregate max %7 : int? @ (B,)
   %9 = field_access %6 "grade" : int @ (B, C)
   %10 = literal 90 : int
   %11 = lift %10 to %6 zip_depth 0 : int @ (B, C)
   %12 = binary_expr >= %9 %11 : bool @ (B, C)
   %13 = filter %6 by %12 : {course_title: text, grade: int} @ (B, D)
   %14 = aggregate count %13 : int @ (B,)
-  %15 = projection from %4 {top: %8, n: %14} : {top: int, n: int} @ (B,)
-  %16 = field_access %15 "top" : int @ (B,)
+  %15 = projection from %4 {top: %8, n: %14} : {top: int?, n: int} @ (B,)
+  %16 = field_access %15 "top" : int? @ (B,)
   %17 = field_access %15 "n" : int @ (B,)
-  %18 = projection from %3 {student_name: %5, top: %16, n: %17} : {student_name: text, top: int, n: int} @ (B,)
+  %18 = projection from %3 {student_name: %5, top: %16, n: %17} : {student_name: text, top: int?, n: int} @ (B,)
   
   '''
 # ---

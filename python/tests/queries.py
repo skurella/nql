@@ -331,6 +331,13 @@ AGGREGATE_QUERIES = [
     "sum(flatten(degrees.years.modules.credits))",
     "max(flatten(degrees.years.modules.credits))",
     "avg(flatten(degrees.years.modules.credits))",
+    # `min`, `max` and `avg` of an empty list are null.
+    "min(students[false].cohort)",
+    "max(students[false].cohort)",
+    "avg(students[false].cohort)",
+    # "MSc Communications" has no years, so no module credits.
+    "degrees.{x: min(flatten(years.modules.credits))}",
+    "degrees.{x: avg(flatten(years.modules.credits)) ?? 0}",
     "{total: sum(flatten(degrees.years.modules.credits))}",
     "degrees.{name, credits: sum(flatten(years.modules.credits))}",
     "degrees.{module_count: count(flatten(years.modules))}",
@@ -357,8 +364,8 @@ AGGREGATE_QUERIES = [
     "degrees.{x: count(years[count(modules) > 1])}",
     "degrees[count(years[count(modules) > 0]) > 1].{name}",
     # ...and inside a projection or filter over itself.
-    "students[cohort = max(students.cohort)].{name}",
-    "students[cohort = max(students[true].cohort)].{name}",
+    "students[cohort = max(students.cohort)!].{name}",
+    "students[cohort = max(students[true].cohort)!].{name}",
     "students[any(students.cohort > 2000)]",
     "courses.{n: count(courses)}",
     "courses[true].{n: count(flatten(courses.lectures))}",
@@ -852,7 +859,7 @@ BINDER_QUERIES = [
     # `by:` the element, `into:` the group's elements. Their fields stay open.
     "group(results, by: {student_name}, into: {g => n: count(g)})",
     "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
-    "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})",
+    "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)!].course_title})",
     "group(results, by: {student_name}, into: {g => *})",
     "group(results, by: {student_name}, into: {g => g})",
     "group(results, by: {student_name}, into: {g => n: count(g), grade})",
