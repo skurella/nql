@@ -12,10 +12,13 @@ from nql.planner.lqp.optional import skipping_null
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
+    Guard,
+    GuardFrame,
     InputFrame,
     SchemaFrame,
     Scope,
     StructFrame,
+    active_guards,
     bound_name,
     context_cardinality,
     context_input,
@@ -90,6 +93,9 @@ class Builder:
         # span yet. A call nested in the argument must not give them its own
         # span.
         self._argument_inputs: set[lqp.LQPNode] = set()
+        # Each guarded read, by the read node, the guard's condition and kind.
+        # A GuardNode holds its value and condition, so their `id`s stay in use.
+        self._guards: dict[tuple[int, int, lqp.GuardKind], lqp.GuardNode] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -282,7 +288,22 @@ class Builder:
         operands that are both lists in each row are a type error: which of
         their elements pair is not decided by their cardinalities."""
         left = self.visit(node.left, scope)
-        right = self.visit(node.right, scope)
+        # Errors from the right side of `and` and `or` propagate only where the
+        # left side, one value per row of the context, does not decide.
+        context_depth = len(context_cardinality(scope))
+        right_scope = scope
+        guard_kind = _LOGICAL_GUARDS.get(node.op)
+        if guard_kind is not None and len(left.output_type.cardinality) == context_depth:
+            right_scope = [*scope, GuardFrame(left, context_depth, guard_kind)]
+        right = self.visit(node.right, right_scope)
+        if right_scope is not scope and len(right.output_type.cardinality) > context_depth:
+            # Where the left side decides, the guard skips the right side, and
+            # with it the list that would give the result its shape.
+            raise UnsupportedError(
+                f"'{node.op}' with one value on its left and a list on its right"
+                " is not supported yet",
+                node.span,
+            )
         left_type = left.output_type
         right_type = right.output_type
         operator = self._functions.binary_operator(node.op)
@@ -338,12 +359,17 @@ class Builder:
         is optional, and the fallback has `x`'s element type or the other of
         int and float. The result is optional where the fallback is."""
         value = self.visit(node.value, scope)
-        fallback = self.visit(node.fallback, scope)
         value_type = value.output_type
-        fallback_type = fallback.output_type
         depth = len(context_cardinality(scope))
         if not optional_at(value_type, depth):
             raise AnnotationError("'??' needs an optional value on its left", node.value.span)
+        # Errors from the fallback propagate only where the value is null. A
+        # value that is a list is not supported: its guard would skip a list.
+        fallback_scope = scope
+        if len(value_type.cardinality) == depth:
+            fallback_scope = [*scope, GuardFrame(value, depth, lqp.GuardKind.COALESCE)]
+        fallback = self.visit(node.fallback, fallback_scope)
+        fallback_type = fallback.output_type
         mismatch = AnnotationError(
             "'??' fallback must have the type of the value on its left", node.fallback.span
         )
@@ -455,11 +481,31 @@ class Builder:
         broadcast over the rest; the lift's source is `span`. When
         `zip_depth` is the whole context, the value is already at the context
         and is returned unchanged."""
+        guards = active_guards(scope)
         if zip_depth == len(context_cardinality(scope)):
-            return stored
+            return self._guarded(stored, guards, span)
         donor = context_input(scope)
         assert donor is not None
-        return self._lift(stored, donor, zip_depth, span)
+        return self._lift(stored, self._guarded(donor, guards, span), zip_depth, span)
+
+    def _guarded(self, node: lqp.LQPNode, guards: list[Guard], span: Span) -> lqp.LQPNode:
+        """`node`, read at the context `K` of a body that applies to only some
+        of its rows, skipped in the rows each guard rules out. A value read
+        twice under one guard is guarded once."""
+        for guard in guards:
+            key = (id(node), id(guard.condition), guard.kind)
+            if key not in self._guards:
+                guarded = lqp.GuardNode(
+                    output_type=node.output_type,
+                    value=node,
+                    condition=guard.condition,
+                    depth=guard.depth,
+                    kind=guard.kind,
+                )
+                self._spans.setdefault(guarded, span)
+                self._guards[key] = guarded
+            node = self._guards[key]
+        return node
 
     def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
         """`operand` lifted to `other` when it is shorter: it is one value per
@@ -814,6 +860,10 @@ class _NodeSpans:
     def nodes(self) -> set[lqp.LQPNode]:
         """The nodes that have a span now."""
         return {node for node, _ in self._entries.values()}
+
+
+# The guard on the right side of `and` and `or`.
+_LOGICAL_GUARDS = {"and": lqp.GuardKind.AND, "or": lqp.GuardKind.OR}
 
 
 class _CallSpanVisitor(LQPVisitor[None]):

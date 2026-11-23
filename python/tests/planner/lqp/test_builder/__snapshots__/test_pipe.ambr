@@ -154,7 +154,8 @@
   %2 = literal 1 : int
   %3 = binary_expr > %1 %2 : bool
   %4 = literal False : bool
-  %5 = binary_expr or %3 %4 : bool
+  %5 = guard %4 by %3 or depth 0 : bool
+  %6 = binary_expr or %3 %5 : bool
   
   '''
 # ---

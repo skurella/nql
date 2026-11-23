@@ -103,6 +103,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "skip_null"
             case lqp.RestoreNullNode():
                 kind = "restore_null"
+            case lqp.GuardNode(kind=guard_kind):
+                kind, detail = "guard", guard_kind.value
             case lqp.CoalesceNode():
                 kind = "coalesce"
             case lqp.HasValueNode():
@@ -124,6 +126,7 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 lqp.AssertPresentNode(depth=depth)
                 | lqp.SkipNullNode(depth=depth)
                 | lqp.RestoreNullNode(depth=depth)
+                | lqp.GuardNode(depth=depth)
             ):
                 entry["depth"] = depth
             case lqp.CoalesceNode(to_float=to_float):

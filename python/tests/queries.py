@@ -928,7 +928,6 @@ OPTIONAL_QUERIES = [
     "flag or true",
     "true and flag",
     "false or flag",
-    "flag or xs.(it > 1)",
     "not flag",
     "-mark",
     "marks + 1",
@@ -1155,6 +1154,27 @@ OPTIONAL_QUERIES = [
     "people.{name, m: min(scores), a: avg(scores)}",
     "group(ys.{v: it}, by: {w: v * 0}, into: {m: max(it.v)})",
     "people.(max(scores) ?? 0)",
+    # Errors propagate only from the rows a body applies to: the right side
+    # of `and` and `or` where the left side does not decide, the fallback of
+    # `??` where the value is null, and the body of a projection on an
+    # optional value where the value is present.
+    "false and 1 // 0 = 1",
+    "true or 1 // 0 = 1",
+    "has_value(flag) and flag!",
+    "xs.(it != 2 and 10 // (it - 2) > 0)",
+    "xs.(it = 2 or 10 // (it - 2) > 0)",
+    "five ?? 1 // 0",
+    "zs.(five ?? 1 // 0)",
+    "marks.(has_value(it) and it! > 6)",
+    "r.(mark!)",
+    "r.(1 // 0)",
+    "s_null.(g ?? 1 // 0)",
+    "ys.(five ?? mark!)",
+    "people[has_value(age) and age! > 30].name",
+    "people.(has_value(scores) and count(scores!) > 1)",
+    "rows[has_value(it) and it!.f > 0]",
+    "{a: false and 1 // 0 = 1}",
+    "mark | has_value(it) and it! > 0",
 ]
 
 # Errors in queries with optional values.
@@ -1202,6 +1222,10 @@ OPTIONAL_EXECUTION_ERROR_QUERIES = [
     "ys!",
     "marks.(it!)",
     "people.(age!)",
+    # Where the value is null, the fallback's errors propagate.
+    "mark ?? 1 // 0",
+    "false or 1 // 0 = 1",
+    "flag and 1 // 0 = 1",
 ]
 
 # Optional values in projections, filters, aggregates, group and flatten
@@ -1212,4 +1236,7 @@ OPTIONAL_UNSUPPORTED_QUERIES = [
     "zs ?? xs",
     "ys ?? zs",
     "s_null ?? {g: mark, marks: xs}",
+    # The left side would decide for the whole list on the right.
+    "flag or xs.(it > 1)",
+    "true and xs.(it > 1)",
 ]

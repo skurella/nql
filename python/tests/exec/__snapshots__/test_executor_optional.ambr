@@ -1,4 +1,13 @@
 # serializer version: 1
+# name: test_optional_execution_errors[false or 1 // 0 = 1]
+  'division by zero'
+# ---
+# name: test_optional_execution_errors[flag and 1 // 0 = 1]
+  'division by zero'
+# ---
+# name: test_optional_execution_errors[mark ?? 1 // 0]
+  'division by zero'
+# ---
 # name: test_optional_execution_errors[mark!]
   "'!' found null"
 # ---
@@ -117,6 +126,9 @@
 # name: test_optional_results[empty_zs.(it + 1)]
   '[]'
 # ---
+# name: test_optional_results[false and 1 // 0 = 1]
+  'false'
+# ---
 # name: test_optional_results[false and flag]
   'false'
 # ---
@@ -139,6 +151,9 @@
   'true'
 # ---
 # name: test_optional_results[five ?? 0]
+  '5'
+# ---
+# name: test_optional_results[five ?? 1 // 0]
   '5'
 # ---
 # name: test_optional_results[five ?? price]
@@ -164,15 +179,6 @@
 # ---
 # name: test_optional_results[flag or true]
   'true'
-# ---
-# name: test_optional_results[flag or xs.(it > 1)]
-  '''
-  [
-    null,
-    true,
-    true
-  ]
-  '''
 # ---
 # name: test_optional_results[flatten(deep)]
   '''
@@ -446,6 +452,9 @@
 # name: test_optional_results[has_value(five)]
   'true'
 # ---
+# name: test_optional_results[has_value(flag) and flag!]
+  'false'
+# ---
 # name: test_optional_results[has_value(mark)]
   'false'
 # ---
@@ -490,6 +499,9 @@
 # name: test_optional_results[mark ?? five]
   '5'
 # ---
+# name: test_optional_results[mark | has_value(it) and it! > 0]
+  'false'
+# ---
 # name: test_optional_results[mark | it + 1]
   'null'
 # ---
@@ -502,6 +514,15 @@
     7,
     null,
     9
+  ]
+  '''
+# ---
+# name: test_optional_results[marks.(has_value(it) and it! > 6)]
+  '''
+  [
+    false,
+    false,
+    true
   ]
   '''
 # ---
@@ -803,6 +824,15 @@
   ]
   '''
 # ---
+# name: test_optional_results[people.(has_value(scores) and count(scores!) > 1)]
+  '''
+  [
+    true,
+    false,
+    false
+  ]
+  '''
+# ---
 # name: test_optional_results[people.(has_value(scores))]
   '''
   [
@@ -1078,6 +1108,13 @@
   ]
   '''
 # ---
+# name: test_optional_results[people[has_value(age) and age! > 30].name]
+  '''
+  [
+    "Ada"
+  ]
+  '''
+# ---
 # name: test_optional_results[people[has_value(scores)].(scores!)]
   '''
   [
@@ -1094,6 +1131,9 @@
 # ---
 # name: test_optional_results[price ?? 1]
   '9.5'
+# ---
+# name: test_optional_results[r.(1 // 0)]
+  'null'
 # ---
 # name: test_optional_results[r.(count(ys))]
   'null'
@@ -1114,6 +1154,9 @@
   'null'
 # ---
 # name: test_optional_results[r.(mark ?? 0)]
+  'null'
+# ---
+# name: test_optional_results[r.(mark!)]
   'null'
 # ---
 # name: test_optional_results[r.(max(xs[false].(f)))]
@@ -1266,6 +1309,15 @@
   ]
   '''
 # ---
+# name: test_optional_results[rows[has_value(it) and it!.f > 0]]
+  '''
+  [
+    {
+      "f": 5
+    }
+  ]
+  '''
+# ---
 # name: test_optional_results[rows[has_value(it)]]
   '''
   [
@@ -1314,6 +1366,9 @@
   '''
 # ---
 # name: test_optional_results[s_null.(count(marks))]
+  'null'
+# ---
+# name: test_optional_results[s_null.(g ?? 1 // 0)]
   'null'
 # ---
 # name: test_optional_results[s_null.(has_value(g))]
@@ -1401,6 +1456,9 @@
 # name: test_optional_results[true and flag]
   'null'
 # ---
+# name: test_optional_results[true or 1 // 0 = 1]
+  'true'
+# ---
 # name: test_optional_results[true or flag]
   'true'
 # ---
@@ -1467,6 +1525,24 @@
     false,
     false,
     false
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.(it != 2 and 10 // (it - 2) > 0)]
+  '''
+  [
+    false,
+    false,
+    true
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.(it = 2 or 10 // (it - 2) > 0)]
+  '''
+  [
+    false,
+    true,
+    true
   ]
   '''
 # ---
@@ -1584,6 +1660,9 @@
 # name: test_optional_results[ys + 1]
   'null'
 # ---
+# name: test_optional_results[ys.(five ?? mark!)]
+  'null'
+# ---
 # name: test_optional_results[ys.(five!)]
   'null'
 # ---
@@ -1654,6 +1733,14 @@
   ]
   '''
 # ---
+# name: test_optional_results[zs.(five ?? 1 // 0)]
+  '''
+  [
+    5,
+    5
+  ]
+  '''
+# ---
 # name: test_optional_results[zs.(it + 1)]
   '''
   [
@@ -1682,6 +1769,13 @@
   [
     2
   ]
+  '''
+# ---
+# name: test_optional_results[{a: false and 1 // 0 = 1}]
+  '''
+  {
+    "a": false
+  }
   '''
 # ---
 # name: test_optional_results[{a: mark}]

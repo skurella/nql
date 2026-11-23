@@ -116,6 +116,15 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "restore_null_output_present": lambda: lqp.RestoreNullNode(
         _int(_axis(a)), ints(_axis(a)), ints(_axis(a, optional=True)), depth=0
     ),
+    "guard_condition_is_list": lambda: lqp.GuardNode(
+        _int(_axis(a)), ints(_axis(a)), bools(_axis(a)), depth=0, kind=lqp.GuardKind.AND
+    ),
+    "guard_condition_off_context": lambda: lqp.GuardNode(
+        _int(_axis(a)), ints(_axis(a)), bools(_axis(b)), depth=1, kind=lqp.GuardKind.AND
+    ),
+    "guard_changes_type": lambda: lqp.GuardNode(
+        _int(optional=True), ints(), bools(), depth=0, kind=lqp.GuardKind.OR
+    ),
     "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints(), to_float=False),
     "coalesce_drops_fallback_optional": lambda: lqp.CoalesceNode(
         _int(), ints(optional=True), ints(optional=True), to_float=False

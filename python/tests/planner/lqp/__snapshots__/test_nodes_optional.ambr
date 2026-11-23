@@ -65,6 +65,15 @@
 # name: test_node_rejects_inconsistent_optional_flags[flatten_output_list_optional]
   'FlattenNode output list is optional'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[guard_changes_type]
+  "GuardNode output is not its value's"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[guard_condition_is_list]
+  'GuardNode condition is not one value per row of its context'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[guard_condition_off_context]
+  'GuardNode condition is not one value per row of its context'
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[has_value_operand_not_optional]
   'HasValueNode operand is not optional'
 # ---

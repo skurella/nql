@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import (
@@ -540,6 +541,44 @@ class AssertPresentNode(AbstractLQPNode):
         ), "AssertPresentNode output is not its operand made present"
 
 
+class GuardKind(Enum):
+    """Which rows of its context a GuardNode skips, by its condition there."""
+
+    # The right side of `and`: skipped where the left side is false.
+    AND = "and"
+    # The right side of `or`: skipped where the left side is true.
+    OR = "or"
+    # The fallback of `??`: skipped where the value is present.
+    COALESCE = "coalesce"
+    # A value read in the body of a projection on an optional single value:
+    # skipped where the projection skipped the row.
+    SKIP_NULL = "skip_null"
+
+
+@dataclass(eq=False)
+class GuardNode(AbstractLQPNode):
+    """`value`, read in a body that applies to only some rows of its context
+    `K`, the first `depth` axes: SKIPPED in the rows `condition` rules out
+    (`kind`), so errors from those rows do not propagate (docs/types.md,
+    error propagation). Where `condition` is SKIPPED, so is the result."""
+
+    value: LQPNode
+    condition: LQPNode
+    depth: int
+    kind: GuardKind
+
+    def __post_init__(self) -> None:
+        value_cardinality = self.value.output_type.cardinality
+        condition_cardinality = self.condition.output_type.cardinality
+        assert len(value_cardinality) >= self.depth, "GuardNode value is shorter than its context"
+        assert len(condition_cardinality) == self.depth and same_cardinality(
+            condition_cardinality, value_cardinality[: self.depth]
+        ), "GuardNode condition is not one value per row of its context"
+        assert same_type(self.output_type, self.value.output_type), (
+            "GuardNode output is not its value's"
+        )
+
+
 type LQPNode = (
     LiteralNode
     | ProjectionNode
@@ -557,4 +596,5 @@ type LQPNode = (
     | CoalesceNode
     | HasValueNode
     | AssertPresentNode
+    | GuardNode
 )

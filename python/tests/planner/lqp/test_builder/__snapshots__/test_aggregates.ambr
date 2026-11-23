@@ -501,9 +501,10 @@
   %4 = flatten %3 : int @ (A, D)
   %5 = aggregate avg %4 : float? @ (A,)
   %6 = literal 0 : int
-  %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
-  %8 = coalesce %5 %7 to_float True : float @ (A,)
-  %9 = projection from %0 {x: %8} : {x: float} @ (A,)
+  %7 = guard %0 by %5 coalesce depth 1 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %8 = lift %6 to %7 zip_depth 0 : int @ (A,)
+  %9 = coalesce %5 %8 to_float True : float @ (A,)
+  %10 = projection from %0 {x: %9} : {x: float} @ (A,)
   
   '''
 # ---

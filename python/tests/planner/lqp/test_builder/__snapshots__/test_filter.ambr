@@ -135,11 +135,13 @@
   %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = field_access %0 "name" : text @ (A,)
-  %6 = literal 'Ada' : text
-  %7 = lift %6 to %0 zip_depth 0 : text @ (A,)
-  %8 = binary_expr != %5 %7 : bool @ (A,)
-  %9 = binary_expr and %4 %8 : bool @ (A,)
-  %10 = filter %0 by %9 : {name: text, cohort: int} @ (B,)
+  %6 = guard %5 by %4 and depth 1 : text @ (A,)
+  %7 = literal 'Ada' : text
+  %8 = guard %0 by %4 and depth 1 : {name: text, cohort: int} @ (A,)
+  %9 = lift %7 to %8 zip_depth 0 : text @ (A,)
+  %10 = binary_expr != %6 %9 : bool @ (A,)
+  %11 = binary_expr and %4 %10 : bool @ (A,)
+  %12 = filter %0 by %11 : {name: text, cohort: int} @ (B,)
   
   '''
 # ---

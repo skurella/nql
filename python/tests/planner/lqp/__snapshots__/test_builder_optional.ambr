@@ -31,6 +31,14 @@
     | ^^^^^
   '''
 # ---
+# name: test_optional_annotation_errors[flag or xs.(it > 1)]
+  '''
+  'or' with one value on its left and a list on its right is not supported yet
+  
+  1 | flag or xs.(it > 1)
+    | ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional_annotation_errors[group(people, by: {name}, into: {s: sum(age ?? 0)})]
   '''
   '??' needs an optional value on its left
@@ -207,6 +215,14 @@
     | ^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_optional_annotation_errors[true and xs.(it > 1)]
+  '''
+  'and' with one value on its left and a list on its right is not supported yet
+  
+  1 | true and xs.(it > 1)
+    | ^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional_annotation_errors[xs + marks]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
@@ -352,6 +368,9 @@
 # name: test_optional_annotations[empty_zs.(it + 1)]
   'int @ (A?,)'
 # ---
+# name: test_optional_annotations[false and 1 // 0 = 1]
+  'bool'
+# ---
 # name: test_optional_annotations[false and flag]
   'bool?'
 # ---
@@ -368,6 +387,9 @@
   'bool?'
 # ---
 # name: test_optional_annotations[five ?? 0]
+  'int'
+# ---
+# name: test_optional_annotations[five ?? 1 // 0]
   'int'
 # ---
 # name: test_optional_annotations[five ?? price]
@@ -393,9 +415,6 @@
 # ---
 # name: test_optional_annotations[flag or true]
   'bool?'
-# ---
-# name: test_optional_annotations[flag or xs.(it > 1)]
-  'bool? @ (A,)'
 # ---
 # name: test_optional_annotations[flatten(deep)]
   'int @ (A,)'
@@ -475,6 +494,9 @@
 # name: test_optional_annotations[has_value(five)]
   'bool'
 # ---
+# name: test_optional_annotations[has_value(flag) and flag!]
+  'bool'
+# ---
 # name: test_optional_annotations[has_value(mark)]
   'bool'
 # ---
@@ -508,6 +530,9 @@
 # name: test_optional_annotations[mark ?? five]
   'int?'
 # ---
+# name: test_optional_annotations[mark | has_value(it) and it! > 0]
+  'bool'
+# ---
 # name: test_optional_annotations[mark | it + 1]
   'int?'
 # ---
@@ -516,6 +541,9 @@
 # ---
 # name: test_optional_annotations[marks + 1]
   'int? @ (A,)'
+# ---
+# name: test_optional_annotations[marks.(has_value(it) and it! > 6)]
+  'bool @ (A,)'
 # ---
 # name: test_optional_annotations[marks.(has_value(it))]
   'bool @ (A,)'
@@ -592,6 +620,9 @@
 # name: test_optional_annotations[people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))]
   '{v: int, n: int} @ (A, B?)'
 # ---
+# name: test_optional_annotations[people.(has_value(scores) and count(scores!) > 1)]
+  'bool @ (A,)'
+# ---
 # name: test_optional_annotations[people.(has_value(scores))]
   'bool @ (A,)'
 # ---
@@ -652,6 +683,9 @@
 # name: test_optional_annotations[people.{s: scores[it > 3], n: scores.(it + 1)}]
   '{s: int @ (B?,), n: int @ (C?,)} @ (A,)'
 # ---
+# name: test_optional_annotations[people[has_value(age) and age! > 30].name]
+  'text @ (A,)'
+# ---
 # name: test_optional_annotations[people[has_value(scores)].(scores!)]
   'int @ (A, B)'
 # ---
@@ -660,6 +694,9 @@
 # ---
 # name: test_optional_annotations[price ?? 1]
   'float'
+# ---
+# name: test_optional_annotations[r.(1 // 0)]
+  'int?'
 # ---
 # name: test_optional_annotations[r.(count(ys))]
   'int?'
@@ -680,6 +717,9 @@
   'bool?'
 # ---
 # name: test_optional_annotations[r.(mark ?? 0)]
+  'int?'
+# ---
+# name: test_optional_annotations[r.(mark!)]
   'int?'
 # ---
 # name: test_optional_annotations[r.(max(xs[false].(f)))]
@@ -745,6 +785,9 @@
 # name: test_optional_annotations[rows[(f ?? 0) > 0]]
   '{f: int}? @ (A,)'
 # ---
+# name: test_optional_annotations[rows[has_value(it) and it!.f > 0]]
+  '{f: int}? @ (A,)'
+# ---
 # name: test_optional_annotations[rows[has_value(it)]]
   '{f: int}? @ (A,)'
 # ---
@@ -761,6 +804,9 @@
   '{g: int?, marks: int @ (A,)}?'
 # ---
 # name: test_optional_annotations[s_null.(count(marks))]
+  'int?'
+# ---
+# name: test_optional_annotations[s_null.(g ?? 1 // 0)]
   'int?'
 # ---
 # name: test_optional_annotations[s_null.(has_value(g))]
@@ -808,6 +854,9 @@
 # name: test_optional_annotations[true and flag]
   'bool?'
 # ---
+# name: test_optional_annotations[true or 1 // 0 = 1]
+  'bool'
+# ---
 # name: test_optional_annotations[true or flag]
   'bool?'
 # ---
@@ -824,6 +873,12 @@
   'int @ (A, B)'
 # ---
 # name: test_optional_annotations[xs.(has_value(ys))]
+  'bool @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(it != 2 and 10 // (it - 2) > 0)]
+  'bool @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(it = 2 or 10 // (it - 2) > 0)]
   'bool @ (A,)'
 # ---
 # name: test_optional_annotations[xs.(mark ?? it)]
@@ -854,6 +909,9 @@
   'int @ (A, B?)'
 # ---
 # name: test_optional_annotations[ys + 1]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[ys.(five ?? mark!)]
   'int @ (A?,)'
 # ---
 # name: test_optional_annotations[ys.(five!)]
@@ -901,6 +959,9 @@
 # name: test_optional_annotations[zs.(count(ys))]
   'int? @ (A?,)'
 # ---
+# name: test_optional_annotations[zs.(five ?? 1 // 0)]
+  'int @ (A?,)'
+# ---
 # name: test_optional_annotations[zs.(it + 1)]
   'int @ (A?,)'
 # ---
@@ -912,6 +973,9 @@
 # ---
 # name: test_optional_annotations[zs[it > 1]]
   'int @ (A?,)'
+# ---
+# name: test_optional_annotations[{a: false and 1 // 0 = 1}]
+  '{a: bool}'
 # ---
 # name: test_optional_annotations[{a: mark}]
   '{a: int?}'

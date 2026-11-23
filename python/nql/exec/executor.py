@@ -192,8 +192,30 @@ def _restore_null(value: Value, mask: Value) -> Value:
     return value
 
 
+def _guard(kind: lqp.GuardKind) -> Callable[[Value, Value], Value]:
+    """A guarded value in one row: SKIPPED where its condition rules the row
+    out (lqp.GuardNode)."""
+
+    def guard(value: Value, condition: Value) -> Value:
+        if condition is SKIPPED:
+            return SKIPPED
+        match kind:
+            case lqp.GuardKind.AND:
+                ruled_out = condition is False
+            case lqp.GuardKind.OR:
+                ruled_out = condition is True
+            case lqp.GuardKind.COALESCE:
+                ruled_out = condition is not None
+            case lqp.GuardKind.SKIP_NULL:
+                ruled_out = False
+        return SKIPPED if ruled_out else value
+
+    return guard
+
+
 def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
-    if value is SKIPPED or fallback is SKIPPED:
+    # The fallback is skipped where the value is present.
+    if value is SKIPPED:
         return SKIPPED
     chosen = fallback if value is None else value
     if to_float and type(chosen) is int:
@@ -285,6 +307,10 @@ class Executor:
                 return _apply_per_row(depth, _skip_null, self.execute(input_node))
             case lqp.RestoreNullNode(value=value, mask=mask, depth=depth):
                 return _apply_per_row(depth, _restore_null, self.execute(value), self.execute(mask))
+            case lqp.GuardNode(value=value, condition=condition, depth=depth, kind=kind):
+                return _apply_per_row(
+                    depth, _guard(kind), self.execute(value), self.execute(condition)
+                )
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 return _apply_per_row(
                     len(node.output_type.cardinality),

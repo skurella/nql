@@ -122,11 +122,12 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
     SQL's three-valued logic: a side equal to `deciding` gives it whatever
-    the other side is; otherwise a null side gives null (docs/types.md). A
-    null list gives null."""
+    the other side is, so a null or skipped right side does not matter
+    there (docs/types.md); otherwise a null side gives null. A null list
+    gives null."""
 
     def wrapped(a: Value, b: Value) -> Value:
-        if a is SKIPPED or b is SKIPPED:
+        if a is SKIPPED:
             return SKIPPED
         if isinstance(a, list) and isinstance(b, list):
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
