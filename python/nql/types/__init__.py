@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from nql.types.cardinality import Axis, Cardinality, same_cardinality
+from nql.types.cardinality import (
+    Alignment,
+    Axis,
+    Cardinality,
+    Minted,
+    same_alignment,
+    same_cardinality,
+)
 
 # --- Comparing and composing types ----------------------------------------
 
@@ -25,6 +32,61 @@ def same_type(a: NqlType, b: NqlType) -> bool:
         same_element(a.element, b.element)
         and same_cardinality(a.cardinality, b.cardinality)
         and a.optional == b.optional
+    )
+
+
+def with_fresh_nested_lists(element: ElementType, minted: Minted) -> ElementType:
+    """`element` with a fresh alignment, minted as `minted`, for the first
+    axis of each of its nested list fields, through struct fields that are
+    not lists. An operator that moves an element away from the axis that
+    owns its nested lists mints these (docs/alignment-identity.md)."""
+    match element:
+        case StructType(fields=fields):
+            return StructType(
+                fields=tuple(
+                    FieldDef(f.name, _with_fresh_first_axis(f.field_type, minted)) for f in fields
+                )
+            )
+        case _:
+            return element
+
+
+def _with_fresh_first_axis(field_type: NqlType, minted: Minted) -> NqlType:
+    if not field_type.cardinality:
+        return NqlType(
+            with_fresh_nested_lists(field_type.element, minted), (), optional=field_type.optional
+        )
+    first, *rest = field_type.cardinality
+    fresh = Axis(Alignment(minted), optional=first.optional)
+    return NqlType(field_type.element, (fresh, *rest), optional=field_type.optional)
+
+
+def has_fresh_nested_lists(original: ElementType, fresh: ElementType, minted: Minted) -> bool:
+    """Whether `fresh` is `original` as `with_fresh_nested_lists` makes it:
+    the same element, but each nested list field's first axis has a new
+    alignment minted as `minted`."""
+    match original, fresh:
+        case StructType(fields=original_fields), StructType(fields=fresh_fields):
+            return len(original_fields) == len(fresh_fields) and all(
+                o.name == f.name and _has_fresh_first_axis(o.field_type, f.field_type, minted)
+                for o, f in zip(original_fields, fresh_fields, strict=True)
+            )
+        case _:
+            return original == fresh
+
+
+def _has_fresh_first_axis(original: NqlType, fresh: NqlType, minted: Minted) -> bool:
+    if original.optional != fresh.optional or len(original.cardinality) != len(fresh.cardinality):
+        return False
+    if not original.cardinality:
+        return has_fresh_nested_lists(original.element, fresh.element, minted)
+    original_first, fresh_first = original.cardinality[0], fresh.cardinality[0]
+    return (
+        fresh_first.alignment.origin is minted
+        and not same_alignment(original_first.alignment, fresh_first.alignment)
+        and fresh_first.optional == original_first.optional
+        and same_cardinality(original.cardinality[1:], fresh.cardinality[1:])
+        and same_element(original.element, fresh.element)
     )
 
 

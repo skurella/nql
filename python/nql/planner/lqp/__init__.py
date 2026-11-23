@@ -7,12 +7,13 @@ from nql.types import (
     NqlType,
     StructType,
     effective_field_type,
+    has_fresh_nested_lists,
     optional_at,
     optional_from,
     same_element,
     same_type,
 )
-from nql.types.cardinality import Minted, has_alignment, same_cardinality
+from nql.types.cardinality import Cardinality, Minted, has_alignment, same_cardinality
 
 
 @dataclass(eq=False)
@@ -145,15 +146,53 @@ class LiftNode(AbstractLQPNode):
             f"producer {producer_cardinality} and donor {donor_cardinality} "
             f"differ in their first {self.zip_depth} levels"
         )
-        assert same_cardinality(
-            self.output_type.cardinality, donor_cardinality + producer_cardinality[self.zip_depth :]
-        ), (
-            f"LiftNode output {self.output_type.cardinality} inconsistent with producer "
+        output_cardinality = self.output_type.cardinality
+        expected = donor_cardinality + producer_cardinality[self.zip_depth :]
+        inconsistent = (
+            f"LiftNode output {output_cardinality} inconsistent with producer "
             f"{producer_cardinality}, donor {donor_cardinality} and zip_depth {self.zip_depth}"
         )
         assert self.output_type.optional == self.producer.output_type.optional, (
             "LiftNode output element optional differs from its producer's"
         )
+        producer_element = self.producer.output_type.element
+        output_element = self.output_type.element
+        regrouped = len(donor_cardinality)
+        if not regroups(donor_cardinality, self.zip_depth):
+            assert same_cardinality(output_cardinality, expected), inconsistent
+            assert same_element(output_element, producer_element), "LiftNode changes its element"
+        elif len(producer_cardinality) == self.zip_depth:
+            # The producer is one element per zipped row: its nested lists
+            # stay owned by axis `zip_depth - 1`, so they get fresh alignments.
+            assert same_cardinality(output_cardinality, expected), inconsistent
+            assert has_fresh_nested_lists(producer_element, output_element, Minted.REGROUPED), (
+                "LiftNode does not mint fresh regrouped alignments for its element's nested lists"
+            )
+        else:
+            # The producer's axis at `zip_depth` stays owned by axis
+            # `zip_depth - 1`, so the output mints a fresh alignment there.
+            assert len(output_cardinality) == len(expected), inconsistent
+            assert same_cardinality(output_cardinality[:regrouped], donor_cardinality), inconsistent
+            assert same_cardinality(
+                output_cardinality[regrouped + 1 :], expected[regrouped + 1 :]
+            ), inconsistent
+            assert same_element(output_element, producer_element), "LiftNode changes its element"
+            regrouped_axis = output_cardinality[regrouped]
+            assert regrouped_axis.optional == expected[regrouped].optional, inconsistent
+            assert not has_alignment(producer_cardinality, regrouped_axis.alignment) and not (
+                has_alignment(donor_cardinality, regrouped_axis.alignment)
+            ), f"LiftNode output {output_cardinality} does not mint a fresh regrouped alignment"
+            assert regrouped_axis.alignment.origin is Minted.REGROUPED, (
+                "LiftNode regrouped axis is not minted as regrouped"
+            )
+
+
+def regroups(donor_cardinality: Cardinality, zip_depth: int) -> bool:
+    """Whether a lift with `zip_depth` over a donor at `donor_cardinality`
+    regroups: it zips some axes and broadcasts over others, so whatever the
+    producer holds past the zipped axes stays owned by axis `zip_depth - 1`
+    rather than by the axis just before it (docs/alignment-identity.md)."""
+    return 0 < zip_depth < len(donor_cardinality)
 
 
 @dataclass(eq=False)

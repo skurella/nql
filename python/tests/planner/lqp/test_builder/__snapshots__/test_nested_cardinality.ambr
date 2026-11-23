@@ -260,7 +260,7 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = lift %2 to %1 zip_depth 1 : {week: int, title: text} @ (A, C, B)
+  %3 = lift %2 to %1 zip_depth 1 : {week: int, title: text} @ (A, C, D)
   %4 = aggregate count %3 : int @ (A, C)
   %5 = projection from %1 {n: %4} : {n: int} @ (A, C)
   %6 = projection from %0 {x: %5} : {x: {n: int} @ (C,)} @ (A,)
@@ -315,12 +315,12 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = lift %2 to %1 zip_depth 1 : {week: int, title: text} @ (A, C, B)
+  %3 = lift %2 to %1 zip_depth 1 : {week: int, title: text} @ (A, C, D)
   %4 = field_access %0 "staff_name" : text @ (A,)
-  %5 = lift %4 to %3 zip_depth 1 : text @ (A, C, B)
-  %6 = projection from %3 {c: %5} : {c: text} @ (A, C, B)
-  %7 = projection from %1 {y: %6} : {y: {c: text} @ (B,)} @ (A, C)
-  %8 = projection from %0 {x: %7} : {x: {y: {c: text} @ (B,)} @ (C,)} @ (A,)
+  %5 = lift %4 to %3 zip_depth 1 : text @ (A, C, D)
+  %6 = projection from %3 {c: %5} : {c: text} @ (A, C, D)
+  %7 = projection from %1 {y: %6} : {y: {c: text} @ (D,)} @ (A, C)
+  %8 = projection from %0 {x: %7} : {x: {y: {c: text} @ (D,)} @ (C,)} @ (A,)
   
   '''
 # ---
@@ -340,13 +340,13 @@
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+  %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, D)
   %4 = aggregate count %3 : int @ (A, B)
   %5 = literal 1 : int
   %6 = lift %5 to %1 zip_depth 0 : int @ (A, B)
   %7 = binary_expr > %4 %6 : bool @ (A, B)
-  %8 = filter %1 by %7 : {week: int, title: text} @ (A, D)
-  %9 = projection from %0 {x: %8} : {x: {week: int, title: text} @ (D,)} @ (A,)
+  %8 = filter %1 by %7 : {week: int, title: text} @ (A, E)
+  %9 = projection from %0 {x: %8} : {x: {week: int, title: text} @ (E,)} @ (A,)
   
   '''
 # ---
@@ -356,13 +356,13 @@
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+  %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, D)
   %5 = aggregate count %4 : int @ (A, B)
   %6 = binary_expr > %2 %5 : bool @ (A, B)
-  %7 = filter %1 by %6 : {week: int, title: text} @ (A, D)
-  %8 = field_access %7 "title" : text @ (A, D)
-  %9 = projection from %7 {title: %8} : {title: text} @ (A, D)
-  %10 = projection from %0 {x: %9} : {x: {title: text} @ (D,)} @ (A,)
+  %7 = filter %1 by %6 : {week: int, title: text} @ (A, E)
+  %8 = field_access %7 "title" : text @ (A, E)
+  %9 = projection from %7 {title: %8} : {title: text} @ (A, E)
+  %10 = projection from %0 {x: %9} : {x: {title: text} @ (E,)} @ (A,)
   
   '''
 # ---
@@ -373,6 +373,21 @@
   %2 = projection from %1 {} : {} @ (A,)
   %3 = aggregate count %1 : int @ (A,)
   %4 = projection from %2 {n: %3} : {n: int} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[degrees.{d: it, x: degrees.{o: d.years.year, i: years.year}}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+  %3 = lift %0 to %2 zip_depth 1 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)} @ (A, A)
+  %4 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, D)
+  %5 = field_access %4 "year" : int @ (A, A, D)
+  %6 = field_access %2 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, B)
+  %7 = field_access %6 "year" : int @ (A, A, B)
+  %8 = projection from %2 {o: %5, i: %7} : {o: int @ (D,), i: int @ (B,)} @ (A, A)
+  %9 = projection from %0 {d: %0, x: %8} : {d: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)}, x: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)
   
   '''
 # ---
@@ -396,6 +411,21 @@
   %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
   %3 = aggregate count %2 : int @ (A, B)
   %4 = projection from %0 {y: %3} : {y: int @ (B,)} @ (A,)
+  
+  '''
+# ---
+# name: test_nested_cardinality_queries[degrees.{y: years, w: degrees.{o: y.year, i: years.year}}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+  %4 = lift %1 to %3 zip_depth 1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, D)
+  %5 = field_access %4 "year" : int @ (A, A, D)
+  %6 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, B)
+  %7 = field_access %6 "year" : int @ (A, A, B)
+  %8 = projection from %3 {o: %5, i: %7} : {o: int @ (D,), i: int @ (B,)} @ (A, A)
+  %9 = projection from %0 {y: %1, w: %8} : {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,), w: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)
   
   '''
 # ---

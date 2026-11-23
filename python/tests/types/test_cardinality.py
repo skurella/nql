@@ -6,6 +6,7 @@ from dataclasses import fields
 import pytest
 
 from nql.catalog import SchemaCatalog
+from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.visitor import LQPVisitor, Slot
@@ -19,6 +20,7 @@ from nql.types.cardinality import (
     Minted,
     same_cardinality,
 )
+from nql.values import Value
 from tests import queries
 from tests.catalog import CatalogAlignments, table_alignment
 
@@ -107,6 +109,22 @@ def minted_by(node: lqp.LQPNode) -> list[tuple[Alignment, Minted]]:
                 (node.output_type.cardinality[-1].alignment, Minted.GROUPS),
                 (value_type.cardinality[0].alignment, Minted.VALUE),
             ]
+        case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth) if lqp.regroups(
+            donor.output_type.cardinality, zip_depth
+        ):
+            if len(producer.output_type.cardinality) == zip_depth:
+                # The element's nested lists: alignments in the output's
+                # element that the producer's element does not have.
+                output_element = NqlType(node.output_type.element, optional=False)
+                producer_element = NqlType(producer.output_type.element, optional=False)
+                kept = set(map(id, alignments_of(producer_element)))
+                return [
+                    (alignment, Minted.REGROUPED)
+                    for alignment in alignments_of(output_element)
+                    if id(alignment) not in kept
+                ]
+            regrouped = len(donor.output_type.cardinality)
+            return [(node.output_type.cardinality[regrouped].alignment, Minted.REGROUPED)]
         case _:
             return []
 
@@ -207,3 +225,40 @@ def test_catalog_alignments_name_their_entries(catalog_alignments: CatalogAlignm
     paths = {getattr(catalog_alignments, f.name).origin for f in fields(catalog_alignments)}
     assert CatalogEntry("degrees.years") in paths
     assert all(isinstance(path, CatalogEntry) for path in paths)
+
+
+# The list lengths of a value's cardinality axes: a nested list with one
+# entry per row, `None` past the last axis.
+type Shape = list[Shape] | None
+
+
+def _shape(value: Value, depth: int) -> Shape:
+    if depth == 0 or value is None:
+        # Past the last axis, or a null list: no lengths below.
+        return None
+    assert isinstance(value, list)
+    rows: list[Value] = value
+    return [_shape(row, depth - 1) for row in rows]
+
+
+def test_equal_cardinality_has_equal_shape(
+    parser: Parser, catalog: SchemaCatalog, optional_catalog: SchemaCatalog
+) -> None:
+    """Over the query corpus: nodes at the same cardinality produce values
+    with the same list lengths at every axis, under every row."""
+    for source, query_catalog in corpus(catalog, optional_catalog):
+        root = Builder(query_catalog).build(parser.parse(source))
+        # The executor memoizes each node's value, so reading every node
+        # after the root evaluates nothing twice.
+        executor = Executor(query_catalog)
+        executor.execute(root)
+        collector = _Nodes()
+        collector.visit(root)
+        seen: list[tuple[Cardinality, Shape]] = []
+        for node in collector.nodes:
+            cardinality = node.output_type.cardinality
+            shape = _shape(executor.execute(node), len(cardinality))
+            for other_cardinality, other_shape in seen:
+                if same_cardinality(cardinality, other_cardinality):
+                    assert shape == other_shape, source
+            seen.append((cardinality, shape))

@@ -59,10 +59,11 @@ about which rows a list holds. Alignments come from two places:
 
 An alignment records its *origin*: the catalog entry it belongs to, or
 what an operator minted it as (a filter's or `flatten`'s rows, `group`'s
-groups, `group`'s `value`). Each minted alignment is minted by exactly
+groups, `group`'s `value`, a regrouping lift's lists). Each minted alignment is minted by exactly
 one node, found by walking the plan.
 
-A reference mints nothing, so an alignment may repeat in a cardinality:
+A reference mints nothing, except through a lift that regroups (see
+"Lifts"), so an alignment may repeat in a cardinality:
 in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
 never compared to decide which rows two values pair by; the scope
 decides that (see "Pairing by Position").
@@ -297,7 +298,8 @@ alignments are never compared:
   resolves in, and broadcast over the rest of `K`. If that context has
   length `d` and the stored value is at `c`, the reference is at
   `K ++ c[d:]`, through a `LiftNode` with `zip_depth = d` when
-  `d < len(K)`. A table read inside a row (`d = 0`) is the whole
+  `d < len(K)`; when `0 < d`, the lists it holds past `d` get fresh
+  alignments (see "Lifts"). A table read inside a row (`d = 0`) is the whole
   table; a field of an outer current element is that element's field.
 - **A literal** is lifted to `K` with `zip_depth` 0.
 - **A binary operator** needs at least one operand at exactly `K`, one
@@ -447,7 +449,15 @@ For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,
 `(A, B)`, so `zip_depth` is 1. Evaluation zips the first axis. For each
 customer, it keeps that customer's full `(C,)` list of returns and
 attaches it to every `(B,)` order row for that customer, yielding
-cardinality `(A, B, C)`.
+cardinality `(A, B, C')`. Each `(C')` list belongs to a customer, not to
+the order row it sits under, so the lift *regroups* it and mints a fresh
+alignment `C'`, minted as regrouped. Otherwise a value read per order,
+also at `(A, B, C)`, could hold different lists at the same cardinality.
+A lift regroups when `0 < zip_depth < len(donor cardinality)`: it zips
+some axes and broadcasts over others. If the producer has an axis past
+`zip_depth`, that axis gets the fresh alignment; otherwise the producer is
+one element per zipped row, and each of the element's nested list fields
+gets one for its first axis.
 
 The exact-input invariant gives runtime evaluation a simpler contract:
 binary operators zip or map over operands at the same cardinality.
@@ -525,7 +535,7 @@ operators. Not all operators exist yet.
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
 | Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | Composes producer and relative field cardinality. |
 | Projection | preserves the input's cardinality | Fields are stored relative to the input's cardinality. Carries an explicit `input` edge when its cardinality is non-empty. |
-| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
+| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). A lift that regroups mints a fresh alignment for the producer's axis at `zip_depth` (see "Lifts"). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `P ++ (A,) ++ R -> P ++ (A',) ++ R` | `P ++ (A,)` are the axes the path is walking ([scope.md](scope.md)). Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |

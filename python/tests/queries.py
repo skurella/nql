@@ -501,6 +501,12 @@ SCOPE_QUERIES = [
 ]
 
 NESTED_CARDINALITY_QUERIES = [
+    # `o` reads the outer degree's years through a lift that regroups them,
+    # `i` the inner degree's: different lists, so different alignments.
+    "degrees.{y: years, w: degrees.{o: y.year, i: years.year}}",
+    # `d` is the outer degree, one row per inner degree: its `years` belong to
+    # the outer degree, so they get their own alignment too.
+    "degrees.{d: it, x: degrees.{o: d.years.year, i: years.year}}",
     "courses.lectures.title",
     "courses.{lectures}",
     "courses.lectures.{week, course_titles: courses.title}",

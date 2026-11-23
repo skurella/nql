@@ -1310,6 +1310,145 @@
   ]
   '''
 # ---
+# name: test_nested_cardinality_queries[degrees.{d: it, x: degrees.{o: d.years.year, i: years.year}}]
+  '''
+  [
+    {
+      "d": {
+        "name": "MEng Electronic Engineering",
+        "years": [
+          {
+            "modules": [
+              {
+                "code": "EE101",
+                "credits": 15
+              },
+              {
+                "code": "EE102",
+                "credits": 30
+              }
+            ],
+            "year": 1
+          },
+          {
+            "modules": [
+              {
+                "code": "EE201",
+                "credits": 20
+              }
+            ],
+            "year": 2
+          }
+        ]
+      },
+      "x": [
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": [
+            1,
+            2
+          ]
+        },
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": [
+            1,
+            2
+          ]
+        },
+        {
+          "i": [],
+          "o": [
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "d": {
+        "name": "BEng Electrical Engineering",
+        "years": [
+          {
+            "modules": [
+              {
+                "code": "EE103",
+                "credits": 15
+              }
+            ],
+            "year": 1
+          },
+          {
+            "modules": [],
+            "year": 2
+          }
+        ]
+      },
+      "x": [
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": [
+            1,
+            2
+          ]
+        },
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": [
+            1,
+            2
+          ]
+        },
+        {
+          "i": [],
+          "o": [
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "d": {
+        "name": "MSc Communications",
+        "years": []
+      },
+      "x": [
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": []
+        },
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": []
+        },
+        {
+          "i": [],
+          "o": []
+        }
+      ]
+    }
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[degrees.{name, years.{modules.{credits}}}]
   '''
   [
@@ -1373,6 +1512,136 @@
       ]
     },
     {
+      "y": []
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[degrees.{y: years, w: degrees.{o: y.year, i: years.year}}]
+  '''
+  [
+    {
+      "w": [
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": [
+            1,
+            2
+          ]
+        },
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": [
+            1,
+            2
+          ]
+        },
+        {
+          "i": [],
+          "o": [
+            1,
+            2
+          ]
+        }
+      ],
+      "y": [
+        {
+          "modules": [
+            {
+              "code": "EE101",
+              "credits": 15
+            },
+            {
+              "code": "EE102",
+              "credits": 30
+            }
+          ],
+          "year": 1
+        },
+        {
+          "modules": [
+            {
+              "code": "EE201",
+              "credits": 20
+            }
+          ],
+          "year": 2
+        }
+      ]
+    },
+    {
+      "w": [
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": [
+            1,
+            2
+          ]
+        },
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": [
+            1,
+            2
+          ]
+        },
+        {
+          "i": [],
+          "o": [
+            1,
+            2
+          ]
+        }
+      ],
+      "y": [
+        {
+          "modules": [
+            {
+              "code": "EE103",
+              "credits": 15
+            }
+          ],
+          "year": 1
+        },
+        {
+          "modules": [],
+          "year": 2
+        }
+      ]
+    },
+    {
+      "w": [
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": []
+        },
+        {
+          "i": [
+            1,
+            2
+          ],
+          "o": []
+        },
+        {
+          "i": [],
+          "o": []
+        }
+      ],
       "y": []
     }
   ]

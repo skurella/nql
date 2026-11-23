@@ -31,6 +31,7 @@ from nql.types import (
     effective_field_type,
     optional_at,
     relative_field_type,
+    with_fresh_nested_lists,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
@@ -383,13 +384,29 @@ class Builder:
         """`producer` zipped with the first `zip_depth` axes of `donor` and
         broadcast over the rest; its source is `span`."""
         producer_type = producer.output_type
-        output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]
+        producer_cardinality = producer_type.cardinality
+        donor_cardinality = donor.output_type.cardinality
+        output_cardinality = donor_cardinality + producer_cardinality[zip_depth:]
+        element = producer_type.element
+        if lqp.regroups(donor_cardinality, zip_depth):
+            if len(producer_cardinality) == zip_depth:
+                # One element per zipped row: its nested lists stay owned by
+                # an earlier axis, so mint fresh alignments for them.
+                element = with_fresh_nested_lists(element, Minted.REGROUPED)
+            else:
+                # The lists at `zip_depth` stay owned by an earlier axis: mint
+                # a fresh alignment for them.
+                regrouped = len(donor_cardinality)
+                regrouped_optional = producer_cardinality[zip_depth].optional
+                output_cardinality = (
+                    *output_cardinality[:regrouped],
+                    Axis(Alignment(Minted.REGROUPED), optional=regrouped_optional),
+                    *output_cardinality[regrouped + 1 :],
+                )
         lift = lqp.LiftNode(
             # A lift repeats values: the element is optional where the
             # producer's is.
-            output_type=NqlType(
-                producer_type.element, output_cardinality, optional=producer_type.optional
-            ),
+            output_type=NqlType(element, output_cardinality, optional=producer_type.optional),
             producer=producer,
             donor=donor,
             zip_depth=zip_depth,

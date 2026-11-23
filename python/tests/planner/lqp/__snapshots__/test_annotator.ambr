@@ -1932,7 +1932,7 @@
   '{c: {}, n: int} @ (A,)'
 # ---
 # name: test_binder_annotations[courses.(staff_name => lectures.{t: staff_name})]
-  '{t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)'
+  '{t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)}} @ (A, B)'
 # ---
 # name: test_binder_annotations[courses.(title => lectures.{t: title})]
   '{t: text} @ (A, B)'
@@ -2876,11 +2876,17 @@
 # name: test_nested_cardinality_annotations[degrees.years | it.{n: count(it)}]
   '{n: int} @ (A,)'
 # ---
+# name: test_nested_cardinality_annotations[degrees.{d: it, x: degrees.{o: d.years.year, i: years.year}}]
+  '{d: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)}, x: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)'
+# ---
 # name: test_nested_cardinality_annotations[degrees.{name, years.{modules.{credits}}}]
   '{name: text, years: {modules: {credits: int} @ (C,)} @ (B,)} @ (A,)'
 # ---
 # name: test_nested_cardinality_annotations[degrees.{y: (years.modules).(count(it))}]
   '{y: int @ (B,)} @ (A,)'
+# ---
+# name: test_nested_cardinality_annotations[degrees.{y: years, w: degrees.{o: y.year, i: years.year}}]
+  '{y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,), w: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)'
 # ---
 # name: test_nested_cardinality_annotations[{y: degrees.years}.y.(count(it))]
   'int @ (A,)'
@@ -3231,7 +3237,7 @@
   '{all_results: {rows: {student_name: text, grade: int} @ (B,)}} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week]
-  'int @ (A, B, B)'
+  'int @ (A, B, C)'
 # ---
 # name: test_scope_annotations[courses.{current: it, nested: courses}]
   '{current: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, nested: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)} @ (A,)'
@@ -3246,7 +3252,7 @@
   '{n: int} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{p: lectures.week, q: lectures.(week + p)}]
-  '{p: int @ (B,), q: int @ (B, B)} @ (A,)'
+  '{p: int @ (B,), q: int @ (B, C)} @ (A,)'
 # ---
 # name: test_scope_annotations[courses.{q: lectures.(week + week)}]
   '{q: int @ (B,)} @ (A,)'

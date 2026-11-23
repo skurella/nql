@@ -4402,14 +4402,14 @@ plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "title" : text @ (A, B)
-  %3 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+  %3 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)
   %4 = field_access %3 "staff_name" : text @ (A, B)
   %5 = projection from %1 {title: %2, staff_name: %4} : {title: text, staff_name: text} @ (A, B)
 graph root %5
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 14-22  tree struct@(A, B){week: int, title: text}
   %2 field_access "title"  : text @ (A, B)  alignments (A, B)  span 24-29  tree text@(A, B)
-  %3 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 43-44  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %3 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 43-44  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
   %4 field_access "staff_name"  : text @ (A, B)  alignments (A, B)  span 43-55  tree text@(A, B)
   %5 projection  : {title: text, staff_name: text} @ (A, B)  alignments (A, B)  span 22-56  tree struct@(A, B){title: text, staff_name: text}
   %0 -> %1 producer
@@ -4431,21 +4431,21 @@ hover
   24-29 text@(A, B)
   31-55 text@(A, B)
   43-55 text@(A, B)
-  43-44 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  43-44 struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
 
 query "courses.(c => lectures.{w: it.week, t: c.title})"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
-  %3 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+  %3 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)
   %4 = field_access %3 "title" : text @ (A, B)
   %5 = projection from %1 {w: %2, t: %4} : {w: int, t: text} @ (A, B)
 graph root %5
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 14-22  tree struct@(A, B){week: int, title: text}
   %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 27-34  tree int@(A, B)
-  %3 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 39-40  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %3 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 39-40  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
   %4 field_access "title"  : text @ (A, B)  alignments (A, B)  span 39-46  tree text@(A, B)
   %5 projection  : {w: int, t: text} @ (A, B)  alignments (A, B)  span 22-47  tree struct@(A, B){w: int, t: text}
   %0 -> %1 producer
@@ -4469,31 +4469,31 @@ hover
   27-29 struct@(A, B){week: int, title: text}
   36-46 text@(A, B)
   39-46 text@(A, B)
-  39-40 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  39-40 struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
 
 query "courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, C)
-  %4 = lift %0 to %3 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B, C)
-  %5 = field_access %4 "title" : text @ (A, B, C)
-  %6 = lift %2 to %3 zip_depth 2 : {week: int, title: text} @ (A, B, C)
-  %7 = field_access %6 "week" : int @ (A, B, C)
-  %8 = field_access %3 "room" : text @ (A, B, C)
-  %9 = projection from %3 {course: %5, week: %7, room: %8} : {course: text, week: int, room: text} @ (A, B, C)
+  %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, D)
+  %4 = lift %0 to %3 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (A, B, D)
+  %5 = field_access %4 "title" : text @ (A, B, D)
+  %6 = lift %2 to %3 zip_depth 2 : {week: int, title: text} @ (A, B, D)
+  %7 = field_access %6 "week" : int @ (A, B, D)
+  %8 = field_access %3 "room" : text @ (A, B, D)
+  %9 = projection from %3 {course: %5, week: %7, room: %8} : {course: text, week: int, room: text} @ (A, B, D)
 graph root %9
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 29-33  tree struct@(A, C){week: int, room: text}
   %2 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 14-22  tree struct@(A, B){week: int, title: text}
-  %3 lift  : {week: int, room: text} @ (A, B, C)  alignments (A, B, C)  zip_depth 1  span 29-33  tree struct@(A, B, C){week: int, room: text}
-  %4 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B, C)  alignments (A, B, C)  zip_depth 1  span 49-50  tree struct@(A, B, C){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  %5 field_access "title"  : text @ (A, B, C)  alignments (A, B, C)  span 49-56  tree text@(A, B, C)
-  %6 lift  : {week: int, title: text} @ (A, B, C)  alignments (A, B, C)  zip_depth 2  span 64-65  tree struct@(A, B, C){week: int, title: text}
-  %7 field_access "week"  : int @ (A, B, C)  alignments (A, B, C)  span 64-70  tree int@(A, B, C)
-  %8 field_access "room"  : text @ (A, B, C)  alignments (A, B, C)  span 78-84  tree text@(A, B, C)
-  %9 projection  : {course: text, week: int, room: text} @ (A, B, C)  alignments (A, B, C)  span 40-85  tree struct@(A, B, C){course: text, week: int, room: text}
+  %3 lift  : {week: int, room: text} @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 29-33  tree struct@(A, B, D){week: int, room: text}
+  %4 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 49-50  tree struct@(A, B, D){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  %5 field_access "title"  : text @ (A, B, D)  alignments (A, B, D)  span 49-56  tree text@(A, B, D)
+  %6 lift  : {week: int, title: text} @ (A, B, D)  alignments (A, B, D)  zip_depth 2  span 64-65  tree struct@(A, B, D){week: int, title: text}
+  %7 field_access "week"  : int @ (A, B, D)  alignments (A, B, D)  span 64-70  tree int@(A, B, D)
+  %8 field_access "room"  : text @ (A, B, D)  alignments (A, B, D)  span 78-84  tree text@(A, B, D)
+  %9 projection  : {course: text, week: int, room: text} @ (A, B, D)  alignments (A, B, D)  span 40-85  tree struct@(A, B, D){course: text, week: int, room: text}
   %0 -> %1 producer
   %0 -> %2 producer
   %1 -> %3 producer
@@ -4509,12 +4509,12 @@ graph root %9
   %5 -> %9 course
   %7 -> %9 week
   %8 -> %9 room
-result type struct@(A, B, C){course: text, week: int, room: text}
+result type struct@(A, B, D){course: text, week: int, room: text}
 result [[[{"course":"Signals and Systems","week":1,"room":"Analog Lab"},{"course":"Signals and Systems","week":1,"room":"Signals Lab"}],[{"course":"Signals and Systems","week":2,"room":"Analog Lab"},{"course":"Signals and Systems","week":2,"room":"Signals Lab"}],[{"course":"Signals and Systems","week":3,"room":"Analog Lab"},{"course":"Signals and Systems","week":3,"room":"Signals Lab"}]],[[{"course":"Information Theory","week":1,"room":"Comms Lab"},{"course":"Information Theory","week":1,"room":"Networks Lab"}],[{"course":"Information Theory","week":2,"room":"Comms Lab"},{"course":"Information Theory","week":2,"room":"Networks Lab"}],[{"course":"Information Theory","week":3,"room":"Comms Lab"},{"course":"Information Theory","week":3,"room":"Networks Lab"}]],[[{"course":"VLSI Design","week":1,"room":"Clean Room"},{"course":"VLSI Design","week":1,"room":"CAD Lab"}],[{"course":"VLSI Design","week":2,"room":"Clean Room"},{"course":"VLSI Design","week":2,"room":"CAD Lab"}],[{"course":"VLSI Design","week":3,"room":"Clean Room"},{"course":"VLSI Design","week":3,"room":"CAD Lab"}]]]
 hover
   0-88 struct@(A, B, C){course: text, week: int, room: text}
-  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  9-10 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  9-10 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(D){week: int, room: text}}
   14-87 struct@(A, B, C){course: text, week: int, room: text}
   14-22 struct@(A, B){week: int, title: text}
   24-25 struct@(A, B){week: int, title: text}
@@ -4524,7 +4524,7 @@ hover
   40-85 struct@(A, B, C){course: text, week: int, room: text}
   41-56 text@(A, B, C)
   49-56 text@(A, B, C)
-  49-50 struct@(A, B, C){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  49-50 struct@(A, B, C){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
   58-70 int@(A, B, C)
   64-70 int@(A, B, C)
   64-65 struct@(A, B, C){week: int, title: text}
@@ -4537,13 +4537,13 @@ plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = lift %1 to %2 zip_depth 1 : {week: int, title: text} @ (A, C, B)
+  %3 = lift %1 to %2 zip_depth 1 : {week: int, title: text} @ (A, C, D)
   %4 = aggregate count %3 : int @ (A, C)
 graph root %4
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 9-17  tree struct@(A, B){week: int, title: text}
   %2 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 26-30  tree struct@(A, C){week: int, room: text}
-  %3 lift  : {week: int, title: text} @ (A, C, B)  alignments (A, C, B)  zip_depth 1  span 38-40  tree struct@(A, C, B){week: int, title: text}
+  %3 lift  : {week: int, title: text} @ (A, C, D)  alignments (A, C, D)  zip_depth 1  span 38-40  tree struct@(A, C, D){week: int, title: text}
   %4 aggregate "count"  : int @ (A, C)  alignments (A, C)  span 32-41  tree int@(A, C)
   %0 -> %1 producer
   %0 -> %2 producer
@@ -4561,7 +4561,7 @@ hover
   26-42 int@(A, B)
   26-30 struct@(A, B){week: int, room: text}
   32-41 int@(A, B)
-  38-40 struct@(A, B, C){week: int, title: text}
+  38-40 struct@(A, B, D){week: int, title: text}
 
 query "courses.(c => group(lectures, by: {week}).{week, t: c.title})"
 plan
@@ -4575,7 +4575,7 @@ plan
   %7 = field_access %4 "value" : {title: text} @ (A, D, E)
   %8 = projection from %4 {week: %6, value: %7} : {week: int, value: {title: text} @ (E,)} @ (A, D)
   %9 = field_access %8 "week" : int @ (A, D)
-  %10 = lift %0 to %8 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+  %10 = lift %0 to %8 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (A, D)
   %11 = field_access %10 "title" : text @ (A, D)
   %12 = projection from %8 {week: %9, t: %11} : {week: int, t: text} @ (A, D)
 graph root %12
@@ -4589,7 +4589,7 @@ graph root %12
   %7 field_access "value"  : {title: text} @ (A, D, E)  alignments (A, D, E)  span 14-41  tree struct@(A, D, E){title: text}
   %8 projection  : {week: int, value: {title: text} @ (E,)} @ (A, D)  alignments (A, D)  span 14-41  tree struct@(A, D){week: int, value: struct@(E){title: text}}
   %9 field_access "week"  : int @ (A, D)  alignments (A, D)  span 43-47  tree int@(A, D)
-  %10 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)  alignments (A, D)  zip_depth 1  span 52-53  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %10 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (A, D)  alignments (A, D)  zip_depth 1  span 52-53  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}}
   %11 field_access "title"  : text @ (A, D)  alignments (A, D)  span 52-59  tree text@(A, D)
   %12 projection  : {week: int, t: text} @ (A, D)  alignments (A, D)  span 41-60  tree struct@(A, D){week: int, t: text}
   %0 -> %1 producer
@@ -4626,7 +4626,7 @@ hover
   43-47 int@(A, B)
   49-59 text@(A, B)
   52-59 text@(A, B)
-  52-53 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  52-53 struct@(A, B){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}}
 
 query "students.(s => {name, best: results[r => r.student_name = s.name].grade})"
 plan
@@ -4882,28 +4882,28 @@ query "courses.(staff_name => lectures.{t: staff_name})"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
-  %3 = projection from %1 {t: %2} : {t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
+  %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)
+  %3 = projection from %1 {t: %2} : {t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)}} @ (A, B)
 graph root %3
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 23-31  tree struct@(A, B){week: int, title: text}
-  %2 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 36-46  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  %3 projection  : {t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)  alignments (A, B)  span 31-47  tree struct@(A, B){t: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  %2 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 36-46  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  %3 projection  : {t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)}} @ (A, B)  alignments (A, B)  span 31-47  tree struct@(A, B){t: struct{title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}}
   %0 -> %1 producer
   %0 -> %2 producer
   %1 -> %2 donor shape=true
   %1 -> %3 input shape=true
   %2 -> %3 t
-result type struct@(A, B){t: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+result type struct@(A, B){t: struct{title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}}
 result [[{"t":{"title":"Signals and Systems","staff_name":"Nyquist","lectures":[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}],"labs":[{"week":1,"room":"Analog Lab"},{"week":2,"room":"Signals Lab"}]}},{"t":{"title":"Signals and Systems","staff_name":"Nyquist","lectures":[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}],"labs":[{"week":1,"room":"Analog Lab"},{"week":2,"room":"Signals Lab"}]}},{"t":{"title":"Signals and Systems","staff_name":"Nyquist","lectures":[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}],"labs":[{"week":1,"room":"Analog Lab"},{"week":2,"room":"Signals Lab"}]}}],[{"t":{"title":"Information Theory","staff_name":"Shannon","lectures":[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}],"labs":[{"week":1,"room":"Comms Lab"},{"week":2,"room":"Networks Lab"}]}},{"t":{"title":"Information Theory","staff_name":"Shannon","lectures":[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}],"labs":[{"week":1,"room":"Comms Lab"},{"week":2,"room":"Networks Lab"}]}},{"t":{"title":"Information Theory","staff_name":"Shannon","lectures":[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}],"labs":[{"week":1,"room":"Comms Lab"},{"week":2,"room":"Networks Lab"}]}}],[{"t":{"title":"VLSI Design","staff_name":"Mead","lectures":[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}],"labs":[{"week":1,"room":"Clean Room"},{"week":2,"room":"CAD Lab"}]}},{"t":{"title":"VLSI Design","staff_name":"Mead","lectures":[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}],"labs":[{"week":1,"room":"Clean Room"},{"week":2,"room":"CAD Lab"}]}},{"t":{"title":"VLSI Design","staff_name":"Mead","lectures":[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}],"labs":[{"week":1,"room":"Clean Room"},{"week":2,"room":"CAD Lab"}]}}]]
 hover
-  0-48 struct@(A, B){t: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
-  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  9-19 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  23-47 struct@(A, B){t: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  0-48 struct@(A, B){t: struct{title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  9-19 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  23-47 struct@(A, B){t: struct{title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}}
   23-31 struct@(A, B){week: int, title: text}
-  33-46 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  36-46 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  33-46 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  36-46 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
 
 query "courses.(c => group(lectures, by: {week}).{week, n: count(value)})"
 plan
@@ -5259,14 +5259,14 @@ query "courses.{c => x: lectures.{t: c.title}}"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+  %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)
   %3 = field_access %2 "title" : text @ (A, B)
   %4 = projection from %1 {t: %3} : {t: text} @ (A, B)
   %5 = projection from %0 {x: %4} : {x: {t: text} @ (B,)} @ (A,)
 graph root %5
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 17-25  tree struct@(A, B){week: int, title: text}
-  %2 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 30-31  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %2 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 30-31  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
   %3 field_access "title"  : text @ (A, B)  alignments (A, B)  span 30-37  tree text@(A, B)
   %4 projection  : {t: text} @ (A, B)  alignments (A, B)  span 25-38  tree struct@(A, B){t: text}
   %5 projection  : {x: {t: text} @ (B,)} @ (A,)  alignments (A)  span 7-39  tree struct@(A){x: struct@(B){t: text}}
@@ -5289,7 +5289,7 @@ hover
   17-25 struct@(A, B){week: int, title: text}
   27-37 text@(A, B)
   30-37 text@(A, B)
-  30-31 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  30-31 struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
 
 query "courses.{title => *, n: count(lectures)}"
 plan
@@ -5441,8 +5441,8 @@ plan
   %5 = field_access %4 "student_name" : text @ (B,)
   %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
   %7 = field_access %6 "grade" : int @ (B, C)
-  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
-  %9 = field_access %8 "grade" : int @ (B, C, C)
+  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, D)
+  %9 = field_access %8 "grade" : int @ (B, C, D)
   %10 = aggregate avg %9 : float @ (B, C)
   %11 = binary_expr - %7 %10 : float @ (B, C)
   %12 = projection from %6 {d: %11} : {d: float} @ (B, C)
@@ -5458,8 +5458,8 @@ graph root %15
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 50-51  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 56-61  tree int@(B, C)
-  %8 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 68-69  tree struct@(B, C, C){course_title: text, grade: int}
-  %9 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 68-75  tree int@(B, C, C)
+  %8 lift  : {course_title: text, grade: int} @ (B, C, D)  alignments (B, C, D)  zip_depth 1  span 68-69  tree struct@(B, C, D){course_title: text, grade: int}
+  %9 field_access "grade"  : int @ (B, C, D)  alignments (B, C, D)  span 68-75  tree int@(B, C, D)
   %10 aggregate "avg"  : float @ (B, C)  alignments (B, C)  span 64-76  tree float@(B, C)
   %11 binary_expr "-"  : float @ (B, C)  alignments (B, C)  span 56-76  tree float@(B, C)
   %12 projection  : {d: float} @ (B, C)  alignments (B, C)  span 51-77  tree struct@(B, C){d: float}
@@ -5507,8 +5507,8 @@ hover
   56-76 float@(A, B)
   56-61 int@(A, B)
   64-76 float@(A, B)
-  68-75 int@(A, B, B)
-  68-69 struct@(A, B, B){course_title: text, grade: int}
+  68-75 int@(A, B, D)
+  68-69 struct@(A, B, D){course_title: text, grade: int}
 
 query "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})"
 plan
@@ -5520,15 +5520,15 @@ plan
   %5 = field_access %4 "student_name" : text @ (B,)
   %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
   %7 = field_access %6 "grade" : int @ (B, C)
-  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
-  %9 = field_access %8 "grade" : int @ (B, C, C)
+  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, D)
+  %9 = field_access %8 "grade" : int @ (B, C, D)
   %10 = aggregate max %9 : int @ (B, C)
   %11 = binary_expr = %7 %10 : bool @ (B, C)
-  %12 = filter %6 by %11 : {course_title: text, grade: int} @ (B, D)
-  %13 = field_access %12 "course_title" : text @ (B, D)
-  %14 = projection from %4 {top: %13} : {top: text @ (D,)} @ (B,)
-  %15 = field_access %14 "top" : text @ (B, D)
-  %16 = projection from %3 {student_name: %5, top: %15} : {student_name: text, top: text @ (D,)} @ (B,)
+  %12 = filter %6 by %11 : {course_title: text, grade: int} @ (B, E)
+  %13 = field_access %12 "course_title" : text @ (B, E)
+  %14 = projection from %4 {top: %13} : {top: text @ (E,)} @ (B,)
+  %15 = field_access %14 "top" : text @ (B, E)
+  %16 = projection from %3 {student_name: %5, top: %15} : {student_name: text, top: text @ (E,)} @ (B,)
 graph root %16
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "student_name"  : text @ (A,)  alignments (A)  span 20-32  tree text@(A)
@@ -5538,15 +5538,15 @@ graph root %16
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 52-53  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 54-59  tree int@(B, C)
-  %8 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 66-67  tree struct@(B, C, C){course_title: text, grade: int}
-  %9 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 66-73  tree int@(B, C, C)
+  %8 lift  : {course_title: text, grade: int} @ (B, C, D)  alignments (B, C, D)  zip_depth 1  span 66-67  tree struct@(B, C, D){course_title: text, grade: int}
+  %9 field_access "grade"  : int @ (B, C, D)  alignments (B, C, D)  span 66-73  tree int@(B, C, D)
   %10 aggregate "max"  : int @ (B, C)  alignments (B, C)  span 62-74  tree int@(B, C)
   %11 binary_expr "="  : bool @ (B, C)  alignments (B, C)  span 54-74  tree bool@(B, C)
-  %12 filter  : {course_title: text, grade: int} @ (B, D)  alignments (B, D)  span 53-75  tree struct@(B, D){course_title: text, grade: int}
-  %13 field_access "course_title"  : text @ (B, D)  alignments (B, D)  span 52-88  tree text@(B, D)
-  %14 projection  : {top: text @ (D,)} @ (B,)  alignments (B)  span 41-89  tree struct@(B){top: text@(D)}
-  %15 field_access "top"  : text @ (B, D)  alignments (B, D)  span 47-88  tree text@(B, D)
-  %16 projection  : {student_name: text, top: text @ (D,)} @ (B,)  alignments (B)  span 0-90  tree struct@(B){student_name: text, top: text@(D)}
+  %12 filter  : {course_title: text, grade: int} @ (B, E)  alignments (B, E)  span 53-75  tree struct@(B, E){course_title: text, grade: int}
+  %13 field_access "course_title"  : text @ (B, E)  alignments (B, E)  span 52-88  tree text@(B, E)
+  %14 projection  : {top: text @ (E,)} @ (B,)  alignments (B)  span 41-89  tree struct@(B){top: text@(E)}
+  %15 field_access "top"  : text @ (B, E)  alignments (B, E)  span 47-88  tree text@(B, E)
+  %16 projection  : {student_name: text, top: text @ (E,)} @ (B,)  alignments (B)  span 0-90  tree struct@(B){student_name: text, top: text@(E)}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 student_name
@@ -5571,7 +5571,7 @@ graph root %16
   %3 -> %16 input shape=true
   %5 -> %16 student_name
   %15 -> %16 top
-result type struct@(B){student_name: text, top: text@(D)}
+result type struct@(B){student_name: text, top: text@(E)}
 result [{"student_name":"Ada","top":["Signals and Systems"]},{"student_name":"Grace","top":["Information Theory"]},{"student_name":"Katherine","top":["VLSI Design"]}]
 hover
   0-90 struct@(A){student_name: text, top: text@(B)}
@@ -5589,8 +5589,8 @@ hover
   54-74 bool@(A, D)
   54-59 int@(A, D)
   62-74 int@(A, D)
-  66-73 int@(A, D, D)
-  66-67 struct@(A, D, D){course_title: text, grade: int}
+  66-73 int@(A, D, E)
+  66-67 struct@(A, D, E){course_title: text, grade: int}
 
 query "group(results, by: {student_name}, into: {g => *})"
 plan
@@ -6268,7 +6268,7 @@ plan
   %4 = group %1 by %3 : {key: {week: int}, value: {title: text} @ (E,)} @ (A, D)
   %5 = field_access %4 "key" : {week: int} @ (A, D)
   %6 = field_access %5 "week" : int @ (A, D)
-  %7 = lift %0 to %5 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+  %7 = lift %0 to %5 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (A, D)
   %8 = field_access %7 "title" : text @ (A, D)
   %9 = field_access %4 "value" : {title: text} @ (A, D, E)
   %10 = aggregate count %9 : int @ (A, D)
@@ -6284,7 +6284,7 @@ graph root %14
   %4 group  : {key: {week: int}, value: {title: text} @ (E,)} @ (A, D)  alignments (A, D)  span 14-79  tree struct@(A, D){key: struct{week: int}, value: struct@(E){title: text}}
   %5 field_access "key"  : {week: int} @ (A, D)  alignments (A, D)  span 14-79  tree struct@(A, D){week: int}
   %6 field_access "week"  : int @ (A, D)  alignments (A, D)  span 35-39  tree int@(A, D)
-  %7 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)  alignments (A, D)  zip_depth 1  span 57-58  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %7 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (A, D)  alignments (A, D)  zip_depth 1  span 57-58  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}}
   %8 field_access "title"  : text @ (A, D)  alignments (A, D)  span 57-64  tree text@(A, D)
   %9 field_access "value"  : {title: text} @ (A, D, E)  alignments (A, D, E)  span 75-76  tree struct@(A, D, E){title: text}
   %10 aggregate "count"  : int @ (A, D)  alignments (A, D)  span 69-77  tree int@(A, D)
@@ -6330,7 +6330,7 @@ hover
   49-50 struct@(A, B, E){title: text}
   54-64 text@(A, B)
   57-64 text@(A, B)
-  57-58 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  57-58 struct@(A, B){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}}
   66-77 int@(A, B)
   69-77 int@(A, B)
   75-76 struct@(A, B, E){title: text}
@@ -6799,7 +6799,7 @@ plan
   %6 = field_access %5 "k" : int @ (A, D)
   %7 = field_access %4 "value" : {week: int, title: text} @ (A, D, E)
   %8 = aggregate count %7 : int @ (A, D)
-  %9 = lift %0 to %5 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+  %9 = lift %0 to %5 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (A, D)
   %10 = field_access %9 "title" : text @ (A, D)
   %11 = projection from %5 {n: %8, t: %10} : {n: int, t: text} @ (A, D)
   %12 = field_access %11 "n" : int @ (A, D)
@@ -6816,7 +6816,7 @@ graph root %15
   %6 field_access "k"  : int @ (A, D)  alignments (A, D)  span 43-52  tree int@(A, D)
   %7 field_access "value"  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 76-77  tree struct@(A, D, E){week: int, title: text}
   %8 aggregate "count"  : int @ (A, D)  alignments (A, D)  span 70-78  tree int@(A, D)
-  %9 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)  alignments (A, D)  zip_depth 1  span 83-84  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %9 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (A, D)  alignments (A, D)  zip_depth 1  span 83-84  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}}
   %10 field_access "title"  : text @ (A, D)  alignments (A, D)  span 83-90  tree text@(A, D)
   %11 projection  : {n: int, t: text} @ (A, D)  alignments (A, D)  span 61-91  tree struct@(A, D){n: int, t: text}
   %12 field_access "n"  : int @ (A, D)  alignments (A, D)  span 67-78  tree int@(A, D)
@@ -6870,7 +6870,7 @@ hover
   76-77 struct@(A, B, E){week: int, title: text}
   80-90 text@(A, B)
   83-90 text@(A, B)
-  83-84 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  83-84 struct@(A, B){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}}
 
 query "{g => g: 1, h: g}"
 plan
@@ -8003,12 +8003,12 @@ plan
   %8 = field_access %7 "value" : {student_name: text, grade: int} @ (B, C)
   %9 = field_access %7 "course_title" : text @ (B,)
   %10 = lift %9 to %8 zip_depth 1 : text @ (B, C)
-  %11 = lift %8 to %8 zip_depth 1 : {student_name: text, grade: int} @ (B, C, C)
+  %11 = lift %8 to %8 zip_depth 1 : {student_name: text, grade: int} @ (B, C, D)
   %12 = aggregate count %11 : int @ (B, C)
   %13 = field_access %8 "student_name" : text @ (B, C)
   %14 = field_access %8 "grade" : int @ (B, C)
   %15 = projection from %8 {course_title: %10, n: %12, student_name: %13, grade: %14} : {course_title: text, n: int, student_name: text, grade: int} @ (B, C)
-  %16 = flatten %15 : {course_title: text, n: int, student_name: text, grade: int} @ (D,)
+  %16 = flatten %15 : {course_title: text, n: int, student_name: text, grade: int} @ (E,)
 graph root %16
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 14-21  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "course_title"  : text @ (A,)  alignments (A)  span 28-40  tree text@(A)
@@ -8021,12 +8021,12 @@ graph root %16
   %8 field_access "value"  : {student_name: text, grade: int} @ (B, C)  alignments (B, C)  span 44-49  tree struct@(B, C){student_name: text, grade: int}
   %9 field_access "course_title"  : text @ (B,)  alignments (B)  span 51-63  tree text@(B)
   %10 lift  : text @ (B, C)  alignments (B, C)  zip_depth 1  span 51-63  tree text@(B, C)
-  %11 lift  : {student_name: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 74-79  tree struct@(B, C, C){student_name: text, grade: int}
+  %11 lift  : {student_name: text, grade: int} @ (B, C, D)  alignments (B, C, D)  zip_depth 1  span 74-79  tree struct@(B, C, D){student_name: text, grade: int}
   %12 aggregate "count"  : int @ (B, C)  alignments (B, C)  span 68-80  tree int@(B, C)
   %13 field_access "student_name"  : text @ (B, C)  alignments (B, C)  span 82-83  tree text@(B, C)
   %14 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 82-83  tree int@(B, C)
   %15 projection  : {course_title: text, n: int, student_name: text, grade: int} @ (B, C)  alignments (B, C)  span 49-84  tree struct@(B, C){course_title: text, n: int, student_name: text, grade: int}
-  %16 flatten  : {course_title: text, n: int, student_name: text, grade: int} @ (D,)  alignments (D)  span 0-86  tree struct@(D){course_title: text, n: int, student_name: text, grade: int}
+  %16 flatten  : {course_title: text, n: int, student_name: text, grade: int} @ (E,)  alignments (E)  span 0-86  tree struct@(E){course_title: text, n: int, student_name: text, grade: int}
   %0 -> %1 producer
   %0 -> %2 input shape=true
   %1 -> %2 course_title
@@ -8053,7 +8053,7 @@ graph root %16
   %13 -> %15 student_name
   %14 -> %15 grade
   %15 -> %16 input
-result type struct@(D){course_title: text, n: int, student_name: text, grade: int}
+result type struct@(E){course_title: text, n: int, student_name: text, grade: int}
 result [{"course_title":"Signals and Systems","n":1,"student_name":"Ada","grade":91},{"course_title":"Information Theory","n":2,"student_name":"Grace","grade":88},{"course_title":"Information Theory","n":2,"student_name":"Ada","grade":89},{"course_title":"VLSI Design","n":1,"student_name":"Katherine","grade":94}]
 hover
   0-86 struct@(A){course_title: text, n: int, student_name: text, grade: int}
@@ -8068,7 +8068,7 @@ hover
   51-63 text@(B, C)
   65-80 int@(B, C)
   68-80 int@(B, C)
-  74-79 struct@(B, C, C){student_name: text, grade: int}
+  74-79 struct@(B, C, E){student_name: text, grade: int}
 
 query "flatten(degrees.years).(modules.code)"
 plan
@@ -10603,28 +10603,28 @@ plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
-  %4 = field_access %3 "week" : int @ (A, B, C)
-  %5 = projection from %1 {l: %4} : {l: int @ (C,)} @ (A, B)
-  %6 = group %1 by %5 : {key: {l: int @ (C,)}, value: {week: int, title: text} @ (E,)} @ (A, D)
-  %7 = field_access %6 "key" : {l: int @ (C,)} @ (A, D)
-  %8 = field_access %7 "l" : int @ (A, D, C)
-  %9 = field_access %6 "value" : {week: int, title: text} @ (A, D, E)
-  %10 = projection from %6 {l: %8, value: %9} : {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (A, D)
-  %11 = projection from %0 {x: %10} : {x: {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)
+  %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, D)
+  %4 = field_access %3 "week" : int @ (A, B, D)
+  %5 = projection from %1 {l: %4} : {l: int @ (D,)} @ (A, B)
+  %6 = group %1 by %5 : {key: {l: int @ (D,)}, value: {week: int, title: text} @ (F,)} @ (A, E)
+  %7 = field_access %6 "key" : {l: int @ (D,)} @ (A, E)
+  %8 = field_access %7 "l" : int @ (A, E, D)
+  %9 = field_access %6 "value" : {week: int, title: text} @ (A, E, F)
+  %10 = projection from %6 {l: %8, value: %9} : {l: int @ (D,), value: {week: int, title: text} @ (F,)} @ (A, E)
+  %11 = projection from %0 {x: %10} : {x: {l: int @ (D,), value: {week: int, title: text} @ (F,)} @ (E,)} @ (A,)
 graph root %11
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 18-26  tree struct@(A, B){week: int, title: text}
   %2 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 36-40  tree struct@(A, C){week: int, room: text}
-  %3 lift  : {week: int, room: text} @ (A, B, C)  alignments (A, B, C)  zip_depth 1  span 36-40  tree struct@(A, B, C){week: int, room: text}
-  %4 field_access "week"  : int @ (A, B, C)  alignments (A, B, C)  span 36-45  tree int@(A, B, C)
-  %5 projection  : {l: int @ (C,)} @ (A, B)  alignments (A, B)  span 32-46  tree struct@(A, B){l: int@(C)}
-  %6 group  : {key: {l: int @ (C,)}, value: {week: int, title: text} @ (E,)} @ (A, D)  alignments (A, D)  span 12-47  tree struct@(A, D){key: struct{l: int@(C)}, value: struct@(E){week: int, title: text}}
-  %7 field_access "key"  : {l: int @ (C,)} @ (A, D)  alignments (A, D)  span 12-47  tree struct@(A, D){l: int@(C)}
-  %8 field_access "l"  : int @ (A, D, C)  alignments (A, D, C)  span 33-45  tree int@(A, D, C)
-  %9 field_access "value"  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 12-47  tree struct@(A, D, E){week: int, title: text}
-  %10 projection  : {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (A, D)  alignments (A, D)  span 12-47  tree struct@(A, D){l: int@(C), value: struct@(E){week: int, title: text}}
-  %11 projection  : {x: {l: int @ (C,), value: {week: int, title: text} @ (E,)} @ (D,)} @ (A,)  alignments (A)  span 7-48  tree struct@(A){x: struct@(D){l: int@(C), value: struct@(E){week: int, title: text}}}
+  %3 lift  : {week: int, room: text} @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 36-40  tree struct@(A, B, D){week: int, room: text}
+  %4 field_access "week"  : int @ (A, B, D)  alignments (A, B, D)  span 36-45  tree int@(A, B, D)
+  %5 projection  : {l: int @ (D,)} @ (A, B)  alignments (A, B)  span 32-46  tree struct@(A, B){l: int@(D)}
+  %6 group  : {key: {l: int @ (D,)}, value: {week: int, title: text} @ (F,)} @ (A, E)  alignments (A, E)  span 12-47  tree struct@(A, E){key: struct{l: int@(D)}, value: struct@(F){week: int, title: text}}
+  %7 field_access "key"  : {l: int @ (D,)} @ (A, E)  alignments (A, E)  span 12-47  tree struct@(A, E){l: int@(D)}
+  %8 field_access "l"  : int @ (A, E, D)  alignments (A, E, D)  span 33-45  tree int@(A, E, D)
+  %9 field_access "value"  : {week: int, title: text} @ (A, E, F)  alignments (A, E, F)  span 12-47  tree struct@(A, E, F){week: int, title: text}
+  %10 projection  : {l: int @ (D,), value: {week: int, title: text} @ (F,)} @ (A, E)  alignments (A, E)  span 12-47  tree struct@(A, E){l: int@(D), value: struct@(F){week: int, title: text}}
+  %11 projection  : {x: {l: int @ (D,), value: {week: int, title: text} @ (F,)} @ (E,)} @ (A,)  alignments (A)  span 7-48  tree struct@(A){x: struct@(E){l: int@(D), value: struct@(F){week: int, title: text}}}
   %0 -> %1 producer
   %0 -> %2 producer
   %2 -> %3 producer
@@ -10642,11 +10642,11 @@ graph root %11
   %9 -> %10 value
   %0 -> %11 input shape=true
   %10 -> %11 x
-result type struct@(A){x: struct@(D){l: int@(C), value: struct@(E){week: int, title: text}}}
+result type struct@(A){x: struct@(E){l: int@(D), value: struct@(F){week: int, title: text}}}
 result [{"x":[{"l":[1,2],"value":[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}]}]},{"x":[{"l":[1,2],"value":[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}]}]},{"x":[{"l":[1,2],"value":[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]}]}]
 hover
   0-48 struct@(A){x: struct@(B){l: int@(C), value: struct@(D){week: int, title: text}}}
-  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
   9-47 struct@(A, B){l: int@(C), value: struct@(D){week: int, title: text}}
   12-47 struct@(A, B){l: int@(C), value: struct@(D){week: int, title: text}}
   18-26 struct@(A, E){week: int, title: text}
@@ -12968,45 +12968,45 @@ plan
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+  %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, D)
   %5 = aggregate count %4 : int @ (A, B)
   %6 = binary_expr + %2 %5 : int @ (A, B)
   %7 = projection from %1 {w: %6} : {w: int} @ (A, B)
-  %8 = group %1 by %7 : {key: {w: int}, value: {week: int, title: text} @ (E,)} @ (A, D)
-  %9 = field_access %8 "key" : {w: int} @ (A, D)
-  %10 = field_access %9 "w" : int @ (A, D)
-  %11 = field_access %8 "value" : {week: int, title: text} @ (A, D, E)
-  %12 = aggregate count %11 : int @ (A, D)
-  %13 = projection from %9 {n: %12} : {n: int} @ (A, D)
-  %14 = field_access %13 "n" : int @ (A, D)
-  %15 = projection from %8 {w: %10, n: %14} : {w: int, n: int} @ (A, D)
+  %8 = group %1 by %7 : {key: {w: int}, value: {week: int, title: text} @ (F,)} @ (A, E)
+  %9 = field_access %8 "key" : {w: int} @ (A, E)
+  %10 = field_access %9 "w" : int @ (A, E)
+  %11 = field_access %8 "value" : {week: int, title: text} @ (A, E, F)
+  %12 = aggregate count %11 : int @ (A, E)
+  %13 = projection from %9 {n: %12} : {n: int} @ (A, E)
+  %14 = field_access %13 "n" : int @ (A, E)
+  %15 = projection from %8 {w: %10, n: %14} : {w: int, n: int} @ (A, E)
   %16 = aggregate count %15 : int @ (A,)
   %17 = literal 2 : int
   %18 = lift %17 to %0 zip_depth 0 : int @ (A,)
   %19 = binary_expr > %16 %18 : bool @ (A,)
-  %20 = filter %0 by %19 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)
+  %20 = filter %0 by %19 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (G,)
 graph root %20
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 20-28  tree struct@(A, B){week: int, title: text}
   %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 38-42  tree int@(A, B)
   %3 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 51-55  tree struct@(A, C){week: int, room: text}
-  %4 lift  : {week: int, room: text} @ (A, B, C)  alignments (A, B, C)  zip_depth 1  span 51-55  tree struct@(A, B, C){week: int, room: text}
+  %4 lift  : {week: int, room: text} @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 51-55  tree struct@(A, B, D){week: int, room: text}
   %5 aggregate "count"  : int @ (A, B)  alignments (A, B)  span 45-56  tree int@(A, B)
   %6 binary_expr "+"  : int @ (A, B)  alignments (A, B)  span 38-56  tree int@(A, B)
   %7 projection  : {w: int} @ (A, B)  alignments (A, B)  span 34-57  tree struct@(A, B){w: int}
-  %8 group  : {key: {w: int}, value: {week: int, title: text} @ (E,)} @ (A, D)  alignments (A, D)  span 14-80  tree struct@(A, D){key: struct{w: int}, value: struct@(E){week: int, title: text}}
-  %9 field_access "key"  : {w: int} @ (A, D)  alignments (A, D)  span 14-80  tree struct@(A, D){w: int}
-  %10 field_access "w"  : int @ (A, D)  alignments (A, D)  span 35-56  tree int@(A, D)
-  %11 field_access "value"  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 75-77  tree struct@(A, D, E){week: int, title: text}
-  %12 aggregate "count"  : int @ (A, D)  alignments (A, D)  span 69-78  tree int@(A, D)
-  %13 projection  : {n: int} @ (A, D)  alignments (A, D)  span 65-79  tree struct@(A, D){n: int}
-  %14 field_access "n"  : int @ (A, D)  alignments (A, D)  span 66-78  tree int@(A, D)
-  %15 projection  : {w: int, n: int} @ (A, D)  alignments (A, D)  span 14-80  tree struct@(A, D){w: int, n: int}
+  %8 group  : {key: {w: int}, value: {week: int, title: text} @ (F,)} @ (A, E)  alignments (A, E)  span 14-80  tree struct@(A, E){key: struct{w: int}, value: struct@(F){week: int, title: text}}
+  %9 field_access "key"  : {w: int} @ (A, E)  alignments (A, E)  span 14-80  tree struct@(A, E){w: int}
+  %10 field_access "w"  : int @ (A, E)  alignments (A, E)  span 35-56  tree int@(A, E)
+  %11 field_access "value"  : {week: int, title: text} @ (A, E, F)  alignments (A, E, F)  span 75-77  tree struct@(A, E, F){week: int, title: text}
+  %12 aggregate "count"  : int @ (A, E)  alignments (A, E)  span 69-78  tree int@(A, E)
+  %13 projection  : {n: int} @ (A, E)  alignments (A, E)  span 65-79  tree struct@(A, E){n: int}
+  %14 field_access "n"  : int @ (A, E)  alignments (A, E)  span 66-78  tree int@(A, E)
+  %15 projection  : {w: int, n: int} @ (A, E)  alignments (A, E)  span 14-80  tree struct@(A, E){w: int, n: int}
   %16 aggregate "count"  : int @ (A,)  alignments (A)  span 8-81  tree int@(A)
   %17 literal "2"  : int  span 84-85  tree int
   %18 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 84-85  tree int@(A)
   %19 binary_expr ">"  : bool @ (A,)  alignments (A)  span 8-85  tree bool@(A)
-  %20 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)  alignments (F)  span 7-86  tree struct@(F){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %20 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (G,)  alignments (G)  span 7-86  tree struct@(G){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %0 -> %1 producer
   %1 -> %2 producer
   %0 -> %3 producer
@@ -13036,7 +13036,7 @@ graph root %20
   %18 -> %19 right
   %0 -> %20 input
   %19 -> %20 predicate
-result type struct@(F){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+result type struct@(G){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
 result [{"title":"Signals and Systems","staff_name":"Nyquist","lectures":[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}],"labs":[{"week":1,"room":"Analog Lab"},{"week":2,"room":"Signals Lab"}]},{"title":"Information Theory","staff_name":"Shannon","lectures":[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}],"labs":[{"week":1,"room":"Comms Lab"},{"week":2,"room":"Networks Lab"}]},{"title":"VLSI Design","staff_name":"Mead","lectures":[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}],"labs":[{"week":1,"room":"Clean Room"},{"week":2,"room":"CAD Lab"}]}]
 hover
   0-86 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
@@ -13051,12 +13051,12 @@ hover
   38-56 int@(D, B)
   38-42 int@(D, B)
   45-56 int@(D, B)
-  51-55 struct@(D, B, C){week: int, room: text}
+  51-55 struct@(D, B, F){week: int, room: text}
   59-79 struct@(D, E){n: int}
   65-79 struct@(D, E){n: int}
   66-78 int@(D, E)
   69-78 int@(D, E)
-  75-77 struct@(D, E, F){week: int, title: text}
+  75-77 struct@(D, E, G){week: int, title: text}
   84-85 int@(D)
 
 query "group(results, by: {student_name}, into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})"
@@ -13069,8 +13069,8 @@ plan
   %5 = field_access %4 "student_name" : text @ (B,)
   %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
   %7 = field_access %6 "grade" : int @ (B, C)
-  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
-  %9 = field_access %8 "grade" : int @ (B, C, C)
+  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, D)
+  %9 = field_access %8 "grade" : int @ (B, C, D)
   %10 = aggregate avg %9 : float @ (B, C)
   %11 = binary_expr - %7 %10 : float @ (B, C)
   %12 = projection from %6 {g: %7, d: %11} : {g: int, d: float} @ (B, C)
@@ -13087,8 +13087,8 @@ graph root %16
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 47-49  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 61-66  tree int@(B, C)
-  %8 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 83-86  tree struct@(B, C, C){course_title: text, grade: int}
-  %9 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 83-92  tree int@(B, C, C)
+  %8 lift  : {course_title: text, grade: int} @ (B, C, D)  alignments (B, C, D)  zip_depth 1  span 83-86  tree struct@(B, C, D){course_title: text, grade: int}
+  %9 field_access "grade"  : int @ (B, C, D)  alignments (B, C, D)  span 83-92  tree int@(B, C, D)
   %10 aggregate "avg"  : float @ (B, C)  alignments (B, C)  span 79-93  tree float@(B, C)
   %11 binary_expr "-"  : float @ (B, C)  alignments (B, C)  span 71-93  tree float@(B, C)
   %12 projection  : {g: int, d: float} @ (B, C)  alignments (B, C)  span 56-94  tree struct@(B, C){g: int, d: float}
@@ -13144,8 +13144,8 @@ hover
   71-93 float@(A, B)
   71-76 int@(A, B)
   79-93 float@(A, B)
-  83-92 int@(A, B, B)
-  83-86 struct@(A, B, B){course_title: text, grade: int}
+  83-92 int@(A, B, D)
+  83-86 struct@(A, B, D){course_title: text, grade: int}
 
 query "group(results, by: {student_name}, into: {who: it.{s: student_name}})"
 plan
@@ -13225,7 +13225,7 @@ plan
   %9 = field_access %8 "late" : bool @ (A, D)
   %10 = field_access %7 "value" : {week: int, title: text} @ (A, D, E)
   %11 = aggregate count %10 : int @ (A, D)
-  %12 = lift %0 to %8 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+  %12 = lift %0 to %8 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (A, D)
   %13 = field_access %12 "title" : text @ (A, D)
   %14 = projection from %8 {n: %11, t: %13} : {n: int, t: text} @ (A, D)
   %15 = field_access %14 "n" : int @ (A, D)
@@ -13245,7 +13245,7 @@ graph root %18
   %9 field_access "late"  : bool @ (A, D)  alignments (A, D)  span 42-56  tree bool@(A, D)
   %10 field_access "value"  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 75-77  tree struct@(A, D, E){week: int, title: text}
   %11 aggregate "count"  : int @ (A, D)  alignments (A, D)  span 69-78  tree int@(A, D)
-  %12 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)  alignments (A, D)  zip_depth 1  span 83-84  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %12 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (A, D)  alignments (A, D)  zip_depth 1  span 83-84  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}}
   %13 field_access "title"  : text @ (A, D)  alignments (A, D)  span 83-90  tree text@(A, D)
   %14 projection  : {n: int, t: text} @ (A, D)  alignments (A, D)  span 65-91  tree struct@(A, D){n: int, t: text}
   %15 field_access "n"  : int @ (A, D)  alignments (A, D)  span 66-78  tree int@(A, D)
@@ -13302,7 +13302,7 @@ hover
   75-77 struct@(A, B, E){week: int, title: text}
   80-90 text@(A, B)
   83-90 text@(A, B)
-  83-84 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  83-84 struct@(A, B){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}}
 
 query "courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))"
 plan
@@ -14360,7 +14360,7 @@ plan
   %14 = group %8 by %13 : {key: {p: bool}, value: {course_title: text, grade: int} @ (E,)} @ (B, D)
   %15 = field_access %14 "key" : {p: bool} @ (B, D)
   %16 = field_access %15 "p" : bool @ (B, D)
-  %17 = lift %8 to %15 zip_depth 1 : {course_title: text, grade: int} @ (B, D, C)
+  %17 = lift %8 to %15 zip_depth 1 : {course_title: text, grade: int} @ (B, D, F)
   %18 = aggregate count %17 : int @ (B, D)
   %19 = projection from %15 {v: %18} : {v: int} @ (B, D)
   %20 = field_access %19 "v" : int @ (B, D)
@@ -14384,7 +14384,7 @@ graph root %22
   %14 group  : {key: {p: bool}, value: {course_title: text, grade: int} @ (E,)} @ (B, D)  alignments (B, D)  span 39-98  tree struct@(B, D){key: struct{p: bool}, value: struct@(E){course_title: text, grade: int}}
   %15 field_access "key"  : {p: bool} @ (B, D)  alignments (B, D)  span 39-98  tree struct@(B, D){p: bool}
   %16 field_access "p"  : bool @ (B, D)  alignments (B, D)  span 57-71  tree bool@(B, D)
-  %17 lift  : {course_title: text, grade: int} @ (B, D, C)  alignments (B, D, C)  zip_depth 1  span 90-95  tree struct@(B, D, C){course_title: text, grade: int}
+  %17 lift  : {course_title: text, grade: int} @ (B, D, F)  alignments (B, D, F)  zip_depth 1  span 90-95  tree struct@(B, D, F){course_title: text, grade: int}
   %18 aggregate "count"  : int @ (B, D)  alignments (B, D)  span 84-96  tree int@(B, D)
   %19 projection  : {v: int} @ (B, D)  alignments (B, D)  span 80-97  tree struct@(B, D){v: int}
   %20 field_access "v"  : int @ (B, D)  alignments (B, D)  span 81-96  tree int@(B, D)
@@ -14446,7 +14446,7 @@ hover
   80-97 struct@(A, B){v: int}
   81-96 int@(A, B)
   84-96 int@(A, B)
-  90-95 struct@(A, B, C){course_title: text, grade: int}
+  90-95 struct@(A, B, E){course_title: text, grade: int}
 
 `;
 
@@ -15319,8 +15319,8 @@ plan
   %5 = field_access %4 "student_name" : text @ (B,)
   %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
   %7 = field_access %6 "grade" : int @ (B, C)
-  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
-  %9 = field_access %8 "grade" : int @ (B, C, C)
+  %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, D)
+  %9 = field_access %8 "grade" : int @ (B, C, D)
   %10 = aggregate avg %9 : float @ (B, C)
   %11 = binary_expr - %7 %10 : float @ (B, C)
   %12 = projection from %6 {d: %11} : {d: float} @ (B, C)
@@ -15336,8 +15336,8 @@ graph root %15
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 50-51  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 56-61  tree int@(B, C)
-  %8 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 68-69  tree struct@(B, C, C){course_title: text, grade: int}
-  %9 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 68-75  tree int@(B, C, C)
+  %8 lift  : {course_title: text, grade: int} @ (B, C, D)  alignments (B, C, D)  zip_depth 1  span 68-69  tree struct@(B, C, D){course_title: text, grade: int}
+  %9 field_access "grade"  : int @ (B, C, D)  alignments (B, C, D)  span 68-75  tree int@(B, C, D)
   %10 aggregate "avg"  : float @ (B, C)  alignments (B, C)  span 64-76  tree float@(B, C)
   %11 binary_expr "-"  : float @ (B, C)  alignments (B, C)  span 56-76  tree float@(B, C)
   %12 projection  : {d: float} @ (B, C)  alignments (B, C)  span 51-77  tree struct@(B, C){d: float}
@@ -15385,8 +15385,8 @@ hover
   56-76 float@(A, B)
   56-61 int@(A, B)
   64-76 float@(A, B)
-  68-75 int@(A, B, B)
-  68-69 struct@(A, B, B){course_title: text, grade: int}
+  68-75 int@(A, B, D)
+  68-69 struct@(A, B, D){course_title: text, grade: int}
 
 query "group(results, by: {student_name}).{student_name, x: value.{d: grade - avg(value.grade)}}"
 plan
@@ -15401,8 +15401,8 @@ plan
   %8 = field_access %7 "student_name" : text @ (B,)
   %9 = field_access %7 "value" : {course_title: text, grade: int} @ (B, C)
   %10 = field_access %9 "grade" : int @ (B, C)
-  %11 = lift %9 to %9 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
-  %12 = field_access %11 "grade" : int @ (B, C, C)
+  %11 = lift %9 to %9 zip_depth 1 : {course_title: text, grade: int} @ (B, C, D)
+  %12 = field_access %11 "grade" : int @ (B, C, D)
   %13 = aggregate avg %12 : float @ (B, C)
   %14 = binary_expr - %10 %13 : float @ (B, C)
   %15 = projection from %9 {d: %14} : {d: float} @ (B, C)
@@ -15419,8 +15419,8 @@ graph root %16
   %8 field_access "student_name"  : text @ (B,)  alignments (B)  span 36-48  tree text@(B)
   %9 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 53-58  tree struct@(B, C){course_title: text, grade: int}
   %10 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 63-68  tree int@(B, C)
-  %11 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 75-80  tree struct@(B, C, C){course_title: text, grade: int}
-  %12 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 75-86  tree int@(B, C, C)
+  %11 lift  : {course_title: text, grade: int} @ (B, C, D)  alignments (B, C, D)  zip_depth 1  span 75-80  tree struct@(B, C, D){course_title: text, grade: int}
+  %12 field_access "grade"  : int @ (B, C, D)  alignments (B, C, D)  span 75-86  tree int@(B, C, D)
   %13 aggregate "avg"  : float @ (B, C)  alignments (B, C)  span 71-87  tree float@(B, C)
   %14 binary_expr "-"  : float @ (B, C)  alignments (B, C)  span 63-87  tree float@(B, C)
   %15 projection  : {d: float} @ (B, C)  alignments (B, C)  span 58-88  tree struct@(B, C){d: float}
@@ -15467,8 +15467,8 @@ hover
   63-87 float@(A, B)
   63-68 int@(A, B)
   71-87 float@(A, B)
-  75-86 int@(A, B, B)
-  75-80 struct@(A, B, B){course_title: text, grade: int}
+  75-86 int@(A, B, D)
+  75-80 struct@(A, B, D){course_title: text, grade: int}
 
 `;
 
@@ -16521,7 +16521,7 @@ plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
-  %3 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+  %3 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)
   %4 = field_access %3 "title" : text @ (A, B)
   %5 = projection from %1 {w: %2, t: %4} : {w: int, t: text} @ (A, B)
   %6 = projection from %0 {c: %0, x: %5} : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {w: int, t: text} @ (B,)} @ (A,)
@@ -16529,7 +16529,7 @@ graph root %6
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 19-27  tree struct@(A, B){week: int, title: text}
   %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 32-36  tree int@(A, B)
-  %3 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 41-42  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %3 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 41-42  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
   %4 field_access "title"  : text @ (A, B)  alignments (A, B)  span 41-48  tree text@(A, B)
   %5 projection  : {w: int, t: text} @ (A, B)  alignments (A, B)  span 27-49  tree struct@(A, B){w: int, t: text}
   %6 projection  : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {w: int, t: text} @ (B,)} @ (A,)  alignments (A)  span 7-50  tree struct@(A){c: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}, x: struct@(B){w: int, t: text}}
@@ -16558,7 +16558,7 @@ hover
   32-36 int@(A, B)
   38-48 text@(A, B)
   41-48 text@(A, B)
-  41-42 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  41-42 struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
 
 query "students.{a: it}.{b: it}"
 plan
@@ -16828,6 +16828,115 @@ hover
 
 exports[`python/tests/queries.py > NESTED_CARDINALITY_QUERIES 1`] = `
 
+query "degrees.{y: years, w: degrees.{o: y.year, i: years.year}}"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+  %4 = lift %1 to %3 zip_depth 1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, D)
+  %5 = field_access %4 "year" : int @ (A, A, D)
+  %6 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, B)
+  %7 = field_access %6 "year" : int @ (A, A, B)
+  %8 = projection from %3 {o: %5, i: %7} : {o: int @ (D,), i: int @ (B,)} @ (A, A)
+  %9 = projection from %0 {y: %1, w: %8} : {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,), w: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)
+graph root %9
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 12-17  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 22-29  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %3 lift  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)  alignments (A, A)  zip_depth 0  span 22-29  tree struct@(A, A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %4 lift  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, D)  alignments (A, A, D)  zip_depth 1  span 34-35  tree struct@(A, A, D){year: int, modules: struct@(C){code: text, credits: int}}
+  %5 field_access "year"  : int @ (A, A, D)  alignments (A, A, D)  span 34-40  tree int@(A, A, D)
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, B)  alignments (A, A, B)  span 45-50  tree struct@(A, A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 field_access "year"  : int @ (A, A, B)  alignments (A, A, B)  span 45-55  tree int@(A, A, B)
+  %8 projection  : {o: int @ (D,), i: int @ (B,)} @ (A, A)  alignments (A, A)  span 29-56  tree struct@(A, A){o: int@(D), i: int@(B)}
+  %9 projection  : {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,), w: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)  alignments (A)  span 7-57  tree struct@(A){y: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}, w: struct@(A){o: int@(D), i: int@(B)}}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 producer
+  %3 -> %4 donor shape=true
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 producer
+  %3 -> %8 input shape=true
+  %5 -> %8 o
+  %7 -> %8 i
+  %0 -> %9 input shape=true
+  %1 -> %9 y
+  %8 -> %9 w
+result type struct@(A){y: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}, w: struct@(A){o: int@(D), i: int@(B)}}
+result [{"y":[{"year":1,"modules":[{"code":"EE101","credits":15},{"code":"EE102","credits":30}]},{"year":2,"modules":[{"code":"EE201","credits":20}]}],"w":[{"o":[1,2],"i":[1,2]},{"o":[1,2],"i":[1,2]},{"o":[1,2],"i":[]}]},{"y":[{"year":1,"modules":[{"code":"EE103","credits":15}]},{"year":2,"modules":[]}],"w":[{"o":[1,2],"i":[1,2]},{"o":[1,2],"i":[1,2]},{"o":[1,2],"i":[]}]},{"y":[],"w":[{"o":[],"i":[1,2]},{"o":[],"i":[1,2]},{"o":[],"i":[]}]}]
+hover
+  0-57 struct@(A){y: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}, w: struct@(A){o: int@(D), i: int@(B)}}
+  0-7 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  9-17 struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  12-17 struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  19-56 struct@(A, A){o: int@(D), i: int@(B)}
+  22-56 struct@(A, A){o: int@(D), i: int@(B)}
+  22-29 struct@(A, A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  31-40 int@(A, A, D)
+  34-40 int@(A, A, D)
+  34-35 struct@(A, A, D){year: int, modules: struct@(C){code: text, credits: int}}
+  42-55 int@(A, A, B)
+  45-55 int@(A, A, B)
+  45-50 struct@(A, A, B){year: int, modules: struct@(C){code: text, credits: int}}
+
+query "degrees.{d: it, x: degrees.{o: d.years.year, i: years.year}}"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+  %3 = lift %0 to %2 zip_depth 1 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)} @ (A, A)
+  %4 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, D)
+  %5 = field_access %4 "year" : int @ (A, A, D)
+  %6 = field_access %2 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, B)
+  %7 = field_access %6 "year" : int @ (A, A, B)
+  %8 = projection from %2 {o: %5, i: %7} : {o: int @ (D,), i: int @ (B,)} @ (A, A)
+  %9 = projection from %0 {d: %0, x: %8} : {d: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)}, x: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)
+graph root %9
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 19-26  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %2 lift  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)  alignments (A, A)  zip_depth 0  span 19-26  tree struct@(A, A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %3 lift  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)} @ (A, A)  alignments (A, A)  zip_depth 1  span 31-32  tree struct@(A, A){name: text, years: struct@(D){year: int, modules: struct@(C){code: text, credits: int}}}
+  %4 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, D)  alignments (A, A, D)  span 31-38  tree struct@(A, A, D){year: int, modules: struct@(C){code: text, credits: int}}
+  %5 field_access "year"  : int @ (A, A, D)  alignments (A, A, D)  span 31-43  tree int@(A, A, D)
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, B)  alignments (A, A, B)  span 48-53  tree struct@(A, A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 field_access "year"  : int @ (A, A, B)  alignments (A, A, B)  span 48-58  tree int@(A, A, B)
+  %8 projection  : {o: int @ (D,), i: int @ (B,)} @ (A, A)  alignments (A, A)  span 26-59  tree struct@(A, A){o: int@(D), i: int@(B)}
+  %9 projection  : {d: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)}, x: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)  alignments (A)  span 7-60  tree struct@(A){d: struct{name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}, x: struct@(A){o: int@(D), i: int@(B)}}
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 producer
+  %2 -> %3 donor shape=true
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %2 -> %6 producer
+  %6 -> %7 producer
+  %2 -> %8 input shape=true
+  %5 -> %8 o
+  %7 -> %8 i
+  %0 -> %9 input shape=true
+  %0 -> %9 d
+  %8 -> %9 x
+result type struct@(A){d: struct{name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}, x: struct@(A){o: int@(D), i: int@(B)}}
+result [{"d":{"name":"MEng Electronic Engineering","years":[{"year":1,"modules":[{"code":"EE101","credits":15},{"code":"EE102","credits":30}]},{"year":2,"modules":[{"code":"EE201","credits":20}]}]},"x":[{"o":[1,2],"i":[1,2]},{"o":[1,2],"i":[1,2]},{"o":[1,2],"i":[]}]},{"d":{"name":"BEng Electrical Engineering","years":[{"year":1,"modules":[{"code":"EE103","credits":15}]},{"year":2,"modules":[]}]},"x":[{"o":[1,2],"i":[1,2]},{"o":[1,2],"i":[1,2]},{"o":[1,2],"i":[]}]},{"d":{"name":"MSc Communications","years":[]},"x":[{"o":[],"i":[1,2]},{"o":[],"i":[1,2]},{"o":[],"i":[]}]}]
+hover
+  0-60 struct@(A){d: struct{name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}, x: struct@(A){o: int@(D), i: int@(B)}}
+  0-7 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  9-14 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  12-14 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  16-59 struct@(A, A){o: int@(D), i: int@(B)}
+  19-59 struct@(A, A){o: int@(D), i: int@(B)}
+  19-26 struct@(A, A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  28-43 int@(A, A, D)
+  31-43 int@(A, A, D)
+  31-38 struct@(A, A, D){year: int, modules: struct@(C){code: text, credits: int}}
+  31-32 struct@(A, A){name: text, years: struct@(D){year: int, modules: struct@(C){code: text, credits: int}}}
+  45-58 int@(A, A, B)
+  48-58 int@(A, A, B)
+  48-53 struct@(A, A, B){year: int, modules: struct@(C){code: text, credits: int}}
+
 query "courses.lectures.title"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -17053,7 +17162,7 @@ plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = lift %2 to %1 zip_depth 1 : {week: int, title: text} @ (A, C, B)
+  %3 = lift %2 to %1 zip_depth 1 : {week: int, title: text} @ (A, C, D)
   %4 = aggregate count %3 : int @ (A, C)
   %5 = projection from %1 {n: %4} : {n: int} @ (A, C)
   %6 = projection from %0 {x: %5} : {x: {n: int} @ (C,)} @ (A,)
@@ -17061,7 +17170,7 @@ graph root %6
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 12-16  tree struct@(A, C){week: int, room: text}
   %2 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 27-35  tree struct@(A, B){week: int, title: text}
-  %3 lift  : {week: int, title: text} @ (A, C, B)  alignments (A, C, B)  zip_depth 1  span 27-35  tree struct@(A, C, B){week: int, title: text}
+  %3 lift  : {week: int, title: text} @ (A, C, D)  alignments (A, C, D)  zip_depth 1  span 27-35  tree struct@(A, C, D){week: int, title: text}
   %4 aggregate "count"  : int @ (A, C)  alignments (A, C)  span 21-36  tree int@(A, C)
   %5 projection  : {n: int} @ (A, C)  alignments (A, C)  span 16-37  tree struct@(A, C){n: int}
   %6 projection  : {x: {n: int} @ (C,)} @ (A,)  alignments (A)  span 7-38  tree struct@(A){x: struct@(C){n: int}}
@@ -17084,31 +17193,31 @@ hover
   12-16 struct@(A, B){week: int, room: text}
   18-36 int@(A, B)
   21-36 int@(A, B)
-  27-35 struct@(A, B, C){week: int, title: text}
+  27-35 struct@(A, B, D){week: int, title: text}
 
 query "courses.{x: lectures[count(labs) > 1]}"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+  %3 = lift %2 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, D)
   %4 = aggregate count %3 : int @ (A, B)
   %5 = literal 1 : int
   %6 = lift %5 to %1 zip_depth 0 : int @ (A, B)
   %7 = binary_expr > %4 %6 : bool @ (A, B)
-  %8 = filter %1 by %7 : {week: int, title: text} @ (A, D)
-  %9 = projection from %0 {x: %8} : {x: {week: int, title: text} @ (D,)} @ (A,)
+  %8 = filter %1 by %7 : {week: int, title: text} @ (A, E)
+  %9 = projection from %0 {x: %8} : {x: {week: int, title: text} @ (E,)} @ (A,)
 graph root %9
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 12-20  tree struct@(A, B){week: int, title: text}
   %2 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 27-31  tree struct@(A, C){week: int, room: text}
-  %3 lift  : {week: int, room: text} @ (A, B, C)  alignments (A, B, C)  zip_depth 1  span 27-31  tree struct@(A, B, C){week: int, room: text}
+  %3 lift  : {week: int, room: text} @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 27-31  tree struct@(A, B, D){week: int, room: text}
   %4 aggregate "count"  : int @ (A, B)  alignments (A, B)  span 21-32  tree int@(A, B)
   %5 literal "1"  : int  span 35-36  tree int
   %6 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 35-36  tree int@(A, B)
   %7 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 21-36  tree bool@(A, B)
-  %8 filter  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 20-37  tree struct@(A, D){week: int, title: text}
-  %9 projection  : {x: {week: int, title: text} @ (D,)} @ (A,)  alignments (A)  span 7-38  tree struct@(A){x: struct@(D){week: int, title: text}}
+  %8 filter  : {week: int, title: text} @ (A, E)  alignments (A, E)  span 20-37  tree struct@(A, E){week: int, title: text}
+  %9 projection  : {x: {week: int, title: text} @ (E,)} @ (A,)  alignments (A)  span 7-38  tree struct@(A){x: struct@(E){week: int, title: text}}
   %0 -> %1 producer
   %0 -> %2 producer
   %2 -> %3 producer
@@ -17122,7 +17231,7 @@ graph root %9
   %7 -> %8 predicate
   %0 -> %9 input shape=true
   %8 -> %9 x
-result type struct@(A){x: struct@(D){week: int, title: text}}
+result type struct@(A){x: struct@(E){week: int, title: text}}
 result [{"x":[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}]},{"x":[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}]},{"x":[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]}]
 hover
   0-38 struct@(A){x: struct@(B){week: int, title: text}}
@@ -17132,7 +17241,7 @@ hover
   12-20 struct@(A, C){week: int, title: text}
   21-36 bool@(A, C)
   21-32 int@(A, C)
-  27-31 struct@(A, C, D){week: int, room: text}
+  27-31 struct@(A, C, E){week: int, room: text}
   35-36 int@(A, C)
 
 query "courses.{x: lectures[week > count(labs)].{title}}"
@@ -17141,25 +17250,25 @@ plan
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-  %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+  %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, D)
   %5 = aggregate count %4 : int @ (A, B)
   %6 = binary_expr > %2 %5 : bool @ (A, B)
-  %7 = filter %1 by %6 : {week: int, title: text} @ (A, D)
-  %8 = field_access %7 "title" : text @ (A, D)
-  %9 = projection from %7 {title: %8} : {title: text} @ (A, D)
-  %10 = projection from %0 {x: %9} : {x: {title: text} @ (D,)} @ (A,)
+  %7 = filter %1 by %6 : {week: int, title: text} @ (A, E)
+  %8 = field_access %7 "title" : text @ (A, E)
+  %9 = projection from %7 {title: %8} : {title: text} @ (A, E)
+  %10 = projection from %0 {x: %9} : {x: {title: text} @ (E,)} @ (A,)
 graph root %10
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 12-20  tree struct@(A, B){week: int, title: text}
   %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 21-25  tree int@(A, B)
   %3 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 34-38  tree struct@(A, C){week: int, room: text}
-  %4 lift  : {week: int, room: text} @ (A, B, C)  alignments (A, B, C)  zip_depth 1  span 34-38  tree struct@(A, B, C){week: int, room: text}
+  %4 lift  : {week: int, room: text} @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 34-38  tree struct@(A, B, D){week: int, room: text}
   %5 aggregate "count"  : int @ (A, B)  alignments (A, B)  span 28-39  tree int@(A, B)
   %6 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 21-39  tree bool@(A, B)
-  %7 filter  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 20-40  tree struct@(A, D){week: int, title: text}
-  %8 field_access "title"  : text @ (A, D)  alignments (A, D)  span 42-47  tree text@(A, D)
-  %9 projection  : {title: text} @ (A, D)  alignments (A, D)  span 40-48  tree struct@(A, D){title: text}
-  %10 projection  : {x: {title: text} @ (D,)} @ (A,)  alignments (A)  span 7-49  tree struct@(A){x: struct@(D){title: text}}
+  %7 filter  : {week: int, title: text} @ (A, E)  alignments (A, E)  span 20-40  tree struct@(A, E){week: int, title: text}
+  %8 field_access "title"  : text @ (A, E)  alignments (A, E)  span 42-47  tree text@(A, E)
+  %9 projection  : {title: text} @ (A, E)  alignments (A, E)  span 40-48  tree struct@(A, E){title: text}
+  %10 projection  : {x: {title: text} @ (E,)} @ (A,)  alignments (A)  span 7-49  tree struct@(A){x: struct@(E){title: text}}
   %0 -> %1 producer
   %1 -> %2 producer
   %0 -> %3 producer
@@ -17175,7 +17284,7 @@ graph root %10
   %8 -> %9 title
   %0 -> %10 input shape=true
   %9 -> %10 x
-result type struct@(A){x: struct@(D){title: text}}
+result type struct@(A){x: struct@(E){title: text}}
 result [{"x":[{"title":"Laplace Transforms"}]},{"x":[{"title":"Channel Capacity"}]},{"x":[{"title":"Timing"}]}]
 hover
   0-49 struct@(A){x: struct@(B){title: text}}
@@ -17187,7 +17296,7 @@ hover
   21-39 bool@(A, C)
   21-25 int@(A, C)
   28-39 int@(A, C)
-  34-38 struct@(A, C, D){week: int, room: text}
+  34-38 struct@(A, C, E){week: int, room: text}
   42-47 text@(A, B)
 
 query "courses.{x: labs.{y: lectures.{c: staff_name}}}"
@@ -17195,22 +17304,22 @@ plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = lift %2 to %1 zip_depth 1 : {week: int, title: text} @ (A, C, B)
+  %3 = lift %2 to %1 zip_depth 1 : {week: int, title: text} @ (A, C, D)
   %4 = field_access %0 "staff_name" : text @ (A,)
-  %5 = lift %4 to %3 zip_depth 1 : text @ (A, C, B)
-  %6 = projection from %3 {c: %5} : {c: text} @ (A, C, B)
-  %7 = projection from %1 {y: %6} : {y: {c: text} @ (B,)} @ (A, C)
-  %8 = projection from %0 {x: %7} : {x: {y: {c: text} @ (B,)} @ (C,)} @ (A,)
+  %5 = lift %4 to %3 zip_depth 1 : text @ (A, C, D)
+  %6 = projection from %3 {c: %5} : {c: text} @ (A, C, D)
+  %7 = projection from %1 {y: %6} : {y: {c: text} @ (D,)} @ (A, C)
+  %8 = projection from %0 {x: %7} : {x: {y: {c: text} @ (D,)} @ (C,)} @ (A,)
 graph root %8
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 12-16  tree struct@(A, C){week: int, room: text}
   %2 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 21-29  tree struct@(A, B){week: int, title: text}
-  %3 lift  : {week: int, title: text} @ (A, C, B)  alignments (A, C, B)  zip_depth 1  span 21-29  tree struct@(A, C, B){week: int, title: text}
+  %3 lift  : {week: int, title: text} @ (A, C, D)  alignments (A, C, D)  zip_depth 1  span 21-29  tree struct@(A, C, D){week: int, title: text}
   %4 field_access "staff_name"  : text @ (A,)  alignments (A)  span 34-44  tree text@(A)
-  %5 lift  : text @ (A, C, B)  alignments (A, C, B)  zip_depth 1  span 34-44  tree text@(A, C, B)
-  %6 projection  : {c: text} @ (A, C, B)  alignments (A, C, B)  span 29-45  tree struct@(A, C, B){c: text}
-  %7 projection  : {y: {c: text} @ (B,)} @ (A, C)  alignments (A, C)  span 16-46  tree struct@(A, C){y: struct@(B){c: text}}
-  %8 projection  : {x: {y: {c: text} @ (B,)} @ (C,)} @ (A,)  alignments (A)  span 7-47  tree struct@(A){x: struct@(C){y: struct@(B){c: text}}}
+  %5 lift  : text @ (A, C, D)  alignments (A, C, D)  zip_depth 1  span 34-44  tree text@(A, C, D)
+  %6 projection  : {c: text} @ (A, C, D)  alignments (A, C, D)  span 29-45  tree struct@(A, C, D){c: text}
+  %7 projection  : {y: {c: text} @ (D,)} @ (A, C)  alignments (A, C)  span 16-46  tree struct@(A, C){y: struct@(D){c: text}}
+  %8 projection  : {x: {y: {c: text} @ (D,)} @ (C,)} @ (A,)  alignments (A)  span 7-47  tree struct@(A){x: struct@(C){y: struct@(D){c: text}}}
   %0 -> %1 producer
   %0 -> %2 producer
   %2 -> %3 producer
@@ -17224,11 +17333,11 @@ graph root %8
   %6 -> %7 y
   %0 -> %8 input shape=true
   %7 -> %8 x
-result type struct@(A){x: struct@(C){y: struct@(B){c: text}}}
+result type struct@(A){x: struct@(C){y: struct@(D){c: text}}}
 result [{"x":[{"y":[{"c":"Nyquist"},{"c":"Nyquist"},{"c":"Nyquist"}]},{"y":[{"c":"Nyquist"},{"c":"Nyquist"},{"c":"Nyquist"}]}]},{"x":[{"y":[{"c":"Shannon"},{"c":"Shannon"},{"c":"Shannon"}]},{"y":[{"c":"Shannon"},{"c":"Shannon"},{"c":"Shannon"}]}]},{"x":[{"y":[{"c":"Mead"},{"c":"Mead"},{"c":"Mead"}]},{"y":[{"c":"Mead"},{"c":"Mead"},{"c":"Mead"}]}]}]
 hover
   0-47 struct@(A){x: struct@(B){y: struct@(C){c: text}}}
-  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(B){week: int, room: text}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(B){week: int, room: text}}
   9-46 struct@(A, B){y: struct@(C){c: text}}
   12-46 struct@(A, B){y: struct@(C){c: text}}
   12-16 struct@(A, B){week: int, room: text}
@@ -24337,7 +24446,7 @@ plan
   %1 = scan 'students' : {name: text, cohort: int} @ (D,)
   %2 = lift %1 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, D)
   %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %4 = lift %3 to %2 zip_depth 1 : {week: int, title: text} @ (A, D, B)
+  %4 = lift %3 to %2 zip_depth 1 : {week: int, title: text} @ (A, D, E)
   %5 = aggregate count %4 : int @ (A, D)
   %6 = projection from %2 {n: %5} : {n: int} @ (A, D)
   %7 = projection from %0 {x: %6} : {x: {n: int} @ (D,)} @ (A,)
@@ -24346,7 +24455,7 @@ graph root %7
   %1 scan "students"  : {name: text, cohort: int} @ (D,)  alignments (D)  span 12-20  tree struct@(D){name: text, cohort: int}
   %2 lift  : {name: text, cohort: int} @ (A, D)  alignments (A, D)  zip_depth 0  span 12-20  tree struct@(A, D){name: text, cohort: int}
   %3 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 31-39  tree struct@(A, B){week: int, title: text}
-  %4 lift  : {week: int, title: text} @ (A, D, B)  alignments (A, D, B)  zip_depth 1  span 31-39  tree struct@(A, D, B){week: int, title: text}
+  %4 lift  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  zip_depth 1  span 31-39  tree struct@(A, D, E){week: int, title: text}
   %5 aggregate "count"  : int @ (A, D)  alignments (A, D)  span 25-40  tree int@(A, D)
   %6 projection  : {n: int} @ (A, D)  alignments (A, D)  span 20-41  tree struct@(A, D){n: int}
   %7 projection  : {x: {n: int} @ (D,)} @ (A,)  alignments (A)  span 7-42  tree struct@(A){x: struct@(D){n: int}}
@@ -24370,7 +24479,7 @@ hover
   12-20 struct@(A, B){name: text, cohort: int}
   22-40 int@(A, B)
   25-40 int@(A, B)
-  31-39 struct@(A, B, C){week: int, title: text}
+  31-39 struct@(A, B, E){week: int, title: text}
 
 query "students.{name, n: count(results[student_name = name])}"
 plan
@@ -24638,14 +24747,14 @@ query "courses.{x: lectures.{n: count(lectures)}}"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = lift %1 to %1 zip_depth 1 : {week: int, title: text} @ (A, B, B)
+  %2 = lift %1 to %1 zip_depth 1 : {week: int, title: text} @ (A, B, D)
   %3 = aggregate count %2 : int @ (A, B)
   %4 = projection from %1 {n: %3} : {n: int} @ (A, B)
   %5 = projection from %0 {x: %4} : {x: {n: int} @ (B,)} @ (A,)
 graph root %5
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 12-20  tree struct@(A, B){week: int, title: text}
-  %2 lift  : {week: int, title: text} @ (A, B, B)  alignments (A, B, B)  zip_depth 1  span 31-39  tree struct@(A, B, B){week: int, title: text}
+  %2 lift  : {week: int, title: text} @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 31-39  tree struct@(A, B, D){week: int, title: text}
   %3 aggregate "count"  : int @ (A, B)  alignments (A, B)  span 25-40  tree int@(A, B)
   %4 projection  : {n: int} @ (A, B)  alignments (A, B)  span 20-41  tree struct@(A, B){n: int}
   %5 projection  : {x: {n: int} @ (B,)} @ (A,)  alignments (A)  span 7-42  tree struct@(A){x: struct@(B){n: int}}
@@ -24667,7 +24776,7 @@ hover
   12-20 struct@(A, B){week: int, title: text}
   22-40 int@(A, B)
   25-40 int@(A, B)
-  31-39 struct@(A, B, B){week: int, title: text}
+  31-39 struct@(A, B, D){week: int, title: text}
 
 query "courses.{p: lectures.week, q: lectures.(week + p)}"
 plan
@@ -24675,19 +24784,19 @@ plan
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
   %2 = field_access %1 "week" : int @ (A, B)
   %3 = field_access %1 "week" : int @ (A, B)
-  %4 = lift %2 to %1 zip_depth 1 : int @ (A, B, B)
-  %5 = lift %3 to %4 zip_depth 2 : int @ (A, B, B)
-  %6 = binary_expr + %5 %4 : int @ (A, B, B)
-  %7 = projection from %0 {p: %2, q: %6} : {p: int @ (B,), q: int @ (B, B)} @ (A,)
+  %4 = lift %2 to %1 zip_depth 1 : int @ (A, B, D)
+  %5 = lift %3 to %4 zip_depth 2 : int @ (A, B, D)
+  %6 = binary_expr + %5 %4 : int @ (A, B, D)
+  %7 = projection from %0 {p: %2, q: %6} : {p: int @ (B,), q: int @ (B, D)} @ (A,)
 graph root %7
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 12-20  tree struct@(A, B){week: int, title: text}
   %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 12-25  tree int@(A, B)
   %3 field_access "week"  : int @ (A, B)  alignments (A, B)  span 40-44  tree int@(A, B)
-  %4 lift  : int @ (A, B, B)  alignments (A, B, B)  zip_depth 1  span 47-48  tree int@(A, B, B)
-  %5 lift  : int @ (A, B, B)  alignments (A, B, B)  zip_depth 2  span 40-44  tree int@(A, B, B)
-  %6 binary_expr "+"  : int @ (A, B, B)  alignments (A, B, B)  span 40-48  tree int@(A, B, B)
-  %7 projection  : {p: int @ (B,), q: int @ (B, B)} @ (A,)  alignments (A)  span 7-50  tree struct@(A){p: int@(B), q: int@(B, B)}
+  %4 lift  : int @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 47-48  tree int@(A, B, D)
+  %5 lift  : int @ (A, B, D)  alignments (A, B, D)  zip_depth 2  span 40-44  tree int@(A, B, D)
+  %6 binary_expr "+"  : int @ (A, B, D)  alignments (A, B, D)  span 40-48  tree int@(A, B, D)
+  %7 projection  : {p: int @ (B,), q: int @ (B, D)} @ (A,)  alignments (A)  span 7-50  tree struct@(A){p: int@(B), q: int@(B, D)}
   %0 -> %1 producer
   %1 -> %2 producer
   %1 -> %3 producer
@@ -24700,42 +24809,42 @@ graph root %7
   %0 -> %7 input shape=true
   %2 -> %7 p
   %6 -> %7 q
-result type struct@(A){p: int@(B), q: int@(B, B)}
+result type struct@(A){p: int@(B), q: int@(B, D)}
 result [{"p":[1,2,3],"q":[[2,3,4],[3,4,5],[4,5,6]]},{"p":[1,2,3],"q":[[2,3,4],[3,4,5],[4,5,6]]},{"p":[1,2,3],"q":[[2,3,4],[3,4,5],[4,5,6]]}]
 hover
-  0-50 struct@(A){p: int@(B), q: int@(B, B)}
-  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  0-50 struct@(A){p: int@(B), q: int@(B, C)}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(D){week: int, room: text}}
   9-25 int@(A, B)
   12-25 int@(A, B)
   12-20 struct@(A, B){week: int, title: text}
-  27-49 int@(A, B, B)
-  30-49 int@(A, B, B)
+  27-49 int@(A, B, C)
+  30-49 int@(A, B, C)
   30-38 struct@(A, B){week: int, title: text}
-  40-48 int@(A, B, B)
+  40-48 int@(A, B, C)
   40-44 int@(A, B)
-  47-48 int@(A, B, B)
+  47-48 int@(A, B, C)
 
 query "courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
-  %3 = projection from %1 {y: %2} : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
-  %4 = projection from %0 {c: %0, x: %3} : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (B,)} @ (A,)
-  %5 = field_access %4 "x" : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
-  %6 = field_access %5 "y" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
-  %7 = field_access %6 "lectures" : {week: int, title: text} @ (A, B, B)
-  %8 = field_access %7 "week" : int @ (A, B, B)
+  %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)
+  %3 = projection from %1 {y: %2} : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)}} @ (A, B)
+  %4 = projection from %0 {c: %0, x: %3} : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)}} @ (B,)} @ (A,)
+  %5 = field_access %4 "x" : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)}} @ (A, B)
+  %6 = field_access %5 "y" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)
+  %7 = field_access %6 "lectures" : {week: int, title: text} @ (A, B, D)
+  %8 = field_access %7 "week" : int @ (A, B, D)
 graph root %8
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 19-27  tree struct@(A, B){week: int, title: text}
-  %2 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 32-33  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  %3 projection  : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)  alignments (A, B)  span 27-34  tree struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
-  %4 projection  : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (B,)} @ (A,)  alignments (A)  span 7-35  tree struct@(A){c: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}, x: struct@(B){y: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}}
-  %5 field_access "x"  : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)  alignments (A, B)  span 0-37  tree struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
-  %6 field_access "y"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)  alignments (A, B)  span 0-39  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  %7 field_access "lectures"  : {week: int, title: text} @ (A, B, B)  alignments (A, B, B)  span 0-48  tree struct@(A, B, B){week: int, title: text}
-  %8 field_access "week"  : int @ (A, B, B)  alignments (A, B, B)  span 0-53  tree int@(A, B, B)
+  %2 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 32-33  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  %3 projection  : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)}} @ (A, B)  alignments (A, B)  span 27-34  tree struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}}
+  %4 projection  : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)}} @ (B,)} @ (A,)  alignments (A)  span 7-35  tree struct@(A){c: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}, x: struct@(B){y: struct{title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}}}
+  %5 field_access "x"  : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)}} @ (A, B)  alignments (A, B)  span 0-37  tree struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}}
+  %6 field_access "y"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (D,), labs: {week: int, room: text} @ (E,)} @ (A, B)  alignments (A, B)  span 0-39  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  %7 field_access "lectures"  : {week: int, title: text} @ (A, B, D)  alignments (A, B, D)  span 0-48  tree struct@(A, B, D){week: int, title: text}
+  %8 field_access "week"  : int @ (A, B, D)  alignments (A, B, D)  span 0-53  tree int@(A, B, D)
   %0 -> %1 producer
   %0 -> %2 producer
   %1 -> %2 donor shape=true
@@ -24748,22 +24857,22 @@ graph root %8
   %5 -> %6 producer
   %6 -> %7 producer
   %7 -> %8 producer
-result type int@(A, B, B)
+result type int@(A, B, D)
 result [[[1,2,3],[1,2,3],[1,2,3]],[[1,2,3],[1,2,3],[1,2,3]],[[1,2,3],[1,2,3],[1,2,3]]]
 hover
-  0-53 int@(A, B, B)
-  0-48 struct@(A, B, B){week: int, title: text}
-  0-39 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  0-37 struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
-  0-35 struct@(A){c: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}, x: struct@(B){y: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}}
-  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  9-14 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  12-14 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  16-34 struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
-  19-34 struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  0-53 int@(A, B, C)
+  0-48 struct@(A, B, C){week: int, title: text}
+  0-39 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  0-37 struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}}
+  0-35 struct@(A){c: struct{title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(E){week: int, room: text}}, x: struct@(B){y: struct{title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  9-14 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  12-14 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  16-34 struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}}
+  19-34 struct@(A, B){y: struct{title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}}
   19-27 struct@(A, B){week: int, title: text}
-  29-33 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  32-33 struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  29-33 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  32-33 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
 
 query "students.(cohort + cohort)"
 plan
@@ -26146,25 +26255,25 @@ plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
   %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-  %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, C)
-  %4 = projection from %0 {x: %3} : {x: {week: int, room: text} @ (B, C)} @ (A,)
+  %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, D)
+  %4 = projection from %0 {x: %3} : {x: {week: int, room: text} @ (B, D)} @ (A,)
 graph root %4
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   %1 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 22-26  tree struct@(A, C){week: int, room: text}
   %2 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 12-20  tree struct@(A, B){week: int, title: text}
-  %3 lift  : {week: int, room: text} @ (A, B, C)  alignments (A, B, C)  zip_depth 1  span 22-26  tree struct@(A, B, C){week: int, room: text}
-  %4 projection  : {x: {week: int, room: text} @ (B, C)} @ (A,)  alignments (A)  span 7-28  tree struct@(A){x: struct@(B, C){week: int, room: text}}
+  %3 lift  : {week: int, room: text} @ (A, B, D)  alignments (A, B, D)  zip_depth 1  span 22-26  tree struct@(A, B, D){week: int, room: text}
+  %4 projection  : {x: {week: int, room: text} @ (B, D)} @ (A,)  alignments (A)  span 7-28  tree struct@(A){x: struct@(B, D){week: int, room: text}}
   %0 -> %1 producer
   %0 -> %2 producer
   %1 -> %3 producer
   %2 -> %3 donor shape=true
   %0 -> %4 input shape=true
   %3 -> %4 x
-result type struct@(A){x: struct@(B, C){week: int, room: text}}
+result type struct@(A){x: struct@(B, D){week: int, room: text}}
 result [{"x":[[{"week":1,"room":"Analog Lab"},{"week":2,"room":"Signals Lab"}],[{"week":1,"room":"Analog Lab"},{"week":2,"room":"Signals Lab"}],[{"week":1,"room":"Analog Lab"},{"week":2,"room":"Signals Lab"}]]},{"x":[[{"week":1,"room":"Comms Lab"},{"week":2,"room":"Networks Lab"}],[{"week":1,"room":"Comms Lab"},{"week":2,"room":"Networks Lab"}],[{"week":1,"room":"Comms Lab"},{"week":2,"room":"Networks Lab"}]]},{"x":[[{"week":1,"room":"Clean Room"},{"week":2,"room":"CAD Lab"}],[{"week":1,"room":"Clean Room"},{"week":2,"room":"CAD Lab"}],[{"week":1,"room":"Clean Room"},{"week":2,"room":"CAD Lab"}]]}]
 hover
   0-28 struct@(A){x: struct@(B, C){week: int, room: text}}
-  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(D){week: int, room: text}}
   9-27 struct@(A, B, C){week: int, room: text}
   12-27 struct@(A, B, C){week: int, room: text}
   12-20 struct@(A, B){week: int, title: text}
@@ -27567,12 +27676,12 @@ plan
   %12 = field_access %10 "quantity" : int @ (F, G, C)
   %13 = binary_expr * %11 %12 : float @ (F, G, C)
   %14 = aggregate sum %13 : float @ (F, G)
-  %15 = lift %8 to %8 zip_depth 1 : {created: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F, G, G)
-  %16 = field_access %15 "items" : {name: text, quantity: int, price: float} @ (F, G, G, C)
-  %17 = flatten %16 : {name: text, quantity: int, price: float} @ (F, G, H)
-  %18 = field_access %17 "price" : float @ (F, G, H)
-  %19 = field_access %17 "quantity" : int @ (F, G, H)
-  %20 = binary_expr * %18 %19 : float @ (F, G, H)
+  %15 = lift %8 to %8 zip_depth 1 : {created: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F, G, H)
+  %16 = field_access %15 "items" : {name: text, quantity: int, price: float} @ (F, G, H, C)
+  %17 = flatten %16 : {name: text, quantity: int, price: float} @ (F, G, I)
+  %18 = field_access %17 "price" : float @ (F, G, I)
+  %19 = field_access %17 "quantity" : int @ (F, G, I)
+  %20 = binary_expr * %18 %19 : float @ (F, G, I)
   %21 = aggregate sum %20 : float @ (F, G)
   %22 = binary_expr / %14 %21 : float @ (F, G)
   %23 = projection from %6 {n: %9, share: %22} : {n: int, share: float @ (G,)} @ (F,)
@@ -27595,12 +27704,12 @@ graph root %26
   %12 field_access "quantity"  : int @ (F, G, C)  alignments (F, G, C)  span 110-118  tree int@(F, G, C)
   %13 binary_expr "*"  : float @ (F, G, C)  alignments (F, G, C)  span 102-118  tree float@(F, G, C)
   %14 aggregate "sum"  : float @ (F, G)  alignments (F, G)  span 91-120  tree float@(F, G)
-  %15 lift  : {created: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F, G, G)  alignments (F, G, G)  zip_depth 1  span 141-142  tree struct@(F, G, G){created: text, items: struct@(C){name: text, quantity: int, price: float}, shipments: struct@(D){carrier: text, cost: float}}
-  %16 field_access "items"  : {name: text, quantity: int, price: float} @ (F, G, G, C)  alignments (F, G, G, C)  span 141-148  tree struct@(F, G, G, C){name: text, quantity: int, price: float}
-  %17 flatten  : {name: text, quantity: int, price: float} @ (F, G, H)  alignments (F, G, H)  span 133-149  tree struct@(F, G, H){name: text, quantity: int, price: float}
-  %18 field_access "price"  : float @ (F, G, H)  alignments (F, G, H)  span 151-156  tree float@(F, G, H)
-  %19 field_access "quantity"  : int @ (F, G, H)  alignments (F, G, H)  span 159-167  tree int@(F, G, H)
-  %20 binary_expr "*"  : float @ (F, G, H)  alignments (F, G, H)  span 151-167  tree float@(F, G, H)
+  %15 lift  : {created: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F, G, H)  alignments (F, G, H)  zip_depth 1  span 141-142  tree struct@(F, G, H){created: text, items: struct@(C){name: text, quantity: int, price: float}, shipments: struct@(D){carrier: text, cost: float}}
+  %16 field_access "items"  : {name: text, quantity: int, price: float} @ (F, G, H, C)  alignments (F, G, H, C)  span 141-148  tree struct@(F, G, H, C){name: text, quantity: int, price: float}
+  %17 flatten  : {name: text, quantity: int, price: float} @ (F, G, I)  alignments (F, G, I)  span 133-149  tree struct@(F, G, I){name: text, quantity: int, price: float}
+  %18 field_access "price"  : float @ (F, G, I)  alignments (F, G, I)  span 151-156  tree float@(F, G, I)
+  %19 field_access "quantity"  : int @ (F, G, I)  alignments (F, G, I)  span 159-167  tree int@(F, G, I)
+  %20 binary_expr "*"  : float @ (F, G, I)  alignments (F, G, I)  span 151-167  tree float@(F, G, I)
   %21 aggregate "sum"  : float @ (F, G)  alignments (F, G)  span 129-169  tree float@(F, G)
   %22 binary_expr "/"  : float @ (F, G)  alignments (F, G)  span 91-169  tree float@(F, G)
   %23 projection  : {n: int, share: float @ (G,)} @ (F,)  alignments (F)  span 53-175  tree struct@(F){n: int, share: float@(G)}
@@ -27673,8 +27782,8 @@ hover
   129-169 float@(A, B)
   133-168 float@(A, B, H)
   133-149 struct@(A, B, H){name: text, quantity: int, price: float}
-  141-148 struct@(A, B, B, D){name: text, quantity: int, price: float}
-  141-142 struct@(A, B, B){created: text, items: struct@(D){name: text, quantity: int, price: float}, shipments: struct@(E){carrier: text, cost: float}}
+  141-148 struct@(A, B, I, D){name: text, quantity: int, price: float}
+  141-142 struct@(A, B, I){created: text, items: struct@(D){name: text, quantity: int, price: float}, shipments: struct@(E){carrier: text, cost: float}}
   151-167 float@(A, B, H)
   151-156 float@(A, B, H)
   159-167 int@(A, B, H)

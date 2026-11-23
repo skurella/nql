@@ -22,28 +22,31 @@ This guarantee is what lets:
 - the language offer pointwise operations between two lists (Matlab-like
   `xs * ys`).
 
-## Where the guarantee fails today
+## Where the guarantee needs care
 
 An axis's lists are normally owned by the axis just before it. In
 `degrees.years`, at `(A, B)`, there is one years list per degree row. The
 **owning axis** of an axis is the earlier axis whose rows its lists
-belong to. The guarantee fails in two ways.
+belong to. Two kinds of operator change the owning axis.
 
 **A lift that regroups.** This is a lift with
-`0 < zip_depth < len(donor)` whose producer has an axis at position
-`zip_depth`. That axis stays owned by axis `zip_depth − 1`, not by the
-axis just before it in the output. With the test catalog:
+`0 < zip_depth < len(donor cardinality)`. Whatever the producer holds past
+the zipped axes, its own axis at `zip_depth` or its element's nested list
+fields, stays owned by axis `zip_depth − 1`, not by the axis just before
+it in the output, so the lift mints fresh alignments there ("Lifts" in
+cardinality.md). With the test catalog:
 
 ```
 degrees.{y: years, w: degrees.{o: y.year, i: years.year}}
-type: {…, w: {o: int @ (B,), i: int @ (B,)} @ (A,)} @ (A,)
+type: {…, w: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)
 ```
 
-`o` and `i` are both at effective cardinality `(A, A, B)`, but:
-- `o` holds the outer degree's years (`y` is lifted with `zip_depth` 1);
-- `i` holds the inner degree's years.
-
-For the outer MSc row and an inner MEng row, `o = []` while `i = [1, 2]`.
+`o` holds the outer degree's years (`y` is lifted with `zip_depth` 1), and
+`i` the inner degree's. For the outer MSc row and an inner MEng row,
+`o = []` while `i = [1, 2]`. Without the fresh alignment both would be at
+`(A, A, B)`. The same holds when the outer value is a row:
+in `degrees.{d: it, x: degrees.{o: d.years.year, i: years.year}}`, `d`'s
+`years` get a fresh alignment.
 
 **Dropping an axis while keeping the element's nested lists.** This is
 what `single(x)` and row access `xs[i]` do (neither is implemented).
@@ -52,9 +55,10 @@ what `single(x)` and row access `xs[i]` do (neither is implemented).
 nested list field's first axis loses its owning axis, and which row it
 came from is decided at runtime.
 
-No other operator breaks the guarantee: comparing the shapes of all nodes
-with equal cardinality, over every query in `python/tests/queries.py`,
-finds only the regrouping lift.
+No other operator changes the owning axis. A test checks the part of the
+guarantee that values show: for every query in `python/tests/queries.py`,
+nodes with equal cardinality produce values of equal shape (the same list
+lengths at every axis).
 
 ## What an alignment records
 
@@ -68,22 +72,15 @@ introduced by exactly one node; a test checks this over the query corpus.
 
 ## Planned work, in order
 
-### Lifts and dropped axes mint fresh alignments
+### Dropped axes mint fresh alignments
 
-- **A lift that regroups** mints a fresh alignment for the producer's axis
-  at `zip_depth`, as its rows:
-  `output = donor ++ (fresh,) ++ producer[zip_depth+1:]`.
-- **`single` and row access** mint a fresh alignment for the first axis of
-  each nested list field of the element they return.
-- **Deeper axes need nothing new.** Once an axis is fresh, the axes under
-  it can only come from this node.
+`single` and row access mint a fresh alignment for the first axis of each
+nested list field of the element they return. Deeper axes need nothing
+new: once an axis is fresh, the axes under it can only come from this
+node.
 
-A test checks the part of the guarantee that values show: for every
-query, nodes with equal cardinality produce values of equal shape (the
-same list lengths at every axis).
-
-This step is enough for the guarantee. The converse does not hold yet: the
-same filter written twice still gets two alignments.
+The converse of the guarantee does not hold yet: the same filter written
+twice still gets two alignments.
 
 ### Per-node type rules
 

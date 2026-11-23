@@ -12,6 +12,7 @@ class Minted(Enum):
     ROWS = "rows"  # a filter's kept rows, a flatten's concatenated list
     GROUPS = "groups"  # a group's groups
     VALUE = "value"  # one list per group: the group's rows
+    REGROUPED = "regrouped"  # a lift's lists, owned by an earlier axis than in its producer
 
 
 @dataclass(frozen=True)

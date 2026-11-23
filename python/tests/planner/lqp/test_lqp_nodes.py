@@ -84,6 +84,9 @@ def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
     )
 
 
+catalog_axis = Axis(table_alignment(), optional=False)
+
+
 VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_operands_differ": (
         lambda: lqp.BinaryExprNode(
@@ -106,6 +109,28 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "unary_output_differs": (
         lambda: lqp.UnaryExprNode(NqlType(IntType(), optional=False), UNARY_OPS["-"], ints(a)),
         "UnaryExprNode operand",
+    ),
+    "lift_regroups_without_a_fresh_alignment": (
+        lambda: lqp.LiftNode(
+            NqlType(IntType(), cardinality=(a, a, b), optional=False),
+            producer=ints(a, b),
+            donor=ints(a, a),
+            zip_depth=1,
+        ),
+        "does not mint a fresh regrouped alignment",
+    ),
+    "lift_regroups_with_a_catalog_alignment": (
+        lambda: lqp.LiftNode(
+            NqlType(
+                IntType(),
+                cardinality=(a, a, Axis(table_alignment(), optional=False)),
+                optional=False,
+            ),
+            producer=ints(a, b),
+            donor=ints(a, a),
+            zip_depth=1,
+        ),
+        "not minted as regrouped",
     ),
     "field_access_drops_producer_level": (
         lambda: lqp.FieldAccessNode(NqlType(IntType(), optional=False), rows(a), "x"),
@@ -361,3 +386,13 @@ def test_projection_without_fields_and_filter_take_rows_from_a_prefix() -> None:
     c = fresh()
     lqp.ProjectionNode(empty_struct((a, b)), (), rows(a, b, c))
     lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))
+
+
+def test_a_lift_that_regroups_mints_its_regrouped_axis() -> None:
+    regrouped = Axis(Alignment(Minted.REGROUPED), optional=False)
+    lqp.LiftNode(
+        NqlType(IntType(), cardinality=(a, a, regrouped), optional=False),
+        producer=ints(a, b),
+        donor=ints(a, a),
+        zip_depth=1,
+    )
