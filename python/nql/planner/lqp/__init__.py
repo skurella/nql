@@ -577,6 +577,27 @@ class GuardNode(AbstractLQPNode):
         assert same_type(self.output_type, self.value.output_type), (
             "GuardNode output is not its value's"
         )
+        # The condition is what its kind reads: the left side of `and` or `or`,
+        # the value of `??`, or the input a projection skips null of.
+        match self.kind:
+            case GuardKind.AND | GuardKind.OR:
+                assert self.condition.output_type.element == BoolType(), (
+                    "GuardNode condition of and/or is not bool"
+                )
+            case GuardKind.COALESCE:
+                assert optional_at(self.condition.output_type, self.depth), (
+                    "GuardNode condition of ?? is not optional"
+                )
+            case GuardKind.SKIP_NULL:
+                match self.condition:
+                    case SkipNullNode(depth=skip_depth):
+                        assert skip_depth == self.depth, (
+                            "GuardNode condition skips null at another depth"
+                        )
+                    case _:
+                        raise AssertionError(
+                            "GuardNode condition of skip_null is not a SkipNullNode"
+                        )
 
 
 type LQPNode = (

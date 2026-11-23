@@ -17,6 +17,15 @@
 # name: test_optional_execution_errors[people.(age!)]
   "'!' found null"
 # ---
+# name: test_optional_execution_errors[true and (false or 1 // 0 = 1)]
+  'division by zero'
+# ---
+# name: test_optional_execution_errors[xs.(it > 5) and 1 // 0 = 1]
+  'division by zero'
+# ---
+# name: test_optional_execution_errors[xs[false].(it > 1) and 1 // 0 = 1]
+  'division by zero'
+# ---
 # name: test_optional_execution_errors[ys!]
   "'!' found null"
 # ---
@@ -294,6 +303,20 @@
   ]
   '''
 # ---
+# name: test_optional_results[group(marks.{m: it}, by: {k: has_value(m) and m! > 6}, into: {n: count(it)})]
+  '''
+  [
+    {
+      "k": false,
+      "n": 2
+    },
+    {
+      "k": true,
+      "n": 1
+    }
+  ]
+  '''
+# ---
 # name: test_optional_results[group(opt_rows)]
   '''
   [
@@ -494,6 +517,9 @@
   '1.5'
 # ---
 # name: test_optional_results[mark ?? five ?? 0]
+  '5'
+# ---
+# name: test_optional_results[mark ?? five ?? 1 // 0]
   '5'
 # ---
 # name: test_optional_results[mark ?? five]
@@ -824,6 +850,15 @@
   ]
   '''
 # ---
+# name: test_optional_results[people.(has_value(age) and count(xs[it > age!]) > 0)]
+  '''
+  [
+    false,
+    false,
+    false
+  ]
+  '''
+# ---
 # name: test_optional_results[people.(has_value(scores) and count(scores!) > 1)]
   '''
   [
@@ -1136,6 +1171,9 @@
   'null'
 # ---
 # name: test_optional_results[r.(count(ys))]
+  'null'
+# ---
+# name: test_optional_results[r.(f + 1)]
   'null'
 # ---
 # name: test_optional_results[r.(f)]
@@ -1546,6 +1584,15 @@
   ]
   '''
 # ---
+# name: test_optional_results[xs.(it > 1 and (it | it > 2))]
+  '''
+  [
+    false,
+    false,
+    true
+  ]
+  '''
+# ---
 # name: test_optional_results[xs.(mark ?? it)]
   '''
   [
@@ -1654,6 +1701,24 @@
       1,
       2
     ]
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.{a: it != 2, b: a and 10 // (it - 2) > 0}]
+  '''
+  [
+    {
+      "a": true,
+      "b": false
+    },
+    {
+      "a": false,
+      "b": false
+    },
+    {
+      "a": true,
+      "b": true
+    }
   ]
   '''
 # ---
@@ -1782,6 +1847,14 @@
   '''
   {
     "a": null
+  }
+  '''
+# ---
+# name: test_optional_results[{a: true, b: a and a}]
+  '''
+  {
+    "a": true,
+    "b": true
   }
   '''
 # ---

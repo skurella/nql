@@ -2,10 +2,12 @@ from typing import Final
 
 
 class Skipped:
-    """The value, inside the body of a projection or filter, in a row where
-    it skipped a null input: the body is not evaluated there (docs/types.md).
-    Every node passes it through without computing; the RestoreNullNode
-    over the body turns it back into null, so it never leaves the plan."""
+    """The value in a row a body does not apply to (docs/types.md): where a
+    projection, filter, aggregate, group or flatten skipped a null input
+    (SkipNullNode), and where a GuardNode rules the row out. Every node
+    passes it through without computing. A RestoreNullNode turns it back
+    into null, and `and`, `or` and `??` ignore it on their right side where
+    the left side decides, so it never leaves the plan."""
 
     _instance: "Skipped | None" = None
 

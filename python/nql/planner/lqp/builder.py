@@ -291,12 +291,23 @@ class Builder:
         # Errors from the right side of `and` and `or` propagate only where the
         # left side, one value per row of the context, does not decide.
         context_depth = len(context_cardinality(scope))
-        right_scope = scope
         guard_kind = _LOGICAL_GUARDS.get(node.op)
-        if guard_kind is not None and len(left.output_type.cardinality) == context_depth:
-            right_scope = [*scope, GuardFrame(left, context_depth, guard_kind)]
+        right_is_guarded = (
+            guard_kind is not None
+            and left.output_type.element == BoolType()
+            and len(left.output_type.cardinality) == context_depth
+        )
+        right_scope = scope
+        if guard_kind is not None and right_is_guarded:
+            right_scope = [*scope, GuardFrame(Guard(left, context_depth, guard_kind))]
         right = self.visit(node.right, right_scope)
-        if right_scope is not scope and len(right.output_type.cardinality) > context_depth:
+        left_type = left.output_type
+        right_type = right.output_type
+        operator = self._functions.binary_operator(node.op)
+        element_type = operator.resolve(left_type.element, right_type.element)
+        if element_type is None:
+            raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
+        if right_is_guarded and len(right_type.cardinality) > context_depth:
             # Where the left side decides, the guard skips the right side, and
             # with it the list that would give the result its shape.
             raise UnsupportedError(
@@ -304,12 +315,6 @@ class Builder:
                 " is not supported yet",
                 node.span,
             )
-        left_type = left.output_type
-        right_type = right.output_type
-        operator = self._functions.binary_operator(node.op)
-        element_type = operator.resolve(left_type.element, right_type.element)
-        if element_type is None:
-            raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         context = context_cardinality(scope)
         assert same_cardinality(left_type.cardinality[: len(context)], context)
         assert same_cardinality(right_type.cardinality[: len(context)], context)
@@ -365,9 +370,10 @@ class Builder:
             raise AnnotationError("'??' needs an optional value on its left", node.value.span)
         # Errors from the fallback propagate only where the value is null. A
         # value that is a list is not supported: its guard would skip a list.
+        fallback_is_guarded = len(value_type.cardinality) == depth
         fallback_scope = scope
-        if len(value_type.cardinality) == depth:
-            fallback_scope = [*scope, GuardFrame(value, depth, lqp.GuardKind.COALESCE)]
+        if fallback_is_guarded:
+            fallback_scope = [*scope, GuardFrame(Guard(value, depth, lqp.GuardKind.COALESCE))]
         fallback = self.visit(node.fallback, fallback_scope)
         fallback_type = fallback.output_type
         mismatch = AnnotationError(
@@ -480,7 +486,8 @@ class Builder:
         `scope`: zipped with the first `zip_depth` axes of the context and
         broadcast over the rest; the lift's source is `span`. When
         `zip_depth` is the whole context, the value is already at the context
-        and is returned unchanged."""
+        and is not lifted. Either way, a body that applies to only some rows
+        reads it through its guards (`active_guards`)."""
         guards = active_guards(scope)
         if zip_depth == len(context_cardinality(scope)):
             return self._guarded(stored, guards, span)
@@ -491,8 +498,24 @@ class Builder:
     def _guarded(self, node: lqp.LQPNode, guards: list[Guard], span: Span) -> lqp.LQPNode:
         """`node`, read at the context `K` of a body that applies to only some
         of its rows, skipped in the rows each guard rules out. A value read
-        twice under one guard is guarded once."""
+        twice under one guard is guarded once. A guard is left out where the
+        value is already skipped in those rows: the guard's condition itself,
+        a value that guard already guards, and a field of the input a
+        projection on an optional value skips."""
         for guard in guards:
+            match node:
+                case _ if node is guard.condition:
+                    continue
+                case lqp.GuardNode(condition=condition, kind=kind) if (
+                    condition is guard.condition and kind == guard.kind
+                ):
+                    continue
+                case lqp.FieldAccessNode(producer=producer) if (
+                    guard.kind == lqp.GuardKind.SKIP_NULL and producer is guard.condition
+                ):
+                    continue
+                case _:
+                    pass
             key = (id(node), id(guard.condition), guard.kind)
             if key not in self._guards:
                 guarded = lqp.GuardNode(

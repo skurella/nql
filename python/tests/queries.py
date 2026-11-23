@@ -1175,6 +1175,13 @@ OPTIONAL_QUERIES = [
     "rows[has_value(it) and it!.f > 0]",
     "{a: false and 1 // 0 = 1}",
     "mark | has_value(it) and it! > 0",
+    "mark ?? five ?? 1 // 0",
+    "group(marks.{m: it}, by: {k: has_value(m) and m! > 6}, into: {n: count(it)})",
+    "people.(has_value(age) and count(xs[it > age!]) > 0)",
+    "xs.{a: it != 2, b: a and 10 // (it - 2) > 0}",
+    "xs.(it > 1 and (it | it > 2))",
+    "r.(f + 1)",
+    "{a: true, b: a and a}",
 ]
 
 # Errors in queries with optional values.
@@ -1209,6 +1216,7 @@ OPTIONAL_ANNOTATION_ERROR_QUERIES = [
     "zs ?? marks",
     "zs ?? grid",
     "group(people, by: {name}, into: {s: sum(age ?? 0)})",
+    "true and xs",
     # A body applies to a present value: its fields keep their own types.
     "r.(f ?? 0)",
     "r.(it!)",
@@ -1226,6 +1234,10 @@ OPTIONAL_EXECUTION_ERROR_QUERIES = [
     "mark ?? 1 // 0",
     "false or 1 // 0 = 1",
     "flag and 1 // 0 = 1",
+    "true and (false or 1 // 0 = 1)",
+    # A list on the left of `and` and `or` does not guard the right side.
+    "xs.(it > 5) and 1 // 0 = 1",
+    "xs[false].(it > 1) and 1 // 0 = 1",
 ]
 
 # Optional values in projections, filters, aggregates, group and flatten
@@ -1239,4 +1251,5 @@ OPTIONAL_UNSUPPORTED_QUERIES = [
     # The left side would decide for the whole list on the right.
     "flag or xs.(it > 1)",
     "true and xs.(it > 1)",
+    "flag or xs.(it > 1) or false",
 ]

@@ -122,6 +122,18 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "guard_condition_off_context": lambda: lqp.GuardNode(
         _int(_axis(a)), ints(_axis(a)), bools(_axis(b)), depth=1, kind=lqp.GuardKind.AND
     ),
+    "guard_value_shorter_than_context": lambda: lqp.GuardNode(
+        _int(), ints(), bools(_axis(a)), depth=1, kind=lqp.GuardKind.AND
+    ),
+    "guard_and_condition_not_bool": lambda: lqp.GuardNode(
+        _int(), ints(), ints(), depth=0, kind=lqp.GuardKind.AND
+    ),
+    "guard_coalesce_condition_not_optional": lambda: lqp.GuardNode(
+        _int(), ints(), ints(), depth=0, kind=lqp.GuardKind.COALESCE
+    ),
+    "guard_skip_null_condition_not_skip_null": lambda: lqp.GuardNode(
+        _int(), ints(), ints(optional=True), depth=0, kind=lqp.GuardKind.SKIP_NULL
+    ),
     "guard_changes_type": lambda: lqp.GuardNode(
         _int(optional=True), ints(), bools(), depth=0, kind=lqp.GuardKind.OR
     ),

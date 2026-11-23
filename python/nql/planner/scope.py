@@ -102,17 +102,24 @@ class BoundNameFrame:
         return None
 
 
-@dataclass
-class GuardFrame:
-    """A frame over a body that applies to only some rows of the enclosing
-    context `K`, the right side of `and` or `or` or the fallback of `??`:
-    the rows that `condition`, one value per row of `K` (`depth` axes),
-    does not rule out (`kind`). Every value the body reads at `K` is guarded
-    by it (docs/types.md, error propagation). It binds no name."""
+@dataclass(frozen=True)
+class Guard:
+    """A guard on a value read at the context `K`: it is skipped in the
+    rows of `K` (`depth` axes) that `condition` rules out (`kind`)."""
 
     condition: lqp.LQPNode
     depth: int
     kind: lqp.GuardKind
+
+
+@dataclass
+class GuardFrame:
+    """A frame over a body that applies to only some rows of the enclosing
+    context `K`, the right side of `and` or `or` or the fallback of `??`:
+    every value the body reads at `K` is guarded by `guard` (docs/types.md,
+    error propagation). It binds no name."""
+
+    guard: Guard
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         return None
@@ -215,16 +222,6 @@ def context_input(scope: Scope) -> lqp.LQPNode | None:
     return None
 
 
-@dataclass(frozen=True)
-class Guard:
-    """A guard on a value read at the context `K`: it is skipped in the
-    rows of `K` (`depth` axes) that `condition` rules out (`kind`)."""
-
-    condition: lqp.LQPNode
-    depth: int
-    kind: lqp.GuardKind
-
-
 def active_guards(scope: Scope) -> list[Guard]:
     """The guards on a value read at the context `K` of `scope`, outermost
     first: each `GuardFrame` at `K`, and each projection on an optional
@@ -234,8 +231,8 @@ def active_guards(scope: Scope) -> list[Guard]:
     guards: list[Guard] = []
     for frame in scope:
         match frame:
-            case GuardFrame() if frame.depth == depth:
-                guards.append(Guard(frame.condition, depth, frame.kind))
+            case GuardFrame(guard=guard) if guard.depth == depth:
+                guards.append(guard)
             case InputFrame(input_lqp=lqp.SkipNullNode() as present, donor=None) if (
                 present.depth == depth == len(present.output_type.cardinality)
             ):

@@ -65,14 +65,26 @@
 # name: test_node_rejects_inconsistent_optional_flags[flatten_output_list_optional]
   'FlattenNode output list is optional'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[guard_and_condition_not_bool]
+  'GuardNode condition of and/or is not bool'
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[guard_changes_type]
   "GuardNode output is not its value's"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[guard_coalesce_condition_not_optional]
+  'GuardNode condition of ?? is not optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[guard_condition_is_list]
   'GuardNode condition is not one value per row of its context'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[guard_condition_off_context]
   'GuardNode condition is not one value per row of its context'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[guard_skip_null_condition_not_skip_null]
+  'GuardNode condition of skip_null is not a SkipNullNode'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[guard_value_shorter_than_context]
+  'GuardNode value is shorter than its context'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[has_value_operand_not_optional]
   'HasValueNode operand is not optional'
