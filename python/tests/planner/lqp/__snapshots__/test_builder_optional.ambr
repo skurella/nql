@@ -457,6 +457,9 @@
 # name: test_optional_annotations[group(ys.{v: it}, by: {v})]
   '{v: int, value: {} @ (B,)} @ (A?,)'
 # ---
+# name: test_optional_annotations[group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})]
+  '{w: int, n: int, t: int} @ (A?,)'
+# ---
 # name: test_optional_annotations[group(zs.{v: it}, by: {v}, into: {n: count(it)}).n]
   'int @ (A?,)'
 # ---
@@ -571,6 +574,9 @@
 # name: test_optional_annotations[people.(count(scores))]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[people.(flatten(scores.(xs)))]
+  'int @ (A, B?)'
+# ---
 # name: test_optional_annotations[people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))]
   '{v: int, n: int} @ (A, B?)'
 # ---
@@ -636,6 +642,9 @@
 # ---
 # name: test_optional_annotations[price ?? 1]
   'float'
+# ---
+# name: test_optional_annotations[r.(count(ys))]
+  'int?'
 # ---
 # name: test_optional_annotations[r.(f)]
   'int?'
@@ -870,6 +879,9 @@
 # ---
 # name: test_optional_annotations[zs!]
   'int @ (A,)'
+# ---
+# name: test_optional_annotations[zs.(count(ys))]
+  'int? @ (A?,)'
 # ---
 # name: test_optional_annotations[zs.(it + 1)]
   'int @ (A?,)'

@@ -1137,6 +1137,10 @@ OPTIONAL_QUERIES = [
     "group(zs.{v: it}, by: {v}, into: {n: count(it)}).n",
     "people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))",
     "has_value(count(ys))",
+    "people.(flatten(scores.(xs)))",
+    "group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})",
+    "r.(count(ys))",
+    "zs.(count(ys))",
 ]
 
 # Errors in queries with optional values.
