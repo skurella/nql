@@ -4,6 +4,9 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import (
+    BoolType,
+    FloatType,
+    IntType,
     NqlType,
     StructType,
     effective_field_type,
@@ -435,6 +438,18 @@ class CoalesceNode(AbstractLQPNode):
         assert self.output_type.optional == fallback_type.optional, (
             "CoalesceNode output element optional differs from its fallback's"
         )
+        # The output element is each side's, or float where one side is int
+        # and the other float, and then `to_float` converts the int.
+        element = self.output_type.element
+        sides = (value_type.element, fallback_type.element)
+        match element, sides:
+            case FloatType(), ((IntType(), FloatType()) | (FloatType(), IntType())):
+                assert self.to_float, "CoalesceNode converts an int without to_float"
+            case _:
+                assert all(same_element(element, side) for side in sides), (
+                    "CoalesceNode output element differs from its value's and fallback's"
+                )
+                assert not self.to_float, "CoalesceNode has to_float with nothing to convert"
 
 
 @dataclass(eq=False)
@@ -452,6 +467,7 @@ class HasValueNode(AbstractLQPNode):
         assert same_cardinality(self.output_type.cardinality, operand_type.cardinality[:depth]), (
             "HasValueNode output is not at the operand's enclosing context"
         )
+        assert self.output_type.element == BoolType(), "HasValueNode output is not bool"
         assert not self.output_type.optional, "HasValueNode output is optional"
 
 
@@ -466,6 +482,9 @@ class AssertPresentNode(AbstractLQPNode):
 
     def __post_init__(self) -> None:
         operand_type = self.operand.output_type
+        assert 0 <= self.depth <= len(operand_type.cardinality), (
+            f"AssertPresentNode depth {self.depth} is past its operand's cardinality"
+        )
         assert optional_at(operand_type, self.depth), "AssertPresentNode operand is not optional"
         assert same_type(self.output_type, present_at(operand_type, self.depth)), (
             "AssertPresentNode output is not its operand made present"

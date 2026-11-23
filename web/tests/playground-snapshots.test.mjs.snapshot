@@ -18236,6 +18236,55 @@ error annotation at 0-5: "'!' needs an optional value"
 check error: the run's error
 hover (none)
 
+query "has_value(mark!)"
+error annotation at 0-16: "has_value needs an optional value"
+  1 | has_value(mark!)
+    | ^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "mark ?? 0 ?? 1"
+error annotation at 0-9: "'??' needs an optional value on its left"
+  1 | mark ?? 0 ?? 1
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "mark ?? xs"
+error annotation at 8-10: "'??' fallback must have the type of the value on its left"
+  1 | mark ?? xs
+    |         ^^
+check error: the run's error
+hover (none)
+
+query "ys ?? 0"
+error annotation at 6-7: "'??' fallback must have the type of the value on its left"
+  1 | ys ?? 0
+    |       ^
+check error: the run's error
+hover (none)
+
+query "r5 ?? {f: mark}"
+error annotation at 6-15: "'??' fallback must have the type of the value on its left"
+  1 | r5 ?? {f: mark}
+    |       ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "r5 ?? {f: 1.5}"
+error annotation at 6-14: "'??' fallback must have the type of the value on its left"
+  1 | r5 ?? {f: 1.5}
+    |       ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(people, by: {name}, into: {s: sum(age ?? 0)})"
+error annotation at 40-43: "'??' needs an optional value on its left"
+  1 | group(people, by: {name}, into: {s: sum(age ?? 0)})
+    |                                         ^^^
+check error: the run's error
+hover (none)
+
 `;
 
 exports[`python/tests/queries.py > OPTIONAL_EXECUTION_ERROR_QUERIES 1`] = `
@@ -19794,11 +19843,11 @@ query "mark ?? 0"
 plan
   %0 = scan 'mark' : int?
   %1 = literal 0 : int
-  %2 = coalesce %0 %1 : int
+  %2 = coalesce %0 %1 to_float False : int
 graph root %2
   %0 scan "mark"  : int?  span 0-4  tree int
   %1 literal "0"  : int  span 8-9  tree int
-  %2 coalesce  : int  span 0-9  tree int
+  %2 coalesce  : int  span 0-9  tree int other to_float=false
   %0 -> %2 value
   %1 -> %2 fallback
 result type int
@@ -19812,11 +19861,11 @@ query "five ?? 0"
 plan
   %0 = scan 'five' : int?
   %1 = literal 0 : int
-  %2 = coalesce %0 %1 : int
+  %2 = coalesce %0 %1 to_float False : int
 graph root %2
   %0 scan "five"  : int?  span 0-4  tree int
   %1 literal "0"  : int  span 8-9  tree int
-  %2 coalesce  : int  span 0-9  tree int
+  %2 coalesce  : int  span 0-9  tree int other to_float=false
   %0 -> %2 value
   %1 -> %2 fallback
 result type int
@@ -19830,11 +19879,11 @@ query "mark ?? 1.5"
 plan
   %0 = scan 'mark' : int?
   %1 = literal 1.5 : float
-  %2 = coalesce %0 %1 : float
+  %2 = coalesce %0 %1 to_float True : float
 graph root %2
   %0 scan "mark"  : int?  span 0-4  tree int
   %1 literal "1.5"  : float  span 8-11  tree float
-  %2 coalesce  : float  span 0-11  tree float
+  %2 coalesce  : float  span 0-11  tree float other to_float=true
   %0 -> %2 value
   %1 -> %2 fallback
 result type float
@@ -19848,11 +19897,11 @@ query "price ?? 1"
 plan
   %0 = scan 'price' : float?
   %1 = literal 1 : int
-  %2 = coalesce %0 %1 : float
+  %2 = coalesce %0 %1 to_float True : float
 graph root %2
   %0 scan "price"  : float?  span 0-5  tree float
   %1 literal "1"  : int  span 9-10  tree int
-  %2 coalesce  : float  span 0-10  tree float
+  %2 coalesce  : float  span 0-10  tree float other to_float=true
   %0 -> %2 value
   %1 -> %2 fallback
 result type float
@@ -19866,11 +19915,11 @@ query "mark ?? five"
 plan
   %0 = scan 'mark' : int?
   %1 = scan 'five' : int?
-  %2 = coalesce %0 %1 : int?
+  %2 = coalesce %0 %1 to_float False : int?
 graph root %2
   %0 scan "mark"  : int?  span 0-4  tree int
   %1 scan "five"  : int?  span 8-12  tree int
-  %2 coalesce  : int?  span 0-12  tree int
+  %2 coalesce  : int?  span 0-12  tree int other to_float=false
   %0 -> %2 value
   %1 -> %2 fallback
 result type int
@@ -19884,15 +19933,15 @@ query "mark ?? five ?? 0"
 plan
   %0 = scan 'mark' : int?
   %1 = scan 'five' : int?
-  %2 = coalesce %0 %1 : int?
+  %2 = coalesce %0 %1 to_float False : int?
   %3 = literal 0 : int
-  %4 = coalesce %2 %3 : int
+  %4 = coalesce %2 %3 to_float False : int
 graph root %4
   %0 scan "mark"  : int?  span 0-4  tree int
   %1 scan "five"  : int?  span 8-12  tree int
-  %2 coalesce  : int?  span 0-12  tree int
+  %2 coalesce  : int?  span 0-12  tree int other to_float=false
   %3 literal "0"  : int  span 16-17  tree int
-  %4 coalesce  : int  span 0-17  tree int
+  %4 coalesce  : int  span 0-17  tree int other to_float=false
   %0 -> %2 value
   %1 -> %2 fallback
   %2 -> %4 value
@@ -19911,12 +19960,12 @@ plan
   %0 = scan 'marks' : int? @ (A,)
   %1 = literal 0 : int
   %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-  %3 = coalesce %0 %2 : int @ (A,)
+  %3 = coalesce %0 %2 to_float False : int @ (A,)
 graph root %3
   %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int@(A)
   %1 literal "0"  : int  span 13-14  tree int
   %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 13-14  tree int@(A)
-  %3 coalesce  : int @ (A,)  alignments (A)  span 7-14  tree int@(A)
+  %3 coalesce  : int @ (A,)  alignments (A)  span 7-14  tree int@(A) other to_float=false
   %1 -> %2 producer
   %0 -> %2 donor shape=true
   %0 -> %3 value
@@ -19936,14 +19985,14 @@ plan
   %1 = literal 0 : int
   %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
   %3 = projection from %0 {f: %2} : {f: int} @ (A,)
-  %4 = coalesce %0 %3 : {f: int} @ (A,)
+  %4 = coalesce %0 %3 to_float False : {f: int} @ (A,)
   %5 = field_access %4 "f" : int @ (A,)
 graph root %5
   %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int}
   %1 literal "0"  : int  span 16-17  tree int
   %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A)
   %3 projection  : {f: int} @ (A,)  alignments (A)  span 12-18  tree struct@(A){f: int}
-  %4 coalesce  : {f: int} @ (A,)  alignments (A)  span 6-18  tree struct@(A){f: int}
+  %4 coalesce  : {f: int} @ (A,)  alignments (A)  span 6-18  tree struct@(A){f: int} other to_float=false
   %5 field_access "f"  : int @ (A,)  alignments (A)  span 0-21  tree int@(A)
   %1 -> %2 producer
   %0 -> %2 donor shape=true
@@ -19970,13 +20019,13 @@ plan
   %1 = field_access %0 "age" : int? @ (A,)
   %2 = literal 0 : int
   %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = coalesce %1 %3 : int @ (A,)
+  %4 = coalesce %1 %3 to_float False : int @ (A,)
 graph root %4
   %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
   %1 field_access "age"  : int? @ (A,)  alignments (A)  span 8-11  tree int@(A)
   %2 literal "0"  : int  span 15-16  tree int
   %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 15-16  tree int@(A)
-  %4 coalesce  : int @ (A,)  alignments (A)  span 8-16  tree int@(A)
+  %4 coalesce  : int @ (A,)  alignments (A)  span 8-16  tree int@(A) other to_float=false
   %0 -> %1 producer
   %2 -> %3 producer
   %0 -> %3 donor shape=true
@@ -19997,13 +20046,13 @@ plan
   %1 = field_access %0 "address" : {city: text}?
   %2 = field_access %1 "city" : text?
   %3 = literal 'none' : text
-  %4 = coalesce %2 %3 : text
+  %4 = coalesce %2 %3 to_float False : text
 graph root %4
   %0 scan "customer"  : {address: {city: text}?}?  span 0-8  tree struct{address: struct{city: text}}
   %1 field_access "address"  : {city: text}?  span 0-16  tree struct{city: text}
   %2 field_access "city"  : text?  span 0-21  tree text
   %3 literal "\\"none\\""  : text  span 25-31  tree text
-  %4 coalesce  : text  span 0-31  tree text
+  %4 coalesce  : text  span 0-31  tree text other to_float=false
   %0 -> %1 producer
   %1 -> %2 producer
   %2 -> %4 value
@@ -20023,13 +20072,13 @@ plan
   %1 = literal False : bool
   %2 = literal True : bool
   %3 = binary_expr or %1 %2 : bool
-  %4 = coalesce %0 %3 : bool
+  %4 = coalesce %0 %3 to_float False : bool
 graph root %4
   %0 scan "flag"  : bool?  span 0-4  tree bool
   %1 literal "false"  : bool  span 8-13  tree bool
   %2 literal "true"  : bool  span 17-21  tree bool
   %3 binary_expr "or"  : bool  span 8-21  tree bool
-  %4 coalesce  : bool  span 0-21  tree bool
+  %4 coalesce  : bool  span 0-21  tree bool other to_float=false
   %1 -> %3 left
   %2 -> %3 right
   %0 -> %4 value
@@ -20140,7 +20189,7 @@ plan
   %1 = assert_present %0 depth 0 : int
 graph root %1
   %0 scan "five"  : int?  span 0-4  tree int
-  %1 assert_present  : int  span 0-5  tree int
+  %1 assert_present  : int  span 0-5  tree int other depth=0
   %0 -> %1 operand
 result type int
 result 5
@@ -20156,7 +20205,7 @@ plan
   %3 = binary_expr + %1 %2 : int
 graph root %3
   %0 scan "five"  : int?  span 0-4  tree int
-  %1 assert_present  : int  span 0-5  tree int
+  %1 assert_present  : int  span 0-5  tree int other depth=0
   %2 literal "1"  : int  span 8-9  tree int
   %3 binary_expr "+"  : int  span 0-9  tree int
   %0 -> %1 operand
@@ -20176,7 +20225,7 @@ plan
   %1 = assert_present %0 depth 0 : int @ (A,)
 graph root %1
   %0 scan "zs"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A)
-  %1 assert_present  : int @ (A,)  alignments (A)  span 0-3  tree int@(A)
+  %1 assert_present  : int @ (A,)  alignments (A)  span 0-3  tree int@(A) other depth=0
   %0 -> %1 operand
 result type int@(A)
 result [1,2]
@@ -20191,7 +20240,7 @@ plan
   %2 = field_access %1 "f" : int
 graph root %2
   %0 scan "r5"  : {f: int}?  span 0-2  tree struct{f: int}
-  %1 assert_present  : {f: int}  span 0-3  tree struct{f: int}
+  %1 assert_present  : {f: int}  span 0-3  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 0-5  tree int
   %0 -> %1 operand
   %1 -> %2 producer
@@ -20209,7 +20258,7 @@ plan
   %2 = field_access %1 "f" : int
 graph root %2
   %0 scan "r5"  : {f: int}?  span 1-3  tree struct{f: int}
-  %1 assert_present  : {f: int}  span 1-4  tree struct{f: int}
+  %1 assert_present  : {f: int}  span 1-4  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 0-7  tree int
   %0 -> %1 operand
   %1 -> %2 producer
@@ -20230,7 +20279,7 @@ graph root %3
   %0 scan "five"  : int?  span 4-8  tree int
   %1 scan "xs"  : int @ (A,)  alignments (A)  span 0-2  tree int@(A)
   %2 lift  : int? @ (A,)  alignments (A)  zip_depth 0  span 4-8  tree int@(A)
-  %3 assert_present  : int @ (A,)  alignments (A)  span 4-9  tree int@(A)
+  %3 assert_present  : int @ (A,)  alignments (A)  span 4-9  tree int@(A) other depth=1
   %0 -> %2 producer
   %1 -> %2 donor shape=true
   %2 -> %3 operand
@@ -20259,6 +20308,508 @@ hover
   0-7 bool
   0-4 int
   6-7 int
+
+query "rows.(f ?? 0)"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = field_access %0 "f" : int? @ (A,)
+  %2 = literal 0 : int
+  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+  %4 = coalesce %1 %3 to_float False : int @ (A,)
+graph root %4
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int}
+  %1 field_access "f"  : int? @ (A,)  alignments (A)  span 6-7  tree int@(A)
+  %2 literal "0"  : int  span 11-12  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 11-12  tree int@(A)
+  %4 coalesce  : int @ (A,)  alignments (A)  span 6-12  tree int@(A) other to_float=false
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 value
+  %3 -> %4 fallback
+result type int@(A)
+result [5,0,-1]
+hover
+  0-13 int@(A)
+  0-4 struct@(A){f: int}
+  6-12 int@(A)
+  6-7 int@(A)
+  11-12 int@(A)
+
+query "rows[(f ?? 0) > 0]"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = field_access %0 "f" : int? @ (A,)
+  %2 = literal 0 : int
+  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+  %4 = coalesce %1 %3 to_float False : int @ (A,)
+  %5 = literal 0 : int
+  %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
+  %7 = binary_expr > %4 %6 : bool @ (A,)
+  %8 = filter %0 by %7 : {f: int}? @ (B,)
+graph root %8
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int}
+  %1 field_access "f"  : int? @ (A,)  alignments (A)  span 6-7  tree int@(A)
+  %2 literal "0"  : int  span 11-12  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 11-12  tree int@(A)
+  %4 coalesce  : int @ (A,)  alignments (A)  span 6-12  tree int@(A) other to_float=false
+  %5 literal "0"  : int  span 16-17  tree int
+  %6 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A)
+  %7 binary_expr ">"  : bool @ (A,)  alignments (A)  span 5-17  tree bool@(A)
+  %8 filter  : {f: int}? @ (B,)  alignments (B)  span 4-18  tree struct@(B){f: int}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 value
+  %3 -> %4 fallback
+  %5 -> %6 producer
+  %0 -> %6 donor shape=true
+  %4 -> %7 left
+  %6 -> %7 right
+  %0 -> %8 input
+  %7 -> %8 predicate
+result type struct@(B){f: int}
+result [{"f":5}]
+hover
+  0-18 struct@(A){f: int}
+  0-4 struct@(B){f: int}
+  5-17 bool@(B)
+  6-12 int@(B)
+  6-7 int@(B)
+  11-12 int@(B)
+  16-17 int@(B)
+
+query "rows[has_value(it)]"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = filter %0 by %1 : {f: int}? @ (B,)
+graph root %2
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int}
+  %1 has_value  : bool @ (A,)  alignments (A)  span 5-18  tree bool@(A)
+  %2 filter  : {f: int}? @ (B,)  alignments (B)  span 4-19  tree struct@(B){f: int}
+  %0 -> %1 operand
+  %0 -> %2 input
+  %1 -> %2 predicate
+result type struct@(B){f: int}
+result [{"f":5},{"f":-1}]
+hover
+  0-19 struct@(A){f: int}
+  0-4 struct@(B){f: int}
+  5-18 bool@(B)
+  15-17 struct@(B){f: int}
+
+query "r.f ?? 0"
+plan
+  %0 = scan 'r' : {f: int}?
+  %1 = field_access %0 "f" : int?
+  %2 = literal 0 : int
+  %3 = coalesce %1 %2 to_float False : int
+graph root %3
+  %0 scan "r"  : {f: int}?  span 0-1  tree struct{f: int}
+  %1 field_access "f"  : int?  span 0-3  tree int
+  %2 literal "0"  : int  span 7-8  tree int
+  %3 coalesce  : int  span 0-8  tree int other to_float=false
+  %0 -> %1 producer
+  %1 -> %3 value
+  %2 -> %3 fallback
+result type int
+result 0
+hover
+  0-8 int
+  0-3 int
+  0-1 struct{f: int}
+  7-8 int
+
+query "has_value(transcript.marks)"
+plan
+  %0 = scan 'transcript' : {marks: int? @ (A,)}?
+  %1 = field_access %0 "marks" : int? @ (A?,)
+  %2 = has_value %1 : bool
+graph root %2
+  %0 scan "transcript"  : {marks: int? @ (A,)}?  span 10-20  tree struct{marks: int@(A)}
+  %1 field_access "marks"  : int? @ (A?,)  alignments (A)  span 10-26  tree int@(A)
+  %2 has_value  : bool  span 0-27  tree bool
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type bool
+result false
+hover
+  0-27 bool
+  10-26 int@(A)
+  10-20 struct{marks: int@(A)}
+
+query "marks[has_value(it)].(it!)"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = filter %0 by %1 : int? @ (B,)
+  %3 = assert_present %2 depth 1 : int @ (B,)
+graph root %3
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int@(A)
+  %1 has_value  : bool @ (A,)  alignments (A)  span 6-19  tree bool@(A)
+  %2 filter  : int? @ (B,)  alignments (B)  span 5-20  tree int@(B)
+  %3 assert_present  : int @ (B,)  alignments (B)  span 22-25  tree int@(B) other depth=1
+  %0 -> %1 operand
+  %0 -> %2 input
+  %1 -> %2 predicate
+  %2 -> %3 operand
+result type int@(B)
+result [6,8]
+hover
+  0-26 int@(A)
+  0-20 int@(A)
+  0-5 int@(B)
+  6-19 bool@(B)
+  16-18 int@(B)
+  22-25 int@(A)
+  22-24 int@(A)
+
+query "xs.(mark ?? it)"
+plan
+  %0 = scan 'mark' : int?
+  %1 = scan 'xs' : int @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
+  %3 = coalesce %2 %1 to_float False : int @ (A,)
+graph root %3
+  %0 scan "mark"  : int?  span 4-8  tree int
+  %1 scan "xs"  : int @ (A,)  alignments (A)  span 0-2  tree int@(A)
+  %2 lift  : int? @ (A,)  alignments (A)  zip_depth 0  span 4-8  tree int@(A)
+  %3 coalesce  : int @ (A,)  alignments (A)  span 4-14  tree int@(A) other to_float=false
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 value
+  %1 -> %3 fallback
+result type int@(A)
+result [1,2,3]
+hover
+  0-15 int@(A)
+  0-2 int@(A)
+  4-14 int@(A)
+  4-8 int@(A)
+  12-14 int@(A)
+
+query "xs.(has_value(ys))"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = scan 'xs' : int @ (B,)
+  %2 = lift %0 to %1 zip_depth 0 : int @ (B, A?)
+  %3 = has_value %2 : bool @ (B,)
+graph root %3
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 14-16  tree int@(A)
+  %1 scan "xs"  : int @ (B,)  alignments (B)  span 0-2  tree int@(B)
+  %2 lift  : int @ (B, A?)  alignments (B, A)  zip_depth 0  span 14-16  tree int@(B, A)
+  %3 has_value  : bool @ (B,)  alignments (B)  span 4-17  tree bool@(B)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+result type bool@(B)
+result [false,false,false]
+hover
+  0-18 bool@(A)
+  0-2 int@(A)
+  4-17 bool@(A)
+  14-16 int@(A, B)
+
+query "people.(marks.(it ?? age))"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
+  %2 = lift %0 to %1 zip_depth 0 : int? @ (B, A)
+  %3 = field_access %1 "age" : int? @ (B,)
+  %4 = lift %3 to %2 zip_depth 1 : int? @ (B, A)
+  %5 = coalesce %2 %4 to_float False : int? @ (B, A)
+graph root %5
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 8-13  tree int@(A)
+  %1 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)  alignments (B)  span 0-6  tree struct@(B){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  %2 lift  : int? @ (B, A)  alignments (B, A)  zip_depth 0  span 8-13  tree int@(B, A)
+  %3 field_access "age"  : int? @ (B,)  alignments (B)  span 21-24  tree int@(B)
+  %4 lift  : int? @ (B, A)  alignments (B, A)  zip_depth 1  span 21-24  tree int@(B, A)
+  %5 coalesce  : int? @ (B, A)  alignments (B, A)  span 15-24  tree int@(B, A) other to_float=false
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %1 -> %3 producer
+  %3 -> %4 producer
+  %2 -> %4 donor shape=true
+  %2 -> %5 value
+  %4 -> %5 fallback
+result type int@(B, A)
+result [[6,36,8],[6,null,8],[6,20,8]]
+hover
+  0-26 int@(A, B)
+  0-6 struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  8-25 int@(A, B)
+  8-13 int@(A, B)
+  15-24 int@(A, B)
+  15-17 int@(A, B)
+  21-24 int@(A, B)
+
+query "marks.(it ?? mark)"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = scan 'mark' : int?
+  %2 = lift %1 to %0 zip_depth 0 : int? @ (A,)
+  %3 = coalesce %0 %2 to_float False : int? @ (A,)
+graph root %3
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int@(A)
+  %1 scan "mark"  : int?  span 13-17  tree int
+  %2 lift  : int? @ (A,)  alignments (A)  zip_depth 0  span 13-17  tree int@(A)
+  %3 coalesce  : int? @ (A,)  alignments (A)  span 7-17  tree int@(A) other to_float=false
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 value
+  %2 -> %3 fallback
+result type int@(A)
+result [6,null,8]
+hover
+  0-18 int@(A)
+  0-5 int@(A)
+  7-17 int@(A)
+  7-9 int@(A)
+  13-17 int@(A)
+
+query "five ?? price"
+plan
+  %0 = scan 'five' : int?
+  %1 = scan 'price' : float?
+  %2 = coalesce %0 %1 to_float True : float?
+graph root %2
+  %0 scan "five"  : int?  span 0-4  tree int
+  %1 scan "price"  : float?  span 8-13  tree float
+  %2 coalesce  : float?  span 0-13  tree float other to_float=true
+  %0 -> %2 value
+  %1 -> %2 fallback
+result type float
+result 5
+hover
+  0-13 float
+  0-4 int
+  8-13 float
+
+query "rows.(it ?? r)"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = scan 'r' : {f: int}?
+  %2 = lift %1 to %0 zip_depth 0 : {f: int}? @ (A,)
+  %3 = coalesce %0 %2 to_float False : {f: int}? @ (A,)
+graph root %3
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int}
+  %1 scan "r"  : {f: int}?  span 12-13  tree struct{f: int}
+  %2 lift  : {f: int}? @ (A,)  alignments (A)  zip_depth 0  span 12-13  tree struct@(A){f: int}
+  %3 coalesce  : {f: int}? @ (A,)  alignments (A)  span 6-13  tree struct@(A){f: int} other to_float=false
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 value
+  %2 -> %3 fallback
+result type struct@(A){f: int}
+result [{"f":5},null,{"f":-1}]
+hover
+  0-14 struct@(A){f: int}
+  0-4 struct@(A){f: int}
+  6-13 struct@(A){f: int}
+  6-8 struct@(A){f: int}
+  12-13 struct@(A){f: int}
+
+query "s_null ?? s"
+plan
+  %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
+  %1 = scan 's' : {g: int?, marks: int @ (A,)}?
+  %2 = coalesce %0 %1 to_float False : {g: int?, marks: int @ (A,)}?
+graph root %2
+  %0 scan "s_null"  : {g: int?, marks: int @ (A,)}?  span 0-6  tree struct{g: int, marks: int@(A)}
+  %1 scan "s"  : {g: int?, marks: int @ (A,)}?  span 10-11  tree struct{g: int, marks: int@(A)}
+  %2 coalesce  : {g: int?, marks: int @ (A,)}?  span 0-11  tree struct{g: int, marks: int@(A)} other to_float=false
+  %0 -> %2 value
+  %1 -> %2 fallback
+result type struct{g: int, marks: int@(A)}
+result {"g":null,"marks":[1,2]}
+hover
+  0-11 struct{g: int, marks: int@(A)}
+  0-6 struct{g: int, marks: int@(A)}
+  10-11 struct{g: int, marks: int@(A)}
+
+query "mark | it ?? 0"
+plan
+  %0 = scan 'mark' : int?
+  %1 = literal 0 : int
+  %2 = coalesce %0 %1 to_float False : int
+graph root %2
+  %0 scan "mark"  : int?  span 0-4  tree int
+  %1 literal "0"  : int  span 13-14  tree int
+  %2 coalesce  : int  span 7-14  tree int other to_float=false
+  %0 -> %2 value
+  %1 -> %2 fallback
+result type int
+result 0
+hover
+  0-14 int
+  0-4 int
+  7-14 int
+  7-9 int
+  13-14 int
+
+query "zs | has_value(it)"
+plan
+  %0 = scan 'zs' : int @ (A?,)
+  %1 = has_value %0 : bool
+graph root %1
+  %0 scan "zs"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A)
+  %1 has_value  : bool  span 5-18  tree bool
+  %0 -> %1 operand
+result type bool
+result true
+hover
+  0-18 bool
+  0-2 int@(A)
+  5-18 bool
+  15-17 int@(A)
+
+query "zs | it!"
+plan
+  %0 = scan 'zs' : int @ (A?,)
+  %1 = assert_present %0 depth 0 : int @ (A,)
+graph root %1
+  %0 scan "zs"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A)
+  %1 assert_present  : int @ (A,)  alignments (A)  span 5-8  tree int@(A) other depth=0
+  %0 -> %1 operand
+result type int@(A)
+result [1,2]
+hover
+  0-8 int@(A)
+  0-2 int@(A)
+  5-8 int@(A)
+  5-7 int@(A)
+
+query "group(people, by: {a: age ?? 0}, into: {n: count(it)})"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+  %2 = literal 0 : int
+  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+  %4 = coalesce %1 %3 to_float False : int @ (A,)
+  %5 = projection from %0 {a: %4} : {a: int} @ (A,)
+  %6 = group %0 by %5 : {key: {a: int}, value: {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
+  %7 = field_access %6 "key" : {a: int} @ (C,)
+  %8 = field_access %7 "a" : int @ (C,)
+  %9 = field_access %6 "value" : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
+  %10 = aggregate count %9 : int @ (C,)
+  %11 = projection from %7 {n: %10} : {n: int} @ (C,)
+  %12 = field_access %11 "n" : int @ (C,)
+  %13 = projection from %6 {a: %8, n: %12} : {a: int, n: int} @ (C,)
+graph root %13
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "age"  : int? @ (A,)  alignments (A)  span 22-25  tree int@(A)
+  %2 literal "0"  : int  span 29-30  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 29-30  tree int@(A)
+  %4 coalesce  : int @ (A,)  alignments (A)  span 22-30  tree int@(A) other to_float=false
+  %5 projection  : {a: int} @ (A,)  alignments (A)  span 18-31  tree struct@(A){a: int}
+  %6 group  : {key: {a: int}, value: {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)  alignments (C)  span 0-54  tree struct@(C){key: struct{a: int}, value: struct@(D){name: text, age: int, address: struct{city: text}, scores: int@(B)}}
+  %7 field_access "key"  : {a: int} @ (C,)  alignments (C)  span 0-54  tree struct@(C){a: int}
+  %8 field_access "a"  : int @ (C,)  alignments (C)  span 19-30  tree int@(C)
+  %9 field_access "value"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)  alignments (C, D)  span 49-51  tree struct@(C, D){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %10 aggregate "count"  : int @ (C,)  alignments (C)  span 43-52  tree int@(C)
+  %11 projection  : {n: int} @ (C,)  alignments (C)  span 39-53  tree struct@(C){n: int}
+  %12 field_access "n"  : int @ (C,)  alignments (C)  span 40-52  tree int@(C)
+  %13 projection  : {a: int, n: int} @ (C,)  alignments (C)  span 0-54  tree struct@(C){a: int, n: int}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 value
+  %3 -> %4 fallback
+  %0 -> %5 input shape=true
+  %4 -> %5 a
+  %0 -> %6 input
+  %5 -> %6 key
+  %6 -> %7 producer
+  %7 -> %8 producer
+  %6 -> %9 producer
+  %9 -> %10 operand
+  %7 -> %11 input shape=true
+  %10 -> %11 n
+  %11 -> %12 producer
+  %6 -> %13 input shape=true
+  %8 -> %13 a
+  %12 -> %13 n
+result type struct@(C){a: int, n: int}
+result [{"a":36,"n":1},{"a":0,"n":1},{"a":20,"n":1}]
+hover
+  0-54 struct@(A){a: int, n: int}
+  6-12 struct@(B){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  14-31 struct@(B){a: int}
+  18-31 struct@(B){a: int}
+  19-30 int@(B)
+  22-30 int@(B)
+  22-25 int@(B)
+  29-30 int@(B)
+  33-53 struct@(A){n: int}
+  39-53 struct@(A){n: int}
+  40-52 int@(A)
+  43-52 int@(A)
+  49-51 struct@(A, D){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+
+query "people[has_value(scores)].(scores!)"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = has_value %1 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %4 = field_access %3 "scores" : int @ (C, B?)
+  %5 = assert_present %4 depth 1 : int @ (C, B)
+graph root %5
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 17-23  tree int@(A, B)
+  %2 has_value  : bool @ (A,)  alignments (A)  span 7-24  tree bool@(A)
+  %3 filter  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 6-25  tree struct@(C){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %4 field_access "scores"  : int @ (C, B?)  alignments (C, B)  span 27-33  tree int@(C, B)
+  %5 assert_present  : int @ (C, B)  alignments (C, B)  span 27-34  tree int@(C, B) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %4 -> %5 operand
+result type int@(C, B)
+result [[3,4],[]]
+hover
+  0-35 int@(A, B)
+  0-25 struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  0-6 struct@(C){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  7-24 bool@(C)
+  17-23 int@(C, B)
+  27-34 int@(A, B)
+  27-33 int@(A, B)
+
+query "grid!"
+plan
+  %0 = scan 'grid' : int @ (A?, B)
+  %1 = assert_present %0 depth 0 : int @ (A, B)
+graph root %1
+  %0 scan "grid"  : int @ (A?, B)  alignments (A, B)  span 0-4  tree int@(A, B)
+  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 0-5  tree int@(A, B) other depth=0
+  %0 -> %1 operand
+result type int@(A, B)
+result [[1],[2,3]]
+hover
+  0-5 int@(A, B)
+  0-4 int@(A, B)
+
+query "flatten(grid!)"
+plan
+  %0 = scan 'grid' : int @ (A?, B)
+  %1 = assert_present %0 depth 0 : int @ (A, B)
+  %2 = flatten %1 : int @ (C,)
+graph root %2
+  %0 scan "grid"  : int @ (A?, B)  alignments (A, B)  span 8-12  tree int@(A, B)
+  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 8-13  tree int@(A, B) other depth=0
+  %2 flatten  : int @ (C,)  alignments (C)  span 0-14  tree int@(C)
+  %0 -> %1 operand
+  %1 -> %2 input
+result type int@(C)
+result [1,2,3]
+hover
+  0-14 int@(A)
+  8-13 int@(B, C)
+  8-12 int@(B, C)
 
 `;
 
@@ -20303,6 +20854,13 @@ query "ys ?? zs"
 error annotation at 0-8: "'??' on lists is not supported yet"
   1 | ys ?? zs
     | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "s_null ?? {g: mark, marks: xs}"
+error annotation at 0-30: "'??' on structs with list fields of different alignments is not supported yet"
+  1 | s_null ?? {g: mark, marks: xs}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 

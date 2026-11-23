@@ -34,6 +34,7 @@ from nql.types import (
     present_at,
     relative_field_type,
     same_element,
+    same_shape,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
@@ -329,18 +330,29 @@ class Builder:
         depth = len(context_cardinality(scope))
         if not optional_at(value_type, depth):
             raise AnnotationError("'??' needs an optional value on its left", node.value.span)
-        if len(value_type.cardinality) > depth or len(fallback_type.cardinality) > depth:
+        mismatch = AnnotationError(
+            "'??' fallback must have the type of the value on its left", node.fallback.span
+        )
+        value_is_list = len(value_type.cardinality) > depth
+        fallback_is_list = len(fallback_type.cardinality) > depth
+        if value_is_list != fallback_is_list:
+            raise mismatch
+        if value_is_list:
             raise UnsupportedError("'??' on lists is not supported yet", node.span)
         match value_type.element, fallback_type.element:
             case (IntType(), FloatType()) | (FloatType(), IntType()):
                 element: ElementType = FloatType()
             case value_element, fallback_element if same_element(value_element, fallback_element):
                 element = value_element
-            case _:
-                raise AnnotationError(
-                    "'??' fallback must have the type of the value on its left",
-                    node.fallback.span,
+            case value_element, fallback_element if same_shape(value_element, fallback_element):
+                # The same apart from the alignments of list fields: the
+                # result's would be minted, as for lists.
+                raise UnsupportedError(
+                    "'??' on structs with list fields of different alignments is not supported yet",
+                    node.span,
                 )
+            case _:
+                raise mismatch
         return lqp.CoalesceNode(
             output_type=NqlType(element, value_type.cardinality, optional=fallback_type.optional),
             value=value,

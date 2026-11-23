@@ -20,6 +20,28 @@ def same_element(a: ElementType, b: ElementType) -> bool:
             return a == b
 
 
+def same_shape(a: ElementType, b: ElementType) -> bool:
+    """Like `same_element`, but list fields may have any alignments: the
+    same field names in order, and field types with the same elements, the
+    same number of axes and the same optional flags."""
+    match a, b:
+        case StructType(fields=a_fields), StructType(fields=b_fields):
+            return len(a_fields) == len(b_fields) and all(
+                x.name == y.name and _same_type_shape(x.field_type, y.field_type)
+                for x, y in zip(a_fields, b_fields, strict=True)
+            )
+        case _:
+            return a == b
+
+
+def _same_type_shape(a: NqlType, b: NqlType) -> bool:
+    return (
+        same_shape(a.element, b.element)
+        and [axis.optional for axis in a.cardinality] == [axis.optional for axis in b.cardinality]
+        and a.optional == b.optional
+    )
+
+
 def same_type(a: NqlType, b: NqlType) -> bool:
     return (
         same_element(a.element, b.element)
