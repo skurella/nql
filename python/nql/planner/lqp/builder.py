@@ -84,6 +84,10 @@ class Builder:
         # span yet. A call nested in the argument must not give them its own
         # span.
         self._argument_inputs: set[lqp.LQPNode] = set()
+        # The lift of each (producer, donor, zip depth) built so far: a value
+        # read twice in one context is lifted once, so both reads share the
+        # lift's alignments (docs/alignment-identity.md).
+        self._lifts: dict[tuple[lqp.LQPNode, lqp.LQPNode, int], lqp.LiftNode] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, [SchemaFrame(self._catalog)])
@@ -382,7 +386,11 @@ class Builder:
         self, producer: lqp.LQPNode, donor: lqp.LQPNode, zip_depth: int, span: Span
     ) -> lqp.LiftNode:
         """`producer` zipped with the first `zip_depth` axes of `donor` and
-        broadcast over the rest; its source is `span`."""
+        broadcast over the rest; its source is `span`, the first read's when
+        the same lift is read again."""
+        built = self._lifts.get((producer, donor, zip_depth))
+        if built is not None:
+            return built
         producer_type = producer.output_type
         producer_cardinality = producer_type.cardinality
         donor_cardinality = donor.output_type.cardinality
@@ -412,6 +420,7 @@ class Builder:
             zip_depth=zip_depth,
         )
         self._spans[lift] = span
+        self._lifts[(producer, donor, zip_depth)] = lift
         return lift
 
     def _visit_call(self, node: ast.Call, scope: Scope) -> lqp.LQPNode:

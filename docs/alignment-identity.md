@@ -100,10 +100,8 @@ alignments unless a rewrite merges them. That is conservative: it can
 reject a query, never accept a wrong one.
 
 The source span table must then allow one node to stand for several places
-in the query. The same sharing covers repeated references to an outer list
-through a lift that regroups: `xs * xs` inside such a context lifts `xs`
-twice, so the two lifts must be one node, or each mints its own alignment
-and the product is rejected.
+in the query. Lifts already work this way: a value read twice in one
+context is lifted once, and the shared lift keeps the first read's span.
 
 ### Pointwise operations between lists
 

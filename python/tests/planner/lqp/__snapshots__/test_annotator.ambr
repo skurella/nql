@@ -2888,6 +2888,9 @@
 # name: test_nested_cardinality_annotations[degrees.{y: years, w: degrees.{o: y.year, i: years.year}}]
   '{y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,), w: {o: int @ (D,), i: int @ (B,)} @ (A,)} @ (A,)'
 # ---
+# name: test_nested_cardinality_annotations[degrees.{y: years, w: degrees.{o: y.year, p: y.year}}]
+  '{y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,), w: {o: int @ (D,), p: int @ (D,)} @ (A,)} @ (A,)'
+# ---
 # name: test_nested_cardinality_annotations[{y: degrees.years}.y.(count(it))]
   'int @ (A,)'
 # ---

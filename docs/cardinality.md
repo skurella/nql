@@ -458,6 +458,9 @@ some axes and broadcasts over others. If the producer has an axis past
 `zip_depth`, that axis gets the fresh alignment; otherwise the producer is
 one element per zipped row, and each of the element's nested list fields
 gets one for its first axis.
+A value read twice in one context is lifted once, so both reads share the
+fresh alignment: in `customers.{x: orders.{a: returns, b: returns}}`, `a`
+and `b` are at the same cardinality.
 
 The exact-input invariant gives runtime evaluation a simpler contract:
 binary operators zip or map over operands at the same cardinality.

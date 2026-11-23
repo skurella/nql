@@ -429,6 +429,20 @@
   
   '''
 # ---
+# name: test_nested_cardinality_queries[degrees.{y: years, w: degrees.{o: y.year, p: y.year}}]
+  '''
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+  %4 = lift %1 to %3 zip_depth 1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, A, D)
+  %5 = field_access %4 "year" : int @ (A, A, D)
+  %6 = field_access %4 "year" : int @ (A, A, D)
+  %7 = projection from %3 {o: %5, p: %6} : {o: int @ (D,), p: int @ (D,)} @ (A, A)
+  %8 = projection from %0 {y: %1, w: %7} : {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,), w: {o: int @ (D,), p: int @ (D,)} @ (A,)} @ (A,)
+  
+  '''
+# ---
 # name: test_nested_cardinality_queries[{y: degrees.years}.y.(count(it))]
   '''
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)

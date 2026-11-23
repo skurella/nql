@@ -1647,6 +1647,136 @@
   ]
   '''
 # ---
+# name: test_nested_cardinality_queries[degrees.{y: years, w: degrees.{o: y.year, p: y.year}}]
+  '''
+  [
+    {
+      "w": [
+        {
+          "o": [
+            1,
+            2
+          ],
+          "p": [
+            1,
+            2
+          ]
+        },
+        {
+          "o": [
+            1,
+            2
+          ],
+          "p": [
+            1,
+            2
+          ]
+        },
+        {
+          "o": [
+            1,
+            2
+          ],
+          "p": [
+            1,
+            2
+          ]
+        }
+      ],
+      "y": [
+        {
+          "modules": [
+            {
+              "code": "EE101",
+              "credits": 15
+            },
+            {
+              "code": "EE102",
+              "credits": 30
+            }
+          ],
+          "year": 1
+        },
+        {
+          "modules": [
+            {
+              "code": "EE201",
+              "credits": 20
+            }
+          ],
+          "year": 2
+        }
+      ]
+    },
+    {
+      "w": [
+        {
+          "o": [
+            1,
+            2
+          ],
+          "p": [
+            1,
+            2
+          ]
+        },
+        {
+          "o": [
+            1,
+            2
+          ],
+          "p": [
+            1,
+            2
+          ]
+        },
+        {
+          "o": [
+            1,
+            2
+          ],
+          "p": [
+            1,
+            2
+          ]
+        }
+      ],
+      "y": [
+        {
+          "modules": [
+            {
+              "code": "EE103",
+              "credits": 15
+            }
+          ],
+          "year": 1
+        },
+        {
+          "modules": [],
+          "year": 2
+        }
+      ]
+    },
+    {
+      "w": [
+        {
+          "o": [],
+          "p": []
+        },
+        {
+          "o": [],
+          "p": []
+        },
+        {
+          "o": [],
+          "p": []
+        }
+      ],
+      "y": []
+    }
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[{y: degrees.years}.y.(count(it))]
   '''
   [

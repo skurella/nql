@@ -507,6 +507,9 @@ NESTED_CARDINALITY_QUERIES = [
     # `d` is the outer degree, one row per inner degree: its `years` belong to
     # the outer degree, so they get their own alignment too.
     "degrees.{d: it, x: degrees.{o: d.years.year, i: years.year}}",
+    # Two reads of `y` in one context share one lift, so `o` and `p` share
+    # its alignment.
+    "degrees.{y: years, w: degrees.{o: y.year, p: y.year}}",
     "courses.lectures.title",
     "courses.{lectures}",
     "courses.lectures.{week, course_titles: courses.title}",
