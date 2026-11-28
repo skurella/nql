@@ -71,8 +71,8 @@ export default function LanguagePage() {
 
               <FeatureBlock name="Optional values">
                 <p className="prose">
-                  Non-nullable by default. <code>T?</code> marks the type as optional. Null propagates
-                  through steps and operators. Resolution is always deliberate.
+                  A projection or filter of a null value gives null, and a body's errors come only
+                  from the rows it applies to.
                 </p>
               </FeatureBlock>
 

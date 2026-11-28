@@ -60,7 +60,7 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 
 ### Optional values
 
-No type is optional by default. A trailing `?` marks a type as optional. The typing rules are in [types.md](types.md#optional-values-proposed).
+No type is optional by default. A trailing `?` marks a type as optional. The typing rules are in [types.md](types.md#optional-values).
 
 ```
 int       -- cannot be null
