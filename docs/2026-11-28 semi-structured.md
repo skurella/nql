@@ -191,9 +191,10 @@ x::?T   -- null → null;   doesn't fit → null;  type T?
 
 So a cast from an optional value to a type that is not optional is a
 run-time check, like `!`, not an annotation error; `x!::T` means `x::T`.
-This direction also concerns typed values. It was handed to the session
-on optional values, which owns that change to
-[query-language.md](query-language.md).
+This direction also concerns typed values. It belongs to the type
+catalog session, which owns casts between ordinary types and from
+optional values; this design covers only what casting a dynamic value
+means.
 
 | Query | Result |
 |---|---|
