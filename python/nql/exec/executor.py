@@ -228,6 +228,9 @@ def _read_dynamic_field(value: Value, name: str) -> Value:
 
 
 def _dynamic_field_access(value: Value, name: str, depth: int) -> Value:
+    """Field `name` of each dynamic value, one per row of the first `depth`
+    axes (`_read_dynamic_field`)."""
+
     def read_field(row: Value) -> Value:
         if is_missing(row):
             return missing_of(row)
@@ -269,8 +272,8 @@ def _dynamic_entries(value: Value, depth: int) -> Value:
     value}` structs; null for anything else."""
 
     def entries(row: Value) -> Value:
-        if row is SKIPPED:
-            return SKIPPED
+        if is_missing(row):
+            return missing_of(row)
         if not isinstance(row, dict):
             return None
         return [{"key": key, "value": field} for key, field in row.items()]
@@ -278,7 +281,7 @@ def _dynamic_entries(value: Value, depth: int) -> Value:
     return _apply_per_row(depth, entries, value)
 
 
-def _cast(value: Value, target: NqlType, try_: bool, depth: int) -> Value:
+def _cast(value: Value, target: NqlType, cast_if: bool, depth: int) -> Value:
     """Each element, one per row of the first `depth` axes, converted to
     `target`; a cast if gives null where a cast raises."""
 
@@ -288,7 +291,7 @@ def _cast(value: Value, target: NqlType, try_: bool, depth: int) -> Value:
         try:
             return convert(element, target)
         except CastFailure as failure:
-            if try_:
+            if cast_if:
                 return None
             raise ExecutionError(f"cannot cast {describe(element)} to {failure.target}") from None
 
@@ -390,13 +393,15 @@ class Executor:
                 return _dynamic_elements(
                     self.execute(input_node), len(input_node.output_type.cardinality)
                 )
-            case lqp.DynamicCollectNode(value=value, shape=shape, depth=depth):
-                return _dynamic_collect(self.execute(value), self.execute(shape), depth)
+            case lqp.DynamicCollectNode(value=value, shape=shape):
+                return _dynamic_collect(
+                    self.execute(value), self.execute(shape), len(shape.output_type.cardinality)
+                )
             case lqp.DynamicEntriesNode(operand=operand):
                 return _dynamic_entries(self.execute(operand), len(operand.output_type.cardinality))
-            case lqp.CastNode(operand=operand, target=target, try_=try_):
+            case lqp.CastNode(operand=operand, target=target, cast_if=cast_if):
                 return _cast(
-                    self.execute(operand), target, try_, len(operand.output_type.cardinality)
+                    self.execute(operand), target, cast_if, len(operand.output_type.cardinality)
                 )
             case _:
                 assert_never(node)

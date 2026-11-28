@@ -60,6 +60,12 @@ CASES: list[tuple[str, Value, str]] = [
     ("events.(it.id::text)", ["1", "2", "3", "4"], "text @ (A,)"),
     ('events.("41"::int)', [41, 41, 41, 41], "int @ (A,)"),
     ("events.(it.id::int::dynamic)", [1, 2, 3, 4], "dynamic @ (A,)"),
+    ('events.("１２"::?int)', [None, None, None, None], "int? @ (A,)"),
+    (
+        "events.({a: id::int}::struct{a: float?})",
+        [{"a": 1.0}, {"a": 2.0}, {"a": 3.0}, {"a": 4.0}],
+        "{a: float?} @ (A,)",
+    ),
     # A bare name falls back to the innermost dynamic element.
     ("events.(id::int)", [1, 2, 3, 4], "int @ (A,)"),
     ("events.(idd::?int)", [None, None, None, None], "int? @ (A,)"),
@@ -115,6 +121,8 @@ def test_dynamic(query: str, expected: Value, expected_type: str) -> None:
         ("events.(it::integer)", "unknown type 'integer'"),
         ("events.(it.id::int::list(int))", "only a dynamic value can be cast to a list"),
         ("events.(it.id::int::bool)", "cannot cast between these types"),
+        ("events.({a: 1}::struct{b: int})", "a struct casts only to a struct with its fields"),
+        ("events.({a: 1}::int)", "a struct casts only to a struct or to dynamic"),
         ("events.(it::struct{a: int, a: text})", "duplicate field 'a'"),
         ("entries(events.(it.id::int))", "entries takes a dynamic value"),
     ],

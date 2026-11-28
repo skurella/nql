@@ -34,6 +34,7 @@ from nql.types import (
     StructType,
     TextType,
     TimestampType,
+    cast_output_type,
     effective_field_type,
     optional_at,
     relative_field_type,
@@ -313,7 +314,6 @@ class Builder:
             output_type=NqlType(DynamicType(), cardinality, optional=True),
             value=result,
             shape=path_lqp,
-            depth=len(cardinality),
         )
 
     def _step_donor(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> lqp.LQPNode | None:
@@ -364,11 +364,11 @@ class Builder:
         right_type = right.output_type
         operator = self._functions.binary_operator(node.op)
         element_type = operator.resolve(left_type.element, right_type.element)
-        if element_type is None and DynamicType() in (left_type.element, right_type.element):
-            raise AnnotationError(
-                f"operator '{node.op}' takes no dynamic operand; cast it first", node.span
-            )
         if element_type is None:
+            if DynamicType() in (left_type.element, right_type.element):
+                raise AnnotationError(
+                    f"operator '{node.op}' takes no dynamic operand; cast it first", node.span
+                )
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         context = context_cardinality(scope)
         assert same_cardinality(left_type.cardinality[: len(context)], context)
@@ -404,11 +404,11 @@ class Builder:
         operand_type = operand.output_type
         operator = self._functions.unary_operator(node.op)
         element_type = operator.resolve(operand_type.element)
-        if element_type is None and isinstance(operand_type.element, DynamicType):
-            raise AnnotationError(
-                f"unary '{node.op}' takes no dynamic operand; cast it first", node.span
-            )
         if element_type is None:
+            if isinstance(operand_type.element, DynamicType):
+                raise AnnotationError(
+                    f"unary '{node.op}' takes no dynamic operand; cast it first", node.span
+                )
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
             output_type=NqlType(
@@ -495,25 +495,11 @@ class Builder:
         operand = self.visit(node.operand, scope)
         target = self._target_type(node.target)
         _check_castable(operand.output_type.element, target, node.span)
-        cardinality = (*operand.output_type.cardinality, *target.cardinality)
-        element_optional = target.optional
-        if node.try_:
-            # A cast if gives null for the element: its outermost level, a
-            # list or the element itself, is optional.
-            if target.cardinality:
-                first, *rest = target.cardinality
-                cardinality = (
-                    *operand.output_type.cardinality,
-                    Axis(first.alignment, optional=True),
-                    *rest,
-                )
-            else:
-                element_optional = True
         return lqp.CastNode(
-            output_type=NqlType(target.element, cardinality, optional=element_optional),
+            output_type=cast_output_type(operand.output_type, target, cast_if=node.cast_if),
             operand=operand,
             target=target,
-            try_=node.try_,
+            cast_if=node.cast_if,
         )
 
     def _target_type(self, node: ast.TypeExpr) -> NqlType:
@@ -533,15 +519,7 @@ class Builder:
                     optional=element_type.optional,
                 )
             case ast.OptionalTypeExpr(inner=inner):
-                inner_type = self._target_type(inner)
-                if inner_type.cardinality:
-                    first, *rest = inner_type.cardinality
-                    return NqlType(
-                        inner_type.element,
-                        (Axis(first.alignment, optional=True), *rest),
-                        optional=inner_type.optional,
-                    )
-                return NqlType(inner_type.element, optional=True)
+                return with_optional_at(self._target_type(inner), 0, optional=True)
             case ast.StructTypeExpr(fields=fields):
                 field_defs: list[FieldDef] = []
                 for name, field_node in fields:
@@ -960,21 +938,32 @@ _CONVERSIONS: dict[type, tuple[type, ...]] = {
 
 def _check_castable(source: ElementType, target: NqlType, span: Span) -> None:
     """Raise unless a cast can convert an element of type `source` to
-    `target`: anything converts from or to `dynamic`; a typed element
-    converts only to an element with no list levels, a scalar to the
-    scalars `_CONVERSIONS` lists and a struct to the same struct."""
-    if isinstance(source, DynamicType):
-        return
-    if isinstance(target.element, DynamicType) and not target.cardinality:
-        return
-    if target.cardinality:
-        raise AnnotationError("only a dynamic value can be cast to a list", span)
-    match source, target.element:
-        case StructType(), StructType() if same_element(source, target.element):
+    `target`. A dynamic element converts to anything, and anything without
+    list levels to `dynamic`. A typed element converts only to a target
+    without list levels: a scalar to the scalars `_CONVERSIONS` lists, a
+    struct to a struct with the same field names, field by field."""
+    match source, target:
+        case DynamicType(), _:
             return
+        case _, NqlType(cardinality=()) if isinstance(target.element, DynamicType):
+            return
+        case _, NqlType(cardinality=(_, *_)):
+            raise AnnotationError("only a dynamic value can be cast to a list", span)
+        case StructType(fields=source_fields), NqlType(element=StructType(fields=target_fields)):
+            if [f.name for f in source_fields] != [f.name for f in target_fields]:
+                raise AnnotationError("a struct casts only to a struct with its fields", span)
+            for source_field, target_field in zip(source_fields, target_fields, strict=True):
+                source_type = source_field.field_type
+                target_type = target_field.field_type
+                if len(source_type.cardinality) != len(target_type.cardinality):
+                    raise AnnotationError(
+                        f"field {source_field.name!r} has another number of list levels", span
+                    )
+                element_target = NqlType(target_type.element, optional=target_type.optional)
+                _check_castable(source_type.element, element_target, span)
         case StructType(), _:
-            raise AnnotationError("a struct can only be cast to dynamic", span)
-        case _, target_element if type(target_element) in _CONVERSIONS.get(type(source), ()):
+            raise AnnotationError("a struct casts only to a struct or to dynamic", span)
+        case _, _ if type(target.element) in _CONVERSIONS.get(type(source), ()):
             return
         case _:
             raise AnnotationError("cannot cast between these types", span)

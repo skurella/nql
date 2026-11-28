@@ -115,3 +115,26 @@ def test_bad_input(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
         main(["--json", str(path), "it"])
     assert exit_info.value.code == 2
     assert "is not JSON" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["it", "doc", "a b", "$input"])
+def test_arg_names(capsys: pytest.CaptureFixture[str], events_file: str, name: str) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--json", events_file, "--arg", name, "2", "it"])
+    assert exit_info.value.code == 2
+    assert "cannot bind" in capsys.readouterr().err
+
+
+def test_non_json_constants(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    path = tmp_path / "nan.json"
+    path.write_text("[NaN, Infinity]")
+    with pytest.raises(SystemExit):
+        main(["--json", str(path), "it"])
+    assert "NaN is not a JSON value" in capsys.readouterr().err
+
+
+def test_jsonl_null_lines(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    path = tmp_path / "rows.jsonl"
+    path.write_text('{"a": 1}\nnull\n{"a": 2}\n')
+    assert _nq(capsys, "--jsonl", str(path), "-c", "it.(a::?int)") == (0, "[1,null,2]\n", "")
+    assert _nq(capsys, "--jsonl", str(path), "--type", "it") == (0, "dynamic? @ (A,)\n", "")

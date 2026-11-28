@@ -83,8 +83,8 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f"{prefix}value_projection {span(node)}")
                 write_binder(binder, indent)
                 walk(expr, indent + 2)
-            case ast.Cast(operand=operand, target=target, try_=try_):
-                operator = "try_cast" if try_ else "cast"
+            case ast.Cast(operand=operand, target=target, cast_if=cast_if):
+                operator = "cast_if" if cast_if else "cast"
                 lines.append(f"{prefix}{operator} {format_type_expr(target)} {span(node)}")
                 walk(operand, indent + 2)
             case _:

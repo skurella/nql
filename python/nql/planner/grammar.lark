@@ -43,7 +43,7 @@
         | path
 ?present: postfix "!" -> assert_present
         | postfix "::" type_expr -> cast
-        | postfix "::?" type_expr -> try_cast
+        | postfix "::?" type_expr -> cast_if
 
 // A type, the target of a cast: a name (`int`, `text`, `dynamic`, ...),
 // `list(T)` or `struct{name: T, ...}`, optional with a trailing `?`.

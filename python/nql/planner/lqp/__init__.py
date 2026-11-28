@@ -10,6 +10,7 @@ from nql.types import (
     IntType,
     NqlType,
     StructType,
+    cast_output_type,
     effective_field_type,
     optional_at,
     optional_from,
@@ -17,7 +18,7 @@ from nql.types import (
     same_type,
     with_optional_at,
 )
-from nql.types.cardinality import Axis, Minted, has_alignment, same_cardinality
+from nql.types.cardinality import Minted, has_alignment, same_cardinality
 
 
 @dataclass(eq=False)
@@ -599,26 +600,23 @@ class DynamicElementsNode(AbstractLQPNode):
 @dataclass(eq=False)
 class DynamicCollectNode(AbstractLQPNode):
     """The result of a step on a dynamic value, one dynamic value per row of
-    `shape`'s cardinality, the first `depth` axes. `value` is the step's
+    `shape`'s cardinality. `value` is the step's
     result over a DynamicElementsNode of `shape`: a list per row. Where
     `shape` is an array, the result is that list; otherwise it is the list's
     one element, or null when a filter dropped it."""
 
     value: LQPNode
     shape: LQPNode
-    depth: int
 
     def __post_init__(self) -> None:
         shape_type = self.shape.output_type
         value_cardinality = self.value.output_type.cardinality
+        depth = len(shape_type.cardinality)
         assert isinstance(shape_type.element, DynamicType), (
             "DynamicCollectNode shape is not dynamic"
         )
-        assert self.depth == len(shape_type.cardinality), (
-            "DynamicCollectNode depth is not its shape's cardinality"
-        )
-        assert len(value_cardinality) > self.depth and same_cardinality(
-            value_cardinality[: self.depth], shape_type.cardinality
+        assert len(value_cardinality) > depth and same_cardinality(
+            value_cardinality[:depth], shape_type.cardinality
         ), "DynamicCollectNode value is not a list per row of its shape"
         assert same_type(
             self.output_type, NqlType(DynamicType(), shape_type.cardinality, optional=True)
@@ -642,8 +640,16 @@ class DynamicEntriesNode(AbstractLQPNode):
         assert len(output_cardinality) == len(operand_type.cardinality) + 1 and same_cardinality(
             output_cardinality[:-1], operand_type.cardinality
         ), "DynamicEntriesNode output is not its operand's cardinality and one more axis"
+        assert not has_alignment(operand_type.cardinality, output_cardinality[-1].alignment), (
+            "DynamicEntriesNode does not mint a fresh alignment"
+        )
         assert output_cardinality[-1].alignment.origin is Minted.ENTRIES, (
             "DynamicEntriesNode axis is not minted as entries"
+        )
+        entry = self.output_type.element
+        assert isinstance(entry, StructType), "DynamicEntriesNode entries are not structs"
+        assert [field.name for field in entry.fields] == ["key", "value"], (
+            "DynamicEntriesNode entries are not {key, value}"
         )
 
 
@@ -651,33 +657,18 @@ class DynamicEntriesNode(AbstractLQPNode):
 class CastNode(AbstractLQPNode):
     """Each element of `operand`, one per row of its cardinality, converted
     to `target`, a type relative to that element (its list levels follow the
-    operand's axes). A cast (`try_` false) raises where the element is null
+    operand's axes). A cast (`cast_if` false) raises where the element is null
     and the target is not optional, or where it does not convert; a cast if
-    (`try_`) gives null there instead."""
+    (`cast_if`) gives null there instead."""
 
     operand: LQPNode
     target: NqlType
-    try_: bool
+    cast_if: bool
 
     def __post_init__(self) -> None:
-        operand_cardinality = self.operand.output_type.cardinality
-        target_cardinality = self.target.cardinality
-        element_optional = self.target.optional
-        if self.try_:
-            # A cast if gives null for the element: its outermost level, a
-            # list or the element itself, is optional.
-            if target_cardinality:
-                first, *rest = target_cardinality
-                target_cardinality = (Axis(first.alignment, optional=True), *rest)
-            else:
-                element_optional = True
         assert same_type(
             self.output_type,
-            NqlType(
-                self.target.element,
-                (*operand_cardinality, *target_cardinality),
-                optional=element_optional,
-            ),
+            cast_output_type(self.operand.output_type, self.target, cast_if=self.cast_if),
         ), "CastNode output is not its target after its operand's axes"
 
 

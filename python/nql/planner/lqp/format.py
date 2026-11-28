@@ -6,6 +6,7 @@ from nql import types
 from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types.cardinality import Alignment, Cardinality
+from nql.types.syntax import type_syntax
 
 
 class TypeFormatter:
@@ -121,14 +122,13 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f'dynamic_field_access {self.visit(producer)} "{name}"'
             case lqp.DynamicElementsNode(input=input_node):
                 expr = f"dynamic_elements {self.visit(input_node)}"
-            case lqp.DynamicCollectNode(value=value, shape=shape, depth=depth):
-                expr = f"dynamic_collect {self.visit(value)} like {self.visit(shape)} depth {depth}"
+            case lqp.DynamicCollectNode(value=value, shape=shape):
+                expr = f"dynamic_collect {self.visit(value)} like {self.visit(shape)}"
             case lqp.DynamicEntriesNode(operand=operand):
                 expr = f"dynamic_entries {self.visit(operand)}"
-            case lqp.CastNode(operand=operand, target=target, try_=try_):
-                operator = "try_cast" if try_ else "cast"
-                target_text = self._type_formatter.format(target)
-                expr = f"{operator} {self.visit(operand)} to {target_text}"
+            case lqp.CastNode(operand=operand, target=target, cast_if=cast_if):
+                operator = "cast_if" if cast_if else "cast"
+                expr = f"{operator} {self.visit(operand)} to {type_syntax(target)}"
             case _:
                 assert_never(node)
         node_ref = f"%{len(self.lines)}"

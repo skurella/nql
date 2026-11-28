@@ -230,14 +230,14 @@ TypeExpr = TypeName | ListTypeExpr | StructTypeExpr | OptionalTypeExpr
 
 @dataclass(eq=False)
 class Cast(Node):
-    """`operand::target`, a cast, or `operand::?target`, a cast if (`try_`):
+    """`operand::target`, a cast, or `operand::?target`, a cast if (`cast_if`):
     each element of the operand converted to `target`. A cast raises where
     the operand is null and the target is not optional, or where the value
     does not convert; a cast if gives null there instead."""
 
     operand: Expression
     target: TypeExpr
-    try_: bool
+    cast_if: bool
 
 
 Expression = (

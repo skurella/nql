@@ -11,6 +11,7 @@ from nql.planner.lqp.format import TypeFormatter
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
+from nql.types.syntax import type_syntax
 
 
 def _nql_literal(value: int | float | str | bool) -> str:
@@ -117,8 +118,9 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "dynamic_collect"
             case lqp.DynamicEntriesNode():
                 kind = "dynamic_entries"
-            case lqp.CastNode(try_=try_):
-                kind = "try_cast" if try_ else "cast"
+            case lqp.CastNode(cast_if=cast_if, target=target):
+                kind = "cast_if" if cast_if else "cast"
+                detail = type_syntax(target)
             case _:
                 assert_never(node)
 

@@ -42,11 +42,8 @@ class InputFrame:
 
     input_lqp: lqp.LQPNode
     donor: lqp.LQPNode | None = None
-    field_accesses: dict[str, lqp.FieldAccessNode] = field(
-        default_factory=dict[str, lqp.FieldAccessNode]
-    )
-    dynamic_field_accesses: dict[str, lqp.DynamicFieldAccessNode] = field(
-        default_factory=dict[str, lqp.DynamicFieldAccessNode]
+    field_accesses: dict[str, lqp.FieldAccessNode | lqp.DynamicFieldAccessNode] = field(
+        default_factory=dict[str, lqp.FieldAccessNode | lqp.DynamicFieldAccessNode]
     )
 
     def __post_init__(self) -> None:
@@ -69,8 +66,11 @@ class InputFrame:
     def field_access(self, name: str) -> lqp.FieldAccessNode | None:
         """The access of the element's field `name`, with the field's effective
         type (the input's cardinality followed by the field's), or None."""
-        if name in self.field_accesses:
-            return self.field_accesses[name]
+        match self.field_accesses.get(name):
+            case lqp.FieldAccessNode() as cached:
+                return cached
+            case _:
+                pass
         input_type = self.input_lqp.output_type
         match input_type:
             case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
@@ -90,8 +90,11 @@ class InputFrame:
         """The access of field `name` of a dynamic element, or None when the
         element is not dynamic. Any name is a field of a dynamic element; a
         name falls back to it only when no frame has it (`resolve`)."""
-        if name in self.dynamic_field_accesses:
-            return self.dynamic_field_accesses[name]
+        match self.field_accesses.get(name):
+            case lqp.DynamicFieldAccessNode() as cached:
+                return cached
+            case _:
+                pass
         input_type = self.input_lqp.output_type
         if not isinstance(input_type.element, DynamicType):
             return None
@@ -100,7 +103,7 @@ class InputFrame:
             producer=self.input_lqp,
             field_name=name,
         )
-        self.dynamic_field_accesses[name] = access
+        self.field_accesses[name] = access
         return access
 
 

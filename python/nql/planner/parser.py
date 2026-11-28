@@ -171,13 +171,13 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def cast(self, meta: Meta, children: list[object]) -> Cast:
         operand = cast(Expression, children[0])
         target = cast(TypeExpr, children[1])
-        return Cast(span=self._meta_span(meta), operand=operand, target=target, try_=False)
+        return Cast(span=self._meta_span(meta), operand=operand, target=target, cast_if=False)
 
     @v_args(meta=True)
-    def try_cast(self, meta: Meta, children: list[object]) -> Cast:
+    def cast_if(self, meta: Meta, children: list[object]) -> Cast:
         operand = cast(Expression, children[0])
         target = cast(TypeExpr, children[1])
-        return Cast(span=self._meta_span(meta), operand=operand, target=target, try_=True)
+        return Cast(span=self._meta_span(meta), operand=operand, target=target, cast_if=True)
 
     @v_args(meta=True)
     def type_expr(self, meta: Meta, children: list[object]) -> TypeExpr:

@@ -201,3 +201,15 @@ def struct_element(t: NqlType) -> StructType:
     """The element of `t`, which must be a struct."""
     assert isinstance(t.element, StructType)
     return t.element
+
+
+def cast_output_type(operand_type: NqlType, target: NqlType, *, cast_if: bool) -> NqlType:
+    """The type of a cast of each element of `operand_type` to `target`, a
+    type relative to one element: the target after the operand's axes. A
+    cast if gives null where the cast would fail: the outermost level of
+    the target, a list or the element itself, is optional."""
+    if cast_if:
+        target = with_optional_at(target, 0, optional=True)
+    return NqlType(
+        target.element, (*operand_type.cardinality, *target.cardinality), optional=target.optional
+    )

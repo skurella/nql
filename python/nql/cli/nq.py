@@ -13,6 +13,7 @@ line, as one array.
 
 import argparse
 import json
+import re
 import sys
 from typing import NoReturn, TextIO
 
@@ -35,6 +36,9 @@ _INPUT_KEY = "$input"
 # else, as inside a struct literal.
 _ROOT_NAMES = ("doc", "it")
 
+# A name a query can write (the grammar's IDENT).
+_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+
 _USAGE_ERROR = 2
 _QUERY_ERROR = 3
 _EXECUTION_ERROR = 5
@@ -47,9 +51,12 @@ def main(argv: list[str] | None = None) -> int:
     catalog = SchemaCatalog()
     catalog.register(_INPUT_KEY, document_type, document)
     for name, value in args.arg:
-        catalog.register(name, NqlType(DynamicType(), optional=False), value)
+        catalog.register(_arg_name(name), NqlType(DynamicType(), optional=False), value)
     for name, text in args.argjson:
-        catalog.register(name, NqlType(DynamicType(), optional=False), _parse_json(text, name))
+        value = _parse_json(text, name)
+        if value is None:
+            _fail(f"--argjson {name} is null; nq needs a value")
+        catalog.register(_arg_name(name), NqlType(DynamicType(), optional=False), value)
 
     query: str = args.query
     root = lqp.ScanNode(output_type=document_type, key=_INPUT_KEY)
@@ -130,6 +137,14 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _arg_name(name: str) -> str:
+    """`name`, which an --arg or --argjson binds: a name a query can write,
+    other than the document's."""
+    if not _NAME.fullmatch(name) or name in _ROOT_NAMES:
+        _fail(f"cannot bind {name!r}: not a name, or one of {', '.join(_ROOT_NAMES)}")
+    return name
+
+
 def _read_document(args: argparse.Namespace) -> Value:
     if args.jsonl is not None:
         with _open(args.jsonl) as file:
@@ -140,7 +155,10 @@ def _read_document(args: argparse.Namespace) -> Value:
             ]
     path = args.json if args.json is not None else "-"
     with _open(path) as file:
-        return _parse_json(file.read(), path)
+        document = _parse_json(file.read(), path)
+    if document is None:
+        _fail(f"{path} is null; nq needs a value")
+    return document
 
 
 def _open(path: str) -> TextIO:
@@ -154,12 +172,15 @@ def _open(path: str) -> TextIO:
 
 def _parse_json(text: str, where: str) -> Value:
     try:
-        value: Value = json.loads(text)
-    except json.JSONDecodeError as error:
+        value: Value = json.loads(text, parse_constant=_reject_constant)
+    except (json.JSONDecodeError, ValueError) as error:
         _fail(f"{where} is not JSON: {error}")
-    if value is None:
-        _fail(f"{where} is null; nq needs a value")
     return value
+
+
+def _reject_constant(constant: str) -> NoReturn:
+    """`NaN` and `Infinity`, which Python's JSON reader accepts, are not JSON."""
+    raise ValueError(f"{constant} is not a JSON value")
 
 
 def _fail(message: str) -> NoReturn:
