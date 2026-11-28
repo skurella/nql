@@ -192,9 +192,8 @@ $ nq --json examples/orders.json -c 'orders::list(dynamic).{id::text, total: sum
 [{"id":"A-1","total":26.25},{"id":"A-2","total":0.0},{"id":"A-3","total":9.5},{"id":"A-4","total":0}]
 ```
 
-The last query shows two problems. Order A-2's single item is not a list,
-so its total is `0.0`. A-4's `0` should be `0.0`: `sum` of an empty float
-list gives the int `0`, a bug that is on `main` too.
+In the last query, order A-2's single item is not a list, so its total is
+`0.0`: see "A list in some rows, a single value in others" below.
 
 ### Log lines
 
