@@ -319,7 +319,9 @@ checked by a test.
    to `dynamic`. A struct target ignores extra fields, reads a missing
    field as null, and fails as a whole when one field fails. A list
    target needs an array; a single value is not wrapped. A typed struct
-   casts to a struct with the same field names, field by field.
+   casts by the same rule as an object: fields by name, extra ones
+   ignored, missing ones optional. A number too large to convert does
+   not convert.
 3. **A step after a dynamic field read applies inside it.** `d.f.(e)` is
    built as `d.($e => $e.f.(e))`, so a dynamic path binds what a typed
    path binds: `doc.amount.(e)` walks each amount, as
@@ -350,7 +352,8 @@ checked by a test.
    and `it.{id::int}` need no cast; anything else is one dynamic value,
    whose fields are bare names. The document is named `it` and `doc`,
    since inside a struct literal `it` names `{}`. `--arg` and
-   `--argjson` bind catalog names to dynamic values.
+   `--argjson` bind catalog names to dynamic values, which win over a
+   document field of the same name.
 
 ### Findings
 
