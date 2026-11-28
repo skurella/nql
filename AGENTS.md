@@ -246,7 +246,9 @@ orchestrator session:
   report to the owner.
 - **Merges are announced, and relayed selectively.** Each child tells
   the orchestrator as soon as its PR is merged. The orchestrator
-  decides which children with open PRs the merge affects (their code
+  checks that the merge is on `origin/main` before relaying it (a
+  merge call can fail after the child reports it), then decides which
+  children with open PRs the merge affects (their code
   overlaps, or their approach depends on what changed) and tells only
   those what landed and what it means for them. Changes to a PR that
   is still open are not relayed; they are noise until they land.
