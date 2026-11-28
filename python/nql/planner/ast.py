@@ -212,11 +212,13 @@ Expression = (
 
 def implied_name(expr: Expression) -> str | None:
     """The field name a keyless field (one without `name:`) takes from `expr`, or None if
-    it implies none: `a` is `a`; `x.{...}` and `x[p]` keep the name of `x`.
+    it implies none: `a` is `a`; `x.{...}`, `x[p]` and `x!` keep the name of `x`.
     Anything else names nothing, including a field step `x.b` and `it`."""
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
+        case AssertPresent(operand=operand):
+            return implied_name(operand)
         case Path(start=start, steps=steps) if all(map(_keeps_name, steps)):
             return implied_name(start)
         case _:

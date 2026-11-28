@@ -20312,6 +20312,50 @@ hover
   4-9 int@(A)
   4-8 int?@(A)
 
+query "{five!}"
+plan
+  %0 = scan 'five' : int?
+  %1 = assert_present %0 depth 0 : int
+  %2 = projection {five: %1} : {five: int}
+graph root %2
+  %0 scan "five"  : int?  span 1-5  tree int?
+  %1 assert_present  : int  span 1-6  tree int other depth=0
+  %2 projection  : {five: int}  span 0-7  tree struct{five: int}
+  %0 -> %1 operand
+  %1 -> %2 five
+result type struct{five: int}
+result {"five":5}
+hover
+  0-7 struct{five: int}
+  1-6 int
+  1-5 int?
+
+query "{r5!.{f}}"
+plan
+  %0 = scan 'r5' : {f: int}?
+  %1 = assert_present %0 depth 0 : {f: int}
+  %2 = field_access %1 "f" : int
+  %3 = projection {f: %2} : {f: int}
+  %4 = projection {r5: %3} : {r5: {f: int}}
+graph root %4
+  %0 scan "r5"  : {f: int}?  span 1-3  tree struct?{f: int}
+  %1 assert_present  : {f: int}  span 1-4  tree struct{f: int} other depth=0
+  %2 field_access "f"  : int  span 6-7  tree int
+  %3 projection  : {f: int}  span 4-8  tree struct{f: int}
+  %4 projection  : {r5: {f: int}}  span 0-9  tree struct{r5: struct{f: int}}
+  %0 -> %1 operand
+  %1 -> %2 producer
+  %2 -> %3 f
+  %3 -> %4 r5
+result type struct{r5: struct{f: int}}
+result {"r5":{"f":5}}
+hover
+  0-9 struct{r5: struct{f: int}}
+  1-8 struct{f: int}
+  1-4 struct{f: int}
+  1-3 struct?{f: int}
+  6-7 int
+
 query "five!=5"
 plan
   %0 = scan 'five' : int?
@@ -29030,7 +29074,7 @@ hover
   24-29 text?@(A)
   33-39 text@(A)
 
-query "customers[has_value(phone)].{name, phone: phone!}"
+query "customers[has_value(phone)].{name, phone!}"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
   %1 = field_access %0 "phone" : text? @ (A,)
@@ -29046,9 +29090,9 @@ graph root %7
   %2 has_value  : bool @ (A,)  alignments (A)  span 10-26  tree bool@(A)
   %3 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 9-27  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
   %4 field_access "name"  : text @ (E,)  alignments (E)  span 29-33  tree text@(E)
-  %5 field_access "phone"  : text? @ (E,)  alignments (E)  span 42-47  tree text?@(E)
-  %6 assert_present  : text @ (E,)  alignments (E)  span 42-48  tree text@(E) other depth=1
-  %7 projection  : {name: text, phone: text} @ (E,)  alignments (E)  span 27-49  tree struct@(E){name: text, phone: text}
+  %5 field_access "phone"  : text? @ (E,)  alignments (E)  span 35-40  tree text?@(E)
+  %6 assert_present  : text @ (E,)  alignments (E)  span 35-41  tree text@(E) other depth=1
+  %7 projection  : {name: text, phone: text} @ (E,)  alignments (E)  span 27-42  tree struct@(E){name: text, phone: text}
   %0 -> %1 producer
   %1 -> %2 operand
   %0 -> %3 input
@@ -29062,15 +29106,14 @@ graph root %7
 result type struct@(E){name: text, phone: text}
 result [{"name":"Alice","phone":"+31 20 555 0101"}]
 hover
-  0-49 struct@(A){name: text, phone: text}
+  0-42 struct@(A){name: text, phone: text}
   0-27 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
   0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
   10-26 bool@(E)
   20-25 text?@(E)
   29-33 text@(A)
-  35-48 text@(A)
-  42-48 text@(A)
-  42-47 text?@(A)
+  35-41 text@(A)
+  35-40 text?@(A)
 
 query "flatten(customers.orders.items).{name, net: price - (discount ?? 0.0)}"
 plan

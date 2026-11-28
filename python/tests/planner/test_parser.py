@@ -33,6 +33,8 @@ PARSE_ERROR_QUERIES = [
     "t.{a.b.{x}}",
     "t.{a.{x}.b}",
     "t.{a.b[x]}",
+    "t.{a!.b}",
+    "t.{a.b!}",
     "t.{(a + 1)}",
     "{(a + 1)}",
     "{1}",
@@ -328,6 +330,10 @@ def test_parse_field_ref_and_projection(
         "t.{a.{b}, c: a}",
         "t.{ a . { b } }",
         "group(t, by: {a.{b}})",
+        # `!` keeps the name of what it asserts.
+        "{a!}",
+        "{a.{x}!}",
+        "{a![x]}",
     ],
 )
 def test_parse_keyless_fields(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:

@@ -134,7 +134,7 @@
           "query": "customers.{name, phone: phone ?? \"none\"}"
         },
         {
-          "query": "customers[has_value(phone)].{name, phone: phone!}"
+          "query": "customers[has_value(phone)].{name, phone!}"
         },
         {
           "query": "flatten(customers.orders.items).{name, net: price - (discount ?? 0.0)}"

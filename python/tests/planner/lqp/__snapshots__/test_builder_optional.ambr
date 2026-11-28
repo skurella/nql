@@ -669,3 +669,9 @@
 # name: test_optional_annotations[{a: mark}]
   '{a: int?}'
 # ---
+# name: test_optional_annotations[{five!}]
+  '{five: int}'
+# ---
+# name: test_optional_annotations[{r5!.{f}}]
+  '{r5: {f: int}}'
+# ---

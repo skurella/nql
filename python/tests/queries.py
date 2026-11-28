@@ -1012,6 +1012,9 @@ OPTIONAL_QUERIES = [
     "r5!.f",
     "(r5!).f",
     "xs.(five!)",
+    # A keyless `x!` is named like `x`.
+    "{five!}",
+    "{r5!.{f}}",
     "five!=5",
     # The examples of docs/types.md.
     "rows.(f ?? 0)",

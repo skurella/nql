@@ -812,3 +812,19 @@
   }
   '''
 # ---
+# name: test_optional_results[{five!}]
+  '''
+  {
+    "five": 5
+  }
+  '''
+# ---
+# name: test_optional_results[{r5!.{f}}]
+  '''
+  {
+    "r5": {
+      "f": 5
+    }
+  }
+  '''
+# ---
