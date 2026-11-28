@@ -190,6 +190,9 @@ def test_args_once_and_not_keywords(capsys: pytest.CaptureFixture[str], events_f
         ("x.(y => y.t.{e: it})", '[[[{"e":1},{"e":2}],[{"e":3}]],[[{"e":4}]]]'),
         # In parentheses, it binds the elements of the whole path.
         ("(x.t).{e: it}", '[{"e":[[1,2],[3]]},{"e":[[4]]}]'),
+        # A sibling holding a field read names a value; it is not a field
+        # read itself.
+        ("x.{a: t, b: a.{e: it}}.b", '[[{"e":[1,2]},{"e":[3]}],[{"e":[4]}]]'),
     ],
 )
 def test_arrays_of_arrays(

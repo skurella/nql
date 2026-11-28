@@ -207,7 +207,7 @@ class Builder:
         # A bare name read from a dynamic element (the name fallback) is a
         # field read of that element: `t.(e)` is `it.t.(e)`, and is
         # distributed like it.
-        if _binds_later(steps, 0):
+        if _binds_later(steps, 0) and _reads_through_fallback(node.start, scope):
             match self._fallback_read(path_lqp, scope):
                 case (element, name):
                     path_lqp = element
@@ -1047,6 +1047,17 @@ class _LeavesProjection(ast.ValueProjection):
     """A value projection over the leaves of a dynamic value, as a
     distributed step builds it (`Builder._distributed_step`): every value in
     it that is not an array, through every array level."""
+
+
+def _reads_through_fallback(start: ast.Expression, scope: Scope) -> bool:
+    """Whether `start` is a bare name that no frame has, so that it is read
+    through the fallback to a dynamic element. A sibling that holds such a
+    read is not: it names a value, as any sibling does."""
+    match start:
+        case ast.NameRef(name=name) if name != ast.IT:
+            return not any(frame.lookup(name) is not None for frame in scope)
+        case _:
+            return False
 
 
 def _binds_later(steps: list[ast.Step], start: int) -> bool:
