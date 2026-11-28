@@ -193,6 +193,8 @@ def test_args_once_and_not_keywords(capsys: pytest.CaptureFixture[str], events_f
         # A sibling holding a field read names a value; it is not a field
         # read itself.
         ("x.{a: t, b: a.{e: it}}.b", '[[{"e":[1,2]},{"e":[3]}],[{"e":[4]}]]'),
+        # So does a pipe's bound value: the pipe binds it as a whole.
+        ("x.(t | it.{e: it})", '[[{"e":[1,2]},{"e":[3]}],[{"e":[4]}]]'),
     ],
 )
 def test_arrays_of_arrays(
