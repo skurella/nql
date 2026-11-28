@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
-from nql.types import NqlType, StructType, effective_field_type
+from nql.types import DynamicType, NqlType, StructType, effective_field_type
 from nql.types.cardinality import Cardinality, same_cardinality
 
 
@@ -45,6 +45,9 @@ class InputFrame:
     field_accesses: dict[str, lqp.FieldAccessNode] = field(
         default_factory=dict[str, lqp.FieldAccessNode]
     )
+    dynamic_field_accesses: dict[str, lqp.DynamicFieldAccessNode] = field(
+        default_factory=dict[str, lqp.DynamicFieldAccessNode]
+    )
 
     def __post_init__(self) -> None:
         if self.donor is not None:
@@ -82,6 +85,23 @@ class InputFrame:
                 return access
             case _:
                 return None
+
+    def dynamic_field_access(self, name: str) -> lqp.DynamicFieldAccessNode | None:
+        """The access of field `name` of a dynamic element, or None when the
+        element is not dynamic. Any name is a field of a dynamic element; a
+        name falls back to it only when no frame has it (`resolve`)."""
+        if name in self.dynamic_field_accesses:
+            return self.dynamic_field_accesses[name]
+        input_type = self.input_lqp.output_type
+        if not isinstance(input_type.element, DynamicType):
+            return None
+        access = lqp.DynamicFieldAccessNode(
+            output_type=NqlType(DynamicType(), input_type.cardinality, optional=True),
+            producer=self.input_lqp,
+            field_name=name,
+        )
+        self.dynamic_field_accesses[name] = access
+        return access
 
 
 @dataclass
@@ -151,6 +171,20 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
                 continue
             case result:
                 return result, context_cardinality(subscope)
+    # No frame has the name: it falls back to a field of the innermost
+    # dynamic element (docs/2026-11-28 semi-structured.md).
+    if name == ast.IT:
+        return None
+    for subscope in subscopes(scope):
+        match subscope[-1]:
+            case InputFrame() as frame:
+                match frame.dynamic_field_access(name):
+                    case None:
+                        continue
+                    case access:
+                        return access, context_cardinality(subscope)
+            case _:
+                continue
     return None
 
 

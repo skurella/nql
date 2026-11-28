@@ -28,6 +28,8 @@ class TypeFormatter:
                 base = "bool"
             case types.TimestampType():
                 base = "timestamp"
+            case types.DynamicType():
+                base = "dynamic"
             case types.StructType(fields=fields):
                 inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
                 base = "{" + ", ".join(inner) + "}"
@@ -115,6 +117,16 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"has_value {self.visit(operand)}"
             case lqp.AssertPresentNode(operand=operand, depth=depth):
                 expr = f"assert_present {self.visit(operand)} depth {depth}"
+            case lqp.DynamicFieldAccessNode(producer=producer, field_name=name):
+                expr = f'dynamic_field_access {self.visit(producer)} "{name}"'
+            case lqp.DynamicElementsNode(input=input_node):
+                expr = f"dynamic_elements {self.visit(input_node)}"
+            case lqp.DynamicCollectNode(value=value, shape=shape, depth=depth):
+                expr = f"dynamic_collect {self.visit(value)} like {self.visit(shape)} depth {depth}"
+            case lqp.CastNode(operand=operand, target=target, try_=try_):
+                operator = "try_cast" if try_ else "cast"
+                target_text = self._type_formatter.format(target)
+                expr = f"{operator} {self.visit(operand)} to {target_text}"
             case _:
                 assert_never(node)
         node_ref = f"%{len(self.lines)}"

@@ -4,6 +4,7 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
+from nql.exec.convert import CastFailure, convert, describe
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.types import NqlType, struct_element
@@ -213,6 +214,73 @@ def _assert_present(value: Value) -> Value:
     return value
 
 
+def _read_dynamic_field(value: Value, name: str) -> Value:
+    """Field `name` of a dynamic value: an object's field, null where it has
+    none; each element's field, through every array level, for an array;
+    null for anything else."""
+    match value:
+        case dict():
+            return value.get(name)
+        case list():
+            return [_read_dynamic_field(element, name) for element in value]
+        case _:
+            return None
+
+
+def _dynamic_field_access(value: Value, name: str, depth: int) -> Value:
+    def read_field(row: Value) -> Value:
+        if is_missing(row):
+            return missing_of(row)
+        return _read_dynamic_field(row, name)
+
+    return _apply_per_row(depth, read_field, value)
+
+
+def _dynamic_elements(value: Value, depth: int) -> Value:
+    """Per row of the first `depth` axes, the elements of an array, or the
+    value itself as one element."""
+
+    def elements(row: Value) -> Value:
+        if is_missing(row):
+            return missing_of(row)
+        return list(row) if isinstance(row, list) else [row]
+
+    return _apply_per_row(depth, elements, value)
+
+
+def _dynamic_collect(value: Value, shape: Value, depth: int) -> Value:
+    """Per row of the first `depth` axes, the step's results: a list where
+    `shape` is an array, otherwise its one element, null if dropped."""
+
+    def collect(results: Value, shape_row: Value) -> Value:
+        if is_missing(results, shape_row):
+            return missing_of(results, shape_row)
+        assert isinstance(results, list)
+        if isinstance(shape_row, list):
+            return results
+        assert len(results) <= 1
+        return results[0] if results else None
+
+    return _apply_per_row(depth, collect, value, shape)
+
+
+def _cast(value: Value, target: NqlType, try_: bool, depth: int) -> Value:
+    """Each element, one per row of the first `depth` axes, converted to
+    `target`; a cast if gives null where a cast raises."""
+
+    def cast_element(element: Value) -> Value:
+        if element is SKIPPED:
+            return SKIPPED
+        try:
+            return convert(element, target)
+        except CastFailure as failure:
+            if try_:
+                return None
+            raise ExecutionError(f"cannot cast {describe(element)} to {failure.target}") from None
+
+    return _apply_per_row(depth, cast_element, value)
+
+
 class Executor:
     """Memoizes node values, so any LQP node shared between multiple
     parents (a sibling-ref direct edge, or a FieldAccessNode shared
@@ -300,5 +368,19 @@ class Executor:
                 )
             case lqp.AssertPresentNode(operand=operand, depth=depth):
                 return _apply_per_row(depth, _assert_present, self.execute(operand))
+            case lqp.DynamicFieldAccessNode(producer=producer, field_name=field_name):
+                return _dynamic_field_access(
+                    self.execute(producer), field_name, len(producer.output_type.cardinality)
+                )
+            case lqp.DynamicElementsNode(input=input_node):
+                return _dynamic_elements(
+                    self.execute(input_node), len(input_node.output_type.cardinality)
+                )
+            case lqp.DynamicCollectNode(value=value, shape=shape, depth=depth):
+                return _dynamic_collect(self.execute(value), self.execute(shape), depth)
+            case lqp.CastNode(operand=operand, target=target, try_=try_):
+                return _cast(
+                    self.execute(operand), target, try_, len(operand.output_type.cardinality)
+                )
             case _:
                 assert_never(node)

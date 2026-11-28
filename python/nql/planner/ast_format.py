@@ -83,8 +83,26 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f"{prefix}value_projection {span(node)}")
                 write_binder(binder, indent)
                 walk(expr, indent + 2)
+            case ast.Cast(operand=operand, target=target, try_=try_):
+                operator = "try_cast" if try_ else "cast"
+                lines.append(f"{prefix}{operator} {format_type_expr(target)} {span(node)}")
+                walk(operand, indent + 2)
             case _:
                 assert_never(node)
 
     walk(root, 0)
     return "\n".join(lines) + "\n"
+
+
+def format_type_expr(node: ast.TypeExpr) -> str:
+    """A cast's target as written: `list(struct{a: int?})`."""
+    match node:
+        case ast.TypeName(name=name):
+            return name
+        case ast.ListTypeExpr(element=element):
+            return f"list({format_type_expr(element)})"
+        case ast.OptionalTypeExpr(inner=inner):
+            return f"{format_type_expr(inner)}?"
+        case ast.StructTypeExpr(fields=fields):
+            inner_text = ", ".join(f"{name}: {format_type_expr(t)}" for name, t in fields)
+            return "struct{" + inner_text + "}"

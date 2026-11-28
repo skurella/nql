@@ -25,6 +25,7 @@ from nql.planner.scope import (
 from nql.span import Span
 from nql.types import (
     BoolType,
+    DynamicType,
     ElementType,
     FieldDef,
     FloatType,
@@ -32,6 +33,7 @@ from nql.types import (
     NqlType,
     StructType,
     TextType,
+    TimestampType,
     effective_field_type,
     optional_at,
     relative_field_type,
@@ -130,6 +132,8 @@ class Builder:
                 result = self._visit_coalesce(node, scope)
             case ast.AssertPresent():
                 result = self._visit_assert_present(node, scope)
+            case ast.Cast():
+                result = self._visit_cast(node, scope)
             case _:
                 assert_never(node)
         return self._record(node, result)
@@ -190,7 +194,9 @@ class Builder:
             assert id(step) not in self._built, "AST node built twice"
 
             match step:
-                case ast.Bracket() if depth <= context:
+                case ast.Bracket() if depth <= context and not isinstance(
+                    path_lqp.output_type.element, DynamicType
+                ):
                     # A bracket filters the list the path is walking: it needs
                     # one in each row of the path's context.
                     raise AnnotationError(
@@ -208,8 +214,12 @@ class Builder:
                     # The step skips null on the list it walks, or on the
                     # single value it binds when it walks none.
                     walked = depth - 1 if depth > context else context
+                    walks_list = depth > context
                     path_lqp = self._skipping_null(
-                        path_lqp, walked, before, partial(self._step, step, depth, before, scope)
+                        path_lqp,
+                        walked,
+                        before,
+                        partial(self._step, step, depth, walks_list, before, scope),
                     )
             self._record(step, path_lqp)
             before = step.span
@@ -230,13 +240,27 @@ class Builder:
         self,
         step: ast.StructProjection | ast.ValueProjection | ast.Bracket,
         depth: int,
+        walks_list: bool,
         span: Span,
         scope: Scope,
         path_lqp: lqp.LQPNode,
     ) -> lqp.LQPNode:
         """A step that binds the elements of `path_lqp`, evaluated once per
-        row of its cardinality up to `depth`; `span` is the path before it."""
+        row of its cardinality up to `depth`; `span` is the path before it.
+        When it walks no list (`walks_list`) and binds a dynamic value, the
+        step walks the value's elements instead (`_dynamic_step`)."""
+        if not walks_list and isinstance(path_lqp.output_type.element, DynamicType):
+            return self._dynamic_step(step, span, scope, path_lqp)
         input_frame = InputFrame(path_lqp, donor=self._step_donor(path_lqp, depth, span))
+        return self._bound_step(step, input_frame, scope)
+
+    def _bound_step(
+        self,
+        step: ast.StructProjection | ast.ValueProjection | ast.Bracket,
+        input_frame: InputFrame,
+        scope: Scope,
+    ) -> lqp.LQPNode:
+        """The step applied once per row of `input_frame`."""
         match step:
             case ast.StructProjection(struct=struct):
                 return self._struct_projection(struct, input_frame, scope)
@@ -244,6 +268,37 @@ class Builder:
                 return self._value_projection(step, input_frame, scope)
             case ast.Bracket():
                 return self._filter(step, input_frame, scope)
+
+    def _dynamic_step(
+        self,
+        step: ast.StructProjection | ast.ValueProjection | ast.Bracket,
+        span: Span,
+        scope: Scope,
+        path_lqp: lqp.LQPNode,
+    ) -> lqp.LQPNode:
+        """A step on `path_lqp`, one present dynamic value per row of its
+        cardinality (docs/2026-11-28 semi-structured.md): the step is applied
+        to each element of an array, or once to any other value, and its
+        result is one dynamic value per row again. The elements get an axis
+        of their own, so the step's body is built like any other; names from
+        enclosing frames are lifted over it."""
+        cardinality = path_lqp.output_type.cardinality
+        elements = lqp.DynamicElementsNode(
+            output_type=NqlType(
+                DynamicType(),
+                (*cardinality, Axis(Alignment(Minted.ELEMENTS), optional=False)),
+                optional=True,
+            ),
+            input=path_lqp,
+        )
+        self._spans.setdefault(elements, span)
+        result = self._bound_step(step, InputFrame(elements), scope)
+        return lqp.DynamicCollectNode(
+            output_type=NqlType(DynamicType(), cardinality, optional=True),
+            value=result,
+            shape=path_lqp,
+            depth=len(cardinality),
+        )
 
     def _step_donor(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> lqp.LQPNode | None:
         """The donor of a step over `path_lqp`, written at `span` and evaluated
@@ -265,6 +320,12 @@ class Builder:
     def _field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` applied to `obj`."""
         obj_type = obj.output_type
+        if isinstance(obj_type.element, DynamicType):
+            return lqp.DynamicFieldAccessNode(
+                output_type=NqlType(DynamicType(), obj_type.cardinality, optional=True),
+                producer=obj,
+                field_name=node.name,
+            )
         if not isinstance(obj_type.element, StructType):
             raise AnnotationError("cannot access field on non-struct type", node.span)
         obj_struct = obj_type.element
@@ -402,6 +463,68 @@ class Builder:
             operand=operand,
             depth=depth,
         )
+
+    def _visit_cast(self, node: ast.Cast, scope: Scope) -> lqp.LQPNode:
+        """`x::T` or `x::?T`: each element of `x`, one per row of its
+        cardinality, converted to `T`, whose list levels follow `x`'s axes.
+        Null and values that do not convert are checked at run time."""
+        operand = self.visit(node.operand, scope)
+        target = self._target_type(node.target)
+        _check_castable(operand.output_type.element, target, node.span)
+        cardinality = (*operand.output_type.cardinality, *target.cardinality)
+        element_optional = target.optional
+        if node.try_:
+            # A cast if gives null for the element: its outermost level, a
+            # list or the element itself, is optional.
+            if target.cardinality:
+                first, *rest = target.cardinality
+                cardinality = (
+                    *operand.output_type.cardinality,
+                    Axis(first.alignment, optional=True),
+                    *rest,
+                )
+            else:
+                element_optional = True
+        return lqp.CastNode(
+            output_type=NqlType(target.element, cardinality, optional=element_optional),
+            operand=operand,
+            target=target,
+            try_=node.try_,
+        )
+
+    def _target_type(self, node: ast.TypeExpr) -> NqlType:
+        """The type a cast's target names, relative to one element; each list
+        level gets a fresh alignment."""
+        match node:
+            case ast.TypeName(name=name):
+                element = _NAMED_TYPES.get(name)
+                if element is None:
+                    raise AnnotationError(f"unknown type {name!r}", node.span)
+                return NqlType(element, optional=False)
+            case ast.ListTypeExpr(element=element_node):
+                element_type = self._target_type(element_node)
+                return NqlType(
+                    element_type.element,
+                    (Axis(Alignment(Minted.CAST), optional=False), *element_type.cardinality),
+                    optional=element_type.optional,
+                )
+            case ast.OptionalTypeExpr(inner=inner):
+                inner_type = self._target_type(inner)
+                if inner_type.cardinality:
+                    first, *rest = inner_type.cardinality
+                    return NqlType(
+                        inner_type.element,
+                        (Axis(first.alignment, optional=True), *rest),
+                        optional=inner_type.optional,
+                    )
+                return NqlType(inner_type.element, optional=True)
+            case ast.StructTypeExpr(fields=fields):
+                field_defs: list[FieldDef] = []
+                for name, field_node in fields:
+                    if any(field_def.name == name for field_def in field_defs):
+                        raise AnnotationError(f"duplicate field {name!r}", node.span)
+                    field_defs.append(FieldDef(name, self._target_type(field_node)))
+                return NqlType(StructType(fields=tuple(field_defs)), optional=False)
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
         """A struct literal is a struct applied alone: once per row of its
@@ -789,6 +912,48 @@ class Builder:
             input=projection_input,
         )
         return projection, spans
+
+
+# The types a cast's target can name.
+_NAMED_TYPES: dict[str, ElementType] = {
+    "int": IntType(),
+    "float": FloatType(),
+    "text": TextType(),
+    "bool": BoolType(),
+    "timestamp": TimestampType(),
+    "dynamic": DynamicType(),
+}
+
+# The conversions between typed elements a cast makes, by source element.
+_CONVERSIONS: dict[type, tuple[type, ...]] = {
+    IntType: (IntType, FloatType, TextType),
+    FloatType: (FloatType, IntType, TextType),
+    TextType: (TextType, IntType, FloatType, BoolType, TimestampType),
+    BoolType: (BoolType, TextType),
+    TimestampType: (TimestampType, TextType),
+}
+
+
+def _check_castable(source: ElementType, target: NqlType, span: Span) -> None:
+    """Raise unless a cast can convert an element of type `source` to
+    `target`: anything converts from or to `dynamic`; a typed element
+    converts only to an element with no list levels, a scalar to the
+    scalars `_CONVERSIONS` lists and a struct to the same struct."""
+    if isinstance(source, DynamicType):
+        return
+    if isinstance(target.element, DynamicType) and not target.cardinality:
+        return
+    if target.cardinality:
+        raise AnnotationError("only a dynamic value can be cast to a list", span)
+    match source, target.element:
+        case StructType(), StructType() if same_element(source, target.element):
+            return
+        case StructType(), _:
+            raise AnnotationError("a struct can only be cast to dynamic", span)
+        case _, target_element if type(target_element) in _CONVERSIONS.get(type(source), ()):
+            return
+        case _:
+            raise AnnotationError("cannot cast between these types", span)
 
 
 class _NodeSpans:

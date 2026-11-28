@@ -109,6 +109,14 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "has_value"
             case lqp.AssertPresentNode():
                 kind = "assert_present"
+            case lqp.DynamicFieldAccessNode(field_name=field_name):
+                kind, detail = "dynamic_field_access", field_name
+            case lqp.DynamicElementsNode():
+                kind = "dynamic_elements"
+            case lqp.DynamicCollectNode():
+                kind = "dynamic_collect"
+            case lqp.CastNode(try_=try_):
+                kind = "try_cast" if try_ else "cast"
             case _:
                 assert_never(node)
 

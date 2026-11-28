@@ -117,6 +117,15 @@ class TimestampType:
 type ScalarType = IntType | TextType | FloatType | BoolType | TimestampType
 
 
+@dataclass(frozen=True)
+class DynamicType:
+    """Any JSON value but null: a number, a text, a bool, an array or an
+    object, whose shape is known only at run time. Its fields and elements
+    are read by steps; anything else needs a cast. A dynamic value is one
+    element: a JSON array in it adds no axis (an axis comes only from a cast
+    to a list)."""
+
+
 # --- Composite types --------------------------------------------------------
 
 
@@ -140,7 +149,7 @@ class StructType:
         raise KeyError(name)
 
 
-type ElementType = ScalarType | StructType
+type ElementType = ScalarType | StructType | DynamicType
 
 
 @dataclass(frozen=True)

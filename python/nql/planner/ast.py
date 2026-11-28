@@ -196,6 +196,50 @@ class AssertPresent(Node):
     operand: Expression
 
 
+@dataclass(eq=False)
+class TypeName(Node):
+    """A named type in a cast's target: `int`, `float`, `text`, `bool`,
+    `timestamp` or `dynamic`."""
+
+    name: str
+
+
+@dataclass(eq=False)
+class ListTypeExpr(Node):
+    """`list(element)` in a cast's target."""
+
+    element: TypeExpr
+
+
+@dataclass(eq=False)
+class StructTypeExpr(Node):
+    """`struct{name: T, ...}` in a cast's target."""
+
+    fields: list[tuple[str, TypeExpr]]
+
+
+@dataclass(eq=False)
+class OptionalTypeExpr(Node):
+    """`T?` in a cast's target."""
+
+    inner: TypeExpr
+
+
+TypeExpr = TypeName | ListTypeExpr | StructTypeExpr | OptionalTypeExpr
+
+
+@dataclass(eq=False)
+class Cast(Node):
+    """`operand::target`, a cast, or `operand::?target`, a cast if (`try_`):
+    each element of the operand converted to `target`. A cast raises where
+    the operand is null and the target is not optional, or where the value
+    does not convert; a cast if gives null there instead."""
+
+    operand: Expression
+    target: TypeExpr
+    try_: bool
+
+
 Expression = (
     Literal
     | Struct
@@ -207,18 +251,21 @@ Expression = (
     | Pipe
     | Coalesce
     | AssertPresent
+    | Cast
 )
 
 
 def implied_name(expr: Expression) -> str | None:
     """The field name a keyless field (one without `name:`) takes from `expr`, or None if
-    it implies none: `a` is `a`; `x.{...}` and `x[p]` keep the name of `x`.
+    it implies none: `a` is `a`; `x.{...}`, `x[p]` and a cast `x::T` keep the name of `x`.
     Anything else names nothing, including a field step `x.b` and `it`."""
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
         case Path(start=start, steps=steps) if all(map(_keeps_name, steps)):
             return implied_name(start)
+        case Cast(operand=operand):
+            return implied_name(operand)
         case _:
             return None
 

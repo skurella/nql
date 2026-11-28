@@ -1013,7 +1013,7 @@
 # ---
 # name: test_parse_error[five ? ? 0]
   '''
-  unexpected character '?' at line 1, column 6
+  unexpected token '?' at line 1, column 6
   
   1 | five ? ? 0
     |      ^

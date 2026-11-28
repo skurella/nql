@@ -4,7 +4,16 @@ from typing import NotRequired, TypedDict, assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.planner.lqp.format import TypeFormatter
-from nql.types import BoolType, FloatType, IntType, NqlType, StructType, TextType, TimestampType
+from nql.types import (
+    BoolType,
+    DynamicType,
+    FloatType,
+    IntType,
+    NqlType,
+    StructType,
+    TextType,
+    TimestampType,
+)
 
 
 class SchemaDisplayNode(TypedDict):
@@ -46,6 +55,8 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
             node["type"] = "bool"
         case TimestampType():
             node["type"] = "timestamp"
+        case DynamicType():
+            node["type"] = "dynamic"
         case _:
             assert_never(nql_type.element)
     return node

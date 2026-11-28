@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import (
     BoolType,
+    DynamicType,
     FloatType,
     IntType,
     NqlType,
@@ -16,7 +17,7 @@ from nql.types import (
     same_type,
     with_optional_at,
 )
-from nql.types.cardinality import Minted, has_alignment, same_cardinality
+from nql.types.cardinality import Axis, Minted, has_alignment, same_cardinality
 
 
 @dataclass(eq=False)
@@ -539,6 +540,125 @@ class AssertPresentNode(AbstractLQPNode):
         ), "AssertPresentNode output is not its operand made present"
 
 
+@dataclass(eq=False)
+class DynamicFieldAccessNode(AbstractLQPNode):
+    """Reads field `field_name` of a dynamic value, once per row of the
+    producer's cardinality. On an object it gives the field, null when the
+    object has none; on an array it reads the field of each element,
+    through every array level, giving an array; on anything else, and on
+    null, it gives null (docs/2026-11-28 semi-structured.md)."""
+
+    producer: LQPNode
+    field_name: str
+
+    def __post_init__(self) -> None:
+        producer_type = self.producer.output_type
+        assert isinstance(producer_type.element, DynamicType), (
+            "DynamicFieldAccessNode producer is not dynamic"
+        )
+        assert same_type(
+            self.output_type,
+            NqlType(DynamicType(), producer_type.cardinality, optional=True),
+        ), "DynamicFieldAccessNode output is not dynamic? at its producer's cardinality"
+
+
+@dataclass(eq=False)
+class DynamicElementsNode(AbstractLQPNode):
+    """The elements a step walks in a dynamic value, one present dynamic
+    value per row of the input's cardinality: the elements of an array, or
+    the value itself, as its one element, when it is not an array. It adds
+    an axis with a fresh alignment; the step's body is evaluated once per
+    row of it, and a DynamicCollectNode turns the result back into one
+    dynamic value per row of the input."""
+
+    input: LQPNode
+
+    def __post_init__(self) -> None:
+        input_type = self.input.output_type
+        assert isinstance(input_type.element, DynamicType), (
+            "DynamicElementsNode input is not dynamic"
+        )
+        assert not input_type.optional, "DynamicElementsNode input is optional"
+        output_cardinality = self.output_type.cardinality
+        assert len(output_cardinality) == len(input_type.cardinality) + 1 and same_cardinality(
+            output_cardinality[:-1], input_type.cardinality
+        ), "DynamicElementsNode output is not its input's cardinality and one more axis"
+        assert not has_alignment(input_type.cardinality, output_cardinality[-1].alignment), (
+            "DynamicElementsNode does not mint a fresh alignment"
+        )
+        assert output_cardinality[-1].alignment.origin is Minted.ELEMENTS, (
+            "DynamicElementsNode axis is not minted as elements"
+        )
+        assert not output_cardinality[-1].optional, "DynamicElementsNode list is optional"
+        assert isinstance(self.output_type.element, DynamicType), (
+            "DynamicElementsNode output is not dynamic"
+        )
+        assert self.output_type.optional, "DynamicElementsNode elements are not optional"
+
+
+@dataclass(eq=False)
+class DynamicCollectNode(AbstractLQPNode):
+    """The result of a step on a dynamic value, one dynamic value per row of
+    `shape`'s cardinality, the first `depth` axes. `value` is the step's
+    result over a DynamicElementsNode of `shape`: a list per row. Where
+    `shape` is an array, the result is that list; otherwise it is the list's
+    one element, or null when a filter dropped it."""
+
+    value: LQPNode
+    shape: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        shape_type = self.shape.output_type
+        value_cardinality = self.value.output_type.cardinality
+        assert isinstance(shape_type.element, DynamicType), (
+            "DynamicCollectNode shape is not dynamic"
+        )
+        assert self.depth == len(shape_type.cardinality), (
+            "DynamicCollectNode depth is not its shape's cardinality"
+        )
+        assert len(value_cardinality) > self.depth and same_cardinality(
+            value_cardinality[: self.depth], shape_type.cardinality
+        ), "DynamicCollectNode value is not a list per row of its shape"
+        assert same_type(
+            self.output_type, NqlType(DynamicType(), shape_type.cardinality, optional=True)
+        ), "DynamicCollectNode output is not dynamic? at its shape's cardinality"
+
+
+@dataclass(eq=False)
+class CastNode(AbstractLQPNode):
+    """Each element of `operand`, one per row of its cardinality, converted
+    to `target`, a type relative to that element (its list levels follow the
+    operand's axes). A cast (`try_` false) raises where the element is null
+    and the target is not optional, or where it does not convert; a cast if
+    (`try_`) gives null there instead."""
+
+    operand: LQPNode
+    target: NqlType
+    try_: bool
+
+    def __post_init__(self) -> None:
+        operand_cardinality = self.operand.output_type.cardinality
+        target_cardinality = self.target.cardinality
+        element_optional = self.target.optional
+        if self.try_:
+            # A cast if gives null for the element: its outermost level, a
+            # list or the element itself, is optional.
+            if target_cardinality:
+                first, *rest = target_cardinality
+                target_cardinality = (Axis(first.alignment, optional=True), *rest)
+            else:
+                element_optional = True
+        assert same_type(
+            self.output_type,
+            NqlType(
+                self.target.element,
+                (*operand_cardinality, *target_cardinality),
+                optional=element_optional,
+            ),
+        ), "CastNode output is not its target after its operand's axes"
+
+
 type LQPNode = (
     LiteralNode
     | ProjectionNode
@@ -556,4 +676,8 @@ type LQPNode = (
     | CoalesceNode
     | HasValueNode
     | AssertPresentNode
+    | DynamicFieldAccessNode
+    | DynamicElementsNode
+    | DynamicCollectNode
+    | CastNode
 )

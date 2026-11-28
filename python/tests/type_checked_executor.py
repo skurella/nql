@@ -6,6 +6,7 @@ from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.types import (
     BoolType,
+    DynamicType,
     FloatType,
     IntType,
     NqlType,
@@ -57,6 +58,9 @@ def _check(value: Value, nql_type: NqlType, level: int, internal: bool) -> str |
             ok = type(value) is bool
         case TextType() | TimestampType():
             ok = type(value) is str
+        case DynamicType():
+            # Any JSON value but null, which `_check` has handled.
+            ok = True
         case _:
             assert_never(nql_type.element)
     return None if ok else f"{value!r} is not a {type(nql_type.element).__name__}"

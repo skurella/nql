@@ -23,20 +23,26 @@ from nql.planner.ast import (
     Binder,
     Bracket,
     Call,
+    Cast,
     Coalesce,
     Expression,
     Field,
     FieldAccess,
+    ListTypeExpr,
     Literal,
     NamedArgument,
     NamedField,
     NameRef,
+    OptionalTypeExpr,
     Path,
     Pipe,
     Star,
     Step,
     Struct,
     StructProjection,
+    StructTypeExpr,
+    TypeExpr,
+    TypeName,
     UnaryExpr,
     ValueProjection,
     implied_name,
@@ -160,6 +166,49 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def assert_present(self, meta: Meta, children: list[object]) -> AssertPresent:
         operand = cast(Expression, children[0])
         return AssertPresent(span=self._meta_span(meta), operand=operand)
+
+    @v_args(meta=True)
+    def cast(self, meta: Meta, children: list[object]) -> Cast:
+        operand = cast(Expression, children[0])
+        target = cast(TypeExpr, children[1])
+        return Cast(span=self._meta_span(meta), operand=operand, target=target, try_=False)
+
+    @v_args(meta=True)
+    def try_cast(self, meta: Meta, children: list[object]) -> Cast:
+        operand = cast(Expression, children[0])
+        target = cast(TypeExpr, children[1])
+        return Cast(span=self._meta_span(meta), operand=operand, target=target, try_=True)
+
+    @v_args(meta=True)
+    def type_expr(self, meta: Meta, children: list[object]) -> TypeExpr:
+        base = cast(TypeExpr, children[0])
+        if children[1] is None:
+            return base
+        return OptionalTypeExpr(span=self._meta_span(meta), inner=base)
+
+    @v_args(meta=True)
+    def named_type(self, meta: Meta, children: list[Token]) -> TypeName:
+        return TypeName(span=self._meta_span(meta), name=str(children[0]))
+
+    @v_args(meta=True)
+    def applied_type(self, meta: Meta, children: list[object]) -> ListTypeExpr:
+        name = cast(Token, children[0])
+        if str(name) != "list":
+            raise ParseError(f"unknown type {str(name)!r}; expected list(T)", self._to_span(name))
+        return ListTypeExpr(span=self._meta_span(meta), element=cast(TypeExpr, children[1]))
+
+    @v_args(meta=True)
+    def struct_type(self, meta: Meta, children: list[object]) -> StructTypeExpr:
+        name = cast(Token, children[0])
+        if str(name) != "struct":
+            raise ParseError(
+                f"unknown type {str(name)!r}; expected struct{{...}}", self._to_span(name)
+            )
+        fields = [cast(tuple[str, TypeExpr], child) for child in children[1:] if child is not None]
+        return StructTypeExpr(span=self._meta_span(meta), fields=fields)
+
+    def type_field(self, children: list[object]) -> tuple[str, TypeExpr]:
+        return str(cast(Token, children[0])), cast(TypeExpr, children[1])
 
     def binder(self, children: list[Token]) -> Binder:
         name_tok = children[0]

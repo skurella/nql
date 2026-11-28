@@ -42,6 +42,17 @@
         | present
         | path
 ?present: postfix "!" -> assert_present
+        | postfix "::" type_expr -> cast
+        | postfix "::?" type_expr -> try_cast
+
+// A type, the target of a cast: a name (`int`, `text`, `dynamic`, ...),
+// `list(T)` or `struct{name: T, ...}`, optional with a trailing `?`.
+type_expr: type_base [QUESTION]
+?type_base: IDENT -> named_type
+          | IDENT "(" type_expr ")" -> applied_type
+          | IDENT "{" [type_field ("," type_field)* ","?] "}" -> struct_type
+type_field: IDENT ":" type_expr
+QUESTION: "?"
 
 // A path: a start followed by steps. Each step is applied to each element
 // of the value before it: a field name, a projection's struct `{...}`, a
