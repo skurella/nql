@@ -570,9 +570,11 @@ class DynamicElementsNode(AbstractLQPNode):
     the value itself, as its one element, when it is not an array. It adds
     an axis with a fresh alignment; the step's body is evaluated once per
     row of it, and a DynamicCollectNode turns the result back into one
-    dynamic value per row of the input."""
+    dynamic value per row of the input. With `leaves`, the elements are
+    every value in it that is not an array, through every array level."""
 
     input: LQPNode
+    leaves: bool
 
     def __post_init__(self) -> None:
         input_type = self.input.output_type
@@ -603,10 +605,13 @@ class DynamicCollectNode(AbstractLQPNode):
     `shape`'s cardinality. `value` is the step's
     result over a DynamicElementsNode of `shape`: a list per row. Where
     `shape` is an array, the result is that list; otherwise it is the list's
-    one element, or null when a filter dropped it."""
+    one element, or null when a filter dropped it. With `leaves`, `value`
+    holds one result per leaf of `shape` (DynamicElementsNode), and the
+    result is `shape` with each leaf replaced by its result."""
 
     value: LQPNode
     shape: LQPNode
+    leaves: bool
 
     def __post_init__(self) -> None:
         shape_type = self.shape.output_type

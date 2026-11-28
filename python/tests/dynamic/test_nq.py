@@ -178,3 +178,23 @@ def test_args_once_and_not_keywords(capsys: pytest.CaptureFixture[str], events_f
     with pytest.raises(SystemExit):
         main(["--json", events_file, "--arg", "true", "1", "it"])
     assert "keyword" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        # A step after a field binds each field value's elements, through
+        # every array level, as on a typed path.
+        ("x.t.{e: it}", '[[[{"e":1},{"e":2}],[{"e":3}]],[[{"e":4}]]]'),
+        ("x.(t.{e: it})", '[[[{"e":1},{"e":2}],[{"e":3}]],[[{"e":4}]]]'),
+        ("x.(y => y.t.{e: it})", '[[[{"e":1},{"e":2}],[{"e":3}]],[[{"e":4}]]]'),
+        # In parentheses, it binds the elements of the whole path.
+        ("(x.t).{e: it}", '[{"e":[[1,2],[3]]},{"e":[[4]]}]'),
+    ],
+)
+def test_arrays_of_arrays(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, query: str, expected: str
+) -> None:
+    path = tmp_path / "nested.json"
+    path.write_text('{"x": [[{"t": [1, 2]}, {"t": [3]}], [{"t": [4]}]]}')
+    assert _nq(capsys, "--json", str(path), "-c", query) == (0, expected + "\n", "")

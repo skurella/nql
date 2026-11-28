@@ -1,5 +1,5 @@
 import functools
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterator
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
@@ -239,26 +239,51 @@ def _dynamic_field_access(value: Value, name: str, depth: int) -> Value:
     return _apply_per_row(depth, read_field, value)
 
 
-def _dynamic_elements(value: Value, depth: int) -> Value:
+def _leaves(value: Value) -> list[Value]:
+    """The values in `value` that are not arrays, through every array level,
+    in order."""
+    if isinstance(value, list):
+        return [leaf for element in value for leaf in _leaves(element)]
+    return [value]
+
+
+def _replace_leaves(shape: Value, results: Iterator[Value]) -> Value:
+    """`shape` with each value that is not an array replaced by the next of
+    `results`."""
+    if isinstance(shape, list):
+        return [_replace_leaves(element, results) for element in shape]
+    return next(results)
+
+
+def _dynamic_elements(value: Value, depth: int, *, leaves: bool) -> Value:
     """Per row of the first `depth` axes, the elements of an array, or the
-    value itself as one element."""
+    value itself as one element; with `leaves`, the values in it that are
+    not arrays, through every array level."""
 
     def elements(row: Value) -> Value:
         if is_missing(row):
             return missing_of(row)
+        if leaves:
+            return _leaves(row)
         return list(row) if isinstance(row, list) else [row]
 
     return _apply_per_row(depth, elements, value)
 
 
-def _dynamic_collect(value: Value, shape: Value, depth: int) -> Value:
+def _dynamic_collect(value: Value, shape: Value, depth: int, *, leaves: bool) -> Value:
     """Per row of the first `depth` axes, the step's results: a list where
-    `shape` is an array, otherwise its one element, null if dropped."""
+    `shape` is an array, otherwise its one element, null if dropped; with
+    `leaves`, `shape` with each leaf replaced by its result."""
 
     def collect(results: Value, shape_row: Value) -> Value:
         if is_missing(results, shape_row):
             return missing_of(results, shape_row)
         assert isinstance(results, list)
+        if leaves:
+            remaining = iter(results)
+            collected = _replace_leaves(shape_row, remaining)
+            assert next(remaining, None) is None, "a leaf step gave more results than leaves"
+            return collected
         if isinstance(shape_row, list):
             return results
         assert len(results) <= 1
@@ -389,13 +414,18 @@ class Executor:
                 return _dynamic_field_access(
                     self.execute(producer), field_name, len(producer.output_type.cardinality)
                 )
-            case lqp.DynamicElementsNode(input=input_node):
+            case lqp.DynamicElementsNode(input=input_node, leaves=leaves):
                 return _dynamic_elements(
-                    self.execute(input_node), len(input_node.output_type.cardinality)
+                    self.execute(input_node),
+                    len(input_node.output_type.cardinality),
+                    leaves=leaves,
                 )
-            case lqp.DynamicCollectNode(value=value, shape=shape):
+            case lqp.DynamicCollectNode(value=value, shape=shape, leaves=leaves):
                 return _dynamic_collect(
-                    self.execute(value), self.execute(shape), len(shape.output_type.cardinality)
+                    self.execute(value),
+                    self.execute(shape),
+                    len(shape.output_type.cardinality),
+                    leaves=leaves,
                 )
             case lqp.DynamicEntriesNode(operand=operand):
                 return _dynamic_entries(self.execute(operand), len(operand.output_type.cardinality))

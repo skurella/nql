@@ -120,10 +120,12 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"assert_present {self.visit(operand)} depth {depth}"
             case lqp.DynamicFieldAccessNode(producer=producer, field_name=name):
                 expr = f'dynamic_field_access {self.visit(producer)} "{name}"'
-            case lqp.DynamicElementsNode(input=input_node):
-                expr = f"dynamic_elements {self.visit(input_node)}"
-            case lqp.DynamicCollectNode(value=value, shape=shape):
-                expr = f"dynamic_collect {self.visit(value)} like {self.visit(shape)}"
+            case lqp.DynamicElementsNode(input=input_node, leaves=leaves):
+                expr = f"dynamic_elements {self.visit(input_node)} leaves {leaves}"
+            case lqp.DynamicCollectNode(value=value, shape=shape, leaves=leaves):
+                expr = (
+                    f"dynamic_collect {self.visit(value)} like {self.visit(shape)} leaves {leaves}"
+                )
             case lqp.DynamicEntriesNode(operand=operand):
                 expr = f"dynamic_entries {self.visit(operand)}"
             case lqp.CastNode(operand=operand, target=target, cast_if=cast_if):

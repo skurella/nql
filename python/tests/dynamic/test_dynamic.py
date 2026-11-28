@@ -56,6 +56,12 @@ CASES: list[tuple[str, Value, str]] = [
         [{"n": "Ann", "e": None}, {"n": "Bob", "e": None}],
         "dynamic?",
     ),
+    # A path that splits inside a step body, then a field and a step: the
+    # builder's own AST nodes stay distinct.
+    ("doc.(it.tags[has_value(it)]).id.(it)", [[None, None], None, None, []], "dynamic?"),
+    ("doc.(x => x.tags.(it)).id.(it)", [[None, None], None, None, []], "dynamic?"),
+    # A bare name read from a dynamic element is a field read of it.
+    ("doc.(tags.(it::text))", [["new", "vip"], "vip", None, []], "dynamic?"),
     # One null: JSON null and a missing field.
     ("events.(has_value(it.user))", [True, True, False, True], "bool @ (A,)"),
     ("events.(has_value(it.tags))", [True, True, False, True], "bool @ (A,)"),

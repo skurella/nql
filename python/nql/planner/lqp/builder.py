@@ -93,6 +93,8 @@ class Builder:
         # span yet. A call nested in the argument must not give them its own
         # span.
         self._argument_inputs: set[lqp.LQPNode] = set()
+        # AST nodes the builder made itself (`_keep`).
+        self._made: list[ast.Node] = []
 
     def build(
         self,
@@ -201,20 +203,31 @@ class Builder:
         cardinality up to `depth`."""
         context = len(context_cardinality(scope))
         path_lqp = self.visit(node.start, scope)
+        steps: list[ast.Step] = list(node.steps)
+        # A bare name read from a dynamic element (the name fallback) is a
+        # field read of that element: `t.(e)` is `it.t.(e)`, and is
+        # distributed like it.
+        if _binds_later(steps, 0):
+            match self._fallback_read(path_lqp, scope):
+                case (element, name):
+                    path_lqp = element
+                    steps.insert(0, self._keep(ast.FieldAccess(span=node.start.span, name=name)))
+                case None:
+                    pass
         # The first step acts on the start's immediate elements, one axis past
         # the context, or on the start itself when it is a single value in
         # each row of the context.
         axes = len(path_lqp.output_type.cardinality)
         depth = context + 1 if axes > context else context
         before = node.start.span
-        for index, original_step in enumerate(node.steps):
+        for index, original_step in enumerate(steps):
             # A field read on a dynamic value, followed by a step that binds
             # elements, applies inside the value: the rest of the path is
             # one step's body (`_distributed_step`).
             step = original_step
-            distributed = self._distributes(node, index, path_lqp)
+            distributed = self._distributes(node, steps, index, path_lqp)
             if distributed:
-                step = _distributed_step(node, index)
+                step = self._distributed_step(node, steps, index, walks_list=depth > context)
             assert id(step) not in self._built, "AST node built twice"
 
             match step:
@@ -248,6 +261,8 @@ class Builder:
             self._record(step, path_lqp)
             before = step.span
             if distributed:
+                # The path's last step, built inside, shows the path's type.
+                self._built[id(node.steps[-1])] = path_lqp
                 break
 
             # The depth the next step is evaluated at: the immediate elements
@@ -263,25 +278,94 @@ class Builder:
         return path_lqp
 
     @staticmethod
-    def _distributes(node: ast.Path, index: int, path_lqp: lqp.LQPNode) -> bool:
-        """Whether step `index` of the path `node`, applied to `path_lqp`,
-        starts a distributed step (`_distributed_step`): it reads a field of
-        a dynamic value, and a step that binds elements follows. A path that
-        starts at a distributed step's own binder reads its first field
+    def _distributes(
+        node: ast.Path, steps: list[ast.Step], index: int, path_lqp: lqp.LQPNode
+    ) -> bool:
+        """Whether step `index` of `steps`, the steps of the path `node`,
+        applied to `path_lqp`, starts a distributed step
+        (`_distributed_step`): it reads a field of a dynamic value, and a
+        step that binds elements follows. A path that starts at a
+        distributed step's leaf, never an array, reads its first field
         directly."""
-        if not isinstance(node.steps[index], ast.FieldAccess):
+        if not isinstance(steps[index], ast.FieldAccess):
             return False
         if not isinstance(path_lqp.output_type.element, DynamicType):
             return False
         match node.start:
-            case ast.NameRef(name=name) if index == 0 and name.startswith(_DISTRIBUTED):
+            case ast.NameRef(name=name) if index == 0 and name.startswith(_LEAF):
                 return False
             case _:
                 pass
-        return any(
-            isinstance(later, ast.StructProjection | ast.ValueProjection | ast.Bracket)
-            for later in node.steps[index + 1 :]
+        return _binds_later(steps, index + 1)
+
+    def _distributed_step(
+        self, node: ast.Path, steps: list[ast.Step], index: int, *, walks_list: bool
+    ) -> ast.ValueProjection:
+        """Steps `index` onwards of the path `node`, on a dynamic value, as
+        one value projection over the value's leaves: `d.f.(e)` is built as
+        `d.($l => $l.f.(e))`, where `$l` is each value in `d` that is not an
+        array, through every array level (`_LeavesProjection`). So a step
+        after a field read binds the elements of each field value, as on a
+        typed path (`customers.orders.(e)` binds one order), and not the
+        elements of the arrays the read went through (docs/2026-11-28
+        semi-structured.md). When the path walks a list of dynamic values,
+        the leaves are taken per element: `d.($w => $w.($l => ...))`."""
+        first = steps[index]
+        leaf = ast.Binder(span=first.span, name=f"{_LEAF}{index}")
+        body = ast.Path(
+            span=node.span,
+            start=ast.NameRef(span=first.span, name=leaf.name),
+            steps=steps[index:],
         )
+        projection: ast.ValueProjection = _LeavesProjection(span=node.span, expr=body, binder=leaf)
+        if walks_list:
+            element = ast.Binder(span=first.span, name=f"{_ELEMENT}{index}")
+            walk = ast.Path(
+                span=node.span,
+                start=ast.NameRef(span=first.span, name=element.name),
+                steps=[projection],
+            )
+            projection = ast.ValueProjection(span=node.span, expr=walk, binder=element)
+        return self._keep(projection)
+
+    def _keep[N: ast.Node](self, node: N) -> N:
+        """`node`, an AST node the builder made, kept for the builder's
+        lifetime: the builder keys what it built by `id`, which a freed node
+        would hand on to a new one."""
+        self._made.append(node)
+        return node
+
+    @staticmethod
+    def _fallback_read(path_lqp: lqp.LQPNode, scope: Scope) -> tuple[lqp.LQPNode, str] | None:
+        """For `path_lqp`, a name read through the fallback to a dynamic
+        element (possibly lifted), the element at the same place and the
+        name; None for any other value."""
+        read = path_lqp.producer if isinstance(path_lqp, lqp.LiftNode) else path_lqp
+        if not isinstance(read, lqp.DynamicFieldAccessNode):
+            return None
+        fallback_reads = (
+            access
+            for frame in scope
+            if isinstance(frame, InputFrame)
+            for access in frame.field_accesses.values()
+        )
+        if not any(access is read for access in fallback_reads):
+            return None
+        match path_lqp:
+            case lqp.LiftNode(donor=donor, zip_depth=zip_depth):
+                element = lqp.LiftNode(
+                    output_type=NqlType(
+                        read.producer.output_type.element,
+                        path_lqp.output_type.cardinality,
+                        optional=read.producer.output_type.optional,
+                    ),
+                    producer=read.producer,
+                    donor=donor,
+                    zip_depth=zip_depth,
+                )
+                return element, read.field_name
+            case _:
+                return read.producer, read.field_name
 
     def _step(
         self,
@@ -297,7 +381,8 @@ class Builder:
         When it walks no list (`walks_list`) and binds a dynamic value, the
         step walks the value's elements instead (`_dynamic_step`)."""
         if not walks_list and isinstance(path_lqp.output_type.element, DynamicType):
-            return self._dynamic_step(step, span, scope, path_lqp)
+            leaves = isinstance(step, _LeavesProjection)
+            return self._dynamic_step(step, span, scope, path_lqp, leaves=leaves)
         input_frame = InputFrame(path_lqp, donor=self._step_donor(path_lqp, depth, span))
         return self._bound_step(step, input_frame, scope)
 
@@ -322,11 +407,15 @@ class Builder:
         span: Span,
         scope: Scope,
         path_lqp: lqp.LQPNode,
+        *,
+        leaves: bool,
     ) -> lqp.LQPNode:
         """A step on `path_lqp`, one present dynamic value per row of its
         cardinality (docs/2026-11-28 semi-structured.md): the step is applied
         to each element of an array, or once to any other value, and its
-        result is one dynamic value per row again. The elements get an axis
+        result is one dynamic value per row again. With `leaves`, a value
+        projection is applied to every value that is not an array, through
+        every array level, and the result keeps the arrays around them. The elements get an axis
         of their own, so the step's body is built like any other; names from
         enclosing frames are lifted over it."""
         cardinality = path_lqp.output_type.cardinality
@@ -337,6 +426,7 @@ class Builder:
                 optional=True,
             ),
             input=path_lqp,
+            leaves=leaves,
         )
         self._spans.setdefault(elements, span)
         result = self._bound_step(step, InputFrame(elements), scope)
@@ -344,6 +434,7 @@ class Builder:
             output_type=NqlType(DynamicType(), cardinality, optional=True),
             value=result,
             shape=path_lqp,
+            leaves=leaves,
         )
 
     def _step_donor(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> lqp.LQPNode | None:
@@ -946,25 +1037,25 @@ class Builder:
         return projection, spans
 
 
-# The prefix of a distributed step's binder: not a name a query can write.
-_DISTRIBUTED = "$"
+# The prefixes of a distributed step's binders, for each leaf and each
+# element of a list it walks: not names a query can write.
+_LEAF = "$l"
+_ELEMENT = "$w"
 
 
-def _distributed_step(node: ast.Path, index: int) -> ast.ValueProjection:
-    """Steps `index` onwards of the path `node`, on a dynamic value, as one
-    value projection: `d.f.(e)` is built as `d.($e => $e.f.(e))`. So a step
-    after a field read binds the elements of each field value, as it does on
-    a typed path (`customers.orders.(e)` binds one order), and not the
-    elements of the array the read went through (docs/2026-11-28
-    semi-structured.md)."""
-    first = node.steps[index]
-    binder = ast.Binder(span=first.span, name=f"{_DISTRIBUTED}{index}")
-    body = ast.Path(
-        span=node.span,
-        start=ast.NameRef(span=first.span, name=binder.name),
-        steps=node.steps[index:],
+class _LeavesProjection(ast.ValueProjection):
+    """A value projection over the leaves of a dynamic value, as a
+    distributed step builds it (`Builder._distributed_step`): every value in
+    it that is not an array, through every array level."""
+
+
+def _binds_later(steps: list[ast.Step], start: int) -> bool:
+    """Whether a step from `start` on binds elements: a projection, a value
+    projection or a bracket."""
+    return any(
+        isinstance(step, ast.StructProjection | ast.ValueProjection | ast.Bracket)
+        for step in steps[start:]
     )
-    return ast.ValueProjection(span=node.span, expr=body, binder=binder)
 
 
 # The types a cast's target can name.
