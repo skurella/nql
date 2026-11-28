@@ -233,10 +233,10 @@
 # ---
 # name: test_optional_annotation_errors[s_null ?? {g: mark, marks: xs}]
   '''
-  '??' on structs with list fields of different alignments is not supported yet
+  '??' fallback must have the type of the value on its left
   
   1 | s_null ?? {g: mark, marks: xs}
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |           ^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[sum(marks)]
@@ -321,26 +321,26 @@
 # ---
 # name: test_optional_annotation_errors[zs ?? grid]
   '''
-  '??' fallback must have the type of the value on its left
+  '??' on lists is not supported yet
   
   1 | zs ?? grid
-    |       ^^^^
+    | ^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[zs ?? marks]
   '''
-  '??' fallback must have the type of the value on its left
+  '??' on lists is not supported yet
   
   1 | zs ?? marks
-    |       ^^^^^
+    | ^^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[zs ?? rows]
   '''
-  '??' fallback must have the type of the value on its left
+  '??' on lists is not supported yet
   
   1 | zs ?? rows
-    |       ^^^^
+    | ^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[zs ?? xs]

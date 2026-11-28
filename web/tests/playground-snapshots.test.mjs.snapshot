@@ -18278,24 +18278,10 @@ error annotation at 6-14: "'??' fallback must have the type of the value on its 
 check error: the run's error
 hover (none)
 
-query "zs ?? rows"
-error annotation at 6-10: "'??' fallback must have the type of the value on its left"
-  1 | zs ?? rows
-    |       ^^^^
-check error: the run's error
-hover (none)
-
-query "zs ?? marks"
-error annotation at 6-11: "'??' fallback must have the type of the value on its left"
-  1 | zs ?? marks
-    |       ^^^^^
-check error: the run's error
-hover (none)
-
-query "zs ?? grid"
-error annotation at 6-10: "'??' fallback must have the type of the value on its left"
-  1 | zs ?? grid
-    |       ^^^^
+query "s_null ?? {g: mark, marks: xs}"
+error annotation at 10-30: "'??' fallback must have the type of the value on its left"
+  1 | s_null ?? {g: mark, marks: xs}
+    |           ^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
@@ -20922,10 +20908,24 @@ error annotation at 0-8: "'??' on lists is not supported yet"
 check error: the run's error
 hover (none)
 
-query "s_null ?? {g: mark, marks: xs}"
-error annotation at 0-30: "'??' on structs with list fields of different alignments is not supported yet"
-  1 | s_null ?? {g: mark, marks: xs}
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+query "zs ?? rows"
+error annotation at 0-10: "'??' on lists is not supported yet"
+  1 | zs ?? rows
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "zs ?? marks"
+error annotation at 0-11: "'??' on lists is not supported yet"
+  1 | zs ?? marks
+    | ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "zs ?? grid"
+error annotation at 0-10: "'??' on lists is not supported yet"
+  1 | zs ?? grid
+    | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 

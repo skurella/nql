@@ -34,7 +34,6 @@ from nql.types import (
     present_at,
     relative_field_type,
     same_element,
-    same_shape,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
@@ -328,44 +327,31 @@ class Builder:
         value_type = value.output_type
         fallback_type = fallback.output_type
         depth = len(context_cardinality(scope))
+
+        # The value must be optional per row of the context.
         if not optional_at(value_type, depth):
             raise AnnotationError("'??' needs an optional value on its left", node.value.span)
+
         mismatch = AnnotationError(
             "'??' fallback must have the type of the value on its left", node.fallback.span
         )
         value_is_list = len(value_type.cardinality) > depth
         fallback_is_list = len(fallback_type.cardinality) > depth
+
+        # One value and a list never match.
         if value_is_list != fallback_is_list:
             raise mismatch
+
+        # Two lists: the result would need a fresh alignment, not implemented yet.
         if value_is_list:
-            # Lists that could only differ in their alignments are not
-            # supported yet; any other difference is a type error.
-            value_flags = [axis.optional for axis in value_type.cardinality[depth + 1 :]]
-            fallback_flags = [axis.optional for axis in fallback_type.cardinality[depth + 1 :]]
-            match value_type.element, fallback_type.element:
-                case (IntType(), FloatType()) | (FloatType(), IntType()):
-                    same_elements = True
-                case value_element, fallback_element:
-                    same_elements = same_shape(value_element, fallback_element)
-            if (
-                not same_elements
-                or value_flags != fallback_flags
-                or value_type.optional != fallback_type.optional
-            ):
-                raise mismatch
             raise UnsupportedError("'??' on lists is not supported yet", node.span)
+
+        # The element: the same on both sides, or float where one is int and the other float.
         match value_type.element, fallback_type.element:
             case (IntType(), FloatType()) | (FloatType(), IntType()):
                 element: ElementType = FloatType()
             case value_element, fallback_element if same_element(value_element, fallback_element):
                 element = value_element
-            case value_element, fallback_element if same_shape(value_element, fallback_element):
-                # The same apart from the alignments of list fields: the
-                # result's would be minted, as for lists.
-                raise UnsupportedError(
-                    "'??' on structs with list fields of different alignments is not supported yet",
-                    node.span,
-                )
             case _:
                 raise mismatch
         return lqp.CoalesceNode(

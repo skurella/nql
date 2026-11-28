@@ -1068,9 +1068,8 @@ OPTIONAL_ANNOTATION_ERROR_QUERIES = [
     "ys ?? 0",
     "r5 ?? {f: mark}",
     "r5 ?? {f: 1.5}",
-    "zs ?? rows",
-    "zs ?? marks",
-    "zs ?? grid",
+    # Structs whose list fields have different alignments are different types.
+    "s_null ?? {g: mark, marks: xs}",
     "group(people, by: {name}, into: {s: sum(age ?? 0)})",
 ]
 
@@ -1089,9 +1088,12 @@ OPTIONAL_UNSUPPORTED_QUERIES = [
     "group(rows)",
     "group(opt_rows)",
     "flatten(grid)",
+    # `??` on two lists, whatever their elements.
     "zs ?? xs",
     "ys ?? zs",
-    "s_null ?? {g: mark, marks: xs}",
+    "zs ?? rows",
+    "zs ?? marks",
+    "zs ?? grid",
     # Projections and filters on an optional value.
     "r.(f)",
     "r.{f}",
