@@ -21,7 +21,8 @@ Run from `python/`:
     uv run python tools/querydiff.py compare origin/main
     uv run python tools/querydiff.py compare origin/main --generated 20000 --seed 3
 
-`compare` checks the base revision out in a temporary git worktree, runs
+`compare` needs a base with `tests/optional_catalog.py` (#122 or later).
+It checks the base revision out in a temporary git worktree, runs
 this script there with that worktree's own environment, runs it here, and
 prints the differences: for each change of outcome kind (`ok`, `error`,
 `parse`, `crash`, `timeout`) a count and some examples. The full report is
@@ -45,7 +46,7 @@ from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 PYTHON_DIR = Path(__file__).resolve().parent.parent
 
@@ -79,8 +80,9 @@ def optional_queries() -> list[str]:
     return sorted(found)
 
 
-# A query to run: the catalog it runs on ("test" or "optional") and its text.
-type Query = tuple[str, str]
+# The catalog a query runs on, and a query to run: its catalog and its text.
+type Catalog = Literal["test", "optional"]
+type Query = tuple[Catalog, str]
 
 
 # A type, as the generator sees it: a scalar kind, a struct of fields, or a
@@ -193,7 +195,8 @@ def element_fields(element: Type) -> dict[str, Type]:
 
 
 # A source a step can follow: its text, its type, and the depth the step
-# is evaluated at, as the builder's path loop counts it.
+# is evaluated at, as the builder's path loop counts it but relative to the
+# enclosing context: 1 for a step on the immediate elements of a list.
 type Source = tuple[str, Type, int]
 
 
@@ -271,11 +274,11 @@ class Generator:
         if depth > 0 and kind in (0, 1, 2):
             found = self.path(env, lambda t: isinstance(t, List))
             if found:
-                source, t, depth = found
+                source, t, step_depth = found
                 if kind == 0:
                     return f"count({source})"
                 if kind == 1:
-                    binder, inner = self.bind(env, strip(t, depth))
+                    binder, inner = self.bind(env, strip(t, step_depth))
                     return f"count({source}[{binder}{self.predicate(inner, depth - 1)}])"
                 binder_text, name, _ = self.pipe_binder(env, t)
                 return f"({source} | {binder_text}count({name}))"
@@ -288,16 +291,25 @@ class Generator:
     def predicate(self, env: dict[str, Type], depth: int) -> str:
         return f"{self.scalar(env, depth)} > {self.random.choice(['0', '1', '2', '50'])}"
 
-    def fields(self, env: dict[str, Type], depth: int, input_fields: dict[str, Type]) -> str:
+    def fields(
+        self,
+        env: dict[str, Type],
+        depth: int,
+        input_fields: dict[str, Type],
+        taken_before: frozenset[str] = frozenset(),
+    ) -> str:
         """A struct's fields, each later one seeing the earlier ones. `*`
-        stands first when written, so later names avoid the fields it
-        expands (`input_fields`); a name is never repeated."""
+        stands first when written; the fields it expands (`input_fields`)
+        are then in scope, and later names avoid them. A name is never
+        repeated, nor one in `taken_before` (the keys before `into:`'s
+        fields)."""
         inner = dict(env)
         out: list[str] = []
-        taken: set[str] = set()
+        taken: set[str] = set(taken_before)
         if input_fields and self.random.random() < 0.3:
             out.append("*")
             taken.update(input_fields)
+            inner.update(input_fields)
         for i in range(self.random.randrange(1, 4)):
             # A shorthand field: a name in scope, taking its own name.
             if self.random.random() < 0.2:
@@ -359,7 +371,12 @@ class Generator:
             text, body_type = self.expression(inner, depth - 1)
             return f"({source} | {binder_text}{text})", body_type
         # A group, with or without `into:`: of a list of structs.
-        if kind in (6, 7) and isinstance(t, List) and isinstance(t.element, Struct):
+        if (
+            kind in (6, 7)
+            and isinstance(t, List)
+            and isinstance(t.element, Struct)
+            and t.element.fields
+        ):
             return self.group(env, source, t, depth, into=kind == 7)
         return source, t
 
@@ -412,17 +429,22 @@ class Generator:
             by, key = f"{binder} => k: {binder}.{key_name}", {"k": key_type}
         else:
             by, key = f"k: it.{key_name}", {"k": key_type}
+        # A group's elements leave out the fields named like a key.
+        kept = tuple((n, ft) for n, ft in fields.items() if n not in key)
+        elements = List(Struct(kept))
         if not into:
-            return f"group({source}, by: {{{by}}})", List(Struct((*key.items(), ("value", t))))
-        # Inside `into:`: the keys, the elements' fields as lists, and the
+            group_type = List(Struct((*key.items(), ("value", elements))))
+            return f"group({source}, by: {{{by}}})", group_type
+        # Inside `into:`: the elements' fields as lists, the keys, and the
         # elements as `it` or a binder.
-        inner = {**env, **key, **{n: List(ft) for n, ft in fields.items()}}
+        listed: dict[str, Type] = {n: List(ft) for n, ft in kept}
+        inner = {**env, **listed, **key}
         binder = self.random.choice(["", "", "g => ", "it => ", "value => "])
         bound = binder.removesuffix(" => ") or "it"
         if bound != "it":
             inner.pop("it", None)
-        inner[bound] = t
-        into_fields = self.fields(inner, depth - 1, fields)
+        inner[bound] = elements
+        into_fields = self.fields(inner, depth - 1, listed, frozenset(key))
         return f"group({source}, by: {{{by}}}, into: {{{binder}{into_fields}}})", List(Struct(()))
 
 
@@ -472,9 +494,9 @@ def check_imports(queries: list[Query]) -> None:
         sys.exit(f"querydiff: this revision lacks a module it reads: {error}")
 
 
-def build_catalog(name: str) -> Any:
+def build_catalog(catalog: Catalog) -> Any:
     """The catalog a query runs on, from the revision being run."""
-    match name:
+    match catalog:
         case "test":
             from tests.catalog import build_catalog_alignments, build_test_catalog
 
@@ -483,11 +505,9 @@ def build_catalog(name: str) -> Any:
             from tests.optional_catalog import build_optional_catalog
 
             return build_optional_catalog()
-        case _:
-            raise ValueError(f"unknown catalog {name!r}")
 
 
-def outcome(query: str, catalog_name: str) -> list[Any]:
+def outcome(catalog: Catalog, query: str) -> list[Any]:
     """What one query does on the named catalog: `["parse", message]`,
     `["error", message]`, `["ok", type, plan, hovers, plan graph, value]`,
     `["crash", ...]` or `["timeout"]`. Every part comes from the revision
@@ -502,12 +522,12 @@ def outcome(query: str, catalog_name: str) -> list[Any]:
     from nql.tooling.type_spans import typed_spans
 
     # Parse and build; a failure there is the outcome.
-    catalog = build_catalog(catalog_name)
+    schema = build_catalog(catalog)
     try:
         node = Parser().parse(query)
     except ParseError as error:
         return ["parse", format_error(error, query)]
-    builder = Builder(catalog)
+    builder = Builder(schema)
     try:
         root = builder.build(node)
     except AnnotationError as error:
@@ -520,7 +540,7 @@ def outcome(query: str, catalog_name: str) -> list[Any]:
     )
     # Execute; a run-time error is part of an `ok` outcome.
     try:
-        value = repr(Executor(catalog).execute(root))
+        value = repr(Executor(schema).execute(root))
     except ExecutionError as error:
         value = f"run-time error: {error}"
     except NqlError as error:
@@ -538,20 +558,24 @@ def _worker_start() -> None:
     signal.signal(signal.SIGALRM, _alarm)
 
 
-def _guarded_outcome(query: Query) -> list[Any]:
-    catalog_name, source = query
+# A query's outcome, with the query: its catalog, its text and what it did.
+type Row = tuple[Catalog, str, list[Any]]
+
+
+def _guarded_outcome(to_run: Query) -> Row:
+    catalog, query = to_run
     signal.alarm(TIMEOUT_SECONDS)
     try:
-        return [catalog_name, source, outcome(source, catalog_name)]
+        return catalog, query, outcome(catalog, query)
     except _Timeout:
-        return [catalog_name, source, ["timeout"]]
+        return catalog, query, ["timeout"]
     except Exception as error:  # A crash is a finding, not a stop.
-        return [catalog_name, source, ["crash", f"{type(error).__name__}: {error}"[:500]]]
+        return catalog, query, ["crash", f"{type(error).__name__}: {error}"[:500]]
     finally:
         signal.alarm(0)
 
 
-def run(queries: list[Query]) -> list[list[Any]]:
+def run(queries: list[Query]) -> list[Row]:
     """Every query's `[catalog, query, outcome]`, run in one process per
     CPU. A worker that dies fails the run (`BrokenProcessPool`) rather than
     hanging it."""
@@ -563,7 +587,7 @@ def run(queries: list[Query]) -> list[list[Any]]:
 # --- Comparing ----------------------------------------------------------------
 
 
-def compare_outcomes(base: list[list[Any]], head: list[list[Any]], examples: int) -> dict[str, Any]:
+def compare_outcomes(base: list[Row], head: list[Row], examples: int) -> dict[str, Any]:
     """Per change of outcome kind (`ok -> error`, `ok -> ok` with a
     different result, ...), the number of queries and some examples."""
     changed: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -617,9 +641,11 @@ def print_report(report: dict[str, Any]) -> None:
 
 def all_queries(generated: int, seed: int) -> list[Query]:
     on_test = sorted(set(corpus_queries()) | set(generated_queries(generated, seed)))
-    return [("test", query) for query in on_test] + [
-        ("optional", query) for query in optional_queries()
-    ]
+    return on_catalog("test", on_test) + on_catalog("optional", optional_queries())
+
+
+def on_catalog(catalog: Catalog, queries: list[str]) -> list[Query]:
+    return [(catalog, query) for query in queries]
 
 
 def compare(base_revision: str, generated: int, seed: int, examples: int, out: Path) -> None:
@@ -647,7 +673,7 @@ def compare(base_revision: str, generated: int, seed: int, examples: int, out: P
             subprocess.run(
                 ["uv", "sync", "--quiet", "--extra", "dev"], cwd=base_python, env=env, check=True
             )
-            outcomes: dict[str, list[list[Any]]] = {}
+            outcomes: dict[str, list[Row]] = {}
             for name, directory in (("base", base_python), ("head", PYTHON_DIR)):
                 result = tmp_dir / f"{name}.json"
                 ran = subprocess.run(
