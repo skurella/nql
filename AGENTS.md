@@ -235,6 +235,19 @@ orchestrator session:
   owner questions that belong to a child (the child asks them in its
   own session), and does not report merges or relay routine child
   updates: the owner knows or will ask.
+- **Find existing work before assigning it.** Before starting a
+  session or giving it a feature, search every open PR (title, body,
+  diff), every unmerged branch's commit messages, and every active
+  session's title and summary for the feature, by its spec section
+  and by its syntax (`xs[0]`, `index`), not by remembered titles:
+  #83 "Row access" already implemented integer indexing when a new
+  session was started for it. Track work by feature, mapping each
+  spec section to the PR, branch or session that holds it, built from
+  their contents.
+- **Check state, don't trust reports.** Before acting on or repeating
+  a claim about a PR or branch (open, merged, still needed), check it
+  on GitHub or `origin/main`; a handover can be out of date by the
+  time it is read.
 - **One child session per PR, running Opus.** The orchestrator's
   first message to the child gives the change, the relevant spec or
   design text, anything already established, and permission to rebase
