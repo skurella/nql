@@ -204,8 +204,11 @@ class Builder:
                 case ast.FieldAccess():
                     path_lqp = self._field_access(step, path_lqp)
                 case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
+                    # The step skips null on the list it walks, or on the
+                    # single value it binds when it walks none.
+                    walked = depth - 1 if depth > context else context
                     path_lqp = self._skipping_null(
-                        path_lqp, scope, before, partial(self._step, step, depth, before, scope)
+                        path_lqp, walked, before, partial(self._step, step, depth, before, scope)
                     )
             self._record(step, path_lqp)
             before = step.span
@@ -679,24 +682,17 @@ class Builder:
     def _skipping_null(
         self,
         input_lqp: lqp.LQPNode,
-        scope: Scope,
+        depth: int,
         input_span: Span,
         build: Callable[[lqp.LQPNode], lqp.LQPNode],
     ) -> lqp.LQPNode:
         """A projection or filter on `input_lqp`, built by `build` from the
-        input it binds. On an optional value, one value or one list per row
-        of the context `K`, it skips null (docs/types.md): `build` gets the
-        input made present, and the result is null where the input is. On a
-        list that is not optional the input is bound as it is, so its
-        elements may be null. Binding `it` to each optional inner list of a
-        list of optional lists is not supported yet."""
-        depth = len(context_cardinality(scope))
+        input it binds. Where the value `depth` levels in, the list the step
+        walks or the single value it binds, is optional, it skips null
+        (docs/types.md): `build` gets the input made present, and the result
+        is null where the input is. Otherwise the input is bound as it is, so
+        its elements, inner lists included, may be null."""
         input_type = input_lqp.output_type
-        if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
-            raise UnsupportedError(
-                "projections and filters on a list of optional lists are not supported yet",
-                input_span,
-            )
         if not optional_at(input_type, depth):
             return build(input_lqp)
         present = lqp.SkipNullNode(

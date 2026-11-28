@@ -41,6 +41,46 @@
 # name: test_optional_results[customer.address.city]
   'null'
 # ---
+# name: test_optional_results[deep.(it).(it).(it + 1)]
+  '''
+  [
+    [
+      [
+        2
+      ],
+      null
+    ],
+    [
+      null,
+      [
+        3,
+        4
+      ]
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[deep.(it.(it))]
+  '''
+  [
+    [
+      [
+        1
+      ],
+      null
+    ],
+    [
+      null,
+      [
+        2,
+        3
+      ]
+    ],
+    []
+  ]
+  '''
+# ---
 # name: test_optional_results[empty_zs + 1]
   '[]'
 # ---
@@ -174,6 +214,19 @@
     [
       2,
       3
+    ]
+  ]
+  '''
+# ---
+# name: test_optional_results[grid.(it).(it + 1)]
+  '''
+  [
+    [
+      2
+    ],
+    [
+      3,
+      4
     ]
   ]
   '''
@@ -424,6 +477,68 @@
   ]
   '''
 # ---
+# name: test_optional_results[nested.(has_value(it))]
+  '''
+  [
+    true,
+    false,
+    true
+  ]
+  '''
+# ---
+# name: test_optional_results[nested.(it).(it + 1)]
+  '''
+  [
+    [
+      2,
+      3
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[nested.(it)]
+  '''
+  [
+    [
+      1,
+      2
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[nested.{n: it}]
+  '''
+  [
+    {
+      "n": [
+        1,
+        2
+      ]
+    },
+    {
+      "n": null
+    },
+    {
+      "n": []
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[nested[has_value(it)]]
+  '''
+  [
+    [
+      1,
+      2
+    ],
+    []
+  ]
+  '''
+# ---
 # name: test_optional_results[not flag]
   'null'
 # ---
@@ -626,6 +741,45 @@
     [
       8,
       9
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[people.scores.(it * 2)]
+  '''
+  [
+    [
+      6,
+      8
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[people.scores.{s: it}]
+  '''
+  [
+    [
+      {
+        "s": 3
+      },
+      {
+        "s": 4
+      }
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[people.scores[it > 3]]
+  '''
+  [
+    [
+      4
     ],
     null,
     []
@@ -950,6 +1104,34 @@
   ]
   '''
 # ---
+# name: test_optional_results[transcripts.marks.(it ?? 0)]
+  '''
+  [
+    null,
+    [],
+    [
+      0,
+      8
+    ]
+  ]
+  '''
+# ---
+# name: test_optional_results[transcripts.marks.{a: it}]
+  '''
+  [
+    null,
+    [],
+    [
+      {
+        "a": null
+      },
+      {
+        "a": 8
+      }
+    ]
+  ]
+  '''
+# ---
 # name: test_optional_results[transcripts.marks]
   '''
   [
@@ -1028,6 +1210,36 @@
     null,
     null,
     null
+  ]
+  '''
+# ---
+# name: test_optional_results[xs.(people.scores.(it))]
+  '''
+  [
+    [
+      [
+        3,
+        4
+      ],
+      null,
+      []
+    ],
+    [
+      [
+        3,
+        4
+      ],
+      null,
+      []
+    ],
+    [
+      [
+        3,
+        4
+      ],
+      null,
+      []
+    ]
   ]
   '''
 # ---

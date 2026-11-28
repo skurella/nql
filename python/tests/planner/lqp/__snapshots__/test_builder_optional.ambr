@@ -31,14 +31,6 @@
     | ^^^^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[deep.(it.(it))]
-  '''
-  projections and filters on a list of optional lists are not supported yet
-  
-  1 | deep.(it.(it))
-    | ^^^^
-  '''
-# ---
 # name: test_optional_annotation_errors[five!!]
   '''
   '!' needs an optional value
@@ -167,30 +159,6 @@
     | ^^^^^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[nested.(has_value(it))]
-  '''
-  projections and filters on a list of optional lists are not supported yet
-  
-  1 | nested.(has_value(it))
-    | ^^^^^^
-  '''
-# ---
-# name: test_optional_annotation_errors[nested.(it)]
-  '''
-  projections and filters on a list of optional lists are not supported yet
-  
-  1 | nested.(it)
-    | ^^^^^^
-  '''
-# ---
-# name: test_optional_annotation_errors[people.scores[it > 3]]
-  '''
-  projections and filters on a list of optional lists are not supported yet
-  
-  1 | people.scores[it > 3]
-    | ^^^^^^^^^^^^^
-  '''
-# ---
 # name: test_optional_annotation_errors[r.(f ?? 0)]
   '''
   '??' needs an optional value on its left
@@ -255,14 +223,6 @@
     | ^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_optional_annotation_errors[transcripts.marks.{a: it}]
-  '''
-  projections and filters on a list of optional lists are not supported yet
-  
-  1 | transcripts.marks.{a: it}
-    | ^^^^^^^^^^^^^^^^^
-  '''
-# ---
 # name: test_optional_annotation_errors[xs + marks]
   '''
   operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
@@ -285,14 +245,6 @@
   
   1 | xs!
     | ^^
-  '''
-# ---
-# name: test_optional_annotation_errors[xs.(people.scores.(it))]
-  '''
-  projections and filters on a list of optional lists are not supported yet
-  
-  1 | xs.(people.scores.(it))
-    |     ^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional_annotation_errors[ys ?? 0]
@@ -383,6 +335,12 @@
 # name: test_optional_annotations[customer.address.city]
   'text?'
 # ---
+# name: test_optional_annotations[deep.(it).(it).(it + 1)]
+  'int @ (A, B, C?)'
+# ---
+# name: test_optional_annotations[deep.(it.(it))]
+  'int @ (A, B, C?)'
+# ---
 # name: test_optional_annotations[empty_zs + 1]
   'int @ (A?,)'
 # ---
@@ -454,6 +412,9 @@
 # ---
 # name: test_optional_annotations[grid!]
   'int @ (A, B)'
+# ---
+# name: test_optional_annotations[grid.(it).(it + 1)]
+  'int @ (A?, B)'
 # ---
 # name: test_optional_annotations[group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})]
   '{m: int?, n: int} @ (A,)'
@@ -545,6 +506,21 @@
 # name: test_optional_annotations[marks[true]]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[nested.(has_value(it))]
+  'bool @ (A,)'
+# ---
+# name: test_optional_annotations[nested.(it).(it + 1)]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[nested.(it)]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[nested.{n: it}]
+  '{n: int @ (B?,)} @ (A,)'
+# ---
+# name: test_optional_annotations[nested[has_value(it)]]
+  'int @ (A, B?)'
+# ---
 # name: test_optional_annotations[not flag]
   'bool?'
 # ---
@@ -589,6 +565,15 @@
 # ---
 # name: test_optional_annotations[people.scores + five]
   'int? @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.scores.(it * 2)]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.scores.{s: it}]
+  '{s: int} @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.scores[it > 3]]
+  'int @ (A, B?)'
 # ---
 # name: test_optional_annotations[people.scores]
   'int @ (A, B?)'
@@ -731,6 +716,12 @@
 # name: test_optional_annotations[transcripts.(it.(marks))]
   'int? @ (A, B?)'
 # ---
+# name: test_optional_annotations[transcripts.marks.(it ?? 0)]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[transcripts.marks.{a: it}]
+  '{a: int?} @ (A, B?)'
+# ---
 # name: test_optional_annotations[transcripts.marks]
   'int? @ (A, B?)'
 # ---
@@ -757,6 +748,9 @@
 # ---
 # name: test_optional_annotations[xs.(mark)]
   'int? @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(people.scores.(it))]
+  'int @ (A, B, C?)'
 # ---
 # name: test_optional_annotations[xs.(r.(1 // 0))]
   'int? @ (A,)'

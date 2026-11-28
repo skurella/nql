@@ -1088,6 +1088,22 @@ OPTIONAL_QUERIES = [
     "s_null.(marks.(g ?? it))",
     "s_null.(has_value(g))",
     "people.(address.{c: city, n: name})",
+    # A step on a list of optional lists binds each optional inner list; a
+    # step on an inner list skips the null ones.
+    "nested.(it)",
+    "nested.(has_value(it))",
+    "nested[has_value(it)]",
+    "nested.{n: it}",
+    "nested.(it).(it + 1)",
+    "people.scores[it > 3]",
+    "people.scores.(it * 2)",
+    "people.scores.{s: it}",
+    "transcripts.marks.{a: it}",
+    "transcripts.marks.(it ?? 0)",
+    "deep.(it.(it))",
+    "deep.(it).(it).(it + 1)",
+    "xs.(people.scores.(it))",
+    "grid.(it).(it + 1)",
 ]
 
 # Errors in queries with optional values.
@@ -1147,12 +1163,4 @@ OPTIONAL_UNSUPPORTED_QUERIES = [
     "zs ?? xs",
     "ys ?? zs",
     "s_null ?? {g: mark, marks: xs}",
-    # Projections and filters on a list of optional lists will bind each
-    # optional inner list.
-    "people.scores[it > 3]",
-    "nested.(it)",
-    "nested.(has_value(it))",
-    "transcripts.marks.{a: it}",
-    "deep.(it.(it))",
-    "xs.(people.scores.(it))",
 ]

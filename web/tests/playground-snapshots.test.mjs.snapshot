@@ -22625,6 +22625,385 @@ hover
   26-33 text@(A)
   29-33 text@(A)
 
+query "nested.(it)"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+graph root %0
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B)
+result type int@(A, B)
+result [[1,2],null,[]]
+hover
+  0-11 int@(A, B)
+  0-6 int@(A, B)
+  8-10 int@(A, B)
+
+query "nested.(has_value(it))"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = has_value %0 : bool @ (A,)
+graph root %1
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B)
+  %1 has_value  : bool @ (A,)  alignments (A)  span 8-21  tree bool@(A)
+  %0 -> %1 operand
+result type bool@(A)
+result [true,false,true]
+hover
+  0-22 bool@(A)
+  0-6 int@(A, B)
+  8-21 bool@(A)
+  18-20 int@(A, B)
+
+query "nested[has_value(it)]"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = filter %0 by %1 : int @ (C, B?)
+graph root %2
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B)
+  %1 has_value  : bool @ (A,)  alignments (A)  span 7-20  tree bool@(A)
+  %2 filter  : int @ (C, B?)  alignments (C, B)  span 6-21  tree int@(C, B)
+  %0 -> %1 operand
+  %0 -> %2 input
+  %1 -> %2 predicate
+result type int@(C, B)
+result [[1,2],[]]
+hover
+  0-21 int@(A, B)
+  0-6 int@(C, B)
+  7-20 bool@(C)
+  17-19 int@(C, B)
+
+query "nested.{n: it}"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = projection from %0 {} : {} @ (A,)
+  %2 = projection from %1 {n: %0} : {n: int @ (B?,)} @ (A,)
+graph root %2
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B)
+  %1 projection  : {} @ (A,)  alignments (A)  span 0-6  tree struct@(A){}
+  %2 projection  : {n: int @ (B?,)} @ (A,)  alignments (A)  span 6-14  tree struct@(A){n: int@(B)}
+  %0 -> %1 input shape=true
+  %1 -> %2 input shape=true
+  %0 -> %2 n
+result type struct@(A){n: int@(B)}
+result [{"n":[1,2]},{"n":null},{"n":[]}]
+hover
+  0-14 struct@(A){n: int@(B)}
+  0-6 int@(A, B)
+  8-13 int@(A, B)
+  11-13 int@(A, B)
+
+query "nested.(it).(it + 1)"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = skip_null %0 depth 1 : int @ (A, B)
+  %2 = literal 1 : int
+  %3 = lift %2 to %1 zip_depth 0 : int @ (A, B)
+  %4 = binary_expr + %1 %3 : int @ (A, B)
+  %5 = restore_null %4 where %0 depth 1 : int @ (A, B?)
+graph root %5
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B)
+  %1 skip_null  : int @ (A, B)  alignments (A, B)  span 0-11  tree int@(A, B)
+  %2 literal "1"  : int  span 18-19  tree int
+  %3 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 18-19  tree int@(A, B)
+  %4 binary_expr "+"  : int @ (A, B)  alignments (A, B)  span 13-19  tree int@(A, B)
+  %5 restore_null  : int @ (A, B?)  alignments (A, B)  span 0-20  tree int@(A, B)
+  %0 -> %1 input
+  %2 -> %3 producer
+  %1 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %4 -> %5 value
+  %0 -> %5 mask
+result type int@(A, B)
+result [[2,3],null,[]]
+hover
+  0-20 int@(A, B)
+  0-11 int@(A, B)
+  0-6 int@(A, B)
+  8-10 int@(A, B)
+  13-19 int@(A, B)
+  13-15 int@(A, B)
+  18-19 int@(A, B)
+
+query "people.scores[it > 3]"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = skip_null %1 depth 1 : int @ (A, B)
+  %3 = literal 3 : int
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %2 by %5 : int @ (A, C)
+  %7 = restore_null %6 where %1 depth 1 : int @ (A, C?)
+graph root %7
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 0-13  tree int@(A, B)
+  %2 skip_null  : int @ (A, B)  alignments (A, B)  span 0-13  tree int@(A, B)
+  %3 literal "3"  : int  span 19-20  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 19-20  tree int@(A, B)
+  %5 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 14-20  tree bool@(A, B)
+  %6 filter  : int @ (A, C)  alignments (A, C)  tree int@(A, C)
+  %7 restore_null  : int @ (A, C?)  alignments (A, C)  span 13-21  tree int@(A, C)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %3 -> %4 producer
+  %2 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 input
+  %5 -> %6 predicate
+  %6 -> %7 value
+  %1 -> %7 mask
+result type int@(A, C)
+result [[4],null,[]]
+hover
+  0-21 int@(A, B)
+  0-13 int@(A, C)
+  0-6 struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  14-20 bool@(A, C)
+  14-16 int@(A, C)
+  19-20 int@(A, C)
+
+query "people.scores.(it * 2)"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = skip_null %1 depth 1 : int @ (A, B)
+  %3 = literal 2 : int
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr * %2 %4 : int @ (A, B)
+  %6 = restore_null %5 where %1 depth 1 : int @ (A, B?)
+graph root %6
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 0-13  tree int@(A, B)
+  %2 skip_null  : int @ (A, B)  alignments (A, B)  span 0-13  tree int@(A, B)
+  %3 literal "2"  : int  span 20-21  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 20-21  tree int@(A, B)
+  %5 binary_expr "*"  : int @ (A, B)  alignments (A, B)  span 15-21  tree int@(A, B)
+  %6 restore_null  : int @ (A, B?)  alignments (A, B)  span 0-22  tree int@(A, B)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %3 -> %4 producer
+  %2 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %5 -> %6 value
+  %1 -> %6 mask
+result type int@(A, B)
+result [[6,8],null,[]]
+hover
+  0-22 int@(A, B)
+  0-13 int@(A, B)
+  0-6 struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  15-21 int@(A, B)
+  15-17 int@(A, B)
+  20-21 int@(A, B)
+
+query "people.scores.{s: it}"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = skip_null %1 depth 1 : int @ (A, B)
+  %3 = projection from %2 {s: %2} : {s: int} @ (A, B)
+  %4 = restore_null %3 where %1 depth 1 : {s: int} @ (A, B?)
+graph root %4
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 0-13  tree int@(A, B)
+  %2 skip_null  : int @ (A, B)  alignments (A, B)  span 0-13  tree int@(A, B)
+  %3 projection  : {s: int} @ (A, B)  alignments (A, B)  tree struct@(A, B){s: int}
+  %4 restore_null  : {s: int} @ (A, B?)  alignments (A, B)  span 13-21  tree struct@(A, B){s: int}
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 input shape=true
+  %2 -> %3 s
+  %3 -> %4 value
+  %1 -> %4 mask
+result type struct@(A, B){s: int}
+result [[{"s":3},{"s":4}],null,[]]
+hover
+  0-21 struct@(A, B){s: int}
+  0-13 int@(A, B)
+  0-6 struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  15-20 int@(A, B)
+  18-20 int@(A, B)
+
+query "transcripts.marks.{a: it}"
+plan
+  %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+  %1 = field_access %0 "marks" : int? @ (A, B?)
+  %2 = skip_null %1 depth 1 : int? @ (A, B)
+  %3 = projection from %2 {a: %2} : {a: int?} @ (A, B)
+  %4 = restore_null %3 where %1 depth 1 : {a: int?} @ (A, B?)
+graph root %4
+  %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct@(A){marks: int@(B)}
+  %1 field_access "marks"  : int? @ (A, B?)  alignments (A, B)  span 0-17  tree int@(A, B)
+  %2 skip_null  : int? @ (A, B)  alignments (A, B)  span 0-17  tree int@(A, B)
+  %3 projection  : {a: int?} @ (A, B)  alignments (A, B)  tree struct@(A, B){a: int}
+  %4 restore_null  : {a: int?} @ (A, B?)  alignments (A, B)  span 17-25  tree struct@(A, B){a: int}
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 input shape=true
+  %2 -> %3 a
+  %3 -> %4 value
+  %1 -> %4 mask
+result type struct@(A, B){a: int}
+result [null,[],[{"a":null},{"a":8}]]
+hover
+  0-25 struct@(A, B){a: int}
+  0-17 int@(A, B)
+  0-11 struct@(A){marks: int@(B)}
+  19-24 int@(A, B)
+  22-24 int@(A, B)
+
+query "transcripts.marks.(it ?? 0)"
+plan
+  %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+  %1 = field_access %0 "marks" : int? @ (A, B?)
+  %2 = skip_null %1 depth 1 : int? @ (A, B)
+  %3 = literal 0 : int
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+  %5 = coalesce %2 %4 to_float False : int @ (A, B)
+  %6 = restore_null %5 where %1 depth 1 : int @ (A, B?)
+graph root %6
+  %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct@(A){marks: int@(B)}
+  %1 field_access "marks"  : int? @ (A, B?)  alignments (A, B)  span 0-17  tree int@(A, B)
+  %2 skip_null  : int? @ (A, B)  alignments (A, B)  span 0-17  tree int@(A, B)
+  %3 literal "0"  : int  span 25-26  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 25-26  tree int@(A, B)
+  %5 coalesce  : int @ (A, B)  alignments (A, B)  span 19-26  tree int@(A, B) other to_float=false
+  %6 restore_null  : int @ (A, B?)  alignments (A, B)  span 0-27  tree int@(A, B)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %3 -> %4 producer
+  %2 -> %4 donor shape=true
+  %2 -> %5 value
+  %4 -> %5 fallback
+  %5 -> %6 value
+  %1 -> %6 mask
+result type int@(A, B)
+result [null,[],[0,8]]
+hover
+  0-27 int@(A, B)
+  0-17 int@(A, B)
+  0-11 struct@(A){marks: int@(B)}
+  19-26 int@(A, B)
+  19-21 int@(A, B)
+  25-26 int@(A, B)
+
+query "deep.(it.(it))"
+plan
+  %0 = scan 'deep' : int @ (A, B, C?)
+graph root %0
+  %0 scan "deep"  : int @ (A, B, C?)  alignments (A, B, C)  span 0-4  tree int@(A, B, C)
+result type int@(A, B, C)
+result [[[1],null],[null,[2,3]],[]]
+hover
+  0-14 int@(A, B, C)
+  0-4 int@(A, B, C)
+  6-13 int@(A, B, C)
+  6-8 int@(A, B, C)
+  10-12 int@(A, B, C)
+
+query "deep.(it).(it).(it + 1)"
+plan
+  %0 = scan 'deep' : int @ (A, B, C?)
+  %1 = skip_null %0 depth 2 : int @ (A, B, C)
+  %2 = literal 1 : int
+  %3 = lift %2 to %1 zip_depth 0 : int @ (A, B, C)
+  %4 = binary_expr + %1 %3 : int @ (A, B, C)
+  %5 = restore_null %4 where %0 depth 2 : int @ (A, B, C?)
+graph root %5
+  %0 scan "deep"  : int @ (A, B, C?)  alignments (A, B, C)  span 0-4  tree int@(A, B, C)
+  %1 skip_null  : int @ (A, B, C)  alignments (A, B, C)  span 0-14  tree int@(A, B, C)
+  %2 literal "1"  : int  span 21-22  tree int
+  %3 lift  : int @ (A, B, C)  alignments (A, B, C)  zip_depth 0  span 21-22  tree int@(A, B, C)
+  %4 binary_expr "+"  : int @ (A, B, C)  alignments (A, B, C)  span 16-22  tree int@(A, B, C)
+  %5 restore_null  : int @ (A, B, C?)  alignments (A, B, C)  span 0-23  tree int@(A, B, C)
+  %0 -> %1 input
+  %2 -> %3 producer
+  %1 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %4 -> %5 value
+  %0 -> %5 mask
+result type int@(A, B, C)
+result [[[2],null],[null,[3,4]],[]]
+hover
+  0-23 int@(A, B, C)
+  0-14 int@(A, B, C)
+  0-9 int@(A, B, C)
+  0-4 int@(A, B, C)
+  6-8 int@(A, B, C)
+  11-13 int@(A, B, C)
+  16-22 int@(A, B, C)
+  16-18 int@(A, B, C)
+  21-22 int@(A, B, C)
+
+query "xs.(people.scores.(it))"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = scan 'xs' : int @ (C,)
+  %2 = lift %0 to %1 zip_depth 0 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, A)
+  %3 = field_access %2 "scores" : int @ (C, A, B?)
+  %4 = skip_null %3 depth 2 : int @ (C, A, B)
+  %5 = restore_null %4 where %3 depth 2 : int @ (C, A, B?)
+graph root %5
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 4-10  tree struct@(A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %1 scan "xs"  : int @ (C,)  alignments (C)  span 0-2  tree int@(C)
+  %2 lift  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, A)  alignments (C, A)  zip_depth 0  span 4-10  tree struct@(C, A){name: text, age: int, address: struct{city: text}, scores: int@(B)}
+  %3 field_access "scores"  : int @ (C, A, B?)  alignments (C, A, B)  span 4-17  tree int@(C, A, B)
+  %4 skip_null  : int @ (C, A, B)  alignments (C, A, B)  span 4-17  tree int@(C, A, B)
+  %5 restore_null  : int @ (C, A, B?)  alignments (C, A, B)  span 4-22  tree int@(C, A, B)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 value
+  %3 -> %5 mask
+result type int@(C, A, B)
+result [[[3,4],null,[]],[[3,4],null,[]],[[3,4],null,[]]]
+hover
+  0-23 int@(A, B, C)
+  0-2 int@(A)
+  4-22 int@(A, B, C)
+  4-17 int@(A, B, C)
+  4-10 struct@(A, B){name: text, age: int, address: struct{city: text}, scores: int@(C)}
+  19-21 int@(A, B, C)
+
+query "grid.(it).(it + 1)"
+plan
+  %0 = scan 'grid' : int @ (A?, B)
+  %1 = skip_null %0 depth 0 : int @ (A, B)
+  %2 = restore_null %1 where %0 depth 0 : int @ (A?, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A?, B)
+  %5 = binary_expr + %2 %4 : int @ (A?, B)
+graph root %5
+  %0 scan "grid"  : int @ (A?, B)  alignments (A, B)  span 0-4  tree int@(A, B)
+  %1 skip_null  : int @ (A, B)  alignments (A, B)  span 0-4  tree int@(A, B)
+  %2 restore_null  : int @ (A?, B)  alignments (A, B)  span 0-9  tree int@(A, B)
+  %3 literal "1"  : int  span 16-17  tree int
+  %4 lift  : int @ (A?, B)  alignments (A, B)  zip_depth 0  span 16-17  tree int@(A, B)
+  %5 binary_expr "+"  : int @ (A?, B)  alignments (A, B)  span 11-17  tree int@(A, B)
+  %0 -> %1 input
+  %1 -> %2 value
+  %0 -> %2 mask
+  %3 -> %4 producer
+  %2 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+result type int@(A, B)
+result [[2],[3,4]]
+hover
+  0-18 int@(A, B)
+  0-9 int@(A, B)
+  0-4 int@(A, B)
+  6-8 int@(A, B)
+  11-17 int@(A, B)
+  11-13 int@(A, B)
+  16-17 int@(A, B)
+
 `;
 
 exports[`python/tests/queries.py > OPTIONAL_UNSUPPORTED_QUERIES 1`] = `
@@ -22675,48 +23054,6 @@ query "s_null ?? {g: mark, marks: xs}"
 error annotation at 0-30: "'??' on structs with list fields of different alignments is not supported yet"
   1 | s_null ?? {g: mark, marks: xs}
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "people.scores[it > 3]"
-error annotation at 0-13: "projections and filters on a list of optional lists are not supported yet"
-  1 | people.scores[it > 3]
-    | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "nested.(it)"
-error annotation at 0-6: "projections and filters on a list of optional lists are not supported yet"
-  1 | nested.(it)
-    | ^^^^^^
-check error: the run's error
-hover (none)
-
-query "nested.(has_value(it))"
-error annotation at 0-6: "projections and filters on a list of optional lists are not supported yet"
-  1 | nested.(has_value(it))
-    | ^^^^^^
-check error: the run's error
-hover (none)
-
-query "transcripts.marks.{a: it}"
-error annotation at 0-17: "projections and filters on a list of optional lists are not supported yet"
-  1 | transcripts.marks.{a: it}
-    | ^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "deep.(it.(it))"
-error annotation at 0-4: "projections and filters on a list of optional lists are not supported yet"
-  1 | deep.(it.(it))
-    | ^^^^
-check error: the run's error
-hover (none)
-
-query "xs.(people.scores.(it))"
-error annotation at 4-17: "projections and filters on a list of optional lists are not supported yet"
-  1 | xs.(people.scores.(it))
-    |     ^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
