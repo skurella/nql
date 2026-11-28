@@ -387,6 +387,21 @@ checked by a test.
 - **Filters on a cast if need a default.** A predicate must be `bool`, so
   `it[(status::?int ?? 0) >= 500]`; without parentheses, `??` binds
   looser than `>=` and the query is a type error.
+- **Assumption 3 has costs on a list of dynamic values.** After the
+  distribution, the step's result is one dynamic value per element, so
+  `events.user.{n: name::?text}` is `dynamic? @ (A,)`, where without it
+  the step walked `events` and gave `{n: text?} @ (A,)`. A null or
+  non-array field value is a single value, which a step skips and a
+  filter cannot drop from the outer list: `count(events.user[has_value(it)])`
+  is 4 (the typed analogue gives 3), and `events.user.(name::?text ?? "-")`
+  gives null, not `"-"`, for the event without a user. `(events.user).{…}`
+  walks the list as before. Whether a step after a field should apply
+  inside the field value (consistent with typed paths, as now) or walk
+  the list the path is on (typed results on lists) is a decision for the
+  owner.
+- **Parentheses around a bare name are lost.** The parser drops them, so
+  `(t).(e)` is `t.(e)`, distributed, while `(it.t).(e)` is not. It shows
+  only when the dynamic element is itself an array.
 - **`??` evaluates its fallback in every row** on the stack the
   prototype is built on, so `name::?text ?? it::text` raises where `it`
   is not text; the fallback needs `::?` too until error propagation for
