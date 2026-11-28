@@ -11,6 +11,18 @@
 # name: test_optional_execution_errors[ys!]
   "'!' found null"
 # ---
+# name: test_optional_results[(nested.(it)).(it)]
+  '''
+  [
+    [
+      1,
+      2
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
 # name: test_optional_results[(r5!).f]
   '5'
 # ---
@@ -477,6 +489,18 @@
   ]
   '''
 # ---
+# name: test_optional_results[nested | it.(it).(it + 1)]
+  '''
+  [
+    [
+      2,
+      3
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
 # name: test_optional_results[nested.(has_value(it))]
   '''
   [
@@ -775,6 +799,26 @@
   ]
   '''
 # ---
+# name: test_optional_results[people.scores[false].(1 // 0)]
+  '''
+  [
+    [],
+    null,
+    []
+  ]
+  '''
+# ---
+# name: test_optional_results[people.scores[it > 3].(it * 2)]
+  '''
+  [
+    [
+      8
+    ],
+    null,
+    []
+  ]
+  '''
+# ---
 # name: test_optional_results[people.scores[it > 3]]
   '''
   [
@@ -832,6 +876,29 @@
     {
       "name": "Cy",
       "top": []
+    }
+  ]
+  '''
+# ---
+# name: test_optional_results[people.{s: scores[it > 3], n: scores.(it + 1)}]
+  '''
+  [
+    {
+      "n": [
+        4,
+        5
+      ],
+      "s": [
+        4
+      ]
+    },
+    {
+      "n": null,
+      "s": null
+    },
+    {
+      "n": [],
+      "s": []
     }
   ]
   '''
@@ -1316,6 +1383,21 @@
   'null'
 # ---
 # name: test_optional_results[ys.(mark!)]
+  'null'
+# ---
+# name: test_optional_results[ys.(nested).(it).(it + 1)]
+  'null'
+# ---
+# name: test_optional_results[ys.(xs).(it + 1)]
+  'null'
+# ---
+# name: test_optional_results[ys.(xs).(mark!)]
+  'null'
+# ---
+# name: test_optional_results[ys.(xs).{a: it}]
+  'null'
+# ---
+# name: test_optional_results[ys.(xs)[it > 1]]
   'null'
 # ---
 # name: test_optional_results[ys[it > 1]]

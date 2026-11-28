@@ -419,9 +419,10 @@ class AggregateNode(AbstractLQPNode):
 @dataclass(eq=False)
 class SkipNullNode(AbstractLQPNode):
     """The input of a projection or filter on an optional value
-    (docs/types.md): `input`, with its value `depth` levels in, one per row
-    of the enclosing context `K`, present. Where that value is null, the
-    row is skipped: the value there is SKIPPED, which every node passes
+    (docs/types.md): `input`, with its value `depth` levels in present: one
+    value or list per row of the first `depth` axes, the enclosing context
+    `K` or the axes up to the list a step walks. Where that value is null,
+    the row is skipped: the value there is SKIPPED, which every node passes
     through without computing, so the body is not evaluated for it. The
     RestoreNullNode over the result turns it back into null."""
 
@@ -442,8 +443,8 @@ class SkipNullNode(AbstractLQPNode):
 @dataclass(eq=False)
 class RestoreNullNode(AbstractLQPNode):
     """The result of a projection or filter on an optional value: `value`,
-    computed over a SkipNullNode of `mask`, null in each row of the enclosing
-    context `K`, the first `depth` axes, where `mask` is null."""
+    computed over a SkipNullNode of `mask`, null in each row of the first
+    `depth` axes where `mask` is null."""
 
     value: LQPNode
     mask: LQPNode
@@ -455,7 +456,7 @@ class RestoreNullNode(AbstractLQPNode):
         assert optional_at(mask_type, self.depth), "RestoreNullNode mask is not optional"
         assert len(value_type.cardinality) >= self.depth and same_cardinality(
             value_type.cardinality[: self.depth], mask_type.cardinality[: self.depth]
-        ), "RestoreNullNode value and mask do not share the enclosing context"
+        ), "RestoreNullNode value and mask do not share their first depth axes"
         assert same_type(
             self.output_type, with_optional_at(value_type, self.depth, optional=True)
         ), "RestoreNullNode output is not its value made optional"

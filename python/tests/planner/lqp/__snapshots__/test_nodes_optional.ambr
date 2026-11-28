@@ -90,7 +90,7 @@
   'RestoreNullNode mask is not optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[restore_null_off_context]
-  'RestoreNullNode value and mask do not share the enclosing context'
+  'RestoreNullNode value and mask do not share their first depth axes'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[restore_null_output_present]
   'RestoreNullNode output is not its value made optional'

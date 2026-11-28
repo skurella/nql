@@ -311,6 +311,9 @@
     | ^^^^^^^^
   '''
 # ---
+# name: test_optional_annotations[(nested.(it)).(it)]
+  'int @ (A, B?)'
+# ---
 # name: test_optional_annotations[(r5!).f]
   'int'
 # ---
@@ -506,6 +509,9 @@
 # name: test_optional_annotations[marks[true]]
   'int? @ (A,)'
 # ---
+# name: test_optional_annotations[nested | it.(it).(it + 1)]
+  'int @ (A, B?)'
+# ---
 # name: test_optional_annotations[nested.(has_value(it))]
   'bool @ (A,)'
 # ---
@@ -572,6 +578,12 @@
 # name: test_optional_annotations[people.scores.{s: it}]
   '{s: int} @ (A, B?)'
 # ---
+# name: test_optional_annotations[people.scores[false].(1 // 0)]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.scores[it > 3].(it * 2)]
+  'int @ (A, B?)'
+# ---
 # name: test_optional_annotations[people.scores[it > 3]]
   'int @ (A, B?)'
 # ---
@@ -583,6 +595,9 @@
 # ---
 # name: test_optional_annotations[people.{name, top: scores[it > 3]}]
   '{name: text, top: int @ (B?,)} @ (A,)'
+# ---
+# name: test_optional_annotations[people.{s: scores[it > 3], n: scores.(it + 1)}]
+  '{s: int @ (B?,), n: int @ (C?,)} @ (A,)'
 # ---
 # name: test_optional_annotations[people[has_value(scores)].(scores!)]
   'int @ (A, B)'
@@ -781,6 +796,21 @@
 # ---
 # name: test_optional_annotations[ys.(mark!)]
   'int @ (A?,)'
+# ---
+# name: test_optional_annotations[ys.(nested).(it).(it + 1)]
+  'int @ (A?, B, C?)'
+# ---
+# name: test_optional_annotations[ys.(xs).(it + 1)]
+  'int @ (A?, B)'
+# ---
+# name: test_optional_annotations[ys.(xs).(mark!)]
+  'int @ (A?, B)'
+# ---
+# name: test_optional_annotations[ys.(xs).{a: it}]
+  '{a: int} @ (A?, B)'
+# ---
+# name: test_optional_annotations[ys.(xs)[it > 1]]
+  'int @ (A?, B)'
 # ---
 # name: test_optional_annotations[ys[it > 1]]
   'int @ (A?,)'

@@ -1104,6 +1104,18 @@ OPTIONAL_QUERIES = [
     "deep.(it).(it).(it + 1)",
     "xs.(people.scores.(it))",
     "grid.(it).(it + 1)",
+    # A null list before the walked one stays null.
+    "ys.(xs).(it + 1)",
+    "ys.(xs)[it > 1]",
+    "ys.(xs).{a: it}",
+    "ys.(xs).(mark!)",
+    "ys.(nested).(it).(it + 1)",
+    # A step after a filter, a parenthesized start, a pipe, and siblings.
+    "people.scores[it > 3].(it * 2)",
+    "(nested.(it)).(it)",
+    "nested | it.(it).(it + 1)",
+    "people.scores[false].(1 // 0)",
+    "people.{s: scores[it > 3], n: scores.(it + 1)}",
 ]
 
 # Errors in queries with optional values.
