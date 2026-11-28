@@ -323,13 +323,20 @@ checked by a test.
    ignored, missing ones optional. A number too large to convert does
    not convert.
 3. **A step after a dynamic field read applies inside it.** `d.f.(e)` is
-   built as `d.($e => $e.f.(e))`, so a dynamic path binds what a typed
-   path binds: `doc.amount.(e)` walks each amount, as
-   `customers.orders.(e)` binds one order, and `(doc.amount).(e)` walks
-   the array `doc.amount` gives, as `(customers.orders).(e)` binds each
-   customer's list. A path of field reads alone reads through arrays as
+   built as `d.($l => $l.f.(e))`, where `$l` is each value in `d` that
+   is not an array, through every array level, and the result keeps the
+   arrays around them. So a dynamic path binds what a typed path binds:
+   `doc.amount.(e)` walks each amount, as `customers.orders.(e)` binds
+   one order, and `(doc.amount).(e)` walks the array `doc.amount` gives,
+   as `(customers.orders).(e)` binds each customer's list. A bare name
+   read from a dynamic element is a field read of it: `t.(e)` is
+   `it.t.(e)`. A path of field reads alone reads through arrays as
    decided. Without this, `doc.amount.(e)` walked the outer array, and a
-   typed and a dynamic path disagreed after the cast.
+   typed and a dynamic path disagreed after the cast. A cast or `!` ends
+   the path, as on a typed path: `doc.amount::dynamic.(e)` walks the
+   outer array. In the playground's type spans, the parts of such a path
+   before its end show the axes of the leaves, which the query does not
+   write; how to show them is a question for the display.
 4. **How a dynamic step is built.** The step's input gets an axis of its
    own with a fresh alignment (`DynamicElementsNode`): an array's
    elements, or a single value as its one element. The body is then
