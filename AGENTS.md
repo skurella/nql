@@ -252,7 +252,8 @@ orchestrator session:
   first message to the child gives the change, the relevant spec or
   design text, anything already established, and permission to rebase
   its own branch and push with `--force-with-lease` (without it the
-  session refuses the force push); the child implements, verifies,
+  session refuses the force push). Session titles are lowercase
+  (`integer indexing`); the child implements, verifies,
   pushes and opens the PR.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used, unless they agreed to share
