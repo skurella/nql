@@ -1,13 +1,14 @@
 """`nq`: query a JSON document with NQL, as `jq` does with its own language.
 
-    nq --json events.json 'user.name'
-    nq --json events.json 'it[amount::?float ?? 0.0 > 10.0].id'
-    cat events.json | nq 'count(it::list(dynamic))'
+    nq --json orders.json 'orders.id'
+    nq --json events.json 'it[(amount::?float ?? 0.0) > 10.0].{id::int}'
+    cat events.json | nq 'count(it)'
 
-The document is one dynamic value (docs/2026-11-28 semi-structured.md),
-bound as `it` and as `doc`; a name nothing else defines falls back to a
-field of it. `--jsonl`
-reads one JSON value per line and binds them as one array.
+The document is bound as `it` and as `doc` (docs/2026-11-28
+semi-structured.md). A JSON array is a list of dynamic values; anything
+else is one dynamic value, whose fields are in scope: a name nothing else
+defines falls back to a field of it. `--jsonl` reads one JSON value per
+line, as one array.
 """
 
 import argparse
@@ -24,6 +25,7 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.types import DynamicType, NqlType
+from nql.types.cardinality import Alignment, Axis, CatalogEntry
 from nql.values import Value
 
 # The catalog key of the document: not a name a query can write.
@@ -41,15 +43,16 @@ _EXECUTION_ERROR = 5
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     document = _read_document(args)
+    document_type = _document_type(document)
     catalog = SchemaCatalog()
-    catalog.register(_INPUT_KEY, NqlType(DynamicType(), optional=False), document)
+    catalog.register(_INPUT_KEY, document_type, document)
     for name, value in args.arg:
         catalog.register(name, NqlType(DynamicType(), optional=False), value)
     for name, text in args.argjson:
         catalog.register(name, NqlType(DynamicType(), optional=False), _parse_json(text, name))
 
     query: str = args.query
-    root = lqp.ScanNode(output_type=NqlType(DynamicType(), optional=False), key=_INPUT_KEY)
+    root = lqp.ScanNode(output_type=document_type, key=_INPUT_KEY)
     try:
         plan = Builder(catalog).build(Parser().parse(query), root, _ROOT_NAMES)
     except NqlError as error:
@@ -70,6 +73,17 @@ def main(argv: list[str] | None = None) -> int:
         return _EXECUTION_ERROR
     _write(result, sys.stdout, compact=args.compact, raw=args.raw)
     return 0
+
+
+def _document_type(document: Value) -> NqlType:
+    """The type nq declares for the document, as a catalog declares an
+    entry: a JSON array is a list of dynamic values, whose elements may be
+    null where one is; anything else is one dynamic value."""
+    if isinstance(document, list):
+        axis = Axis(Alignment(CatalogEntry(_INPUT_KEY)), optional=False)
+        has_null = any(element is None for element in document)
+        return NqlType(DynamicType(), (axis,), optional=has_null)
+    return NqlType(DynamicType(), optional=False)
 
 
 def _parser() -> argparse.ArgumentParser:

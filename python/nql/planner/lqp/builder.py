@@ -99,13 +99,16 @@ class Builder:
         root: lqp.LQPNode | None = None,
         root_names: tuple[str, ...] = (ast.IT,),
     ) -> lqp.LQPNode:
-        """The LQP of the query `node`. Given a `root`, the query is applied
-        to it as a projection's body is to its element: each of `root_names`
-        names the root, and its fields are in scope (a dynamic root's
-        through the fallback to a dynamic element)."""
+        """The LQP of the query `node`. Given a `root`, each of `root_names`
+        names it. When the root is one value, the query is applied to it as
+        a projection's body is to its element, so its fields are in scope (a
+        dynamic root's through the fallback to a dynamic element); a list
+        root's elements' fields are not, or the whole query would be
+        evaluated once per element."""
         scope: Scope = [SchemaFrame(self._catalog)]
         if root is not None:
-            scope.append(InputFrame(root))
+            if not root.output_type.cardinality:
+                scope.append(InputFrame(root))
             scope += [BoundNameFrame(root, bound_name=name) for name in root_names]
         return self.visit(node, scope)
 

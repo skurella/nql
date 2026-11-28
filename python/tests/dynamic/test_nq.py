@@ -22,28 +22,34 @@ def _nq(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
     return status, captured.out, captured.err
 
 
-def test_document_fields_are_in_scope(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
-    assert _nq(capsys, "--json", events_file, "-c", "user.name") == (
+def test_an_array_is_a_list(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
+    assert _nq(capsys, "--json", events_file, "-c", "it.user.name") == (
         0,
         '["Ann","Bob",null,"Cy"]\n',
         "",
     )
-
-
-def test_it_names_the_document(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
-    status, out, _ = _nq(capsys, "--json", events_file, "count(it::list(dynamic))")
+    status, out, _ = _nq(capsys, "--json", events_file, "--type", "it")
+    assert (status, out) == (0, "dynamic @ (A,)\n")
+    status, out, _ = _nq(capsys, "--json", events_file, "count(it)")
     assert (status, out) == (0, "4\n")
 
 
+def test_an_object_is_one_dynamic_value(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    path = tmp_path / "doc.json"
+    path.write_text(json.dumps({"events": EVENTS}))
+    status, out, _ = _nq(capsys, "--json", str(path), "-c", "events.user.name")
+    assert (status, out) == (0, '["Ann","Bob",null,"Cy"]\n')
+    status, out, _ = _nq(capsys, "--json", str(path), "--type", "events.user.name")
+    assert (status, out) == (0, "dynamic?\n")
+
+
 def test_raw(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
-    status, out, _ = _nq(
-        capsys, "--json", events_file, "-r", 'it::list(dynamic).(user.name::?text ?? "-")'
-    )
+    status, out, _ = _nq(capsys, "--json", events_file, "-r", 'it.(user.name::?text ?? "-")')
     assert (status, out) == (0, "Ann\nBob\n-\nCy\n")
 
 
 def test_pretty_by_default(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
-    status, out, _ = _nq(capsys, "--json", events_file, "{n: count(doc::list(dynamic))}")
+    status, out, _ = _nq(capsys, "--json", events_file, "{n: count(doc)}")
     assert (status, out) == (0, '{\n  "n": 4\n}\n')
 
 
@@ -80,24 +86,25 @@ def test_args(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
 
 
 def test_type_and_plan(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
-    status, out, _ = _nq(capsys, "--json", events_file, "--type", "it::list(dynamic).(id::int)")
+    status, out, _ = _nq(capsys, "--json", events_file, "--type", "it.(id::int)")
     assert (status, out) == (0, "int @ (A,)\n")
-    status, out, _ = _nq(capsys, "--json", events_file, "--plan", "user")
+    status, out, _ = _nq(capsys, "--json", events_file, "--plan", "it.user")
     assert (status, out) == (
         0,
-        "%0 = scan '$input' : dynamic\n%1 = dynamic_field_access %0 \"user\" : dynamic?\n",
+        "%0 = scan '$input' : dynamic @ (A,)\n"
+        '%1 = dynamic_field_access %0 "user" : dynamic? @ (A,)\n',
     )
 
 
 def test_query_error(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
-    status, out, err = _nq(capsys, "--json", events_file, "id + 1")
+    status, out, err = _nq(capsys, "--json", events_file, "it.(id + 1)")
     assert (status, out) == (3, "")
     assert err.startswith("nq: operator '+' takes no dynamic operand")
     assert "^^^^^^" in err
 
 
 def test_execution_error(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
-    status, out, err = _nq(capsys, "--json", events_file, "it::list(dynamic).(user.age::int)")
+    status, out, err = _nq(capsys, "--json", events_file, "it.(user.age::int)")
     assert (status, out, err) == (5, "", "nq: cannot cast null to int\n")
 
 

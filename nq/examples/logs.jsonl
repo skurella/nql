@@ -1,0 +1,7 @@
+{"ts": "2026-11-27T10:00:01Z", "level": "info", "msg": "server started", "port": 8080}
+{"ts": "2026-11-27T10:00:05Z", "level": "info", "msg": "GET /", "status": 200, "duration_ms": 12}
+{"ts": "2026-11-27T10:00:06Z", "level": "warn", "msg": "GET /search", "status": 200, "duration_ms": "340"}
+{"ts": "2026-11-27T10:00:09Z", "level": "error", "msg": "GET /orders", "status": 500, "duration_ms": 1203, "error": {"type": "Timeout", "detail": "db"}}
+{"ts": "2026-11-27T10:00:10Z", "level": "info", "msg": "GET /", "status": 200, "duration_ms": 9}
+{"ts": "2026-11-27T10:00:12Z", "level": "error", "msg": "POST /login", "status": 401, "error": "bad password"}
+{"ts": "2026-11-27T10:00:15Z", "level": "info", "msg": "GET /orders", "status": "200", "duration_ms": 88.5}
