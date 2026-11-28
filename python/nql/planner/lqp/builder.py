@@ -1,7 +1,7 @@
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError, singleton_message
+from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
@@ -29,9 +29,10 @@ from nql.types import (
     StructType,
     TextType,
     effective_field_type,
+    optional_at,
     relative_field_type,
 )
-from nql.types.cardinality import Alignment, Axis, Cardinality, same_cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
 
 class Builder:
@@ -162,31 +163,75 @@ class Builder:
 
     def _visit_path(self, node: ast.Path, scope: Scope) -> lqp.LQPNode:
         """A path (docs/scope.md): each step is applied to each element of
-        the value before it, in the path's own scope, so a step does not see
-        the names of an earlier step's element."""
+        the path before it, in the path's own scope, so a step does not see
+        the names of an earlier step's element. `path_lqp` is the LQP of the
+        path so far, and the next step is evaluated once per row of its
+        cardinality up to `depth`."""
         context = len(context_cardinality(scope))
-        value = self.visit(node.start, scope)
+        path_lqp = self.visit(node.start, scope)
+        depth = len(path_lqp.output_type.cardinality)
         before = node.start.span
         for step in node.steps:
             assert id(step) not in self._built, "AST node built twice"
+
+            # A step that binds the path's elements needs an input it supports;
+            # field access skips null instead.
             match step:
-                case ast.Bracket():
+                case ast.Bracket() if depth <= context:
                     # A bracket filters the list the path is walking: it needs
                     # one in each row of the path's context.
-                    if len(value.output_type.cardinality) <= context:
-                        raise AnnotationError(
-                            singleton_message("filter", context_cardinality(scope)), before
-                        )
-                    value = self._filter(step, value, scope)
+                    raise AnnotationError(
+                        singleton_message("filter", context_cardinality(scope)), before
+                    )
+                case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
+                    self._check_step_input(path_lqp, scope, before)
                 case ast.FieldAccess():
-                    value = self._field_access(step, value)
+                    pass
+
+            # Build the step.
+            match step:
+                case ast.FieldAccess():
+                    path_lqp = self._field_access(step, path_lqp)
                 case ast.StructProjection(struct=struct):
-                    value = self._struct_projection(struct, value, scope)
+                    donor = self._step_donor(path_lqp, depth, before)
+                    input_frame = InputFrame(path_lqp, donor=donor)
+                    path_lqp = self._struct_projection(struct, input_frame, scope)
                 case ast.ValueProjection():
-                    value = self._value_projection(step, value, scope)
-            self._record(step, value)
+                    donor = self._step_donor(path_lqp, depth, before)
+                    input_frame = InputFrame(path_lqp, donor=donor)
+                    path_lqp = self._value_projection(step, input_frame, scope)
+                case ast.Bracket():
+                    donor = self._step_donor(path_lqp, depth, before)
+                    input_frame = InputFrame(path_lqp, donor=donor)
+                    path_lqp = self._filter(step, input_frame, scope)
+            self._record(step, path_lqp)
             before = step.span
-        return value
+
+            # The depth the next step is evaluated at; a filter keeps the
+            # axes the path is walking.
+            match step:
+                case ast.FieldAccess() | ast.StructProjection() | ast.ValueProjection():
+                    depth = len(path_lqp.output_type.cardinality)
+                case ast.Bracket():
+                    pass
+        return path_lqp
+
+    def _step_donor(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> lqp.LQPNode | None:
+        """The donor of a step over `path_lqp`, written at `span` and evaluated
+        once per row of `path_lqp`'s cardinality up to `depth`: a projection
+        without fields at that cardinality, one `{}` per row, so each field of
+        the element is a list. None when that is all of `path_lqp`'s
+        cardinality: the step's rows are its input's."""
+        cardinality = path_lqp.output_type.cardinality
+        if depth == len(cardinality):
+            return None
+        donor = lqp.ProjectionNode(
+            output_type=NqlType(StructType(fields=()), cardinality[:depth], optional=False),
+            fields=(),
+            input=path_lqp,
+        )
+        self._spans.setdefault(donor, span)
+        return donor
 
     def _field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` applied to `obj`."""
@@ -232,7 +277,13 @@ class Builder:
         lifted_left = self._lift_operand(left, right, node.left.span)
         lifted_right = self._lift_operand(right, lifted_left, node.right.span)
         return lqp.BinaryExprNode(
-            output_type=NqlType(element_type, cardinality, optional=False),
+            # A null operand gives null. The lifted operands share their axes,
+            # so only the element can differ.
+            output_type=NqlType(
+                element_type,
+                cardinality,
+                optional=lifted_left.output_type.optional or lifted_right.output_type.optional,
+            ),
             op=operator,
             left=lifted_left,
             right=lifted_right,
@@ -246,7 +297,9 @@ class Builder:
         if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
-            output_type=NqlType(element_type, operand_type.cardinality, optional=False),
+            output_type=NqlType(
+                element_type, operand_type.cardinality, optional=operand_type.optional
+            ),
             op=operator,
             operand=operand,
         )
@@ -454,22 +507,26 @@ class Builder:
         assert all(id(arguments[name]) in self._built for name in given_parameters)
         return result
 
-    def _filter(self, node: ast.Bracket, input_lqp: lqp.LQPNode, scope: Scope) -> lqp.LQPNode:
-        """The bracket `[p]` after `input_lqp`: it filters the list the path
-        is walking, with `p` evaluated once per element."""
-        input_type = input_lqp.output_type
+    def _filter(self, node: ast.Bracket, input_frame: InputFrame, scope: Scope) -> lqp.LQPNode:
+        """The bracket `[p]` over `input_frame`'s input: it filters the last
+        of the axes the path is walking, with `p` evaluated once per row of
+        the frame's donor."""
+        input_type = input_frame.input_lqp.output_type
         input_cardinality = input_type.cardinality
+        depth = len(input_frame.effective_donor.output_type.cardinality)
 
-        self._record_binder(node.binder, input_lqp)
-        predicate_scope = self._element_scope(input_lqp, scope, node.binder)
+        self._record_binder(node.binder, input_frame.input_lqp)
+        predicate_scope = self._element_scope(input_frame, scope, node.binder)
         predicate = self.visit(node.expr, predicate_scope)
         predicate_type = predicate.output_type
-        # The predicate starts with the input's cardinality; it must be one
-        # bool per element, not a list per element.
-        if len(predicate_type.cardinality) != len(input_cardinality):
+        # The predicate starts with the donor's axes; it must be one bool
+        # per row of them, not a list per row.
+        if len(predicate_type.cardinality) != depth:
             raise AnnotationError("filter predicate has incompatible cardinality", node.expr.span)
         if not isinstance(predicate_type.element, BoolType):
             raise AnnotationError("filter predicate must be bool", node.expr.span)
+        if predicate_type.optional:
+            raise AnnotationError("filter predicate must be bool, not bool?", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
             # The filter keeps the elements as they are, and the filtered list
@@ -477,12 +534,13 @@ class Builder:
             output_type=NqlType(
                 input_type.element,
                 (
-                    *input_cardinality[:-1],
-                    Axis(Alignment(), optional=input_cardinality[-1].optional),
+                    *input_cardinality[: depth - 1],
+                    Axis(Alignment(Minted.ROWS), optional=input_cardinality[depth - 1].optional),
+                    *input_cardinality[depth:],
                 ),
                 optional=input_type.optional,
             ),
-            input=input_lqp,
+            input=input_frame.input_lqp,
             predicate=predicate,
         )
 
@@ -497,41 +555,60 @@ class Builder:
         return self.visit(node.body, [*scope, bound_name_frame])
 
     def _struct_projection(
-        self, struct: ast.Struct, input_lqp: lqp.LQPNode, scope: Scope
+        self, struct: ast.Struct, input_frame: InputFrame, scope: Scope
     ) -> lqp.LQPNode:
-        """The step `.{...}`: `struct` applied to each element of `input_lqp`."""
-        self._record_binder(struct.binder, input_lqp)
-        input_frame = InputFrame(input_lqp)
-        bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(struct.binder))
+        """The step `.{...}`: `struct` applied once per row of `input_frame`."""
+        self._record_binder(struct.binder, input_frame.input_lqp)
+        bound_name_frame = BoundNameFrame(
+            input_frame.input_lqp, bound_name=bound_name(struct.binder)
+        )
         projection, _ = self._visit_struct(
             struct.fields, [*scope, input_frame, bound_name_frame], input_frame
         )
         return projection
 
     def _value_projection(
-        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
+        self, node: ast.ValueProjection, input_frame: InputFrame, scope: Scope
     ) -> lqp.LQPNode:
         """The step `.(expr)`, typed like one projection field (docs/scope.md):
-        `expr` is visited per element of the input, so its type starts with
-        the input's cardinality. There is no node to assemble a struct: the
+        `expr` is visited once per row of `input_frame`, so its type starts
+        with the cardinality of the frame's donor. There is no node to assemble a struct: the
         value per element is its LQP."""
-        self._record_binder(node.binder, input_lqp)
-        element_scope = self._element_scope(input_lqp, scope, node.binder)
+        self._record_binder(node.binder, input_frame.input_lqp)
+        element_scope = self._element_scope(input_frame, scope, node.binder)
         return self.visit(node.expr, element_scope)
 
     @staticmethod
+    def _check_step_input(input_lqp: lqp.LQPNode, scope: Scope, span: Span) -> None:
+        """The input of a projection or filter is not optional at the context
+        `K`, and has no optional inner list: skipping null, and binding `it`
+        to each optional inner list (docs/types.md), are not supported yet. A
+        list that is not optional may have optional elements; the projection
+        or filter binds each as it is."""
+        input_type = input_lqp.output_type
+        depth = len(context_cardinality(scope))
+        if optional_at(input_type, depth):
+            raise UnsupportedError(
+                "projections and filters on an optional value are not supported yet", span
+            )
+        if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
+            raise UnsupportedError(
+                "projections and filters on a list of optional lists are not supported yet", span
+            )
+
+    @staticmethod
     def _element_scope(
-        input_lqp: lqp.LQPNode, scope: Scope, binder: ast.Binder | None = None
+        input_frame: InputFrame, scope: Scope, binder: ast.Binder | None = None
     ) -> Scope:
-        """The scope of a body evaluated once per element of `input_lqp`: a
-        value projection's body or a filter predicate. It is `scope` plus an
-        input frame that resolves the element's fields and a bound-name frame
-        that binds the element to the binder's name, `it` without one
+        """The scope of a body evaluated once per row of `input_frame`: a
+        value projection's body or a filter predicate. It is `scope` plus the
+        input frame, which resolves the element's fields, and a bound-name
+        frame that binds the element to the binder's name, `it` without one
         (docs/scope.md)."""
         return [
             *scope,
-            InputFrame(input_lqp),
-            BoundNameFrame(input_lqp, bound_name=bound_name(binder)),
+            input_frame,
+            BoundNameFrame(input_frame.input_lqp, bound_name=bound_name(binder)),
         ]
 
     def _record_binder(self, binder: ast.Binder | None, bound: lqp.LQPNode) -> None:

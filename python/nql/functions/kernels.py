@@ -3,7 +3,7 @@ applies: its name, how it types one element, and how it computes a value.
 Nothing here depends on the planner, so LQP nodes can hold kernels."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from nql.types import ElementType
 from nql.values import Value
@@ -39,9 +39,11 @@ class Aggregate:
     returns the result's element type, or None if the aggregate does not
     apply. `apply` folds the list of element values to one result value.
     `accepts_lists` says whether the elements may be lists, as with
-    `count`."""
+    `count`, and `accepts_optional_elements` whether they may be null, as
+    with `count`, which counts them."""
 
     name: str
     resolve: Callable[[ElementType], ElementType | None]
     apply: Callable[[list[Value]], Value]
     accepts_lists: bool = False
+    accepts_optional_elements: bool = field(kw_only=True)

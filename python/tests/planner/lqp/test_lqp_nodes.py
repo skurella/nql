@@ -8,7 +8,8 @@ from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
 from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
-from nql.types.cardinality import Alignment, Axis, Cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from tests.catalog import table_alignment
 
 
 def _sum() -> AggregateFunction:
@@ -17,8 +18,8 @@ def _sum() -> AggregateFunction:
     return function
 
 
-a = Axis(Alignment(), optional=False)
-b = Axis(Alignment(), optional=False)
+a = Axis(table_alignment(), optional=False)
+b = Axis(table_alignment(), optional=False)
 
 
 def ints(*cardinality: Axis) -> lqp.ScanNode:
@@ -50,12 +51,21 @@ def group_type(cardinality: Cardinality) -> NqlType:
         StructType(
             fields=(
                 FieldDef("key", row_type(())),
-                FieldDef("value", row_type((Axis(Alignment(), optional=False),))),
+                FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
             )
         ),
         cardinality=cardinality,
         optional=False,
     )
+
+
+def fresh() -> Axis:
+    """An axis with a fresh alignment, minted as a filter's rows."""
+    return Axis(Alignment(Minted.ROWS), optional=False)
+
+
+def empty_struct(cardinality: Cardinality) -> NqlType:
+    return NqlType(StructType(fields=()), cardinality=cardinality, optional=False)
 
 
 def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
@@ -113,6 +123,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), rows(b)),
         "ProjectionNode input",
     ),
+    "projection_with_fields_input_has_more_axes": (
+        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), rows(a, b)),
+        "ProjectionNode input",
+    ),
+    "projection_without_fields_input_does_not_start_with_output": (
+        lambda: lqp.ProjectionNode(empty_struct((a,)), (), rows(b, a)),
+        "does not start with output",
+    ),
     "projection_field_drops_output_level": (
         lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints()),), rows(a)),
         "ProjectionNode field 'x'",
@@ -130,29 +148,65 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "FilterNode predicate",
     ),
     "filter_predicate_at_different_alignment": (
-        lambda: lqp.FilterNode(row_type((Axis(Alignment(), optional=False),)), rows(a), bools(b)),
+        lambda: lqp.FilterNode(
+            row_type((Axis(table_alignment(), optional=False),)), rows(a), bools(b)
+        ),
         "FilterNode predicate",
     ),
     "filter_changes_outer_level": (
-        lambda: lqp.FilterNode(
-            row_type((b, Axis(Alignment(), optional=False))), rows(a, a), bools(a, a)
-        ),
-        "does not keep the outer levels",
+        lambda: lqp.FilterNode(row_type((b, fresh())), rows(a, a), bools(a, a)),
+        "does not keep the other axes",
+    ),
+    "filter_changes_inner_level": (
+        lambda: lqp.FilterNode(row_type((fresh(), fresh())), rows(a, b), bools(a)),
+        "does not keep the other axes",
+    ),
+    "filter_predicate_not_input_prefix": (
+        lambda: lqp.FilterNode(row_type((fresh(), b)), rows(a, b), bools(b)),
+        "FilterNode predicate",
+    ),
+    "filter_mints_an_alignment_of_the_input": (
+        lambda: lqp.FilterNode(row_type((b, b)), rows(a, b), bools(a)),
+        "does not mint a fresh alignment",
+    ),
+    "filter_reuses_predicate_alignment": (
+        lambda: lqp.FilterNode(row_type((a, b)), rows(a, b), bools(a)),
+        "does not mint a fresh alignment for axis 0",
     ),
     "filter_reuses_last_alignment": (
         lambda: lqp.FilterNode(row_type((a,)), rows(a), bools(a)),
         "does not mint a fresh alignment",
+    ),
+    "filter_reuses_an_outer_alignment": (
+        lambda: lqp.FilterNode(row_type((a, a)), rows(a, b), bools(a, b)),
+        "does not mint a fresh alignment",
+    ),
+    "group_value_reuses_input_alignment": (
+        lambda: lqp.GroupByNode(
+            NqlType(
+                StructType(
+                    fields=(FieldDef("key", row_type(())), FieldDef("value", row_type((a,))))
+                ),
+                cardinality=(Axis(table_alignment(), optional=False),),
+                optional=False,
+            ),
+            rows(a),
+            key_at(a),
+        ),
+        "GroupByNode output value",
     ),
     "group_singleton_input": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
         "is not one axis past its context",
     ),
     "flatten_one_axis_past_context": (
-        lambda: lqp.FlattenNode(row_type((Axis(Alignment(), optional=False),)), rows(a)),
+        lambda: lqp.FlattenNode(row_type((Axis(table_alignment(), optional=False),)), rows(a)),
         "does not have two axes past its context",
     ),
     "flatten_changes_context": (
-        lambda: lqp.FlattenNode(row_type((b, Axis(Alignment(), optional=False))), rows(a, a, a)),
+        lambda: lqp.FlattenNode(
+            row_type((b, Axis(table_alignment(), optional=False))), rows(a, a, a)
+        ),
         "does not have two axes past its context",
     ),
     "flatten_reuses_alignment": (
@@ -161,7 +215,8 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "flatten_changes_element": (
         lambda: lqp.FlattenNode(
-            NqlType(IntType(), (Axis(Alignment(), optional=False),), optional=False), rows(a, b)
+            NqlType(IntType(), (Axis(table_alignment(), optional=False),), optional=False),
+            rows(a, b),
         ),
         "differs from input element",
     ),
@@ -175,13 +230,17 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_changes_context": (
         lambda: lqp.GroupByNode(
-            group_type((b, Axis(Alignment(), optional=False))), rows(a, a), key_at(a, a)
+            group_type((b, Axis(table_alignment(), optional=False))),
+            rows(a, a),
+            key_at(a, a),
         ),
         "is not one axis past its context",
     ),
     "group_input_two_axes_past_context": (
         lambda: lqp.GroupByNode(
-            group_type((Axis(Alignment(), optional=False),)), rows(a, b), key_at(a, b)
+            group_type((Axis(table_alignment(), optional=False),)),
+            rows(a, b),
+            key_at(a, b),
         ),
         "is not one axis past its context",
     ),
@@ -199,7 +258,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
                 StructType(
                     fields=(
                         FieldDef("x", NqlType(IntType(), optional=False)),
-                        FieldDef("value", row_type((Axis(Alignment(), optional=False),))),
+                        FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
                     )
                 ),
                 cardinality=(b,),
@@ -216,7 +275,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
                 StructType(
                     fields=(
                         FieldDef("key", NqlType(IntType(), optional=False)),
-                        FieldDef("value", row_type((Axis(Alignment(), optional=False),))),
+                        FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
                     )
                 ),
                 cardinality=(b,),
@@ -253,7 +312,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
                                 StructType(
                                     fields=(FieldDef("y", NqlType(IntType(), optional=False)),)
                                 ),
-                                (Axis(Alignment(), optional=False),),
+                                (Axis(table_alignment(), optional=False),),
                                 optional=False,
                             ),
                         ),
@@ -291,3 +350,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
 def test_node_rejects_inconsistent_cardinality(build: Callable[[], object], message: str) -> None:
     with pytest.raises(AssertionError, match=message):
         build()
+
+
+def test_projection_without_fields_and_filter_take_rows_from_a_prefix() -> None:
+    # The rows of a step over `rows @ (a, b)` whose elements are the lists
+    # at axis `b`: one empty struct per row of `(a,)`, and a filter keeping
+    # or dropping whole lists by a predicate at `(a,)`.
+    lqp.ProjectionNode(empty_struct((a,)), (), rows(a, b))
+    lqp.FilterNode(row_type((fresh(), b)), rows(a, b), bools(a))
+    c = fresh()
+    lqp.ProjectionNode(empty_struct((a, b)), (), rows(a, b, c))
+    lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))

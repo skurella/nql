@@ -1,0 +1,347 @@
+# serializer version: 1
+# name: test_optional_annotation_errors[any(marks.(it > 0))]
+  '''
+  aggregate 'any' takes elements that are not optional
+  
+  1 | any(marks.(it > 0))
+    | ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[count(zs)]
+  '''
+  aggregate 'count' of an optional list is not supported yet
+  
+  1 | count(zs)
+    | ^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[flatten(grid)]
+  '''
+  flatten of an optional list is not supported yet
+  
+  1 | flatten(grid)
+    | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[group(opt_rows)]
+  '''
+  group of an optional list or optional elements is not supported yet
+  
+  1 | group(opt_rows)
+    | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[group(people, by: {name}, into: {s: sum(age)})]
+  '''
+  aggregate 'sum' takes elements that are not optional
+  
+  1 | group(people, by: {name}, into: {s: sum(age)})
+    |                                     ^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[group(rows)]
+  '''
+  group of an optional list or optional elements is not supported yet
+  
+  1 | group(rows)
+    | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[mark[true]]
+  '''
+  filter requires a non-singleton input
+  
+  1 | mark[true]
+    | ^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[min(marks)]
+  '''
+  aggregate 'min' takes elements that are not optional
+  
+  1 | min(marks)
+    | ^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[nested.(it)]
+  '''
+  projections and filters on a list of optional lists are not supported yet
+  
+  1 | nested.(it)
+    | ^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[people.(scores.(it))]
+  '''
+  projections and filters on an optional value are not supported yet
+  
+  1 | people.(scores.(it))
+    |         ^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[people.scores[it > 3]]
+  '''
+  projections and filters on a list of optional lists are not supported yet
+  
+  1 | people.scores[it > 3]
+    | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[r.(f)]
+  '''
+  projections and filters on an optional value are not supported yet
+  
+  1 | r.(f)
+    | ^
+  '''
+# ---
+# name: test_optional_annotation_errors[r.{f}]
+  '''
+  projections and filters on an optional value are not supported yet
+  
+  1 | r.{f}
+    | ^
+  '''
+# ---
+# name: test_optional_annotation_errors[rows[f > 0]]
+  '''
+  filter predicate must be bool, not bool?
+  
+  1 | rows[f > 0]
+    |      ^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[sum(marks)]
+  '''
+  aggregate 'sum' takes elements that are not optional
+  
+  1 | sum(marks)
+    | ^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[sum(people.age)]
+  '''
+  aggregate 'sum' takes elements that are not optional
+  
+  1 | sum(people.age)
+    | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[transcripts.marks.{a: it}]
+  '''
+  projections and filters on a list of optional lists are not supported yet
+  
+  1 | transcripts.marks.{a: it}
+    | ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[xs + marks]
+  '''
+  operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+  1 | xs + marks
+    | ^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_annotation_errors[ys.(it + 1)]
+  '''
+  projections and filters on an optional value are not supported yet
+  
+  1 | ys.(it + 1)
+    | ^^
+  '''
+# ---
+# name: test_optional_annotation_errors[ys[it > 1]]
+  '''
+  projections and filters on an optional value are not supported yet
+  
+  1 | ys[it > 1]
+    | ^^
+  '''
+# ---
+# name: test_optional_annotations[-mark]
+  'int?'
+# ---
+# name: test_optional_annotations[-marks]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[count(marks)]
+  'int'
+# ---
+# name: test_optional_annotations[count(people.scores)]
+  'int'
+# ---
+# name: test_optional_annotations[customer.address.city]
+  'text?'
+# ---
+# name: test_optional_annotations[empty_zs + 1]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[false and flag]
+  'bool?'
+# ---
+# name: test_optional_annotations[false or flag]
+  'bool?'
+# ---
+# name: test_optional_annotations[five + 1]
+  'int?'
+# ---
+# name: test_optional_annotations[five + xs]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[five > 0]
+  'bool?'
+# ---
+# name: test_optional_annotations[flag = flag]
+  'bool?'
+# ---
+# name: test_optional_annotations[flag and false]
+  'bool?'
+# ---
+# name: test_optional_annotations[flag or true]
+  'bool?'
+# ---
+# name: test_optional_annotations[flag or xs.(it > 1)]
+  'bool? @ (A,)'
+# ---
+# name: test_optional_annotations[flatten(deep)]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[flatten(nested)]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[flatten(transcripts.marks)]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[flatten(xs.(marks))]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[flatten(xs[it < 3].(marks))]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})]
+  '{m: int?, n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {a: {b: age}}, into: {n: count(it)}).a]
+  '{b: int?} @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {address}, into: {n: count(it)}).address]
+  '{city: text}? @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {age}, into: {n: count(it)})]
+  '{age: int?, n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {name}, into: {c: count(age)}).c]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {name}, into: {n: count(it)}).n]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[group(people, by: {scores}, into: {n: count(it)})]
+  '{scores: int @ (B?,), n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[group(xs.{k: mark}, by: {k}, into: {n: count(it)})]
+  '{k: int?, n: int} @ (A,)'
+# ---
+# name: test_optional_annotations[mark + 1]
+  'int?'
+# ---
+# name: test_optional_annotations[mark + xs]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[mark + zs]
+  'int? @ (A?,)'
+# ---
+# name: test_optional_annotations[mark | it + 1]
+  'int?'
+# ---
+# name: test_optional_annotations[marks + 1]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[marks[true]]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[not flag]
+  'bool?'
+# ---
+# name: test_optional_annotations[people.address.city]
+  'text? @ (A,)'
+# ---
+# name: test_optional_annotations[people.scores + five]
+  'int? @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.scores]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[people.{name, n: age + 1}]
+  '{name: text, n: int?} @ (A,)'
+# ---
+# name: test_optional_annotations[price * 2]
+  'float?'
+# ---
+# name: test_optional_annotations[r.f]
+  'int?'
+# ---
+# name: test_optional_annotations[r5.f]
+  'int?'
+# ---
+# name: test_optional_annotations[rows.(1)]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[rows.(f)]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[rows.f]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[rows.{*}]
+  '{f: int?} @ (A,)'
+# ---
+# name: test_optional_annotations[rows.{a: mark}]
+  '{a: int?} @ (A,)'
+# ---
+# name: test_optional_annotations[rows[true]]
+  '{f: int}? @ (A,)'
+# ---
+# name: test_optional_annotations[s.g]
+  'int?'
+# ---
+# name: test_optional_annotations[s_null.g]
+  'int?'
+# ---
+# name: test_optional_annotations[s_null.marks]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[transcript.marks]
+  'int? @ (A?,)'
+# ---
+# name: test_optional_annotations[transcripts.marks]
+  'int? @ (A, B?)'
+# ---
+# name: test_optional_annotations[true and flag]
+  'bool?'
+# ---
+# name: test_optional_annotations[true or flag]
+  'bool?'
+# ---
+# name: test_optional_annotations[xs.(count(marks))]
+  'int @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(flatten(nested))]
+  'int @ (A, B)'
+# ---
+# name: test_optional_annotations[xs.(mark)]
+  'int? @ (A,)'
+# ---
+# name: test_optional_annotations[xs.(zs)]
+  'int @ (A, B?)'
+# ---
+# name: test_optional_annotations[ys + 1]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[zs + 1]
+  'int @ (A?,)'
+# ---
+# name: test_optional_annotations[{a: mark}]
+  '{a: int?}'
+# ---

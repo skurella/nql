@@ -107,6 +107,9 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
     cardinality."""
 
     def wrapped(a: Value, b: Value) -> Value:
+        # A null operand gives null, a null list as a whole or an element.
+        if a is None or b is None:
+            return None
         if isinstance(a, list) and isinstance(b, list):
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         assert not isinstance(a, list) and not isinstance(b, list)
@@ -115,8 +118,28 @@ def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value],
     return wrapped
 
 
+def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
+    """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
+    SQL's three-valued logic: a side equal to `deciding` gives it whatever
+    the other side is; otherwise a null side gives null (docs/types.md). A
+    null list gives null."""
+
+    def wrapped(a: Value, b: Value) -> Value:
+        if isinstance(a, list) and isinstance(b, list):
+            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
+        if a is deciding or b is deciding:
+            return deciding
+        if a is None or b is None:
+            return None
+        return not deciding
+
+    return wrapped
+
+
 def _unary(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]:
     def wrapped(a: Value) -> Value:
+        if a is None:
+            return None
         if isinstance(a, list):
             return [wrapped(x) for x in a]
         assert not isinstance(a, list)
@@ -139,8 +162,8 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "<=": BinaryOp("<=", _numeric_comparison, _binary(lambda a, b: a <= b)),  # type: ignore[operator]
     ">": BinaryOp(">", _numeric_comparison, _binary(lambda a, b: a > b)),  # type: ignore[operator]
     ">=": BinaryOp(">=", _numeric_comparison, _binary(lambda a, b: a >= b)),  # type: ignore[operator]
-    "and": BinaryOp("and", _bool, _binary(lambda a, b: a and b)),
-    "or": BinaryOp("or", _bool, _binary(lambda a, b: a or b)),
+    "and": BinaryOp("and", _bool, _logical(deciding=False)),
+    "or": BinaryOp("or", _bool, _logical(deciding=True)),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {
@@ -222,13 +245,21 @@ def _apply_all(values: list[Value]) -> Value:
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
-    "count": AggregateFunction("count", _count_resolve, _apply_count, accepts_lists=True),
-    "sum": AggregateFunction("sum", _sum_min_max_resolve, _apply_sum),
-    "min": AggregateFunction("min", _sum_min_max_resolve, _apply_min),
-    "max": AggregateFunction("max", _sum_min_max_resolve, _apply_max),
-    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg),
-    "any": AggregateFunction("any", _bool_resolve, _apply_any),
-    "all": AggregateFunction("all", _bool_resolve, _apply_all),
+    "count": AggregateFunction(
+        "count", _count_resolve, _apply_count, accepts_lists=True, accepts_optional_elements=True
+    ),
+    "sum": AggregateFunction(
+        "sum", _sum_min_max_resolve, _apply_sum, accepts_optional_elements=False
+    ),
+    "min": AggregateFunction(
+        "min", _sum_min_max_resolve, _apply_min, accepts_optional_elements=False
+    ),
+    "max": AggregateFunction(
+        "max", _sum_min_max_resolve, _apply_max, accepts_optional_elements=False
+    ),
+    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg, accepts_optional_elements=False),
+    "any": AggregateFunction("any", _bool_resolve, _apply_any, accepts_optional_elements=False),
+    "all": AggregateFunction("all", _bool_resolve, _apply_all, accepts_optional_elements=False),
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
 }

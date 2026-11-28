@@ -1,0 +1,46 @@
+# serializer version: 1
+# name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_elements]
+  'AggregateNode sum does not accept optional elements'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_list]
+  'AggregateNode folds an optional list'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[aggregate_output_optional]
+  'AggregateNode output is optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[binary_drops_optional]
+  'BinaryExprNode output is not optional exactly where an operand is'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[field_access_drops_optional]
+  "FieldAccessNode output is not the effective type of field 'x'"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[filter_drops_element_optional]
+  "FilterNode output element optional differs from its input's"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[filter_drops_list_optional]
+  "FilterNode output list optional differs from its input's"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[filter_on_optional_predicate]
+  'FilterNode predicate is optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[flatten_drops_element_optional]
+  "FlattenNode output element optional differs from its input's"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[flatten_of_optional_list]
+  'FlattenNode input is an optional list'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[flatten_output_list_optional]
+  'FlattenNode output list is optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[lift_drops_optional]
+  "LiftNode output element optional differs from its producer's"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[literal_optional]
+  'LiteralNode output is optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[projection_output_optional]
+  'ProjectionNode output struct is optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[unary_drops_optional]
+  "UnaryExprNode output element optional differs from its operand's"
+# ---

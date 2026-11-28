@@ -883,3 +883,118 @@ BINDER_EQUIVALENCES = [
     ("group(results, by: {r => k: r.grade})", "group(results, by: {k: it.grade})"),
     ("courses.{c => x: c.title}", "courses.{x: it.title}"),
 ]
+
+# Optional values (`T?`, docs/types.md), over tests/optional_catalog.py.
+OPTIONAL_QUERIES = [
+    # Scalar operators carry null, per element.
+    "mark + 1",
+    "five + 1",
+    "price * 2",
+    "five > 0",
+    "flag = flag",
+    # `and` and `or` follow three-valued logic.
+    "false and flag",
+    "flag and false",
+    "true or flag",
+    "flag or true",
+    "true and flag",
+    "false or flag",
+    "flag or xs.(it > 1)",
+    "not flag",
+    "-mark",
+    "marks + 1",
+    "-marks",
+    "empty_zs + 1",
+    "xs.(zs)",
+    "mark + xs",
+    "five + xs",
+    "ys + 1",
+    "zs + 1",
+    "mark + zs",
+    "xs.(mark)",
+    # Field access skips null.
+    "customer.address.city",
+    "r5.f",
+    "s_null.g",
+    "transcript.marks",
+    "rows.f",
+    "transcripts.marks",
+    "people.address.city",
+    "people.scores",
+    # On a list that is not optional, projections and filters bind each
+    # element as it is.
+    "rows.(f)",
+    "rows.(1)",
+    "rows[true]",
+    "rows.{*}",
+    "people.{name, n: age + 1}",
+    # group and flatten over values that are not optional, with optional
+    # fields elsewhere.
+    "group(people, by: {name}, into: {n: count(it)}).n",
+    "flatten(xs[it < 3].(marks))",
+    # count counts null elements and null inner lists.
+    "count(marks)",
+    "count(people.scores)",
+    "xs.(count(marks))",
+    # flatten skips a null inner list.
+    "flatten(nested)",
+    "flatten(deep)",
+    "flatten(transcripts.marks)",
+    "xs.(flatten(nested))",
+    # For each `by:` field, the rows where it is null form their own key.
+    "group(people, by: {age}, into: {n: count(it)})",
+    "group(people, by: {a: {b: age}}, into: {n: count(it)}).a",
+    "group(xs.{k: mark}, by: {k}, into: {n: count(it)})",
+    "group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})",
+    "group(people, by: {scores}, into: {n: count(it)})",
+    "group(people, by: {address}, into: {n: count(it)}).address",
+    "group(people, by: {name}, into: {c: count(age)}).c",
+    # Operators keep the null inner lists of a list of optional lists.
+    "people.scores + five",
+    # The pipe binds the whole value, null included.
+    "mark | it + 1",
+    # A field of an optional struct is optional; `T??` is `T?`.
+    "r.f",
+    "s.g",
+    "s_null.marks",
+    # A filter keeps the elements as they are.
+    "marks[true]",
+    # flatten keeps the elements as they are.
+    "flatten(xs.(marks))",
+    # A lift repeats values, nulls included.
+    "rows.{a: mark}",
+    "{a: mark}",
+]
+
+# Errors in queries with optional values.
+OPTIONAL_ANNOTATION_ERROR_QUERIES = [
+    "xs + marks",
+    "mark[true]",
+    "rows[f > 0]",
+    # Aggregates other than count take elements that are not optional.
+    "sum(marks)",
+    "min(marks)",
+    "sum(people.age)",
+    "any(marks.(it > 0))",
+    "group(people, by: {name}, into: {s: sum(age)})",
+]
+
+# Optional values in projections, filters, aggregates, group and flatten
+# that are not supported yet.
+OPTIONAL_UNSUPPORTED_QUERIES = [
+    "count(zs)",
+    "group(rows)",
+    "group(opt_rows)",
+    "flatten(grid)",
+    # Projections and filters on an optional value.
+    "r.(f)",
+    "r.{f}",
+    "ys.(it + 1)",
+    "ys[it > 1]",
+    "people.(scores.(it))",
+    # Projections and filters on a list of optional lists will bind each
+    # optional inner list.
+    "people.scores[it > 3]",
+    "nested.(it)",
+    "transcripts.marks.{a: it}",
+]

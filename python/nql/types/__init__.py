@@ -137,6 +137,21 @@ class NqlType:
     optional: bool = field(kw_only=True)
 
 
+def optional_at(nql_type: NqlType, depth: int) -> bool:
+    """Whether the value `depth` levels in, one per row of a context of
+    length `depth`, may be null: the list along axis `depth`, or past the
+    last axis the element."""
+    if depth < len(nql_type.cardinality):
+        return nql_type.cardinality[depth].optional
+    return nql_type.optional
+
+
+def optional_from(nql_type: NqlType, depth: int) -> bool:
+    """Whether anything `depth` levels in or deeper may be null: a list along
+    axis `depth` or a later one, or the element."""
+    return nql_type.optional or any(axis.optional for axis in nql_type.cardinality[depth:])
+
+
 def struct_element(t: NqlType) -> StructType:
     """The element of `t`, which must be a struct."""
     assert isinstance(t.element, StructType)

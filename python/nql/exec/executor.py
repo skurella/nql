@@ -13,10 +13,14 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     """Applies `function` once per row of the first `depth` axes that `values`
     share: walks those list levels of all `values` in parallel and calls
     `function` with what each holds at that row, keeping the levels around
-    the results. At depth 0 it is `function(*values)`."""
+    the results. At depth 0 it is `function(*values)`. Where one of the
+    `values` has a null list on the way, the result there is null: a row
+    that does not exist computes nothing."""
     assert depth >= 0
     if depth == 0:
         return function(*values)
+    if any(value is None for value in values):
+        return None
     assert all(isinstance(value, list) for value in values)
     return [
         _apply_per_row(depth - 1, function, *row_values)
@@ -26,6 +30,8 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
+        if struct is None:
+            return None
         assert isinstance(struct, dict)
         return struct[name]
 
@@ -33,9 +39,9 @@ def _field_access(value: Value, name: str, depth: int) -> Value:
 
 
 def _project(input_value: Value, columns: dict[str, Value], depth: int) -> Value:
-    """One struct per row of the input's `depth` axes, from the columns'
+    """One struct per row of the first `depth` axes, from the columns'
     values at that row. The input gives the rows even when there are no
-    columns (`customers.{}`)."""
+    columns (`customers.{}`), and may have more axes than `depth`."""
     names = list(columns)
 
     def assemble(_input_row: Value, *field_values: Value) -> Value:
@@ -59,8 +65,9 @@ def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int
 
 
 def _filter(value: Value, predicate: Value, depth: int) -> Value:
-    """Keeps the elements of each list on the last axis (past the first
-    `depth` axes) whose predicate is true."""
+    """Keeps the elements of each list on axis `depth` whose predicate is
+    true; an element may itself be a list, when the input has more axes
+    than the predicate."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
         assert isinstance(elements, list)
@@ -114,12 +121,17 @@ def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozense
 
 def _concatenate_axes(value: Value, depth: int) -> list[Value]:
     """Concatenates `depth` nested list levels into one row-major list.
-    Empty nested lists contribute no elements."""
+    Empty and null nested lists contribute no elements."""
     assert depth >= 1
     assert isinstance(value, list)
     if depth == 1:
         return value
-    return [element for item in value for element in _concatenate_axes(item, depth - 1)]
+    return [
+        element
+        for item in value
+        if item is not None
+        for element in _concatenate_axes(item, depth - 1)
+    ]
 
 
 def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
@@ -168,7 +180,7 @@ class Executor:
                     return {name: self.execute(child) for name, child in fields}
                 input_value = self.execute(input_node)
                 columns = {name: self.execute(child) for name, child in fields}
-                return _project(input_value, columns, len(input_node.output_type.cardinality))
+                return _project(input_value, columns, len(node.output_type.cardinality))
             case lqp.FieldAccessNode(producer=producer, field_name=field_name):
                 return _field_access(
                     self.execute(producer),
@@ -190,7 +202,7 @@ class Executor:
                 return _filter(
                     input_value,
                     predicate_value,
-                    len(input_node.output_type.cardinality) - 1,
+                    len(predicate.output_type.cardinality) - 1,
                 )
             case lqp.GroupByNode(input=input_node, key=key_node, output_type=output_type):
                 input_value = self.execute(input_node)
