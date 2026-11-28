@@ -21,7 +21,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When options were given more than one turn ago, or when re-asking, restate each option in full. Don't refer to earlier numbering.
 - Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md`, `docs/lqp.md` and `docs/types.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, axis (one position in a cardinality), optional (not "nullable"), error propagation (not "runs"), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones. The `{…}` of a struct literal, a projection or a function argument is a *struct* and its entries are *fields*, in code and docs alike; don't call them a body or items.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
-- When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Write example inputs and outputs as complete literal NQL values from the real catalog: no invented shorthand, aliases or placeholders, even to shorten a message.
+- When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Write example inputs and outputs as complete literal NQL values from the real catalog: no invented shorthand, aliases or placeholders, even to shorten a message. Show the data being queried before the results. In a comparison table, never write "same": write the value, or "same as <column>".
 - Say whether each part of a message is a recommendation, a decision for the owner, or context. Ask only about what is being discussed now: don't end each reply with a summary of every pending decision, and don't re-ask a deferred decision in every message. Remember the rest yourself and bring it back at key events (a prototype built, the other decisions made, a PR merged) so it isn't lost, and don't assume an answer unless told to. Help the owner stay focused.
 - Number items consistently across replies: if a numbered list was started since the owner's last message, continue its numbering or use a different scheme, never a second list from 1.
 - When showing the owner a review of docs, go file by file, precise rather than long.
@@ -105,7 +105,8 @@ These apply to every agent that prepares a PR:
   with `--force-with-lease`; if the push is refused, merge
   `origin/main` in and say so. Never soft-reset onto a newer
   `origin/main` to move your changes: it reverts others' merges in
-  your commit. Never rewrite a branch you did not
+  your commit. Resolve rebase conflicts hunk by hunk; never take one side of a
+  whole file that `main` also changed. Never rewrite a branch you did not
   create. Keep a reviewed branch's commits when rebasing, so the
   reviewer still sees how each comment was addressed; collapse them
   only when replaying them one by one is so complex that the separate
@@ -163,6 +164,10 @@ These apply to every agent that prepares a PR:
   displayed.
 - **One name for one fact.** A fact keeps the same name in every
   layer it appears in: the node, the text plan, the tooling export.
+  Before pushing, check each new identifier against the name the code
+  already uses for the same fact (the executor's `depth`,
+  `InputFrame.donor`, the `_lqp` suffix for nodes), and ask reviewers
+  to check names too.
 - **Keep named intermediates.** Don't inline a well-named
   intermediate variable to save a line; but a local that only renames
   an attribute adds nothing, so inline it.
@@ -187,6 +192,10 @@ These apply to every agent that prepares a PR:
   reused id trips "AST node built twice".
 - **Examples in a README are executed by a test**, so their outputs
   cannot drift.
+- **Test data varies in size.** Tests of a per-element change use
+  elements of different sizes, an empty one included: when every
+  course had three lectures, `(courses.lectures).(count(it))` gave
+  `[3, 3, 3]` whether `it` was bound right or wrong.
 - **Tests mirror the source tree.** Tests for `nql/<path>/<module>.py`
   go in `tests/<path>/test_<module>.py`: test directories carry the
   source directories' names, and a `test_` name stands for a source
@@ -251,7 +260,8 @@ orchestrator session:
   exception: it reports to the orchestrator, which presents the
   report to the owner.
 - **Merges are announced, and relayed selectively.** Each child tells
-  the orchestrator as soon as its PR is merged. The orchestrator
+  the orchestrator as soon as its PR is merged, and only after the
+  merge call has succeeded. The orchestrator
   checks that the merge is on `origin/main` before relaying it (a
   merge call can fail after the child reports it), then decides which
   children with open PRs the merge affects (their code
@@ -306,7 +316,9 @@ orchestrator session:
   Other work does not stall for a move.
 - **Avoid stacked PRs.** Open the upper PR after the lower one
   merges, or keep both as commits in one PR: GitHub refuses to
-  rebase or squash-merge a stacked PR through the tools. If a stack
+  rebase or squash-merge a stacked PR through the tools, even after
+  the lower PR has merged: retarget the upper PR to `main`, or ask the
+  owner to merge it in the GitHub UI. If a stack
   is unavoidable, one session handles all of it.
   After the lower PR is squash-merged, move the upper branch with
   `git rebase --onto origin/main <old-lower-branch>`; a plain rebase
