@@ -216,7 +216,10 @@ nothing: one field that does not fit makes the whole value fail.
 | **One cast table that converts** | View the dynamic value at its natural type (number, text, bool, list or struct) and apply the static cast from that type. |
 
 **Decided: an explicit cast converts**, and `x::?T` converts wherever
-`x::T` would. `"12.5"::float` is `12.5`. Which conversions exist (for
+`x::T` would. A cast applies to each element of its operand, as
+[types.md](types.md) has it for casts on lists: for `events : list(dynamic)`,
+`events::struct{id: int}` casts each event, and `events::list(…)` would cast
+each event to a list. `"12.5"::float` is `12.5`. Which conversions exist (for
 example `12.5::int`, `10::text`) is **Open**, a question for the static
 cast table, decided once for typed and dynamic values.
 
@@ -243,7 +246,7 @@ built.
 | `events.(idd::?int)` (a typo) | annotation error | `[null, null, null, null]` | `[null, null, null, null]` |
 | `{cutoff: 2, late: events[it.id::int > cutoff]}` | `late` holds rows 3 and 4 | annotation error: `cutoff` is `dynamic?` | as "no names" |
 | `{id: 0, rows: events.(id::int)}` | `{id: 0, rows: [0, 0, 0, 0]}` | `{id: 0, rows: [1, 2, 3, 4]}` | `{id: 0, rows: [0, 0, 0, 0]}` |
-| `(events::list(struct{id: int, user: dynamic?})).{id, name: user.name::?text}` | `[{id: 1, name: "Ann"}, {id: 2, name: "Bob"}, {id: 3, name: null}, {id: 4, name: "Cy"}]` | same | same |
+| `events::struct{id: int, user: dynamic?}.{id, name: user.name::?text}` | `[{id: 1, name: "Ann"}, {id: 2, name: "Bob"}, {id: 3, name: null}, {id: 4, name: "Cy"}]` | same | same |
 
 The order of the fallback against other frames is **Punted**. Two
 orders are on the table:
