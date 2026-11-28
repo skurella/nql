@@ -7,19 +7,11 @@ from nql.planner.parser import Parser
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
 from nql.types.cardinality import Axis
 from tests.catalog import table_alignment
-from tests.conftest import ExecutorChecker, compile_query
+from tests.conftest import compile_query
 from tests.queries import (
-    GROUP_BY_QUERIES,
     GROUP_INTO_EQUIVALENCES,
     GROUP_INTO_RESULT_EQUIVALENCES,
 )
-
-
-@pytest.mark.parametrize("source", GROUP_BY_QUERIES)
-def test_group_by_queries(
-    source: str, catalog: SchemaCatalog, executor_matches_snapshot: ExecutorChecker
-) -> None:
-    assert executor_matches_snapshot(source, catalog)
 
 
 @pytest.mark.parametrize(("into", "projection"), GROUP_INTO_EQUIVALENCES)

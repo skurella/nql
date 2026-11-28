@@ -19,8 +19,8 @@ from nql.types.cardinality import (
     Minted,
     same_cardinality,
 )
-from tests import queries
 from tests.catalog import CatalogAlignments, table_alignment
+from tests.corpus import Ending, catalog_for, corpus
 
 
 def test_same_cardinality_compares_axes_by_position() -> None:
@@ -145,47 +145,14 @@ def test_a_filter_rejects_a_catalog_alignment_as_its_rows() -> None:
         )
 
 
-def corpus(
-    catalog: SchemaCatalog, optional_catalog: SchemaCatalog
-) -> list[tuple[str, SchemaCatalog]]:
-    """Every query in tests/queries.py that builds, with the catalog it runs
-    on: equivalences contribute both sides."""
-    lists = [
-        queries.VALUE_CONSTRUCTION_QUERIES,
-        queries.SCALAR_EXPRESSION_QUERIES,
-        queries.FILTER_QUERIES,
-        queries.GROUP_BY_QUERIES,
-        queries.FLATTEN_QUERIES,
-        queries.AGGREGATE_QUERIES,
-        queries.ACCESS_AND_PROJECTION_QUERIES,
-        queries.SCOPE_QUERIES,
-        queries.NESTED_CARDINALITY_QUERIES,
-        queries.IT_QUERIES,
-        queries.PIPE_QUERIES,
-        queries.VALUE_PROJECTION_QUERIES,
-        queries.BINDER_QUERIES,
-    ]
-    equivalences = [
-        queries.PIPE_EQUIVALENCES,
-        queries.PIPE_RESULT_EQUIVALENCES,
-        queries.GROUP_INTO_EQUIVALENCES,
-        queries.GROUP_INTO_RESULT_EQUIVALENCES,
-        queries.BINDER_EQUIVALENCES,
-    ]
-    return [
-        *((source, catalog) for query_list in lists for source in query_list),
-        *((source, catalog) for pairs in equivalences for pair in pairs for source in pair),
-        *((source, optional_catalog) for source in queries.OPTIONAL_QUERIES),
-    ]
-
-
 def test_every_minted_alignment_is_introduced_by_exactly_one_node(
     parser: Parser, catalog: SchemaCatalog, optional_catalog: SchemaCatalog
 ) -> None:
     """Over the query corpus: each minted alignment in a plan is minted by
     one node, as the kind its origin says, and no node mints a catalog
     alignment."""
-    for source, query_catalog in corpus(catalog, optional_catalog):
+    for list_name, source in corpus(Ending.RUNS):
+        query_catalog = catalog_for(list_name, catalog, optional_catalog)
         collector = _Nodes()
         collector.visit(Builder(query_catalog).build(parser.parse(source)))
         minters: dict[Alignment, lqp.LQPNode] = {}

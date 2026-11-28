@@ -1,0 +1,73 @@
+"""Every query list in tests/queries.py: each query's snapshot shows the query,
+then its AST, type, plan and result, or the error that ends it.
+
+The list's name says how its queries end (tests/corpus.py); a query that ends
+otherwise fails without reaching the snapshot, so updating snapshots never
+turns an error into a result or back.
+"""
+
+import json
+import textwrap
+from typing import Any
+
+import pytest
+
+from nql.catalog import SchemaCatalog
+from nql.error_format import format_error
+from nql.errors import AnnotationError, UnsupportedError
+from nql.planner.ast_format import format_ast
+from nql.planner.lqp.builder import Builder
+from nql.planner.lqp.format import TypeFormatter, format_lqp
+from nql.planner.parser import Parser
+from tests.corpus import Ending, catalog_for, corpus, ending
+from tests.type_checked_executor import TypeCheckedExecutor, conforms
+
+
+def describe(source: str, catalog: SchemaCatalog, expected: Ending) -> str:
+    """The query and what each stage makes of it, up to the end it is expected to reach."""
+    query = f"query: {source}" if "\n" not in source else f"query:\n{_indent(source)}"
+    node = Parser().parse(source)
+    sections = [query, f"ast:\n{_indent(format_ast(node))}"]
+
+    # Build the plan, or expect the error that ends the query.
+    builder = Builder(catalog)
+    match expected:
+        case Ending.ANNOTATION_ERROR | Ending.UNSUPPORTED:
+            error_type = (
+                AnnotationError if expected is Ending.ANNOTATION_ERROR else UnsupportedError
+            )
+            with pytest.raises(error_type) as error:
+                builder.build(node)
+            assert type(error.value) is error_type, f"raised {type(error.value).__name__}"
+            sections.append(f"{expected.value}:\n{_indent(format_error(error.value, source))}")
+            return "\n".join(sections)
+        case Ending.RUNS:
+            plan = builder.build(node)
+
+    # The type with the plan's alignment names, then the plan and its result.
+    type_formatter = TypeFormatter()
+    plan_text = format_lqp(plan, type_formatter=type_formatter)
+    sections.append(f"type: {type_formatter.format(plan.output_type)}")
+    sections.append(f"plan:\n{_indent(plan_text)}")
+    result = TypeCheckedExecutor(catalog).execute(plan)
+    assert conforms(result, plan.output_type) is None
+    sections.append(f"result:\n{_indent(json.dumps(result, indent=2, sort_keys=True))}")
+    return "\n".join(sections)
+
+
+def _indent(text: str) -> str:
+    return textwrap.indent(text.rstrip("\n"), "  ")
+
+
+@pytest.mark.parametrize(
+    ("list_name", "source"), [entry for entry in corpus() if entry[0].endswith("_QUERIES")]
+)
+def test_queries(
+    list_name: str,
+    source: str,
+    catalog: SchemaCatalog,
+    optional_catalog: SchemaCatalog,
+    snapshot: Any,
+) -> None:
+    query_catalog = catalog_for(list_name, catalog, optional_catalog)
+    assert describe(source, query_catalog, ending(list_name)) == snapshot

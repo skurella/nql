@@ -1,4 +1,3 @@
-import json
 from collections.abc import Callable
 from typing import Any
 
@@ -16,8 +15,6 @@ from tests.catalog import CatalogAlignments, build_catalog_alignments, build_tes
 
 type AstChecker = Callable[[str], bool]
 type AnnotationChecker = Callable[[str, SchemaCatalog], bool]
-type LqpChecker = Callable[[str, SchemaCatalog], bool]
-type ExecutorChecker = Callable[[str, SchemaCatalog], bool]
 type ParseErrorChecker = Callable[[str], bool]
 type AnnotationErrorChecker = Callable[[str, SchemaCatalog], bool]
 
@@ -74,30 +71,6 @@ def annotation_matches_snapshot(parser: Parser, snapshot: Any) -> AnnotationChec
         node = parser.parse(nql)
         nql_type = Builder(catalog).build(node).output_type
         return TypeFormatter().format(nql_type) == snapshot
-
-    return check
-
-
-@pytest.fixture
-def lqp_matches_snapshot(parser: Parser, snapshot: Any) -> LqpChecker:
-    def check(nql: str, catalog: SchemaCatalog) -> bool:
-        node = parser.parse(nql)
-        builder = Builder(catalog)
-        lqp_root = builder.build(node)
-        return format_lqp(lqp_root) == snapshot
-
-    return check
-
-
-@pytest.fixture
-def executor_matches_snapshot(parser: Parser, snapshot: Any) -> ExecutorChecker:
-    def check(nql: str, catalog: SchemaCatalog) -> bool:
-        node = parser.parse(nql)
-        builder = Builder(catalog)
-        lqp_root = builder.build(node)
-        executor = Executor(catalog)
-        result = executor.execute(lqp_root)
-        return json.dumps(result, indent=2, sort_keys=True) == snapshot
 
     return check
 
