@@ -104,6 +104,16 @@ $ nq --json examples/events.json -c 'it.(tags.(it::text))'
 [["new","vip"],"vip",null,[]]
 ```
 
+As on a typed path, a step after a field binds the elements of each field
+value; in parentheses, it binds the elements of the whole path:
+
+```console
+$ nq --json examples/events.json -c 'it.amount.(it::?float)'
+[10.0,12.5,null,[3.0,4.0]]
+$ nq --json examples/events.json -c '(it.amount).(it::?float)'
+[10.0,12.5,null,null]
+```
+
 A JSON array becomes a list NQL can count or aggregate only through a cast
 to `list(T)`:
 
@@ -236,6 +246,7 @@ $ nq --json examples/package.json -c '{deps: count(entries(dependencies)), dev: 
 | `.f` reads through arrays. | `orders.items.title` |
 | A step (`.(e)`, `.{...}`, `[p]`) on one dynamic value runs per element of an array, or once, and gives one dynamic value back. | `it.(tags.(it::text))` |
 | A step on a list of dynamic values binds each value. | `it.(user.age::?int)` |
+| A step after a field binds each field value's elements; in parentheses, the whole path's. | `it.amount.(...)`, `(it.amount).(...)` |
 | Operators, aggregates and functions need a cast. | `amount::?float ?? 0.0` |
 | `x::T` raises on null or a value that doesn't convert; `x::?T` gives null. Casts convert and apply to each element. | `"41"::int`, `user.age::?int` |
 | A list level comes only from a cast to `list(T)`. | `tags::?list(text)` |
