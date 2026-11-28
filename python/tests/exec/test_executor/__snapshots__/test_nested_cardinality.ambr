@@ -1,4 +1,300 @@
 # serializer version: 1
+# name: test_nested_cardinality_queries[(degrees.years).(count(it))]
+  '''
+  [
+    2,
+    2,
+    0
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).(it[year > 1])]
+  '''
+  [
+    [
+      {
+        "modules": [
+          {
+            "code": "EE201",
+            "credits": 20
+          }
+        ],
+        "year": 2
+      }
+    ],
+    [
+      {
+        "modules": [],
+        "year": 2
+      }
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).modules.{n: count(it)}]
+  '''
+  [
+    [
+      {
+        "n": 2
+      },
+      {
+        "n": 1
+      }
+    ],
+    [
+      {
+        "n": 1
+      },
+      {
+        "n": 0
+      }
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).year]
+  '''
+  [
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      2
+    ],
+    []
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{*}]
+  '''
+  [
+    {
+      "modules": [
+        [
+          {
+            "code": "EE101",
+            "credits": 15
+          },
+          {
+            "code": "EE102",
+            "credits": 30
+          }
+        ],
+        [
+          {
+            "code": "EE201",
+            "credits": 20
+          }
+        ]
+      ],
+      "year": [
+        1,
+        2
+      ]
+    },
+    {
+      "modules": [
+        [
+          {
+            "code": "EE103",
+            "credits": 15
+          }
+        ],
+        []
+      ],
+      "year": [
+        1,
+        2
+      ]
+    },
+    {
+      "modules": [],
+      "year": []
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{n: count(it)}]
+  '''
+  [
+    {
+      "n": 2
+    },
+    {
+      "n": 2
+    },
+    {
+      "n": 0
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years).{year}]
+  '''
+  [
+    {
+      "year": [
+        1,
+        2
+      ]
+    },
+    {
+      "year": [
+        1,
+        2
+      ]
+    },
+    {
+      "year": []
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 0][count(it) > 1]]
+  '''
+  [
+    [
+      {
+        "modules": [
+          {
+            "code": "EE101",
+            "credits": 15
+          },
+          {
+            "code": "EE102",
+            "credits": 30
+          }
+        ],
+        "year": 1
+      },
+      {
+        "modules": [
+          {
+            "code": "EE201",
+            "credits": 20
+          }
+        ],
+        "year": 2
+      }
+    ],
+    [
+      {
+        "modules": [
+          {
+            "code": "EE103",
+            "credits": 15
+          }
+        ],
+        "year": 1
+      },
+      {
+        "modules": [],
+        "year": 2
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 1].(count(it))]
+  '''
+  [
+    2,
+    2
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years)[count(it) > 1]]
+  '''
+  [
+    [
+      {
+        "modules": [
+          {
+            "code": "EE101",
+            "credits": 15
+          },
+          {
+            "code": "EE102",
+            "credits": 30
+          }
+        ],
+        "year": 1
+      },
+      {
+        "modules": [
+          {
+            "code": "EE201",
+            "credits": 20
+          }
+        ],
+        "year": 2
+      }
+    ],
+    [
+      {
+        "modules": [
+          {
+            "code": "EE103",
+            "credits": 15
+          }
+        ],
+        "year": 1
+      },
+      {
+        "modules": [],
+        "year": 2
+      }
+    ]
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years.modules).(count(it))]
+  '''
+  [
+    2,
+    2,
+    0
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[(degrees.years.modules)[count(it) > 1]]
+  '''
+  [
+    [
+      [
+        {
+          "code": "EE101",
+          "credits": 15
+        },
+        {
+          "code": "EE102",
+          "credits": 30
+        }
+      ],
+      [
+        {
+          "code": "EE201",
+          "credits": 20
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "code": "EE103",
+          "credits": 15
+        }
+      ],
+      []
+    ]
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[courses.lectures.title]
   '''
   [
@@ -999,6 +1295,21 @@
   ]
   '''
 # ---
+# name: test_nested_cardinality_queries[degrees.years | it.{n: count(it)}]
+  '''
+  [
+    {
+      "n": 2
+    },
+    {
+      "n": 2
+    },
+    {
+      "n": 0
+    }
+  ]
+  '''
+# ---
 # name: test_nested_cardinality_queries[degrees.{name, years.{modules.{credits}}}]
   '''
   [
@@ -1043,6 +1354,36 @@
       "name": "MSc Communications",
       "years": []
     }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[degrees.{y: (years.modules).(count(it))}]
+  '''
+  [
+    {
+      "y": [
+        2,
+        1
+      ]
+    },
+    {
+      "y": [
+        1,
+        0
+      ]
+    },
+    {
+      "y": []
+    }
+  ]
+  '''
+# ---
+# name: test_nested_cardinality_queries[{y: degrees.years}.y.(count(it))]
+  '''
+  [
+    2,
+    2,
+    0
   ]
   '''
 # ---

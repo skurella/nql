@@ -524,6 +524,28 @@ NESTED_CARDINALITY_QUERIES = [
     # Keyless fields through nested tables.
     "courses.{title, lectures.{week}}",
     "degrees.{name, years.{modules.{credits}}}",
+    # A step acts on the immediate elements of what it follows. A parenthesized
+    # path is a name holding its value, so after `(degrees.years)` a step acts
+    # on each degree's list of years, an empty one included.
+    "(degrees.years).year",
+    "(degrees.years).{year}",
+    "(degrees.years).{*}",
+    "(degrees.years).{n: count(it)}",
+    "(degrees.years).(count(it))",
+    "(degrees.years).(it[year > 1])",
+    "(degrees.years)[count(it) > 1]",
+    "(degrees.years)[count(it) > 1].(count(it))",
+    "(degrees.years)[count(it) > 0][count(it) > 1]",
+    "(degrees.years.modules)[count(it) > 1]",
+    "(degrees.years.modules).(count(it))",
+    # So does a pipe's bound name, and a field holding a list of lists.
+    "degrees.years | it.{n: count(it)}",
+    "{y: degrees.years}.y.(count(it))",
+    # After a field that adds an axis, the next step goes one axis deeper:
+    # here it acts on each year's list of modules.
+    "(degrees.years).modules.{n: count(it)}",
+    # A path inside a row starts one axis past the row's.
+    "degrees.{y: (years.modules).(count(it))}",
 ]
 
 IT_QUERIES = [

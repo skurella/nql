@@ -232,6 +232,13 @@ ANNOTATION_ERROR_QUERIES = [
     "courses.{x: {a: 1, a: 2}}",
     "group(results, by: {student_name}, into: {n: 1, n: 2})",
     "group(results, by: {student_name}, into: {x: {a: 1, a: 2}})",
+    # A step acts on the immediate elements of what it follows: here a list
+    # of years per degree, so the predicate has a year per year, not one
+    # bool per list; after `degrees.years`, `it` is one year; and a binder
+    # holds a degree's list of years, so `y.modules` is a list of lists.
+    "(degrees.years)[year > 1]",
+    "degrees.years.(count(it))",
+    "(degrees.years).(y => group(y.modules, by: {credits}))",
 ]
 
 IT_ANNOTATION_ERROR_QUERIES = [

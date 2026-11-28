@@ -93,7 +93,11 @@ def only_node[N](root: lqp.LQPNode, kind: type[N]) -> N:
 def minted_by(node: lqp.LQPNode) -> list[tuple[Alignment, Minted]]:
     """The alignments `node` mints, and what it mints each as."""
     match node:
-        case lqp.FilterNode() | lqp.FlattenNode():
+        case lqp.FilterNode(predicate=predicate):
+            # The filtered axis is the predicate's last.
+            filtered = len(predicate.output_type.cardinality) - 1
+            return [(node.output_type.cardinality[filtered].alignment, Minted.ROWS)]
+        case lqp.FlattenNode():
             return [(node.output_type.cardinality[-1].alignment, Minted.ROWS)]
         case lqp.GroupByNode():
             group_struct = node.output_type.element
