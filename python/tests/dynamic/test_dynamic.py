@@ -39,6 +39,23 @@ CASES: list[tuple[str, Value, str]] = [
     ('events.(tags[it::text = "vip"])', [["vip"], "vip", None, []], "dynamic? @ (A,)"),
     ("doc[id::int > 2].id", [3, 4], "dynamic?"),
     ("doc.{n: id::int}", [{"n": 1}, {"n": 2}, {"n": 3}, {"n": 4}], "dynamic?"),
+    # A step after a field read binds the elements of each field value, as on
+    # a typed path; in parentheses, it binds the elements of the whole value.
+    ("doc.amount.(it::?float)", [10.0, 12.5, None, [3.0, 4.0]], "dynamic?"),
+    ("(doc.amount).(it::?float)", [10.0, 12.5, None, None], "dynamic?"),
+    ("events.tags.(it::?text)", [["new", "vip"], "vip", None, []], "dynamic? @ (A,)"),
+    ("(events.tags).(it::?text)", [None, "vip", None, None], "text? @ (A,)"),
+    ('doc.tags[it::text = "vip"]', [["vip"], "vip", None, []], "dynamic?"),
+    (
+        "events.user.{n: name::?text}",
+        [{"n": "Ann"}, {"n": "Bob"}, None, {"n": "Cy"}],
+        "dynamic? @ (A,)",
+    ),
+    (
+        "doc[id::int < 3].user.{n: name::text, e: id::?int}",
+        [{"n": "Ann", "e": None}, {"n": "Bob", "e": None}],
+        "dynamic?",
+    ),
     # One null: JSON null and a missing field.
     ("events.(has_value(it.user))", [True, True, False, True], "bool @ (A,)"),
     ("events.(has_value(it.tags))", [True, True, False, True], "bool @ (A,)"),
