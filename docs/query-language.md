@@ -183,7 +183,7 @@ T.{ field, name: expr, nested_field.{ subfield } }
 - Bare `field` — shorthand for `field: field`. The name resolves like any other name (see Field Resolution below), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
 - A field without `name:` (in any struct) takes the name its expression implies: a name implies itself, a `.{ ... }` step or a filter `[ ... ]` keeps the name of what it applies to. So `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields) and `orders[status = "open"]` is `orders: orders[status = "open"]`. Any other expression (a field path `a.b`, a `.( ... )` step, a pipe, a call, an operator, a literal, `it`) implies no name and needs `name:`
 - `a.b.c` — field path: navigate into nested structs in expressions and filters without a full projection block
-- `*` — include all fields (bare wildcard inside a block; `T.{*}` is equivalent to `T`)
+- `*` — include all fields (bare wildcard inside a block; `T.{*}` is equivalent to `T` if `T` is a struct or a list of structs)
 
 `nested_field.{ }` and `a.b` are complementary: use `.{ }` when projecting multiple sub-fields; use path syntax when referencing a single field in an expression or filter:
 

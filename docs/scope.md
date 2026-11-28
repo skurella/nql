@@ -174,15 +174,20 @@ These apply to building the LQP.
   are bounded by its result — there is no automatic walk-through to
   grandparent frames. Written as `x.(s.t)`, the body `(s.t)` sees the
   names of `x`'s element.
-- The elements a step is applied to are the **immediate elements** of what
-  it follows: those on its first axis past the axes the path walked
-  before it, `K` for the path's start. On a list of lists they are lists:
-  `(courses.lectures)` is a name holding each course's list of lectures,
-  so `(courses.lectures).(count(it))` counts each course's lectures, and
-  each field of such an element is a list (`(courses.lectures).{week}`
-  gives each course its weeks). After a step that adds several axes, the
-  next step goes one axis deeper: in `courses.lectures.{week}` it is
-  applied to each lecture.
+- A step is applied to each **immediate element**
+  ([cardinality.md](cardinality.md)) of what it follows: each element on
+  the first axis past *the axes the path has walked*. Those are `K` at the
+  path's start, and each step but a filter walks one axis further; when
+  the value has no axis past them, the step is applied to it once per
+  row. On a list of lists the elements are lists: `(courses.lectures)` is
+  a parenthesized expression, which behaves like a name holding its
+  value, each course's list of lectures, so
+  `(courses.lectures).(count(it))` counts each course's lectures. A bare
+  field name `f` of the element in a step means `it.f`, so on a list of
+  structs it is a list: `(courses.lectures).{week}` is
+  `(courses.lectures).{week: it.week}` and gives each course its weeks.
+  After a step that adds several axes, the next step goes one axis
+  deeper: in `courses.lectures.{week}` it is applied to each lecture.
 - One departure from right-association: a bracket filters the list the
   path is walking. After a step that gives a list per element it filters
   that list, within each element (`courses.lectures[week > 1]`); after a

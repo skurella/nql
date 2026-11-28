@@ -27240,26 +27240,6 @@ hover
   24-29 float@(A, B, C)
   32-40 int@(A, B, C)
 
-query "(customers.orders).(count(it))"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, orders: {created: text, status: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = aggregate count %1 : int @ (A,)
-graph root %2
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, orders: {created: text, status: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 1-10  tree struct@(A){id: int, name: text, email: text, country: text, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 1-17  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 aggregate "count"  : int @ (A,)  alignments (A)  span 20-29  tree int@(A)
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type int@(A)
-result [2,1,1]
-hover
-  0-30 int@(A)
-  1-17 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float}, shipments: struct@(D){carrier: text, cost: float}}
-  1-10 struct@(A){id: int, name: text, email: text, country: text, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float}, shipments: struct@(D){carrier: text, cost: float}}}
-  20-29 int@(A)
-  26-28 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float}, shipments: struct@(D){carrier: text, cost: float}}
-
 query "customers.{\\n  customer: name,\\n  lines: orders.items.{customer, name, quantity}\\n}"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, orders: {created: text, status: text, items: {name: text, quantity: int, price: float} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)

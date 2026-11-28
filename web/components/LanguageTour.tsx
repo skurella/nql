@@ -30,10 +30,7 @@ const PROSE: Record<string, ReactNode> = {
   ),
   "value-projection": (
     <p className="prose">
-      <code>x.(&hellip;)</code> does the same with any expression instead of a struct. A step acts
-      on the elements of what it follows: after <code>customers.orders</code> on each order, while
-      the parenthesized <code>(customers.orders)</code> is one list of orders per customer, so the
-      step after it counts each customer&rsquo;s orders.
+      <code>x.(&hellip;)</code> does the same with any expression instead of a struct.
     </p>
   ),
   filters: (

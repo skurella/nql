@@ -170,8 +170,10 @@ class Builder:
         context = len(context_cardinality(scope))
         path_lqp = self.visit(node.start, scope)
         # The first step acts on the start's immediate elements, one axis past
-        # the context, or on the start itself when it has no axis past it.
-        depth = min(len(path_lqp.output_type.cardinality), context + 1)
+        # the context, or on the start itself when it is a single value in
+        # each row of the context.
+        axes = len(path_lqp.output_type.cardinality)
+        depth = context + 1 if axes > context else context
         before = node.start.span
         for step in node.steps:
             assert id(step) not in self._built, "AST node built twice"
@@ -210,11 +212,13 @@ class Builder:
             before = step.span
 
             # The depth the next step is evaluated at: the immediate elements
-            # of this step's result, one axis deeper, or all its axes when it
-            # has no more; a filter keeps the axes the path is walking.
+            # of this step's result, one axis deeper, or the same rows when it
+            # is a single value in each of them; a filter keeps the axes the
+            # path is walking.
             match step:
                 case ast.FieldAccess() | ast.StructProjection() | ast.ValueProjection():
-                    depth = min(len(path_lqp.output_type.cardinality), depth + 1)
+                    axes = len(path_lqp.output_type.cardinality)
+                    depth = depth + 1 if axes > depth else depth
                 case ast.Bracket():
                     pass
         return path_lqp
@@ -525,7 +529,10 @@ class Builder:
         # The predicate starts with the donor's axes; it must be one bool
         # per row of them, not a list per row.
         if len(predicate_type.cardinality) != depth:
-            raise AnnotationError("filter predicate has incompatible cardinality", node.expr.span)
+            raise AnnotationError(
+                "filter predicate has incompatible cardinality: it's a list for each element",
+                node.expr.span,
+            )
         if not isinstance(predicate_type.element, BoolType):
             raise AnnotationError("filter predicate must be bool", node.expr.span)
         if predicate_type.optional:

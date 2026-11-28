@@ -99,6 +99,12 @@ is evaluated for. A single-row slice pops the last axis, an aggregate
 folds the first axis past `K`, and a filter replaces the alignment of the
 last axis the path is walking with a fresh one.
 
+The *immediate elements* of a list are the elements on its first axis
+past `K`: for `arr = [[1, 2], [3]]` at the top level, `[1, 2]` and `[3]`,
+not the numbers. Aggregates and `group` act on the immediate elements of
+their input, and a step of a path on those of what it follows
+([scope.md](scope.md)).
+
 Two useful operations show up throughout the design:
 
 - **Lift** brings a value to a longer cardinality over a donor

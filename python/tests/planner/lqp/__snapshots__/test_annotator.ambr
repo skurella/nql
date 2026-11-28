@@ -385,7 +385,7 @@
 # ---
 # name: test_annotation_error[(degrees.years)[year > 1]]
   '''
-  filter predicate has incompatible cardinality
+  filter predicate has incompatible cardinality: it's a list for each element
   
   1 | (degrees.years)[year > 1]
     |                 ^^^^^^^^
@@ -713,7 +713,7 @@
 # ---
 # name: test_annotation_error[courses.lectures[courses.staff_name = "Mead"]]
   '''
-  filter predicate has incompatible cardinality
+  filter predicate has incompatible cardinality: it's a list for each element
   
   1 | courses.lectures[courses.staff_name = "Mead"]
     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1329,7 +1329,7 @@
 # ---
 # name: test_annotation_error[students.cohort[students.cohort >= 2024]]
   '''
-  filter predicate has incompatible cardinality
+  filter predicate has incompatible cardinality: it's a list for each element
   
   1 | students.cohort[students.cohort >= 2024]
     |                 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -1369,7 +1369,7 @@
 # ---
 # name: test_annotation_error[students[results.grade > 90]]
   '''
-  filter predicate has incompatible cardinality
+  filter predicate has incompatible cardinality: it's a list for each element
   
   1 | students[results.grade > 90]
     |          ^^^^^^^^^^^^^^^^^^
