@@ -18182,7 +18182,7 @@ graph root %2
   %0 -> %2 left
   %1 -> %2 right
 result type int?
-result undefined
+result null
 hover
   0-8 int?
   0-4 int?
@@ -18254,7 +18254,7 @@ graph root %2
   %0 -> %2 left
   %1 -> %2 right
 result type bool?
-result undefined
+result null
 hover
   0-11 bool?
   0-4 bool?
@@ -18344,7 +18344,7 @@ graph root %2
   %0 -> %2 left
   %1 -> %2 right
 result type bool?
-result undefined
+result null
 hover
   0-13 bool?
   0-4 bool
@@ -18362,7 +18362,7 @@ graph root %2
   %0 -> %2 left
   %1 -> %2 right
 result type bool?
-result undefined
+result null
 hover
   0-13 bool?
   0-5 bool
@@ -18413,7 +18413,7 @@ graph root %1
   %1 unary_expr "not"  : bool?  span 0-8  tree bool?
   %0 -> %1 operand
 result type bool?
-result undefined
+result null
 hover
   0-8 bool?
   4-8 bool?
@@ -18427,7 +18427,7 @@ graph root %1
   %1 unary_expr "-"  : int?  span 0-5  tree int?
   %0 -> %1 operand
 result type int?
-result undefined
+result null
 hover
   0-5 int?
   1-5 int?
@@ -18568,7 +18568,7 @@ graph root %3
   %0 -> %3 left
   %2 -> %3 right
 result type int@(A?)
-result undefined
+result null
 hover
   0-6 int@(A?)
   0-2 int@(A?)
@@ -18648,7 +18648,7 @@ graph root %2
   %0 -> %1 producer
   %1 -> %2 producer
 result type text?
-result undefined
+result null
 hover
   0-21 text?
   0-16 struct?{city: text}
@@ -18677,7 +18677,7 @@ graph root %1
   %1 field_access "g"  : int?  span 0-8  tree int?
   %0 -> %1 producer
 result type int?
-result undefined
+result null
 hover
   0-8 int?
   0-6 struct?{g: int?, marks: int@(A)}
@@ -18691,7 +18691,7 @@ graph root %1
   %1 field_access "marks"  : int? @ (A?,)  alignments (A)  span 0-16  tree int?@(A?)
   %0 -> %1 producer
 result type int?@(A?)
-result undefined
+result null
 hover
   0-16 int?@(A?)
   0-10 struct?{marks: int?@(A)}
@@ -19556,7 +19556,7 @@ graph root %2
   %0 -> %2 left
   %1 -> %2 right
 result type int?
-result undefined
+result null
 hover
   0-13 int?
   0-4 int?
@@ -19573,7 +19573,7 @@ graph root %1
   %1 field_access "f"  : int?  span 0-3  tree int?
   %0 -> %1 producer
 result type int?
-result undefined
+result null
 hover
   0-3 int?
   0-1 struct?{f: int}
@@ -19587,7 +19587,7 @@ graph root %1
   %1 field_access "g"  : int?  span 0-3  tree int?
   %0 -> %1 producer
 result type int?
-result undefined
+result null
 hover
   0-3 int?
   0-1 struct?{g: int?, marks: int@(A)}
@@ -19601,7 +19601,7 @@ graph root %1
   %1 field_access "marks"  : int @ (A?,)  alignments (A)  span 0-12  tree int@(A?)
   %0 -> %1 producer
 result type int@(A?)
-result undefined
+result null
 hover
   0-12 int@(A?)
   0-6 struct?{g: int?, marks: int@(A)}

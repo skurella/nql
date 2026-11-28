@@ -37,7 +37,7 @@ export function fitsType(value: unknown, type: SchemaDisplayNode, levels = type.
       (type.fields ?? []).every((field) => Object.hasOwn(value, field.name) && fitsType(value[field.name], field))
     );
   }
-  return !Array.isArray(value) && !isStruct(value);
+  return value !== undefined && !Array.isArray(value) && !isStruct(value);
 }
 
 // --- View ---

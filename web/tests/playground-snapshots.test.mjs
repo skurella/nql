@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkQueryIn, compilerBridge, runQueryIn } from "../lib/nqlCompilerClient.ts";
+import { fitsType } from "../lib/resultLayout.ts";
 import { resultJson } from "../lib/resultJson.ts";
 import { loadWithBridge } from "../scripts/nqlNode.mjs";
 import { siteQueries } from "./siteQueries.mjs";
@@ -131,7 +132,8 @@ function snapshot(t, blocks) {
   t.assert.snapshot(`\n${blocks.join("\n\n")}\n`, { serializers: [(value) => value] });
 }
 
-// The rendering. Python's None arrives as `undefined`, and a key the bridge
+// The rendering. Python's None arrives as `undefined`, except in a run's
+// result, where `runQueryIn` makes it `null`; and a key the bridge
 // leaves out is absent: optional facts are printed only when their key is there.
 
 /** What the Run button and the check while typing show for a query. */
@@ -147,6 +149,8 @@ function describeQuery(query) {
     lines.push(...planGraph(plan_graph));
     lines.push(`result type ${result_type === undefined ? "(none)" : typeTree(result_type)}`);
     lines.push(`result ${showValue(result)}`);
+    // The Result tab draws a grid only for a result that fits its type.
+    if (result_type !== undefined) assert.ok(fitsType(result, result_type), `${query}: the result does not fit its type`);
     lines.push(...otherLines(rest));
   } else {
     const { ok, error, ...rest } = run;

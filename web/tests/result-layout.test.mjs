@@ -250,6 +250,8 @@ test("nulls fit optional types and tile as one null cell", () => {
   assertTiles(layout(nested, [[1], null, []]));
   const marks = optional(leaf("", "int", 1), true);
   assert.ok(fitsType([6, null, 8], marks));
+  // Only `null` is null: `runQueryIn` turns Pyodide's `undefined` into it.
+  assert.ok(!fitsType([6, undefined, 8], marks));
   assertTiles(layout(marks, [6, null, 8]));
   const optionalRows = optional(struct("", [leaf("f", "int")], 1), true);
   assertTiles(layout(optionalRows, [{ f: 5 }, null]));
