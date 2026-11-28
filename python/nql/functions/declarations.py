@@ -14,9 +14,11 @@ from nql.planner.lqp.optional import skipping_null
 from nql.span import Span
 from nql.types import (
     BoolType,
+    DynamicType,
     FieldDef,
     NqlType,
     StructType,
+    TextType,
     effective_field_type,
     optional_at,
     optional_from,
@@ -167,6 +169,12 @@ class AggregateFunction(ListFunction, Aggregate):
         operand_type = operand.output_type
         cardinality = call.context
         if len(operand_type.cardinality) <= len(cardinality):
+            if isinstance(operand_type.element, DynamicType):
+                raise AnnotationError(
+                    f"aggregate '{self.name}' operand is one dynamic value, not a list;"
+                    " a cast to a list makes it one",
+                    call.span,
+                )
             raise AnnotationError(
                 f"aggregate '{self.name}' operand has nothing to fold"
                 " beneath the enclosing context",
@@ -176,6 +184,11 @@ class AggregateFunction(ListFunction, Aggregate):
         # Type one element through the function.
         element_type = self.resolve(operand_type.element)
         if element_type is None:
+            if isinstance(operand_type.element, DynamicType):
+                raise AnnotationError(
+                    f"aggregate '{self.name}' takes no dynamic elements; cast them first",
+                    call.span,
+                )
             raise AnnotationError(
                 f"aggregate '{self.name}' not supported for this type",
                 call.span,
@@ -451,5 +464,36 @@ class HasValueFunction(ListFunction):
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(
             output_type=NqlType(BoolType(), call.context, optional=False),
+            operand=operand,
+        )
+
+
+@dataclass(frozen=True)
+class EntriesFunction(ListFunction):
+    """`entries(x)`: the fields of a dynamic object as a list."""
+
+    positional_parameters = (Parameter("operand"),)
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        """`entries(x)`, for a dynamic `x`, is per element of `x` the list
+        of its fields, `{key: text, value: dynamic?}` in order, with a
+        fresh alignment; null where the element is not an object. It is how
+        an object used as a map, whose keys a query cannot name, is read."""
+        operand = call.argument("operand")
+        operand_type = operand.output_type
+        if not isinstance(operand_type.element, DynamicType):
+            raise AnnotationError("entries takes a dynamic value", call.span)
+        entry = StructType(
+            fields=(
+                FieldDef(name="key", field_type=NqlType(TextType(), optional=False)),
+                FieldDef(name="value", field_type=NqlType(DynamicType(), optional=True)),
+            )
+        )
+        return lqp.DynamicEntriesNode(
+            output_type=NqlType(
+                entry,
+                (*operand_type.cardinality, Axis(Alignment(Minted.ENTRIES), optional=True)),
+                optional=False,
+            ),
             operand=operand,
         )

@@ -626,6 +626,28 @@ class DynamicCollectNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class DynamicEntriesNode(AbstractLQPNode):
+    """The fields of each element of `operand`, a dynamic value per row of
+    its cardinality, as a list of `{key, value}` structs in order: null
+    where the element is not an object. The list has a fresh alignment."""
+
+    operand: LQPNode
+
+    def __post_init__(self) -> None:
+        operand_type = self.operand.output_type
+        assert isinstance(operand_type.element, DynamicType), (
+            "DynamicEntriesNode operand is not dynamic"
+        )
+        output_cardinality = self.output_type.cardinality
+        assert len(output_cardinality) == len(operand_type.cardinality) + 1 and same_cardinality(
+            output_cardinality[:-1], operand_type.cardinality
+        ), "DynamicEntriesNode output is not its operand's cardinality and one more axis"
+        assert output_cardinality[-1].alignment.origin is Minted.ENTRIES, (
+            "DynamicEntriesNode axis is not minted as entries"
+        )
+
+
+@dataclass(eq=False)
 class CastNode(AbstractLQPNode):
     """Each element of `operand`, one per row of its cardinality, converted
     to `target`, a type relative to that element (its list levels follow the
@@ -679,5 +701,6 @@ type LQPNode = (
     | DynamicFieldAccessNode
     | DynamicElementsNode
     | DynamicCollectNode
+    | DynamicEntriesNode
     | CastNode
 )

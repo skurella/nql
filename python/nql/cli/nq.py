@@ -1,0 +1,173 @@
+"""`nq`: query a JSON document with NQL, as `jq` does with its own language.
+
+    nq --json events.json 'user.name'
+    nq --json events.json 'it[amount::?float ?? 0.0 > 10.0].id'
+    cat events.json | nq 'count(it::list(dynamic))'
+
+The document is one dynamic value (docs/2026-11-28 semi-structured.md),
+bound as `it` and as `doc`; a name nothing else defines falls back to a
+field of it. `--jsonl`
+reads one JSON value per line and binds them as one array.
+"""
+
+import argparse
+import json
+import sys
+from typing import NoReturn, TextIO
+
+from nql.catalog import SchemaCatalog
+from nql.error_format import format_error
+from nql.errors import ExecutionError, NqlError
+from nql.exec.executor import Executor
+from nql.planner import lqp
+from nql.planner.lqp.builder import Builder
+from nql.planner.lqp.format import TypeFormatter, format_lqp
+from nql.planner.parser import Parser
+from nql.types import DynamicType, NqlType
+from nql.values import Value
+
+# The catalog key of the document: not a name a query can write.
+_INPUT_KEY = "$input"
+
+# The names of the document: `it`, and `doc` where `it` names something
+# else, as inside a struct literal.
+_ROOT_NAMES = ("doc", "it")
+
+_USAGE_ERROR = 2
+_QUERY_ERROR = 3
+_EXECUTION_ERROR = 5
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    document = _read_document(args)
+    catalog = SchemaCatalog()
+    catalog.register(_INPUT_KEY, NqlType(DynamicType(), optional=False), document)
+    for name, value in args.arg:
+        catalog.register(name, NqlType(DynamicType(), optional=False), value)
+    for name, text in args.argjson:
+        catalog.register(name, NqlType(DynamicType(), optional=False), _parse_json(text, name))
+
+    query: str = args.query
+    root = lqp.ScanNode(output_type=NqlType(DynamicType(), optional=False), key=_INPUT_KEY)
+    try:
+        plan = Builder(catalog).build(Parser().parse(query), root, _ROOT_NAMES)
+    except NqlError as error:
+        print(f"nq: {format_error(error, query)}", file=sys.stderr)
+        return _QUERY_ERROR
+
+    type_formatter = TypeFormatter()
+    if args.plan:
+        sys.stdout.write(format_lqp(plan, type_formatter=type_formatter))
+        return 0
+    if args.type:
+        print(type_formatter.format(plan.output_type))
+        return 0
+    try:
+        result = Executor(catalog).execute(plan)
+    except ExecutionError as error:
+        print(f"nq: {error}", file=sys.stderr)
+        return _EXECUTION_ERROR
+    _write(result, sys.stdout, compact=args.compact, raw=args.raw)
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="nq",
+        description="Query a JSON document with NQL. The document is bound as `it` and "
+        "`doc`, and a name nothing else defines is read as a field of it.",
+    )
+    parser.add_argument("query", help="the NQL query")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--json", metavar="FILE", help="a JSON file (default: standard input)")
+    source.add_argument(
+        "--jsonl", metavar="FILE", help="a file of JSON values, one per line, read as an array"
+    )
+    parser.add_argument(
+        "--arg",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("NAME", "TEXT"),
+        help="bind NAME to the text TEXT, a dynamic value",
+    )
+    parser.add_argument(
+        "--argjson",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("NAME", "JSON"),
+        help="bind NAME to the JSON value JSON, a dynamic value",
+    )
+    parser.add_argument("-c", "--compact", action="store_true", help="print JSON on one line")
+    parser.add_argument(
+        "-r",
+        "--raw",
+        action="store_true",
+        help="print text without quotes, and a list one element per line",
+    )
+    parser.add_argument(
+        "--type", action="store_true", help="print the query's type, not its result"
+    )
+    parser.add_argument(
+        "--plan", action="store_true", help="print the query's plan, not its result"
+    )
+    return parser
+
+
+def _read_document(args: argparse.Namespace) -> Value:
+    if args.jsonl is not None:
+        with _open(args.jsonl) as file:
+            return [
+                _parse_json(line, f"{args.jsonl}:{number}")
+                for number, line in enumerate(file, start=1)
+                if line.strip()
+            ]
+    path = args.json if args.json is not None else "-"
+    with _open(path) as file:
+        return _parse_json(file.read(), path)
+
+
+def _open(path: str) -> TextIO:
+    if path == "-":
+        return sys.stdin
+    try:
+        return open(path, encoding="utf-8")  # noqa: SIM115 -- closed by the caller's `with`
+    except OSError as error:
+        _fail(f"cannot read {path}: {error.strerror}")
+
+
+def _parse_json(text: str, where: str) -> Value:
+    try:
+        value: Value = json.loads(text)
+    except json.JSONDecodeError as error:
+        _fail(f"{where} is not JSON: {error}")
+    if value is None:
+        _fail(f"{where} is null; nq needs a value")
+    return value
+
+
+def _fail(message: str) -> NoReturn:
+    print(f"nq: {message}", file=sys.stderr)
+    sys.exit(_USAGE_ERROR)
+
+
+def _write(result: Value, out: TextIO, *, compact: bool, raw: bool) -> None:
+    if raw and isinstance(result, list):
+        for element in result:
+            out.write(_format(element, compact=True, raw=True) + "\n")
+        return
+    out.write(_format(result, compact=compact, raw=raw) + "\n")
+
+
+def _format(value: Value, *, compact: bool, raw: bool) -> str:
+    if raw and isinstance(value, str):
+        return value
+    if compact:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(value, ensure_ascii=False, indent=2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -49,7 +49,7 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("input", "input", input_node),)
         case lqp.DynamicCollectNode(value=value, shape=shape):
             return (Slot("value", "value", value), Slot("shape", "shape", shape))
-        case lqp.CastNode(operand=operand):
+        case lqp.CastNode(operand=operand) | lqp.DynamicEntriesNode(operand=operand):
             return (Slot("operand", "operand", operand),)
         case lqp.CoalesceNode(value=value, fallback=fallback):
             return (Slot("value", "value", value), Slot("fallback", "fallback", fallback))

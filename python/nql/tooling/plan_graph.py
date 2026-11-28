@@ -115,6 +115,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "dynamic_elements"
             case lqp.DynamicCollectNode():
                 kind = "dynamic_collect"
+            case lqp.DynamicEntriesNode():
+                kind = "dynamic_entries"
             case lqp.CastNode(try_=try_):
                 kind = "try_cast" if try_ else "cast"
             case _:

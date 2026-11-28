@@ -264,6 +264,20 @@ def _dynamic_collect(value: Value, shape: Value, depth: int) -> Value:
     return _apply_per_row(depth, collect, value, shape)
 
 
+def _dynamic_entries(value: Value, depth: int) -> Value:
+    """Per row of the first `depth` axes, an object's fields as `{key,
+    value}` structs; null for anything else."""
+
+    def entries(row: Value) -> Value:
+        if row is SKIPPED:
+            return SKIPPED
+        if not isinstance(row, dict):
+            return None
+        return [{"key": key, "value": field} for key, field in row.items()]
+
+    return _apply_per_row(depth, entries, value)
+
+
 def _cast(value: Value, target: NqlType, try_: bool, depth: int) -> Value:
     """Each element, one per row of the first `depth` axes, converted to
     `target`; a cast if gives null where a cast raises."""
@@ -378,6 +392,8 @@ class Executor:
                 )
             case lqp.DynamicCollectNode(value=value, shape=shape, depth=depth):
                 return _dynamic_collect(self.execute(value), self.execute(shape), depth)
+            case lqp.DynamicEntriesNode(operand=operand):
+                return _dynamic_entries(self.execute(operand), len(operand.output_type.cardinality))
             case lqp.CastNode(operand=operand, target=target, try_=try_):
                 return _cast(
                     self.execute(operand), target, try_, len(operand.output_type.cardinality)

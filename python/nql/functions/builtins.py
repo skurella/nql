@@ -5,6 +5,7 @@ from collections.abc import Callable
 from nql.errors import ExecutionError
 from nql.functions.declarations import (
     AggregateFunction,
+    EntriesFunction,
     FlattenFunction,
     GroupFunction,
     HasValueFunction,
@@ -307,4 +308,5 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
     "has_value": HasValueFunction("has_value"),
+    "entries": EntriesFunction("entries"),
 }

@@ -14,6 +14,7 @@ class Minted(Enum):
     VALUE = "value"  # one list per group: the group's rows
     ELEMENTS = "elements"  # the elements of a dynamic value a step walks
     CAST = "cast"  # a list level a cast to a list type creates
+    ENTRIES = "entries"  # the entries of a dynamic object
 
 
 @dataclass(frozen=True)

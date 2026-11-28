@@ -123,6 +123,8 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"dynamic_elements {self.visit(input_node)}"
             case lqp.DynamicCollectNode(value=value, shape=shape, depth=depth):
                 expr = f"dynamic_collect {self.visit(value)} like {self.visit(shape)} depth {depth}"
+            case lqp.DynamicEntriesNode(operand=operand):
+                expr = f"dynamic_entries {self.visit(operand)}"
             case lqp.CastNode(operand=operand, target=target, try_=try_):
                 operator = "try_cast" if try_ else "cast"
                 target_text = self._type_formatter.format(target)

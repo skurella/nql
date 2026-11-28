@@ -93,8 +93,21 @@ class Builder:
         # span.
         self._argument_inputs: set[lqp.LQPNode] = set()
 
-    def build(self, node: ast.Expression) -> lqp.LQPNode:
-        return self.visit(node, [SchemaFrame(self._catalog)])
+    def build(
+        self,
+        node: ast.Expression,
+        root: lqp.LQPNode | None = None,
+        root_names: tuple[str, ...] = (ast.IT,),
+    ) -> lqp.LQPNode:
+        """The LQP of the query `node`. Given a `root`, the query is applied
+        to it as a projection's body is to its element: each of `root_names`
+        names the root, and its fields are in scope (a dynamic root's
+        through the fallback to a dynamic element)."""
+        scope: Scope = [SchemaFrame(self._catalog)]
+        if root is not None:
+            scope.append(InputFrame(root))
+            scope += [BoundNameFrame(root, bound_name=name) for name in root_names]
+        return self.visit(node, scope)
 
     def lqp_of(self, node: ast.Node) -> lqp.LQPNode:
         """The LQP built for an AST node, lifted to its context."""
@@ -348,6 +361,10 @@ class Builder:
         right_type = right.output_type
         operator = self._functions.binary_operator(node.op)
         element_type = operator.resolve(left_type.element, right_type.element)
+        if element_type is None and DynamicType() in (left_type.element, right_type.element):
+            raise AnnotationError(
+                f"operator '{node.op}' takes no dynamic operand; cast it first", node.span
+            )
         if element_type is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         context = context_cardinality(scope)
@@ -384,6 +401,10 @@ class Builder:
         operand_type = operand.output_type
         operator = self._functions.unary_operator(node.op)
         element_type = operator.resolve(operand_type.element)
+        if element_type is None and isinstance(operand_type.element, DynamicType):
+            raise AnnotationError(
+                f"unary '{node.op}' takes no dynamic operand; cast it first", node.span
+            )
         if element_type is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
