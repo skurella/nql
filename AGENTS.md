@@ -181,6 +181,12 @@ These apply to every agent that prepares a PR:
   fact, such as a type's flags, has no default, so every construction
   states it. Give each block of a long function a one-line comment
   saying what it does.
+- **Keep built nodes alive.** The LQP builder keys what it built by
+  `id(node)`, so code that makes AST or LQP nodes outside the parser
+  keeps them referenced for the builder's lifetime: a freed node's
+  reused id trips "AST node built twice".
+- **Examples in a README are executed by a test**, so their outputs
+  cannot drift.
 - **Tests mirror the source tree.** Tests for `nql/<path>/<module>.py`
   go in `tests/<path>/test_<module>.py`: test directories carry the
   source directories' names, and a `test_` name stands for a source
