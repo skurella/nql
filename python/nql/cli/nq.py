@@ -13,6 +13,7 @@ line, as one array.
 
 import argparse
 import json
+import math
 import re
 import sys
 from typing import NoReturn, TextIO
@@ -39,6 +40,8 @@ _ROOT_NAMES = ("doc", "it")
 # A name a query can write (the grammar's IDENT).
 _NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
 
+# Words the grammar reserves.
+_KEYWORDS = frozenset({"true", "false", "and", "or", "not"})
 _USAGE_ERROR = 2
 _QUERY_ERROR = 3
 _EXECUTION_ERROR = 5
@@ -50,6 +53,10 @@ def main(argv: list[str] | None = None) -> int:
     document_type = _document_type(document)
     catalog = SchemaCatalog()
     catalog.register(_INPUT_KEY, document_type, document)
+    names = [name for name, _ in [*args.arg, *args.argjson]]
+    for name in names:
+        if names.count(name) > 1:
+            _fail(f"cannot bind {name!r} twice")
     for name, value in args.arg:
         catalog.register(_arg_name(name), NqlType(DynamicType(), optional=False), value)
     for name, text in args.argjson:
@@ -78,7 +85,12 @@ def main(argv: list[str] | None = None) -> int:
     except ExecutionError as error:
         print(f"nq: {error}", file=sys.stderr)
         return _EXECUTION_ERROR
-    _write(result, sys.stdout, compact=args.compact, raw=args.raw)
+    try:
+        _write(result, sys.stdout, compact=args.compact, raw=args.raw)
+    except ValueError as error:
+        # Too large a number, or an infinity from arithmetic.
+        print(f"nq: the result is not JSON: {error}", file=sys.stderr)
+        return _EXECUTION_ERROR
     return 0
 
 
@@ -128,10 +140,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print text without quotes, and a list one element per line",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
         "--type", action="store_true", help="print the query's type, not its result"
     )
-    parser.add_argument(
+    output.add_argument(
         "--plan", action="store_true", help="print the query's plan, not its result"
     )
     return parser
@@ -140,8 +153,8 @@ def _parser() -> argparse.ArgumentParser:
 def _arg_name(name: str) -> str:
     """`name`, which an --arg or --argjson binds: a name a query can write,
     other than the document's."""
-    if not _NAME.fullmatch(name) or name in _ROOT_NAMES:
-        _fail(f"cannot bind {name!r}: not a name, or one of {', '.join(_ROOT_NAMES)}")
+    if not _NAME.fullmatch(name) or name in _ROOT_NAMES or name in _KEYWORDS:
+        _fail(f"cannot bind {name!r}: not a name, a keyword, or one of {', '.join(_ROOT_NAMES)}")
     return name
 
 
@@ -172,10 +185,18 @@ def _open(path: str) -> TextIO:
 
 def _parse_json(text: str, where: str) -> Value:
     try:
-        value: Value = json.loads(text, parse_constant=_reject_constant)
+        value: Value = json.loads(text, parse_constant=_reject_constant, parse_float=_finite_float)
     except (json.JSONDecodeError, ValueError) as error:
         _fail(f"{where} is not JSON: {error}")
     return value
+
+
+def _finite_float(text: str) -> float:
+    """A JSON number with a fraction or exponent, which must fit a float."""
+    number = float(text)
+    if math.isinf(number):
+        raise ValueError(f"{text} is too large")
+    return number
 
 
 def _reject_constant(constant: str) -> NoReturn:
@@ -200,8 +221,8 @@ def _format(value: Value, *, compact: bool, raw: bool) -> str:
     if raw and isinstance(value, str):
         return value
     if compact:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    return json.dumps(value, ensure_ascii=False, indent=2)
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)
 
 
 if __name__ == "__main__":

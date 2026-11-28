@@ -248,14 +248,16 @@ $ nq --json examples/package.json -c '{deps: count(entries(dependencies)), dev: 
 | A step on a list of dynamic values binds each value. | `it.(user.age::?int)` |
 | A step after a field binds each field value's elements; in parentheses, the whole path's. | `it.amount.(...)`, `(it.amount).(...)` |
 | Operators, aggregates and functions need a cast. | `amount::?float ?? 0.0` |
-| `x::T` raises on null or a value that doesn't convert; `x::?T` gives null. Casts convert and apply to each element. | `"41"::int`, `user.age::?int` |
-| A list level comes only from a cast to `list(T)`. | `tags::?list(text)` |
+| `x::T` raises on null or a value that doesn't convert; `x::?T` gives null. Casts convert and apply to each element: to cast each element of an array document, `it.(it::list(int))`, not `it::list(list(int))`. | `"41"::int`, `user.age::?int` |
+| A list level comes only from a cast to `list(T)`, or from `entries(x)`. | `tags::?list(text)` |
 | A bare name no frame defines is a field of the innermost dynamic element. | `it.{id::int}` |
 | `entries(x)` lists a dynamic object's fields. | `entries(scripts).key` |
 
 Cast targets: `int`, `float`, `text`, `bool`, `timestamp`, `dynamic`,
-`list(T)`, `struct{name: T, ...}`, each optional with `?`. A keyless field
-`{id::int}` takes its name from the cast's operand.
+`list(T)`, `struct{name: T, ...}`, each optional with `?`. A struct is
+read by field name: extra fields are ignored, and a missing field must be
+optional. A keyless field `{id::int}` takes its name from the cast's
+operand. A name bound with `--arg` wins over a field of the same name.
 
 ## Known gaps
 
@@ -266,13 +268,29 @@ prototype:
   `labels`). Steps handle both, but `::?list(T)` gives null for the single
   value, and there's no way to wrap it in a list.
 - **A misspelled name is a null, not an error**, inside any step over
-  dynamic values: `it.(idd::?int)` is all nulls. This includes a static
-  field you misremember: in `group(...).{key.name}`, if the group's rows
-  have no `key`, `key` is read from the dynamic element.
+  dynamic values, and at the top level of an object document. This
+  includes a static field you misremember: `group`'s rows have no `key`
+  field (the key's fields are spliced in), so here `key` is read from the
+  document:
+
+  ```console
+  $ nq --json examples/orders.json -c 'group(orders::list(dynamic).{id::text}, by: {id}).{id, n: key.name}'
+  [{"id":"A-1","n":null},{"id":"A-2","n":null},{"id":"A-3","n":null},{"id":"A-4","n":null}]
+  ```
+
+- **An outer field needs a binder inside a nested step.** The innermost
+  dynamic element claims a bare name: in `orders.(items.{t: title, o: id})`,
+  `id` is the item's. Write `orders.(o => o.items.{t: title, o: o.id})`.
 - **`??` evaluates its fallback in every row** on the optional-values
   branch this prototype is built on. So `name::?text ?? it::text` raises
   where `name` is present but `it` isn't text. Write `it::?text`.
 - **No `[0]`.** Integer indexing is in a separate open PR.
+- **A key that is not a name**, such as `"+1"`, can only be read through
+  `entries`.
+- **Little to do with text and timestamps**: no concatenation, and no
+  comparison other than `=` and `!=`.
+- **Run-time errors don't say where**: `cannot cast null to int` names
+  neither the cast nor the row.
 - **A filter needs `bool`, not `bool?`.** So compare a `::?` result inside
   `?? false`, or default it first:
   `it[(status::?int ?? 0) >= 500]`.

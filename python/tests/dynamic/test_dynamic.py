@@ -79,6 +79,16 @@ CASES: list[tuple[str, Value, str]] = [
     ("events.(it.id::int::dynamic)", [1, 2, 3, 4], "dynamic @ (A,)"),
     ('events.("１２"::?int)', [None, None, None, None], "int? @ (A,)"),
     (
+        "events.({b: 1, a: id::int}::struct{a: int, c: text?})",
+        [{"a": 1, "c": None}, {"a": 2, "c": None}, {"a": 3, "c": None}, {"a": 4, "c": None}],
+        "{a: int, c: text?} @ (A,)",
+    ),
+    (
+        "events.({t: tags}::?struct{t: list(text)})",
+        [{"t": ["new", "vip"]}, None, None, {"t": []}],
+        "{t: text @ (B,)}? @ (A,)",
+    ),
+    (
         "events.({a: id::int}::struct{a: float?})",
         [{"a": 1.0}, {"a": 2.0}, {"a": 3.0}, {"a": 4.0}],
         "{a: float?} @ (A,)",
@@ -138,7 +148,8 @@ def test_dynamic(query: str, expected: Value, expected_type: str) -> None:
         ("events.(it::integer)", "unknown type 'integer'"),
         ("events.(it.id::int::list(int))", "only a dynamic value can be cast to a list"),
         ("events.(it.id::int::bool)", "cannot cast between these types"),
-        ("events.({a: 1}::struct{b: int})", "a struct casts only to a struct with its fields"),
+        ("events.({a: 1}::struct{b: int})", "field 'b' is missing and not optional"),
+        ("events.({a: 1}::struct{a: bool})", "field 'a': cannot cast between these types"),
         ("events.({a: 1}::int)", "a struct casts only to a struct or to dynamic"),
         ("events.(it::struct{a: int, a: text})", "duplicate field 'a'"),
         ("entries(events.(it.id::int))", "entries takes a dynamic value"),

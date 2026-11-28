@@ -3,6 +3,7 @@
 import os
 import re
 import shlex
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,8 @@ def _examples() -> list[tuple[str, str]]:
     for block in re.findall(r"```console\n(.*?)```", readme, flags=re.DOTALL):
         command: str | None = None
         output: list[str] = []
-        for line in block.splitlines():
+        # A block inside a list item is indented.
+        for line in textwrap.dedent(block).splitlines():
             if line.startswith("$ "):
                 if command is not None:
                     examples.append((command, "\n".join(output)))

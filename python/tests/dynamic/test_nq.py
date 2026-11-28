@@ -138,3 +138,43 @@ def test_jsonl_null_lines(capsys: pytest.CaptureFixture[str], tmp_path: Path) ->
     path.write_text('{"a": 1}\nnull\n{"a": 2}\n')
     assert _nq(capsys, "--jsonl", str(path), "-c", "it.(a::?int)") == (0, "[1,null,2]\n", "")
     assert _nq(capsys, "--jsonl", str(path), "--type", "it") == (0, "dynamic? @ (A,)\n", "")
+
+
+@pytest.mark.parametrize(
+    ("document", "query"),
+    [
+        ('{"a": "' + "1" * 5000 + '"}', "a::?int"),
+        ('{"a": 1' + "0" * 400 + "}", "a::?float"),
+        ('{"a": "1e999"}', "a::?float"),
+    ],
+)
+def test_numbers_too_large_do_not_convert(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, document: str, query: str
+) -> None:
+    path = tmp_path / "big.json"
+    path.write_text(document)
+    assert _nq(capsys, "--json", str(path), query) == (0, "null\n", "")
+
+
+def test_infinity_is_not_json(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    path = tmp_path / "inf.json"
+    path.write_text('{"a": 1e999}')
+    with pytest.raises(SystemExit):
+        main(["--json", str(path), "it"])
+    assert "is too large" in capsys.readouterr().err
+
+
+def test_result_too_large(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
+    query = "{a: 1e300::int}.{b: a * a}.{c: b * b}.{d: c * c}.{e: d * d}.e"
+    status, out, err = _nq(capsys, "--json", events_file, query)
+    assert (status, out) == (5, "")
+    assert err.startswith("nq: the result is not JSON")
+
+
+def test_args_once_and_not_keywords(capsys: pytest.CaptureFixture[str], events_file: str) -> None:
+    with pytest.raises(SystemExit):
+        main(["--json", events_file, "--arg", "x", "1", "--argjson", "x", "2", "it"])
+    assert "twice" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["--json", events_file, "--arg", "true", "1", "it"])
+    assert "keyword" in capsys.readouterr().err

@@ -987,37 +987,58 @@ _CONVERSIONS: dict[type, tuple[type, ...]] = {
 }
 
 
-def _check_castable(source: ElementType, target: NqlType, span: Span) -> None:
+def _check_castable(source: ElementType, target: NqlType, span: Span, field: str = "") -> None:
     """Raise unless a cast can convert an element of type `source` to
     `target`. A dynamic element converts to anything, and anything without
     list levels to `dynamic`. A typed element converts only to a target
     without list levels: a scalar to the scalars `_CONVERSIONS` lists, a
-    struct to a struct with the same field names, field by field."""
+    struct to a struct field by field (`_check_struct_castable`). `field`
+    names the field being checked, for the message."""
+    where = f"field {field!r}: " if field else ""
     match source, target:
         case DynamicType(), _:
             return
         case _, NqlType(cardinality=()) if isinstance(target.element, DynamicType):
             return
         case _, NqlType(cardinality=(_, *_)):
-            raise AnnotationError("only a dynamic value can be cast to a list", span)
-        case StructType(fields=source_fields), NqlType(element=StructType(fields=target_fields)):
-            if [f.name for f in source_fields] != [f.name for f in target_fields]:
-                raise AnnotationError("a struct casts only to a struct with its fields", span)
-            for source_field, target_field in zip(source_fields, target_fields, strict=True):
-                source_type = source_field.field_type
-                target_type = target_field.field_type
-                if len(source_type.cardinality) != len(target_type.cardinality):
-                    raise AnnotationError(
-                        f"field {source_field.name!r} has another number of list levels", span
-                    )
-                element_target = NqlType(target_type.element, optional=target_type.optional)
-                _check_castable(source_type.element, element_target, span)
+            raise AnnotationError(f"{where}only a dynamic value can be cast to a list", span)
+        case StructType(), NqlType(element=StructType() as target_struct):
+            _check_struct_castable(source, target_struct, span, field)
         case StructType(), _:
-            raise AnnotationError("a struct casts only to a struct or to dynamic", span)
+            raise AnnotationError(f"{where}a struct casts only to a struct or to dynamic", span)
         case _, _ if type(target.element) in _CONVERSIONS.get(type(source), ()):
             return
         case _:
-            raise AnnotationError("cannot cast between these types", span)
+            raise AnnotationError(f"{where}cannot cast between these types", span)
+
+
+def _check_struct_castable(source: StructType, target: StructType, span: Span, field: str) -> None:
+    """Raise unless a struct of type `source` casts to `target`, by the rule a
+    dynamic object follows: each target field is read by name, so extra
+    source fields are ignored and a missing one must be optional."""
+    for target_field in target.fields:
+        name = f"{field}.{target_field.name}" if field else target_field.name
+        target_type = target_field.field_type
+        if not source.has_field(target_field.name):
+            if not optional_at(target_type, 0):
+                raise AnnotationError(f"field {name!r} is missing and not optional", span)
+            continue
+        source_type = source.get_field(target_field.name).field_type
+        # A field converts as a cast of each element converts, with the
+        # field's list levels on both sides; a dynamic field takes any.
+        source_levels = len(source_type.cardinality)
+        target_levels = len(target_type.cardinality)
+        match source_type.element, target_type.element:
+            case DynamicType(), _ if source_levels <= target_levels:
+                continue
+            case _, DynamicType() if target_levels <= source_levels:
+                continue
+            case _:
+                pass
+        if source_levels != target_levels:
+            raise AnnotationError(f"field {name!r} has another number of list levels", span)
+        element_target = NqlType(target_type.element, optional=target_type.optional)
+        _check_castable(source_type.element, element_target, span, name)
 
 
 class _NodeSpans:

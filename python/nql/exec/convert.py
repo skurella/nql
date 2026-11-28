@@ -2,6 +2,7 @@
 converts the value to the target type, or fails."""
 
 import json
+import math
 import re
 from datetime import datetime
 
@@ -36,7 +37,8 @@ def convert(value: Value, target: NqlType) -> Value:
     CastFailure when it, or any part of it, does not convert."""
     try:
         return _convert(value, target)
-    except _Mismatch:
+    except (_Mismatch, ValueError, OverflowError):
+        # A number too large to convert does not convert either.
         raise CastFailure(type_syntax(target)) from None
 
 
@@ -63,6 +65,13 @@ def _convert(value: Value, target: NqlType) -> Value:
     return _convert_element(value, target.element)
 
 
+def _finite(number: float) -> float:
+    """`number`, which must be finite: JSON has no infinity."""
+    if math.isinf(number):
+        raise _Mismatch
+    return number
+
+
 def _convert_element(value: Value, element: ElementType) -> Value:
     match element:
         case DynamicType():
@@ -84,9 +93,9 @@ def _convert_element(value: Value, element: ElementType) -> Value:
                 case bool():
                     raise _Mismatch
                 case int() | float():
-                    return float(value)
+                    return _finite(float(value))
                 case str() if _NUMBER.fullmatch(value.strip()):
-                    return float(value.strip())
+                    return _finite(float(value.strip()))
                 case _:
                     raise _Mismatch
         case TextType():
