@@ -291,3 +291,94 @@ orders are on the table:
   [packages notes](https://github.com/skurella/nql/blob/claude/laughing-ramanujan-luv7ni/docs/2026-11-22%20packages.md)
   would make `dynamic` a type of a `json` package rather than a kernel
   type.
+
+## Prototype
+
+Branch
+[`semi-structured-prototype`](https://github.com/skurella/nql/tree/semi-structured-prototype),
+built on the open optional-values stack (#134–#137, for `??`, `has_value`,
+`!` and null-skipping steps). It implements the decisions above and the
+`nq` command, which queries a JSON file the way `jq` does:
+[`nq/README.md`](https://github.com/skurella/nql/blob/semi-structured-prototype/nq/README.md)
+has a tour and recipes over the example files in `nq/examples/`, each
+checked by a test.
+
+### Assumptions the prototype made (for confirmation)
+
+1. **Cast syntax.** `x::T` and `x::?T` bind like a step, as `!` does:
+   `it.id::int + 1` is `(it.id::int) + 1`, and `x::struct{a: int}.a`
+   reads the cast's field. Targets: `int`, `float`, `text`, `bool`,
+   `timestamp`, `dynamic`, `list(T)`, `struct{name: T, ...}`, each
+   optional with `?`. "Cast if" is called `cast_if` in code and plan.
+2. **Conversion table.** A dynamic value converts from its natural type.
+   `int` and `float` convert to each other, `float` to `int` only without
+   a fraction. Text that is an ASCII number converts to `int` or `float`,
+   with surrounding spaces ignored; `"true"` and `"false"` convert to
+   `bool`. A number or a bool converts to text, spelled as in JSON. Text
+   in ISO 8601 converts to `timestamp`, kept as text. Anything converts
+   to `dynamic`. A struct target ignores extra fields, reads a missing
+   field as null, and fails as a whole when one field fails. A list
+   target needs an array; a single value is not wrapped. A typed struct
+   casts to a struct with the same field names, field by field.
+3. **A step after a dynamic field read applies inside it.** `d.f.(e)` is
+   built as `d.($e => $e.f.(e))`, so a dynamic path binds what a typed
+   path binds: `doc.amount.(e)` walks each amount, as
+   `customers.orders.(e)` binds one order, and `(doc.amount).(e)` walks
+   the array `doc.amount` gives, as `(customers.orders).(e)` binds each
+   customer's list. A path of field reads alone reads through arrays as
+   decided. Without this, `doc.amount.(e)` walked the outer array, and a
+   typed and a dynamic path disagreed after the cast.
+4. **How a dynamic step is built.** The step's input gets an axis of its
+   own with a fresh alignment (`DynamicElementsNode`): an array's
+   elements, or a single value as its one element. The body is then
+   built like any step body, names from enclosing frames are lifted over
+   that axis as usual, and `DynamicCollectNode` turns the result back
+   into one dynamic value. The types and
+   [cardinality.md](cardinality.md) are unchanged. A filter that drops a
+   single non-array value gives null.
+5. **The order of the name fallback.** Catalog names win: the dynamic
+   element is consulted after every frame.
+6. **`entries(x)`**, a new function: the fields of a dynamic object, per
+   element of `x`, as a list of `{key: text, value: dynamic?}`; null for
+   anything that is not an object. It is how an object used as a map is
+   read. Its type is `list(struct{key: text, value: dynamic?})?`.
+7. **A keyless field takes a cast's operand's name**: `{id::int}` is
+   `{id: id::int}`.
+8. **`nq` declares the document's outermost shape**, as a catalog
+   declares an entry: a JSON array, or a `--jsonl` file, is
+   `list(dynamic)` (elements optional when one is null), so `count(it)`
+   and `it.{id::int}` need no cast; anything else is one dynamic value,
+   whose fields are bare names. The document is named `it` and `doc`,
+   since inside a struct literal `it` names `{}`. `--arg` and
+   `--argjson` bind catalog names to dynamic values.
+
+### Findings
+
+- **Implementation cost of the decided design is small.** Two nodes for
+  steps, one for field reads, one for casts, a second pass in `resolve`;
+  no change to lifts, alignment or the cardinality rules.
+- **No existing query changed.** Of 6,891 corpus and generated queries
+  (`tools/querydiff.py`), the 51 that differ use the new syntax, or are
+  parse errors whose message names `?` as a token.
+- **A misspelled name is a silent null** under the fallback, at any
+  depth inside a dynamic step, and in `nq` everywhere at the top level of
+  an object document. It also catches misremembered static names: in
+  `group(...).{name: key.name}` over rows without `key`, `key` was read
+  from the document. The decision stands; the cost is now concrete.
+- **A list in some rows and a single value in others** has no
+  workaround: steps handle both, but a cast to `list(T)` fails on the
+  single value, and the language has no list literal to wrap it. It
+  appears in three of the four example files (`tags`, `labels`,
+  `items`).
+- **Casting is mostly at the boundary.** The natural style is to project
+  the fields needed with casts (`it.{author: user.login::text, ...}`) and
+  then use typed NQL, `group` included. `group` cannot take dynamic
+  elements.
+- **Filters on a cast if need a default.** A predicate must be `bool`, so
+  `it[(status::?int ?? 0) >= 500]`; without parentheses, `??` binds
+  looser than `>=` and the query is a type error.
+- **`??` evaluates its fallback in every row** on the stack the
+  prototype is built on, so `name::?text ?? it::text` raises where `it`
+  is not text; the fallback needs `::?` too until error propagation for
+  `??` lands.
+
