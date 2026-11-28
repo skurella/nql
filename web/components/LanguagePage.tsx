@@ -71,8 +71,9 @@ export default function LanguagePage() {
 
               <FeatureBlock name="Optional values">
                 <p className="prose">
-                  A projection or filter of a null value gives null, and a body's errors come only
-                  from the rows it applies to.
+                  A projection or filter of a null value gives null. An expression raises an error
+                  only where its value is needed: after <code>has_value(mark) and</code>,{" "}
+                  <code>mark!</code> never fails on a null <code>mark</code>.
                 </p>
               </FeatureBlock>
 
