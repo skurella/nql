@@ -10,7 +10,7 @@ from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
 from nql.types import BoolType, FieldDef, FloatType, IntType, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, Minted
-from tests.catalog import table_alignment
+from tests.catalogs import table_alignment
 
 a = table_alignment()
 b = table_alignment()

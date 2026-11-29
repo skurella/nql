@@ -2,15 +2,8 @@ import pytest
 
 from nql.catalog import SchemaCatalog
 from nql.planner.parser import Parser
-from tests.conftest import ExecutorChecker, compile_query
-from tests.queries import BINDER_EQUIVALENCES, BINDER_QUERIES
-
-
-@pytest.mark.parametrize("source", BINDER_QUERIES)
-def test_binder_queries(
-    source: str, catalog: SchemaCatalog, executor_matches_snapshot: ExecutorChecker
-) -> None:
-    assert executor_matches_snapshot(source, catalog)
+from tests.conftest import compile_query
+from tests.queries import BINDER_EQUIVALENCES
 
 
 @pytest.mark.parametrize(("binder", "it"), BINDER_EQUIVALENCES)

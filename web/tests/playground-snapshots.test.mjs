@@ -3,9 +3,8 @@
  * python/tests/queries.py: the text plan, the plan graph with its source spans,
  * the result and its type, the hover types and errors, as the playground's own
  * bridge (`compilerBridge`) returns them. Also the schema panel of each catalog.
- * Site queries run on the sample catalog; python/tests/queries.py on
- * python/tests/catalog.py, and its `OPTIONAL_` lists on
- * python/tests/optional_catalog.py, as the Python tests run them.
+ * Site queries run on the sample catalog; each family of python/tests/queries.py
+ * on the catalog it names in python/tests/catalogs.py, as the Python tests run them.
  *
  * A change to what a query plans, returns or types shows up as a diff of
  * tests/playground-snapshots.test.mjs.snapshot. After an intended change,
@@ -36,44 +35,43 @@ const snapshots = snapshotEntries(import.meta.url);
 // own that `--test-name-pattern` can pick out.
 const pyodide = await loadWithBridge(compilerBridge);
 
-// The corpus and its catalog import nothing but `nql`.
-pyodide.FS.mkdirTree(corpusDir);
-for (const [file, module] of [
-  ["catalog.py", "corpus_catalog"],
-  ["optional_catalog.py", "corpus_optional_catalog"],
-  ["queries.py", "corpus_queries"],
-]) {
-  pyodide.FS.writeFile(`${corpusDir}/${module}.py`, readFileSync(join(repoDir, "python/tests", file), "utf8"));
+// The queries and their catalogs, as the package `tests` they are in Python;
+// they import nothing but `nql` and each other.
+pyodide.FS.mkdirTree(`${corpusDir}/tests`);
+for (const file of ["__init__.py", "catalogs.py", "queries.py"]) {
+  pyodide.FS.writeFile(`${corpusDir}/tests/${file}`, readFileSync(join(repoDir, "python/tests", file), "utf8"));
 }
 
-// The bridge's functions read its global `catalog`; each test picks one.
+// The bridge's functions read its global `catalog`; each test picks one. A
+// family of python/tests/queries.py names its catalog; equivalences run on
+// the university catalog, as the Python tests run them.
 pyodide.runPython(`
 sys.path.insert(0, "${corpusDir}")
-import corpus_queries
-from corpus_catalog import build_catalog_alignments, build_test_catalog
-from corpus_optional_catalog import build_optional_catalog
+from tests import queries
+from tests.catalogs import build_university_catalog
 
-catalogs = {
-    "sample": catalog,
-    "corpus": build_test_catalog(build_catalog_alignments()),
-    "optional": build_optional_catalog(),
-}
+catalogs = {"sample": catalog, "university": build_university_catalog()}
+for name, value in vars(queries).items():
+    if isinstance(value, queries.Queries):
+        catalogs[name] = value.catalog()
+    elif name.endswith("_EQUIVALENCES"):
+        catalogs[name] = build_university_catalog()
 `);
 
-// Every upper-case list; an equivalence list's tuples contribute each query once.
-const corpusLists = toJs(pyodide.runPython(`
-def corpus_list(entries):
-    queries = []
-    for entry in entries:
-        for query in entry if isinstance(entry, tuple) else (entry,):
-            if query not in queries:
-                queries.append(query)
-    return queries
+// Every family and equivalence list; an equivalence list's pairs contribute each query once.
+const corpusEntries = toJs(pyodide.runPython(`
+def queries_of(value):
+    if isinstance(value, queries.Queries):
+        return value.queries
+    found = []
+    for pair in value:
+        found.extend(query for query in pair if query not in found)
+    return found
 
-[[name, corpus_list(entries)] for name, entries in vars(corpus_queries).items() if name.isupper()]
+[[name, queries_of(value)] for name, value in vars(queries).items() if name in catalogs]
 `));
 
-// The site's queries and the corpus all run; these show how each kind of error does not.
+// The site's queries all run; these show how each kind of error does not on the sample catalog.
 const ERROR_QUERIES = [
   "{x: 1",
   "customers.{\n  name,\n  nope\n}",
@@ -93,18 +91,16 @@ snapshots.test("errors", (t) => {
   snapshot(t, ERROR_QUERIES.map(describeQuery));
 });
 
-// The `OPTIONAL_` lists run on python/tests/optional_catalog.py, as the
-// Python tests run them; the others on python/tests/catalog.py.
 snapshots.describe("python/tests/queries.py", () => {
-  for (const [name, queries] of corpusLists) {
+  for (const [name, queries] of corpusEntries) {
     snapshots.test(name, (t) => {
-      useCatalog(name.startsWith("OPTIONAL_") ? "optional" : "corpus");
+      useCatalog(name);
       snapshot(t, queries.map(describeQuery));
     });
   }
 });
 
-for (const name of ["sample", "corpus"]) {
+for (const name of ["sample", "university"]) {
   snapshots.test(`schema panel: ${name} catalog`, (t) => {
     useCatalog(name);
     const proxy = pyodide.runPython("describe_schema()");

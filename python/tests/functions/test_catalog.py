@@ -6,7 +6,7 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types import ElementType, IntType
 from nql.values import Value
-from tests.catalog import build_catalog_alignments, build_test_catalog
+from tests.catalogs import build_university_catalog
 
 
 def _apply_product(values: list[Value]) -> Value:
@@ -28,7 +28,7 @@ def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
         "product", _resolve_product, _apply_product, accepts_optional_elements=False
     )
     functions = FunctionCatalog({**LIST_FUNCTIONS, "product": product}, BINARY_OPS, UNARY_OPS)
-    catalog = build_test_catalog(build_catalog_alignments())
+    catalog = build_university_catalog()
     query = Parser().parse("courses.{title, p: product(lectures.week)}")
 
     lqp_root = Builder(catalog, functions).build(query)

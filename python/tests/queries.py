@@ -1,649 +1,778 @@
-VALUE_CONSTRUCTION_QUERIES = [
-    "42",
-    "0",
-    "3.14",
-    "0.5",
-    '"hello"',
-    "true",
-    "false",
-    "{}",
-    "{x: 1}",
-    '{name: "Alice", age: 42}',
-    "{outer: {inner: 1}}",
-    "{point: {x: 1, y: 2}}",
-    "{a: 1, b: a + 1}",
-    "{a: 1, b: {c: a + 1}}",
-    "{a: 1, b: {c: a}}",
-    "department",
-    "term",
-    # Bare-name shorthand in struct literals: `{name}` desugars to `{name: name}`.
-    "{department}",
-    "{department, term}",
-    "{department, summary: {term}}",
-    # A keyless field takes the name its expression implies:
-    # `{term.{name}}` is `{term: term.{name}}`.
-    "{term.{name, weeks}}",
-    "{term.{name}, n: term.name}",
-    "{term.{name, weeks}.{weeks}}",
-    # Function names are not keywords: outside call position they are
-    # ordinary names, and identifiers that merely start with one lex whole.
-    "{count: 1}",
-    "{sum: 1, x: sum}",
-    "{min: 1, max: 2, avg: min + max}",
-    "{minimum: 1, y: minimum}",
-    "{any: true, all: any}",
-    # A struct literal's input is `{}`: `*` expands nothing.
-    "{*}",
-    "{a: 1, *}",
-    "courses.{x: {*}}",
-    "group(results, by: {k: {*}})",
-    "group(results, by: {student_name}, into: {x: {*}})",
-]
+"""The test queries, by family. Each family's `Queries` names the catalog
+its queries run on (tests/catalogs.py); its snapshot test is
+tests/planner/snapshot/test_<family>.py. An `_EQUIVALENCES` list pairs
+queries on the university catalog that must give the same type, plan and
+result (or the same type and result, as its comment says)."""
 
-SCALAR_EXPRESSION_QUERIES = [
-    "1 + 2",
-    "1 + 2.0",
-    "10 - 3",
-    "2 * 3",
-    "2 * 3 + 1",
-    "(1 + 2) * 3",
-    # `/` always yields a float; `//` floors two ints toward negative infinity.
-    "11 / 2",
-    "10 / -4.0",
-    "7 / 2",
-    "7 // 2",
-    "-7 // 2",
-    "7 // -2",
-    "-7 // -2",
-    "7 // 2 * 2 + 7 % 2",
-    "100 // 5 // 2",
-    "results.{grade, q: grade // 10}",
-    "-5",
-    "-(2 + 3)",
-    "{x: 3}.x * 2",
-    "term.weeks * 2",
-    "grading.pass_mark + grading.distinction_mark",
-    "grading.distinction_mark - grading.pass_mark",
-    "results.{adjusted: grade + 5}",
-    "1 = 1",
-    "1 != 2",
-    "1 < 2",
-    "2 <= 2",
-    "3 > 2",
-    "1 = 1.0",
-    "students.cohort >= 2024",
-    "results.grade > 90",
-    '"hello" = "world"',
-    '"hello" != "world"',
-    "true = false",
-    "true and false",
-    "true or false",
-    "not true",
-    "not (1 = 1)",
-    "(1 < 2) and (3 > 1)",
-    "1 < 2 or 3 > 4",
-    # `%` is floored, like `//`: the result takes the divisor's sign.
-    "7 % 3",
-    "-7 % 3",
-    "7 % -3",
-    "-7 % -3",
-    "7.5 % 2",
-    "-7.5 % 2",
-    "7 % 2.5",
-    # `%` binds like `*`, `/` and `//` (left-associative), looser than unary minus.
-    "1 + 7 % 4",
-    "7 % 3 % 2",
-    "2 * 7 % 4",
-    "7 % 4 * 2",
-    "7 / 2 % 3",
-    "7 // 2 % 3",
-    "-(7 % 3)",
-    "results.{grade, r: grade % 10}",
-]
+from collections.abc import Callable
+from dataclasses import dataclass
 
-FILTER_QUERIES = [
-    "students[cohort >= 2024]",
-    "students[cohort >= 2024].{name}",
-    'students[name = "Ada"].{cohort}',
-    "courses.lectures[week > 1]",
-    "courses.lectures[week > 1].{title}",
-    "students[true]",
-    'students[cohort >= 2024 and name != "Ada"]',
-    "students[not (cohort < 2024)]",
-    "students[cohort >= 2024].{name, next_cohort: cohort + 1}",
-    'students[cohort >= 2024][name = "Ada"]',
-    "students.{n: name, c: cohort}[c >= 2024]",
-    "{filtered: students[cohort >= 2024]}",
-    # A field named like a function, followed by a filter.
-    "courses.{count: lectures}.count[week > 1]",
-    "degrees.{name, count: count(flatten(years.modules))}[count > 2]",
-    "students[cohort % 2 = 0].{name}",
-    # A filter keeps the name of what it filters.
-    "courses.{title, lectures[week > 1]}",
-    "courses.{title, lectures[week > 1].{title}}",
-    "{students[cohort >= 2024]}",
-    # The predicate is one bool per element: the element is `it`.
-    "students.cohort[it >= 2024]",
-]
+from nql.catalog import SchemaCatalog
+from tests.catalogs import build_optional_catalog, build_university_catalog
 
-GROUP_BY_QUERIES = [
-    "group(results, by: {student_name})",
-    "group(results, by: {student_name}).{student_name, value}",
-    "group(staff, by: {title: title})",
-    "group(results, by: {student_name, course_title})",
-    "group(students.{cohort}, by: {*})",
-    # Without `by:` the key is the whole element: distinct elements, each
-    # with its occurrences in `value`.
-    "group(students.{cohort})",
-    "group(students.{cohort}).{cohort, n: count(value)}",
-    "group(staff)",
-    "group(results, by: {student_name, *})",
-    "group(flatten(courses.lectures), by: {week})",
-    "group(staff, by: {})",
-    "group(results.{count: grade, student_name}, by: {count})",
-    "group(results.{count: grade, student_name}, by: {count}).{count, n: count(value)}",
-    # `value` rows drop the element fields the key carries; others stay,
-    # including an element field named `value`.
-    "group(results, by: {student_name}).{v: value.{*}}",
-    "group(courses, by: {title})",
-    "group(group(results, by: {student_name}), by: {student_name})",
-    # Inside a body over `value`, a key name resolves outward to the group row.
-    "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",
-    'group(results, by: {student_name}).{student_name, v: value[student_name = "Ada"]}',
-    # `by:` is a projection over the element: keys may be computed, renamed,
-    # read from outside the element, or refer to earlier keys. A key that is
-    # not an element field drops nothing from `value`.
-    "group(results, by: {passed: grade >= 90})",
-    "group(results, by: {passed: grade >= 90}).{passed, n: count(value)}",
-    "group(staff, by: {t: title})",
-    "group(results, by: {g: grade, h: g + 1})",
-    # A key named like an element field is that field however it reads it.
-    "group(results, by: {grade: it.grade})",
-    "group(results, by: {g: grade, grade: g})",
-    "group(results, by: {half: grade / 2.0})",
-    "group(results, by: {passed: grade >= 90, *})",
-    "group(flatten(courses.lectures), by: {late: week > 1})",
-    "courses.{x: group(lectures, by: {staff_name})}",
-    "{k: 1, g: group(staff, by: {k})}",
-    "group(courses, by: {n: count(lectures)})",
-    "degrees.{x: group(years, by: {n: count(modules)})}",
-    # Struct and list keys compare by value, lists in order. A key read from
-    # outside the element is the same for every element, so one group.
-    "group(courses, by: {lectures})",
-    "group(courses)",
-    "group(staff, by: {term})",
-    "group(results, by: {k: {s: student_name}})",
-    "group(courses.{w: lectures.week}).{w, n: count(value)}",
-    "students.{x: group(results, by: {name})}",
-    # The output's list key can be aggregated, filtered and grouped again.
-    "group(courses, by: {lectures}).{n: count(lectures)}",
-    "group(courses, by: {lectures})[count(lectures) > 2]",
-    "group(group(courses, by: {lectures}), by: {lectures})",
-    "courses.{x: group(lectures, by: {l: labs.week})}",
-    "group(courses, by: {l: lectures[week > 5]}).{n: count(l), m: count(value)}",
-    "group(results, by: {e: {}})",
-    "group(courses, by: {k: {l: lectures, t: title}})",
-    # Element fields shadow outer names in `by:`; groups nest and compose.
-    "courses.{x: group(lectures, by: {title})}",
-    "courses.(group(lectures, by: {week}))",
-    "courses.{x: group(lectures[week > 1], by: {w: week})}",
-    "courses.{x: group(lectures, by: {})}",
-    # A table named in `by:` is the whole table, the same for every element.
-    "group(results, by: {n: count(results)})",
-    "group(results, by: {student_name}).{v: group(value, by: {passed: grade >= 90})}",
-    # `group` groups the immediate elements of its input; to group across
-    # levels, flatten first: at top level all modules of all years and
-    # degrees; inside `degrees.{...}`, each degree's modules. A degree with
-    # no years, or a year with no modules, contributes no rows.
-    "group(flatten(degrees.years.modules), by: {credits}).{credits, n: count(value)}",
-    "degrees.{name, g: group(flatten(years.modules), by: {credits}).{credits, n: count(value)}}",
-    "group(flatten(courses.(lectures.{week, staff_name})), by: {week}).{week, s: value.staff_name}",
-    # A key reading an enclosing name stays with its row; a whole table read
-    # in a row is grouped whole.
-    "degrees.{name, g: group(flatten(years.modules), by: {d: name, credits})"
-    ".{d, credits, n: count(value)}}",
-    "courses.{title, g: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}}",
-    # `into:` is evaluated once per group: `it` is the group's elements (the
-    # `value` list), key fields are kept and in scope, and aggregates fold
-    # the group.
-    "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
-    "group(results, by: {student_name}, into: {value: it})",
-    "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
-    "group(results, by: {student_name}, into: {top: max(it.grade), n: count(it[grade >= 90])})",
-    # An element's list field is a list of lists per group: `count` counts
-    # the group's elements, and `flatten` reaches the inner ones.
-    "group(courses, by: {staff_name}, into: {n: count(lectures), m: count(flatten(lectures))})",
-    "group(courses, by: {staff_name}, into: {weeks: sum(flatten(lectures.week))})",
-    "group(students.{cohort}, into: {n: count(it)})",
-    "group(staff, by: {}, into: {n: count(it)})",
-    "group(results, by: {student_name}, into: {})",
-    "group(results, into: {n: count(it)}, by: {student_name})",
-    "group(results, by: {student_name}, into: {n: count(it), m: n + 1, k: student_name})",
-    "group(results, by: {student_name}, into: {value: count(it)})",
-    "group(students, by: {cohort}, into: {names: it.name})",
-    "students | group(it, by: {cohort}, into: {n: count(it)})",
-    "group(results, by: {student_name}, into: {n: count(it)}).{student_name, n}",
-    "group(results, by: {student_name}, into: {n: count(it)})[n > 1]",
-    "group(results, by: {student_name}, into: {n: it | count(it)})",
-    "group(results, into: {n: 1})",
-    "group(courses, by: {lectures}, into: {n: count(lectures)})",
-    "group(courses, by: {staff_name}, into: {a: count(it), b: it.{title, n: a}})",
-    # `into:` nests in `into:`, and works inside a filter predicate.
-    (
-        "group(results, by: {student_name},"
-        " into: {a: group(it, by: {p: grade >= 90}, into: {n: count(it), s: student_name})})"
-    ),
-    "courses[count(group(lectures, by: {w: week + count(labs)}, into: {n: count(it)})) > 2]",
-    # Nested steps rebind `it`; the group's list is reached through a sibling.
-    (
-        "group(results, by: {student_name},"
-        " into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})"
-    ),
-    "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
-    # `it` in `into:` is the group's elements whatever binders enclose the
-    # group; a binder inside `into:` names its own step's value.
-    "courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), t: c.title})}",
-    "courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))",
-    "group(results, by: {student_name}, into: {gs: it.(r => r.grade * 2)})",
-    "group(results, by: {student_name}, into: {n: it | xs => count(xs)})",
-    # The group's fields are in scope as lists, and `*` expands them: each
-    # group as a struct of lists.
-    "group(results, by: {student_name}, into: {total: sum(grade)})",
-    "group(results, by: {student_name}, into: {*})",
-    "group(results, by: {student_name}, into: {n: count(it), *})",
-    # `*` skips a field written before it, in `into:` and in `by:`.
-    "group(results, by: {student_name}, into: {grade: count(it), *})",
-    "group(results, by: {g: grade, *})",
-    "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
-    # An element field named `value` is a group field like any other, by
-    # name and through `*`; the group row's own `value` is not in scope.
-    "group(results.{student_name, value: grade}, by: {student_name}, into: {*})",
-    "group(results.{student_name, value: grade}, by: {student_name}, into: {v: value})",
-    "courses.{title, weeks: group(lectures, by: {late: week > 1}, into: {n: count(it)})}",
-    "degrees.{name, by_n: group(years, by: {n: count(modules)}, into: {years: it.year})}",
-    # Over a flattened input, `into:` folds each group.
-    "group(flatten(courses.lectures), by: {week}, into: {n: count(it), titles: it.title})",
-    "degrees.{name, g: group(flatten(years.modules), by: {big: credits >= 20},"
-    " into: {n: count(it)})}",
-    # Other names resolve outward: here the outer group's `value`.
-    (
-        "group(results, by: {student_name})"
-        ".{y: group(value, by: {p: grade >= 90}, into: {v: count(value)})}"
-    ),
-]
 
-FLATTEN_QUERIES = [
-    # `flatten` concatenates every axis of its input past the enclosing
-    # context into one list, with a fresh alignment.
-    "flatten(courses.lectures)",
-    "flatten(courses.lectures)[week = 1].title",
-    "flatten(degrees.years.modules).code",
-    "flatten(degrees.years).year",
-    # Inside a row, each row's input is flattened; a list read whole in the
-    # row is flattened whole.
-    "degrees.{name, codes: flatten(years.modules).code}",
-    "degrees.(flatten(years.modules).code)",
-    "courses.{title, n: count(flatten(courses.lectures))}",
-    # Lateral unnest: carry the enclosing row's fields into the nested rows,
-    # then flatten.
-    "flatten(courses.(lectures.{title, staff_name}))",
-    "flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))",
-    # Fewer levels: flatten part of a path.
-    "flatten(degrees.years).(modules.code)",
-    "group(flatten(courses.lectures), by: {week}).{week, n: count(value)}",
-    # Empty lists contribute no elements.
-    "flatten(degrees[false].years.modules)",
-    "flatten(degrees.years.modules[false])",
-    # Flatten of flatten, and flatten in a filter predicate, a pipe, a `by:`
-    # struct and a context two axes deep.
-    "flatten(flatten(degrees.years).modules)",
-    "degrees[count(flatten(years.modules)) > 2].name",
-    "degrees.years.modules | flatten(it).code",
-    "group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}",
-    "degrees.{y: years.{m: flatten(degrees.years.modules).code}}",
-]
+@dataclass(frozen=True, eq=False)
+class Queries:
+    """Queries and the catalog they run on. Each family adds itself to
+    `FAMILIES` when it is made."""
 
-AGGREGATE_QUERIES = [
-    "count(students)",
-    "count(students.cohort)",
-    "count(students.name)",
-    "count(courses.lectures)",
-    "count(flatten(courses.lectures))",
-    "sum(students.cohort)",
-    "sum(flatten(courses.lectures.week))",
-    "min(students.cohort)",
-    "max(students.cohort)",
-    "avg(students.cohort)",
-    "avg(students.cohort * 1.0)",
-    "courses.{lecture_count: count(lectures)}",
-    "courses.{total_weeks: sum(lectures.week)}",
-    "courses[count(lectures) > 2]",
-    "courses[count(lectures) > 2].{title}",
-    "sum(students.cohort) / count(students)",
-    "courses.{avg_week: sum(lectures.week) / count(lectures)}",
-    "count(students[false])",
-    "sum(students[false].cohort)",
-    # An aggregate folds the first axis past its context: over a nested list
-    # `count` counts the outer list, and `flatten` aggregates every module.
-    "count(degrees.years.modules)",
-    "degrees.{year_count: count(years.modules)}",
-    "count(flatten(degrees.years.modules))",
-    "sum(flatten(degrees.years.modules.credits))",
-    "max(flatten(degrees.years.modules.credits))",
-    "avg(flatten(degrees.years.modules.credits))",
-    "{total: sum(flatten(degrees.years.modules.credits))}",
-    "degrees.{name, credits: sum(flatten(years.modules.credits))}",
-    "degrees.{module_count: count(flatten(years.modules))}",
-    "degrees.{credits_plus_one: sum(flatten(years.modules.credits)) + 1}",
-    "degrees.years.{year, credits: sum(modules.credits)}",
-    "degrees[sum(flatten(years.modules.credits)) > 50].{name}",
-    "degrees[count(flatten(years.modules)) > 0].{name}",
-    # A table named inside a row is the whole table, so every course sees
-    # the same total.
-    "courses.{title, n: count(students)}",
-    "courses[count(students) > 2].{title}",
-    # ...even inside a chain through it: each lecture sees every course's labs.
-    "courses.lectures.{week, n: count(flatten(courses.labs))}",
-    # Without `flatten`, each lecture counts the courses.
-    "courses.lectures.{week, n: count(courses.labs)}",
-    # Struct literals and projections over a single struct add no rows, so
-    # the enclosing row stays the context.
-    "courses.{x: {n: count(lectures)}}",
-    "courses.{x: {n: count(students)}}",
-    "degrees[{y: years}.{n: count(flatten(y.modules))}.n > 2].{name}",
-    "{c: courses}.{n: count(c.lectures)}",
-    # Projections over a group and nested filter predicates set their own rows.
-    "courses.{g: group(lectures, by: {week}).{week, n: count(value)}}",
-    "degrees.{x: count(years[count(modules) > 1])}",
-    "degrees[count(years[count(modules) > 0]) > 1].{name}",
-    # ...and inside a projection or filter over itself.
-    "students[cohort = max(students.cohort)].{name}",
-    "students[cohort = max(students[true].cohort)].{name}",
-    "students[any(students.cohort > 2000)]",
-    "courses.{n: count(courses)}",
-    "courses[true].{n: count(flatten(courses.lectures))}",
-    # A name followed by `(` is a call, whitespace or not, even when a field
-    # of that name is in scope; elsewhere the name is an ordinary field.
-    "count (students)",
-    "courses.{count: count(lectures)}",
-    "courses.{count: count(lectures), n: count}",
-    "count(students.{count: cohort}.count)",
-    "courses.{count: lectures}.{n: count(count)}",
-    "{sum: 1}.{total: sum(students.cohort) + sum}",
-    # `any` and `all` reduce booleans; on an empty input `any` is false and
-    # `all` is true ("MSc Communications" has no years).
-    "any(students.cohort >= 2024)",
-    "any(students.cohort > 2024)",
-    "all(students.cohort >= 2024)",
-    "all(students.cohort >= 2023)",
-    "any(flatten(degrees.years.modules.credits) > 20)",
-    "degrees.{name, a: any(flatten(years.modules.credits) > 15),"
-    " b: all(flatten(years.modules.credits) > 15)}",
-    "degrees[any(flatten(years.modules.credits) > 20)].{name}",
-    "degrees[all(flatten(years.modules.credits) >= 15)].{name}",
-    "degrees[all(flatten(years.modules.credits) > 15)].{name}",
-    "any(students[false].cohort > 0)",
-    "all(students[false].cohort > 0)",
-]
+    catalog: Callable[[], SchemaCatalog]
+    queries: list[str]
 
-ACCESS_AND_PROJECTION_QUERIES = [
-    "{x: 1}.x",
-    '{name: "Alice"}.name',
-    "{a: {b: 99}}.a.b",
-    "term.name",
-    "grading.pass_mark",
-    "{x: 1, y: 2}.{x}",
-    "{x: 1}.{x}",
-    "{x: 1}.{x: x}",
-    "{x: 2}.{z: x * 3}",
-    "{x: 1, y: 2}.{*}",
-    "{x: 1}.{*, y: x + 1}",
-    "{a: 1}.{b: a, c: b + 2}",
-    "{a: 1, b: 2}.{a, b}",
-    "{x: 1}.{a: 2, b: a * x}",
-    "{x: 1, y: 2}.{a: x + y}.{b: a * 2}",
-    "{x: 1}.{}",
-    "{x: 1, y: 2}.{x: 99, *}",
-    # A shorthand field is `name: name`: a sibling ref shares its access node,
-    # `*` skips it, and the input frame shadows the catalog.
-    "{x: 1}.{x, y: x + 1}",
-    "{x: 1, y: 2}.{y, *}",
-    "{students: 1}.{students}",
-    # A keyless field is likewise named by its expression, and a later
-    # sibling refers to it by that name. Parentheses are transparent.
-    "{a: {x: 1, y: 2}}.{a.{x, y}}",
-    "{a: {b: 1}}.{a.{b}, c: a.b + 1}",
-    "students.{term.{name}}",
-    "{a: {x: 1}}.{(a).{x}}",
-    # Function names used as field names.
-    "{count: 1}.count",
-    "{count: 1}.{count}",
-    "{count: 1}.{n: count + 1}",
-    "{group: 1}.{n: group}",
-    "{count: 1}.{count: count}",
-    "{counter: 1}.{x: counter}",
-    "students.{count: cohort}.{count}",
-    "students.{count: cohort, *}",
-    "{x: 1, y: x + 1}.y",
-    "students",
-    "students.name",
-    "students.cohort",
-    "students.{name, cohort}",
-    "students.{student: name}",
-    "students.{student: name, cohort_copy: cohort}",
-    "students.{next_cohort: cohort + 1}",
-    "students.{*}",
-    "students.{x: cohort}.{y: x}",
-    "students.{}",
-    "students.{name}.name",
-    "staff.{name, title}",
-    "courses.{title, staff_name}",
-    "results.{student_name, course_title, grade}",
-]
+    def __post_init__(self) -> None:
+        FAMILIES.append(self)
 
-SCOPE_QUERIES = [
-    # `.` associates to the right, but in `x.s.t` the step `t` does not see
-    # the names of `x`'s element; in `x.(s.t)` it does.
-    "{x: 1}.({a: x + 1}.{b: x})",
-    "courses.(lectures.{week, s: staff_name})",
-    "courses.lectures.{title}",
-    "{students: students, results: results}",
-    "{student_names: students.name}",
-    "{a: students, b: students}",
-    "students.{department: department}",
-    "students.{term_name: term.name}",
-    "students.{report: {name: name, department: department}}",
-    "courses.{department: department, course: title}",
-    "courses.{report: {course: title, term: term.name}}",
-    "courses.{all_results: {grades: results.grade}}",
-    "courses.{all_results: {grades: results.grade, curved: results.grade + 5}}",
-    "courses.{all_results: {rows: results.{student_name, grade}}}",
-    # A shorthand projection field is `name: name`, so it walks outward like any
-    # other name: past the input frame to a catalog entry.
-    "students.{name, department}",
-    "students.{name, term}",
-    "courses.{title, students}",
-    # ...or to a sibling of an enclosing struct literal.
-    "{a: 1, b: {x: 2}.{x, a}}",
-    # ...or to an enclosing projection's input.
-    "{x: 1}.{y: {w: 2}.{w, x}}",
-    # Sibling reference from inside a nested projection over an unrelated source.
-    "courses.{t: title, x: students.{n: t}}",
-    # Outer names denote whole values: a name is paired with the rows of the
-    # context of the frame it resolves in, and is the whole value over the
-    # rest. A table named inside a projection over itself is the whole table.
-    "courses.{current: it, nested: courses}",
-    "students.{current: it, nested: students}.{d: nested.cohort - current.cohort}",
-    "count(courses)",
-    "courses.{x: students.{n: count(courses)}}",
-    "courses.{n: count(flatten(courses.lectures))}",
-    "courses.{n: count(courses.lectures)}",
-    "students.{share: cohort / sum(students.cohort)}",
-    'courses.{x: courses[title = "VLSI Design"]}',
-    "courses.lectures.{week, c: courses.title}",
-    # A field of an outer current element is that element's field at any depth.
-    "students.{name, x: results.{n: name}}",
-    "courses.{x: students.{n: count(lectures)}}",
-    "students.{name, n: count(results[student_name = name])}",
-    "students.{n: name, m: students[name = n]}",
-    "courses.{x: term.{n: name, t: title}}",
-    "courses.{x: term.(name)}",
-    "courses.{t: title, x: lectures.{week, c: t}}",
-    "courses.{x: lectures.{y: staff_name = students.name}}",
-    # A nested list of an enclosing element, read inside a projection over
-    # it, is the whole list; so is a field bound further out.
-    "courses.{x: lectures.{n: count(lectures)}}",
-    "courses.{p: lectures.week, q: lectures.(week + p)}",
-    "courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week",
-    # An operator between two lists applies inside one of them.
-    "students.(cohort + cohort)",
-    "courses.{q: lectures.(week + week)}",
-]
 
-NESTED_CARDINALITY_QUERIES = [
-    "courses.lectures.title",
-    "courses.{lectures}",
-    "courses.lectures.{week, course_titles: courses.title}",
-    "courses.lectures.{week, lab_rooms: courses.labs.room}",
-    "courses.lectures.{meta: {week: week, course_title: title}}",
-    # Names resolved through an enclosing projection's input frame (or an
-    # enclosing sibling), lifted to the inner cardinality.
-    "courses.{x: labs.{t: title}}",
-    "courses.{t: title, x: labs.{n: t}}",
-    "courses.{x: labs.{n: count(lectures)}}",
-    "courses.{x: lectures[count(labs) > 1]}",
-    "courses.{x: lectures[week > count(labs)].{title}}",
-    "courses.{x: labs.{y: lectures.{c: staff_name}}}",
-    "courses.{x: labs.{t: {a: staff_name, b: room}}}",
-    "courses.{m: {t: title}, x: labs.{n: m}}",
-    'courses.{x: labs.{t: staff_name = "Mead" and week > 1}}',
-    'courses.{s: staff_name, x: labs[s = "Mead" or week > 1]}',
-    # Shorthand fields (`{x}` is `{x: x}`) resolving to an enclosing input or sibling.
-    "courses.{x: lectures.{staff_name}}",
-    "courses.{t: title, x: labs.{t, room}}",
-    # Keyless fields through nested tables.
-    "courses.{title, lectures.{week}}",
-    "degrees.{name, years.{modules.{credits}}}",
-    # A step acts on the immediate elements of what it follows. A parenthesized
-    # path is a name holding its value, so after `(degrees.years)` a step acts
-    # on each degree's list of years, an empty one included.
-    "(degrees.years).year",
-    "(degrees.years).{year}",
-    "(degrees.years).{*}",
-    "(degrees.years).{n: count(it)}",
-    "(degrees.years).(count(it))",
-    "(degrees.years).(it[year > 1])",
-    "(degrees.years)[count(it) > 1]",
-    "(degrees.years)[count(it) > 1].(count(it))",
-    "(degrees.years)[count(it) > 0][count(it) > 1]",
-    "(degrees.years.modules)[count(it) > 1]",
-    "(degrees.years.modules).(count(it))",
-    # So does a pipe's bound name, and a field holding a list of lists.
-    "degrees.years | it.{n: count(it)}",
-    "{y: degrees.years}.y.(count(it))",
-    # After a field that adds an axis, the next step goes one axis deeper:
-    # here it acts on each year's list of modules.
-    "(degrees.years).modules.{n: count(it)}",
-    # A path inside a row starts one axis past the row's.
-    "degrees.{y: (years.modules).(count(it))}",
-]
+# Every family, in the order this file defines them.
+FAMILIES: list[Queries] = []
 
-IT_QUERIES = [
-    # A projection over a table: `it` is the current row.
-    "students.{name, s: it}",
-    "students.{n: it.name}",
-    "students.{*, me: it}",
-    # ...over a single struct or scalar: the whole input.
-    "{x: 1}.{y: it}",
-    "term.{t: it, w: it.weeks}",
-    "(42).{x: it, y: it + 1}",
-    # ...over a scalar list: the element; it contributes no field names.
-    "students.cohort.{year: it, next: it + 1}",
-    "students.cohort.{}",
-    "courses.{x: title.{t: staff_name, u: it}}",
-    # A filter: the element being tested.
-    "students[it.cohort >= 2024]",
-    "students.cohort[it >= 2024]",
-    "students.cohort[it >= 2024][it > 0].{c: it}",
-    "students[it.cohort >= 2024].{s: it}",
-    "students.{b: cohort > 2023}.b[it]",
-    "courses.lectures.week[it > 1]",
-    "courses.{x: lectures.week[it > 1]}",
-    "courses.{x: lectures[week > 1].{w: it}}",
-    # Over a group result: the group row.
-    "group(students, by: {cohort}).{g: it, n: count(it.value)}",
-    # A `by:` struct is a projection's struct over the grouped element.
-    "group(students, by: {c: it.cohort})",
-    # `it` passed whole to an aggregate.
-    "courses.{n: count(it.lectures)}",
-    # The innermost binding wins; an outer `it` is reached
-    # through a sibling.
-    "courses.{c: it.title, x: lectures.{w: it.week}}",
-    "courses.{c: it, x: lectures.{w: week, t: c.title}}",
-    "students.{a: it}.{b: it}",
-    "courses.{x: lectures[it.week > 1]}",
-    "degrees[count(years[count(it.modules) > 0]) > 1].{name}",
-    # A struct literal binds `it` to its input, `{}`; a binder names the
-    # outer value.
-    "{a: it}",
-    "{a: students.{s: it}, b: it}",
-    "{a: students.(it), b: it}",
-    "students.{st => r: {s: st, n: st.name}}",
-    # Identifiers that merely start with `it` are ordinary names.
-    "{item: 1, its: 2}.{item, its}",
-]
 
-PIPE_QUERIES = [
-    # `it` is the piped value as a whole, all list levels included.
-    "students | count(it)",
-    "courses.lectures | count(it)",
-    "students | group(it, by: {cohort})",
-    "students | group(it)",
-    "students | s => {a: s.name}",
-    # A chain of pipes associates to the left.
-    "students | group(it, by: {cohort}) | count(it)",
-    # An anonymous let.
-    "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
-    # A scalar on the left.
-    "42 | it + 1",
-    "term.weeks | it * 2",
-    # A pipe as a postfix input.
-    "(students | it).{name}",
-    # Inside a projection field, a filter predicate, a call argument and a
-    # `by:` field. The pipe adds no rows, so the aggregate context is the
-    # enclosing one.
-    "courses.{n: lectures | count(it)}",
-    "degrees[years | count(it) > 0]",
-    "count(students | it)",
-    "count(courses | it.lectures.week)",
-    "sum(flatten(courses | it.lectures.week))",
-    "group(students, by: {c: cohort | it})",
-    # The pipe opens no fields, so names resolve as without it: through an
-    # enclosing input frame...
-    "courses.{x: lectures | title}",
-    "courses.{n: lectures | count(it) + count(labs)}",
-    # ...or to an enclosing sibling. The input need not be used.
-    "{a: 1, b: 2 | a}",
-    # A struct literal on either side stands in the pipe's own position.
-    "courses.{x: lectures | ls => {a: count(ls)}}",
-    "courses.{x: {a: title} | it}",
-    # ...so it differs from the same literal as a projection input, which
-    # is not in a row position.
-    "courses.{x: {a: title} | it.{b: a}}",
-    # An inner pipe rebinds `it` for its body only.
-    "1 | (2 | it) + it",
-    # The loosest operator: the body is the whole `or`.
-    "students | count(it) > 1 or false",
-    # The input is evaluated only when the body reads `it`.
-    "1 / 0 | 2",
-    # The innermost binding wins: a projection or filter inside a pipe body
-    # rebinds `it`, and a pipe inside a projection or filter rebinds it for
-    # its body; the outer value is reached through a sibling.
-    "students | it.{s: it, n: name}",
-    "students[it | it.cohort > 2023]",
-    "courses.{c: it, n: lectures | count(it), t: c.title}",
-    "students.{x: it | it.name}",
-]
+VALUE_CONSTRUCTION_QUERIES = Queries(
+    build_university_catalog,
+    [
+        "42",
+        "0",
+        "3.14",
+        "0.5",
+        '"hello"',
+        "true",
+        "false",
+        "{}",
+        "{x: 1}",
+        '{name: "Alice", age: 42}',
+        "{outer: {inner: 1}}",
+        "{point: {x: 1, y: 2}}",
+        "{a: 1, b: a + 1}",
+        "{a: 1, b: {c: a + 1}}",
+        "{a: 1, b: {c: a}}",
+        "department",
+        "term",
+        # Bare-name shorthand in struct literals: `{name}` desugars to `{name: name}`.
+        "{department}",
+        "{department, term}",
+        "{department, summary: {term}}",
+        # A keyless field takes the name its expression implies:
+        # `{term.{name}}` is `{term: term.{name}}`.
+        "{term.{name, weeks}}",
+        "{term.{name}, n: term.name}",
+        "{term.{name, weeks}.{weeks}}",
+        # Function names are not keywords: outside call position they are
+        # ordinary names, and identifiers that merely start with one lex whole.
+        "{count: 1}",
+        "{sum: 1, x: sum}",
+        "{min: 1, max: 2, avg: min + max}",
+        "{minimum: 1, y: minimum}",
+        "{any: true, all: any}",
+        # A struct literal's input is `{}`: `*` expands nothing.
+        "{*}",
+        "{a: 1, *}",
+        "courses.{x: {*}}",
+        "group(results, by: {k: {*}})",
+        "group(results, by: {student_name}, into: {x: {*}})",
+    ],
+)
+
+
+SCALAR_EXPRESSION_QUERIES = Queries(
+    build_university_catalog,
+    [
+        "1 + 2",
+        "1 + 2.0",
+        "10 - 3",
+        "2 * 3",
+        "2 * 3 + 1",
+        "(1 + 2) * 3",
+        # `/` always yields a float; `//` floors two ints toward negative infinity.
+        "11 / 2",
+        "10 / -4.0",
+        "7 / 2",
+        "7 // 2",
+        "-7 // 2",
+        "7 // -2",
+        "-7 // -2",
+        "7 // 2 * 2 + 7 % 2",
+        "100 // 5 // 2",
+        "results.{grade, q: grade // 10}",
+        "-5",
+        "-(2 + 3)",
+        "{x: 3}.x * 2",
+        "term.weeks * 2",
+        "grading.pass_mark + grading.distinction_mark",
+        "grading.distinction_mark - grading.pass_mark",
+        "results.{adjusted: grade + 5}",
+        "1 = 1",
+        "1 != 2",
+        "1 < 2",
+        "2 <= 2",
+        "3 > 2",
+        "1 = 1.0",
+        "students.cohort >= 2024",
+        "results.grade > 90",
+        '"hello" = "world"',
+        '"hello" != "world"',
+        "true = false",
+        "true and false",
+        "true or false",
+        "not true",
+        "not (1 = 1)",
+        "(1 < 2) and (3 > 1)",
+        "1 < 2 or 3 > 4",
+        # `%` is floored, like `//`: the result takes the divisor's sign.
+        "7 % 3",
+        "-7 % 3",
+        "7 % -3",
+        "-7 % -3",
+        "7.5 % 2",
+        "-7.5 % 2",
+        "7 % 2.5",
+        # `%` binds like `*`, `/` and `//` (left-associative), looser than unary minus.
+        "1 + 7 % 4",
+        "7 % 3 % 2",
+        "2 * 7 % 4",
+        "7 % 4 * 2",
+        "7 / 2 % 3",
+        "7 // 2 % 3",
+        "-(7 % 3)",
+        "results.{grade, r: grade % 10}",
+        "1 - 2",
+        "1.0 + 2",
+        "10 / 4.0",
+        "10.0 / 4",
+        "1 / 1",
+        "-1",
+        "-1.0",
+    ],
+)
+
+
+FILTER_QUERIES = Queries(
+    build_university_catalog,
+    [
+        "students[cohort >= 2024]",
+        "students[cohort >= 2024].{name}",
+        'students[name = "Ada"].{cohort}',
+        "courses.lectures[week > 1]",
+        "courses.lectures[week > 1].{title}",
+        "students[true]",
+        'students[cohort >= 2024 and name != "Ada"]',
+        "students[not (cohort < 2024)]",
+        "students[cohort >= 2024].{name, next_cohort: cohort + 1}",
+        'students[cohort >= 2024][name = "Ada"]',
+        "students.{n: name, c: cohort}[c >= 2024]",
+        "{filtered: students[cohort >= 2024]}",
+        # A field named like a function, followed by a filter.
+        "courses.{count: lectures}.count[week > 1]",
+        "degrees.{name, count: count(flatten(years.modules))}[count > 2]",
+        "students[cohort % 2 = 0].{name}",
+        # A filter keeps the name of what it filters.
+        "courses.{title, lectures[week > 1]}",
+        "courses.{title, lectures[week > 1].{title}}",
+        "{students[cohort >= 2024]}",
+        # The predicate is one bool per element: the element is `it`.
+        "students.cohort[it >= 2024]",
+    ],
+)
+
+
+GROUP_BY_QUERIES = Queries(
+    build_university_catalog,
+    [
+        "group(results, by: {student_name})",
+        "group(results, by: {student_name}).{student_name, value}",
+        "group(staff, by: {title: title})",
+        "group(results, by: {student_name, course_title})",
+        "group(students.{cohort}, by: {*})",
+        # Without `by:` the key is the whole element: distinct elements, each
+        # with its occurrences in `value`.
+        "group(students.{cohort})",
+        "group(students.{cohort}).{cohort, n: count(value)}",
+        "group(staff)",
+        "group(results, by: {student_name, *})",
+        "group(flatten(courses.lectures), by: {week})",
+        "group(staff, by: {})",
+        "group(results.{count: grade, student_name}, by: {count})",
+        "group(results.{count: grade, student_name}, by: {count}).{count, n: count(value)}",
+        # `value` rows drop the element fields the key carries; others stay,
+        # including an element field named `value`.
+        "group(results, by: {student_name}).{v: value.{*}}",
+        "group(courses, by: {title})",
+        "group(group(results, by: {student_name}), by: {student_name})",
+        # Inside a body over `value`, a key name resolves outward to the group row.
+        "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",
+        'group(results, by: {student_name}).{student_name, v: value[student_name = "Ada"]}',
+        # `by:` is a projection over the element: keys may be computed, renamed,
+        # read from outside the element, or refer to earlier keys. A key that is
+        # not an element field drops nothing from `value`.
+        "group(results, by: {passed: grade >= 90})",
+        "group(results, by: {passed: grade >= 90}).{passed, n: count(value)}",
+        "group(staff, by: {t: title})",
+        "group(results, by: {g: grade, h: g + 1})",
+        # A key named like an element field is that field however it reads it.
+        "group(results, by: {grade: it.grade})",
+        "group(results, by: {g: grade, grade: g})",
+        "group(results, by: {half: grade / 2.0})",
+        "group(results, by: {passed: grade >= 90, *})",
+        "group(flatten(courses.lectures), by: {late: week > 1})",
+        "courses.{x: group(lectures, by: {staff_name})}",
+        "{k: 1, g: group(staff, by: {k})}",
+        "group(courses, by: {n: count(lectures)})",
+        "degrees.{x: group(years, by: {n: count(modules)})}",
+        # Struct and list keys compare by value, lists in order. A key read from
+        # outside the element is the same for every element, so one group.
+        "group(courses, by: {lectures})",
+        "group(courses)",
+        "group(staff, by: {term})",
+        "group(results, by: {k: {s: student_name}})",
+        "group(courses.{w: lectures.week}).{w, n: count(value)}",
+        "students.{x: group(results, by: {name})}",
+        # The output's list key can be aggregated, filtered and grouped again.
+        "group(courses, by: {lectures}).{n: count(lectures)}",
+        "group(courses, by: {lectures})[count(lectures) > 2]",
+        "group(group(courses, by: {lectures}), by: {lectures})",
+        "courses.{x: group(lectures, by: {l: labs.week})}",
+        "group(courses, by: {l: lectures[week > 5]}).{n: count(l), m: count(value)}",
+        "group(results, by: {e: {}})",
+        "group(courses, by: {k: {l: lectures, t: title}})",
+        # Element fields shadow outer names in `by:`; groups nest and compose.
+        "courses.{x: group(lectures, by: {title})}",
+        "courses.(group(lectures, by: {week}))",
+        "courses.{x: group(lectures[week > 1], by: {w: week})}",
+        "courses.{x: group(lectures, by: {})}",
+        # A table named in `by:` is the whole table, the same for every element.
+        "group(results, by: {n: count(results)})",
+        "group(results, by: {student_name}).{v: group(value, by: {passed: grade >= 90})}",
+        # `group` groups the immediate elements of its input; to group across
+        # levels, flatten first: at top level all modules of all years and
+        # degrees; inside `degrees.{...}`, each degree's modules. A degree with
+        # no years, or a year with no modules, contributes no rows.
+        "group(flatten(degrees.years.modules), by: {credits}).{credits, n: count(value)}",
+        "degrees.{name, g: group(flatten(years.modules), by: {credits}).{credits, "
+        "n: count(value)}}",
+        "group(flatten(courses.(lectures.{week, staff_name})), by: {week}).{week, "
+        "s: value.staff_name}",
+        # A key reading an enclosing name stays with its row; a whole table read
+        # in a row is grouped whole.
+        "degrees.{name, g: group(flatten(years.modules), by: {d: name, credits})"
+        ".{d, credits, n: count(value)}}",
+        "courses.{title, g: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}}",
+        # `into:` is evaluated once per group: `it` is the group's elements (the
+        # `value` list), key fields are kept and in scope, and aggregates fold
+        # the group.
+        "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
+        "group(results, by: {student_name}, into: {value: it})",
+        "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
+        "group(results, by: {student_name}, into: {top: max(it.grade), n: count(it[grade >= 90])})",
+        # An element's list field is a list of lists per group: `count` counts
+        # the group's elements, and `flatten` reaches the inner ones.
+        "group(courses, by: {staff_name}, into: {n: count(lectures), m: count(flatten(lectures))})",
+        "group(courses, by: {staff_name}, into: {weeks: sum(flatten(lectures.week))})",
+        "group(students.{cohort}, into: {n: count(it)})",
+        "group(staff, by: {}, into: {n: count(it)})",
+        "group(results, by: {student_name}, into: {})",
+        "group(results, into: {n: count(it)}, by: {student_name})",
+        "group(results, by: {student_name}, into: {n: count(it), m: n + 1, k: student_name})",
+        "group(results, by: {student_name}, into: {value: count(it)})",
+        "group(students, by: {cohort}, into: {names: it.name})",
+        "students | group(it, by: {cohort}, into: {n: count(it)})",
+        "group(results, by: {student_name}, into: {n: count(it)}).{student_name, n}",
+        "group(results, by: {student_name}, into: {n: count(it)})[n > 1]",
+        "group(results, by: {student_name}, into: {n: it | count(it)})",
+        "group(results, into: {n: 1})",
+        "group(courses, by: {lectures}, into: {n: count(lectures)})",
+        "group(courses, by: {staff_name}, into: {a: count(it), b: it.{title, n: a}})",
+        # `into:` nests in `into:`, and works inside a filter predicate.
+        (
+            "group(results, by: {student_name},"
+            " into: {a: group(it, by: {p: grade >= 90}, into: {n: count(it), s: student_name})})"
+        ),
+        "courses[count(group(lectures, by: {w: week + count(labs)}, into: {n: count(it)})) > 2]",
+        # Nested steps rebind `it`; the group's list is reached through a sibling.
+        (
+            "group(results, by: {student_name},"
+            " into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})"
+        ),
+        "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
+        # `it` in `into:` is the group's elements whatever binders enclose the
+        # group; a binder inside `into:` names its own step's value.
+        "courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), "
+        "t: c.title})}",
+        "courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))",
+        "group(results, by: {student_name}, into: {gs: it.(r => r.grade * 2)})",
+        "group(results, by: {student_name}, into: {n: it | xs => count(xs)})",
+        # The group's fields are in scope as lists, and `*` expands them: each
+        # group as a struct of lists.
+        "group(results, by: {student_name}, into: {total: sum(grade)})",
+        "group(results, by: {student_name}, into: {*})",
+        "group(results, by: {student_name}, into: {n: count(it), *})",
+        # `*` skips a field written before it, in `into:` and in `by:`.
+        "group(results, by: {student_name}, into: {grade: count(it), *})",
+        "group(results, by: {g: grade, *})",
+        "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
+        # An element field named `value` is a group field like any other, by
+        # name and through `*`; the group row's own `value` is not in scope.
+        "group(results.{student_name, value: grade}, by: {student_name}, into: {*})",
+        "group(results.{student_name, value: grade}, by: {student_name}, into: {v: value})",
+        "courses.{title, weeks: group(lectures, by: {late: week > 1}, into: {n: count(it)})}",
+        "degrees.{name, by_n: group(years, by: {n: count(modules)}, into: {years: it.year})}",
+        # Over a flattened input, `into:` folds each group.
+        "group(flatten(courses.lectures), by: {week}, into: {n: count(it), titles: it.title})",
+        "degrees.{name, g: group(flatten(years.modules), by: {big: credits >= 20},"
+        " into: {n: count(it)})}",
+        # Other names resolve outward: here the outer group's `value`.
+        (
+            "group(results, by: {student_name})"
+            ".{y: group(value, by: {p: grade >= 90}, into: {v: count(value)})}"
+        ),
+    ],
+)
+
+
+FLATTEN_QUERIES = Queries(
+    build_university_catalog,
+    [
+        # `flatten` concatenates every axis of its input past the enclosing
+        # context into one list, with a fresh alignment.
+        "flatten(courses.lectures)",
+        "flatten(courses.lectures)[week = 1].title",
+        "flatten(degrees.years.modules).code",
+        "flatten(degrees.years).year",
+        # Inside a row, each row's input is flattened; a list read whole in the
+        # row is flattened whole.
+        "degrees.{name, codes: flatten(years.modules).code}",
+        "degrees.(flatten(years.modules).code)",
+        "courses.{title, n: count(flatten(courses.lectures))}",
+        # Lateral unnest: carry the enclosing row's fields into the nested rows,
+        # then flatten.
+        "flatten(courses.(lectures.{title, staff_name}))",
+        "flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))",
+        # Fewer levels: flatten part of a path.
+        "flatten(degrees.years).(modules.code)",
+        "group(flatten(courses.lectures), by: {week}).{week, n: count(value)}",
+        # Empty lists contribute no elements.
+        "flatten(degrees[false].years.modules)",
+        "flatten(degrees.years.modules[false])",
+        # Flatten of flatten, and flatten in a filter predicate, a pipe, a `by:`
+        # struct and a context two axes deep.
+        "flatten(flatten(degrees.years).modules)",
+        "degrees[count(flatten(years.modules)) > 2].name",
+        "degrees.years.modules | flatten(it).code",
+        "group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}",
+        "degrees.{y: years.{m: flatten(degrees.years.modules).code}}",
+        # One list level past the enclosing context: nothing to flatten.
+        "flatten(students)",
+        "courses.{x: flatten(lectures)}",
+        "flatten(department)",
+        "flatten(courses.lectures, by: {week})",
+        "flatten(courses.lectures, degrees.years)",
+        # The inner flatten leaves one list: nothing left to flatten.
+        "flatten(flatten(degrees.years.modules))",
+        "flatten(group(flatten(courses.lectures), by: {week}))",
+        # `group` groups the immediate elements of its input: over a nested
+        # list, flatten first. The hint is given only when flattening would help.
+        "group(courses.lectures, by: {week})",
+        "degrees.{g: group(years.modules, by: {credits})}",
+        "group(courses.lectures.week)",
+    ],
+)
+
+
+AGGREGATE_QUERIES = Queries(
+    build_university_catalog,
+    [
+        "count(students)",
+        "count(students.cohort)",
+        "count(students.name)",
+        "count(courses.lectures)",
+        "count(flatten(courses.lectures))",
+        "sum(students.cohort)",
+        "sum(flatten(courses.lectures.week))",
+        "min(students.cohort)",
+        "max(students.cohort)",
+        "avg(students.cohort)",
+        "avg(students.cohort * 1.0)",
+        "courses.{lecture_count: count(lectures)}",
+        "courses.{total_weeks: sum(lectures.week)}",
+        "courses[count(lectures) > 2]",
+        "courses[count(lectures) > 2].{title}",
+        "sum(students.cohort) / count(students)",
+        "courses.{avg_week: sum(lectures.week) / count(lectures)}",
+        "count(students[false])",
+        "sum(students[false].cohort)",
+        # An aggregate folds the first axis past its context: over a nested list
+        # `count` counts the outer list, and `flatten` aggregates every module.
+        "count(degrees.years.modules)",
+        "degrees.{year_count: count(years.modules)}",
+        "count(flatten(degrees.years.modules))",
+        "sum(flatten(degrees.years.modules.credits))",
+        "max(flatten(degrees.years.modules.credits))",
+        "avg(flatten(degrees.years.modules.credits))",
+        "{total: sum(flatten(degrees.years.modules.credits))}",
+        "degrees.{name, credits: sum(flatten(years.modules.credits))}",
+        "degrees.{module_count: count(flatten(years.modules))}",
+        "degrees.{credits_plus_one: sum(flatten(years.modules.credits)) + 1}",
+        "degrees.years.{year, credits: sum(modules.credits)}",
+        "degrees[sum(flatten(years.modules.credits)) > 50].{name}",
+        "degrees[count(flatten(years.modules)) > 0].{name}",
+        # A table named inside a row is the whole table, so every course sees
+        # the same total.
+        "courses.{title, n: count(students)}",
+        "courses[count(students) > 2].{title}",
+        # ...even inside a chain through it: each lecture sees every course's labs.
+        "courses.lectures.{week, n: count(flatten(courses.labs))}",
+        # Without `flatten`, each lecture counts the courses.
+        "courses.lectures.{week, n: count(courses.labs)}",
+        # Struct literals and projections over a single struct add no rows, so
+        # the enclosing row stays the context.
+        "courses.{x: {n: count(lectures)}}",
+        "courses.{x: {n: count(students)}}",
+        "degrees[{y: years}.{n: count(flatten(y.modules))}.n > 2].{name}",
+        "{c: courses}.{n: count(c.lectures)}",
+        # Projections over a group and nested filter predicates set their own rows.
+        "courses.{g: group(lectures, by: {week}).{week, n: count(value)}}",
+        "degrees.{x: count(years[count(modules) > 1])}",
+        "degrees[count(years[count(modules) > 0]) > 1].{name}",
+        # ...and inside a projection or filter over itself.
+        "students[cohort = max(students.cohort)].{name}",
+        "students[cohort = max(students[true].cohort)].{name}",
+        "students[any(students.cohort > 2000)]",
+        "courses.{n: count(courses)}",
+        "courses[true].{n: count(flatten(courses.lectures))}",
+        # A name followed by `(` is a call, whitespace or not, even when a field
+        # of that name is in scope; elsewhere the name is an ordinary field.
+        "count (students)",
+        "courses.{count: count(lectures)}",
+        "courses.{count: count(lectures), n: count}",
+        "count(students.{count: cohort}.count)",
+        "courses.{count: lectures}.{n: count(count)}",
+        "{sum: 1}.{total: sum(students.cohort) + sum}",
+        # `any` and `all` reduce booleans; on an empty input `any` is false and
+        # `all` is true ("MSc Communications" has no years).
+        "any(students.cohort >= 2024)",
+        "any(students.cohort > 2024)",
+        "all(students.cohort >= 2024)",
+        "all(students.cohort >= 2023)",
+        "any(flatten(degrees.years.modules.credits) > 20)",
+        "degrees.{name, a: any(flatten(years.modules.credits) > 15),"
+        " b: all(flatten(years.modules.credits) > 15)}",
+        "degrees[any(flatten(years.modules.credits) > 20)].{name}",
+        "degrees[all(flatten(years.modules.credits) >= 15)].{name}",
+        "degrees[all(flatten(years.modules.credits) > 15)].{name}",
+        "any(students[false].cohort > 0)",
+        "all(students[false].cohort > 0)",
+    ],
+)
+
+
+ACCESS_AND_PROJECTION_QUERIES = Queries(
+    build_university_catalog,
+    [
+        "{x: 1}.x",
+        '{name: "Alice"}.name',
+        "{a: {b: 99}}.a.b",
+        "term.name",
+        "grading.pass_mark",
+        "{x: 1, y: 2}.{x}",
+        "{x: 1}.{x}",
+        "{x: 1}.{x: x}",
+        "{x: 2}.{z: x * 3}",
+        "{x: 1, y: 2}.{*}",
+        "{x: 1}.{*, y: x + 1}",
+        "{a: 1}.{b: a, c: b + 2}",
+        "{a: 1, b: 2}.{a, b}",
+        "{x: 1}.{a: 2, b: a * x}",
+        "{x: 1, y: 2}.{a: x + y}.{b: a * 2}",
+        "{x: 1}.{}",
+        "{x: 1, y: 2}.{x: 99, *}",
+        # A shorthand field is `name: name`: a sibling ref shares its access node,
+        # `*` skips it, and the input frame shadows the catalog.
+        "{x: 1}.{x, y: x + 1}",
+        "{x: 1, y: 2}.{y, *}",
+        "{students: 1}.{students}",
+        # A keyless field is likewise named by its expression, and a later
+        # sibling refers to it by that name. Parentheses are transparent.
+        "{a: {x: 1, y: 2}}.{a.{x, y}}",
+        "{a: {b: 1}}.{a.{b}, c: a.b + 1}",
+        "students.{term.{name}}",
+        "{a: {x: 1}}.{(a).{x}}",
+        # Function names used as field names.
+        "{count: 1}.count",
+        "{count: 1}.{count}",
+        "{count: 1}.{n: count + 1}",
+        "{group: 1}.{n: group}",
+        "{count: 1}.{count: count}",
+        "{counter: 1}.{x: counter}",
+        "students.{count: cohort}.{count}",
+        "students.{count: cohort, *}",
+        "{x: 1, y: x + 1}.y",
+        "students",
+        "students.name",
+        "students.cohort",
+        "students.{name, cohort}",
+        "students.{student: name}",
+        "students.{student: name, cohort_copy: cohort}",
+        "students.{next_cohort: cohort + 1}",
+        "students.{*}",
+        "students.{x: cohort}.{y: x}",
+        "students.{}",
+        "students.{name}.name",
+        "staff.{name, title}",
+        "courses.{title, staff_name}",
+        "results.{student_name, course_title, grade}",
+    ],
+)
+
+
+SCOPE_QUERIES = Queries(
+    build_university_catalog,
+    [
+        # `.` associates to the right, but in `x.s.t` the step `t` does not see
+        # the names of `x`'s element; in `x.(s.t)` it does.
+        "{x: 1}.({a: x + 1}.{b: x})",
+        "courses.(lectures.{week, s: staff_name})",
+        "courses.lectures.{title}",
+        "{students: students, results: results}",
+        "{student_names: students.name}",
+        "{a: students, b: students}",
+        "students.{department: department}",
+        "students.{term_name: term.name}",
+        "students.{report: {name: name, department: department}}",
+        "courses.{department: department, course: title}",
+        "courses.{report: {course: title, term: term.name}}",
+        "courses.{all_results: {grades: results.grade}}",
+        "courses.{all_results: {grades: results.grade, curved: results.grade + 5}}",
+        "courses.{all_results: {rows: results.{student_name, grade}}}",
+        # A shorthand projection field is `name: name`, so it walks outward like any
+        # other name: past the input frame to a catalog entry.
+        "students.{name, department}",
+        "students.{name, term}",
+        "courses.{title, students}",
+        # ...or to a sibling of an enclosing struct literal.
+        "{a: 1, b: {x: 2}.{x, a}}",
+        # ...or to an enclosing projection's input.
+        "{x: 1}.{y: {w: 2}.{w, x}}",
+        # Sibling reference from inside a nested projection over an unrelated source.
+        "courses.{t: title, x: students.{n: t}}",
+        # Outer names denote whole values: a name is paired with the rows of the
+        # context of the frame it resolves in, and is the whole value over the
+        # rest. A table named inside a projection over itself is the whole table.
+        "courses.{current: it, nested: courses}",
+        "students.{current: it, nested: students}.{d: nested.cohort - current.cohort}",
+        "count(courses)",
+        "courses.{x: students.{n: count(courses)}}",
+        "courses.{n: count(flatten(courses.lectures))}",
+        "courses.{n: count(courses.lectures)}",
+        "students.{share: cohort / sum(students.cohort)}",
+        'courses.{x: courses[title = "VLSI Design"]}',
+        "courses.lectures.{week, c: courses.title}",
+        # A field of an outer current element is that element's field at any depth.
+        "students.{name, x: results.{n: name}}",
+        "courses.{x: students.{n: count(lectures)}}",
+        "students.{name, n: count(results[student_name = name])}",
+        "students.{n: name, m: students[name = n]}",
+        "courses.{x: term.{n: name, t: title}}",
+        "courses.{x: term.(name)}",
+        "courses.{t: title, x: lectures.{week, c: t}}",
+        "courses.{x: lectures.{y: staff_name = students.name}}",
+        # A nested list of an enclosing element, read inside a projection over
+        # it, is the whole list; so is a field bound further out.
+        "courses.{x: lectures.{n: count(lectures)}}",
+        "courses.{p: lectures.week, q: lectures.(week + p)}",
+        "courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week",
+        # An operator between two lists applies inside one of them.
+        "students.(cohort + cohort)",
+        "courses.{q: lectures.(week + week)}",
+        "{x: 1}.{a: 1, b: a}",
+        "{a: 1, b: {c: a}}",
+    ],
+)
+
+
+NESTED_CARDINALITY_QUERIES = Queries(
+    build_university_catalog,
+    [
+        "courses.lectures.title",
+        "courses.{lectures}",
+        "courses.lectures.{week, course_titles: courses.title}",
+        "courses.lectures.{week, lab_rooms: courses.labs.room}",
+        "courses.lectures.{meta: {week: week, course_title: title}}",
+        # Names resolved through an enclosing projection's input frame (or an
+        # enclosing sibling), lifted to the inner cardinality.
+        "courses.{x: labs.{t: title}}",
+        "courses.{t: title, x: labs.{n: t}}",
+        "courses.{x: labs.{n: count(lectures)}}",
+        "courses.{x: lectures[count(labs) > 1]}",
+        "courses.{x: lectures[week > count(labs)].{title}}",
+        "courses.{x: labs.{y: lectures.{c: staff_name}}}",
+        "courses.{x: labs.{t: {a: staff_name, b: room}}}",
+        "courses.{m: {t: title}, x: labs.{n: m}}",
+        'courses.{x: labs.{t: staff_name = "Mead" and week > 1}}',
+        'courses.{s: staff_name, x: labs[s = "Mead" or week > 1]}',
+        # Shorthand fields (`{x}` is `{x: x}`) resolving to an enclosing input or sibling.
+        "courses.{x: lectures.{staff_name}}",
+        "courses.{t: title, x: labs.{t, room}}",
+        # Keyless fields through nested tables.
+        "courses.{title, lectures.{week}}",
+        "degrees.{name, years.{modules.{credits}}}",
+        # A step acts on the immediate elements of what it follows. A parenthesized
+        # path is a name holding its value, so after `(degrees.years)` a step acts
+        # on each degree's list of years, an empty one included.
+        "(degrees.years).year",
+        "(degrees.years).{year}",
+        "(degrees.years).{*}",
+        "(degrees.years).{n: count(it)}",
+        "(degrees.years).(count(it))",
+        "(degrees.years).(it[year > 1])",
+        "(degrees.years)[count(it) > 1]",
+        "(degrees.years)[count(it) > 1].(count(it))",
+        "(degrees.years)[count(it) > 0][count(it) > 1]",
+        "(degrees.years.modules)[count(it) > 1]",
+        "(degrees.years.modules).(count(it))",
+        # So does a pipe's bound name, and a field holding a list of lists.
+        "degrees.years | it.{n: count(it)}",
+        "{y: degrees.years}.y.(count(it))",
+        # After a field that adds an axis, the next step goes one axis deeper:
+        # here it acts on each year's list of modules.
+        "(degrees.years).modules.{n: count(it)}",
+        # A path inside a row starts one axis past the row's.
+        "degrees.{y: (years.modules).(count(it))}",
+    ],
+)
+
+
+IT_QUERIES = Queries(
+    build_university_catalog,
+    [
+        # A projection over a table: `it` is the current row.
+        "students.{name, s: it}",
+        "students.{n: it.name}",
+        "students.{*, me: it}",
+        # ...over a single struct or scalar: the whole input.
+        "{x: 1}.{y: it}",
+        "term.{t: it, w: it.weeks}",
+        "(42).{x: it, y: it + 1}",
+        # ...over a scalar list: the element; it contributes no field names.
+        "students.cohort.{year: it, next: it + 1}",
+        "students.cohort.{}",
+        "courses.{x: title.{t: staff_name, u: it}}",
+        # A filter: the element being tested.
+        "students[it.cohort >= 2024]",
+        "students.cohort[it >= 2024]",
+        "students.cohort[it >= 2024][it > 0].{c: it}",
+        "students[it.cohort >= 2024].{s: it}",
+        "students.{b: cohort > 2023}.b[it]",
+        "courses.lectures.week[it > 1]",
+        "courses.{x: lectures.week[it > 1]}",
+        "courses.{x: lectures[week > 1].{w: it}}",
+        # Over a group result: the group row.
+        "group(students, by: {cohort}).{g: it, n: count(it.value)}",
+        # A `by:` struct is a projection's struct over the grouped element.
+        "group(students, by: {c: it.cohort})",
+        # `it` passed whole to an aggregate.
+        "courses.{n: count(it.lectures)}",
+        # The innermost binding wins; an outer `it` is reached
+        # through a sibling.
+        "courses.{c: it.title, x: lectures.{w: it.week}}",
+        "courses.{c: it, x: lectures.{w: week, t: c.title}}",
+        "students.{a: it}.{b: it}",
+        "courses.{x: lectures[it.week > 1]}",
+        "degrees[count(years[count(it.modules) > 0]) > 1].{name}",
+        # A struct literal binds `it` to its input, `{}`; a binder names the
+        # outer value.
+        "{a: it}",
+        "{a: students.{s: it}, b: it}",
+        "{a: students.(it), b: it}",
+        "students.{st => r: {s: st, n: st.name}}",
+        # Identifiers that merely start with `it` are ordinary names.
+        "{item: 1, its: 2}.{item, its}",
+        # `it` needs an enclosing projection, filter, pipe or struct literal.
+        "it",
+        # In a struct literal, `it` is `{}`, not an outer value.
+        "students.{r: {s: it, n: it.name}}",
+        "students | {a: it.name}",
+        "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+        "courses.{x: lectures | {a: count(it)}}",
+        "courses.{x: {it => t: it.title}}",
+        "{g => a: (g | it).x}",
+        # No field can be named `it`.
+        "students.it",
+        # A non-struct element has no fields: `*` cannot expand it, and its
+        # would-be field names are not in scope.
+        "students.cohort.{*}",
+        "(42).{*}",
+        "students.cohort.{c: cohort}",
+        # A filter still needs a non-singleton input.
+        "(42)[it > 1]",
+        # In a body evaluated per element there is no list to filter; in the
+        # path `students.cohort[it > 2023]` the bracket filters the cohorts.
+        "students.(cohort[it > 2023])",
+    ],
+)
+
+
+PIPE_QUERIES = Queries(
+    build_university_catalog,
+    [
+        # `it` is the piped value as a whole, all list levels included.
+        "students | count(it)",
+        "courses.lectures | count(it)",
+        "students | group(it, by: {cohort})",
+        "students | group(it)",
+        "students | s => {a: s.name}",
+        # A chain of pipes associates to the left.
+        "students | group(it, by: {cohort}) | count(it)",
+        # An anonymous let.
+        "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
+        # A scalar on the left.
+        "42 | it + 1",
+        "term.weeks | it * 2",
+        # A pipe as a postfix input.
+        "(students | it).{name}",
+        # Inside a projection field, a filter predicate, a call argument and a
+        # `by:` field. The pipe adds no rows, so the aggregate context is the
+        # enclosing one.
+        "courses.{n: lectures | count(it)}",
+        "degrees[years | count(it) > 0]",
+        "count(students | it)",
+        "count(courses | it.lectures.week)",
+        "sum(flatten(courses | it.lectures.week))",
+        "group(students, by: {c: cohort | it})",
+        # The pipe opens no fields, so names resolve as without it: through an
+        # enclosing input frame...
+        "courses.{x: lectures | title}",
+        "courses.{n: lectures | count(it) + count(labs)}",
+        # ...or to an enclosing sibling. The input need not be used.
+        "{a: 1, b: 2 | a}",
+        # A struct literal on either side stands in the pipe's own position.
+        "courses.{x: lectures | ls => {a: count(ls)}}",
+        "courses.{x: {a: title} | it}",
+        # ...so it differs from the same literal as a projection input, which
+        # is not in a row position.
+        "courses.{x: {a: title} | it.{b: a}}",
+        # An inner pipe rebinds `it` for its body only.
+        "1 | (2 | it) + it",
+        # The loosest operator: the body is the whole `or`.
+        "students | count(it) > 1 or false",
+        # The input is evaluated only when the body reads `it`.
+        "1 / 0 | 2",
+        # The innermost binding wins: a projection or filter inside a pipe body
+        # rebinds `it`, and a pipe inside a projection or filter rebinds it for
+        # its body; the outer value is reached through a sibling.
+        "students | it.{s: it, n: name}",
+        "students[it | it.cohort > 2023]",
+        "courses.{c: it, n: lectures | count(it), t: c.title}",
+        "students.{x: it | it.name}",
+        # The left side sees only the enclosing scope.
+        "it | 1",
+        # A pipe opens no fields.
+        "students.{a: name} | a",
+        "term | weeks",
+        "students | count(name)",
+        "{a: 1} | a + 1",
+        # `it` is the whole list, so this is an operator between two lists.
+        "students.cohort | it + it",
+    ],
+)
+
 
 # Piped queries and their prefix forms: each pair has the same type, LQP
 # and result. Each pipe body uses `it` once; a second use would share the
@@ -677,6 +806,7 @@ PIPE_EQUIVALENCES = [
     ("count(courses | it.lectures.week)", "count(courses.lectures.week)"),
 ]
 
+
 # Pairs with the same type and result whose LQPs differ: the piped form
 # reads the input once and shares it.
 PIPE_RESULT_EQUIVALENCES = [
@@ -685,6 +815,7 @@ PIPE_RESULT_EQUIVALENCES = [
         "{a: term.name, w: term.weeks, d: term.weeks * 2}",
     ),
 ]
+
 
 # `into:` queries and their projection forms over the group: each pair has
 # the same type and result. The LQPs differ: `group` puts the keys before
@@ -722,6 +853,7 @@ GROUP_INTO_EQUIVALENCES = [
     ),
 ]
 
+
 # Writing the default `into:` gives the same type and result as leaving it
 # out; the LQPs differ by the `into:` projections.
 GROUP_INTO_RESULT_EQUIVALENCES = [
@@ -733,164 +865,212 @@ GROUP_INTO_RESULT_EQUIVALENCES = [
     ),
 ]
 
-VALUE_PROJECTION_QUERIES = [
-    # `x.(e)` is `e` per element of `x`: over a table, a single struct, a
-    # scalar list, a nested path.
-    "students.(name)",
-    "students.(cohort + 1)",
-    "term.(weeks * 2)",
-    "{x: 1}.(x)",
-    "{count: 2, price: 3}.(count * price)",
-    "students.cohort.(it * 2)",
-    "courses.lectures.(week)",
-    "(42).(it + 1)",
-    # `it` is the element; the innermost value projection wins.
-    "students.(it)",
-    "students.(it.name)",
-    "courses.(lectures.(it.week))",
-    # An aggregate's context is the input's rows; a single struct adds none.
-    "courses.(count(lectures))",
-    "degrees.(sum(flatten(years.modules.credits)))",
-    "degrees.years.(count(modules))",
-    "term.(count(students))",
-    "count(courses.(lectures))",
-    "sum(courses.(count(lectures)))",
-    "group(students, by: {cohort}).(count(value))",
-    # A nested list stays nested.
-    "courses.(lectures)",
-    "courses.(lectures.week)",
-    "degrees.(years.(modules.(credits)))",
-    # A row-independent value is repeated per row.
-    "students.(1)",
-    "students.(department)",
-    "courses.(count(students))",
-    "courses.(students.name)",
-    "term.(1)",
-    "students[cohort > 9999].(1)",
-    # A value projection's body may be a struct literal: one struct per row.
-    "courses.({t: title, n: count(lectures)})",
-    # Nested inside a projection field or a filter predicate; outer names
-    # resolve through the surrounding scopes.
-    "courses.{title, w: lectures.(week * 2)}",
-    "courses.{x: lectures.(labs)}",
-    "courses.{t: title, x: lectures.(t)}",
-    "courses.{a: lectures.(week), b: sum(a)}",
-    'courses[any(labs.(room = "CAD Lab"))].{title}',
-    # Followed by a field access, a projection, a filter or another value projection.
-    "courses.({t: title}).t",
-    "students.(it).{name}",
-    "students.(cohort)[it > 2023]",
-    "students.(cohort).(it + 1)",
-    # An operator between two lists is applied inside one of them.
-    "students.(cohort + cohort)",
-    "courses.{q: lectures.(week + week)}",
-    "sum(flatten(courses.lectures.(week * week)))",
-    "degrees.{x: years.(modules.credits + year)}",
-    "group(results, by: {student_name}).{d: value.(grade - grade)}",
-    # With a pipe, the innermost binding of `it` wins either way.
-    "students | it.(name)",
-    "students.(it | it.name)",
-    "courses.(lectures | count(it))",
-]
 
-BINDER_QUERIES = [
-    # `name =>` names the element of a `.( )` body or a bracket's
-    # expression, or a pipe's left side, in place of `it`; the element's
-    # fields stay open.
-    "courses.(c => count(c.lectures))",
-    "courses.(c => count(lectures))",
-    "results[r => r.grade > 90]",
-    "results[r => grade > 90].student_name",
-    "courses.lectures[l => l.week > 1].title",
-    "courses.lectures.(l => l.week * 2)",
-    "results | rs => count(rs)",
-    # `it =>` is the same as no binder.
-    "courses.(it => count(it.lectures))",
-    "results[it => it.grade > 90]",
-    "results | it => count(it)",
-    "courses.(it => lectures.{w: it.week})",
-    # Within its own frame the bound name comes before the element's fields.
-    "courses.(title => title.staff_name)",
-    # An enclosing element's fields still resolve by name.
-    "courses.(c => lectures.{title, staff_name})",
-    # A nested step reaches an enclosing element by its bound name.
-    "courses.(c => lectures.{title, staff_name: c.staff_name})",
-    "courses.(c => lectures.{w: it.week, t: c.title})",
-    "courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))",
-    "courses.(lectures | ls => labs.(count(ls)))",
-    "courses.(c => group(lectures, by: {week}).{week, t: c.title})",
-    "students.(s => {name, best: results[r => r.student_name = s.name].grade})",
-    "results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})",
-    "courses | cs => students.(count(cs))",
-    "courses.(c => lectures | ls => c.title)",
-    # Lookup is innermost first: an inner binder, a field of the inner
-    # element or a sibling hides an outer bound name, which in turn hides
-    # its element's field of the same name.
-    "courses.(c => lectures.(c => c.week))",
-    "courses.(title => lectures.{t: title})",
-    "courses.(c => {c: 1, d: c})",
-    "courses.(staff_name => lectures.{t: staff_name})",
-    "courses.(c => group(lectures, by: {week}).{week, n: count(value)})",
-    # An inner step without a binder binds `it` again.
-    "courses.(c => lectures.{w: it.week})",
-    "courses.(c => lectures[it.week > 1].title)",
-    # A pipe binder names one stage: its body ends at the next `|`, and the
-    # name can then be bound again.
-    "results | rs => count(rs) | n => n + 1",
-    "courses | cs => count(cs) | cs => cs + 1",
-    "courses.(lectures | ls => count(ls))",
-    "results[r => grade > 90][r => r.grade > 93]",
-    # A binder inside the braces of a projection; `*` still expands the
-    # element.
-    "courses.{c => *, n: count(c.lectures)}",
-    "courses.{it => *, n: count(it.lectures)}",
-    "courses.{c => x: lectures.{t: c.title}}",
-    # `*` expands the element's fields, a field named like the binder too.
-    "courses.{title => *, n: count(lectures)}",
-    "courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}",
-    # A function argument's binder names what the function applies it to:
-    # `by:` the element, `into:` the group's elements. Their fields stay open.
-    "group(results, by: {student_name}, into: {g => n: count(g)})",
-    "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
-    "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})",
-    "group(results, by: {student_name}, into: {g => *})",
-    "group(results, by: {student_name}, into: {g => g})",
-    "group(results, by: {student_name}, into: {g => n: count(g), grade})",
-    "group(results, by: {student_name}, into: {grade => n: count(grade)})",
-    "group(results, by: {student_name}, into: {student_name => n: count(student_name)})",
-    "group(results, by: {g: grade}, into: {g => n: count(g)})",
-    "group(results, by: {student_name}, into: {g =>})",
-    "group(results, by: {student_name}, into: {it => n: count(it)})",
-    "group(results, by: {r => k: r.grade})",
-    "group(results, by: {r => grade: r.grade})",
-    "group(results, by: {r => r})",
-    "group(results, by: {r => *})",
-    "group(results, by: {r => k: r.grade}, into: {r => n: count(r)})",
-    "courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))",
-    # A struct literal's input is `{}`, once per row of the context: a
-    # binder names it, and `*` expands nothing.
-    "{g => x: g}",
-    "{g => }",
-    "courses.{x: {g => a: g, t: title}}",
-    "results | {g => n: count(results), e: g}",
-    "{it => a: 1}",
-    "courses.{x: {it => e: it}}",
-    "courses.(lectures | ls => {c: it, n: count(ls)})",
-    "group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})",
-    "courses.lectures.{x: {g => e: g, w: week}}",
-    "courses.(c => {g => e: g, t: c.title})",
-    "{g => *, a: g}",
-    "{g => *, *}",
-    # A struct literal's binder read from a deeper step, in empty context
-    # rows, and nested.
-    "courses.{x: {g => l: lectures.{e: g, week}}}",
-    "courses[false].{x: {g => a: g}}",
-    "courses.{x: {g => y: {h => a: g, b: h}}}",
-    "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}",
-    # A field or an inner binder hides a binder's name.
-    "{g => g: 1, h: g}",
-    "courses.{c => x: {c => a: c}}",
-]
+VALUE_PROJECTION_QUERIES = Queries(
+    build_university_catalog,
+    [
+        # `x.(e)` is `e` per element of `x`: over a table, a single struct, a
+        # scalar list, a nested path.
+        "students.(name)",
+        "students.(cohort + 1)",
+        "term.(weeks * 2)",
+        "{x: 1}.(x)",
+        "{count: 2, price: 3}.(count * price)",
+        "students.cohort.(it * 2)",
+        "courses.lectures.(week)",
+        "(42).(it + 1)",
+        # `it` is the element; the innermost value projection wins.
+        "students.(it)",
+        "students.(it.name)",
+        "courses.(lectures.(it.week))",
+        # An aggregate's context is the input's rows; a single struct adds none.
+        "courses.(count(lectures))",
+        "degrees.(sum(flatten(years.modules.credits)))",
+        "degrees.years.(count(modules))",
+        "term.(count(students))",
+        "count(courses.(lectures))",
+        "sum(courses.(count(lectures)))",
+        "group(students, by: {cohort}).(count(value))",
+        # A nested list stays nested.
+        "courses.(lectures)",
+        "courses.(lectures.week)",
+        "degrees.(years.(modules.(credits)))",
+        # A row-independent value is repeated per row.
+        "students.(1)",
+        "students.(department)",
+        "courses.(count(students))",
+        "courses.(students.name)",
+        "term.(1)",
+        "students[cohort > 9999].(1)",
+        # A value projection's body may be a struct literal: one struct per row.
+        "courses.({t: title, n: count(lectures)})",
+        # Nested inside a projection field or a filter predicate; outer names
+        # resolve through the surrounding scopes.
+        "courses.{title, w: lectures.(week * 2)}",
+        "courses.{x: lectures.(labs)}",
+        "courses.{t: title, x: lectures.(t)}",
+        "courses.{a: lectures.(week), b: sum(a)}",
+        'courses[any(labs.(room = "CAD Lab"))].{title}',
+        # Followed by a field access, a projection, a filter or another value projection.
+        "courses.({t: title}).t",
+        "students.(it).{name}",
+        "students.(cohort)[it > 2023]",
+        "students.(cohort).(it + 1)",
+        # An operator between two lists is applied inside one of them.
+        "students.(cohort + cohort)",
+        "courses.{q: lectures.(week + week)}",
+        "sum(flatten(courses.lectures.(week * week)))",
+        "degrees.{x: years.(modules.credits + year)}",
+        "group(results, by: {student_name}).{d: value.(grade - grade)}",
+        # With a pipe, the innermost binding of `it` wins either way.
+        "students | it.(name)",
+        "students.(it | it.name)",
+        "courses.(lectures | count(it))",
+        # A struct's list fields are still two lists inside a value projection.
+        "{a: students.cohort, b: students.cohort}.(a + b)",
+        "students.(nope)",
+        "students.(it.nope)",
+        # Names and `it` do not leak out of a value projection.
+        "{x: 1}.(x + 1).(x)",
+        "term.(nope)",
+        # Nothing to fold: `it` is at the value projection's own rows.
+        "students.(count(it))",
+    ],
+)
+
+
+BINDER_QUERIES = Queries(
+    build_university_catalog,
+    [
+        # `name =>` names the element of a `.( )` body or a bracket's
+        # expression, or a pipe's left side, in place of `it`; the element's
+        # fields stay open.
+        "courses.(c => count(c.lectures))",
+        "courses.(c => count(lectures))",
+        "results[r => r.grade > 90]",
+        "results[r => grade > 90].student_name",
+        "courses.lectures[l => l.week > 1].title",
+        "courses.lectures.(l => l.week * 2)",
+        "results | rs => count(rs)",
+        # `it =>` is the same as no binder.
+        "courses.(it => count(it.lectures))",
+        "results[it => it.grade > 90]",
+        "results | it => count(it)",
+        "courses.(it => lectures.{w: it.week})",
+        # Within its own frame the bound name comes before the element's fields.
+        "courses.(title => title.staff_name)",
+        # An enclosing element's fields still resolve by name.
+        "courses.(c => lectures.{title, staff_name})",
+        # A nested step reaches an enclosing element by its bound name.
+        "courses.(c => lectures.{title, staff_name: c.staff_name})",
+        "courses.(c => lectures.{w: it.week, t: c.title})",
+        "courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))",
+        "courses.(lectures | ls => labs.(count(ls)))",
+        "courses.(c => group(lectures, by: {week}).{week, t: c.title})",
+        "students.(s => {name, best: results[r => r.student_name = s.name].grade})",
+        "results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})",
+        "courses | cs => students.(count(cs))",
+        "courses.(c => lectures | ls => c.title)",
+        # Lookup is innermost first: an inner binder, a field of the inner
+        # element or a sibling hides an outer bound name, which in turn hides
+        # its element's field of the same name.
+        "courses.(c => lectures.(c => c.week))",
+        "courses.(title => lectures.{t: title})",
+        "courses.(c => {c: 1, d: c})",
+        "courses.(staff_name => lectures.{t: staff_name})",
+        "courses.(c => group(lectures, by: {week}).{week, n: count(value)})",
+        # An inner step without a binder binds `it` again.
+        "courses.(c => lectures.{w: it.week})",
+        "courses.(c => lectures[it.week > 1].title)",
+        # A pipe binder names one stage: its body ends at the next `|`, and the
+        # name can then be bound again.
+        "results | rs => count(rs) | n => n + 1",
+        "courses | cs => count(cs) | cs => cs + 1",
+        "courses.(lectures | ls => count(ls))",
+        "results[r => grade > 90][r => r.grade > 93]",
+        # A binder inside the braces of a projection; `*` still expands the
+        # element.
+        "courses.{c => *, n: count(c.lectures)}",
+        "courses.{it => *, n: count(it.lectures)}",
+        "courses.{c => x: lectures.{t: c.title}}",
+        # `*` expands the element's fields, a field named like the binder too.
+        "courses.{title => *, n: count(lectures)}",
+        "courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}",
+        # A function argument's binder names what the function applies it to:
+        # `by:` the element, `into:` the group's elements. Their fields stay open.
+        "group(results, by: {student_name}, into: {g => n: count(g)})",
+        "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+        "group(results, by: {student_name}, "
+        "into: {g => top: g[grade = max(g.grade)].course_title})",
+        "group(results, by: {student_name}, into: {g => *})",
+        "group(results, by: {student_name}, into: {g => g})",
+        "group(results, by: {student_name}, into: {g => n: count(g), grade})",
+        "group(results, by: {student_name}, into: {grade => n: count(grade)})",
+        "group(results, by: {student_name}, into: {student_name => n: count(student_name)})",
+        "group(results, by: {g: grade}, into: {g => n: count(g)})",
+        "group(results, by: {student_name}, into: {g =>})",
+        "group(results, by: {student_name}, into: {it => n: count(it)})",
+        "group(results, by: {r => k: r.grade})",
+        "group(results, by: {r => grade: r.grade})",
+        "group(results, by: {r => r})",
+        "group(results, by: {r => *})",
+        "group(results, by: {r => k: r.grade}, into: {r => n: count(r)})",
+        "courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))",
+        # A struct literal's input is `{}`, once per row of the context: a
+        # binder names it, and `*` expands nothing.
+        "{g => x: g}",
+        "{g => }",
+        "courses.{x: {g => a: g, t: title}}",
+        "results | {g => n: count(results), e: g}",
+        "{it => a: 1}",
+        "courses.{x: {it => e: it}}",
+        "courses.(lectures | ls => {c: it, n: count(ls)})",
+        "group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})",
+        "courses.lectures.{x: {g => e: g, w: week}}",
+        "courses.(c => {g => e: g, t: c.title})",
+        "{g => *, a: g}",
+        "{g => *, *}",
+        # A struct literal's binder read from a deeper step, in empty context
+        # rows, and nested.
+        "courses.{x: {g => l: lectures.{e: g, week}}}",
+        "courses[false].{x: {g => a: g}}",
+        "courses.{x: {g => y: {h => a: g, b: h}}}",
+        "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), "
+        "t: c.title})}",
+        # A field or an inner binder hides a binder's name.
+        "{g => g: 1, h: g}",
+        "courses.{c => x: {c => a: c}}",
+        # `it` written directly in a named binder's body names nothing.
+        "courses.(c => it.title)",
+        "courses.(c => lectures[l => it.week > 1])",
+        "courses.lectures[l => it.week > 1]",
+        "results[r => it.grade > 90]",
+        "courses.{x: lectures.(l => it.week)}",
+        "courses.{c => t: it.title}",
+        # Names bound inside a body do not leak out of it.
+        "courses.(c => title).(c)",
+        "(results | rs => count(rs)) + count(rs)",
+        "results | rs => count(rs) | n => n + count(rs)",
+        # `it` in a function argument under a binder.
+        "group(results, by: {student_name}, into: {g => n: count(it)})",
+        "group(results, by: {r => k: it.grade})",
+        # A struct literal's binder takes the place of `it`.
+        "{g => a: it}",
+        "results | {g => n: count(it)}",
+        "courses.{x: {g => t: it.title}}",
+        'courses[c => {g => a: it.title}.a = "x"]',
+        "group(results, by: {student_name}, into: {x: {h => n: count(it)}})",
+        # Under an outer binder, `it` in a struct literal without one is `{}`.
+        "group(results, by: {student_name}, into: {g => x: {n: count(it)}})",
+        # A binder's name does not leak out of its struct.
+        "group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}",
+        "{g => a: 1}.{b: g}",
+        # Duplicates under binders.
+        "{g => a: 1, a: 2}",
+        "group(results, by: {student_name}, into: {g => *, grade: 1})",
+    ],
+)
+
 
 # A binder gives the same type, plan and result as `it` in its place.
 BINDER_EQUIVALENCES = [
@@ -906,204 +1086,408 @@ BINDER_EQUIVALENCES = [
     ("courses.{c => x: c.title}", "courses.{x: it.title}"),
 ]
 
-# Optional values (`T?`, docs/types.md), over tests/optional_catalog.py.
-OPTIONAL_QUERIES = [
-    # Scalar operators carry null, per element.
-    "mark + 1",
-    "five + 1",
-    "price * 2",
-    "five > 0",
-    "flag = flag",
-    # `and` and `or` follow three-valued logic.
-    "false and flag",
-    "flag and false",
-    "true or flag",
-    "flag or true",
-    "true and flag",
-    "false or flag",
-    "flag or xs.(it > 1)",
-    "not flag",
-    "-mark",
-    "marks + 1",
-    "-marks",
-    "empty_zs + 1",
-    "xs.(zs)",
-    "mark + xs",
-    "five + xs",
-    "ys + 1",
-    "zs + 1",
-    "mark + zs",
-    "xs.(mark)",
-    # Field access skips null.
-    "customer.address.city",
-    "r5.f",
-    "s_null.g",
-    "transcript.marks",
-    "rows.f",
-    "transcripts.marks",
-    "people.address.city",
-    "people.scores",
-    # On a list that is not optional, projections and filters bind each
-    # element as it is.
-    "rows.(f)",
-    "rows.(1)",
-    "rows[true]",
-    "rows.{*}",
-    "people.{name, n: age + 1}",
-    # group and flatten over values that are not optional, with optional
-    # fields elsewhere.
-    "group(people, by: {name}, into: {n: count(it)}).n",
-    "flatten(xs[it < 3].(marks))",
-    # count counts null elements and null inner lists.
-    "count(marks)",
-    "count(people.scores)",
-    "xs.(count(marks))",
-    # flatten skips a null inner list.
-    "flatten(nested)",
-    "flatten(deep)",
-    "flatten(transcripts.marks)",
-    "xs.(flatten(nested))",
-    # For each `by:` field, the rows where it is null form their own key.
-    "group(people, by: {age}, into: {n: count(it)})",
-    "group(people, by: {a: {b: age}}, into: {n: count(it)}).a",
-    "group(xs.{k: mark}, by: {k}, into: {n: count(it)})",
-    "group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})",
-    "group(people, by: {scores}, into: {n: count(it)})",
-    "group(people, by: {address}, into: {n: count(it)}).address",
-    "group(people, by: {name}, into: {c: count(age)}).c",
-    # Operators keep the null inner lists of a list of optional lists.
-    "people.scores + five",
-    # The pipe binds the whole value, null included.
-    "mark | it + 1",
-    # A field of an optional struct is optional; `T??` is `T?`.
-    "r.f",
-    "s.g",
-    "s_null.marks",
-    # A filter keeps the elements as they are.
-    "marks[true]",
-    # flatten keeps the elements as they are.
-    "flatten(xs.(marks))",
-    # A lift repeats values, nulls included.
-    "rows.{a: mark}",
-    "{a: mark}",
-    # `??` takes the fallback where the value is null.
-    "mark ?? 0",
-    "five ?? 0",
-    "mark ?? 1.5",
-    "price ?? 1",
-    "mark ?? five",
-    "mark ?? five ?? 0",
-    "marks.(it ?? 0)",
-    "rows.(it ?? {f: 0}).f",
-    "people.(age ?? 0)",
-    'customer.address.city ?? "none"',
-    "flag ?? false or true",
-    # has_value tests one value or one list per row; it does not lift.
-    "has_value(mark)",
-    "has_value(five)",
-    "has_value(ys)",
-    "has_value(zs)",
-    "marks.(has_value(it))",
-    "people.(has_value(scores))",
-    # `!` makes a present value present in the type.
-    "five!",
-    "five! + 1",
-    "zs!",
-    "r5!.f",
-    "(r5!).f",
-    "xs.(five!)",
-    # A keyless `x!` is named like `x`.
-    "{five!}",
-    "{r5!.{f}}",
-    "five!=5",
-    # The examples of docs/types.md.
-    "rows.(f ?? 0)",
-    "rows[(f ?? 0) > 0]",
-    "rows[has_value(it)]",
-    "r.f ?? 0",
-    "has_value(transcript.marks)",
-    "marks[has_value(it)].(it!)",
-    # Values from an enclosing context, optional fallbacks, pipes, group.
-    "xs.(mark ?? it)",
-    "xs.(has_value(ys))",
-    "people.(marks.(it ?? age))",
-    "marks.(it ?? mark)",
-    "five ?? price",
-    "rows.(it ?? r)",
-    "s_null ?? s",
-    "mark | it ?? 0",
-    "zs | has_value(it)",
-    "zs | it!",
-    "group(people, by: {a: age ?? 0}, into: {n: count(it)})",
-    "people[has_value(scores)].(scores!)",
-    "grid!",
-    "flatten(grid!)",
-]
 
-# Errors in queries with optional values.
-OPTIONAL_ANNOTATION_ERROR_QUERIES = [
-    "xs + marks",
-    "mark[true]",
-    "rows[f > 0]",
-    # Aggregates other than count take elements that are not optional.
-    "sum(marks)",
-    "min(marks)",
-    "sum(people.age)",
-    "any(marks.(it > 0))",
-    "group(people, by: {name}, into: {s: sum(age)})",
-    # `??`, has_value and `!` take an optional value.
-    "xs ?? 0",
-    "1 ?? 0",
-    "marks ?? 0",
-    'mark ?? "none"',
-    "has_value(1)",
-    "has_value(marks)",
-    "xs!",
-    "1!",
-    "marks!",
-    "five!!",
-    "has_value(mark!)",
-    "mark ?? 0 ?? 1",
-    "mark ?? xs",
-    "ys ?? 0",
-    "r5 ?? {f: mark}",
-    "r5 ?? {f: 1.5}",
-    # Structs whose list fields have different alignments are different types.
-    "s_null ?? {g: mark, marks: xs}",
-    "group(people, by: {name}, into: {s: sum(age ?? 0)})",
-]
+# Optional values (`T?`, docs/types.md).
+OPTIONAL_QUERIES = Queries(
+    build_optional_catalog,
+    [
+        # Scalar operators carry null, per element.
+        "mark + 1",
+        "five + 1",
+        "price * 2",
+        "five > 0",
+        "flag = flag",
+        # `and` and `or` follow three-valued logic.
+        "false and flag",
+        "flag and false",
+        "true or flag",
+        "flag or true",
+        "true and flag",
+        "false or flag",
+        "flag or xs.(it > 1)",
+        "not flag",
+        "-mark",
+        "marks + 1",
+        "-marks",
+        "empty_zs + 1",
+        "xs.(zs)",
+        "mark + xs",
+        "five + xs",
+        "ys + 1",
+        "zs + 1",
+        "mark + zs",
+        "xs.(mark)",
+        # Field access skips null.
+        "customer.address.city",
+        "r5.f",
+        "s_null.g",
+        "transcript.marks",
+        "rows.f",
+        "transcripts.marks",
+        "people.address.city",
+        "people.scores",
+        # On a list that is not optional, projections and filters bind each
+        # element as it is.
+        "rows.(f)",
+        "rows.(1)",
+        "rows[true]",
+        "rows.{*}",
+        "people.{name, n: age + 1}",
+        # group and flatten over values that are not optional, with optional
+        # fields elsewhere.
+        "group(people, by: {name}, into: {n: count(it)}).n",
+        "flatten(xs[it < 3].(marks))",
+        # count counts null elements and null inner lists.
+        "count(marks)",
+        "count(people.scores)",
+        "xs.(count(marks))",
+        # flatten skips a null inner list.
+        "flatten(nested)",
+        "flatten(deep)",
+        "flatten(transcripts.marks)",
+        "xs.(flatten(nested))",
+        # For each `by:` field, the rows where it is null form their own key.
+        "group(people, by: {age}, into: {n: count(it)})",
+        "group(people, by: {a: {b: age}}, into: {n: count(it)}).a",
+        "group(xs.{k: mark}, by: {k}, into: {n: count(it)})",
+        "group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})",
+        "group(people, by: {scores}, into: {n: count(it)})",
+        "group(people, by: {address}, into: {n: count(it)}).address",
+        "group(people, by: {name}, into: {c: count(age)}).c",
+        # Operators keep the null inner lists of a list of optional lists.
+        "people.scores + five",
+        # The pipe binds the whole value, null included.
+        "mark | it + 1",
+        # A field of an optional struct is optional; `T??` is `T?`.
+        "r.f",
+        "s.g",
+        "s_null.marks",
+        # A filter keeps the elements as they are.
+        "marks[true]",
+        # flatten keeps the elements as they are.
+        "flatten(xs.(marks))",
+        # A lift repeats values, nulls included.
+        "rows.{a: mark}",
+        "{a: mark}",
+        # `??` takes the fallback where the value is null.
+        "mark ?? 0",
+        "five ?? 0",
+        "mark ?? 1.5",
+        "price ?? 1",
+        "mark ?? five",
+        "mark ?? five ?? 0",
+        "marks.(it ?? 0)",
+        "rows.(it ?? {f: 0}).f",
+        "people.(age ?? 0)",
+        'customer.address.city ?? "none"',
+        "flag ?? false or true",
+        # has_value tests one value or one list per row; it does not lift.
+        "has_value(mark)",
+        "has_value(five)",
+        "has_value(ys)",
+        "has_value(zs)",
+        "marks.(has_value(it))",
+        "people.(has_value(scores))",
+        # `!` makes a present value present in the type.
+        "five!",
+        "five! + 1",
+        "zs!",
+        "r5!.f",
+        "(r5!).f",
+        "xs.(five!)",
+        # A keyless `x!` is named like `x`.
+        "{five!}",
+        "{r5!.{f}}",
+        "five!=5",
+        # The examples of docs/types.md.
+        "rows.(f ?? 0)",
+        "rows[(f ?? 0) > 0]",
+        "rows[has_value(it)]",
+        "r.f ?? 0",
+        "has_value(transcript.marks)",
+        "marks[has_value(it)].(it!)",
+        # Values from an enclosing context, optional fallbacks, pipes, group.
+        "xs.(mark ?? it)",
+        "xs.(has_value(ys))",
+        "people.(marks.(it ?? age))",
+        "marks.(it ?? mark)",
+        "five ?? price",
+        "rows.(it ?? r)",
+        "s_null ?? s",
+        "mark | it ?? 0",
+        "zs | has_value(it)",
+        "zs | it!",
+        "group(people, by: {a: age ?? 0}, into: {n: count(it)})",
+        "people[has_value(scores)].(scores!)",
+        "grid!",
+        "flatten(grid!)",
+        # Errors in queries with optional values.
+        "xs + marks",
+        "mark[true]",
+        "rows[f > 0]",
+        # Aggregates other than count take elements that are not optional.
+        "sum(marks)",
+        "min(marks)",
+        "sum(people.age)",
+        "any(marks.(it > 0))",
+        "group(people, by: {name}, into: {s: sum(age)})",
+        # `??`, has_value and `!` take an optional value.
+        "xs ?? 0",
+        "1 ?? 0",
+        "marks ?? 0",
+        'mark ?? "none"',
+        "has_value(1)",
+        "has_value(marks)",
+        "xs!",
+        "1!",
+        "marks!",
+        "five!!",
+        "has_value(mark!)",
+        "mark ?? 0 ?? 1",
+        "mark ?? xs",
+        "ys ?? 0",
+        "r5 ?? {f: mark}",
+        "r5 ?? {f: 1.5}",
+        # Structs whose list fields have different alignments are different types.
+        "s_null ?? {g: mark, marks: xs}",
+        "group(people, by: {name}, into: {s: sum(age ?? 0)})",
+        # `!` on a null value is an execution error.
+        "mark!",
+        "ys!",
+        "marks.(it!)",
+        "people.(age!)",
+        # Optional values in projections, filters, aggregates, group and flatten
+        # that are not supported yet.
+        "count(zs)",
+        "group(rows)",
+        "group(opt_rows)",
+        "flatten(grid)",
+        # `??` on two lists, whatever their elements.
+        "zs ?? xs",
+        "ys ?? zs",
+        "zs ?? rows",
+        "zs ?? marks",
+        "zs ?? grid",
+        # Projections and filters on an optional value.
+        "r.(f)",
+        "r.{f}",
+        "ys.(it + 1)",
+        "ys[it > 1]",
+        "people.(scores.(it))",
+        # Projections and filters on a list of optional lists will bind each
+        # optional inner list.
+        "people.scores[it > 3]",
+        "nested.(it)",
+        "transcripts.marks.{a: it}",
+        "nested.(has_value(it))",
+    ],
+)
 
-# `!` on a null value is an execution error.
-OPTIONAL_EXECUTION_ERROR_QUERIES = [
-    "mark!",
-    "ys!",
-    "marks.(it!)",
-    "people.(age!)",
-]
 
-# Optional values in projections, filters, aggregates, group and flatten
-# that are not supported yet.
-OPTIONAL_UNSUPPORTED_QUERIES = [
-    "count(zs)",
-    "group(rows)",
-    "group(opt_rows)",
-    "flatten(grid)",
-    # `??` on two lists, whatever their elements.
-    "zs ?? xs",
-    "ys ?? zs",
-    "zs ?? rows",
-    "zs ?? marks",
-    "zs ?? grid",
-    # Projections and filters on an optional value.
-    "r.(f)",
-    "r.{f}",
-    "ys.(it + 1)",
-    "ys[it > 1]",
-    "people.(scores.(it))",
-    # Projections and filters on a list of optional lists will bind each
-    # optional inner list.
-    "people.scores[it > 3]",
-    "nested.(it)",
-    "transcripts.marks.{a: it}",
-    "nested.(has_value(it))",
-]
+ERROR_QUERIES = Queries(
+    build_university_catalog,
+    [
+        "{x: 1, x: 2}",
+        "{x: 1}.y",
+        "{x: 1}.x.z",
+        '"x" + 1',
+        "true + 1",
+        "7 // 2.0",
+        "7.0 // 2",
+        "7 / 2 // 3",
+        '"a" * 2',
+        '"a" % 2',
+        "true % 2",
+        '1 % "a"',
+        '-"x"',
+        "x",
+        "{b: a, a: 1}",
+        "{x: 1}.{b: c, c: 1}",
+        "(42).{x}",
+        "{x: 1}.{y}",
+        "{x: 1}.{x: 1, x: 2}",
+        "{x: 1, y: {z: 2}}.{z}",
+        "{x: 1, y: 2}.{*, x: 99}",
+        "{x: 1}.{x, x}",
+        "{a: 1}.{}.{b: a}",
+        "{x: 1}.{a: x + 1}.{b: x}",
+        "{x: 1}.{a: x}.{x}",
+        # A later step of a path does not see an earlier step's names.
+        "courses.lectures.{week, s: staff_name}",
+        "courses.lectures[week > count(labs)].{week}",
+        "{x: 1}.{y: 2, y}",
+        # Keyless fields that imply the same name collide.
+        "{x: students, x[cohort > 0]}",
+        "students.{x: cohort, x[it > 0]}",
+        "{x: 1}.{*, x}",
+        "1 and true",
+        "1 or true",
+        "not 1",
+        'not "x"',
+        '1 < "a"',
+        '"a" < "b"',
+        "true < false",
+        '1 = "a"',
+        "1 = true",
+        "{x: 1} = {x: 1}",
+        "{x: 1}[x = 1]",
+        "students[cohort]",
+        "students.cohort + students[cohort >= 2024].cohort",
+        "courses.lectures.week + courses.lectures[week > 1].week",
+        # An operator cannot combine two lists, whatever their alignments.
+        "students.cohort + students.cohort",
+        "courses.{q: lectures.week + lectures.week}",
+        "sum(courses.lectures.week * courses.lectures.week)",
+        "degrees.{x: years.modules.credits + years.year}",
+        "group(results, by: {student_name}).{d: value.grade - value.grade}",
+        "group(courses, by: {k: lectures.week + lectures.week})",
+        "courses[any(lectures.week > 1 and lectures.week < 3)]",
+        "courses.{a: lectures.week, b: a + a}",
+        "courses.lectures.week + courses.title",
+        "students.cohort = students.cohort",
+        "students.cohort > 2023 and students.cohort < 2025",
+        "students.cohort[cohort >= 2024]",
+        # A table named inside its own filter is the whole table, a list per
+        # element: write `students.cohort[it >= 2024]`.
+        "students.cohort[students.cohort >= 2024]",
+        'courses.lectures[courses.staff_name = "Mead"]',
+        "students.cohort[value >= 2024]",
+        "students[results.grade > 90]",
+        # An operator between two lists is an error, whatever their cardinalities.
+        "students.{c: cohort}.c + students.cohort",
+        "degrees.{d: it, x: degrees.{a: d.years.year + years.year}}",
+        # A filter or `group` of a value that is single per row.
+        'courses.{x: title[title = "VLSI Design"]}',
+        "courses.{x: lectures.{y: it[week > 1]}}",
+        "courses.{x: lectures.{g: group(it)}}",
+        "group({x: 1}, by: {x})",
+        "group(students.cohort, by: {cohort})",
+        "group(staff, by: {missing})",
+        "group(staff, by: {title, title})",
+        "group(staff, by: {*, title})",
+        "group(results, by: {student_name}).{grade}",
+        # The key's fields are not in `value` rows, and do not resolve across the
+        # projection boundary.
+        "group(results, by: {student_name}).{student_name, names: value.student_name}",
+        "group(results, by: {student_name}).value.{student_name}",
+        "group(staff, by: {value})",
+        # A key named like an element field must be that field.
+        "group(staff, by: {name: title})",
+        "group(results, by: {grade: student_name})",
+        "group(results, by: {grade: grade + 1})",
+        "group(results, by: {g: grade + 1, grade: g})",
+        "group(group(results, by: {student_name}), by: {value: student_name})",
+        "group(staff, by: {title: name, title})",
+        "group(staff, by: {value: title})",
+        # ...including a key written without `name:`.
+        "group(courses, by: {lectures.{week}})",
+        "group(courses, by: {lectures[week > 1]})",
+        "group(group(results, by: {student_name}), by: {*})",
+        "group(results, by: {*, grade: grade})",
+        # `by:` is a projection's struct: forward references fail.
+        "group(results, by: {h: g + 1, g: grade})",
+        "group(staff, by: title)",
+        # Arguments are checked by the LQP builder, not the parser.
+        "group(staff, by: {title}, by: {name})",
+        "group(staff, staff, by: {title})",
+        "group(by: {title})",
+        "group(staff, key: {title})",
+        # `into:` is evaluated per group: `value` is not a name, `into:` fields
+        # cannot repeat a key, and `into:` is a struct. A nested step
+        # rebinds `it`.
+        "group(results, by: {student_name}, into: {v: value})",
+        "group(results, by: {student_name}, into: {x: it.(r => it)})",
+        "group(results, by: {student_name}, into: {student_name: count(it)})",
+        "group(results, by: {student_name}, into: count(it))",
+        "group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})",
+        "group(results, by: {student_name}, into: {n: 1}, into: {m: 2})",
+        "group(staff, by: {value: title}, into: {n: count(it)})",
+        "count(42)",
+        "sum(42)",
+        "min(42)",
+        "max(42)",
+        "avg(42)",
+        "count({a: 1})",
+        "sum({a: 1})",
+        "min({a: 1})",
+        "max({a: 1})",
+        "avg({a: 1})",
+        "sum(students.name)",
+        "min(students.name)",
+        "max(students.name)",
+        "avg(students.name)",
+        "sum(students)",
+        "min(students)",
+        "max(students)",
+        "avg(students)",
+        "sum(students.{flag: cohort >= 2024}.flag)",
+        "min(students.{flag: cohort >= 2024}.flag)",
+        "max(students.{flag: cohort >= 2024}.flag)",
+        "avg(students.{flag: cohort >= 2024}.flag)",
+        "any(students.cohort)",
+        "all(students.name)",
+        "any(students)",
+        "any(true)",
+        "all(1 = 1)",
+        "any(any(students.cohort > 0))",
+        "count(lectures)",
+        "count(cohort)",
+        "sum(sum(students.cohort))",
+        "sum(sum(flatten(courses.lectures.week)))",
+        "courses.{n: sum(sum(lectures.week))}",
+        # An aggregate other than `count` needs scalar elements: over a nested
+        # list, flatten first. The hint is given only when flattening would help.
+        "sum(courses.lectures.week)",
+        "degrees.{c: sum(years.modules.credits)}",
+        "any(degrees.years.modules.credits > 20)",
+        "group(courses, by: {staff_name}, into: {t: sum(lectures.week)})",
+        "sum(courses.lectures.title)",
+        "sum(courses.lectures)",
+        "degrees.{n: count(years)}.{m: count(n)}",
+        # Function names are ordinary names outside call position...
+        "count",
+        "count.x",
+        "count[1]",
+        "{x: summary}",
+        "group",
+        "any",
+        # ...and a call even when a field of that name is in scope.
+        "{count: 1}.{n: count(count)}",
+        # Only a known function can be called; a field cannot be called. The
+        # name is resolved before the arguments, so the first unknown function
+        # in source order is reported.
+        "foo(1)",
+        "foo(missing)",
+        "COUNT(students)",
+        "group_by(x)",
+        "{x: 1}.{y: x(1)}",
+        "{x: 1, y: x (1)}",
+        "{f: 1}.{y: f\n(1)}",
+        "foo(bar(1))",
+        "{a: foo(1), b: bar(2)}",
+        "baz(1) + count(foo(2))",
+        # Arguments are checked by the LQP builder, not the parser.
+        "count()",
+        "sum()",
+        "foo()",
+        "count(students, students)",
+        "count(students, by: {cohort})",
+        "count(students, a: 1, a: 2)",
+        "count(a: 1)",
+        "foo(a: 1, a: 1)",
+        # Duplicates in every kind of struct.
+        "courses.{x: {a: 1, a: 2}}",
+        "group(results, by: {student_name}, into: {n: 1, n: 2})",
+        "group(results, by: {student_name}, into: {x: {a: 1, a: 2}})",
+        # A step acts on the immediate elements of what it follows: here a list
+        # of years per degree, so the predicate has a year per year, not one
+        # bool per list; after `degrees.years`, `it` is one year; and a binder
+        # holds a degree's list of years, so `y.modules` is a list of lists.
+        "(degrees.years)[year > 1]",
+        "degrees.years.(count(it))",
+        "(degrees.years).(y => group(y.modules, by: {credits}))",
+        # An error after a comment points at the offending text, not into the comment.
+        "-- no such table\nnope",
+        "students.{name, -- a comment\n  nope}",
+    ],
+)
