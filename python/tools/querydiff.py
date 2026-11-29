@@ -7,8 +7,8 @@ behaviour change every difference is accounted for (AGENTS.md: "A semantic
 change reports a before/after comparison").
 
 The queries are the test corpus (every short string literal under
-`tests/`, run on the test catalog, and the `OPTIONAL_*` lists of
-`tests/queries.py`, run on the optional catalog as the tests run them)
+`tests/`, run on the university catalog, and the families of `tests/queries.py`
+whose catalog is the optional one, run on it as the tests run them)
 plus queries generated at random, with a fixed seed, over the test
 catalog's schema: projections, value projections, filters, pipes,
 `group` with `by:` and `into:`, struct literals, `*`, and binders, often
@@ -21,7 +21,7 @@ Run from `python/`:
     uv run python tools/querydiff.py compare origin/main
     uv run python tools/querydiff.py compare origin/main --generated 20000 --seed 3
 
-`compare` needs a base with `tests/optional_catalog.py` (#122 or later).
+`compare` needs a base with the optional catalog (#122 or later).
 It checks the base revision out in a temporary git worktree, runs
 this script there with that worktree's own environment, runs it here, and
 prints the differences: for each change of outcome kind (`ok`, `error`,
@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import ast as pyast
 import importlib
+import importlib.util
 import json
 import os
 import random
@@ -69,19 +70,20 @@ def corpus_queries() -> list[str]:
 
 
 def optional_queries() -> list[str]:
-    """The queries the tests run on the optional catalog: every
-    `OPTIONAL_*` list in `tests/queries.py`."""
+    """The queries the tests run on the optional catalog: every family of
+    `tests/queries.py` whose catalog is the optional one."""
     from tests import queries
+    from tests.catalogs import build_optional_catalog
 
     found: set[str] = set()
-    for name in dir(queries):
-        if name.startswith("OPTIONAL_"):
-            found.update(getattr(queries, name))
+    for family in queries.FAMILIES:
+        if family.catalog is build_optional_catalog:
+            found.update(family.queries)
     return sorted(found)
 
 
 # The catalog a query runs on, and a query to run: its catalog and its text.
-type Catalog = Literal["test", "optional"]
+type Catalog = Literal["university", "optional"]
 type Query = tuple[Catalog, str]
 
 
@@ -111,9 +113,8 @@ FIELD_NAMES = ["a", "b", "x", "c", "n", "title", "value", "week", "name"]
 
 
 def catalog_types() -> dict[str, Type]:
-    """The test catalog's entries, as generator types."""
+    """The university catalog's entries, as generator types."""
     from nql.types import IntType, NqlType, StructType, TextType
-    from tests.catalog import build_catalog_alignments, build_test_catalog
 
     def convert(nql_type: NqlType) -> Type:
         element = nql_type.element
@@ -130,7 +131,7 @@ def catalog_types() -> dict[str, Type]:
             converted = List(converted)
         return converted
 
-    catalog = build_test_catalog(build_catalog_alignments())
+    catalog = build_catalog("university")
     return {name: convert(catalog.get_type(name)) for name in catalog.names()}
 
 
@@ -483,10 +484,11 @@ def check_imports(queries: list[Query]) -> None:
         "nql.planner.lqp.format",
         "nql.tooling.plan_graph",
         "nql.tooling.type_spans",
-        "tests.catalog",
     ]
-    if any(catalog == "optional" for catalog, _ in queries):
-        modules.append("tests.optional_catalog")
+    if importlib.util.find_spec("tests.catalogs") is None:  # before tests/catalogs.py
+        modules.append("tests.catalog")
+        if any(catalog == "optional" for catalog, _ in queries):
+            modules.append("tests.optional_catalog")
     try:
         for module in modules:
             importlib.import_module(module)
@@ -496,15 +498,21 @@ def check_imports(queries: list[Query]) -> None:
 
 def build_catalog(catalog: Catalog) -> Any:
     """The catalog a query runs on, from the revision being run."""
+    if importlib.util.find_spec("tests.catalogs") is not None:
+        catalogs: Any = importlib.import_module("tests.catalogs")
+        match catalog:
+            case "university":
+                return catalogs.build_university_catalog()
+            case "optional":
+                return catalogs.build_optional_catalog()
+    # Revisions before tests/catalogs.py.
     match catalog:
-        case "test":
-            from tests.catalog import build_catalog_alignments, build_test_catalog
-
-            return build_test_catalog(build_catalog_alignments())
+        case "university":
+            old: Any = importlib.import_module("tests.catalog")
+            return old.build_test_catalog(old.build_catalog_alignments())
         case "optional":
-            from tests.optional_catalog import build_optional_catalog
-
-            return build_optional_catalog()
+            old = importlib.import_module("tests.optional_catalog")
+            return old.build_optional_catalog()
 
 
 def outcome(catalog: Catalog, query: str) -> list[Any]:
@@ -631,7 +639,7 @@ def print_report(report: dict[str, Any]) -> None:
     for key, count in report["differences"].items():
         print(f"\n{key}: {count}")
         for item in report["examples"][key]:
-            on = "" if item["catalog"] == "test" else f"  (on the {item['catalog']} catalog)"
+            on = "" if item["catalog"] == "university" else f"  (on the {item['catalog']} catalog)"
             print(f"  {item['query']}{on}")
             print(f"    base: {short(item['base'])}")
             print(f"    head: {short(item['head'])}")
@@ -640,8 +648,8 @@ def print_report(report: dict[str, Any]) -> None:
 
 
 def all_queries(generated: int, seed: int) -> list[Query]:
-    on_test = sorted(set(corpus_queries()) | set(generated_queries(generated, seed)))
-    return on_catalog("test", on_test) + on_catalog("optional", optional_queries())
+    on_university = sorted(set(corpus_queries()) | set(generated_queries(generated, seed)))
+    return on_catalog("university", on_university) + on_catalog("optional", optional_queries())
 
 
 def on_catalog(catalog: Catalog, queries: list[str]) -> list[Query]:

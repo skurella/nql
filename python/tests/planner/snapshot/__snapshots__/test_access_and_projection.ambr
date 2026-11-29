@@ -1,0 +1,1347 @@
+# serializer version: 1
+# name: test_access_and_projection[courses.{title, staff_name}]
+  '''
+  query: courses.{title, staff_name}
+  ast:
+    path @0:27
+      name_ref "courses" @0:7
+      struct_projection @0:27
+        struct @8:27
+          named_field "title" @9:14
+            name_ref "title" @9:14
+          named_field "staff_name" @16:26
+            name_ref "staff_name" @16:26
+  type: {title: text, staff_name: text} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "staff_name" : text @ (A,)
+    %3 = projection from %0 {title: %1, staff_name: %2} : {title: text, staff_name: text} @ (A,)
+  result:
+    [
+      {
+        "staff_name": "Nyquist",
+        "title": "Signals and Systems"
+      },
+      {
+        "staff_name": "Shannon",
+        "title": "Information Theory"
+      },
+      {
+        "staff_name": "Mead",
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[grading.pass_mark]
+  '''
+  query: grading.pass_mark
+  ast:
+    path @0:17
+      name_ref "grading" @0:7
+      field_access "pass_mark" @0:17
+  type: int
+  plan:
+    %0 = scan 'grading' : {pass_mark: int, distinction_mark: int}
+    %1 = field_access %0 "pass_mark" : int
+  result:
+    50
+  '''
+# ---
+# name: test_access_and_projection[results.{student_name, course_title, grade}]
+  '''
+  query: results.{student_name, course_title, grade}
+  ast:
+    path @0:43
+      name_ref "results" @0:7
+      struct_projection @0:43
+        struct @8:43
+          named_field "student_name" @9:21
+            name_ref "student_name" @9:21
+          named_field "course_title" @23:35
+            name_ref "course_title" @23:35
+          named_field "grade" @37:42
+            name_ref "grade" @37:42
+  type: {student_name: text, course_title: text, grade: int} @ (A,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = field_access %0 "course_title" : text @ (A,)
+    %3 = field_access %0 "grade" : int @ (A,)
+    %4 = projection from %0 {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
+  result:
+    [
+      {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "student_name": "Ada"
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 88,
+        "student_name": "Grace"
+      },
+      {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine"
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 89,
+        "student_name": "Ada"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[staff.{name, title}]
+  '''
+  query: staff.{name, title}
+  ast:
+    path @0:19
+      name_ref "staff" @0:5
+      struct_projection @0:19
+        struct @6:19
+          named_field "name" @7:11
+            name_ref "name" @7:11
+          named_field "title" @13:18
+            name_ref "title" @13:18
+  type: {name: text, title: text} @ (A,)
+  plan:
+    %0 = scan 'staff' : {name: text, title: text} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "title" : text @ (A,)
+    %3 = projection from %0 {name: %1, title: %2} : {name: text, title: text} @ (A,)
+  result:
+    [
+      {
+        "name": "Nyquist",
+        "title": "Professor"
+      },
+      {
+        "name": "Shannon",
+        "title": "Professor"
+      },
+      {
+        "name": "Mead",
+        "title": "Lecturer"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.cohort]
+  '''
+  query: students.cohort
+  ast:
+    path @0:15
+      name_ref "students" @0:8
+      field_access "cohort" @0:15
+  type: int @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+  result:
+    [
+      2024,
+      2023,
+      2024
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.name]
+  '''
+  query: students.name
+  ast:
+    path @0:13
+      name_ref "students" @0:8
+      field_access "name" @0:13
+  type: text @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+  result:
+    [
+      "Ada",
+      "Grace",
+      "Katherine"
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{*}]
+  '''
+  query: students.{*}
+  ast:
+    path @0:12
+      name_ref "students" @0:8
+      struct_projection @0:12
+        struct @9:12
+          star @10:11
+  type: {name: text, cohort: int} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "cohort" : int @ (A,)
+    %3 = projection from %0 {name: %1, cohort: %2} : {name: text, cohort: int} @ (A,)
+  result:
+    [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{count: cohort, *}]
+  '''
+  query: students.{count: cohort, *}
+  ast:
+    path @0:27
+      name_ref "students" @0:8
+      struct_projection @0:27
+        struct @9:27
+          named_field "count" @10:23
+            name_ref "cohort" @17:23
+          star @25:26
+  type: {count: int, name: text, cohort: int} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = field_access %0 "name" : text @ (A,)
+    %3 = projection from %0 {count: %1, name: %2, cohort: %1} : {count: int, name: text, cohort: int} @ (A,)
+  result:
+    [
+      {
+        "cohort": 2024,
+        "count": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "count": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "count": 2024,
+        "name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{count: cohort}.{count}]
+  '''
+  query: students.{count: cohort}.{count}
+  ast:
+    path @0:32
+      name_ref "students" @0:8
+      struct_projection @0:24
+        struct @9:24
+          named_field "count" @10:23
+            name_ref "cohort" @17:23
+      struct_projection @0:32
+        struct @25:32
+          named_field "count" @26:31
+            name_ref "count" @26:31
+  type: {count: int} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = projection from %0 {count: %1} : {count: int} @ (A,)
+    %3 = field_access %2 "count" : int @ (A,)
+    %4 = projection from %2 {count: %3} : {count: int} @ (A,)
+  result:
+    [
+      {
+        "count": 2024
+      },
+      {
+        "count": 2023
+      },
+      {
+        "count": 2024
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{name, cohort}]
+  '''
+  query: students.{name, cohort}
+  ast:
+    path @0:23
+      name_ref "students" @0:8
+      struct_projection @0:23
+        struct @9:23
+          named_field "name" @10:14
+            name_ref "name" @10:14
+          named_field "cohort" @16:22
+            name_ref "cohort" @16:22
+  type: {name: text, cohort: int} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "cohort" : int @ (A,)
+    %3 = projection from %0 {name: %1, cohort: %2} : {name: text, cohort: int} @ (A,)
+  result:
+    [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{name}.name]
+  '''
+  query: students.{name}.name
+  ast:
+    path @0:20
+      name_ref "students" @0:8
+      struct_projection @0:15
+        struct @9:15
+          named_field "name" @10:14
+            name_ref "name" @10:14
+      field_access "name" @0:20
+  type: text @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+    %3 = field_access %2 "name" : text @ (A,)
+  result:
+    [
+      "Ada",
+      "Grace",
+      "Katherine"
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{next_cohort: cohort + 1}]
+  '''
+  query: students.{next_cohort: cohort + 1}
+  ast:
+    path @0:34
+      name_ref "students" @0:8
+      struct_projection @0:34
+        struct @9:34
+          named_field "next_cohort" @10:33
+            binary_expr + @23:33
+              name_ref "cohort" @23:29
+              literal 1 @32:33
+  type: {next_cohort: int} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr + %1 %3 : int @ (A,)
+    %5 = projection from %0 {next_cohort: %4} : {next_cohort: int} @ (A,)
+  result:
+    [
+      {
+        "next_cohort": 2025
+      },
+      {
+        "next_cohort": 2024
+      },
+      {
+        "next_cohort": 2025
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{student: name, cohort_copy: cohort}]
+  '''
+  query: students.{student: name, cohort_copy: cohort}
+  ast:
+    path @0:45
+      name_ref "students" @0:8
+      struct_projection @0:45
+        struct @9:45
+          named_field "student" @10:23
+            name_ref "name" @19:23
+          named_field "cohort_copy" @25:44
+            name_ref "cohort" @38:44
+  type: {student: text, cohort_copy: int} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "cohort" : int @ (A,)
+    %3 = projection from %0 {student: %1, cohort_copy: %2} : {student: text, cohort_copy: int} @ (A,)
+  result:
+    [
+      {
+        "cohort_copy": 2024,
+        "student": "Ada"
+      },
+      {
+        "cohort_copy": 2023,
+        "student": "Grace"
+      },
+      {
+        "cohort_copy": 2024,
+        "student": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{student: name}]
+  '''
+  query: students.{student: name}
+  ast:
+    path @0:24
+      name_ref "students" @0:8
+      struct_projection @0:24
+        struct @9:24
+          named_field "student" @10:23
+            name_ref "name" @19:23
+  type: {student: text} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = projection from %0 {student: %1} : {student: text} @ (A,)
+  result:
+    [
+      {
+        "student": "Ada"
+      },
+      {
+        "student": "Grace"
+      },
+      {
+        "student": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{term.{name}}]
+  '''
+  query: students.{term.{name}}
+  ast:
+    path @0:22
+      name_ref "students" @0:8
+      struct_projection @0:22
+        struct @9:22
+          named_field "term" @10:21
+            path @10:21
+              name_ref "term" @10:14
+              struct_projection @10:21
+                struct @15:21
+                  named_field "name" @16:20
+                    name_ref "name" @16:20
+  type: {term: {name: text}} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = scan 'term' : {name: text, weeks: int}
+    %2 = lift %1 to %0 zip_depth 0 : {name: text, weeks: int} @ (A,)
+    %3 = field_access %2 "name" : text @ (A,)
+    %4 = projection from %2 {name: %3} : {name: text} @ (A,)
+    %5 = projection from %0 {term: %4} : {term: {name: text}} @ (A,)
+  result:
+    [
+      {
+        "term": {
+          "name": "Spring 2026"
+        }
+      },
+      {
+        "term": {
+          "name": "Spring 2026"
+        }
+      },
+      {
+        "term": {
+          "name": "Spring 2026"
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{x: cohort}.{y: x}]
+  '''
+  query: students.{x: cohort}.{y: x}
+  ast:
+    path @0:27
+      name_ref "students" @0:8
+      struct_projection @0:20
+        struct @9:20
+          named_field "x" @10:19
+            name_ref "cohort" @13:19
+      struct_projection @0:27
+        struct @21:27
+          named_field "y" @22:26
+            name_ref "x" @25:26
+  type: {y: int} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = projection from %0 {x: %1} : {x: int} @ (A,)
+    %3 = field_access %2 "x" : int @ (A,)
+    %4 = projection from %2 {y: %3} : {y: int} @ (A,)
+  result:
+    [
+      {
+        "y": 2024
+      },
+      {
+        "y": 2023
+      },
+      {
+        "y": 2024
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students.{}]
+  '''
+  query: students.{}
+  ast:
+    path @0:11
+      name_ref "students" @0:8
+      struct_projection @0:11
+        struct @9:11
+  type: {} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+  result:
+    [
+      {},
+      {},
+      {}
+    ]
+  '''
+# ---
+# name: test_access_and_projection[students]
+  '''
+  query: students
+  ast:
+    name_ref "students" @0:8
+  type: {name: text, cohort: int} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  result:
+    [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_access_and_projection[term.name]
+  '''
+  query: term.name
+  ast:
+    path @0:9
+      name_ref "term" @0:4
+      field_access "name" @0:9
+  type: text
+  plan:
+    %0 = scan 'term' : {name: text, weeks: int}
+    %1 = field_access %0 "name" : text
+  result:
+    "Spring 2026"
+  '''
+# ---
+# name: test_access_and_projection[{a: 1, b: 2}.{a, b}]
+  '''
+  query: {a: 1, b: 2}.{a, b}
+  ast:
+    path @0:19
+      struct @0:12
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:11
+          literal 2 @10:11
+      struct_projection @0:19
+        struct @13:19
+          named_field "a" @14:15
+            name_ref "a" @14:15
+          named_field "b" @17:18
+            name_ref "b" @17:18
+  type: {a: int, b: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {a: %0, b: %1} : {a: int, b: int}
+    %3 = field_access %2 "a" : int
+    %4 = field_access %2 "b" : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  result:
+    {
+      "a": 1,
+      "b": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{a: 1}.{b: a, c: b + 2}]
+  '''
+  query: {a: 1}.{b: a, c: b + 2}
+  ast:
+    path @0:23
+      struct @0:6
+        named_field "a" @1:5
+          literal 1 @4:5
+      struct_projection @0:23
+        struct @7:23
+          named_field "b" @8:12
+            name_ref "a" @11:12
+          named_field "c" @14:22
+            binary_expr + @17:22
+              name_ref "b" @17:18
+              literal 2 @21:22
+  type: {b: int, c: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {a: %0} : {a: int}
+    %2 = field_access %1 "a" : int
+    %3 = literal 2 : int
+    %4 = binary_expr + %2 %3 : int
+    %5 = projection {b: %2, c: %4} : {b: int, c: int}
+  result:
+    {
+      "b": 1,
+      "c": 3
+    }
+  '''
+# ---
+# name: test_access_and_projection[{a: {b: 1}}.{a.{b}, c: a.b + 1}]
+  '''
+  query: {a: {b: 1}}.{a.{b}, c: a.b + 1}
+  ast:
+    path @0:31
+      struct @0:11
+        named_field "a" @1:10
+          struct @4:10
+            named_field "b" @5:9
+              literal 1 @8:9
+      struct_projection @0:31
+        struct @12:31
+          named_field "a" @13:18
+            path @13:18
+              name_ref "a" @13:14
+              struct_projection @13:18
+                struct @15:18
+                  named_field "b" @16:17
+                    name_ref "b" @16:17
+          named_field "c" @20:30
+            binary_expr + @23:30
+              path @23:26
+                name_ref "a" @23:24
+                field_access "b" @23:26
+              literal 1 @29:30
+  type: {a: {b: int}, c: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {b: %0} : {b: int}
+    %2 = projection {a: %1} : {a: {b: int}}
+    %3 = field_access %2 "a" : {b: int}
+    %4 = field_access %3 "b" : int
+    %5 = projection {b: %4} : {b: int}
+    %6 = field_access %5 "b" : int
+    %7 = literal 1 : int
+    %8 = binary_expr + %6 %7 : int
+    %9 = projection {a: %5, c: %8} : {a: {b: int}, c: int}
+  result:
+    {
+      "a": {
+        "b": 1
+      },
+      "c": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{a: {b: 99}}.a.b]
+  '''
+  query: {a: {b: 99}}.a.b
+  ast:
+    path @0:16
+      struct @0:12
+        named_field "a" @1:11
+          struct @4:11
+            named_field "b" @5:10
+              literal 99 @8:10
+      field_access "a" @0:14
+      field_access "b" @0:16
+  type: int
+  plan:
+    %0 = literal 99 : int
+    %1 = projection {b: %0} : {b: int}
+    %2 = projection {a: %1} : {a: {b: int}}
+    %3 = field_access %2 "a" : {b: int}
+    %4 = field_access %3 "b" : int
+  result:
+    99
+  '''
+# ---
+# name: test_access_and_projection[{a: {x: 1, y: 2}}.{a.{x, y}}]
+  '''
+  query: {a: {x: 1, y: 2}}.{a.{x, y}}
+  ast:
+    path @0:28
+      struct @0:17
+        named_field "a" @1:16
+          struct @4:16
+            named_field "x" @5:9
+              literal 1 @8:9
+            named_field "y" @11:15
+              literal 2 @14:15
+      struct_projection @0:28
+        struct @18:28
+          named_field "a" @19:27
+            path @19:27
+              name_ref "a" @19:20
+              struct_projection @19:27
+                struct @21:27
+                  named_field "x" @22:23
+                    name_ref "x" @22:23
+                  named_field "y" @25:26
+                    name_ref "y" @25:26
+  type: {a: {x: int, y: int}}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {x: %0, y: %1} : {x: int, y: int}
+    %3 = projection {a: %2} : {a: {x: int, y: int}}
+    %4 = field_access %3 "a" : {x: int, y: int}
+    %5 = field_access %4 "x" : int
+    %6 = field_access %4 "y" : int
+    %7 = projection {x: %5, y: %6} : {x: int, y: int}
+    %8 = projection {a: %7} : {a: {x: int, y: int}}
+  result:
+    {
+      "a": {
+        "x": 1,
+        "y": 2
+      }
+    }
+  '''
+# ---
+# name: test_access_and_projection[{a: {x: 1}}.{(a).{x}}]
+  '''
+  query: {a: {x: 1}}.{(a).{x}}
+  ast:
+    path @0:21
+      struct @0:11
+        named_field "a" @1:10
+          struct @4:10
+            named_field "x" @5:9
+              literal 1 @8:9
+      struct_projection @0:21
+        struct @12:21
+          named_field "a" @13:20
+            path @13:20
+              name_ref "a" @14:15
+              struct_projection @13:20
+                struct @17:20
+                  named_field "x" @18:19
+                    name_ref "x" @18:19
+  type: {a: {x: int}}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {x: %0} : {x: int}
+    %2 = projection {a: %1} : {a: {x: int}}
+    %3 = field_access %2 "a" : {x: int}
+    %4 = field_access %3 "x" : int
+    %5 = projection {x: %4} : {x: int}
+    %6 = projection {a: %5} : {a: {x: int}}
+  result:
+    {
+      "a": {
+        "x": 1
+      }
+    }
+  '''
+# ---
+# name: test_access_and_projection[{count: 1}.count]
+  '''
+  query: {count: 1}.count
+  ast:
+    path @0:16
+      struct @0:10
+        named_field "count" @1:9
+          literal 1 @8:9
+      field_access "count" @0:16
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {count: %0} : {count: int}
+    %2 = field_access %1 "count" : int
+  result:
+    1
+  '''
+# ---
+# name: test_access_and_projection[{count: 1}.{count: count}]
+  '''
+  query: {count: 1}.{count: count}
+  ast:
+    path @0:25
+      struct @0:10
+        named_field "count" @1:9
+          literal 1 @8:9
+      struct_projection @0:25
+        struct @11:25
+          named_field "count" @12:24
+            name_ref "count" @19:24
+  type: {count: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {count: %0} : {count: int}
+    %2 = field_access %1 "count" : int
+    %3 = projection {count: %2} : {count: int}
+  result:
+    {
+      "count": 1
+    }
+  '''
+# ---
+# name: test_access_and_projection[{count: 1}.{count}]
+  '''
+  query: {count: 1}.{count}
+  ast:
+    path @0:18
+      struct @0:10
+        named_field "count" @1:9
+          literal 1 @8:9
+      struct_projection @0:18
+        struct @11:18
+          named_field "count" @12:17
+            name_ref "count" @12:17
+  type: {count: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {count: %0} : {count: int}
+    %2 = field_access %1 "count" : int
+    %3 = projection {count: %2} : {count: int}
+  result:
+    {
+      "count": 1
+    }
+  '''
+# ---
+# name: test_access_and_projection[{count: 1}.{n: count + 1}]
+  '''
+  query: {count: 1}.{n: count + 1}
+  ast:
+    path @0:25
+      struct @0:10
+        named_field "count" @1:9
+          literal 1 @8:9
+      struct_projection @0:25
+        struct @11:25
+          named_field "n" @12:24
+            binary_expr + @15:24
+              name_ref "count" @15:20
+              literal 1 @23:24
+  type: {n: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {count: %0} : {count: int}
+    %2 = field_access %1 "count" : int
+    %3 = literal 1 : int
+    %4 = binary_expr + %2 %3 : int
+    %5 = projection {n: %4} : {n: int}
+  result:
+    {
+      "n": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{counter: 1}.{x: counter}]
+  '''
+  query: {counter: 1}.{x: counter}
+  ast:
+    path @0:25
+      struct @0:12
+        named_field "counter" @1:11
+          literal 1 @10:11
+      struct_projection @0:25
+        struct @13:25
+          named_field "x" @14:24
+            name_ref "counter" @17:24
+  type: {x: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {counter: %0} : {counter: int}
+    %2 = field_access %1 "counter" : int
+    %3 = projection {x: %2} : {x: int}
+  result:
+    {
+      "x": 1
+    }
+  '''
+# ---
+# name: test_access_and_projection[{group: 1}.{n: group}]
+  '''
+  query: {group: 1}.{n: group}
+  ast:
+    path @0:21
+      struct @0:10
+        named_field "group" @1:9
+          literal 1 @8:9
+      struct_projection @0:21
+        struct @11:21
+          named_field "n" @12:20
+            name_ref "group" @15:20
+  type: {n: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {group: %0} : {group: int}
+    %2 = field_access %1 "group" : int
+    %3 = projection {n: %2} : {n: int}
+  result:
+    {
+      "n": 1
+    }
+  '''
+# ---
+# name: test_access_and_projection[{name: "Alice"}.name]
+  '''
+  query: {name: "Alice"}.name
+  ast:
+    path @0:20
+      struct @0:15
+        named_field "name" @1:14
+          literal 'Alice' @7:14
+      field_access "name" @0:20
+  type: text
+  plan:
+    %0 = literal 'Alice' : text
+    %1 = projection {name: %0} : {name: text}
+    %2 = field_access %1 "name" : text
+  result:
+    "Alice"
+  '''
+# ---
+# name: test_access_and_projection[{students: 1}.{students}]
+  '''
+  query: {students: 1}.{students}
+  ast:
+    path @0:24
+      struct @0:13
+        named_field "students" @1:12
+          literal 1 @11:12
+      struct_projection @0:24
+        struct @14:24
+          named_field "students" @15:23
+            name_ref "students" @15:23
+  type: {students: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {students: %0} : {students: int}
+    %2 = field_access %1 "students" : int
+    %3 = projection {students: %2} : {students: int}
+  result:
+    {
+      "students": 1
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1, y: 2}.{*}]
+  '''
+  query: {x: 1, y: 2}.{*}
+  ast:
+    path @0:16
+      struct @0:12
+        named_field "x" @1:5
+          literal 1 @4:5
+        named_field "y" @7:11
+          literal 2 @10:11
+      struct_projection @0:16
+        struct @13:16
+          star @14:15
+  type: {x: int, y: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {x: %0, y: %1} : {x: int, y: int}
+    %3 = field_access %2 "x" : int
+    %4 = field_access %2 "y" : int
+    %5 = projection {x: %3, y: %4} : {x: int, y: int}
+  result:
+    {
+      "x": 1,
+      "y": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1, y: 2}.{a: x + y}.{b: a * 2}]
+  '''
+  query: {x: 1, y: 2}.{a: x + y}.{b: a * 2}
+  ast:
+    path @0:34
+      struct @0:12
+        named_field "x" @1:5
+          literal 1 @4:5
+        named_field "y" @7:11
+          literal 2 @10:11
+      struct_projection @0:23
+        struct @13:23
+          named_field "a" @14:22
+            binary_expr + @17:22
+              name_ref "x" @17:18
+              name_ref "y" @21:22
+      struct_projection @0:34
+        struct @24:34
+          named_field "b" @25:33
+            binary_expr * @28:33
+              name_ref "a" @28:29
+              literal 2 @32:33
+  type: {b: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {x: %0, y: %1} : {x: int, y: int}
+    %3 = field_access %2 "x" : int
+    %4 = field_access %2 "y" : int
+    %5 = binary_expr + %3 %4 : int
+    %6 = projection {a: %5} : {a: int}
+    %7 = field_access %6 "a" : int
+    %8 = literal 2 : int
+    %9 = binary_expr * %7 %8 : int
+    %10 = projection {b: %9} : {b: int}
+  result:
+    {
+      "b": 6
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1, y: 2}.{x: 99, *}]
+  '''
+  query: {x: 1, y: 2}.{x: 99, *}
+  ast:
+    path @0:23
+      struct @0:12
+        named_field "x" @1:5
+          literal 1 @4:5
+        named_field "y" @7:11
+          literal 2 @10:11
+      struct_projection @0:23
+        struct @13:23
+          named_field "x" @14:19
+            literal 99 @17:19
+          star @21:22
+  type: {x: int, y: int}
+  plan:
+    %0 = literal 99 : int
+    %1 = literal 1 : int
+    %2 = literal 2 : int
+    %3 = projection {x: %1, y: %2} : {x: int, y: int}
+    %4 = field_access %3 "y" : int
+    %5 = projection {x: %0, y: %4} : {x: int, y: int}
+  result:
+    {
+      "x": 99,
+      "y": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1, y: 2}.{x}]
+  '''
+  query: {x: 1, y: 2}.{x}
+  ast:
+    path @0:16
+      struct @0:12
+        named_field "x" @1:5
+          literal 1 @4:5
+        named_field "y" @7:11
+          literal 2 @10:11
+      struct_projection @0:16
+        struct @13:16
+          named_field "x" @14:15
+            name_ref "x" @14:15
+  type: {x: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {x: %0, y: %1} : {x: int, y: int}
+    %3 = field_access %2 "x" : int
+    %4 = projection {x: %3} : {x: int}
+  result:
+    {
+      "x": 1
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1, y: 2}.{y, *}]
+  '''
+  query: {x: 1, y: 2}.{y, *}
+  ast:
+    path @0:19
+      struct @0:12
+        named_field "x" @1:5
+          literal 1 @4:5
+        named_field "y" @7:11
+          literal 2 @10:11
+      struct_projection @0:19
+        struct @13:19
+          named_field "y" @14:15
+            name_ref "y" @14:15
+          star @17:18
+  type: {y: int, x: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {x: %0, y: %1} : {x: int, y: int}
+    %3 = field_access %2 "y" : int
+    %4 = field_access %2 "x" : int
+    %5 = projection {y: %3, x: %4} : {y: int, x: int}
+  result:
+    {
+      "x": 1,
+      "y": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1, y: x + 1}.y]
+  '''
+  query: {x: 1, y: x + 1}.y
+  ast:
+    path @0:18
+      struct @0:16
+        named_field "x" @1:5
+          literal 1 @4:5
+        named_field "y" @7:15
+          binary_expr + @10:15
+            name_ref "x" @10:11
+            literal 1 @14:15
+      field_access "y" @0:18
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = binary_expr + %0 %1 : int
+    %3 = projection {x: %0, y: %2} : {x: int, y: int}
+    %4 = field_access %3 "y" : int
+  result:
+    2
+  '''
+# ---
+# name: test_access_and_projection[{x: 1}.x]
+  '''
+  query: {x: 1}.x
+  ast:
+    path @0:8
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      field_access "x" @0:8
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {x: %0} : {x: int}
+    %2 = field_access %1 "x" : int
+  result:
+    1
+  '''
+# ---
+# name: test_access_and_projection[{x: 1}.{*, y: x + 1}]
+  '''
+  query: {x: 1}.{*, y: x + 1}
+  ast:
+    path @0:20
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:20
+        struct @7:20
+          star @8:9
+          named_field "y" @11:19
+            binary_expr + @14:19
+              name_ref "x" @14:15
+              literal 1 @18:19
+  type: {x: int, y: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {x: %0} : {x: int}
+    %2 = field_access %1 "x" : int
+    %3 = literal 1 : int
+    %4 = binary_expr + %2 %3 : int
+    %5 = projection {x: %2, y: %4} : {x: int, y: int}
+  result:
+    {
+      "x": 1,
+      "y": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1}.{a: 2, b: a * x}]
+  '''
+  query: {x: 1}.{a: 2, b: a * x}
+  ast:
+    path @0:23
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:23
+        struct @7:23
+          named_field "a" @8:12
+            literal 2 @11:12
+          named_field "b" @14:22
+            binary_expr * @17:22
+              name_ref "a" @17:18
+              name_ref "x" @21:22
+  type: {a: int, b: int}
+  plan:
+    %0 = literal 2 : int
+    %1 = literal 1 : int
+    %2 = projection {x: %1} : {x: int}
+    %3 = field_access %2 "x" : int
+    %4 = binary_expr * %0 %3 : int
+    %5 = projection {a: %0, b: %4} : {a: int, b: int}
+  result:
+    {
+      "a": 2,
+      "b": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1}.{x, y: x + 1}]
+  '''
+  query: {x: 1}.{x, y: x + 1}
+  ast:
+    path @0:20
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:20
+        struct @7:20
+          named_field "x" @8:9
+            name_ref "x" @8:9
+          named_field "y" @11:19
+            binary_expr + @14:19
+              name_ref "x" @14:15
+              literal 1 @18:19
+  type: {x: int, y: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {x: %0} : {x: int}
+    %2 = field_access %1 "x" : int
+    %3 = literal 1 : int
+    %4 = binary_expr + %2 %3 : int
+    %5 = projection {x: %2, y: %4} : {x: int, y: int}
+  result:
+    {
+      "x": 1,
+      "y": 2
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1}.{x: x}]
+  '''
+  query: {x: 1}.{x: x}
+  ast:
+    path @0:13
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:13
+        struct @7:13
+          named_field "x" @8:12
+            name_ref "x" @11:12
+  type: {x: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {x: %0} : {x: int}
+    %2 = field_access %1 "x" : int
+    %3 = projection {x: %2} : {x: int}
+  result:
+    {
+      "x": 1
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1}.{x}]
+  '''
+  query: {x: 1}.{x}
+  ast:
+    path @0:10
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:10
+        struct @7:10
+          named_field "x" @8:9
+            name_ref "x" @8:9
+  type: {x: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {x: %0} : {x: int}
+    %2 = field_access %1 "x" : int
+    %3 = projection {x: %2} : {x: int}
+  result:
+    {
+      "x": 1
+    }
+  '''
+# ---
+# name: test_access_and_projection[{x: 1}.{}]
+  '''
+  query: {x: 1}.{}
+  ast:
+    path @0:9
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:9
+        struct @7:9
+  type: {}
+  plan:
+    %0 = projection {} : {}
+  result:
+    {}
+  '''
+# ---
+# name: test_access_and_projection[{x: 2}.{z: x * 3}]
+  '''
+  query: {x: 2}.{z: x * 3}
+  ast:
+    path @0:17
+      struct @0:6
+        named_field "x" @1:5
+          literal 2 @4:5
+      struct_projection @0:17
+        struct @7:17
+          named_field "z" @8:16
+            binary_expr * @11:16
+              name_ref "x" @11:12
+              literal 3 @15:16
+  type: {z: int}
+  plan:
+    %0 = literal 2 : int
+    %1 = projection {x: %0} : {x: int}
+    %2 = field_access %1 "x" : int
+    %3 = literal 3 : int
+    %4 = binary_expr * %2 %3 : int
+    %5 = projection {z: %4} : {z: int}
+  result:
+    {
+      "z": 6
+    }
+  '''
+# ---

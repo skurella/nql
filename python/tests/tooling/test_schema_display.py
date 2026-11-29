@@ -4,7 +4,7 @@ from nql.catalog import SchemaCatalog
 from nql.tooling.schema_display import describe_schema
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
 from nql.types.cardinality import Axis
-from tests.catalog import table_alignment
+from tests.catalogs import table_alignment
 
 
 def test_describe_marks_each_list_level_in_registration_order(snapshot: Any) -> None:

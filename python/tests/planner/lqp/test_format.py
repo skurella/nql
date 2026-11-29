@@ -5,7 +5,7 @@ import pytest
 from nql.planner.lqp.format import TypeFormatter
 from nql.types import FieldDef, IntType, NqlType, StructType
 from nql.types.cardinality import Axis
-from tests.catalog import table_alignment
+from tests.catalogs import table_alignment
 
 
 @pytest.mark.parametrize(

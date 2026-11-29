@@ -32,7 +32,7 @@ belong to. The guarantee fails in two ways.
 **A lift that regroups.** This is a lift with
 `0 < zip_depth < len(donor)` whose producer has an axis at position
 `zip_depth`. That axis stays owned by axis `zip_depth − 1`, not by the
-axis just before it in the output. With the test catalog:
+axis just before it in the output. With the university catalog (python/tests/catalogs.py):
 
 ```
 degrees.{y: years, w: degrees.{o: y.year, i: years.year}}
@@ -155,7 +155,7 @@ proved that the two nodes give the same rows in the same order, it calls
 representative, and with it the letter a `TypeFormatter` shows, so a plan
 is formatted after rewriting, not during it.
 
-#### Example (test catalog)
+#### Example (university catalog)
 
 `results`:
 

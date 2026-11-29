@@ -9,7 +9,7 @@ from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
 from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
-from tests.catalog import table_alignment
+from tests.catalogs import table_alignment
 
 
 def _sum() -> AggregateFunction:

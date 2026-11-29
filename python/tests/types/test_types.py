@@ -14,7 +14,7 @@ from nql.types import (
     same_type,
 )
 from nql.types.cardinality import Axis, Cardinality
-from tests.catalog import table_alignment
+from tests.catalogs import table_alignment
 
 
 def _struct_at(cardinality: Cardinality, *, optional: bool = False) -> NqlType:

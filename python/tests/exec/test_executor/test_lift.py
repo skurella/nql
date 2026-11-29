@@ -3,7 +3,7 @@ from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.types import IntType, NqlType
 from nql.types.cardinality import Axis
-from tests.catalog import table_alignment
+from tests.catalogs import table_alignment
 
 
 def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
