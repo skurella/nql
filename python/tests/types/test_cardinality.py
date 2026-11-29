@@ -151,7 +151,7 @@ def test_every_minted_alignment_is_introduced_by_exactly_one_node(
     """Over the query corpus: each minted alignment in a plan is minted by
     one node, as the kind its origin says, and no node mints a catalog
     alignment."""
-    for list_name, source in corpus(Ending.RUNS):
+    for list_name, source in corpus(Ending.RUNS, Ending.EXECUTION_ERROR):
         query_catalog = catalog_for(list_name, catalog, optional_catalog)
         collector = _Nodes()
         collector.visit(Builder(query_catalog).build(parser.parse(source)))

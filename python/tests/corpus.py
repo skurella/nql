@@ -18,6 +18,7 @@ class Ending(Enum):
     RUNS = "runs"
     ANNOTATION_ERROR = "error"
     UNSUPPORTED = "unsupported"
+    EXECUTION_ERROR = "execution error"
 
 
 def ending(list_name: str) -> Ending:
@@ -25,6 +26,8 @@ def ending(list_name: str) -> Ending:
         return Ending.UNSUPPORTED
     if list_name.endswith("ANNOTATION_ERROR_QUERIES"):
         return Ending.ANNOTATION_ERROR
+    if list_name.endswith("EXECUTION_ERROR_QUERIES"):
+        return Ending.EXECUTION_ERROR
     assert list_name.endswith(("_QUERIES", "_EQUIVALENCES")), list_name
     return Ending.RUNS
 

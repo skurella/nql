@@ -21,7 +21,7 @@ def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
     return format_lqp(root), lqp_graph(root, source_span=builder.source_span)
 
 
-@pytest.mark.parametrize(("list_name", "source"), corpus(Ending.RUNS))
+@pytest.mark.parametrize(("list_name", "source"), corpus(Ending.RUNS, Ending.EXECUTION_ERROR))
 def test_graph_matches_text_plan(
     list_name: str, source: str, catalog: SchemaCatalog, optional_catalog: SchemaCatalog
 ) -> None:
@@ -152,7 +152,7 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     assert formatter.alignment_names((Axis(seed, optional=False),)) == ["A"]
 
 
-@pytest.mark.parametrize(("list_name", "source"), corpus(Ending.RUNS))
+@pytest.mark.parametrize(("list_name", "source"), corpus(Ending.RUNS, Ending.EXECUTION_ERROR))
 def test_every_node_has_a_span_in_the_query(
     list_name: str, source: str, catalog: SchemaCatalog, optional_catalog: SchemaCatalog
 ) -> None:

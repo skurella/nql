@@ -14,7 +14,7 @@ import pytest
 
 from nql.catalog import SchemaCatalog
 from nql.error_format import format_error
-from nql.errors import AnnotationError, UnsupportedError
+from nql.errors import AnnotationError, ExecutionError, UnsupportedError
 from nql.planner.ast_format import format_ast
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
@@ -41,15 +41,24 @@ def describe(source: str, catalog: SchemaCatalog, expected: Ending) -> str:
             assert type(error.value) is error_type, f"raised {type(error.value).__name__}"
             sections.append(f"{expected.value}:\n{_indent(format_error(error.value, source))}")
             return "\n".join(sections)
-        case Ending.RUNS:
+        case Ending.RUNS | Ending.EXECUTION_ERROR:
             plan = builder.build(node)
 
-    # The type with the plan's alignment names, then the plan and its result.
+    # The type with the plan's alignment names and the plan.
     type_formatter = TypeFormatter()
     plan_text = format_lqp(plan, type_formatter=type_formatter)
     sections.append(f"type: {type_formatter.format(plan.output_type)}")
     sections.append(f"plan:\n{_indent(plan_text)}")
-    result = TypeCheckedExecutor(catalog).execute(plan)
+
+    # Run the plan: its result, or the execution error it is expected to raise.
+    executor = TypeCheckedExecutor(catalog)
+    if expected is Ending.EXECUTION_ERROR:
+        with pytest.raises(ExecutionError) as execution_error:
+            executor.execute(plan)
+        assert type(execution_error.value) is ExecutionError
+        sections.append(f"{expected.value}:\n{_indent(str(execution_error.value))}")
+        return "\n".join(sections)
+    result = executor.execute(plan)
     assert conforms(result, plan.output_type) is None
     sections.append(f"result:\n{_indent(json.dumps(result, indent=2, sort_keys=True))}")
     return "\n".join(sections)
