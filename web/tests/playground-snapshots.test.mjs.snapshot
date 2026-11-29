@@ -32565,46 +32565,44 @@ hover
   14-20 struct@(E, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
   30-39 text@(E)
 
-query "customers.orders.(items.price)[it > 50]"
+query "customers.orders.items[price > 50]"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
   %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
   %2 = field_access %1 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
   %3 = field_access %2 "price" : float @ (A, B, C)
   %4 = literal 50 : int
-  %5 = lift %4 to %3 zip_depth 0 : int @ (A, B, C)
+  %5 = lift %4 to %2 zip_depth 0 : int @ (A, B, C)
   %6 = binary_expr > %3 %5 : bool @ (A, B, C)
-  %7 = filter %3 by %6 : float @ (A, B, E)
+  %7 = filter %2 by %6 : {name: text, quantity: int, price: float, discount: float?} @ (A, B, E)
 graph root %7
   %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
   %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 0-16  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 18-23  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
-  %3 field_access "price"  : float @ (A, B, C)  alignments (A, B, C)  span 18-29  tree float@(A, B, C)
-  %4 literal "50"  : int  span 36-38  tree int
-  %5 lift  : int @ (A, B, C)  alignments (A, B, C)  zip_depth 0  span 36-38  tree int@(A, B, C)
-  %6 binary_expr ">"  : bool @ (A, B, C)  alignments (A, B, C)  span 31-38  tree bool@(A, B, C)
-  %7 filter  : float @ (A, B, E)  alignments (A, B, E)  span 30-39  tree float@(A, B, E)
+  %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 0-22  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %3 field_access "price"  : float @ (A, B, C)  alignments (A, B, C)  span 23-28  tree float@(A, B, C)
+  %4 literal "50"  : int  span 31-33  tree int
+  %5 lift  : int @ (A, B, C)  alignments (A, B, C)  zip_depth 0  span 31-33  tree int@(A, B, C)
+  %6 binary_expr ">"  : bool @ (A, B, C)  alignments (A, B, C)  span 23-33  tree bool@(A, B, C)
+  %7 filter  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, E)  alignments (A, B, E)  span 22-34  tree struct@(A, B, E){name: text, quantity: int, price: float, discount: float?}
   %0 -> %1 producer
   %1 -> %2 producer
   %2 -> %3 producer
   %4 -> %5 producer
-  %3 -> %5 donor shape=true
+  %2 -> %5 donor shape=true
   %3 -> %6 left
   %5 -> %6 right
-  %3 -> %7 input
+  %2 -> %7 input
   %6 -> %7 predicate
-result type float@(A, B, E)
-result [[[79],[129]],[[349]],[[79]]]
+result type struct@(A, B, E){name: text, quantity: int, price: float, discount: float?}
+result [[[{"name":"Headphones","quantity":1,"price":79,"discount":10}],[{"name":"Keyboard","quantity":1,"price":129,"discount":null}]],[[{"name":"Monitor","quantity":1,"price":349,"discount":25}]],[[{"name":"Headphones","quantity":2,"price":79,"discount":null}]]]
 hover
-  0-39 float@(A, B, C)
-  0-30 float@(A, B, D)
+  0-34 struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  0-22 struct@(A, B, D){name: text, quantity: int, price: float, discount: float?}
   0-16 struct@(A, B){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
   0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
-  18-29 float@(A, B, D)
-  18-23 struct@(A, B, D){name: text, quantity: int, price: float, discount: float?}
-  31-38 bool@(A, B, D)
-  31-33 float@(A, B, D)
-  36-38 int@(A, B, D)
+  23-33 bool@(A, B, D)
+  23-28 float@(A, B, D)
+  31-33 int@(A, B, D)
 
 query "customers.{name, country}"
 plan
