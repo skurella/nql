@@ -178,16 +178,47 @@ class ValueProjection(Node):
 
 Step = FieldAccess | StructProjection | ValueProjection | Bracket
 
-Expression = Literal | Struct | Path | BinaryExpr | UnaryExpr | Call | NameRef | Pipe
+
+@dataclass(eq=False)
+class Coalesce(Node):
+    """`value ?? fallback`: `value` where it is present, otherwise
+    `fallback`."""
+
+    value: Expression
+    fallback: Expression
+
+
+@dataclass(eq=False)
+class AssertPresent(Node):
+    """`operand!`: the operand, which must be present; null is an execution
+    error."""
+
+    operand: Expression
+
+
+Expression = (
+    Literal
+    | Struct
+    | Path
+    | BinaryExpr
+    | UnaryExpr
+    | Call
+    | NameRef
+    | Pipe
+    | Coalesce
+    | AssertPresent
+)
 
 
 def implied_name(expr: Expression) -> str | None:
     """The field name a keyless field (one without `name:`) takes from `expr`, or None if
-    it implies none: `a` is `a`; `x.{...}` and `x[p]` keep the name of `x`.
+    it implies none: `a` is `a`; `x.{...}`, `x[p]` and `x!` keep the name of `x`.
     Anything else names nothing, including a field step `x.b` and `it`."""
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
+        case AssertPresent(operand=operand):
+            return implied_name(operand)
         case Path(start=start, steps=steps) if all(map(_keeps_name, steps)):
             return implied_name(start)
         case _:

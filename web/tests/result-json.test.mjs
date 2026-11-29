@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 
-import { compilerBridge, runQueryIn } from "../lib/nqlCompilerClient.ts";
+import { compilerBridge, nullForNone, runQueryIn } from "../lib/nqlCompilerClient.ts";
 import { resultJson } from "../lib/resultJson.ts";
 import { loadWithBridge } from "../scripts/nqlNode.mjs";
 
@@ -59,4 +59,12 @@ test("without bigints, resultJson matches JSON.stringify", () => {
 
 test("None is written as null", () => {
   assert.equal(resultJson({ a: undefined, b: [undefined, 1] }), '{"a":null,"b":[null,1]}');
+});
+
+test("every None in a run's result arrives as null", () => {
+  const proxy = pyodide.runPython("{'a': None, 'b': [None, [1, None]], 'c': {'d': None}}");
+  const converted = proxy.toJs({ dict_converter: Object.fromEntries });
+  proxy.destroy();
+  assert.deepEqual(converted.a, undefined);
+  assert.deepEqual(nullForNone(converted), { a: null, b: [null, [1, null]], c: { d: null } });
 });

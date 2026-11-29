@@ -33,6 +33,8 @@ PARSE_ERROR_QUERIES = [
     "t.{a.b.{x}}",
     "t.{a.{x}.b}",
     "t.{a.b[x]}",
+    "t.{a!.b}",
+    "t.{a.b!}",
     "t.{(a + 1)}",
     "{(a + 1)}",
     "{1}",
@@ -71,6 +73,12 @@ PARSE_ERROR_QUERIES = [
     "-- only a comment",
     "sum(  -- unfinished",
     "{x: 1}\n-- a comment\n{x}",
+    # `!` is postfix, and `??` needs two sides.
+    "!five",
+    "r5!{f}",
+    "five!(1)",
+    "five ?? ?? 0",
+    "five ? ? 0",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -220,6 +228,40 @@ def test_parse_boolean_expression(ast_matches_snapshot: Callable[[str], bool], s
     assert ast_matches_snapshot(source)
 
 
+# --- Optional values ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        # `??` groups to the left, binds looser than `or` and tighter than
+        # the pipe.
+        "a ?? b ?? c",
+        "a or b ?? c",
+        "1 + mark ?? 2",
+        "x ?? y | it + 1",
+        "x | v => v ?? 0",
+        # `!` binds like a step: tighter than unary operators, and steps
+        # follow it.
+        "not x!",
+        "-x!",
+        "zs![p]",
+        "x!.(e)",
+        "r5!.{f}",
+        "r5!.f!",
+        "(x)!",
+        "f(x)!",
+        "xs.(it)!",
+        # The lexer takes the longest match: `!=` is not-equal.
+        "five!=5",
+        "five!!=5",
+        "five ! = 5",
+    ],
+)
+def test_parse_optional_operators(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
 # --- Filter ------------------------------------------------------------------
 
 
@@ -288,6 +330,10 @@ def test_parse_field_ref_and_projection(
         "t.{a.{b}, c: a}",
         "t.{ a . { b } }",
         "group(t, by: {a.{b}})",
+        # `!` keeps the name of what it asserts.
+        "{a!}",
+        "{a.{x}!}",
+        "{a![x]}",
     ],
 )
 def test_parse_keyless_fields(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:

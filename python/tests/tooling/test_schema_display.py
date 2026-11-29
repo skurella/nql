@@ -1,3 +1,5 @@
+from typing import Any
+
 from nql.catalog import SchemaCatalog
 from nql.tooling.schema_display import describe_schema
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
@@ -5,7 +7,7 @@ from nql.types.cardinality import Axis
 from tests.catalog import table_alignment
 
 
-def test_describe_marks_each_list_level_in_registration_order() -> None:
+def test_describe_marks_each_list_level_in_registration_order(snapshot: Any) -> None:
     catalog = SchemaCatalog()
     catalog.register("department", NqlType(TextType(), optional=False), "Engineering")
     lines = NqlType(
@@ -51,28 +53,8 @@ def test_describe_marks_each_list_level_in_registration_order() -> None:
         [],
     )
 
-    assert describe_schema(catalog) == [
-        {"name": "department", "type": "text", "alignments": []},
-        {
-            "name": "orders",
-            "type": "struct",
-            "alignments": ["A"],
-            "fields": [
-                {"name": "id", "type": "int", "alignments": []},
-                {
-                    "name": "address",
-                    "type": "struct",
-                    "alignments": [],
-                    "fields": [{"name": "city", "type": "text", "alignments": []}],
-                },
-                {
-                    "name": "lines",
-                    "type": "struct",
-                    "alignments": ["B"],
-                    "fields": [{"name": "price", "type": "float", "alignments": []}],
-                },
-                {"name": "tags", "type": "text", "alignments": ["C"]},
-                {"name": "grid", "type": "int", "alignments": ["D", "E"]},
-            ],
-        },
-    ]
+    assert describe_schema(catalog) == snapshot
+
+
+def test_describe_marks_optional_values(optional_catalog: SchemaCatalog, snapshot: Any) -> None:
+    assert describe_schema(optional_catalog) == snapshot

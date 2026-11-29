@@ -87,6 +87,14 @@ const PROSE: Record<string, ReactNode> = {
       purely syntactic sugar. <code>count(x)</code> and <code>x | count(it)</code> are the same.
     </p>
   ),
+  optional: (
+    <p className="prose">
+      A type ending in <code>?</code> may be null: <code>phone</code> is <code>text?</code>, and
+      operators other than <code>and</code> and <code>or</code> give null where an operand is null.{" "}
+      <code>x ?? y</code> takes <code>y</code> where <code>x</code> is null,{" "}
+      <code>has_value(x)</code> tests whether it is present, and <code>x!</code> asserts that it is.
+    </p>
+  ),
   together: (
     <p className="prose">
       Each aggregate reduces its own path, so nothing is multiplied by a join: no cross-product,

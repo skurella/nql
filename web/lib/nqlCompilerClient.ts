@@ -85,16 +85,27 @@ async function initializeRuntime(): Promise<CompilerRuntime> {
 
 /**
  * Runs a query in a Pyodide that has loaded `compilerBridge`. An int with
- * |n| >= 2^53 arrives as a `bigint`.
+ * |n| >= 2^53 arrives as a `bigint`, and a null in the result as `null`.
  */
 export function runQueryIn(pyodide: Pick<PyodideApi, "globals" | "runPython">, query: string): RunResponse {
   pyodide.globals.set("query_source", query);
   const proxy = pyodide.runPython("run_nql(query_source)") as PyodideProxy;
   try {
-    return proxy.toJs({ dict_converter: Object.fromEntries }) as RunResponse;
+    const response = proxy.toJs({ dict_converter: Object.fromEntries }) as RunResponse;
+    return response.ok ? { ...response, result: nullForNone(response.result) } : response;
   } finally {
     proxy.destroy?.();
   }
+}
+
+/** A converted Python value with each None, which Pyodide hands over as `undefined`, as `null`. */
+export function nullForNone(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (Array.isArray(value)) return value.map(nullForNone);
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, nullForNone(item)]));
+  }
+  return value;
 }
 
 /** Checks a query in a Pyodide that has loaded `compilerBridge`. */
