@@ -9,9 +9,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { columnOf, emptyView, hiddenLeafCount, layoutGrid, viewFor, viewKey, visibleFields } from "../lib/resultLayout.ts";
+import { columnOf, emptyView, fitsType, hiddenLeafCount, layoutGrid, viewFor, viewKey, visibleFields } from "../lib/resultLayout.ts";
 
-const leaf = (name, type, levels = 0) => ({ name, type, alignments: Array.from({ length: levels }, (_, i) => `A${i}`) });
+const leaf = (name, type, levels = 0) => ({
+  name,
+  type,
+  optional: false,
+  axes: Array.from({ length: levels }, (_, i) => ({ alignment: `A${i}`, optional: false })),
+});
 const struct = (name, fields, levels = 0) => ({ ...leaf(name, "struct", levels), fields });
 
 const ITEM = struct("items", [leaf("name", "text"), leaf("price", "float")], 1);
@@ -218,8 +223,43 @@ test("lists of scalars and of empty structs tile", () => {
   assertTiles(layout(struct("", [], 1), [{}, {}]));
 });
 
+test("nulls fit optional types and tile as one null cell", () => {
+  const optional = (node, element, ...axes) => ({
+    ...node,
+    optional: element,
+    axes: node.axes.map((axis, i) => ({ ...axis, optional: axes[i] ?? false })),
+  });
+  // `people: list({name, address: {city}?, scores: list(int)?})` with a null address and scores.
+  const people = struct(
+    "",
+    [leaf("name", "text"), optional(struct("address", [leaf("city", "text")]), true), optional(leaf("scores", "int", 1), false, true)],
+    1,
+  );
+  const rows = [
+    { name: "Ada", address: { city: "London" }, scores: [3, 4] },
+    { name: "Bo", address: null, scores: null },
+  ];
+  assert.ok(fitsType(rows, people));
+  assert.ok(!fitsType([{ name: null, address: null, scores: null }], people));
+  const grid = layout(people, rows);
+  assertTiles(grid);
+  assert.deepEqual(values(grid), ["Ada", "London", 3, 4, "Bo", null, null]);
+  // A list of optional lists, and a list of optional elements.
+  const nested = optional(leaf("", "int", 2), false, false, true);
+  assert.ok(fitsType([[1], null, []], nested));
+  assertTiles(layout(nested, [[1], null, []]));
+  const marks = optional(leaf("", "int", 1), true);
+  assert.ok(fitsType([6, null, 8], marks));
+  // Only `null` is null: `runQueryIn` turns Pyodide's `undefined` into it.
+  assert.ok(!fitsType([6, undefined, 8], marks));
+  assertTiles(layout(marks, [6, null, 8]));
+  const optionalRows = optional(struct("", [leaf("f", "int")], 1), true);
+  assertTiles(layout(optionalRows, [{ f: 5 }, null]));
+  assert.deepEqual(values(layout(optionalRows, [{ f: 5 }, null])), [5, null]);
+});
+
 test("the view key ignores alignment names", () => {
-  const renamed = { ...CUSTOMERS, alignments: ["Z"] };
+  const renamed = { ...CUSTOMERS, axes: [{ alignment: "Z", optional: false }] };
   assert.equal(viewKey(renamed), viewKey(CUSTOMERS));
   assert.notEqual(viewKey(struct("", [leaf("name", "text")], 2)), viewKey(struct("", [leaf("name", "text")], 1)));
 });

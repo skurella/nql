@@ -39,7 +39,14 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("input", "input", input_node),)
         case lqp.BinaryExprNode(left=left, right=right):
             return (Slot("left", "left", left), Slot("right", "right", right))
-        case lqp.UnaryExprNode(operand=operand) | lqp.AggregateNode(operand=operand):
+        case lqp.CoalesceNode(value=value, fallback=fallback):
+            return (Slot("value", "value", value), Slot("fallback", "fallback", fallback))
+        case (
+            lqp.UnaryExprNode(operand=operand)
+            | lqp.AggregateNode(operand=operand)
+            | lqp.HasValueNode(operand=operand)
+            | lqp.AssertPresentNode(operand=operand)
+        ):
             return (Slot("operand", "operand", operand),)
         case _:
             assert_never(node)

@@ -4,11 +4,15 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import (
+    BoolType,
+    FloatType,
+    IntType,
     NqlType,
     StructType,
     effective_field_type,
-    optional_at,
-    optional_from,
+    is_optional_at,
+    is_optional_from,
+    present_at,
     same_element,
     same_type,
 )
@@ -235,7 +239,7 @@ class GroupByNode(AbstractLQPNode):
         assert same_cardinality(input_cardinality[:-1], context), (
             f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
         )
-        assert not optional_from(self.input.output_type, len(context)), (
+        assert not is_optional_from(self.input.output_type, len(context)), (
             "GroupByNode input is an optional list or has optional elements"
         )
         assert not output_cardinality[-1].optional, "GroupByNode groups list is optional"
@@ -312,8 +316,9 @@ class FlattenNode(AbstractLQPNode):
             f"FlattenNode input {self.input.output_type.cardinality} does not have two axes "
             f"past its context {context}"
         )
-        # Its lists past K are present, and so is the concatenated list.
-        assert not optional_at(self.input.output_type, len(context)), (
+        # The list at K is present (inner lists past it may be null), and so
+        # is the concatenated list.
+        assert not is_optional_at(self.input.output_type, len(context)), (
             "FlattenNode input is an optional list"
         )
         assert not self.output_type.cardinality[-1].optional, "FlattenNode output list is optional"
@@ -403,12 +408,87 @@ class AggregateNode(AbstractLQPNode):
             )
         depth = len(output_cardinality)
         operand_type = self.operand.output_type
-        assert not optional_at(operand_type, depth), "AggregateNode folds an optional list"
+        assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
         if not self.function.accepts_optional_elements:
-            assert not optional_from(operand_type, depth + 1), (
+            assert not is_optional_from(operand_type, depth + 1), (
                 f"AggregateNode {self.function.name} does not accept optional elements"
             )
         assert not self.output_type.optional, "AggregateNode output is optional"
+
+
+@dataclass(eq=False)
+class CoalesceNode(AbstractLQPNode):
+    """`value ?? fallback`: per row of the enclosing context `K`, `value`
+    where it is present, otherwise `fallback`. Both are one value per row
+    of `K`. With `to_float`, an int taken from either side becomes a
+    float."""
+
+    value: LQPNode
+    fallback: LQPNode
+    to_float: bool
+
+    def __post_init__(self) -> None:
+        value_type = self.value.output_type
+        fallback_type = self.fallback.output_type
+        cardinality = self.output_type.cardinality
+        assert value_type.optional, "CoalesceNode value is not optional"
+        assert same_cardinality(value_type.cardinality, cardinality) and same_cardinality(
+            fallback_type.cardinality, cardinality
+        ), "CoalesceNode value, fallback and output differ in cardinality"
+        assert self.output_type.optional == fallback_type.optional, (
+            "CoalesceNode output element optional differs from its fallback's"
+        )
+        # The output element is each side's, or float where one side is int
+        # and the other float, and then `to_float` converts the int.
+        element = self.output_type.element
+        sides = (value_type.element, fallback_type.element)
+        match element, sides:
+            case FloatType(), ((IntType(), FloatType()) | (FloatType(), IntType())):
+                assert self.to_float, "CoalesceNode converts an int without to_float"
+            case _:
+                assert all(same_element(element, side) for side in sides), (
+                    "CoalesceNode output element differs from its value's and fallback's"
+                )
+                assert not self.to_float, "CoalesceNode has to_float with nothing to convert"
+
+
+@dataclass(eq=False)
+class HasValueNode(AbstractLQPNode):
+    """`has_value(operand)`: per row of the enclosing context `K`, whether
+    `operand` is present there. `K` is the output's cardinality; the operand
+    is one value or one list per row of `K`."""
+
+    operand: LQPNode
+
+    def __post_init__(self) -> None:
+        operand_type = self.operand.output_type
+        depth = len(self.output_type.cardinality)
+        assert is_optional_at(operand_type, depth), "HasValueNode operand is not optional"
+        assert same_cardinality(self.output_type.cardinality, operand_type.cardinality[:depth]), (
+            "HasValueNode output is not at the operand's enclosing context"
+        )
+        assert self.output_type.element == BoolType(), "HasValueNode output is not bool"
+        assert not self.output_type.optional, "HasValueNode output is optional"
+
+
+@dataclass(eq=False)
+class AssertPresentNode(AbstractLQPNode):
+    """`operand!`: `operand` with its value `depth` levels in, one value or
+    one list per row of the enclosing context `K`, present; null there is
+    an execution error."""
+
+    operand: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        operand_type = self.operand.output_type
+        assert 0 <= self.depth <= len(operand_type.cardinality), (
+            f"AssertPresentNode depth {self.depth} is past its operand's cardinality"
+        )
+        assert is_optional_at(operand_type, self.depth), "AssertPresentNode operand is not optional"
+        assert same_type(self.output_type, present_at(operand_type, self.depth)), (
+            "AssertPresentNode output is not its operand made present"
+        )
 
 
 type LQPNode = (
@@ -423,4 +503,7 @@ type LQPNode = (
     | UnaryExprNode
     | AggregateNode
     | ScanNode
+    | CoalesceNode
+    | HasValueNode
+    | AssertPresentNode
 )

@@ -11,19 +11,20 @@ from nql.values import Value
 CUSTOMERS: Value = [
     {
         "id": 1, "name": "Alice", "email": "alice@example.com", "country": "NL",
+        "phone": "+31 20 555 0101",
         "orders": [
             {
                 "created": "2024-01-15", "status": "shipped",
                 "items": [
-                    {"name": "Headphones", "quantity": 1, "price": 79.00},
-                    {"name": "Cable",      "quantity": 2, "price":  9.50},
+                    {"name": "Headphones", "quantity": 1, "price": 79.00, "discount": 10.00},
+                    {"name": "Cable",      "quantity": 2, "price":  9.50, "discount": None},
                 ],
                 "shipments": [{"carrier": "DHL", "cost": 5.00}],
             },
             {
                 "created": "2024-02-20", "status": "pending",
                 "items": [
-                    {"name": "Keyboard", "quantity": 1, "price": 129.00},
+                    {"name": "Keyboard", "quantity": 1, "price": 129.00, "discount": None},
                 ],
                 "shipments": [{"carrier": "DHL", "cost": 5.00}],
             },
@@ -31,12 +32,13 @@ CUSTOMERS: Value = [
     },
     {
         "id": 2, "name": "Bob", "email": "bob@example.com", "country": "DE",
+        "phone": None,
         "orders": [
             {
                 "created": "2024-01-28", "status": "shipped",
                 "items": [
-                    {"name": "Monitor", "quantity": 1, "price": 349.00},
-                    {"name": "Stand",   "quantity": 1, "price":  49.00},
+                    {"name": "Monitor", "quantity": 1, "price": 349.00, "discount": 25.00},
+                    {"name": "Stand",   "quantity": 1, "price":  49.00, "discount": None},
                 ],
                 "shipments": [{"carrier": "FedEx", "cost": 12.00}],
             },
@@ -44,11 +46,12 @@ CUSTOMERS: Value = [
     },
     {
         "id": 3, "name": "Carol", "email": "carol@example.com", "country": "NL",
+        "phone": None,
         "orders": [
             {
                 "created": "2024-03-05", "status": "delivered",
                 "items": [
-                    {"name": "Headphones", "quantity": 2, "price": 79.00},
+                    {"name": "Headphones", "quantity": 2, "price": 79.00, "discount": None},
                 ],
                 "shipments": [
                     {"carrier": "DHL", "cost": 5.00},
@@ -72,6 +75,7 @@ def make_catalog():
                 FieldDef("name", NqlType(TextType(), optional=False)),
                 FieldDef("quantity", NqlType(IntType(), optional=False)),
                 FieldDef("price", NqlType(FloatType(), optional=False)),
+                FieldDef("discount", NqlType(FloatType(), optional=True)),
             )
         ),
         cardinality=(Axis(items_align, optional=False),),
@@ -111,6 +115,7 @@ def make_catalog():
                     FieldDef("name", NqlType(TextType(), optional=False)),
                     FieldDef("email", NqlType(TextType(), optional=False)),
                     FieldDef("country", NqlType(TextType(), optional=False)),
+                    FieldDef("phone", NqlType(TextType(), optional=True)),
                     FieldDef("orders", order_type),
                 )
             ),

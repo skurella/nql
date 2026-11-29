@@ -22,6 +22,7 @@ from nql.planner.scope import (
 from nql.span import Span
 from nql.types import (
     BoolType,
+    ElementType,
     FieldDef,
     FloatType,
     IntType,
@@ -29,8 +30,10 @@ from nql.types import (
     StructType,
     TextType,
     effective_field_type,
-    optional_at,
+    is_optional_at,
+    present_at,
     relative_field_type,
+    same_element,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
@@ -119,6 +122,10 @@ class Builder:
                 result = self._visit_name_ref(node, scope)
             case ast.Pipe():
                 result = self._visit_pipe(node, scope)
+            case ast.Coalesce():
+                result = self._visit_coalesce(node, scope)
+            case ast.AssertPresent():
+                result = self._visit_assert_present(node, scope)
             case _:
                 assert_never(node)
         return self._record(node, result)
@@ -309,6 +316,64 @@ class Builder:
             ),
             op=operator,
             operand=operand,
+        )
+
+    def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:
+        """`x ?? fallback` (docs/types.md): per row of the context `K`, `x`
+        is optional, and the fallback has `x`'s element type or the other of
+        int and float. The result is optional where the fallback is."""
+        value = self.visit(node.value, scope)
+        fallback = self.visit(node.fallback, scope)
+        value_type = value.output_type
+        fallback_type = fallback.output_type
+        depth = len(context_cardinality(scope))
+
+        # The value must be optional per row of the context.
+        if not is_optional_at(value_type, depth):
+            raise AnnotationError("'??' needs an optional value on its left", node.value.span)
+
+        mismatch = AnnotationError(
+            "'??' fallback must have the type of the value on its left", node.fallback.span
+        )
+        value_is_list = len(value_type.cardinality) > depth
+        fallback_is_list = len(fallback_type.cardinality) > depth
+
+        # One value and a list never match.
+        if value_is_list != fallback_is_list:
+            raise mismatch
+
+        # Two lists: the result would need a fresh alignment, not implemented yet.
+        if value_is_list:
+            raise UnsupportedError("'??' on lists is not supported yet", node.span)
+
+        # The element: the same on both sides, or float where one is int and the other float.
+        match value_type.element, fallback_type.element:
+            case (IntType(), FloatType()) | (FloatType(), IntType()):
+                element: ElementType = FloatType()
+                to_float = True
+            case value_element, fallback_element if same_element(value_element, fallback_element):
+                element = value_element
+                to_float = False
+            case _:
+                raise mismatch
+        return lqp.CoalesceNode(
+            output_type=NqlType(element, value_type.cardinality, optional=fallback_type.optional),
+            value=value,
+            fallback=fallback,
+            to_float=to_float,
+        )
+
+    def _visit_assert_present(self, node: ast.AssertPresent, scope: Scope) -> lqp.LQPNode:
+        """`x!`: `x`, optional per row of the context `K`, made present
+        there."""
+        operand = self.visit(node.operand, scope)
+        depth = len(context_cardinality(scope))
+        if not is_optional_at(operand.output_type, depth):
+            raise AnnotationError("'!' needs an optional value", node.operand.span)
+        return lqp.AssertPresentNode(
+            output_type=present_at(operand.output_type, depth),
+            operand=operand,
+            depth=depth,
         )
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
@@ -597,7 +662,7 @@ class Builder:
         or filter binds each as it is."""
         input_type = input_lqp.output_type
         depth = len(context_cardinality(scope))
-        if optional_at(input_type, depth):
+        if is_optional_at(input_type, depth):
             raise UnsupportedError(
                 "projections and filters on an optional value are not supported yet", span
             )

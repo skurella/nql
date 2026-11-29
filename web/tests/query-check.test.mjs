@@ -20,7 +20,7 @@ test("a query that type-checks has types and no error", () => {
   const check = checkQueryIn(pyodide, "customers.{id}");
   assert.equal(check.error, null);
   assert.ok(check.spans && check.spans.length > 0);
-  assert.equal(check.spans[0].type_tree.alignments.length, 1);
+  assert.equal(check.spans[0].type_tree.axes.length, 1);
 });
 
 for (const [query, kind] of [["{x: 1", "parse"], ["{x: 1}.{a: y}", "annotation"]]) {

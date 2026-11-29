@@ -47,6 +47,8 @@ const tokenCases = [
   ["a\n  and b", [["and", "keyword"]]],
   ["a -- c\n and b", [["and", "keyword"]]],
   ["x::int? and y", [["and", "keyword"]]],
+  ["x! and y.z! or not w", [["and", "keyword"], ["or", "keyword"]]],
+  ["x != y and z", [["and", "keyword"]]],
   ['f(x) or "s" or xs[a] and true', [["or", "keyword"], ["or", "keyword"], ["and", "keyword"]]],
   ["{x: not and, y: -or}", [["and", "name"], ["or", "name"]]],
   ["group(x, by: and)", [["and", "name"]]],

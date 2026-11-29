@@ -236,6 +236,7 @@ function Value({ value, float = false, quote = false }: { value: unknown; float?
 
 /** A value outside any grid: the whole result (`path` ""), or a field of a top-level struct. */
 function ValueView({ value, type, path, view, update }: { value: unknown; type: SchemaDisplayNode; path: string; view: ResultView; update: Update }) {
+  if (value === null) return <Value value={null} />;
   const col = columnOf(type, type.name, path, view, true);
   if (col === null) return <span className="rtMuted">All columns hidden</span>;
   if (col.kind === "list") return <Grid list={value as unknown[]} col={col} view={view} update={update} />;
@@ -322,7 +323,7 @@ export function ColumnMenu({
             path={field.name}
             view={view}
             update={update}
-            canPin={type.alignments.length > 0}
+            canPin={type.axes.length > 0}
             hiddenAbove={false}
             pinnedAbove={false}
             foldedAbove={false}
@@ -401,7 +402,7 @@ function MenuItem({
               path={joinPath(path, child.name)}
               view={view}
               update={update}
-              canPin={canPin || field.alignments.length > 0}
+              canPin={canPin || field.axes.length > 0}
               hiddenAbove={hiddenAbove || hidden}
               pinnedAbove={pinnedAbove || pinned}
               foldedAbove={foldedAbove || view.folded.has(path)}

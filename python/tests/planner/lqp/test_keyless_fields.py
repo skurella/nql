@@ -49,3 +49,18 @@ def test_keyless_field_matches_named_field(
     parser: Parser, catalog: SchemaCatalog, keyless: str, named: str
 ) -> None:
     assert _compile(parser, catalog, keyless) == _compile(parser, catalog, named)
+
+
+# `x!` keeps the name of `x`.
+@pytest.mark.parametrize(
+    ("keyless", "named"),
+    [
+        ("{five!}", "{five: five!}"),
+        ("{r5!.{f}}", "{r5: r5!.{f}}"),
+        ("xs.{x: it, five!}", "xs.{x: it, five: five!}"),
+    ],
+)
+def test_keyless_assert_present_matches_named_field(
+    parser: Parser, optional_catalog: SchemaCatalog, keyless: str, named: str
+) -> None:
+    assert _compile(parser, optional_catalog, keyless) == _compile(parser, optional_catalog, named)

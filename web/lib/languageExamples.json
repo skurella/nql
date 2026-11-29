@@ -10,10 +10,8 @@
     {
       "name": "Optional values",
       "examples": [
-        { "query": "address.city", "comment": "text?, null if address is null" },
-        { "query": "price ?? 0.0", "comment": "float? → float, fallback" },
-        { "query": "price!", "comment": "float? → float, runtime error if null" },
-        { "query": "has_value(price)", "comment": "float? → bool, true if present" }
+        { "query": "address.{city, zip}", "comment": "null if address is null" },
+        { "query": "rows[has_value(mark) and mark! > 0]", "comment": "never raises" }
       ]
     },
     {

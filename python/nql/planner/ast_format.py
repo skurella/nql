@@ -50,6 +50,13 @@ def format_ast(root: ast.Expression) -> str:
             case ast.UnaryExpr(op=operator, operand=operand):
                 lines.append(f"{prefix}unary_expr {operator} {span(node)}")
                 walk(operand, indent + 2)
+            case ast.Coalesce(value=value, fallback=fallback):
+                lines.append(f"{prefix}coalesce {span(node)}")
+                walk(value, indent + 2)
+                walk(fallback, indent + 2)
+            case ast.AssertPresent(operand=operand):
+                lines.append(f"{prefix}assert_present {span(node)}")
+                walk(operand, indent + 2)
             case ast.Bracket(expr=expr, binder=binder):
                 lines.append(f"{prefix}bracket {span(node)}")
                 write_binder(binder, indent)

@@ -8,8 +8,41 @@
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_output_optional]
   'AggregateNode output is optional'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[assert_present_depth_past_cardinality]
+  "AssertPresentNode depth 3 is past its operand's cardinality"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[assert_present_keeps_list_optional]
+  'AssertPresentNode output is not its operand made present'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[assert_present_keeps_optional]
+  'AssertPresentNode output is not its operand made present'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[assert_present_operand_not_optional]
+  'AssertPresentNode operand is not optional'
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[binary_drops_optional]
   'BinaryExprNode output is not optional exactly where an operand is'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[coalesce_cardinality_differs]
+  'CoalesceNode value, fallback and output differ in cardinality'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[coalesce_drops_fallback_optional]
+  "CoalesceNode output element optional differs from its fallback's"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[coalesce_element_differs]
+  "CoalesceNode output element differs from its value's and fallback's"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[coalesce_float_without_to_float]
+  'CoalesceNode converts an int without to_float'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[coalesce_to_float_with_nothing_to_convert]
+  'CoalesceNode has to_float with nothing to convert'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[coalesce_value_not_optional]
+  'CoalesceNode value is not optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[count_folds_optional_list]
+  'AggregateNode folds an optional list'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[field_access_drops_optional]
   "FieldAccessNode output is not the effective type of field 'x'"
@@ -31,6 +64,18 @@
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[flatten_output_list_optional]
   'FlattenNode output list is optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[has_value_operand_not_optional]
+  'HasValueNode operand is not optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[has_value_output_not_bool]
+  'HasValueNode output is not bool'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[has_value_output_off_context]
+  "HasValueNode output is not at the operand's enclosing context"
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[has_value_output_optional]
+  'HasValueNode output is optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[lift_drops_optional]
   "LiftNode output element optional differs from its producer's"

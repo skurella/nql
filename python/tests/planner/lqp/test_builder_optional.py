@@ -3,7 +3,7 @@
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.errors import UnsupportedError
+from nql.errors import AnnotationError, UnsupportedError
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
@@ -38,3 +38,12 @@ def test_unsupported_optional_values_raise_unsupported_error(
 ) -> None:
     with pytest.raises(UnsupportedError):
         Builder(optional_catalog).build(Parser().parse(source))
+
+
+@pytest.mark.parametrize("source", OPTIONAL_ANNOTATION_ERROR_QUERIES)
+def test_optional_annotation_errors_are_not_unsupported(
+    source: str, optional_catalog: SchemaCatalog
+) -> None:
+    with pytest.raises(AnnotationError) as exc_info:
+        Builder(optional_catalog).build(Parser().parse(source))
+    assert type(exc_info.value) is AnnotationError

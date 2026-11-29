@@ -10,14 +10,17 @@ export function alignmentColour(name: string): number {
   return (n - 1) % ALIGNMENT_COLOURS;
 }
 
-/** A type with one `[]` per level of list, each holding its alignment as a chip: `struct[E][B]`. */
+/** A type with one `[]` per level of list, each holding its alignment as a chip, and `?` where a
+ * value may be null: `struct[E][B]`, `int?[A]?`. */
 export function TypeWithAlignments({ node }: { node: SchemaDisplayNode }) {
   return (
     <span className="pgPlanTypeAlignments">
       {node.type}
-      {node.alignments.map((name, i) => (
+      {node.optional ? "?" : null}
+      {node.axes.map((axis, i) => (
         <span key={i}>
-          [<span className={`pgPlanChip alignment${alignmentColour(name)}`}>{name}</span>]
+          [<span className={`pgPlanChip alignment${alignmentColour(axis.alignment)}`}>{axis.alignment}</span>]
+          {axis.optional ? "?" : null}
         </span>
       ))}
     </span>

@@ -124,6 +124,24 @@
       ]
     },
     {
+      "id": "optional",
+      "title": "Optional values",
+      "examples": [
+        {
+          "query": "customers.{name, phone}"
+        },
+        {
+          "query": "customers.{name, phone: phone ?? \"none\"}"
+        },
+        {
+          "query": "customers[has_value(phone)].{name, phone!}"
+        },
+        {
+          "query": "flatten(customers.orders.items).{name, net: price - (discount ?? 0.0)}"
+        }
+      ]
+    },
+    {
       "id": "together",
       "title": "Putting it together",
       "examples": [

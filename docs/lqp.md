@@ -217,6 +217,9 @@ struct constructors, projections, scans, filters and lifts
   and return `bool`. Lowering is
   one-armed: build the operand under the same parent and wrap it in an
   `AggregateNode`.
+- **Resolving an optional value.** `??`, `has_value` and `!` are
+  `CoalesceNode`, `HasValueNode` and `AssertPresentNode`
+  ([types.md](types.md#resolving-an-optional-value)).
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
   the *types* of its inputs. Today's dispatch is strict: at least one

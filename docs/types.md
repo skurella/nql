@@ -19,7 +19,8 @@ rules below are stated per row of the enclosing context `K`.
 | `timestamp` | None. |
 
 Values also come from catalog fields, and operators yield `int`, `float` and
-`bool`. There is no list literal and no `null`. No current type is optional.
+`bool`. There is no list literal and no `null` literal. Any type can be
+[optional](#optional-values).
 
 A struct type is an ordered sequence of uniquely named fields. A duplicate
 field name, as in `{a: 1, a: 2}`, is an annotation error. A field holds a
@@ -85,11 +86,14 @@ input; and `min` and `max` accept only numeric elements. The
 cardinality of `group`, `flatten` and the other operators is in
 [cardinality.md](cardinality.md#operator-survey).
 
-## Optional values (proposed)
+## Optional values
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
 on `.` and the pipe on optional values, on the precedence of `??`, and on error propagation.
-The rest of this section is proposed.
+Not implemented yet: projections and filters on an optional value or on
+a list of optional lists; aggregates, `group` and `flatten` of an optional
+list; error propagation; `??` on lists; and `group` over a list with
+optional elements.
 
 ### Optional types
 
