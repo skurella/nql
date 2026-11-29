@@ -1,7 +1,7 @@
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError, UnsupportedError, singleton_message
+from nql.errors import AnnotationError, UnsupportedError
 from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
@@ -175,39 +175,29 @@ class Builder:
         cardinality up to `depth`."""
         context_depth = len(scope.context.cardinality)
         path_lqp = self.visit(node.start, scope)
-        # The first step acts on the start's immediate elements, one axis past
-        # the context, or on the start itself when it is a single value in
-        # each row of the context.
-        axes = len(path_lqp.output_type.cardinality)
-        depth = context_depth + 1 if axes > context_depth else context_depth
         before = node.start.span
-        # Whether what the last step gave for each element is a list a bracket
-        # can filter: a step that gave a list per element, or a filter, which
-        # gives the filtered list. A bracket right after the start filters the
-        # start, which the depth check covers.
-        gives_list = True
+        # Whether the start, or what the last step gave for each element, is a
+        # list: the next step acts on its elements, one axis deeper, and a
+        # bracket filters it. A filter gives the filtered list.
+        gives_list = len(path_lqp.output_type.cardinality) > context_depth
+        depth = context_depth + 1 if gives_list else context_depth
         for step in node.steps:
             assert id(step) not in self._built, "AST node built twice"
 
             # A step that binds the path's elements needs an input it supports;
             # field access skips null instead.
             match step:
-                case ast.Bracket() if depth <= context_depth:
-                    # A bracket filters a list: the start, or what the step
-                    # before it gives, needs one in each row of the context.
-                    raise AnnotationError(
-                        singleton_message("filter", scope.context.cardinality), before
-                    )
                 case ast.Bracket() if not gives_list:
                     # `xs.f[p]` is `xs.(f[p])`: a filter applies to what the
-                    # step on its left gives for each element.
-                    raise AnnotationError(
-                        "filter requires a list, but the step before it gives one value"
-                        " per element; to filter those values, put the list they come"
-                        " from and the steps after it in parentheses: (xs.f)[p],"
-                        " or ys.(xs.f)[p] for a list in each element of ys",
-                        before,
-                    )
+                    # start, or the step on its left, gives in each row.
+                    message = "filter requires a list, but this is one value per row"
+                    if before is not node.start.span:
+                        message += (
+                            "; to filter the values of a step, put the list they come"
+                            " from and the steps after it in parentheses: (xs.f)[p],"
+                            " or ys.(xs.f)[p] for a list in each element of ys"
+                        )
+                    raise AnnotationError(message, before)
                 case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
                     self._check_step_input(path_lqp, scope.context, before)
                 case ast.FieldAccess():

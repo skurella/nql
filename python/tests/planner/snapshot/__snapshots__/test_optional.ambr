@@ -2453,7 +2453,7 @@
       bracket @0:10
         literal True @5:9
   annotation error:
-    filter requires a non-singleton input
+    filter requires a list, but this is one value per row
   
     1 | mark[true]
       | ^^^^

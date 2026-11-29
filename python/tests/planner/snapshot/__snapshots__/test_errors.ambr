@@ -944,7 +944,7 @@
                           name_ref "week" @28:32
                           literal 1 @35:36
   annotation error:
-    filter requires a non-singleton input; this is a single value per enclosing row
+    filter requires a list, but this is one value per row
   
     1 | courses.{x: lectures.{y: it[week > 1]}}
       |                          ^^
@@ -966,7 +966,7 @@
                   name_ref "title" @18:23
                   literal 'VLSI Design' @26:39
   annotation error:
-    filter requires a non-singleton input; this is a single value per enclosing row
+    filter requires a list, but this is one value per row
   
     1 | courses.{x: title[title = "VLSI Design"]}
       |             ^^^^^
@@ -3059,7 +3059,7 @@
           name_ref "x" @7:8
           literal 1 @11:12
   annotation error:
-    filter requires a non-singleton input
+    filter requires a list, but this is one value per row
   
     1 | {x: 1}[x = 1]
       | ^^^^^^
