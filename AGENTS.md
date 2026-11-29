@@ -15,6 +15,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 ## Collaboration discipline
 
 - When the user asks to suggest, propose, discuss, think harder, or otherwise requests a decision point before implementation, stop after presenting the recommendation. Do not modify files, regenerate snapshots, or run implementation steps until the user explicitly approves that plan.
+- When proposing a restructuring of files, show each option as a concrete file tree plus one example file, before implementing: the test restructure took four layouts because options were described rather than shown.
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
 - Ask the owner one question at a time or in small batches, in plain chat, never through interactive prompts (multiple-choice dialogs): preserve the owner's attention.
@@ -196,12 +197,32 @@ These apply to every agent that prepares a PR:
   elements of different sizes, an empty one included: when every
   course had three lectures, `(courses.lectures).(count(it))` gave
   `[3, 3, 3]` whether `it` was bound right or wrong.
-- **Tests mirror the source tree.** Tests for `nql/<path>/<module>.py`
-  go in `tests/<path>/test_<module>.py`: test directories carry the
-  source directories' names, and a `test_` name stands for a source
-  file. When one module's tests span several files, they go in a
-  `tests/<path>/test_<module>/` package, as `test_builder/` and
-  `test_executor/` do. Each test directory has an `__init__.py`.
+- **Tests mirror the source tree.** Unit tests for
+  `nql/<path>/<module>.py` go in `tests/<path>/test_<module>.py`: test
+  directories carry the source directories' names, and a `test_` name
+  stands for a source file. When one module's tests span several
+  files, they go in a `tests/<path>/test_<module>/` package, as
+  `test_executor/` does. Each test directory has an `__init__.py`. The
+  exception is the query corpus: its queries are the families in
+  `tests/queries.py`, on the catalogs in `tests/catalogs.py`, and each
+  family's snapshot test is `tests/planner/snapshot/test_<family>.py`.
+- **Tests use the repo's existing tools.** Test data is Python values
+  and syrupy snapshots, not a new file format or library: the owner
+  rejected a hand-written text format ("no custom formats").
+- **A fact lives in the object it describes.** A fact a test needs,
+  such as the catalog a family of queries runs on, is an argument of
+  the object that holds the queries, not a naming convention (a list
+  name's suffix), a string to look up, or a scan of module globals.
+  When removing such a pattern, grep for every instance of it.
+- **Snapshots record what happens; they don't pin outcomes.** Don't
+  declare that a query must fail or succeed: a snapshot shows its
+  result or error, so an error that becomes a result when a feature
+  lands shows up in review.
+- **Generated files stay readable on GitHub.** Split a snapshot file
+  by topic so each stays a few thousand lines: GitHub does not render a
+  33k-line file.
+- **Reuse one parser in test helpers.** Building a `Parser` per query
+  recompiles the grammar and made the suite five times slower.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
 - **A new language capability reaches the site.** A PR that changes
