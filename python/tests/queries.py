@@ -11,12 +11,20 @@ from nql.catalog import SchemaCatalog
 from tests.catalogs import build_optional_catalog, build_university_catalog
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Queries:
-    """Queries and the catalog they run on."""
+    """Queries and the catalog they run on. Each family adds itself to
+    `FAMILIES` when it is made."""
 
     catalog: Callable[[], SchemaCatalog]
     queries: list[str]
+
+    def __post_init__(self) -> None:
+        FAMILIES.append(self)
+
+
+# Every family, in the order this file defines them.
+FAMILIES: list[Queries] = []
 
 
 VALUE_CONSTRUCTION_QUERIES = Queries(

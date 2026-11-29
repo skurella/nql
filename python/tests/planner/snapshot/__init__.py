@@ -17,7 +17,6 @@ from nql.planner.ast_format import format_ast
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
-from tests import queries
 from tests.plan_checks import check_plan
 from tests.queries import Queries
 from tests.type_checked_executor import TypeCheckedExecutor, conforms
@@ -71,16 +70,14 @@ def _indent(text: str) -> str:
 
 type QueryTest = Callable[[str, Any], None]
 
-# The families that have a snapshot test, by name.
-tested: set[str] = set()
+# The families that have a snapshot test.
+tested: set[Queries] = set()
 
 
 def query_test(family: Queries) -> QueryTest:
     """The snapshot test of one family of tests/queries.py."""
-    names = [name for name, value in vars(queries).items() if value is family]
-    assert len(names) == 1, f"not one family of tests/queries.py: {names}"
-    assert names[0] not in tested, f"{names[0]} has two snapshot tests"
-    tested.add(names[0])
+    assert family not in tested, f"two snapshot tests for the family of {family.queries[0]!r}"
+    tested.add(family)
 
     catalog = family.catalog()
 

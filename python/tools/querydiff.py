@@ -76,9 +76,9 @@ def optional_queries() -> list[str]:
     from tests.catalogs import build_optional_catalog
 
     found: set[str] = set()
-    for value in vars(queries).values():
-        if isinstance(value, queries.Queries) and value.catalog is build_optional_catalog:
-            found.update(value.queries)
+    for family in queries.FAMILIES:
+        if family.catalog is build_optional_catalog:
+            found.update(family.queries)
     return sorted(found)
 
 
