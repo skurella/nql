@@ -53,7 +53,7 @@
           named_field "x" @9:29
             call "flatten" @12:29
               name_ref "lectures" @20:28
-  error:
+  annotation error:
     flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
     1 | courses.{x: flatten(lectures)}
@@ -142,7 +142,7 @@
                 struct @37:46
                   named_field "credits" @38:45
                     name_ref "credits" @38:45
-  error:
+  annotation error:
     group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)
   
     1 | degrees.{g: group(years.modules, by: {credits})}
@@ -477,7 +477,7 @@
         struct @30:36
           named_field "week" @31:35
             name_ref "week" @31:35
-  error:
+  annotation error:
     function 'flatten' has no parameter 'by'
   
     1 | flatten(courses.lectures, by: {week})
@@ -495,7 +495,7 @@
       path @26:39
         name_ref "degrees" @26:33
         field_access "years" @26:39
-  error:
+  annotation error:
     function 'flatten' takes 1 argument, got 2
   
     1 | flatten(courses.lectures, degrees.years)
@@ -644,7 +644,7 @@
   ast:
     call "flatten" @0:19
       name_ref "department" @8:18
-  error:
+  annotation error:
     flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
     1 | flatten(department)
@@ -700,7 +700,7 @@
           name_ref "degrees" @16:23
           field_access "years" @16:29
           field_access "modules" @16:37
-  error:
+  annotation error:
     flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
     1 | flatten(flatten(degrees.years.modules))
@@ -721,7 +721,7 @@
           struct @45:51
             named_field "week" @46:50
               name_ref "week" @46:50
-  error:
+  annotation error:
     flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
     1 | flatten(group(flatten(courses.lectures), by: {week}))
@@ -805,7 +805,7 @@
   ast:
     call "flatten" @0:17
       name_ref "students" @8:16
-  error:
+  annotation error:
     flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
     1 | flatten(students)
@@ -824,7 +824,7 @@
         struct @28:34
           named_field "week" @29:33
             name_ref "week" @29:33
-  error:
+  annotation error:
     group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)
   
     1 | group(courses.lectures, by: {week})
@@ -840,7 +840,7 @@
         name_ref "courses" @6:13
         field_access "lectures" @6:22
         field_access "week" @6:27
-  error:
+  annotation error:
     group requires a struct
   
     1 | group(courses.lectures.week)

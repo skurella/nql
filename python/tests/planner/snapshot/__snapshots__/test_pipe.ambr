@@ -664,7 +664,7 @@
         name_ref "it" @0:2
       body:
         literal 1 @5:6
-  error:
+  annotation error:
     name 'it' not in scope
   
     1 | it | 1
@@ -725,7 +725,7 @@
       body:
         call "count" @11:22
           name_ref "name" @17:21
-  error:
+  annotation error:
     name 'name' not in scope
   
     1 | students | count(name)
@@ -951,7 +951,7 @@
         binary_expr + @18:25
           name_ref "it" @18:20
           name_ref "it" @23:25
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort | it + it
@@ -972,7 +972,7 @@
                 name_ref "name" @13:17
       body:
         name_ref "a" @21:22
-  error:
+  annotation error:
     name 'a' not in scope
   
     1 | students.{a: name} | a
@@ -1126,7 +1126,7 @@
         name_ref "term" @0:4
       body:
         name_ref "weeks" @7:12
-  error:
+  annotation error:
     name 'weeks' not in scope
   
     1 | term | weeks
@@ -1193,7 +1193,7 @@
         binary_expr + @9:14
           name_ref "a" @9:10
           literal 1 @13:14
-  error:
+  annotation error:
     name 'a' not in scope
   
     1 | {a: 1} | a + 1

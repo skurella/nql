@@ -238,8 +238,10 @@ GROUP_BY_QUERIES = Queries(
         # degrees; inside `degrees.{...}`, each degree's modules. A degree with
         # no years, or a year with no modules, contributes no rows.
         "group(flatten(degrees.years.modules), by: {credits}).{credits, n: count(value)}",
-        "degrees.{name, g: group(flatten(years.modules), by: {credits}).{credits, n: count(value)}}",
-        "group(flatten(courses.(lectures.{week, staff_name})), by: {week}).{week, s: value.staff_name}",
+        "degrees.{name, g: group(flatten(years.modules), by: {credits}).{credits, "
+        "n: count(value)}}",
+        "group(flatten(courses.(lectures.{week, staff_name})), by: {week}).{week, "
+        "s: value.staff_name}",
         # A key reading an enclosing name stays with its row; a whole table read
         # in a row is grouped whole.
         "degrees.{name, g: group(flatten(years.modules), by: {d: name, credits})"
@@ -284,7 +286,8 @@ GROUP_BY_QUERIES = Queries(
         "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
         # `it` in `into:` is the group's elements whatever binders enclose the
         # group; a binder inside `into:` names its own step's value.
-        "courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), t: c.title})}",
+        "courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), "
+        "t: c.title})}",
         "courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))",
         "group(results, by: {student_name}, into: {gs: it.(r => r.grade * 2)})",
         "group(results, by: {student_name}, into: {n: it | xs => count(xs)})",
@@ -989,7 +992,8 @@ BINDER_QUERIES = Queries(
         # `by:` the element, `into:` the group's elements. Their fields stay open.
         "group(results, by: {student_name}, into: {g => n: count(g)})",
         "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
-        "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})",
+        "group(results, by: {student_name}, "
+        "into: {g => top: g[grade = max(g.grade)].course_title})",
         "group(results, by: {student_name}, into: {g => *})",
         "group(results, by: {student_name}, into: {g => g})",
         "group(results, by: {student_name}, into: {g => n: count(g), grade})",
@@ -1023,7 +1027,8 @@ BINDER_QUERIES = Queries(
         "courses.{x: {g => l: lectures.{e: g, week}}}",
         "courses[false].{x: {g => a: g}}",
         "courses.{x: {g => y: {h => a: g, b: h}}}",
-        "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}",
+        "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), "
+        "t: c.title})}",
         # A field or an inner binder hides a binder's name.
         "{g => g: 1, h: g}",
         "courses.{c => x: {c => a: c}}",

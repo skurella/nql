@@ -1141,7 +1141,7 @@
       value_projection @0:20
         call "count" @10:19
           name_ref "it" @16:18
-  error:
+  annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
     1 | students.(count(it))
@@ -1286,7 +1286,7 @@
         path @10:17
           name_ref "it" @10:12
           field_access "nope" @10:17
-  error:
+  annotation error:
     no field 'nope'
   
     1 | students.(it.nope)
@@ -1321,7 +1321,7 @@
       name_ref "students" @0:8
       value_projection @0:15
         name_ref "nope" @10:14
-  error:
+  annotation error:
     name 'nope' not in scope
   
     1 | students.(nope)
@@ -1465,7 +1465,7 @@
       name_ref "term" @0:4
       value_projection @0:11
         name_ref "nope" @6:10
-  error:
+  annotation error:
     name 'nope' not in scope
   
     1 | term.(nope)
@@ -1510,7 +1510,7 @@
         binary_expr + @42:47
           name_ref "a" @42:43
           name_ref "b" @46:47
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | {a: students.cohort, b: students.cohort}.(a + b)
@@ -1557,7 +1557,7 @@
           literal 1 @12:13
       value_projection @0:18
         name_ref "x" @16:17
-  error:
+  annotation error:
     name 'x' not in scope
   
     1 | {x: 1}.(x + 1).(x)

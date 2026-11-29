@@ -8,7 +8,7 @@
       struct_projection @0:8
         struct @5:8
           star @6:7
-  error:
+  annotation error:
     '*' needs a struct input to expand
   
     1 | (42).{*}
@@ -52,7 +52,7 @@
         binary_expr > @5:11
           name_ref "it" @5:7
           literal 1 @10:11
-  error:
+  annotation error:
     filter requires a non-singleton input
   
     1 | (42)[it > 1]
@@ -390,7 +390,7 @@
                   named_field "a" @24:36
                     call "count" @27:36
                       name_ref "it" @33:35
-  error:
+  annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
     1 | courses.{x: lectures | {a: count(it)}}
@@ -659,7 +659,7 @@
                 path @22:30
                   name_ref "it" @22:24
                   field_access "title" @22:30
-  error:
+  annotation error:
     no field 'title'
   
     1 | courses.{x: {it => t: it.title}}
@@ -831,7 +831,7 @@
   query: it
   ast:
     name_ref "it" @0:2
-  error:
+  annotation error:
     name 'it' not in scope
   
     1 | it
@@ -851,7 +851,7 @@
             path @15:22
               name_ref "it" @15:17
               field_access "name" @15:22
-  error:
+  annotation error:
     no field 'name'
   
     1 | students | {a: it.name}
@@ -871,7 +871,7 @@
             binary_expr > @17:26
               name_ref "it" @17:19
               literal 2023 @22:26
-  error:
+  annotation error:
     filter requires a non-singleton input; this is a single value per enclosing row
   
     1 | students.(cohort[it > 2023])
@@ -888,7 +888,7 @@
       struct_projection @0:19
         struct @16:19
           star @17:18
-  error:
+  annotation error:
     '*' needs a struct input to expand
   
     1 | students.cohort.{*}
@@ -906,7 +906,7 @@
         struct @16:27
           named_field "c" @17:26
             name_ref "cohort" @20:26
-  error:
+  annotation error:
     name 'cohort' not in scope
   
     1 | students.cohort.{c: cohort}
@@ -1051,7 +1051,7 @@
     path @0:11
       name_ref "students" @0:8
       field_access "it" @0:11
-  error:
+  annotation error:
     no field 'it'
   
     1 | students.it
@@ -1274,7 +1274,7 @@
                 path @24:31
                   name_ref "it" @24:26
                   field_access "name" @24:31
-  error:
+  annotation error:
     no field 'name'
   
     1 | students.{r: {s: it, n: it.name}}
@@ -1434,7 +1434,7 @@
                 name_ref "it" @36:38
                 field_access "weeks" @36:44
               literal 2 @47:48
-  error:
+  annotation error:
     no field 'name'
   
     1 | term | {a: it.name, w: it.weeks, d: it.weeks * 2}
@@ -1584,7 +1584,7 @@
             body:
               name_ref "it" @14:16
           field_access "x" @9:19
-  error:
+  annotation error:
     no field 'x'
   
     1 | {g => a: (g | it).x}

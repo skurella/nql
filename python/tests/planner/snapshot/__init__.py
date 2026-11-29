@@ -40,7 +40,7 @@ def describe(source: str, catalog: SchemaCatalog) -> str:
     except UnsupportedError as error:
         return _ending(sections, "unsupported", format_error(error, source))
     except AnnotationError as error:
-        return _ending(sections, "error", format_error(error, source))
+        return _ending(sections, "annotation error", format_error(error, source))
 
     # The type with the plan's alignment names, then the plan.
     type_formatter = TypeFormatter()
@@ -78,8 +78,10 @@ def query_test(family: Queries) -> QueryTest:
     assert names[0] not in tested, f"{names[0]} has two snapshot tests"
     tested.add(names[0])
 
+    catalog = family.catalog()
+
     @pytest.mark.parametrize("source", family.queries)
     def test(source: str, snapshot: Any) -> None:
-        assert describe(source, family.catalog()) == snapshot
+        assert describe(source, catalog) == snapshot
 
     return test

@@ -6,7 +6,7 @@
     binary_expr % @0:7
       literal 'a' @0:3
       literal 2 @6:7
-  error:
+  annotation error:
     operator '%' not supported for these types
   
     1 | "a" % 2
@@ -20,7 +20,7 @@
     binary_expr * @0:7
       literal 'a' @0:3
       literal 2 @6:7
-  error:
+  annotation error:
     operator '*' not supported for these types
   
     1 | "a" * 2
@@ -34,7 +34,7 @@
     binary_expr < @0:9
       literal 'a' @0:3
       literal 'b' @6:9
-  error:
+  annotation error:
     operator '<' not supported for these types
   
     1 | "a" < "b"
@@ -48,7 +48,7 @@
     binary_expr + @0:7
       literal 'x' @0:3
       literal 1 @6:7
-  error:
+  annotation error:
     operator '+' not supported for these types
   
     1 | "x" + 1
@@ -65,7 +65,7 @@
         struct @5:8
           named_field "x" @6:7
             name_ref "x" @6:7
-  error:
+  annotation error:
     name 'x' not in scope
   
     1 | (42).{x}
@@ -90,7 +90,7 @@
             struct @43:52
               named_field "credits" @44:51
                 name_ref "credits" @44:51
-  error:
+  annotation error:
     group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)
   
     1 | (degrees.years).(y => group(y.modules, by: {credits}))
@@ -109,7 +109,7 @@
         binary_expr > @16:24
           name_ref "year" @16:20
           literal 1 @23:24
-  error:
+  annotation error:
     filter predicate has incompatible cardinality: it's a list for each element
   
     1 | (degrees.years)[year > 1]
@@ -122,7 +122,7 @@
   ast:
     unary_expr - @0:4
       literal 'x' @1:4
-  error:
+  annotation error:
     unary '-' not supported for this type
   
     1 | -"x"
@@ -136,7 +136,7 @@
     nope
   ast:
     name_ref "nope" @17:21
-  error:
+  annotation error:
     name 'nope' not in scope
   
     1 | -- no such table
@@ -151,7 +151,7 @@
     binary_expr % @0:7
       literal 1 @0:1
       literal 'a' @4:7
-  error:
+  annotation error:
     operator '%' not supported for these types
   
     1 | 1 % "a"
@@ -165,7 +165,7 @@
     binary_expr < @0:7
       literal 1 @0:1
       literal 'a' @4:7
-  error:
+  annotation error:
     operator '<' not supported for these types
   
     1 | 1 < "a"
@@ -179,7 +179,7 @@
     binary_expr = @0:7
       literal 1 @0:1
       literal 'a' @4:7
-  error:
+  annotation error:
     operator '=' not supported for these types
   
     1 | 1 = "a"
@@ -193,7 +193,7 @@
     binary_expr = @0:8
       literal 1 @0:1
       literal True @4:8
-  error:
+  annotation error:
     operator '=' not supported for these types
   
     1 | 1 = true
@@ -207,7 +207,7 @@
     binary_expr and @0:10
       literal 1 @0:1
       literal True @6:10
-  error:
+  annotation error:
     operator 'and' not supported for these types
   
     1 | 1 and true
@@ -221,7 +221,7 @@
     binary_expr or @0:9
       literal 1 @0:1
       literal True @5:9
-  error:
+  annotation error:
     operator 'or' not supported for these types
   
     1 | 1 or true
@@ -237,7 +237,7 @@
         literal 7 @0:1
         literal 2 @4:5
       literal 3 @9:10
-  error:
+  annotation error:
     operator '//' not supported for these types
   
     1 | 7 / 2 // 3
@@ -251,7 +251,7 @@
     binary_expr // @0:8
       literal 7 @0:1
       literal 2.0 @5:8
-  error:
+  annotation error:
     operator '//' not supported for these types
   
     1 | 7 // 2.0
@@ -265,7 +265,7 @@
     binary_expr // @0:8
       literal 7.0 @0:3
       literal 2 @7:8
-  error:
+  annotation error:
     operator '//' not supported for these types
   
     1 | 7.0 // 2
@@ -278,7 +278,7 @@
   ast:
     call "COUNT" @0:15
       name_ref "students" @6:14
-  error:
+  annotation error:
     unknown function 'COUNT'
   
     1 | COUNT(students)
@@ -293,7 +293,7 @@
       binary_expr = @4:9
         literal 1 @4:5
         literal 1 @8:9
-  error:
+  annotation error:
     aggregate 'all' operand has nothing to fold beneath the enclosing context
   
     1 | all(1 = 1)
@@ -308,7 +308,7 @@
       path @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
-  error:
+  annotation error:
     aggregate 'all' not supported for this type
   
     1 | all(students.name)
@@ -326,7 +326,7 @@
             name_ref "students" @8:16
             field_access "cohort" @8:23
           literal 0 @26:27
-  error:
+  annotation error:
     aggregate 'any' operand has nothing to fold beneath the enclosing context
   
     1 | any(any(students.cohort > 0))
@@ -345,7 +345,7 @@
           field_access "modules" @4:25
           field_access "credits" @4:33
         literal 20 @36:38
-  error:
+  annotation error:
     aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))
   
     1 | any(degrees.years.modules.credits > 20)
@@ -358,7 +358,7 @@
   ast:
     call "any" @0:13
       name_ref "students" @4:12
-  error:
+  annotation error:
     aggregate 'any' not supported for this type
   
     1 | any(students)
@@ -373,7 +373,7 @@
       path @4:19
         name_ref "students" @4:12
         field_access "cohort" @4:19
-  error:
+  annotation error:
     aggregate 'any' not supported for this type
   
     1 | any(students.cohort)
@@ -386,7 +386,7 @@
   ast:
     call "any" @0:9
       literal True @4:8
-  error:
+  annotation error:
     aggregate 'any' operand has nothing to fold beneath the enclosing context
   
     1 | any(true)
@@ -398,7 +398,7 @@
   query: any
   ast:
     name_ref "any" @0:3
-  error:
+  annotation error:
     name 'any' not in scope
   
     1 | any
@@ -411,7 +411,7 @@
   ast:
     call "avg" @0:7
       literal 42 @4:6
-  error:
+  annotation error:
     aggregate 'avg' operand has nothing to fold beneath the enclosing context
   
     1 | avg(42)
@@ -424,7 +424,7 @@
   ast:
     call "avg" @0:13
       name_ref "students" @4:12
-  error:
+  annotation error:
     aggregate 'avg' not supported for this type
   
     1 | avg(students)
@@ -439,7 +439,7 @@
       path @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
-  error:
+  annotation error:
     aggregate 'avg' not supported for this type
   
     1 | avg(students.name)
@@ -460,7 +460,7 @@
                 name_ref "cohort" @20:26
                 literal 2024 @30:34
         field_access "flag" @4:40
-  error:
+  annotation error:
     aggregate 'avg' not supported for this type
   
     1 | avg(students.{flag: cohort >= 2024}.flag)
@@ -475,7 +475,7 @@
       struct @4:10
         named_field "a" @5:9
           literal 1 @8:9
-  error:
+  annotation error:
     aggregate 'avg' operand has nothing to fold beneath the enclosing context
   
     1 | avg({a: 1})
@@ -492,7 +492,7 @@
       call "count" @9:22
         call "foo" @15:21
           literal 2 @19:20
-  error:
+  annotation error:
     unknown function 'baz'
   
     1 | baz(1) + count(foo(2))
@@ -504,7 +504,7 @@
   query: count()
   ast:
     call "count" @0:7
-  error:
+  annotation error:
     function 'count' takes 1 argument, got 0
   
     1 | count()
@@ -517,7 +517,7 @@
   ast:
     call "count" @0:9
       literal 42 @6:8
-  error:
+  annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
     1 | count(42)
@@ -531,7 +531,7 @@
     call "count" @0:11
       named_arg "a" @6:10
         literal 1 @9:10
-  error:
+  annotation error:
     function 'count' has no parameter 'a'
   
     1 | count(a: 1)
@@ -544,7 +544,7 @@
   ast:
     call "count" @0:13
       name_ref "cohort" @6:12
-  error:
+  annotation error:
     name 'cohort' not in scope
   
     1 | count(cohort)
@@ -557,7 +557,7 @@
   ast:
     call "count" @0:15
       name_ref "lectures" @6:14
-  error:
+  annotation error:
     name 'lectures' not in scope
   
     1 | count(lectures)
@@ -574,7 +574,7 @@
         literal 1 @19:20
       named_arg "a" @22:26
         literal 2 @25:26
-  error:
+  annotation error:
     duplicate argument 'a'
   
     1 | count(students, a: 1, a: 2)
@@ -591,7 +591,7 @@
         struct @20:28
           named_field "cohort" @21:27
             name_ref "cohort" @21:27
-  error:
+  annotation error:
     function 'count' has no parameter 'by'
   
     1 | count(students, by: {cohort})
@@ -605,7 +605,7 @@
     call "count" @0:25
       name_ref "students" @6:14
       name_ref "students" @16:24
-  error:
+  annotation error:
     function 'count' takes 1 argument, got 2
   
     1 | count(students, students)
@@ -620,7 +620,7 @@
       struct @6:12
         named_field "a" @7:11
           literal 1 @10:11
-  error:
+  annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
     1 | count({a: 1})
@@ -634,7 +634,7 @@
     path @0:7
       name_ref "count" @0:5
       field_access "x" @0:7
-  error:
+  annotation error:
     name 'count' not in scope
   
     1 | count.x
@@ -649,7 +649,7 @@
       name_ref "count" @0:5
       bracket @0:8
         literal 1 @6:7
-  error:
+  annotation error:
     name 'count' not in scope
   
     1 | count[1]
@@ -661,7 +661,7 @@
   query: count
   ast:
     name_ref "count" @0:5
-  error:
+  annotation error:
     name 'count' not in scope
   
     1 | count
@@ -685,7 +685,7 @@
             name_ref "week" @41:45
             literal 1 @48:49
         field_access "week" @24:55
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | courses.lectures.week + courses.lectures[week > 1].week
@@ -704,7 +704,7 @@
       path @24:37
         name_ref "courses" @24:31
         field_access "title" @24:37
-  error:
+  annotation error:
     operator '+' not supported for these types
   
     1 | courses.lectures.week + courses.title
@@ -724,7 +724,7 @@
             name_ref "week" @18:22
           named_field "s" @24:37
             name_ref "staff_name" @27:37
-  error:
+  annotation error:
     name 'staff_name' not in scope
   
     1 | courses.lectures.{week, s: staff_name}
@@ -744,7 +744,7 @@
             name_ref "courses" @17:24
             field_access "staff_name" @17:35
           literal 'Mead' @38:44
-  error:
+  annotation error:
     filter predicate has incompatible cardinality: it's a list for each element
   
     1 | courses.lectures[courses.staff_name = "Mead"]
@@ -767,7 +767,7 @@
         struct @37:43
           named_field "week" @38:42
             name_ref "week" @38:42
-  error:
+  annotation error:
     name 'labs' not in scope
   
     1 | courses.lectures[week > count(labs)].{week}
@@ -790,7 +790,7 @@
             binary_expr + @30:35
               name_ref "a" @30:31
               name_ref "a" @34:35
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | courses.{a: lectures.week, b: a + a}
@@ -811,7 +811,7 @@
                 path @20:33
                   name_ref "lectures" @20:28
                   field_access "week" @20:33
-  error:
+  annotation error:
     aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
     1 | courses.{n: sum(sum(lectures.week))}
@@ -834,7 +834,7 @@
               path @28:41
                 name_ref "lectures" @28:36
                 field_access "week" @28:41
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | courses.{q: lectures.week + lectures.week}
@@ -857,7 +857,7 @@
                   named_field "g" @22:34
                     call "group" @25:34
                       name_ref "it" @31:33
-  error:
+  annotation error:
     group requires a non-singleton input; this is a single value per enclosing row
   
     1 | courses.{x: lectures.{g: group(it)}}
@@ -884,7 +884,7 @@
                         binary_expr > @28:36
                           name_ref "week" @28:32
                           literal 1 @35:36
-  error:
+  annotation error:
     filter requires a non-singleton input; this is a single value per enclosing row
   
     1 | courses.{x: lectures.{y: it[week > 1]}}
@@ -906,7 +906,7 @@
                 binary_expr = @18:39
                   name_ref "title" @18:23
                   literal 'VLSI Design' @26:39
-  error:
+  annotation error:
     filter requires a non-singleton input; this is a single value per enclosing row
   
     1 | courses.{x: title[title = "VLSI Design"]}
@@ -927,7 +927,7 @@
                 literal 1 @16:17
               named_field "a" @19:23
                 literal 2 @22:23
-  error:
+  annotation error:
     duplicate field 'a'
   
     1 | courses.{x: {a: 1, a: 2}}
@@ -953,7 +953,7 @@
                 name_ref "lectures" @34:42
                 field_access "week" @34:47
               literal 3 @50:51
-  error:
+  annotation error:
     operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | courses[any(lectures.week > 1 and lectures.week < 3)]
@@ -970,7 +970,7 @@
       value_projection @0:25
         call "count" @15:24
           name_ref "it" @21:23
-  error:
+  annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
     1 | degrees.years.(count(it))
@@ -991,7 +991,7 @@
                 name_ref "years" @16:21
                 field_access "modules" @16:29
                 field_access "credits" @16:37
-  error:
+  annotation error:
     aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | degrees.{c: sum(years.modules.credits)}
@@ -1022,7 +1022,7 @@
                       path @46:56
                         name_ref "years" @46:51
                         field_access "year" @46:56
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
@@ -1045,7 +1045,7 @@
           named_field "m" @27:38
             call "count" @30:38
               name_ref "n" @36:37
-  error:
+  annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
     1 | degrees.{n: count(years)}.{m: count(n)}
@@ -1069,7 +1069,7 @@
               path @36:46
                 name_ref "years" @36:41
                 field_access "year" @36:46
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | degrees.{x: years.modules.credits + years.year}
@@ -1081,7 +1081,7 @@
   query: foo()
   ast:
     call "foo" @0:5
-  error:
+  annotation error:
     unknown function 'foo'
   
     1 | foo()
@@ -1094,7 +1094,7 @@
   ast:
     call "foo" @0:6
       literal 1 @4:5
-  error:
+  annotation error:
     unknown function 'foo'
   
     1 | foo(1)
@@ -1110,7 +1110,7 @@
         literal 1 @7:8
       named_arg "a" @10:14
         literal 1 @13:14
-  error:
+  annotation error:
     unknown function 'foo'
   
     1 | foo(a: 1, a: 1)
@@ -1124,7 +1124,7 @@
     call "foo" @0:11
       call "bar" @4:10
         literal 1 @8:9
-  error:
+  annotation error:
     unknown function 'foo'
   
     1 | foo(bar(1))
@@ -1137,7 +1137,7 @@
   ast:
     call "foo" @0:12
       name_ref "missing" @4:11
-  error:
+  annotation error:
     unknown function 'foo'
   
     1 | foo(missing)
@@ -1153,7 +1153,7 @@
         struct @10:17
           named_field "title" @11:16
             name_ref "title" @11:16
-  error:
+  annotation error:
     function 'group' takes 1 positional argument, got 0
   
     1 | group(by: {title})
@@ -1176,7 +1176,7 @@
               path @39:52
                 name_ref "lectures" @39:47
                 field_access "week" @39:52
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | group(courses, by: {k: lectures.week + lectures.week})
@@ -1198,7 +1198,7 @@
                 struct @29:35
                   named_field "week" @30:34
                     name_ref "week" @30:34
-  error:
+  annotation error:
     group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}
   
     1 | group(courses, by: {lectures.{week}})
@@ -1220,7 +1220,7 @@
                 binary_expr > @29:37
                   name_ref "week" @29:33
                   literal 1 @36:37
-  error:
+  annotation error:
     group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}
   
     1 | group(courses, by: {lectures[week > 1]})
@@ -1244,7 +1244,7 @@
               path @47:60
                 name_ref "lectures" @47:55
                 field_access "week" @47:60
-  error:
+  annotation error:
     aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
@@ -1265,7 +1265,7 @@
       named_arg "by" @42:49
         struct @46:49
           star @47:48
-  error:
+  annotation error:
     group key 'value' conflicts with group value field
   
     1 | group(group(results, by: {student_name}), by: {*})
@@ -1287,7 +1287,7 @@
         struct @46:67
           named_field "value" @47:66
             name_ref "student_name" @54:66
-  error:
+  annotation error:
     group key 'value' conflicts with group value field
   
     1 | group(group(results, by: {student_name}), by: {value: student_name})
@@ -1305,7 +1305,7 @@
           star @20:21
           named_field "grade" @23:35
             name_ref "grade" @30:35
-  error:
+  annotation error:
     duplicate field 'grade'
   
     1 | group(results, by: {*, grade: grade})
@@ -1326,7 +1326,7 @@
               literal 1 @31:32
           named_field "grade" @34:42
             name_ref "g" @41:42
-  error:
+  annotation error:
     group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
   
     1 | group(results, by: {g: grade + 1, grade: g})
@@ -1345,7 +1345,7 @@
             binary_expr + @27:36
               name_ref "grade" @27:32
               literal 1 @35:36
-  error:
+  annotation error:
     group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
   
     1 | group(results, by: {grade: grade + 1})
@@ -1362,7 +1362,7 @@
         struct @19:40
           named_field "grade" @20:39
             name_ref "student_name" @27:39
-  error:
+  annotation error:
     group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
   
     1 | group(results, by: {grade: student_name})
@@ -1383,7 +1383,7 @@
               literal 1 @27:28
           named_field "g" @30:38
             name_ref "grade" @33:38
-  error:
+  annotation error:
     name 'g' not in scope
   
     1 | group(results, by: {h: g + 1, g: grade})
@@ -1406,7 +1406,7 @@
         struct @41:55
           named_field "student_name" @42:54
             name_ref "student_name" @42:54
-  error:
+  annotation error:
     name 'student_name' not in scope
   
     1 | group(results, by: {student_name}).value.{student_name}
@@ -1434,7 +1434,7 @@
               path @53:64
                 name_ref "value" @53:58
                 field_access "grade" @53:64
-  error:
+  annotation error:
     operator '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | group(results, by: {student_name}).{d: value.grade - value.grade}
@@ -1456,7 +1456,7 @@
         struct @35:42
           named_field "grade" @36:41
             name_ref "grade" @36:41
-  error:
+  annotation error:
     name 'grade' not in scope
   
     1 | group(results, by: {student_name}).{grade}
@@ -1482,7 +1482,7 @@
             path @57:75
               name_ref "value" @57:62
               field_access "student_name" @57:75
-  error:
+  annotation error:
     no field 'student_name'
   
     1 | group(results, by: {student_name}).{student_name, names: value.student_name}
@@ -1502,7 +1502,7 @@
       named_arg "into" @35:50
         call "count" @41:50
           name_ref "it" @47:49
-  error:
+  annotation error:
     'into:' must be a struct, e.g. into: {n: count(it)}
   
     1 | group(results, by: {student_name}, into: count(it))
@@ -1525,7 +1525,7 @@
             literal 1 @45:46
           named_field "n" @48:52
             literal 2 @51:52
-  error:
+  annotation error:
     duplicate field 'n'
   
     1 | group(results, by: {student_name}, into: {n: 1, n: 2})
@@ -1550,7 +1550,7 @@
         struct @55:61
           named_field "m" @56:60
             literal 2 @59:60
-  error:
+  annotation error:
     duplicate argument 'into'
   
     1 | group(results, by: {student_name}, into: {n: 1}, into: {m: 2})
@@ -1572,7 +1572,7 @@
           named_field "student_name" @42:65
             call "count" @56:65
               name_ref "it" @62:64
-  error:
+  annotation error:
     duplicate field 'student_name'
   
     1 | group(results, by: {student_name}, into: {student_name: count(it)})
@@ -1593,7 +1593,7 @@
         struct @41:51
           named_field "v" @42:50
             name_ref "value" @45:50
-  error:
+  annotation error:
     name 'value' not in scope
   
     1 | group(results, by: {student_name}, into: {v: value})
@@ -1618,7 +1618,7 @@
               value_projection @45:57
                 binder "r" @49:50
                 name_ref "it" @54:56
-  error:
+  annotation error:
     'it' is not bound here: the binder 'r' takes its place
   
     1 | group(results, by: {student_name}, into: {x: it.(r => it)})
@@ -1649,7 +1649,7 @@
                         path @64:72
                           name_ref "it" @64:66
                           field_access "grade" @64:72
-  error:
+  annotation error:
     aggregate 'avg' operand has nothing to fold beneath the enclosing context
   
     1 | group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})
@@ -1674,7 +1674,7 @@
                 literal 1 @49:50
               named_field "a" @52:56
                 literal 2 @55:56
-  error:
+  annotation error:
     duplicate field 'a'
   
     1 | group(results, by: {student_name}, into: {x: {a: 1, a: 2}})
@@ -1689,7 +1689,7 @@
       name_ref "staff" @6:11
       named_arg "by" @13:22
         name_ref "title" @17:22
-  error:
+  annotation error:
     'by:' must be a struct, e.g. by: {status}
   
     1 | group(staff, by: title)
@@ -1707,7 +1707,7 @@
           star @18:19
           named_field "title" @21:26
             name_ref "title" @21:26
-  error:
+  annotation error:
     duplicate field 'title'
   
     1 | group(staff, by: {*, title})
@@ -1724,7 +1724,7 @@
         struct @17:26
           named_field "missing" @18:25
             name_ref "missing" @18:25
-  error:
+  annotation error:
     name 'missing' not in scope
   
     1 | group(staff, by: {missing})
@@ -1741,7 +1741,7 @@
         struct @17:30
           named_field "name" @18:29
             name_ref "title" @24:29
-  error:
+  annotation error:
     group key 'name' is not a pure field reference; give the key another name, e.g. {k: ...}
   
     1 | group(staff, by: {name: title})
@@ -1760,7 +1760,7 @@
             name_ref "title" @18:23
           named_field "title" @25:30
             name_ref "title" @25:30
-  error:
+  annotation error:
     duplicate field 'title'
   
     1 | group(staff, by: {title, title})
@@ -1779,7 +1779,7 @@
             name_ref "name" @25:29
           named_field "title" @31:36
             name_ref "title" @31:36
-  error:
+  annotation error:
     duplicate field 'title'
   
     1 | group(staff, by: {title: name, title})
@@ -1800,7 +1800,7 @@
         struct @30:36
           named_field "name" @31:35
             name_ref "name" @31:35
-  error:
+  annotation error:
     duplicate argument 'by'
   
     1 | group(staff, by: {title}, by: {name})
@@ -1817,7 +1817,7 @@
         struct @17:31
           named_field "value" @18:30
             name_ref "title" @25:30
-  error:
+  annotation error:
     group key 'value' conflicts with group value field
   
     1 | group(staff, by: {value: title})
@@ -1839,7 +1839,7 @@
           named_field "n" @40:52
             call "count" @43:52
               name_ref "it" @49:51
-  error:
+  annotation error:
     group key 'value' conflicts with group value field
   
     1 | group(staff, by: {value: title}, into: {n: count(it)})
@@ -1856,7 +1856,7 @@
         struct @17:24
           named_field "value" @18:23
             name_ref "value" @18:23
-  error:
+  annotation error:
     name 'value' not in scope
   
     1 | group(staff, by: {value})
@@ -1873,7 +1873,7 @@
         struct @18:25
           named_field "title" @19:24
             name_ref "title" @19:24
-  error:
+  annotation error:
     function 'group' has no parameter 'key'
   
     1 | group(staff, key: {title})
@@ -1891,7 +1891,7 @@
         struct @24:31
           named_field "title" @25:30
             name_ref "title" @25:30
-  error:
+  annotation error:
     function 'group' takes 1 positional argument, got 2
   
     1 | group(staff, staff, by: {title})
@@ -1910,7 +1910,7 @@
         struct @27:35
           named_field "cohort" @28:34
             name_ref "cohort" @28:34
-  error:
+  annotation error:
     group requires a struct
   
     1 | group(students.cohort, by: {cohort})
@@ -1929,7 +1929,7 @@
         struct @18:21
           named_field "x" @19:20
             name_ref "x" @19:20
-  error:
+  annotation error:
     group requires a non-singleton input
   
     1 | group({x: 1}, by: {x})
@@ -1941,7 +1941,7 @@
   query: group
   ast:
     name_ref "group" @0:5
-  error:
+  annotation error:
     name 'group' not in scope
   
     1 | group
@@ -1954,7 +1954,7 @@
   ast:
     call "group_by" @0:11
       name_ref "x" @9:10
-  error:
+  annotation error:
     unknown function 'group_by'
   
     1 | group_by(x)
@@ -1967,7 +1967,7 @@
   ast:
     call "max" @0:7
       literal 42 @4:6
-  error:
+  annotation error:
     aggregate 'max' operand has nothing to fold beneath the enclosing context
   
     1 | max(42)
@@ -1980,7 +1980,7 @@
   ast:
     call "max" @0:13
       name_ref "students" @4:12
-  error:
+  annotation error:
     aggregate 'max' not supported for this type
   
     1 | max(students)
@@ -1995,7 +1995,7 @@
       path @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
-  error:
+  annotation error:
     aggregate 'max' not supported for this type
   
     1 | max(students.name)
@@ -2016,7 +2016,7 @@
                 name_ref "cohort" @20:26
                 literal 2024 @30:34
         field_access "flag" @4:40
-  error:
+  annotation error:
     aggregate 'max' not supported for this type
   
     1 | max(students.{flag: cohort >= 2024}.flag)
@@ -2031,7 +2031,7 @@
       struct @4:10
         named_field "a" @5:9
           literal 1 @8:9
-  error:
+  annotation error:
     aggregate 'max' operand has nothing to fold beneath the enclosing context
   
     1 | max({a: 1})
@@ -2044,7 +2044,7 @@
   ast:
     call "min" @0:7
       literal 42 @4:6
-  error:
+  annotation error:
     aggregate 'min' operand has nothing to fold beneath the enclosing context
   
     1 | min(42)
@@ -2057,7 +2057,7 @@
   ast:
     call "min" @0:13
       name_ref "students" @4:12
-  error:
+  annotation error:
     aggregate 'min' not supported for this type
   
     1 | min(students)
@@ -2072,7 +2072,7 @@
       path @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
-  error:
+  annotation error:
     aggregate 'min' not supported for this type
   
     1 | min(students.name)
@@ -2093,7 +2093,7 @@
                 name_ref "cohort" @20:26
                 literal 2024 @30:34
         field_access "flag" @4:40
-  error:
+  annotation error:
     aggregate 'min' not supported for this type
   
     1 | min(students.{flag: cohort >= 2024}.flag)
@@ -2108,7 +2108,7 @@
       struct @4:10
         named_field "a" @5:9
           literal 1 @8:9
-  error:
+  annotation error:
     aggregate 'min' operand has nothing to fold beneath the enclosing context
   
     1 | min({a: 1})
@@ -2121,7 +2121,7 @@
   ast:
     unary_expr not @0:7
       literal 'x' @4:7
-  error:
+  annotation error:
     unary 'not' not supported for this type
   
     1 | not "x"
@@ -2134,7 +2134,7 @@
   ast:
     unary_expr not @0:5
       literal 1 @4:5
-  error:
+  annotation error:
     unary 'not' not supported for this type
   
     1 | not 1
@@ -2152,7 +2152,7 @@
       path @18:33
         name_ref "students" @18:26
         field_access "cohort" @18:33
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort + students.cohort
@@ -2174,7 +2174,7 @@
             name_ref "cohort" @27:33
             literal 2024 @37:41
         field_access "cohort" @18:49
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort + students[cohort >= 2024].cohort
@@ -2192,7 +2192,7 @@
       path @18:33
         name_ref "students" @18:26
         field_access "cohort" @18:33
-  error:
+  annotation error:
     operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort = students.cohort
@@ -2214,7 +2214,7 @@
           name_ref "students" @27:35
           field_access "cohort" @27:42
         literal 2025 @45:49
-  error:
+  annotation error:
     operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort > 2023 and students.cohort < 2025
@@ -2232,7 +2232,7 @@
         binary_expr >= @16:30
           name_ref "cohort" @16:22
           literal 2024 @26:30
-  error:
+  annotation error:
     name 'cohort' not in scope
   
     1 | students.cohort[cohort >= 2024]
@@ -2252,7 +2252,7 @@
             name_ref "students" @16:24
             field_access "cohort" @16:31
           literal 2024 @35:39
-  error:
+  annotation error:
     filter predicate has incompatible cardinality: it's a list for each element
   
     1 | students.cohort[students.cohort >= 2024]
@@ -2270,7 +2270,7 @@
         binary_expr >= @16:29
           name_ref "value" @16:21
           literal 2024 @25:29
-  error:
+  annotation error:
     name 'value' not in scope
   
     1 | students.cohort[value >= 2024]
@@ -2292,7 +2292,7 @@
       path @25:40
         name_ref "students" @25:33
         field_access "cohort" @25:40
-  error:
+  annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.{c: cohort}.c + students.cohort
@@ -2313,7 +2313,7 @@
             name_ref "name" @10:14
           named_field "nope" @31:35
             name_ref "nope" @31:35
-  error:
+  annotation error:
     name 'nope' not in scope
   
     1 | students.{name, -- a comment
@@ -2338,7 +2338,7 @@
                 binary_expr > @23:29
                   name_ref "it" @23:25
                   literal 0 @28:29
-  error:
+  annotation error:
     duplicate field 'x'
   
     1 | students.{x: cohort, x[it > 0]}
@@ -2353,7 +2353,7 @@
       name_ref "students" @0:8
       bracket @0:16
         name_ref "cohort" @9:15
-  error:
+  annotation error:
     filter predicate must be bool
   
     1 | students[cohort]
@@ -2372,7 +2372,7 @@
             name_ref "results" @9:16
             field_access "grade" @9:22
           literal 90 @25:27
-  error:
+  annotation error:
     filter predicate has incompatible cardinality: it's a list for each element
   
     1 | students[results.grade > 90]
@@ -2384,7 +2384,7 @@
   query: sum()
   ast:
     call "sum" @0:5
-  error:
+  annotation error:
     function 'sum' takes 1 argument, got 0
   
     1 | sum()
@@ -2397,7 +2397,7 @@
   ast:
     call "sum" @0:7
       literal 42 @4:6
-  error:
+  annotation error:
     aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
     1 | sum(42)
@@ -2412,7 +2412,7 @@
       path @4:20
         name_ref "courses" @4:11
         field_access "lectures" @4:20
-  error:
+  annotation error:
     aggregate 'sum' not supported for this type
   
     1 | sum(courses.lectures)
@@ -2428,7 +2428,7 @@
         name_ref "courses" @4:11
         field_access "lectures" @4:20
         field_access "title" @4:26
-  error:
+  annotation error:
     aggregate 'sum' not supported for this type
   
     1 | sum(courses.lectures.title)
@@ -2449,7 +2449,7 @@
           name_ref "courses" @28:35
           field_access "lectures" @28:44
           field_access "week" @28:49
-  error:
+  annotation error:
     operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | sum(courses.lectures.week * courses.lectures.week)
@@ -2465,7 +2465,7 @@
         name_ref "courses" @4:11
         field_access "lectures" @4:20
         field_access "week" @4:25
-  error:
+  annotation error:
     aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | sum(courses.lectures.week)
@@ -2478,7 +2478,7 @@
   ast:
     call "sum" @0:13
       name_ref "students" @4:12
-  error:
+  annotation error:
     aggregate 'sum' not supported for this type
   
     1 | sum(students)
@@ -2493,7 +2493,7 @@
       path @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
-  error:
+  annotation error:
     aggregate 'sum' not supported for this type
   
     1 | sum(students.name)
@@ -2514,7 +2514,7 @@
                 name_ref "cohort" @20:26
                 literal 2024 @30:34
         field_access "flag" @4:40
-  error:
+  annotation error:
     aggregate 'sum' not supported for this type
   
     1 | sum(students.{flag: cohort >= 2024}.flag)
@@ -2532,7 +2532,7 @@
             name_ref "courses" @16:23
             field_access "lectures" @16:32
             field_access "week" @16:37
-  error:
+  annotation error:
     aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
     1 | sum(sum(flatten(courses.lectures.week)))
@@ -2548,7 +2548,7 @@
         path @8:23
           name_ref "students" @8:16
           field_access "cohort" @8:23
-  error:
+  annotation error:
     aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
     1 | sum(sum(students.cohort))
@@ -2563,7 +2563,7 @@
       struct @4:10
         named_field "a" @5:9
           literal 1 @8:9
-  error:
+  annotation error:
     aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
     1 | sum({a: 1})
@@ -2577,7 +2577,7 @@
     binary_expr % @0:8
       literal True @0:4
       literal 2 @7:8
-  error:
+  annotation error:
     operator '%' not supported for these types
   
     1 | true % 2
@@ -2591,7 +2591,7 @@
     binary_expr + @0:8
       literal True @0:4
       literal 1 @7:8
-  error:
+  annotation error:
     operator '+' not supported for these types
   
     1 | true + 1
@@ -2605,7 +2605,7 @@
     binary_expr < @0:12
       literal True @0:4
       literal False @7:12
-  error:
+  annotation error:
     operator '<' not supported for these types
   
     1 | true < false
@@ -2617,7 +2617,7 @@
   query: x
   ast:
     name_ref "x" @0:1
-  error:
+  annotation error:
     name 'x' not in scope
   
     1 | x
@@ -2638,7 +2638,7 @@
         struct @10:16
           named_field "b" @11:15
             name_ref "a" @14:15
-  error:
+  annotation error:
     name 'a' not in scope
   
     1 | {a: 1}.{}.{b: a}
@@ -2656,7 +2656,7 @@
       named_field "b" @12:21
         call "bar" @15:21
           literal 2 @19:20
-  error:
+  annotation error:
     unknown function 'foo'
   
     1 | {a: foo(1), b: bar(2)}
@@ -2672,7 +2672,7 @@
         name_ref "a" @4:5
       named_field "a" @7:11
         literal 1 @10:11
-  error:
+  annotation error:
     name 'a' not in scope
   
     1 | {b: a, a: 1}
@@ -2692,7 +2692,7 @@
           named_field "n" @12:27
             call "count" @15:27
               name_ref "count" @21:26
-  error:
+  annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
     1 | {count: 1}.{n: count(count)}
@@ -2714,7 +2714,7 @@
           named_field "y" @8:16
             call "f" @11:16
               literal 1 @14:15
-  error:
+  annotation error:
     unknown function 'f'
   
     1 | {f: 1}.{y: f
@@ -2732,7 +2732,7 @@
         literal 1 @4:5
       named_field "x" @7:11
         literal 2 @10:11
-  error:
+  annotation error:
     duplicate field 'x'
   
     1 | {x: 1, x: 2}
@@ -2754,7 +2754,7 @@
           star @14:15
           named_field "x" @17:22
             literal 99 @20:22
-  error:
+  annotation error:
     duplicate field 'x'
   
     1 | {x: 1, y: 2}.{*, x: 99}
@@ -2771,7 +2771,7 @@
       named_field "y" @7:15
         call "x" @10:15
           literal 1 @13:14
-  error:
+  annotation error:
     unknown function 'x'
   
     1 | {x: 1, y: x (1)}
@@ -2794,7 +2794,7 @@
         struct @18:21
           named_field "z" @19:20
             name_ref "z" @19:20
-  error:
+  annotation error:
     name 'z' not in scope
   
     1 | {x: 1, y: {z: 2}}.{z}
@@ -2812,7 +2812,7 @@
       struct @9:15
         named_field "x" @10:14
           literal 1 @13:14
-  error:
+  annotation error:
     operator '=' not supported for these types
   
     1 | {x: 1} = {x: 1}
@@ -2829,7 +2829,7 @@
           literal 1 @4:5
       field_access "x" @0:8
       field_access "z" @0:10
-  error:
+  annotation error:
     cannot access field on non-struct type
   
     1 | {x: 1}.x.z
@@ -2845,7 +2845,7 @@
         named_field "x" @1:5
           literal 1 @4:5
       field_access "y" @0:8
-  error:
+  annotation error:
     no field 'y'
   
     1 | {x: 1}.y
@@ -2865,7 +2865,7 @@
           star @8:9
           named_field "x" @11:12
             name_ref "x" @11:12
-  error:
+  annotation error:
     duplicate field 'x'
   
     1 | {x: 1}.{*, x}
@@ -2890,7 +2890,7 @@
         struct @18:24
           named_field "b" @19:23
             name_ref "x" @22:23
-  error:
+  annotation error:
     name 'x' not in scope
   
     1 | {x: 1}.{a: x + 1}.{b: x}
@@ -2913,7 +2913,7 @@
         struct @14:17
           named_field "x" @15:16
             name_ref "x" @15:16
-  error:
+  annotation error:
     name 'x' not in scope
   
     1 | {x: 1}.{a: x}.{x}
@@ -2934,7 +2934,7 @@
             name_ref "c" @11:12
           named_field "c" @14:18
             literal 1 @17:18
-  error:
+  annotation error:
     name 'c' not in scope
   
     1 | {x: 1}.{b: c, c: 1}
@@ -2955,7 +2955,7 @@
             name_ref "x" @8:9
           named_field "x" @11:12
             name_ref "x" @11:12
-  error:
+  annotation error:
     duplicate field 'x'
   
     1 | {x: 1}.{x, x}
@@ -2976,7 +2976,7 @@
             literal 1 @11:12
           named_field "x" @14:18
             literal 2 @17:18
-  error:
+  annotation error:
     duplicate field 'x'
   
     1 | {x: 1}.{x: 1, x: 2}
@@ -2997,7 +2997,7 @@
             literal 2 @11:12
           named_field "y" @14:15
             name_ref "y" @14:15
-  error:
+  annotation error:
     duplicate field 'y'
   
     1 | {x: 1}.{y: 2, y}
@@ -3017,7 +3017,7 @@
           named_field "y" @8:15
             call "x" @11:15
               literal 1 @13:14
-  error:
+  annotation error:
     unknown function 'x'
   
     1 | {x: 1}.{y: x(1)}
@@ -3036,7 +3036,7 @@
         struct @7:10
           named_field "y" @8:9
             name_ref "y" @8:9
-  error:
+  annotation error:
     name 'y' not in scope
   
     1 | {x: 1}.{y}
@@ -3055,7 +3055,7 @@
         binary_expr = @7:12
           name_ref "x" @7:8
           literal 1 @11:12
-  error:
+  annotation error:
     filter requires a non-singleton input
   
     1 | {x: 1}[x = 1]
@@ -3076,7 +3076,7 @@
             binary_expr > @16:26
               name_ref "cohort" @16:22
               literal 0 @25:26
-  error:
+  annotation error:
     duplicate field 'x'
   
     1 | {x: students, x[cohort > 0]}
@@ -3090,7 +3090,7 @@
     struct @0:12
       named_field "x" @1:11
         name_ref "summary" @4:11
-  error:
+  annotation error:
     name 'summary' not in scope
   
     1 | {x: summary}

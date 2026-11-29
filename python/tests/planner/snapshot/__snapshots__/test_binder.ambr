@@ -13,7 +13,7 @@
             name_ref "rs" @23:25
       call "count" @30:39
         name_ref "rs" @36:38
-  error:
+  annotation error:
     name 'rs' not in scope
   
     1 | (results | rs => count(rs)) + count(rs)
@@ -401,7 +401,7 @@
         path @14:22
           name_ref "it" @14:16
           field_access "title" @14:22
-  error:
+  annotation error:
     'it' is not bound here: the binder 'c' takes its place
   
     1 | courses.(c => it.title)
@@ -976,7 +976,7 @@
                 name_ref "it" @28:30
                 field_access "week" @28:35
               literal 1 @38:39
-  error:
+  annotation error:
     'it' is not bound here: the binder 'l' takes its place
   
     1 | courses.(c => lectures[l => it.week > 1])
@@ -994,7 +994,7 @@
         name_ref "title" @14:19
       value_projection @0:24
         name_ref "c" @22:23
-  error:
+  annotation error:
     name 'c' not in scope
   
     1 | courses.(c => title).(c)
@@ -1798,7 +1798,7 @@
             name_ref "it" @22:24
             field_access "week" @22:29
           literal 1 @32:33
-  error:
+  annotation error:
     'it' is not bound here: the binder 'l' takes its place
   
     1 | courses.lectures[l => it.week > 1]
@@ -1977,7 +1977,7 @@
             path @17:25
               name_ref "it" @17:19
               field_access "title" @17:25
-  error:
+  annotation error:
     'it' is not bound here: the binder 'c' takes its place
   
     1 | courses.{c => t: it.title}
@@ -2534,7 +2534,7 @@
                 path @27:34
                   name_ref "it" @27:29
                   field_access "week" @27:34
-  error:
+  annotation error:
     'it' is not bound here: the binder 'l' takes its place
   
     1 | courses.{x: lectures.(l => it.week)}
@@ -2690,7 +2690,7 @@
                 path @21:29
                   name_ref "it" @21:23
                   field_access "title" @21:29
-  error:
+  annotation error:
     'it' is not bound here: the binder 'g' takes its place
   
     1 | courses.{x: {g => t: it.title}}
@@ -2809,7 +2809,7 @@
                   field_access "title" @22:30
             field_access "a" @13:33
           literal 'x' @36:39
-  error:
+  annotation error:
     'it' is not bound here: the binder 'g' takes its place
   
     1 | courses[c => {g => a: it.title}.a = "x"]
@@ -3032,7 +3032,7 @@
             path @28:36
               name_ref "it" @28:30
               field_access "grade" @28:36
-  error:
+  annotation error:
     'it' is not bound here: the binder 'r' takes its place
   
     1 | group(results, by: {r => k: it.grade})
@@ -3257,7 +3257,7 @@
           star @47:48
           named_field "grade" @50:58
             literal 1 @57:58
-  error:
+  annotation error:
     duplicate field 'grade'
   
     1 | group(results, by: {student_name}, into: {g => *, grade: 1})
@@ -3471,7 +3471,7 @@
         struct @61:67
           named_field "x" @62:66
             name_ref "g" @65:66
-  error:
+  annotation error:
     name 'g' not in scope
   
     1 | group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}
@@ -3540,7 +3540,7 @@
           named_field "n" @47:59
             call "count" @50:59
               name_ref "it" @56:58
-  error:
+  annotation error:
     'it' is not bound here: the binder 'g' takes its place
   
     1 | group(results, by: {student_name}, into: {g => n: count(it)})
@@ -3706,7 +3706,7 @@
               named_field "n" @51:63
                 call "count" @54:63
                   name_ref "it" @60:62
-  error:
+  annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
     1 | group(results, by: {student_name}, into: {g => x: {n: count(it)}})
@@ -3967,7 +3967,7 @@
               named_field "n" @51:63
                 call "count" @54:63
                   name_ref "it" @60:62
-  error:
+  annotation error:
     'it' is not bound here: the binder 'h' takes its place
   
     1 | group(results, by: {student_name}, into: {x: {h => n: count(it)}})
@@ -4040,7 +4040,7 @@
           name_ref "n" @33:34
           call "count" @37:46
             name_ref "rs" @43:45
-  error:
+  annotation error:
     name 'rs' not in scope
   
     1 | results | rs => count(rs) | n => n + count(rs)
@@ -4079,7 +4079,7 @@
           named_field "n" @16:28
             call "count" @19:28
               name_ref "it" @25:27
-  error:
+  annotation error:
     'it' is not bound here: the binder 'g' takes its place
   
     1 | results | {g => n: count(it)}
@@ -4310,7 +4310,7 @@
             name_ref "it" @13:15
             field_access "grade" @13:21
           literal 90 @24:26
-  error:
+  annotation error:
     'it' is not bound here: the binder 'r' takes its place
   
     1 | results[r => it.grade > 90]
@@ -4458,7 +4458,7 @@
         literal 1 @9:10
       named_field "a" @12:16
         literal 2 @15:16
-  error:
+  annotation error:
     duplicate field 'a'
   
     1 | {g => a: 1, a: 2}
@@ -4478,7 +4478,7 @@
         struct @12:18
           named_field "b" @13:17
             name_ref "g" @16:17
-  error:
+  annotation error:
     name 'g' not in scope
   
     1 | {g => a: 1}.{b: g}
@@ -4493,7 +4493,7 @@
       binder "g" @1:2
       named_field "a" @6:11
         name_ref "it" @9:11
-  error:
+  annotation error:
     'it' is not bound here: the binder 'g' takes its place
   
     1 | {g => a: it}
