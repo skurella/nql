@@ -30,7 +30,7 @@ from nql.types import (
     StructType,
     TextType,
     effective_field_type,
-    optional_at,
+    is_optional_at,
     present_at,
     relative_field_type,
     same_element,
@@ -329,7 +329,7 @@ class Builder:
         depth = len(context_cardinality(scope))
 
         # The value must be optional per row of the context.
-        if not optional_at(value_type, depth):
+        if not is_optional_at(value_type, depth):
             raise AnnotationError("'??' needs an optional value on its left", node.value.span)
 
         mismatch = AnnotationError(
@@ -350,16 +350,17 @@ class Builder:
         match value_type.element, fallback_type.element:
             case (IntType(), FloatType()) | (FloatType(), IntType()):
                 element: ElementType = FloatType()
+                to_float = True
             case value_element, fallback_element if same_element(value_element, fallback_element):
                 element = value_element
+                to_float = False
             case _:
                 raise mismatch
         return lqp.CoalesceNode(
             output_type=NqlType(element, value_type.cardinality, optional=fallback_type.optional),
             value=value,
             fallback=fallback,
-            to_float=not same_element(element, value_type.element)
-            or not same_element(element, fallback_type.element),
+            to_float=to_float,
         )
 
     def _visit_assert_present(self, node: ast.AssertPresent, scope: Scope) -> lqp.LQPNode:
@@ -367,7 +368,7 @@ class Builder:
         there."""
         operand = self.visit(node.operand, scope)
         depth = len(context_cardinality(scope))
-        if not optional_at(operand.output_type, depth):
+        if not is_optional_at(operand.output_type, depth):
             raise AnnotationError("'!' needs an optional value", node.operand.span)
         return lqp.AssertPresentNode(
             output_type=present_at(operand.output_type, depth),
@@ -661,7 +662,7 @@ class Builder:
         or filter binds each as it is."""
         input_type = input_lqp.output_type
         depth = len(context_cardinality(scope))
-        if optional_at(input_type, depth):
+        if is_optional_at(input_type, depth):
             raise UnsupportedError(
                 "projections and filters on an optional value are not supported yet", span
             )

@@ -7,8 +7,8 @@ from nql.types import (
     StructType,
     TextType,
     effective_field_type,
-    optional_at,
-    optional_from,
+    is_optional_at,
+    is_optional_from,
     relative_field_type,
     same_element,
     same_type,
@@ -134,7 +134,7 @@ def test_optional_at_reads_the_list_at_that_level_or_the_element() -> None:
         (Axis(table_alignment(), optional=False), Axis(table_alignment(), optional=True)),
         optional=False,
     )
-    assert [optional_at(nql_type, depth) for depth in range(3)] == [False, True, False]
+    assert [is_optional_at(nql_type, depth) for depth in range(3)] == [False, True, False]
 
 
 def test_optional_from_looks_at_that_level_and_deeper() -> None:
@@ -143,6 +143,6 @@ def test_optional_from_looks_at_that_level_and_deeper() -> None:
         (Axis(table_alignment(), optional=True), Axis(table_alignment(), optional=False)),
         optional=False,
     )
-    assert optional_from(nql_type, 0)
-    assert not optional_from(nql_type, 1)
-    assert optional_from(NqlType(IntType(), (), optional=True), 0)
+    assert is_optional_from(nql_type, 0)
+    assert not is_optional_from(nql_type, 1)
+    assert is_optional_from(NqlType(IntType(), (), optional=True), 0)

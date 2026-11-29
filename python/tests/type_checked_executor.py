@@ -12,7 +12,7 @@ from nql.types import (
     StructType,
     TextType,
     TimestampType,
-    optional_at,
+    is_optional_at,
 )
 from nql.values import Value
 
@@ -27,7 +27,9 @@ def conforms(value: Value, nql_type: NqlType) -> str | None:
 
 def _check(value: Value, nql_type: NqlType, level: int) -> str | None:
     if value is None:
-        return None if optional_at(nql_type, level) else f"null at level {level} of a non-optional"
+        if is_optional_at(nql_type, level):
+            return None
+        return f"null at level {level} of a non-optional"
     if level < len(nql_type.cardinality):
         if not isinstance(value, list):
             return f"expected a list at level {level}, got {value!r}"

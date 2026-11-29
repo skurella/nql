@@ -10,8 +10,8 @@ from nql.types import (
     NqlType,
     StructType,
     effective_field_type,
-    optional_at,
-    optional_from,
+    is_optional_at,
+    is_optional_from,
     present_at,
     same_element,
     same_type,
@@ -239,7 +239,7 @@ class GroupByNode(AbstractLQPNode):
         assert same_cardinality(input_cardinality[:-1], context), (
             f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
         )
-        assert not optional_from(self.input.output_type, len(context)), (
+        assert not is_optional_from(self.input.output_type, len(context)), (
             "GroupByNode input is an optional list or has optional elements"
         )
         assert not output_cardinality[-1].optional, "GroupByNode groups list is optional"
@@ -318,7 +318,7 @@ class FlattenNode(AbstractLQPNode):
         )
         # The list at K is present (inner lists past it may be null), and so
         # is the concatenated list.
-        assert not optional_at(self.input.output_type, len(context)), (
+        assert not is_optional_at(self.input.output_type, len(context)), (
             "FlattenNode input is an optional list"
         )
         assert not self.output_type.cardinality[-1].optional, "FlattenNode output list is optional"
@@ -408,9 +408,9 @@ class AggregateNode(AbstractLQPNode):
             )
         depth = len(output_cardinality)
         operand_type = self.operand.output_type
-        assert not optional_at(operand_type, depth), "AggregateNode folds an optional list"
+        assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
         if not self.function.accepts_optional_elements:
-            assert not optional_from(operand_type, depth + 1), (
+            assert not is_optional_from(operand_type, depth + 1), (
                 f"AggregateNode {self.function.name} does not accept optional elements"
             )
         assert not self.output_type.optional, "AggregateNode output is optional"
@@ -463,7 +463,7 @@ class HasValueNode(AbstractLQPNode):
     def __post_init__(self) -> None:
         operand_type = self.operand.output_type
         depth = len(self.output_type.cardinality)
-        assert optional_at(operand_type, depth), "HasValueNode operand is not optional"
+        assert is_optional_at(operand_type, depth), "HasValueNode operand is not optional"
         assert same_cardinality(self.output_type.cardinality, operand_type.cardinality[:depth]), (
             "HasValueNode output is not at the operand's enclosing context"
         )
@@ -485,7 +485,7 @@ class AssertPresentNode(AbstractLQPNode):
         assert 0 <= self.depth <= len(operand_type.cardinality), (
             f"AssertPresentNode depth {self.depth} is past its operand's cardinality"
         )
-        assert optional_at(operand_type, self.depth), "AssertPresentNode operand is not optional"
+        assert is_optional_at(operand_type, self.depth), "AssertPresentNode operand is not optional"
         assert same_type(self.output_type, present_at(operand_type, self.depth)), (
             "AssertPresentNode output is not its operand made present"
         )

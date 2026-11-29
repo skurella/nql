@@ -17,8 +17,8 @@ from nql.types import (
     NqlType,
     StructType,
     effective_field_type,
-    optional_at,
-    optional_from,
+    is_optional_at,
+    is_optional_from,
     struct_element,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
@@ -189,11 +189,12 @@ class AggregateFunction(ListFunction, Aggregate):
         # An aggregate of an optional list is not supported yet. Only an
         # aggregate that accepts optional elements takes them: `count`
         # counts them.
-        if optional_at(operand_type, len(cardinality)):
+        if is_optional_at(operand_type, len(cardinality)):
             raise UnsupportedError(
                 f"aggregate '{self.name}' of an optional list is not supported yet", call.span
             )
-        if optional_from(operand_type, len(cardinality) + 1) and not self.accepts_optional_elements:
+        optional_elements = is_optional_from(operand_type, len(cardinality) + 1)
+        if optional_elements and not self.accepts_optional_elements:
             raise AnnotationError(
                 f"aggregate '{self.name}' takes elements that are not optional", call.span
             )
@@ -253,7 +254,7 @@ class GroupFunction(ListFunction):
                 " flatten first: group(flatten(...), ...)",
                 call.span,
             )
-        if optional_from(input_type, len(call.context)):
+        if is_optional_from(input_type, len(call.context)):
             raise UnsupportedError(
                 "group of an optional list or optional elements is not supported yet", call.span
             )
@@ -412,7 +413,7 @@ class FlattenFunction(ListFunction):
             )
         # An optional list is not supported yet; a null inner list adds no
         # elements.
-        if optional_at(input_type, len(context)):
+        if is_optional_at(input_type, len(context)):
             raise UnsupportedError("flatten of an optional list is not supported yet", call.span)
         return lqp.FlattenNode(
             # Concatenating keeps the elements as they are.
@@ -436,7 +437,7 @@ class HasValueFunction(ListFunction):
         and does not lift over a list: for `ys: list(int)?`, `has_value(ys)`
         is one bool."""
         operand = call.argument("operand")
-        if not optional_at(operand.output_type, len(call.context)):
+        if not is_optional_at(operand.output_type, len(call.context)):
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(
             output_type=NqlType(BoolType(), call.context, optional=False),
