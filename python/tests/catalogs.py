@@ -1,6 +1,6 @@
 """The catalogs the tests run queries on. Each `build_*_catalog` takes no
-arguments and builds its catalog once, so a list in tests/queries.py can name
-the catalog its queries run on by its builder."""
+arguments and builds its catalog once, so a family in tests/queries.py can
+carry the catalog its queries run on as its builder."""
 
 from dataclasses import dataclass
 from functools import cache

@@ -59,8 +59,8 @@ for name, value in vars(queries).items():
 `);
 
 // Every family and equivalence list; an equivalence list's pairs contribute each query once.
-const corpusLists = toJs(pyodide.runPython(`
-def corpus_list(value):
+const corpusEntries = toJs(pyodide.runPython(`
+def queries_of(value):
     if isinstance(value, queries.Queries):
         return value.queries
     found = []
@@ -68,7 +68,7 @@ def corpus_list(value):
         found.extend(query for query in pair if query not in found)
     return found
 
-[[name, corpus_list(value)] for name, value in vars(queries).items() if name in catalogs]
+[[name, queries_of(value)] for name, value in vars(queries).items() if name in catalogs]
 `));
 
 // The site's queries all run; these show how each kind of error does not on the sample catalog.
@@ -92,7 +92,7 @@ snapshots.test("errors", (t) => {
 });
 
 snapshots.describe("python/tests/queries.py", () => {
-  for (const [name, queries] of corpusLists) {
+  for (const [name, queries] of corpusEntries) {
     snapshots.test(name, (t) => {
       useCatalog(name);
       snapshot(t, queries.map(describeQuery));

@@ -7,7 +7,7 @@ behaviour change every difference is accounted for (AGENTS.md: "A semantic
 change reports a before/after comparison").
 
 The queries are the test corpus (every short string literal under
-`tests/`, run on the test catalog, and the families of `tests/queries.py`
+`tests/`, run on the university catalog, and the families of `tests/queries.py`
 whose catalog is the optional one, run on it as the tests run them)
 plus queries generated at random, with a fixed seed, over the test
 catalog's schema: projections, value projections, filters, pipes,
@@ -83,7 +83,7 @@ def optional_queries() -> list[str]:
 
 
 # The catalog a query runs on, and a query to run: its catalog and its text.
-type Catalog = Literal["test", "optional"]
+type Catalog = Literal["university", "optional"]
 type Query = tuple[Catalog, str]
 
 
@@ -113,7 +113,7 @@ FIELD_NAMES = ["a", "b", "x", "c", "n", "title", "value", "week", "name"]
 
 
 def catalog_types() -> dict[str, Type]:
-    """The test catalog's entries, as generator types."""
+    """The university catalog's entries, as generator types."""
     from nql.types import IntType, NqlType, StructType, TextType
 
     def convert(nql_type: NqlType) -> Type:
@@ -131,7 +131,7 @@ def catalog_types() -> dict[str, Type]:
             converted = List(converted)
         return converted
 
-    catalog = build_catalog("test")
+    catalog = build_catalog("university")
     return {name: convert(catalog.get_type(name)) for name in catalog.names()}
 
 
@@ -501,13 +501,13 @@ def build_catalog(catalog: Catalog) -> Any:
     if importlib.util.find_spec("tests.catalogs") is not None:
         catalogs: Any = importlib.import_module("tests.catalogs")
         match catalog:
-            case "test":
+            case "university":
                 return catalogs.build_university_catalog()
             case "optional":
                 return catalogs.build_optional_catalog()
     # Revisions before tests/catalogs.py.
     match catalog:
-        case "test":
+        case "university":
             old: Any = importlib.import_module("tests.catalog")
             return old.build_test_catalog(old.build_catalog_alignments())
         case "optional":
@@ -639,7 +639,7 @@ def print_report(report: dict[str, Any]) -> None:
     for key, count in report["differences"].items():
         print(f"\n{key}: {count}")
         for item in report["examples"][key]:
-            on = "" if item["catalog"] == "test" else f"  (on the {item['catalog']} catalog)"
+            on = "" if item["catalog"] == "university" else f"  (on the {item['catalog']} catalog)"
             print(f"  {item['query']}{on}")
             print(f"    base: {short(item['base'])}")
             print(f"    head: {short(item['head'])}")
@@ -648,8 +648,8 @@ def print_report(report: dict[str, Any]) -> None:
 
 
 def all_queries(generated: int, seed: int) -> list[Query]:
-    on_test = sorted(set(corpus_queries()) | set(generated_queries(generated, seed)))
-    return on_catalog("test", on_test) + on_catalog("optional", optional_queries())
+    on_university = sorted(set(corpus_queries()) | set(generated_queries(generated, seed)))
+    return on_catalog("university", on_university) + on_catalog("optional", optional_queries())
 
 
 def on_catalog(catalog: Catalog, queries: list[str]) -> list[Query]:
