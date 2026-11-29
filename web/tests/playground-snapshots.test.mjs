@@ -73,7 +73,7 @@ def corpus_list(entries):
 [[name, corpus_list(entries)] for name, entries in vars(corpus_queries).items() if name.isupper()]
 `));
 
-// The site's queries and the corpus all run; these show how each kind of error does not.
+// The site's queries all run; these show how each kind of error does not on the sample catalog.
 const ERROR_QUERIES = [
   "{x: 1",
   "customers.{\n  name,\n  nope\n}",

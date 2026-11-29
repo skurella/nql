@@ -42,13 +42,21 @@ def query_lists() -> dict[str, list[str]]:
     for name, entries in vars(queries).items():
         if not name.isupper():
             continue
+        ending(name)  # every list's name must say how its queries end
         found: list[str] = []
         for entry in cast(list[str | tuple[str, str]], entries):
-            for source in (entry,) if isinstance(entry, str) else entry:
-                if source not in found:
-                    found.append(source)
+            if isinstance(entry, str):
+                found.append(entry)
+            else:
+                found.extend(source for source in entry if source not in found)
         lists[name] = found
     return lists
+
+
+def snapshotted(list_name: str) -> bool:
+    """Whether a list's queries each have a snapshot (tests/test_queries.py);
+    an equivalence list's queries are compared with each other instead."""
+    return not list_name.endswith("_EQUIVALENCES")
 
 
 def corpus(*endings: Ending) -> list[tuple[str, str]]:

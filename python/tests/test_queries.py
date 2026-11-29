@@ -19,7 +19,7 @@ from nql.planner.ast_format import format_ast
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
-from tests.corpus import Ending, catalog_for, corpus, ending
+from tests.corpus import Ending, catalog_for, corpus, ending, snapshotted
 from tests.type_checked_executor import TypeCheckedExecutor, conforms
 
 
@@ -60,7 +60,7 @@ def _indent(text: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("list_name", "source"), [entry for entry in corpus() if entry[0].endswith("_QUERIES")]
+    ("list_name", "source"), [entry for entry in corpus() if snapshotted(entry[0])]
 )
 def test_queries(
     list_name: str,

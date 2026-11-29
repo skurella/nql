@@ -6,12 +6,12 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.error_format import format_error
 from nql.errors import AnnotationError, ParseError
-from nql.exec.executor import Executor
 from nql.planner.ast_format import format_ast
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from tests.catalog import CatalogAlignments, build_catalog_alignments, build_test_catalog
+from tests.type_checked_executor import TypeCheckedExecutor
 
 type AstChecker = Callable[[str], bool]
 type AnnotationChecker = Callable[[str, SchemaCatalog], bool]
@@ -38,7 +38,7 @@ def compile_query(parser: Parser, source: str, catalog: SchemaCatalog) -> tuple[
     return (
         TypeFormatter().format(nql_type),
         format_lqp(lqp_root),
-        Executor(catalog).execute(lqp_root),
+        TypeCheckedExecutor(catalog).execute(lqp_root),
     )
 
 
