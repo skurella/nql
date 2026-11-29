@@ -79,7 +79,11 @@ families: dict[str, str] = {}
 
 def query_test(family: str, *lists: list[str]) -> QueryTest:
     """The snapshot test of a family's lists; `family` names its module."""
-    names = [name for entry in lists for name, value in vars(queries).items() if value is entry]
+    names: list[str] = []
+    for entry in lists:
+        found = [name for name, value in vars(queries).items() if value is entry]
+        assert len(found) == 1, f"a list of {family} is not one list of tests/queries.py: {found}"
+        names += found
     for name in names:
         assert name not in families, f"{name} is in {families[name]} and {family}"
         families[name] = family
