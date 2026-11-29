@@ -389,7 +389,7 @@ uv sync --extra dev                 # one-time setup (Python 3.12+, uv required)
 uv run pytest -q -n auto            # full test suite, in parallel
 uv run pytest -q --snapshot-update  # update snapshots; never with -n
 uv run pytest --snapshot-update tests/x/test_y.py::test_z  # update some; never with -k or --deselect, which delete the excluded tests' snapshots
-uv run pytest tests/planner/lqp/test_annotator.py::test_scope_annotations   # single test
+uv run pytest tests/planner/lqp/test_annotator.py::test_catalog_name_resolves_to_registered_type   # single test
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
 ```
