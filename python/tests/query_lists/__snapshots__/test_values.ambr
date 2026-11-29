@@ -1,0 +1,715 @@
+# serializer version: 1
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-"hello"]
+  '''
+  query: "hello"
+  ast:
+    literal 'hello' @0:7
+  type: text
+  plan:
+    %0 = literal 'hello' : text
+  result:
+    "hello"
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-0.5]
+  '''
+  query: 0.5
+  ast:
+    literal 0.5 @0:3
+  type: float
+  plan:
+    %0 = literal 0.5 : float
+  result:
+    0.5
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-0]
+  '''
+  query: 0
+  ast:
+    literal 0 @0:1
+  type: int
+  plan:
+    %0 = literal 0 : int
+  result:
+    0
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-3.14]
+  '''
+  query: 3.14
+  ast:
+    literal 3.14 @0:4
+  type: float
+  plan:
+    %0 = literal 3.14 : float
+  result:
+    3.14
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-42]
+  '''
+  query: 42
+  ast:
+    literal 42 @0:2
+  type: int
+  plan:
+    %0 = literal 42 : int
+  result:
+    42
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-courses.{x: {*}}]
+  '''
+  query: courses.{x: {*}}
+  ast:
+    path @0:16
+      name_ref "courses" @0:7
+      struct_projection @0:16
+        struct @8:16
+          named_field "x" @9:15
+            struct @12:15
+              star @13:14
+  type: {x: {}} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = projection from %0 {x: %1} : {x: {}} @ (A,)
+  result:
+    [
+      {
+        "x": {}
+      },
+      {
+        "x": {}
+      },
+      {
+        "x": {}
+      }
+    ]
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-department]
+  '''
+  query: department
+  ast:
+    name_ref "department" @0:10
+  type: text
+  plan:
+    %0 = scan 'department' : text
+  result:
+    "Electronic Engineering"
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-false]
+  '''
+  query: false
+  ast:
+    literal False @0:5
+  type: bool
+  plan:
+    %0 = literal False : bool
+  result:
+    false
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-group(results, by: {k: {*}})]
+  '''
+  query: group(results, by: {k: {*}})
+  ast:
+    call "group" @0:28
+      name_ref "results" @6:13
+      named_arg "by" @15:27
+        struct @19:27
+          named_field "k" @20:26
+            struct @23:26
+              star @24:25
+  type: {k: {}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = projection from %0 {k: %1} : {k: {}} @ (A,)
+    %3 = group %0 by %2 : {key: {k: {}}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {k: {}} @ (B,)
+    %5 = field_access %4 "k" : {} @ (B,)
+    %6 = field_access %3 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+    %7 = projection from %3 {k: %5, value: %6} : {k: {}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "k": {},
+        "value": [
+          {
+            "course_title": "Signals and Systems",
+            "grade": 91,
+            "student_name": "Ada"
+          },
+          {
+            "course_title": "Information Theory",
+            "grade": 88,
+            "student_name": "Grace"
+          },
+          {
+            "course_title": "VLSI Design",
+            "grade": 94,
+            "student_name": "Katherine"
+          },
+          {
+            "course_title": "Information Theory",
+            "grade": 89,
+            "student_name": "Ada"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-group(results, by: {student_name}, into: {x: {*}})]
+  '''
+  query: group(results, by: {student_name}, into: {x: {*}})
+  ast:
+    call "group" @0:50
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:49
+        struct @41:49
+          named_field "x" @42:48
+            struct @45:48
+              star @46:47
+  type: {student_name: text, x: {}} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = projection from %4 {} : {} @ (B,)
+    %7 = projection from %4 {x: %6} : {x: {}} @ (B,)
+    %8 = field_access %7 "x" : {} @ (B,)
+    %9 = projection from %3 {student_name: %5, x: %8} : {student_name: text, x: {}} @ (B,)
+  result:
+    [
+      {
+        "student_name": "Ada",
+        "x": {}
+      },
+      {
+        "student_name": "Grace",
+        "x": {}
+      },
+      {
+        "student_name": "Katherine",
+        "x": {}
+      }
+    ]
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-term]
+  '''
+  query: term
+  ast:
+    name_ref "term" @0:4
+  type: {name: text, weeks: int}
+  plan:
+    %0 = scan 'term' : {name: text, weeks: int}
+  result:
+    {
+      "name": "Spring 2026",
+      "weeks": 12
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-true]
+  '''
+  query: true
+  ast:
+    literal True @0:4
+  type: bool
+  plan:
+    %0 = literal True : bool
+  result:
+    true
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{*}]
+  '''
+  query: {*}
+  ast:
+    struct @0:3
+      star @1:2
+  type: {}
+  plan:
+    %0 = projection {} : {}
+  result:
+    {}
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{a: 1, *}]
+  '''
+  query: {a: 1, *}
+  ast:
+    struct @0:9
+      named_field "a" @1:5
+        literal 1 @4:5
+      star @7:8
+  type: {a: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {a: %0} : {a: int}
+  result:
+    {
+      "a": 1
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{a: 1, b: a + 1}]
+  '''
+  query: {a: 1, b: a + 1}
+  ast:
+    struct @0:16
+      named_field "a" @1:5
+        literal 1 @4:5
+      named_field "b" @7:15
+        binary_expr + @10:15
+          name_ref "a" @10:11
+          literal 1 @14:15
+  type: {a: int, b: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = binary_expr + %0 %1 : int
+    %3 = projection {a: %0, b: %2} : {a: int, b: int}
+  result:
+    {
+      "a": 1,
+      "b": 2
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{a: 1, b: {c: a + 1}}]
+  '''
+  query: {a: 1, b: {c: a + 1}}
+  ast:
+    struct @0:21
+      named_field "a" @1:5
+        literal 1 @4:5
+      named_field "b" @7:20
+        struct @10:20
+          named_field "c" @11:19
+            binary_expr + @14:19
+              name_ref "a" @14:15
+              literal 1 @18:19
+  type: {a: int, b: {c: int}}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = binary_expr + %0 %1 : int
+    %3 = projection {c: %2} : {c: int}
+    %4 = projection {a: %0, b: %3} : {a: int, b: {c: int}}
+  result:
+    {
+      "a": 1,
+      "b": {
+        "c": 2
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{a: 1, b: {c: a}}]
+  '''
+  query: {a: 1, b: {c: a}}
+  ast:
+    struct @0:17
+      named_field "a" @1:5
+        literal 1 @4:5
+      named_field "b" @7:16
+        struct @10:16
+          named_field "c" @11:15
+            name_ref "a" @14:15
+  type: {a: int, b: {c: int}}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {c: %0} : {c: int}
+    %2 = projection {a: %0, b: %1} : {a: int, b: {c: int}}
+  result:
+    {
+      "a": 1,
+      "b": {
+        "c": 1
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{any: true, all: any}]
+  '''
+  query: {any: true, all: any}
+  ast:
+    struct @0:21
+      named_field "any" @1:10
+        literal True @6:10
+      named_field "all" @12:20
+        name_ref "any" @17:20
+  type: {any: bool, all: bool}
+  plan:
+    %0 = literal True : bool
+    %1 = projection {any: %0, all: %0} : {any: bool, all: bool}
+  result:
+    {
+      "all": true,
+      "any": true
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{count: 1}]
+  '''
+  query: {count: 1}
+  ast:
+    struct @0:10
+      named_field "count" @1:9
+        literal 1 @8:9
+  type: {count: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {count: %0} : {count: int}
+  result:
+    {
+      "count": 1
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{department, summary: {term}}]
+  '''
+  query: {department, summary: {term}}
+  ast:
+    struct @0:29
+      named_field "department" @1:11
+        name_ref "department" @1:11
+      named_field "summary" @13:28
+        struct @22:28
+          named_field "term" @23:27
+            name_ref "term" @23:27
+  type: {department: text, summary: {term: {name: text, weeks: int}}}
+  plan:
+    %0 = scan 'department' : text
+    %1 = scan 'term' : {name: text, weeks: int}
+    %2 = projection {term: %1} : {term: {name: text, weeks: int}}
+    %3 = projection {department: %0, summary: %2} : {department: text, summary: {term: {name: text, weeks: int}}}
+  result:
+    {
+      "department": "Electronic Engineering",
+      "summary": {
+        "term": {
+          "name": "Spring 2026",
+          "weeks": 12
+        }
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{department, term}]
+  '''
+  query: {department, term}
+  ast:
+    struct @0:18
+      named_field "department" @1:11
+        name_ref "department" @1:11
+      named_field "term" @13:17
+        name_ref "term" @13:17
+  type: {department: text, term: {name: text, weeks: int}}
+  plan:
+    %0 = scan 'department' : text
+    %1 = scan 'term' : {name: text, weeks: int}
+    %2 = projection {department: %0, term: %1} : {department: text, term: {name: text, weeks: int}}
+  result:
+    {
+      "department": "Electronic Engineering",
+      "term": {
+        "name": "Spring 2026",
+        "weeks": 12
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{department}]
+  '''
+  query: {department}
+  ast:
+    struct @0:12
+      named_field "department" @1:11
+        name_ref "department" @1:11
+  type: {department: text}
+  plan:
+    %0 = scan 'department' : text
+    %1 = projection {department: %0} : {department: text}
+  result:
+    {
+      "department": "Electronic Engineering"
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{min: 1, max: 2, avg: min + max}]
+  '''
+  query: {min: 1, max: 2, avg: min + max}
+  ast:
+    struct @0:32
+      named_field "min" @1:7
+        literal 1 @6:7
+      named_field "max" @9:15
+        literal 2 @14:15
+      named_field "avg" @17:31
+        binary_expr + @22:31
+          name_ref "min" @22:25
+          name_ref "max" @28:31
+  type: {min: int, max: int, avg: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = binary_expr + %0 %1 : int
+    %3 = projection {min: %0, max: %1, avg: %2} : {min: int, max: int, avg: int}
+  result:
+    {
+      "avg": 3,
+      "max": 2,
+      "min": 1
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{minimum: 1, y: minimum}]
+  '''
+  query: {minimum: 1, y: minimum}
+  ast:
+    struct @0:24
+      named_field "minimum" @1:11
+        literal 1 @10:11
+      named_field "y" @13:23
+        name_ref "minimum" @16:23
+  type: {minimum: int, y: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {minimum: %0, y: %0} : {minimum: int, y: int}
+  result:
+    {
+      "minimum": 1,
+      "y": 1
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{name: "Alice", age: 42}]
+  '''
+  query: {name: "Alice", age: 42}
+  ast:
+    struct @0:24
+      named_field "name" @1:14
+        literal 'Alice' @7:14
+      named_field "age" @16:23
+        literal 42 @21:23
+  type: {name: text, age: int}
+  plan:
+    %0 = literal 'Alice' : text
+    %1 = literal 42 : int
+    %2 = projection {name: %0, age: %1} : {name: text, age: int}
+  result:
+    {
+      "age": 42,
+      "name": "Alice"
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{outer: {inner: 1}}]
+  '''
+  query: {outer: {inner: 1}}
+  ast:
+    struct @0:19
+      named_field "outer" @1:18
+        struct @8:18
+          named_field "inner" @9:17
+            literal 1 @16:17
+  type: {outer: {inner: int}}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {inner: %0} : {inner: int}
+    %2 = projection {outer: %1} : {outer: {inner: int}}
+  result:
+    {
+      "outer": {
+        "inner": 1
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{point: {x: 1, y: 2}}]
+  '''
+  query: {point: {x: 1, y: 2}}
+  ast:
+    struct @0:21
+      named_field "point" @1:20
+        struct @8:20
+          named_field "x" @9:13
+            literal 1 @12:13
+          named_field "y" @15:19
+            literal 2 @18:19
+  type: {point: {x: int, y: int}}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {x: %0, y: %1} : {x: int, y: int}
+    %3 = projection {point: %2} : {point: {x: int, y: int}}
+  result:
+    {
+      "point": {
+        "x": 1,
+        "y": 2
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{sum: 1, x: sum}]
+  '''
+  query: {sum: 1, x: sum}
+  ast:
+    struct @0:16
+      named_field "sum" @1:7
+        literal 1 @6:7
+      named_field "x" @9:15
+        name_ref "sum" @12:15
+  type: {sum: int, x: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {sum: %0, x: %0} : {sum: int, x: int}
+  result:
+    {
+      "sum": 1,
+      "x": 1
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{term.{name, weeks}.{weeks}}]
+  '''
+  query: {term.{name, weeks}.{weeks}}
+  ast:
+    struct @0:28
+      named_field "term" @1:27
+        path @1:27
+          name_ref "term" @1:5
+          struct_projection @1:19
+            struct @6:19
+              named_field "name" @7:11
+                name_ref "name" @7:11
+              named_field "weeks" @13:18
+                name_ref "weeks" @13:18
+          struct_projection @1:27
+            struct @20:27
+              named_field "weeks" @21:26
+                name_ref "weeks" @21:26
+  type: {term: {weeks: int}}
+  plan:
+    %0 = scan 'term' : {name: text, weeks: int}
+    %1 = field_access %0 "name" : text
+    %2 = field_access %0 "weeks" : int
+    %3 = projection {name: %1, weeks: %2} : {name: text, weeks: int}
+    %4 = field_access %3 "weeks" : int
+    %5 = projection {weeks: %4} : {weeks: int}
+    %6 = projection {term: %5} : {term: {weeks: int}}
+  result:
+    {
+      "term": {
+        "weeks": 12
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{term.{name, weeks}}]
+  '''
+  query: {term.{name, weeks}}
+  ast:
+    struct @0:20
+      named_field "term" @1:19
+        path @1:19
+          name_ref "term" @1:5
+          struct_projection @1:19
+            struct @6:19
+              named_field "name" @7:11
+                name_ref "name" @7:11
+              named_field "weeks" @13:18
+                name_ref "weeks" @13:18
+  type: {term: {name: text, weeks: int}}
+  plan:
+    %0 = scan 'term' : {name: text, weeks: int}
+    %1 = field_access %0 "name" : text
+    %2 = field_access %0 "weeks" : int
+    %3 = projection {name: %1, weeks: %2} : {name: text, weeks: int}
+    %4 = projection {term: %3} : {term: {name: text, weeks: int}}
+  result:
+    {
+      "term": {
+        "name": "Spring 2026",
+        "weeks": 12
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{term.{name}, n: term.name}]
+  '''
+  query: {term.{name}, n: term.name}
+  ast:
+    struct @0:27
+      named_field "term" @1:12
+        path @1:12
+          name_ref "term" @1:5
+          struct_projection @1:12
+            struct @6:12
+              named_field "name" @7:11
+                name_ref "name" @7:11
+      named_field "n" @14:26
+        path @17:26
+          name_ref "term" @17:21
+          field_access "name" @17:26
+  type: {term: {name: text}, n: text}
+  plan:
+    %0 = scan 'term' : {name: text, weeks: int}
+    %1 = field_access %0 "name" : text
+    %2 = projection {name: %1} : {name: text}
+    %3 = field_access %2 "name" : text
+    %4 = projection {term: %2, n: %3} : {term: {name: text}, n: text}
+  result:
+    {
+      "n": "Spring 2026",
+      "term": {
+        "name": "Spring 2026"
+      }
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{x: 1}]
+  '''
+  query: {x: 1}
+  ast:
+    struct @0:6
+      named_field "x" @1:5
+        literal 1 @4:5
+  type: {x: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {x: %0} : {x: int}
+  result:
+    {
+      "x": 1
+    }
+  '''
+# ---
+# name: test_values[VALUE_CONSTRUCTION_QUERIES-{}]
+  '''
+  query: {}
+  ast:
+    struct @0:2
+  type: {}
+  plan:
+    %0 = projection {} : {}
+  result:
+    {}
+  '''
+# ---

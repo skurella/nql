@@ -1,0 +1,3099 @@
+# serializer version: 1
+# name: test_errors[ANNOTATION_ERROR_QUERIES-"a" % 2]
+  '''
+  query: "a" % 2
+  ast:
+    binary_expr % @0:7
+      literal 'a' @0:3
+      literal 2 @6:7
+  error:
+    operator '%' not supported for these types
+  
+    1 | "a" % 2
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-"a" * 2]
+  '''
+  query: "a" * 2
+  ast:
+    binary_expr * @0:7
+      literal 'a' @0:3
+      literal 2 @6:7
+  error:
+    operator '*' not supported for these types
+  
+    1 | "a" * 2
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-"a" < "b"]
+  '''
+  query: "a" < "b"
+  ast:
+    binary_expr < @0:9
+      literal 'a' @0:3
+      literal 'b' @6:9
+  error:
+    operator '<' not supported for these types
+  
+    1 | "a" < "b"
+      | ^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-"x" + 1]
+  '''
+  query: "x" + 1
+  ast:
+    binary_expr + @0:7
+      literal 'x' @0:3
+      literal 1 @6:7
+  error:
+    operator '+' not supported for these types
+  
+    1 | "x" + 1
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-(42).{x}]
+  '''
+  query: (42).{x}
+  ast:
+    path @0:8
+      literal 42 @1:3
+      struct_projection @0:8
+        struct @5:8
+          named_field "x" @6:7
+            name_ref "x" @6:7
+  error:
+    name 'x' not in scope
+  
+    1 | (42).{x}
+      |       ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-(degrees.years).(y => group(y.modules, by: {credits}))]
+  '''
+  query: (degrees.years).(y => group(y.modules, by: {credits}))
+  ast:
+    path @0:54
+      path @1:14
+        name_ref "degrees" @1:8
+        field_access "years" @1:14
+      value_projection @0:54
+        binder "y" @17:18
+        call "group" @22:53
+          path @28:37
+            name_ref "y" @28:29
+            field_access "modules" @28:37
+          named_arg "by" @39:52
+            struct @43:52
+              named_field "credits" @44:51
+                name_ref "credits" @44:51
+  error:
+    group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)
+  
+    1 | (degrees.years).(y => group(y.modules, by: {credits}))
+      |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-(degrees.years)[year > 1]]
+  '''
+  query: (degrees.years)[year > 1]
+  ast:
+    path @0:25
+      path @1:14
+        name_ref "degrees" @1:8
+        field_access "years" @1:14
+      bracket @0:25
+        binary_expr > @16:24
+          name_ref "year" @16:20
+          literal 1 @23:24
+  error:
+    filter predicate has incompatible cardinality: it's a list for each element
+  
+    1 | (degrees.years)[year > 1]
+      |                 ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES--"x"]
+  '''
+  query: -"x"
+  ast:
+    unary_expr - @0:4
+      literal 'x' @1:4
+  error:
+    unary '-' not supported for this type
+  
+    1 | -"x"
+      | ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-1 % "a"]
+  '''
+  query: 1 % "a"
+  ast:
+    binary_expr % @0:7
+      literal 1 @0:1
+      literal 'a' @4:7
+  error:
+    operator '%' not supported for these types
+  
+    1 | 1 % "a"
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-1 < "a"]
+  '''
+  query: 1 < "a"
+  ast:
+    binary_expr < @0:7
+      literal 1 @0:1
+      literal 'a' @4:7
+  error:
+    operator '<' not supported for these types
+  
+    1 | 1 < "a"
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-1 = "a"]
+  '''
+  query: 1 = "a"
+  ast:
+    binary_expr = @0:7
+      literal 1 @0:1
+      literal 'a' @4:7
+  error:
+    operator '=' not supported for these types
+  
+    1 | 1 = "a"
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-1 = true]
+  '''
+  query: 1 = true
+  ast:
+    binary_expr = @0:8
+      literal 1 @0:1
+      literal True @4:8
+  error:
+    operator '=' not supported for these types
+  
+    1 | 1 = true
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-1 and true]
+  '''
+  query: 1 and true
+  ast:
+    binary_expr and @0:10
+      literal 1 @0:1
+      literal True @6:10
+  error:
+    operator 'and' not supported for these types
+  
+    1 | 1 and true
+      | ^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-1 or true]
+  '''
+  query: 1 or true
+  ast:
+    binary_expr or @0:9
+      literal 1 @0:1
+      literal True @5:9
+  error:
+    operator 'or' not supported for these types
+  
+    1 | 1 or true
+      | ^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-7 / 2 // 3]
+  '''
+  query: 7 / 2 // 3
+  ast:
+    binary_expr // @0:10
+      binary_expr / @0:5
+        literal 7 @0:1
+        literal 2 @4:5
+      literal 3 @9:10
+  error:
+    operator '//' not supported for these types
+  
+    1 | 7 / 2 // 3
+      | ^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-7 // 2.0]
+  '''
+  query: 7 // 2.0
+  ast:
+    binary_expr // @0:8
+      literal 7 @0:1
+      literal 2.0 @5:8
+  error:
+    operator '//' not supported for these types
+  
+    1 | 7 // 2.0
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-7.0 // 2]
+  '''
+  query: 7.0 // 2
+  ast:
+    binary_expr // @0:8
+      literal 7.0 @0:3
+      literal 2 @7:8
+  error:
+    operator '//' not supported for these types
+  
+    1 | 7.0 // 2
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-COUNT(students)]
+  '''
+  query: COUNT(students)
+  ast:
+    call "COUNT" @0:15
+      name_ref "students" @6:14
+  error:
+    unknown function 'COUNT'
+  
+    1 | COUNT(students)
+      | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-all(1 = 1)]
+  '''
+  query: all(1 = 1)
+  ast:
+    call "all" @0:10
+      binary_expr = @4:9
+        literal 1 @4:5
+        literal 1 @8:9
+  error:
+    aggregate 'all' operand has nothing to fold beneath the enclosing context
+  
+    1 | all(1 = 1)
+      | ^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-all(students.name)]
+  '''
+  query: all(students.name)
+  ast:
+    call "all" @0:18
+      path @4:17
+        name_ref "students" @4:12
+        field_access "name" @4:17
+  error:
+    aggregate 'all' not supported for this type
+  
+    1 | all(students.name)
+      | ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-any(any(students.cohort > 0))]
+  '''
+  query: any(any(students.cohort > 0))
+  ast:
+    call "any" @0:29
+      call "any" @4:28
+        binary_expr > @8:27
+          path @8:23
+            name_ref "students" @8:16
+            field_access "cohort" @8:23
+          literal 0 @26:27
+  error:
+    aggregate 'any' operand has nothing to fold beneath the enclosing context
+  
+    1 | any(any(students.cohort > 0))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-any(degrees.years.modules.credits > 20)]
+  '''
+  query: any(degrees.years.modules.credits > 20)
+  ast:
+    call "any" @0:39
+      binary_expr > @4:38
+        path @4:33
+          name_ref "degrees" @4:11
+          field_access "years" @4:17
+          field_access "modules" @4:25
+          field_access "credits" @4:33
+        literal 20 @36:38
+  error:
+    aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))
+  
+    1 | any(degrees.years.modules.credits > 20)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-any(students)]
+  '''
+  query: any(students)
+  ast:
+    call "any" @0:13
+      name_ref "students" @4:12
+  error:
+    aggregate 'any' not supported for this type
+  
+    1 | any(students)
+      | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-any(students.cohort)]
+  '''
+  query: any(students.cohort)
+  ast:
+    call "any" @0:20
+      path @4:19
+        name_ref "students" @4:12
+        field_access "cohort" @4:19
+  error:
+    aggregate 'any' not supported for this type
+  
+    1 | any(students.cohort)
+      | ^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-any(true)]
+  '''
+  query: any(true)
+  ast:
+    call "any" @0:9
+      literal True @4:8
+  error:
+    aggregate 'any' operand has nothing to fold beneath the enclosing context
+  
+    1 | any(true)
+      | ^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-any]
+  '''
+  query: any
+  ast:
+    name_ref "any" @0:3
+  error:
+    name 'any' not in scope
+  
+    1 | any
+      | ^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-avg(42)]
+  '''
+  query: avg(42)
+  ast:
+    call "avg" @0:7
+      literal 42 @4:6
+  error:
+    aggregate 'avg' operand has nothing to fold beneath the enclosing context
+  
+    1 | avg(42)
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-avg(students)]
+  '''
+  query: avg(students)
+  ast:
+    call "avg" @0:13
+      name_ref "students" @4:12
+  error:
+    aggregate 'avg' not supported for this type
+  
+    1 | avg(students)
+      | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-avg(students.name)]
+  '''
+  query: avg(students.name)
+  ast:
+    call "avg" @0:18
+      path @4:17
+        name_ref "students" @4:12
+        field_access "name" @4:17
+  error:
+    aggregate 'avg' not supported for this type
+  
+    1 | avg(students.name)
+      | ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-avg(students.{flag: cohort >= 2024}.flag)]
+  '''
+  query: avg(students.{flag: cohort >= 2024}.flag)
+  ast:
+    call "avg" @0:41
+      path @4:40
+        name_ref "students" @4:12
+        struct_projection @4:35
+          struct @13:35
+            named_field "flag" @14:34
+              binary_expr >= @20:34
+                name_ref "cohort" @20:26
+                literal 2024 @30:34
+        field_access "flag" @4:40
+  error:
+    aggregate 'avg' not supported for this type
+  
+    1 | avg(students.{flag: cohort >= 2024}.flag)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-avg({a: 1})]
+  '''
+  query: avg({a: 1})
+  ast:
+    call "avg" @0:11
+      struct @4:10
+        named_field "a" @5:9
+          literal 1 @8:9
+  error:
+    aggregate 'avg' operand has nothing to fold beneath the enclosing context
+  
+    1 | avg({a: 1})
+      | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-baz(1) + count(foo(2))]
+  '''
+  query: baz(1) + count(foo(2))
+  ast:
+    binary_expr + @0:22
+      call "baz" @0:6
+        literal 1 @4:5
+      call "count" @9:22
+        call "foo" @15:21
+          literal 2 @19:20
+  error:
+    unknown function 'baz'
+  
+    1 | baz(1) + count(foo(2))
+      | ^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count()]
+  '''
+  query: count()
+  ast:
+    call "count" @0:7
+  error:
+    function 'count' takes 1 argument, got 0
+  
+    1 | count()
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count(42)]
+  '''
+  query: count(42)
+  ast:
+    call "count" @0:9
+      literal 42 @6:8
+  error:
+    aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+    1 | count(42)
+      | ^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count(a: 1)]
+  '''
+  query: count(a: 1)
+  ast:
+    call "count" @0:11
+      named_arg "a" @6:10
+        literal 1 @9:10
+  error:
+    function 'count' has no parameter 'a'
+  
+    1 | count(a: 1)
+      |       ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count(cohort)]
+  '''
+  query: count(cohort)
+  ast:
+    call "count" @0:13
+      name_ref "cohort" @6:12
+  error:
+    name 'cohort' not in scope
+  
+    1 | count(cohort)
+      |       ^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count(lectures)]
+  '''
+  query: count(lectures)
+  ast:
+    call "count" @0:15
+      name_ref "lectures" @6:14
+  error:
+    name 'lectures' not in scope
+  
+    1 | count(lectures)
+      |       ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count(students, a: 1, a: 2)]
+  '''
+  query: count(students, a: 1, a: 2)
+  ast:
+    call "count" @0:27
+      name_ref "students" @6:14
+      named_arg "a" @16:20
+        literal 1 @19:20
+      named_arg "a" @22:26
+        literal 2 @25:26
+  error:
+    duplicate argument 'a'
+  
+    1 | count(students, a: 1, a: 2)
+      |                       ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count(students, by: {cohort})]
+  '''
+  query: count(students, by: {cohort})
+  ast:
+    call "count" @0:29
+      name_ref "students" @6:14
+      named_arg "by" @16:28
+        struct @20:28
+          named_field "cohort" @21:27
+            name_ref "cohort" @21:27
+  error:
+    function 'count' has no parameter 'by'
+  
+    1 | count(students, by: {cohort})
+      |                 ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count(students, students)]
+  '''
+  query: count(students, students)
+  ast:
+    call "count" @0:25
+      name_ref "students" @6:14
+      name_ref "students" @16:24
+  error:
+    function 'count' takes 1 argument, got 2
+  
+    1 | count(students, students)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count({a: 1})]
+  '''
+  query: count({a: 1})
+  ast:
+    call "count" @0:13
+      struct @6:12
+        named_field "a" @7:11
+          literal 1 @10:11
+  error:
+    aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+    1 | count({a: 1})
+      | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count.x]
+  '''
+  query: count.x
+  ast:
+    path @0:7
+      name_ref "count" @0:5
+      field_access "x" @0:7
+  error:
+    name 'count' not in scope
+  
+    1 | count.x
+      | ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count[1]]
+  '''
+  query: count[1]
+  ast:
+    path @0:8
+      name_ref "count" @0:5
+      bracket @0:8
+        literal 1 @6:7
+  error:
+    name 'count' not in scope
+  
+    1 | count[1]
+      | ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-count]
+  '''
+  query: count
+  ast:
+    name_ref "count" @0:5
+  error:
+    name 'count' not in scope
+  
+    1 | count
+      | ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.lectures.week + courses.lectures[week > 1].week]
+  '''
+  query: courses.lectures.week + courses.lectures[week > 1].week
+  ast:
+    binary_expr + @0:55
+      path @0:21
+        name_ref "courses" @0:7
+        field_access "lectures" @0:16
+        field_access "week" @0:21
+      path @24:55
+        name_ref "courses" @24:31
+        field_access "lectures" @24:40
+        bracket @24:50
+          binary_expr > @41:49
+            name_ref "week" @41:45
+            literal 1 @48:49
+        field_access "week" @24:55
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | courses.lectures.week + courses.lectures[week > 1].week
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.lectures.week + courses.title]
+  '''
+  query: courses.lectures.week + courses.title
+  ast:
+    binary_expr + @0:37
+      path @0:21
+        name_ref "courses" @0:7
+        field_access "lectures" @0:16
+        field_access "week" @0:21
+      path @24:37
+        name_ref "courses" @24:31
+        field_access "title" @24:37
+  error:
+    operator '+' not supported for these types
+  
+    1 | courses.lectures.week + courses.title
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.lectures.{week, s: staff_name}]
+  '''
+  query: courses.lectures.{week, s: staff_name}
+  ast:
+    path @0:38
+      name_ref "courses" @0:7
+      field_access "lectures" @0:16
+      struct_projection @0:38
+        struct @17:38
+          named_field "week" @18:22
+            name_ref "week" @18:22
+          named_field "s" @24:37
+            name_ref "staff_name" @27:37
+  error:
+    name 'staff_name' not in scope
+  
+    1 | courses.lectures.{week, s: staff_name}
+      |                            ^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.lectures[courses.staff_name = "Mead"]]
+  '''
+  query: courses.lectures[courses.staff_name = "Mead"]
+  ast:
+    path @0:45
+      name_ref "courses" @0:7
+      field_access "lectures" @0:16
+      bracket @0:45
+        binary_expr = @17:44
+          path @17:35
+            name_ref "courses" @17:24
+            field_access "staff_name" @17:35
+          literal 'Mead' @38:44
+  error:
+    filter predicate has incompatible cardinality: it's a list for each element
+  
+    1 | courses.lectures[courses.staff_name = "Mead"]
+      |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.lectures[week > count(labs)].{week}]
+  '''
+  query: courses.lectures[week > count(labs)].{week}
+  ast:
+    path @0:43
+      name_ref "courses" @0:7
+      field_access "lectures" @0:16
+      bracket @0:36
+        binary_expr > @17:35
+          name_ref "week" @17:21
+          call "count" @24:35
+            name_ref "labs" @30:34
+      struct_projection @0:43
+        struct @37:43
+          named_field "week" @38:42
+            name_ref "week" @38:42
+  error:
+    name 'labs' not in scope
+  
+    1 | courses.lectures[week > count(labs)].{week}
+      |                               ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.{a: lectures.week, b: a + a}]
+  '''
+  query: courses.{a: lectures.week, b: a + a}
+  ast:
+    path @0:36
+      name_ref "courses" @0:7
+      struct_projection @0:36
+        struct @8:36
+          named_field "a" @9:25
+            path @12:25
+              name_ref "lectures" @12:20
+              field_access "week" @12:25
+          named_field "b" @27:35
+            binary_expr + @30:35
+              name_ref "a" @30:31
+              name_ref "a" @34:35
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | courses.{a: lectures.week, b: a + a}
+      |                               ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.{n: sum(sum(lectures.week))}]
+  '''
+  query: courses.{n: sum(sum(lectures.week))}
+  ast:
+    path @0:36
+      name_ref "courses" @0:7
+      struct_projection @0:36
+        struct @8:36
+          named_field "n" @9:35
+            call "sum" @12:35
+              call "sum" @16:34
+                path @20:33
+                  name_ref "lectures" @20:28
+                  field_access "week" @20:33
+  error:
+    aggregate 'sum' operand has nothing to fold beneath the enclosing context
+  
+    1 | courses.{n: sum(sum(lectures.week))}
+      |             ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.{q: lectures.week + lectures.week}]
+  '''
+  query: courses.{q: lectures.week + lectures.week}
+  ast:
+    path @0:42
+      name_ref "courses" @0:7
+      struct_projection @0:42
+        struct @8:42
+          named_field "q" @9:41
+            binary_expr + @12:41
+              path @12:25
+                name_ref "lectures" @12:20
+                field_access "week" @12:25
+              path @28:41
+                name_ref "lectures" @28:36
+                field_access "week" @28:41
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | courses.{q: lectures.week + lectures.week}
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.{x: lectures.{g: group(it)}}]
+  '''
+  query: courses.{x: lectures.{g: group(it)}}
+  ast:
+    path @0:36
+      name_ref "courses" @0:7
+      struct_projection @0:36
+        struct @8:36
+          named_field "x" @9:35
+            path @12:35
+              name_ref "lectures" @12:20
+              struct_projection @12:35
+                struct @21:35
+                  named_field "g" @22:34
+                    call "group" @25:34
+                      name_ref "it" @31:33
+  error:
+    group requires a non-singleton input; this is a single value per enclosing row
+  
+    1 | courses.{x: lectures.{g: group(it)}}
+      |                          ^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.{x: lectures.{y: it[week > 1]}}]
+  '''
+  query: courses.{x: lectures.{y: it[week > 1]}}
+  ast:
+    path @0:39
+      name_ref "courses" @0:7
+      struct_projection @0:39
+        struct @8:39
+          named_field "x" @9:38
+            path @12:38
+              name_ref "lectures" @12:20
+              struct_projection @12:38
+                struct @21:38
+                  named_field "y" @22:37
+                    path @25:37
+                      name_ref "it" @25:27
+                      bracket @25:37
+                        binary_expr > @28:36
+                          name_ref "week" @28:32
+                          literal 1 @35:36
+  error:
+    filter requires a non-singleton input; this is a single value per enclosing row
+  
+    1 | courses.{x: lectures.{y: it[week > 1]}}
+      |                          ^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.{x: title[title = "VLSI Design"]}]
+  '''
+  query: courses.{x: title[title = "VLSI Design"]}
+  ast:
+    path @0:41
+      name_ref "courses" @0:7
+      struct_projection @0:41
+        struct @8:41
+          named_field "x" @9:40
+            path @12:40
+              name_ref "title" @12:17
+              bracket @12:40
+                binary_expr = @18:39
+                  name_ref "title" @18:23
+                  literal 'VLSI Design' @26:39
+  error:
+    filter requires a non-singleton input; this is a single value per enclosing row
+  
+    1 | courses.{x: title[title = "VLSI Design"]}
+      |             ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses.{x: {a: 1, a: 2}}]
+  '''
+  query: courses.{x: {a: 1, a: 2}}
+  ast:
+    path @0:25
+      name_ref "courses" @0:7
+      struct_projection @0:25
+        struct @8:25
+          named_field "x" @9:24
+            struct @12:24
+              named_field "a" @13:17
+                literal 1 @16:17
+              named_field "a" @19:23
+                literal 2 @22:23
+  error:
+    duplicate field 'a'
+  
+    1 | courses.{x: {a: 1, a: 2}}
+      |                    ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-courses[any(lectures.week > 1 and lectures.week < 3)]]
+  '''
+  query: courses[any(lectures.week > 1 and lectures.week < 3)]
+  ast:
+    path @0:53
+      name_ref "courses" @0:7
+      bracket @0:53
+        call "any" @8:52
+          binary_expr and @12:51
+            binary_expr > @12:29
+              path @12:25
+                name_ref "lectures" @12:20
+                field_access "week" @12:25
+              literal 1 @28:29
+            binary_expr < @34:51
+              path @34:47
+                name_ref "lectures" @34:42
+                field_access "week" @34:47
+              literal 3 @50:51
+  error:
+    operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | courses[any(lectures.week > 1 and lectures.week < 3)]
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-degrees.years.(count(it))]
+  '''
+  query: degrees.years.(count(it))
+  ast:
+    path @0:25
+      name_ref "degrees" @0:7
+      field_access "years" @0:13
+      value_projection @0:25
+        call "count" @15:24
+          name_ref "it" @21:23
+  error:
+    aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+    1 | degrees.years.(count(it))
+      |                ^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-degrees.{c: sum(years.modules.credits)}]
+  '''
+  query: degrees.{c: sum(years.modules.credits)}
+  ast:
+    path @0:39
+      name_ref "degrees" @0:7
+      struct_projection @0:39
+        struct @8:39
+          named_field "c" @9:38
+            call "sum" @12:38
+              path @16:37
+                name_ref "years" @16:21
+                field_access "modules" @16:29
+                field_access "credits" @16:37
+  error:
+    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+  
+    1 | degrees.{c: sum(years.modules.credits)}
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-degrees.{d: it, x: degrees.{a: d.years.year + years.year}}]
+  '''
+  query: degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
+  ast:
+    path @0:58
+      name_ref "degrees" @0:7
+      struct_projection @0:58
+        struct @8:58
+          named_field "d" @9:14
+            name_ref "it" @12:14
+          named_field "x" @16:57
+            path @19:57
+              name_ref "degrees" @19:26
+              struct_projection @19:57
+                struct @27:57
+                  named_field "a" @28:56
+                    binary_expr + @31:56
+                      path @31:43
+                        name_ref "d" @31:32
+                        field_access "years" @31:38
+                        field_access "year" @31:43
+                      path @46:56
+                        name_ref "years" @46:51
+                        field_access "year" @46:56
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
+      |                                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-degrees.{n: count(years)}.{m: count(n)}]
+  '''
+  query: degrees.{n: count(years)}.{m: count(n)}
+  ast:
+    path @0:39
+      name_ref "degrees" @0:7
+      struct_projection @0:25
+        struct @8:25
+          named_field "n" @9:24
+            call "count" @12:24
+              name_ref "years" @18:23
+      struct_projection @0:39
+        struct @26:39
+          named_field "m" @27:38
+            call "count" @30:38
+              name_ref "n" @36:37
+  error:
+    aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+    1 | degrees.{n: count(years)}.{m: count(n)}
+      |                               ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-degrees.{x: years.modules.credits + years.year}]
+  '''
+  query: degrees.{x: years.modules.credits + years.year}
+  ast:
+    path @0:47
+      name_ref "degrees" @0:7
+      struct_projection @0:47
+        struct @8:47
+          named_field "x" @9:46
+            binary_expr + @12:46
+              path @12:33
+                name_ref "years" @12:17
+                field_access "modules" @12:25
+                field_access "credits" @12:33
+              path @36:46
+                name_ref "years" @36:41
+                field_access "year" @36:46
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | degrees.{x: years.modules.credits + years.year}
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-foo()]
+  '''
+  query: foo()
+  ast:
+    call "foo" @0:5
+  error:
+    unknown function 'foo'
+  
+    1 | foo()
+      | ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-foo(1)]
+  '''
+  query: foo(1)
+  ast:
+    call "foo" @0:6
+      literal 1 @4:5
+  error:
+    unknown function 'foo'
+  
+    1 | foo(1)
+      | ^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-foo(a: 1, a: 1)]
+  '''
+  query: foo(a: 1, a: 1)
+  ast:
+    call "foo" @0:15
+      named_arg "a" @4:8
+        literal 1 @7:8
+      named_arg "a" @10:14
+        literal 1 @13:14
+  error:
+    unknown function 'foo'
+  
+    1 | foo(a: 1, a: 1)
+      | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-foo(bar(1))]
+  '''
+  query: foo(bar(1))
+  ast:
+    call "foo" @0:11
+      call "bar" @4:10
+        literal 1 @8:9
+  error:
+    unknown function 'foo'
+  
+    1 | foo(bar(1))
+      | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-foo(missing)]
+  '''
+  query: foo(missing)
+  ast:
+    call "foo" @0:12
+      name_ref "missing" @4:11
+  error:
+    unknown function 'foo'
+  
+    1 | foo(missing)
+      | ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(by: {title})]
+  '''
+  query: group(by: {title})
+  ast:
+    call "group" @0:18
+      named_arg "by" @6:17
+        struct @10:17
+          named_field "title" @11:16
+            name_ref "title" @11:16
+  error:
+    function 'group' takes 1 positional argument, got 0
+  
+    1 | group(by: {title})
+      | ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(courses, by: {k: lectures.week + lectures.week})]
+  '''
+  query: group(courses, by: {k: lectures.week + lectures.week})
+  ast:
+    call "group" @0:54
+      name_ref "courses" @6:13
+      named_arg "by" @15:53
+        struct @19:53
+          named_field "k" @20:52
+            binary_expr + @23:52
+              path @23:36
+                name_ref "lectures" @23:31
+                field_access "week" @23:36
+              path @39:52
+                name_ref "lectures" @39:47
+                field_access "week" @39:52
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | group(courses, by: {k: lectures.week + lectures.week})
+      |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(courses, by: {lectures.{week}})]
+  '''
+  query: group(courses, by: {lectures.{week}})
+  ast:
+    call "group" @0:37
+      name_ref "courses" @6:13
+      named_arg "by" @15:36
+        struct @19:36
+          named_field "lectures" @20:35
+            path @20:35
+              name_ref "lectures" @20:28
+              struct_projection @20:35
+                struct @29:35
+                  named_field "week" @30:34
+                    name_ref "week" @30:34
+  error:
+    group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+    1 | group(courses, by: {lectures.{week}})
+      |                     ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(courses, by: {lectures[week > 1]})]
+  '''
+  query: group(courses, by: {lectures[week > 1]})
+  ast:
+    call "group" @0:40
+      name_ref "courses" @6:13
+      named_arg "by" @15:39
+        struct @19:39
+          named_field "lectures" @20:38
+            path @20:38
+              name_ref "lectures" @20:28
+              bracket @20:38
+                binary_expr > @29:37
+                  name_ref "week" @29:33
+                  literal 1 @36:37
+  error:
+    group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+    1 | group(courses, by: {lectures[week > 1]})
+      |                     ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(courses, by: {staff_name}, into: {t: sum(lectures.week)})]
+  '''
+  query: group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
+  ast:
+    call "group" @0:63
+      name_ref "courses" @6:13
+      named_arg "by" @15:31
+        struct @19:31
+          named_field "staff_name" @20:30
+            name_ref "staff_name" @20:30
+      named_arg "into" @33:62
+        struct @39:62
+          named_field "t" @40:61
+            call "sum" @43:61
+              path @47:60
+                name_ref "lectures" @47:55
+                field_access "week" @47:60
+  error:
+    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+  
+    1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
+      |                                            ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(group(results, by: {student_name}), by: {*})]
+  '''
+  query: group(group(results, by: {student_name}), by: {*})
+  ast:
+    call "group" @0:50
+      call "group" @6:40
+        name_ref "results" @12:19
+        named_arg "by" @21:39
+          struct @25:39
+            named_field "student_name" @26:38
+              name_ref "student_name" @26:38
+      named_arg "by" @42:49
+        struct @46:49
+          star @47:48
+  error:
+    group key 'value' conflicts with group value field
+  
+    1 | group(group(results, by: {student_name}), by: {*})
+      |                                                ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(group(results, by: {student_name}), by: {value: student_name})]
+  '''
+  query: group(group(results, by: {student_name}), by: {value: student_name})
+  ast:
+    call "group" @0:68
+      call "group" @6:40
+        name_ref "results" @12:19
+        named_arg "by" @21:39
+          struct @25:39
+            named_field "student_name" @26:38
+              name_ref "student_name" @26:38
+      named_arg "by" @42:67
+        struct @46:67
+          named_field "value" @47:66
+            name_ref "student_name" @54:66
+  error:
+    group key 'value' conflicts with group value field
+  
+    1 | group(group(results, by: {student_name}), by: {value: student_name})
+      |                                                ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {*, grade: grade})]
+  '''
+  query: group(results, by: {*, grade: grade})
+  ast:
+    call "group" @0:37
+      name_ref "results" @6:13
+      named_arg "by" @15:36
+        struct @19:36
+          star @20:21
+          named_field "grade" @23:35
+            name_ref "grade" @30:35
+  error:
+    duplicate field 'grade'
+  
+    1 | group(results, by: {*, grade: grade})
+      |                        ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {g: grade + 1, grade: g})]
+  '''
+  query: group(results, by: {g: grade + 1, grade: g})
+  ast:
+    call "group" @0:44
+      name_ref "results" @6:13
+      named_arg "by" @15:43
+        struct @19:43
+          named_field "g" @20:32
+            binary_expr + @23:32
+              name_ref "grade" @23:28
+              literal 1 @31:32
+          named_field "grade" @34:42
+            name_ref "g" @41:42
+  error:
+    group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+    1 | group(results, by: {g: grade + 1, grade: g})
+      |                                   ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {grade: grade + 1})]
+  '''
+  query: group(results, by: {grade: grade + 1})
+  ast:
+    call "group" @0:38
+      name_ref "results" @6:13
+      named_arg "by" @15:37
+        struct @19:37
+          named_field "grade" @20:36
+            binary_expr + @27:36
+              name_ref "grade" @27:32
+              literal 1 @35:36
+  error:
+    group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+    1 | group(results, by: {grade: grade + 1})
+      |                     ^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {grade: student_name})]
+  '''
+  query: group(results, by: {grade: student_name})
+  ast:
+    call "group" @0:41
+      name_ref "results" @6:13
+      named_arg "by" @15:40
+        struct @19:40
+          named_field "grade" @20:39
+            name_ref "student_name" @27:39
+  error:
+    group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+    1 | group(results, by: {grade: student_name})
+      |                     ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {h: g + 1, g: grade})]
+  '''
+  query: group(results, by: {h: g + 1, g: grade})
+  ast:
+    call "group" @0:40
+      name_ref "results" @6:13
+      named_arg "by" @15:39
+        struct @19:39
+          named_field "h" @20:28
+            binary_expr + @23:28
+              name_ref "g" @23:24
+              literal 1 @27:28
+          named_field "g" @30:38
+            name_ref "grade" @33:38
+  error:
+    name 'g' not in scope
+  
+    1 | group(results, by: {h: g + 1, g: grade})
+      |                        ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}).value.{student_name}]
+  '''
+  query: group(results, by: {student_name}).value.{student_name}
+  ast:
+    path @0:55
+      call "group" @0:34
+        name_ref "results" @6:13
+        named_arg "by" @15:33
+          struct @19:33
+            named_field "student_name" @20:32
+              name_ref "student_name" @20:32
+      field_access "value" @0:40
+      struct_projection @0:55
+        struct @41:55
+          named_field "student_name" @42:54
+            name_ref "student_name" @42:54
+  error:
+    name 'student_name' not in scope
+  
+    1 | group(results, by: {student_name}).value.{student_name}
+      |                                           ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}).{d: value.grade - value.grade}]
+  '''
+  query: group(results, by: {student_name}).{d: value.grade - value.grade}
+  ast:
+    path @0:65
+      call "group" @0:34
+        name_ref "results" @6:13
+        named_arg "by" @15:33
+          struct @19:33
+            named_field "student_name" @20:32
+              name_ref "student_name" @20:32
+      struct_projection @0:65
+        struct @35:65
+          named_field "d" @36:64
+            binary_expr - @39:64
+              path @39:50
+                name_ref "value" @39:44
+                field_access "grade" @39:50
+              path @53:64
+                name_ref "value" @53:58
+                field_access "grade" @53:64
+  error:
+    operator '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | group(results, by: {student_name}).{d: value.grade - value.grade}
+      |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}).{grade}]
+  '''
+  query: group(results, by: {student_name}).{grade}
+  ast:
+    path @0:42
+      call "group" @0:34
+        name_ref "results" @6:13
+        named_arg "by" @15:33
+          struct @19:33
+            named_field "student_name" @20:32
+              name_ref "student_name" @20:32
+      struct_projection @0:42
+        struct @35:42
+          named_field "grade" @36:41
+            name_ref "grade" @36:41
+  error:
+    name 'grade' not in scope
+  
+    1 | group(results, by: {student_name}).{grade}
+      |                                     ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}).{student_name, names: value.student_name}]
+  '''
+  query: group(results, by: {student_name}).{student_name, names: value.student_name}
+  ast:
+    path @0:76
+      call "group" @0:34
+        name_ref "results" @6:13
+        named_arg "by" @15:33
+          struct @19:33
+            named_field "student_name" @20:32
+              name_ref "student_name" @20:32
+      struct_projection @0:76
+        struct @35:76
+          named_field "student_name" @36:48
+            name_ref "student_name" @36:48
+          named_field "names" @50:75
+            path @57:75
+              name_ref "value" @57:62
+              field_access "student_name" @57:75
+  error:
+    no field 'student_name'
+  
+    1 | group(results, by: {student_name}).{student_name, names: value.student_name}
+      |                                                          ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}, into: count(it))]
+  '''
+  query: group(results, by: {student_name}, into: count(it))
+  ast:
+    call "group" @0:51
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:50
+        call "count" @41:50
+          name_ref "it" @47:49
+  error:
+    'into:' must be a struct, e.g. into: {n: count(it)}
+  
+    1 | group(results, by: {student_name}, into: count(it))
+      |                                          ^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}, into: {n: 1, n: 2})]
+  '''
+  query: group(results, by: {student_name}, into: {n: 1, n: 2})
+  ast:
+    call "group" @0:54
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:53
+        struct @41:53
+          named_field "n" @42:46
+            literal 1 @45:46
+          named_field "n" @48:52
+            literal 2 @51:52
+  error:
+    duplicate field 'n'
+  
+    1 | group(results, by: {student_name}, into: {n: 1, n: 2})
+      |                                                 ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}, into: {n: 1}, into: {m: 2})]
+  '''
+  query: group(results, by: {student_name}, into: {n: 1}, into: {m: 2})
+  ast:
+    call "group" @0:62
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:47
+        struct @41:47
+          named_field "n" @42:46
+            literal 1 @45:46
+      named_arg "into" @49:61
+        struct @55:61
+          named_field "m" @56:60
+            literal 2 @59:60
+  error:
+    duplicate argument 'into'
+  
+    1 | group(results, by: {student_name}, into: {n: 1}, into: {m: 2})
+      |                                                  ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}, into: {student_name: count(it)})]
+  '''
+  query: group(results, by: {student_name}, into: {student_name: count(it)})
+  ast:
+    call "group" @0:67
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:66
+        struct @41:66
+          named_field "student_name" @42:65
+            call "count" @56:65
+              name_ref "it" @62:64
+  error:
+    duplicate field 'student_name'
+  
+    1 | group(results, by: {student_name}, into: {student_name: count(it)})
+      |                                           ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}, into: {v: value})]
+  '''
+  query: group(results, by: {student_name}, into: {v: value})
+  ast:
+    call "group" @0:52
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:51
+        struct @41:51
+          named_field "v" @42:50
+            name_ref "value" @45:50
+  error:
+    name 'value' not in scope
+  
+    1 | group(results, by: {student_name}, into: {v: value})
+      |                                              ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}, into: {x: it.(r => it)})]
+  '''
+  query: group(results, by: {student_name}, into: {x: it.(r => it)})
+  ast:
+    call "group" @0:59
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:58
+        struct @41:58
+          named_field "x" @42:57
+            path @45:57
+              name_ref "it" @45:47
+              value_projection @45:57
+                binder "r" @49:50
+                name_ref "it" @54:56
+  error:
+    'it' is not bound here: the binder 'r' takes its place
+  
+    1 | group(results, by: {student_name}, into: {x: it.(r => it)})
+      |                                                       ^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})]
+  '''
+  query: group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})
+  ast:
+    call "group" @0:76
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:75
+        struct @41:75
+          named_field "x" @42:74
+            path @45:74
+              name_ref "it" @45:47
+              struct_projection @45:74
+                struct @48:74
+                  named_field "d" @49:73
+                    binary_expr - @52:73
+                      name_ref "grade" @52:57
+                      call "avg" @60:73
+                        path @64:72
+                          name_ref "it" @64:66
+                          field_access "grade" @64:72
+  error:
+    aggregate 'avg' operand has nothing to fold beneath the enclosing context
+  
+    1 | group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})
+      |                                                             ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(results, by: {student_name}, into: {x: {a: 1, a: 2}})]
+  '''
+  query: group(results, by: {student_name}, into: {x: {a: 1, a: 2}})
+  ast:
+    call "group" @0:59
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:58
+        struct @41:58
+          named_field "x" @42:57
+            struct @45:57
+              named_field "a" @46:50
+                literal 1 @49:50
+              named_field "a" @52:56
+                literal 2 @55:56
+  error:
+    duplicate field 'a'
+  
+    1 | group(results, by: {student_name}, into: {x: {a: 1, a: 2}})
+      |                                                     ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: title)]
+  '''
+  query: group(staff, by: title)
+  ast:
+    call "group" @0:23
+      name_ref "staff" @6:11
+      named_arg "by" @13:22
+        name_ref "title" @17:22
+  error:
+    'by:' must be a struct, e.g. by: {status}
+  
+    1 | group(staff, by: title)
+      |                  ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {*, title})]
+  '''
+  query: group(staff, by: {*, title})
+  ast:
+    call "group" @0:28
+      name_ref "staff" @6:11
+      named_arg "by" @13:27
+        struct @17:27
+          star @18:19
+          named_field "title" @21:26
+            name_ref "title" @21:26
+  error:
+    duplicate field 'title'
+  
+    1 | group(staff, by: {*, title})
+      |                      ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {missing})]
+  '''
+  query: group(staff, by: {missing})
+  ast:
+    call "group" @0:27
+      name_ref "staff" @6:11
+      named_arg "by" @13:26
+        struct @17:26
+          named_field "missing" @18:25
+            name_ref "missing" @18:25
+  error:
+    name 'missing' not in scope
+  
+    1 | group(staff, by: {missing})
+      |                   ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {name: title})]
+  '''
+  query: group(staff, by: {name: title})
+  ast:
+    call "group" @0:31
+      name_ref "staff" @6:11
+      named_arg "by" @13:30
+        struct @17:30
+          named_field "name" @18:29
+            name_ref "title" @24:29
+  error:
+    group key 'name' is not a pure field reference; give the key another name, e.g. {k: ...}
+  
+    1 | group(staff, by: {name: title})
+      |                   ^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {title, title})]
+  '''
+  query: group(staff, by: {title, title})
+  ast:
+    call "group" @0:32
+      name_ref "staff" @6:11
+      named_arg "by" @13:31
+        struct @17:31
+          named_field "title" @18:23
+            name_ref "title" @18:23
+          named_field "title" @25:30
+            name_ref "title" @25:30
+  error:
+    duplicate field 'title'
+  
+    1 | group(staff, by: {title, title})
+      |                          ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {title: name, title})]
+  '''
+  query: group(staff, by: {title: name, title})
+  ast:
+    call "group" @0:38
+      name_ref "staff" @6:11
+      named_arg "by" @13:37
+        struct @17:37
+          named_field "title" @18:29
+            name_ref "name" @25:29
+          named_field "title" @31:36
+            name_ref "title" @31:36
+  error:
+    duplicate field 'title'
+  
+    1 | group(staff, by: {title: name, title})
+      |                                ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {title}, by: {name})]
+  '''
+  query: group(staff, by: {title}, by: {name})
+  ast:
+    call "group" @0:37
+      name_ref "staff" @6:11
+      named_arg "by" @13:24
+        struct @17:24
+          named_field "title" @18:23
+            name_ref "title" @18:23
+      named_arg "by" @26:36
+        struct @30:36
+          named_field "name" @31:35
+            name_ref "name" @31:35
+  error:
+    duplicate argument 'by'
+  
+    1 | group(staff, by: {title}, by: {name})
+      |                           ^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {value: title})]
+  '''
+  query: group(staff, by: {value: title})
+  ast:
+    call "group" @0:32
+      name_ref "staff" @6:11
+      named_arg "by" @13:31
+        struct @17:31
+          named_field "value" @18:30
+            name_ref "title" @25:30
+  error:
+    group key 'value' conflicts with group value field
+  
+    1 | group(staff, by: {value: title})
+      |                   ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {value: title}, into: {n: count(it)})]
+  '''
+  query: group(staff, by: {value: title}, into: {n: count(it)})
+  ast:
+    call "group" @0:54
+      name_ref "staff" @6:11
+      named_arg "by" @13:31
+        struct @17:31
+          named_field "value" @18:30
+            name_ref "title" @25:30
+      named_arg "into" @33:53
+        struct @39:53
+          named_field "n" @40:52
+            call "count" @43:52
+              name_ref "it" @49:51
+  error:
+    group key 'value' conflicts with group value field
+  
+    1 | group(staff, by: {value: title}, into: {n: count(it)})
+      |                   ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, by: {value})]
+  '''
+  query: group(staff, by: {value})
+  ast:
+    call "group" @0:25
+      name_ref "staff" @6:11
+      named_arg "by" @13:24
+        struct @17:24
+          named_field "value" @18:23
+            name_ref "value" @18:23
+  error:
+    name 'value' not in scope
+  
+    1 | group(staff, by: {value})
+      |                   ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, key: {title})]
+  '''
+  query: group(staff, key: {title})
+  ast:
+    call "group" @0:26
+      name_ref "staff" @6:11
+      named_arg "key" @13:25
+        struct @18:25
+          named_field "title" @19:24
+            name_ref "title" @19:24
+  error:
+    function 'group' has no parameter 'key'
+  
+    1 | group(staff, key: {title})
+      |              ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(staff, staff, by: {title})]
+  '''
+  query: group(staff, staff, by: {title})
+  ast:
+    call "group" @0:32
+      name_ref "staff" @6:11
+      name_ref "staff" @13:18
+      named_arg "by" @20:31
+        struct @24:31
+          named_field "title" @25:30
+            name_ref "title" @25:30
+  error:
+    function 'group' takes 1 positional argument, got 2
+  
+    1 | group(staff, staff, by: {title})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group(students.cohort, by: {cohort})]
+  '''
+  query: group(students.cohort, by: {cohort})
+  ast:
+    call "group" @0:36
+      path @6:21
+        name_ref "students" @6:14
+        field_access "cohort" @6:21
+      named_arg "by" @23:35
+        struct @27:35
+          named_field "cohort" @28:34
+            name_ref "cohort" @28:34
+  error:
+    group requires a struct
+  
+    1 | group(students.cohort, by: {cohort})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group({x: 1}, by: {x})]
+  '''
+  query: group({x: 1}, by: {x})
+  ast:
+    call "group" @0:22
+      struct @6:12
+        named_field "x" @7:11
+          literal 1 @10:11
+      named_arg "by" @14:21
+        struct @18:21
+          named_field "x" @19:20
+            name_ref "x" @19:20
+  error:
+    group requires a non-singleton input
+  
+    1 | group({x: 1}, by: {x})
+      | ^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group]
+  '''
+  query: group
+  ast:
+    name_ref "group" @0:5
+  error:
+    name 'group' not in scope
+  
+    1 | group
+      | ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-group_by(x)]
+  '''
+  query: group_by(x)
+  ast:
+    call "group_by" @0:11
+      name_ref "x" @9:10
+  error:
+    unknown function 'group_by'
+  
+    1 | group_by(x)
+      | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-max(42)]
+  '''
+  query: max(42)
+  ast:
+    call "max" @0:7
+      literal 42 @4:6
+  error:
+    aggregate 'max' operand has nothing to fold beneath the enclosing context
+  
+    1 | max(42)
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-max(students)]
+  '''
+  query: max(students)
+  ast:
+    call "max" @0:13
+      name_ref "students" @4:12
+  error:
+    aggregate 'max' not supported for this type
+  
+    1 | max(students)
+      | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-max(students.name)]
+  '''
+  query: max(students.name)
+  ast:
+    call "max" @0:18
+      path @4:17
+        name_ref "students" @4:12
+        field_access "name" @4:17
+  error:
+    aggregate 'max' not supported for this type
+  
+    1 | max(students.name)
+      | ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-max(students.{flag: cohort >= 2024}.flag)]
+  '''
+  query: max(students.{flag: cohort >= 2024}.flag)
+  ast:
+    call "max" @0:41
+      path @4:40
+        name_ref "students" @4:12
+        struct_projection @4:35
+          struct @13:35
+            named_field "flag" @14:34
+              binary_expr >= @20:34
+                name_ref "cohort" @20:26
+                literal 2024 @30:34
+        field_access "flag" @4:40
+  error:
+    aggregate 'max' not supported for this type
+  
+    1 | max(students.{flag: cohort >= 2024}.flag)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-max({a: 1})]
+  '''
+  query: max({a: 1})
+  ast:
+    call "max" @0:11
+      struct @4:10
+        named_field "a" @5:9
+          literal 1 @8:9
+  error:
+    aggregate 'max' operand has nothing to fold beneath the enclosing context
+  
+    1 | max({a: 1})
+      | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-min(42)]
+  '''
+  query: min(42)
+  ast:
+    call "min" @0:7
+      literal 42 @4:6
+  error:
+    aggregate 'min' operand has nothing to fold beneath the enclosing context
+  
+    1 | min(42)
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-min(students)]
+  '''
+  query: min(students)
+  ast:
+    call "min" @0:13
+      name_ref "students" @4:12
+  error:
+    aggregate 'min' not supported for this type
+  
+    1 | min(students)
+      | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-min(students.name)]
+  '''
+  query: min(students.name)
+  ast:
+    call "min" @0:18
+      path @4:17
+        name_ref "students" @4:12
+        field_access "name" @4:17
+  error:
+    aggregate 'min' not supported for this type
+  
+    1 | min(students.name)
+      | ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-min(students.{flag: cohort >= 2024}.flag)]
+  '''
+  query: min(students.{flag: cohort >= 2024}.flag)
+  ast:
+    call "min" @0:41
+      path @4:40
+        name_ref "students" @4:12
+        struct_projection @4:35
+          struct @13:35
+            named_field "flag" @14:34
+              binary_expr >= @20:34
+                name_ref "cohort" @20:26
+                literal 2024 @30:34
+        field_access "flag" @4:40
+  error:
+    aggregate 'min' not supported for this type
+  
+    1 | min(students.{flag: cohort >= 2024}.flag)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-min({a: 1})]
+  '''
+  query: min({a: 1})
+  ast:
+    call "min" @0:11
+      struct @4:10
+        named_field "a" @5:9
+          literal 1 @8:9
+  error:
+    aggregate 'min' operand has nothing to fold beneath the enclosing context
+  
+    1 | min({a: 1})
+      | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-not "x"]
+  '''
+  query: not "x"
+  ast:
+    unary_expr not @0:7
+      literal 'x' @4:7
+  error:
+    unary 'not' not supported for this type
+  
+    1 | not "x"
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-not 1]
+  '''
+  query: not 1
+  ast:
+    unary_expr not @0:5
+      literal 1 @4:5
+  error:
+    unary 'not' not supported for this type
+  
+    1 | not 1
+      | ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.cohort + students.cohort]
+  '''
+  query: students.cohort + students.cohort
+  ast:
+    binary_expr + @0:33
+      path @0:15
+        name_ref "students" @0:8
+        field_access "cohort" @0:15
+      path @18:33
+        name_ref "students" @18:26
+        field_access "cohort" @18:33
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | students.cohort + students.cohort
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.cohort + students[cohort >= 2024].cohort]
+  '''
+  query: students.cohort + students[cohort >= 2024].cohort
+  ast:
+    binary_expr + @0:49
+      path @0:15
+        name_ref "students" @0:8
+        field_access "cohort" @0:15
+      path @18:49
+        name_ref "students" @18:26
+        bracket @18:42
+          binary_expr >= @27:41
+            name_ref "cohort" @27:33
+            literal 2024 @37:41
+        field_access "cohort" @18:49
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | students.cohort + students[cohort >= 2024].cohort
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.cohort = students.cohort]
+  '''
+  query: students.cohort = students.cohort
+  ast:
+    binary_expr = @0:33
+      path @0:15
+        name_ref "students" @0:8
+        field_access "cohort" @0:15
+      path @18:33
+        name_ref "students" @18:26
+        field_access "cohort" @18:33
+  error:
+    operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | students.cohort = students.cohort
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.cohort > 2023 and students.cohort < 2025]
+  '''
+  query: students.cohort > 2023 and students.cohort < 2025
+  ast:
+    binary_expr and @0:49
+      binary_expr > @0:22
+        path @0:15
+          name_ref "students" @0:8
+          field_access "cohort" @0:15
+        literal 2023 @18:22
+      binary_expr < @27:49
+        path @27:42
+          name_ref "students" @27:35
+          field_access "cohort" @27:42
+        literal 2025 @45:49
+  error:
+    operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | students.cohort > 2023 and students.cohort < 2025
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.cohort[cohort >= 2024]]
+  '''
+  query: students.cohort[cohort >= 2024]
+  ast:
+    path @0:31
+      name_ref "students" @0:8
+      field_access "cohort" @0:15
+      bracket @0:31
+        binary_expr >= @16:30
+          name_ref "cohort" @16:22
+          literal 2024 @26:30
+  error:
+    name 'cohort' not in scope
+  
+    1 | students.cohort[cohort >= 2024]
+      |                 ^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.cohort[students.cohort >= 2024]]
+  '''
+  query: students.cohort[students.cohort >= 2024]
+  ast:
+    path @0:40
+      name_ref "students" @0:8
+      field_access "cohort" @0:15
+      bracket @0:40
+        binary_expr >= @16:39
+          path @16:31
+            name_ref "students" @16:24
+            field_access "cohort" @16:31
+          literal 2024 @35:39
+  error:
+    filter predicate has incompatible cardinality: it's a list for each element
+  
+    1 | students.cohort[students.cohort >= 2024]
+      |                 ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.cohort[value >= 2024]]
+  '''
+  query: students.cohort[value >= 2024]
+  ast:
+    path @0:30
+      name_ref "students" @0:8
+      field_access "cohort" @0:15
+      bracket @0:30
+        binary_expr >= @16:29
+          name_ref "value" @16:21
+          literal 2024 @25:29
+  error:
+    name 'value' not in scope
+  
+    1 | students.cohort[value >= 2024]
+      |                 ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.{c: cohort}.c + students.cohort]
+  '''
+  query: students.{c: cohort}.c + students.cohort
+  ast:
+    binary_expr + @0:40
+      path @0:22
+        name_ref "students" @0:8
+        struct_projection @0:20
+          struct @9:20
+            named_field "c" @10:19
+              name_ref "cohort" @13:19
+        field_access "c" @0:22
+      path @25:40
+        name_ref "students" @25:33
+        field_access "cohort" @25:40
+  error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | students.{c: cohort}.c + students.cohort
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students.{x: cohort, x[it > 0]}]
+  '''
+  query: students.{x: cohort, x[it > 0]}
+  ast:
+    path @0:31
+      name_ref "students" @0:8
+      struct_projection @0:31
+        struct @9:31
+          named_field "x" @10:19
+            name_ref "cohort" @13:19
+          named_field "x" @21:30
+            path @21:30
+              name_ref "x" @21:22
+              bracket @21:30
+                binary_expr > @23:29
+                  name_ref "it" @23:25
+                  literal 0 @28:29
+  error:
+    duplicate field 'x'
+  
+    1 | students.{x: cohort, x[it > 0]}
+      |                      ^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students[cohort]]
+  '''
+  query: students[cohort]
+  ast:
+    path @0:16
+      name_ref "students" @0:8
+      bracket @0:16
+        name_ref "cohort" @9:15
+  error:
+    filter predicate must be bool
+  
+    1 | students[cohort]
+      |          ^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-students[results.grade > 90]]
+  '''
+  query: students[results.grade > 90]
+  ast:
+    path @0:28
+      name_ref "students" @0:8
+      bracket @0:28
+        binary_expr > @9:27
+          path @9:22
+            name_ref "results" @9:16
+            field_access "grade" @9:22
+          literal 90 @25:27
+  error:
+    filter predicate has incompatible cardinality: it's a list for each element
+  
+    1 | students[results.grade > 90]
+      |          ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum()]
+  '''
+  query: sum()
+  ast:
+    call "sum" @0:5
+  error:
+    function 'sum' takes 1 argument, got 0
+  
+    1 | sum()
+      | ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(42)]
+  '''
+  query: sum(42)
+  ast:
+    call "sum" @0:7
+      literal 42 @4:6
+  error:
+    aggregate 'sum' operand has nothing to fold beneath the enclosing context
+  
+    1 | sum(42)
+      | ^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(courses.lectures)]
+  '''
+  query: sum(courses.lectures)
+  ast:
+    call "sum" @0:21
+      path @4:20
+        name_ref "courses" @4:11
+        field_access "lectures" @4:20
+  error:
+    aggregate 'sum' not supported for this type
+  
+    1 | sum(courses.lectures)
+      | ^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(courses.lectures.title)]
+  '''
+  query: sum(courses.lectures.title)
+  ast:
+    call "sum" @0:27
+      path @4:26
+        name_ref "courses" @4:11
+        field_access "lectures" @4:20
+        field_access "title" @4:26
+  error:
+    aggregate 'sum' not supported for this type
+  
+    1 | sum(courses.lectures.title)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(courses.lectures.week * courses.lectures.week)]
+  '''
+  query: sum(courses.lectures.week * courses.lectures.week)
+  ast:
+    call "sum" @0:50
+      binary_expr * @4:49
+        path @4:25
+          name_ref "courses" @4:11
+          field_access "lectures" @4:20
+          field_access "week" @4:25
+        path @28:49
+          name_ref "courses" @28:35
+          field_access "lectures" @28:44
+          field_access "week" @28:49
+  error:
+    operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | sum(courses.lectures.week * courses.lectures.week)
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(courses.lectures.week)]
+  '''
+  query: sum(courses.lectures.week)
+  ast:
+    call "sum" @0:26
+      path @4:25
+        name_ref "courses" @4:11
+        field_access "lectures" @4:20
+        field_access "week" @4:25
+  error:
+    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+  
+    1 | sum(courses.lectures.week)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(students)]
+  '''
+  query: sum(students)
+  ast:
+    call "sum" @0:13
+      name_ref "students" @4:12
+  error:
+    aggregate 'sum' not supported for this type
+  
+    1 | sum(students)
+      | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(students.name)]
+  '''
+  query: sum(students.name)
+  ast:
+    call "sum" @0:18
+      path @4:17
+        name_ref "students" @4:12
+        field_access "name" @4:17
+  error:
+    aggregate 'sum' not supported for this type
+  
+    1 | sum(students.name)
+      | ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(students.{flag: cohort >= 2024}.flag)]
+  '''
+  query: sum(students.{flag: cohort >= 2024}.flag)
+  ast:
+    call "sum" @0:41
+      path @4:40
+        name_ref "students" @4:12
+        struct_projection @4:35
+          struct @13:35
+            named_field "flag" @14:34
+              binary_expr >= @20:34
+                name_ref "cohort" @20:26
+                literal 2024 @30:34
+        field_access "flag" @4:40
+  error:
+    aggregate 'sum' not supported for this type
+  
+    1 | sum(students.{flag: cohort >= 2024}.flag)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(sum(flatten(courses.lectures.week)))]
+  '''
+  query: sum(sum(flatten(courses.lectures.week)))
+  ast:
+    call "sum" @0:40
+      call "sum" @4:39
+        call "flatten" @8:38
+          path @16:37
+            name_ref "courses" @16:23
+            field_access "lectures" @16:32
+            field_access "week" @16:37
+  error:
+    aggregate 'sum' operand has nothing to fold beneath the enclosing context
+  
+    1 | sum(sum(flatten(courses.lectures.week)))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum(sum(students.cohort))]
+  '''
+  query: sum(sum(students.cohort))
+  ast:
+    call "sum" @0:25
+      call "sum" @4:24
+        path @8:23
+          name_ref "students" @8:16
+          field_access "cohort" @8:23
+  error:
+    aggregate 'sum' operand has nothing to fold beneath the enclosing context
+  
+    1 | sum(sum(students.cohort))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-sum({a: 1})]
+  '''
+  query: sum({a: 1})
+  ast:
+    call "sum" @0:11
+      struct @4:10
+        named_field "a" @5:9
+          literal 1 @8:9
+  error:
+    aggregate 'sum' operand has nothing to fold beneath the enclosing context
+  
+    1 | sum({a: 1})
+      | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-true % 2]
+  '''
+  query: true % 2
+  ast:
+    binary_expr % @0:8
+      literal True @0:4
+      literal 2 @7:8
+  error:
+    operator '%' not supported for these types
+  
+    1 | true % 2
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-true + 1]
+  '''
+  query: true + 1
+  ast:
+    binary_expr + @0:8
+      literal True @0:4
+      literal 1 @7:8
+  error:
+    operator '+' not supported for these types
+  
+    1 | true + 1
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-true < false]
+  '''
+  query: true < false
+  ast:
+    binary_expr < @0:12
+      literal True @0:4
+      literal False @7:12
+  error:
+    operator '<' not supported for these types
+  
+    1 | true < false
+      | ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-x]
+  '''
+  query: x
+  ast:
+    name_ref "x" @0:1
+  error:
+    name 'x' not in scope
+  
+    1 | x
+      | ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{a: 1}.{}.{b: a}]
+  '''
+  query: {a: 1}.{}.{b: a}
+  ast:
+    path @0:16
+      struct @0:6
+        named_field "a" @1:5
+          literal 1 @4:5
+      struct_projection @0:9
+        struct @7:9
+      struct_projection @0:16
+        struct @10:16
+          named_field "b" @11:15
+            name_ref "a" @14:15
+  error:
+    name 'a' not in scope
+  
+    1 | {a: 1}.{}.{b: a}
+      |               ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{a: foo(1), b: bar(2)}]
+  '''
+  query: {a: foo(1), b: bar(2)}
+  ast:
+    struct @0:22
+      named_field "a" @1:10
+        call "foo" @4:10
+          literal 1 @8:9
+      named_field "b" @12:21
+        call "bar" @15:21
+          literal 2 @19:20
+  error:
+    unknown function 'foo'
+  
+    1 | {a: foo(1), b: bar(2)}
+      |     ^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{b: a, a: 1}]
+  '''
+  query: {b: a, a: 1}
+  ast:
+    struct @0:12
+      named_field "b" @1:5
+        name_ref "a" @4:5
+      named_field "a" @7:11
+        literal 1 @10:11
+  error:
+    name 'a' not in scope
+  
+    1 | {b: a, a: 1}
+      |     ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{count: 1}.{n: count(count)}]
+  '''
+  query: {count: 1}.{n: count(count)}
+  ast:
+    path @0:28
+      struct @0:10
+        named_field "count" @1:9
+          literal 1 @8:9
+      struct_projection @0:28
+        struct @11:28
+          named_field "n" @12:27
+            call "count" @15:27
+              name_ref "count" @21:26
+  error:
+    aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+    1 | {count: 1}.{n: count(count)}
+      |                ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{f: 1}.{y: f\n(1)}]
+  '''
+  query:
+    {f: 1}.{y: f
+    (1)}
+  ast:
+    path @0:17
+      struct @0:6
+        named_field "f" @1:5
+          literal 1 @4:5
+      struct_projection @0:17
+        struct @7:17
+          named_field "y" @8:16
+            call "f" @11:16
+              literal 1 @14:15
+  error:
+    unknown function 'f'
+  
+    1 | {f: 1}.{y: f
+      |            ^^
+    2 | (1)}
+      | ^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1, x: 2}]
+  '''
+  query: {x: 1, x: 2}
+  ast:
+    struct @0:12
+      named_field "x" @1:5
+        literal 1 @4:5
+      named_field "x" @7:11
+        literal 2 @10:11
+  error:
+    duplicate field 'x'
+  
+    1 | {x: 1, x: 2}
+      |        ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1, y: 2}.{*, x: 99}]
+  '''
+  query: {x: 1, y: 2}.{*, x: 99}
+  ast:
+    path @0:23
+      struct @0:12
+        named_field "x" @1:5
+          literal 1 @4:5
+        named_field "y" @7:11
+          literal 2 @10:11
+      struct_projection @0:23
+        struct @13:23
+          star @14:15
+          named_field "x" @17:22
+            literal 99 @20:22
+  error:
+    duplicate field 'x'
+  
+    1 | {x: 1, y: 2}.{*, x: 99}
+      |                  ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1, y: x (1)}]
+  '''
+  query: {x: 1, y: x (1)}
+  ast:
+    struct @0:16
+      named_field "x" @1:5
+        literal 1 @4:5
+      named_field "y" @7:15
+        call "x" @10:15
+          literal 1 @13:14
+  error:
+    unknown function 'x'
+  
+    1 | {x: 1, y: x (1)}
+      |           ^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1, y: {z: 2}}.{z}]
+  '''
+  query: {x: 1, y: {z: 2}}.{z}
+  ast:
+    path @0:21
+      struct @0:17
+        named_field "x" @1:5
+          literal 1 @4:5
+        named_field "y" @7:16
+          struct @10:16
+            named_field "z" @11:15
+              literal 2 @14:15
+      struct_projection @0:21
+        struct @18:21
+          named_field "z" @19:20
+            name_ref "z" @19:20
+  error:
+    name 'z' not in scope
+  
+    1 | {x: 1, y: {z: 2}}.{z}
+      |                    ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1} = {x: 1}]
+  '''
+  query: {x: 1} = {x: 1}
+  ast:
+    binary_expr = @0:15
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct @9:15
+        named_field "x" @10:14
+          literal 1 @13:14
+  error:
+    operator '=' not supported for these types
+  
+    1 | {x: 1} = {x: 1}
+      | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.x.z]
+  '''
+  query: {x: 1}.x.z
+  ast:
+    path @0:10
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      field_access "x" @0:8
+      field_access "z" @0:10
+  error:
+    cannot access field on non-struct type
+  
+    1 | {x: 1}.x.z
+      | ^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.y]
+  '''
+  query: {x: 1}.y
+  ast:
+    path @0:8
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      field_access "y" @0:8
+  error:
+    no field 'y'
+  
+    1 | {x: 1}.y
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{*, x}]
+  '''
+  query: {x: 1}.{*, x}
+  ast:
+    path @0:13
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:13
+        struct @7:13
+          star @8:9
+          named_field "x" @11:12
+            name_ref "x" @11:12
+  error:
+    duplicate field 'x'
+  
+    1 | {x: 1}.{*, x}
+      |            ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{a: x + 1}.{b: x}]
+  '''
+  query: {x: 1}.{a: x + 1}.{b: x}
+  ast:
+    path @0:24
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:17
+        struct @7:17
+          named_field "a" @8:16
+            binary_expr + @11:16
+              name_ref "x" @11:12
+              literal 1 @15:16
+      struct_projection @0:24
+        struct @18:24
+          named_field "b" @19:23
+            name_ref "x" @22:23
+  error:
+    name 'x' not in scope
+  
+    1 | {x: 1}.{a: x + 1}.{b: x}
+      |                       ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{a: x}.{x}]
+  '''
+  query: {x: 1}.{a: x}.{x}
+  ast:
+    path @0:17
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:13
+        struct @7:13
+          named_field "a" @8:12
+            name_ref "x" @11:12
+      struct_projection @0:17
+        struct @14:17
+          named_field "x" @15:16
+            name_ref "x" @15:16
+  error:
+    name 'x' not in scope
+  
+    1 | {x: 1}.{a: x}.{x}
+      |                ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{b: c, c: 1}]
+  '''
+  query: {x: 1}.{b: c, c: 1}
+  ast:
+    path @0:19
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:19
+        struct @7:19
+          named_field "b" @8:12
+            name_ref "c" @11:12
+          named_field "c" @14:18
+            literal 1 @17:18
+  error:
+    name 'c' not in scope
+  
+    1 | {x: 1}.{b: c, c: 1}
+      |            ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{x, x}]
+  '''
+  query: {x: 1}.{x, x}
+  ast:
+    path @0:13
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:13
+        struct @7:13
+          named_field "x" @8:9
+            name_ref "x" @8:9
+          named_field "x" @11:12
+            name_ref "x" @11:12
+  error:
+    duplicate field 'x'
+  
+    1 | {x: 1}.{x, x}
+      |            ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{x: 1, x: 2}]
+  '''
+  query: {x: 1}.{x: 1, x: 2}
+  ast:
+    path @0:19
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:19
+        struct @7:19
+          named_field "x" @8:12
+            literal 1 @11:12
+          named_field "x" @14:18
+            literal 2 @17:18
+  error:
+    duplicate field 'x'
+  
+    1 | {x: 1}.{x: 1, x: 2}
+      |               ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{y: 2, y}]
+  '''
+  query: {x: 1}.{y: 2, y}
+  ast:
+    path @0:16
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:16
+        struct @7:16
+          named_field "y" @8:12
+            literal 2 @11:12
+          named_field "y" @14:15
+            name_ref "y" @14:15
+  error:
+    duplicate field 'y'
+  
+    1 | {x: 1}.{y: 2, y}
+      |               ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{y: x(1)}]
+  '''
+  query: {x: 1}.{y: x(1)}
+  ast:
+    path @0:16
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:16
+        struct @7:16
+          named_field "y" @8:15
+            call "x" @11:15
+              literal 1 @13:14
+  error:
+    unknown function 'x'
+  
+    1 | {x: 1}.{y: x(1)}
+      |            ^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}.{y}]
+  '''
+  query: {x: 1}.{y}
+  ast:
+    path @0:10
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      struct_projection @0:10
+        struct @7:10
+          named_field "y" @8:9
+            name_ref "y" @8:9
+  error:
+    name 'y' not in scope
+  
+    1 | {x: 1}.{y}
+      |         ^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: 1}[x = 1]]
+  '''
+  query: {x: 1}[x = 1]
+  ast:
+    path @0:13
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      bracket @0:13
+        binary_expr = @7:12
+          name_ref "x" @7:8
+          literal 1 @11:12
+  error:
+    filter requires a non-singleton input
+  
+    1 | {x: 1}[x = 1]
+      | ^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: students, x[cohort > 0]}]
+  '''
+  query: {x: students, x[cohort > 0]}
+  ast:
+    struct @0:28
+      named_field "x" @1:12
+        name_ref "students" @4:12
+      named_field "x" @14:27
+        path @14:27
+          name_ref "x" @14:15
+          bracket @14:27
+            binary_expr > @16:26
+              name_ref "cohort" @16:22
+              literal 0 @25:26
+  error:
+    duplicate field 'x'
+  
+    1 | {x: students, x[cohort > 0]}
+      |               ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[ANNOTATION_ERROR_QUERIES-{x: summary}]
+  '''
+  query: {x: summary}
+  ast:
+    struct @0:12
+      named_field "x" @1:11
+        name_ref "summary" @4:11
+  error:
+    name 'summary' not in scope
+  
+    1 | {x: summary}
+      |     ^^^^^^^
+  '''
+# ---
+# name: test_errors[COMMENT_ANNOTATION_ERROR_QUERIES--- no such table\nnope]
+  '''
+  query:
+    -- no such table
+    nope
+  ast:
+    name_ref "nope" @17:21
+  error:
+    name 'nope' not in scope
+  
+    1 | -- no such table
+    2 | nope
+      | ^^^^
+  '''
+# ---
+# name: test_errors[COMMENT_ANNOTATION_ERROR_QUERIES-students.{name, -- a comment\n  nope}]
+  '''
+  query:
+    students.{name, -- a comment
+      nope}
+  ast:
+    path @0:36
+      name_ref "students" @0:8
+      struct_projection @0:36
+        struct @9:36
+          named_field "name" @10:14
+            name_ref "name" @10:14
+          named_field "nope" @31:35
+            name_ref "nope" @31:35
+  error:
+    name 'nope' not in scope
+  
+    1 | students.{name, -- a comment
+    2 |   nope}
+      |   ^^^^
+  '''
+# ---

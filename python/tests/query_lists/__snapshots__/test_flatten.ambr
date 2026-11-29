@@ -1,0 +1,966 @@
+# serializer version: 1
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-courses.{x: flatten(lectures)}]
+  '''
+  query: courses.{x: flatten(lectures)}
+  ast:
+    path @0:30
+      name_ref "courses" @0:7
+      struct_projection @0:30
+        struct @8:30
+          named_field "x" @9:29
+            call "flatten" @12:29
+              name_ref "lectures" @20:28
+  error:
+    flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
+  
+    1 | courses.{x: flatten(lectures)}
+      |             ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-degrees.{g: group(years.modules, by: {credits})}]
+  '''
+  query: degrees.{g: group(years.modules, by: {credits})}
+  ast:
+    path @0:48
+      name_ref "degrees" @0:7
+      struct_projection @0:48
+        struct @8:48
+          named_field "g" @9:47
+            call "group" @12:47
+              path @18:31
+                name_ref "years" @18:23
+                field_access "modules" @18:31
+              named_arg "by" @33:46
+                struct @37:46
+                  named_field "credits" @38:45
+                    name_ref "credits" @38:45
+  error:
+    group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)
+  
+    1 | degrees.{g: group(years.modules, by: {credits})}
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-flatten(courses.lectures, by: {week})]
+  '''
+  query: flatten(courses.lectures, by: {week})
+  ast:
+    call "flatten" @0:37
+      path @8:24
+        name_ref "courses" @8:15
+        field_access "lectures" @8:24
+      named_arg "by" @26:36
+        struct @30:36
+          named_field "week" @31:35
+            name_ref "week" @31:35
+  error:
+    function 'flatten' has no parameter 'by'
+  
+    1 | flatten(courses.lectures, by: {week})
+      |                           ^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-flatten(courses.lectures, degrees.years)]
+  '''
+  query: flatten(courses.lectures, degrees.years)
+  ast:
+    call "flatten" @0:40
+      path @8:24
+        name_ref "courses" @8:15
+        field_access "lectures" @8:24
+      path @26:39
+        name_ref "degrees" @26:33
+        field_access "years" @26:39
+  error:
+    function 'flatten' takes 1 argument, got 2
+  
+    1 | flatten(courses.lectures, degrees.years)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-flatten(department)]
+  '''
+  query: flatten(department)
+  ast:
+    call "flatten" @0:19
+      name_ref "department" @8:18
+  error:
+    flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
+  
+    1 | flatten(department)
+      | ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-flatten(flatten(degrees.years.modules))]
+  '''
+  query: flatten(flatten(degrees.years.modules))
+  ast:
+    call "flatten" @0:39
+      call "flatten" @8:38
+        path @16:37
+          name_ref "degrees" @16:23
+          field_access "years" @16:29
+          field_access "modules" @16:37
+  error:
+    flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
+  
+    1 | flatten(flatten(degrees.years.modules))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-flatten(group(flatten(courses.lectures), by: {week}))]
+  '''
+  query: flatten(group(flatten(courses.lectures), by: {week}))
+  ast:
+    call "flatten" @0:53
+      call "group" @8:52
+        call "flatten" @14:39
+          path @22:38
+            name_ref "courses" @22:29
+            field_access "lectures" @22:38
+        named_arg "by" @41:51
+          struct @45:51
+            named_field "week" @46:50
+              name_ref "week" @46:50
+  error:
+    flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
+  
+    1 | flatten(group(flatten(courses.lectures), by: {week}))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-flatten(students)]
+  '''
+  query: flatten(students)
+  ast:
+    call "flatten" @0:17
+      name_ref "students" @8:16
+  error:
+    flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
+  
+    1 | flatten(students)
+      | ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-group(courses.lectures, by: {week})]
+  '''
+  query: group(courses.lectures, by: {week})
+  ast:
+    call "group" @0:35
+      path @6:22
+        name_ref "courses" @6:13
+        field_access "lectures" @6:22
+      named_arg "by" @24:34
+        struct @28:34
+          named_field "week" @29:33
+            name_ref "week" @29:33
+  error:
+    group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)
+  
+    1 | group(courses.lectures, by: {week})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_ANNOTATION_ERROR_QUERIES-group(courses.lectures.week)]
+  '''
+  query: group(courses.lectures.week)
+  ast:
+    call "group" @0:28
+      path @6:27
+        name_ref "courses" @6:13
+        field_access "lectures" @6:22
+        field_access "week" @6:27
+  error:
+    group requires a struct
+  
+    1 | group(courses.lectures.week)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-courses.{title, n: count(flatten(courses.lectures))}]
+  '''
+  query: courses.{title, n: count(flatten(courses.lectures))}
+  ast:
+    path @0:52
+      name_ref "courses" @0:7
+      struct_projection @0:52
+        struct @8:52
+          named_field "title" @9:14
+            name_ref "title" @9:14
+          named_field "n" @16:51
+            call "count" @19:51
+              call "flatten" @25:50
+                path @33:49
+                  name_ref "courses" @33:40
+                  field_access "lectures" @33:49
+  type: {title: text, n: int} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %4 = field_access %3 "lectures" : {week: int, title: text} @ (A, A, B)
+    %5 = flatten %4 : {week: int, title: text} @ (A, D)
+    %6 = aggregate count %5 : int @ (A,)
+    %7 = projection from %0 {title: %1, n: %6} : {title: text, n: int} @ (A,)
+  result:
+    [
+      {
+        "n": 9,
+        "title": "Signals and Systems"
+      },
+      {
+        "n": 9,
+        "title": "Information Theory"
+      },
+      {
+        "n": 9,
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-degrees.(flatten(years.modules).code)]
+  '''
+  query: degrees.(flatten(years.modules).code)
+  ast:
+    path @0:37
+      name_ref "degrees" @0:7
+      value_projection @0:37
+        path @9:36
+          call "flatten" @9:31
+            path @17:30
+              name_ref "years" @17:22
+              field_access "modules" @17:30
+          field_access "code" @9:36
+  type: text @ (A, D)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = flatten %2 : {code: text, credits: int} @ (A, D)
+    %4 = field_access %3 "code" : text @ (A, D)
+  result:
+    [
+      [
+        "EE101",
+        "EE102",
+        "EE201"
+      ],
+      [
+        "EE103"
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-degrees.years.modules | flatten(it).code]
+  '''
+  query: degrees.years.modules | flatten(it).code
+  ast:
+    pipe @0:40
+      input:
+        path @0:21
+          name_ref "degrees" @0:7
+          field_access "years" @0:13
+          field_access "modules" @0:21
+      body:
+        path @24:40
+          call "flatten" @24:35
+            name_ref "it" @32:34
+          field_access "code" @24:40
+  type: text @ (D,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = flatten %2 : {code: text, credits: int} @ (D,)
+    %4 = field_access %3 "code" : text @ (D,)
+  result:
+    [
+      "EE101",
+      "EE102",
+      "EE201",
+      "EE103"
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-degrees.{name, codes: flatten(years.modules).code}]
+  '''
+  query: degrees.{name, codes: flatten(years.modules).code}
+  ast:
+    path @0:50
+      name_ref "degrees" @0:7
+      struct_projection @0:50
+        struct @8:50
+          named_field "name" @9:13
+            name_ref "name" @9:13
+          named_field "codes" @15:49
+            path @22:49
+              call "flatten" @22:44
+                path @30:43
+                  name_ref "years" @30:35
+                  field_access "modules" @30:43
+              field_access "code" @22:49
+  type: {name: text, codes: text @ (D,)} @ (A,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
+    %4 = flatten %3 : {code: text, credits: int} @ (A, D)
+    %5 = field_access %4 "code" : text @ (A, D)
+    %6 = projection from %0 {name: %1, codes: %5} : {name: text, codes: text @ (D,)} @ (A,)
+  result:
+    [
+      {
+        "codes": [
+          "EE101",
+          "EE102",
+          "EE201"
+        ],
+        "name": "MEng Electronic Engineering"
+      },
+      {
+        "codes": [
+          "EE103"
+        ],
+        "name": "BEng Electrical Engineering"
+      },
+      {
+        "codes": [],
+        "name": "MSc Communications"
+      }
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-degrees.{y: years.{m: flatten(degrees.years.modules).code}}]
+  '''
+  query: degrees.{y: years.{m: flatten(degrees.years.modules).code}}
+  ast:
+    path @0:59
+      name_ref "degrees" @0:7
+      struct_projection @0:59
+        struct @8:59
+          named_field "y" @9:58
+            path @12:58
+              name_ref "years" @12:17
+              struct_projection @12:58
+                struct @18:58
+                  named_field "m" @19:57
+                    path @22:57
+                      call "flatten" @22:52
+                        path @30:51
+                          name_ref "degrees" @30:37
+                          field_access "years" @30:43
+                          field_access "modules" @30:51
+                      field_access "code" @22:57
+  type: {y: {m: text @ (D,)} @ (B,)} @ (A,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %3 = lift %2 to %1 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, B, A)
+    %4 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B, A, B)
+    %5 = field_access %4 "modules" : {code: text, credits: int} @ (A, B, A, B, C)
+    %6 = flatten %5 : {code: text, credits: int} @ (A, B, D)
+    %7 = field_access %6 "code" : text @ (A, B, D)
+    %8 = projection from %1 {m: %7} : {m: text @ (D,)} @ (A, B)
+    %9 = projection from %0 {y: %8} : {y: {m: text @ (D,)} @ (B,)} @ (A,)
+  result:
+    [
+      {
+        "y": [
+          {
+            "m": [
+              "EE101",
+              "EE102",
+              "EE201",
+              "EE103"
+            ]
+          },
+          {
+            "m": [
+              "EE101",
+              "EE102",
+              "EE201",
+              "EE103"
+            ]
+          }
+        ]
+      },
+      {
+        "y": [
+          {
+            "m": [
+              "EE101",
+              "EE102",
+              "EE201",
+              "EE103"
+            ]
+          },
+          {
+            "m": [
+              "EE101",
+              "EE102",
+              "EE201",
+              "EE103"
+            ]
+          }
+        ]
+      },
+      {
+        "y": []
+      }
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-degrees[count(flatten(years.modules)) > 2].name]
+  '''
+  query: degrees[count(flatten(years.modules)) > 2].name
+  ast:
+    path @0:47
+      name_ref "degrees" @0:7
+      bracket @0:42
+        binary_expr > @8:41
+          call "count" @8:37
+            call "flatten" @14:36
+              path @22:35
+                name_ref "years" @22:27
+                field_access "modules" @22:35
+          literal 2 @40:41
+      field_access "name" @0:47
+  type: text @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = flatten %2 : {code: text, credits: int} @ (A, D)
+    %4 = aggregate count %3 : int @ (A,)
+    %5 = literal 2 : int
+    %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
+    %7 = binary_expr > %4 %6 : bool @ (A,)
+    %8 = filter %0 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E,)
+    %9 = field_access %8 "name" : text @ (E,)
+  result:
+    [
+      "MEng Electronic Engineering"
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(courses.(lectures.{title, staff_name}))]
+  '''
+  query: flatten(courses.(lectures.{title, staff_name}))
+  ast:
+    call "flatten" @0:47
+      path @8:46
+        name_ref "courses" @8:15
+        value_projection @8:46
+          path @17:45
+            name_ref "lectures" @17:25
+            struct_projection @17:45
+              struct @26:45
+                named_field "title" @27:32
+                  name_ref "title" @27:32
+                named_field "staff_name" @34:44
+                  name_ref "staff_name" @34:44
+  type: {title: text, staff_name: text} @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "title" : text @ (A, B)
+    %3 = field_access %0 "staff_name" : text @ (A,)
+    %4 = lift %3 to %1 zip_depth 1 : text @ (A, B)
+    %5 = projection from %1 {title: %2, staff_name: %4} : {title: text, staff_name: text} @ (A, B)
+    %6 = flatten %5 : {title: text, staff_name: text} @ (D,)
+  result:
+    [
+      {
+        "staff_name": "Nyquist",
+        "title": "Continuous-Time Signals"
+      },
+      {
+        "staff_name": "Nyquist",
+        "title": "Fourier Series"
+      },
+      {
+        "staff_name": "Nyquist",
+        "title": "Laplace Transforms"
+      },
+      {
+        "staff_name": "Shannon",
+        "title": "Entropy"
+      },
+      {
+        "staff_name": "Shannon",
+        "title": "Mutual Information"
+      },
+      {
+        "staff_name": "Shannon",
+        "title": "Channel Capacity"
+      },
+      {
+        "staff_name": "Mead",
+        "title": "CMOS Logic"
+      },
+      {
+        "staff_name": "Mead",
+        "title": "Layout"
+      },
+      {
+        "staff_name": "Mead",
+        "title": "Timing"
+      }
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(courses.lectures)[week = 1].title]
+  '''
+  query: flatten(courses.lectures)[week = 1].title
+  ast:
+    path @0:41
+      call "flatten" @0:25
+        path @8:24
+          name_ref "courses" @8:15
+          field_access "lectures" @8:24
+      bracket @0:35
+        binary_expr = @26:34
+          name_ref "week" @26:30
+          literal 1 @33:34
+      field_access "title" @0:41
+  type: text @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = field_access %2 "week" : int @ (D,)
+    %4 = literal 1 : int
+    %5 = lift %4 to %2 zip_depth 0 : int @ (D,)
+    %6 = binary_expr = %3 %5 : bool @ (D,)
+    %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
+    %8 = field_access %7 "title" : text @ (E,)
+  result:
+    [
+      "Continuous-Time Signals",
+      "Entropy",
+      "CMOS Logic"
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(courses.lectures)]
+  '''
+  query: flatten(courses.lectures)
+  ast:
+    call "flatten" @0:25
+      path @8:24
+        name_ref "courses" @8:15
+        field_access "lectures" @8:24
+  type: {week: int, title: text} @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+  result:
+    [
+      {
+        "title": "Continuous-Time Signals",
+        "week": 1
+      },
+      {
+        "title": "Fourier Series",
+        "week": 2
+      },
+      {
+        "title": "Laplace Transforms",
+        "week": 3
+      },
+      {
+        "title": "Entropy",
+        "week": 1
+      },
+      {
+        "title": "Mutual Information",
+        "week": 2
+      },
+      {
+        "title": "Channel Capacity",
+        "week": 3
+      },
+      {
+        "title": "CMOS Logic",
+        "week": 1
+      },
+      {
+        "title": "Layout",
+        "week": 2
+      },
+      {
+        "title": "Timing",
+        "week": 3
+      }
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(degrees.years).(modules.code)]
+  '''
+  query: flatten(degrees.years).(modules.code)
+  ast:
+    path @0:37
+      call "flatten" @0:22
+        path @8:21
+          name_ref "degrees" @8:15
+          field_access "years" @8:21
+      value_projection @0:37
+        path @24:36
+          name_ref "modules" @24:31
+          field_access "code" @24:36
+  type: text @ (D, C)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+    %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+    %4 = field_access %3 "code" : text @ (D, C)
+  result:
+    [
+      [
+        "EE101",
+        "EE102"
+      ],
+      [
+        "EE201"
+      ],
+      [
+        "EE103"
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(degrees.years).year]
+  '''
+  query: flatten(degrees.years).year
+  ast:
+    path @0:27
+      call "flatten" @0:22
+        path @8:21
+          name_ref "degrees" @8:15
+          field_access "years" @8:21
+      field_access "year" @0:27
+  type: int @ (D,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+    %3 = field_access %2 "year" : int @ (D,)
+  result:
+    [
+      1,
+      2,
+      1,
+      2
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(degrees.years.modules).code]
+  '''
+  query: flatten(degrees.years.modules).code
+  ast:
+    path @0:35
+      call "flatten" @0:30
+        path @8:29
+          name_ref "degrees" @8:15
+          field_access "years" @8:21
+          field_access "modules" @8:29
+      field_access "code" @0:35
+  type: text @ (D,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = flatten %2 : {code: text, credits: int} @ (D,)
+    %4 = field_access %3 "code" : text @ (D,)
+  result:
+    [
+      "EE101",
+      "EE102",
+      "EE201",
+      "EE103"
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(degrees.years.modules[false])]
+  '''
+  query: flatten(degrees.years.modules[false])
+  ast:
+    call "flatten" @0:37
+      path @8:36
+        name_ref "degrees" @8:15
+        field_access "years" @8:21
+        field_access "modules" @8:29
+        bracket @8:36
+          literal False @30:35
+  type: {code: text, credits: int} @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = literal False : bool
+    %4 = lift %3 to %2 zip_depth 0 : bool @ (A, B, C)
+    %5 = filter %2 by %4 : {code: text, credits: int} @ (A, B, D)
+    %6 = flatten %5 : {code: text, credits: int} @ (E,)
+  result:
+    []
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(degrees[false].years.modules)]
+  '''
+  query: flatten(degrees[false].years.modules)
+  ast:
+    call "flatten" @0:37
+      path @8:36
+        name_ref "degrees" @8:15
+        bracket @8:22
+          literal False @16:21
+        field_access "years" @8:28
+        field_access "modules" @8:36
+  type: {code: text, credits: int} @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %4 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %5 = field_access %4 "modules" : {code: text, credits: int} @ (D, B, C)
+    %6 = flatten %5 : {code: text, credits: int} @ (E,)
+  result:
+    []
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(flatten(degrees.years).modules)]
+  '''
+  query: flatten(flatten(degrees.years).modules)
+  ast:
+    call "flatten" @0:39
+      path @8:38
+        call "flatten" @8:30
+          path @16:29
+            name_ref "degrees" @16:23
+            field_access "years" @16:29
+        field_access "modules" @8:38
+  type: {code: text, credits: int} @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+    %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+    %4 = flatten %3 : {code: text, credits: int} @ (E,)
+  result:
+    [
+      {
+        "code": "EE101",
+        "credits": 15
+      },
+      {
+        "code": "EE102",
+        "credits": 30
+      },
+      {
+        "code": "EE201",
+        "credits": 20
+      },
+      {
+        "code": "EE103",
+        "credits": 15
+      }
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))]
+  '''
+  query: flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))
+  ast:
+    call "flatten" @0:86
+      path @8:85
+        call "group" @8:42
+          name_ref "results" @14:21
+          named_arg "by" @23:41
+            struct @27:41
+              named_field "course_title" @28:40
+                name_ref "course_title" @28:40
+        value_projection @8:85
+          path @44:84
+            name_ref "value" @44:49
+            struct_projection @44:84
+              struct @50:84
+                named_field "course_title" @51:63
+                  name_ref "course_title" @51:63
+                named_field "n" @65:80
+                  call "count" @68:80
+                    name_ref "value" @74:79
+                star @82:83
+  type: {course_title: text, n: int, student_name: text, grade: int} @ (D,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "course_title" : text @ (A,)
+    %2 = projection from %0 {course_title: %1} : {course_title: text} @ (A,)
+    %3 = group %0 by %2 : {key: {course_title: text}, value: {student_name: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {course_title: text} @ (B,)
+    %5 = field_access %4 "course_title" : text @ (B,)
+    %6 = field_access %3 "value" : {student_name: text, grade: int} @ (B, C)
+    %7 = projection from %3 {course_title: %5, value: %6} : {course_title: text, value: {student_name: text, grade: int} @ (C,)} @ (B,)
+    %8 = field_access %7 "value" : {student_name: text, grade: int} @ (B, C)
+    %9 = field_access %7 "course_title" : text @ (B,)
+    %10 = lift %9 to %8 zip_depth 1 : text @ (B, C)
+    %11 = lift %8 to %8 zip_depth 1 : {student_name: text, grade: int} @ (B, C, C)
+    %12 = aggregate count %11 : int @ (B, C)
+    %13 = field_access %8 "student_name" : text @ (B, C)
+    %14 = field_access %8 "grade" : int @ (B, C)
+    %15 = projection from %8 {course_title: %10, n: %12, student_name: %13, grade: %14} : {course_title: text, n: int, student_name: text, grade: int} @ (B, C)
+    %16 = flatten %15 : {course_title: text, n: int, student_name: text, grade: int} @ (D,)
+  result:
+    [
+      {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "n": 1,
+        "student_name": "Ada"
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 88,
+        "n": 2,
+        "student_name": "Grace"
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 89,
+        "n": 2,
+        "student_name": "Ada"
+      },
+      {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "n": 1,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}]
+  '''
+  query: group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}
+  ast:
+    path @0:73
+      call "group" @0:54
+        name_ref "degrees" @6:13
+        named_arg "by" @15:53
+          struct @19:53
+            named_field "n" @20:52
+              call "count" @23:52
+                call "flatten" @29:51
+                  path @37:50
+                    name_ref "years" @37:42
+                    field_access "modules" @37:50
+      struct_projection @0:73
+        struct @55:73
+          named_field "n" @56:57
+            name_ref "n" @56:57
+          named_field "d" @59:72
+            path @62:72
+              name_ref "value" @62:67
+              field_access "name" @62:72
+  type: {n: int, d: text @ (F,)} @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = flatten %2 : {code: text, credits: int} @ (A, D)
+    %4 = aggregate count %3 : int @ (A,)
+    %5 = projection from %0 {n: %4} : {n: int} @ (A,)
+    %6 = group %0 by %5 : {key: {n: int}, value: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)} @ (E,)
+    %7 = field_access %6 "key" : {n: int} @ (E,)
+    %8 = field_access %7 "n" : int @ (E,)
+    %9 = field_access %6 "value" : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E, F)
+    %10 = projection from %6 {n: %8, value: %9} : {n: int, value: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)} @ (E,)
+    %11 = field_access %10 "n" : int @ (E,)
+    %12 = field_access %10 "value" : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E, F)
+    %13 = field_access %12 "name" : text @ (E, F)
+    %14 = projection from %10 {n: %11, d: %13} : {n: int, d: text @ (F,)} @ (E,)
+  result:
+    [
+      {
+        "d": [
+          "MEng Electronic Engineering"
+        ],
+        "n": 3
+      },
+      {
+        "d": [
+          "BEng Electrical Engineering"
+        ],
+        "n": 1
+      },
+      {
+        "d": [
+          "MSc Communications"
+        ],
+        "n": 0
+      }
+    ]
+  '''
+# ---
+# name: test_flatten[FLATTEN_QUERIES-group(flatten(courses.lectures), by: {week}).{week, n: count(value)}]
+  '''
+  query: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}
+  ast:
+    path @0:68
+      call "group" @0:44
+        call "flatten" @6:31
+          path @14:30
+            name_ref "courses" @14:21
+            field_access "lectures" @14:30
+        named_arg "by" @33:43
+          struct @37:43
+            named_field "week" @38:42
+              name_ref "week" @38:42
+      struct_projection @0:68
+        struct @45:68
+          named_field "week" @46:50
+            name_ref "week" @46:50
+          named_field "n" @52:67
+            call "count" @55:67
+              name_ref "value" @61:66
+  type: {week: int, n: int} @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = field_access %2 "week" : int @ (D,)
+    %4 = projection from %2 {week: %3} : {week: int} @ (D,)
+    %5 = group %2 by %4 : {key: {week: int}, value: {title: text} @ (F,)} @ (E,)
+    %6 = field_access %5 "key" : {week: int} @ (E,)
+    %7 = field_access %6 "week" : int @ (E,)
+    %8 = field_access %5 "value" : {title: text} @ (E, F)
+    %9 = projection from %5 {week: %7, value: %8} : {week: int, value: {title: text} @ (F,)} @ (E,)
+    %10 = field_access %9 "week" : int @ (E,)
+    %11 = field_access %9 "value" : {title: text} @ (E, F)
+    %12 = aggregate count %11 : int @ (E,)
+    %13 = projection from %9 {week: %10, n: %12} : {week: int, n: int} @ (E,)
+  result:
+    [
+      {
+        "n": 3,
+        "week": 1
+      },
+      {
+        "n": 3,
+        "week": 2
+      },
+      {
+        "n": 3,
+        "week": 3
+      }
+    ]
+  '''
+# ---

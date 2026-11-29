@@ -1,0 +1,15 @@
+from tests.queries import (
+    OPTIONAL_ANNOTATION_ERROR_QUERIES,
+    OPTIONAL_EXECUTION_ERROR_QUERIES,
+    OPTIONAL_QUERIES,
+    OPTIONAL_UNSUPPORTED_QUERIES,
+)
+from tests.query_lists import query_test
+
+test_optional = query_test(
+    __name__,
+    OPTIONAL_QUERIES,
+    OPTIONAL_ANNOTATION_ERROR_QUERIES,
+    OPTIONAL_UNSUPPORTED_QUERIES,
+    OPTIONAL_EXECUTION_ERROR_QUERIES,
+)

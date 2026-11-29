@@ -1,5 +1,6 @@
-"""Every query list in tests/queries.py: each query's snapshot shows the query,
-then its AST, type, plan and result, or the error that ends it.
+"""The snapshot test of the query lists in tests/queries.py, one module per
+family of lists: each query's snapshot shows the query, then its AST, type,
+plan and result, or the error that ends it.
 
 The list's name says how its queries end (tests/corpus.py); a query that ends
 otherwise fails without reaching the snapshot, so updating snapshots never
@@ -8,6 +9,7 @@ turns an error into a result or back.
 
 import json
 import textwrap
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -19,7 +21,8 @@ from nql.planner.ast_format import format_ast
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
-from tests.corpus import Ending, catalog_for, corpus, ending, snapshotted
+from tests import queries
+from tests.corpus import Ending, catalog_for, ending, query_lists
 from tests.type_checked_executor import TypeCheckedExecutor, conforms
 
 
@@ -68,15 +71,31 @@ def _indent(text: str) -> str:
     return textwrap.indent(text.rstrip("\n"), "  ")
 
 
-@pytest.mark.parametrize(
-    ("list_name", "source"), [entry for entry in corpus() if snapshotted(entry[0])]
-)
-def test_queries(
-    list_name: str,
-    source: str,
-    catalog: SchemaCatalog,
-    optional_catalog: SchemaCatalog,
-    snapshot: Any,
-) -> None:
-    query_catalog = catalog_for(list_name, catalog, optional_catalog)
-    assert describe(source, query_catalog, ending(list_name)) == snapshot
+type QueryTest = Callable[[str, str, SchemaCatalog, SchemaCatalog, Any], None]
+
+# The module whose test snapshots each list, by list name.
+families: dict[str, str] = {}
+
+
+def query_test(family: str, *lists: list[str]) -> QueryTest:
+    """The snapshot test of a family's lists; `family` names its module."""
+    names = [name for entry in lists for name, value in vars(queries).items() if value is entry]
+    for name in names:
+        assert name not in families, f"{name} is in {families[name]} and {family}"
+        families[name] = family
+
+    @pytest.mark.parametrize(
+        ("list_name", "source"),
+        [(name, source) for name in names for source in query_lists()[name]],
+    )
+    def test(
+        list_name: str,
+        source: str,
+        catalog: SchemaCatalog,
+        optional_catalog: SchemaCatalog,
+        snapshot: Any,
+    ) -> None:
+        query_catalog = catalog_for(list_name, catalog, optional_catalog)
+        assert describe(source, query_catalog, ending(list_name)) == snapshot
+
+    return test

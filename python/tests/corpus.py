@@ -57,7 +57,7 @@ def query_lists() -> dict[str, list[str]]:
 
 
 def snapshotted(list_name: str) -> bool:
-    """Whether a list's queries each have a snapshot (tests/test_queries.py);
+    """Whether a list's queries each have a snapshot (tests/query_lists/);
     an equivalence list's queries are compared with each other instead."""
     return not list_name.endswith("_EQUIVALENCES")
 
