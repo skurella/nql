@@ -16,6 +16,7 @@ from tests.catalogs import (
     build_university_catalog,
     university_alignments,
 )
+from tests.plan_checks import check_plan
 from tests.type_checked_executor import TypeCheckedExecutor
 
 type AstChecker = Callable[[str], bool]
@@ -36,9 +37,12 @@ def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str)
 
 
 def compile_query(parser: Parser, source: str, catalog: SchemaCatalog) -> tuple[str, str, object]:
-    """The query's type, text plan and result, for comparing two queries."""
+    """The query's type, text plan and result, for comparing two queries;
+    its plan must pass the checks every plan passes."""
     node = parser.parse(source)
-    lqp_root = Builder(catalog).build(node)
+    builder = Builder(catalog)
+    lqp_root = builder.build(node)
+    check_plan(source, builder, lqp_root)
     nql_type = lqp_root.output_type
     return (
         TypeFormatter().format(nql_type),

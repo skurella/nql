@@ -18,6 +18,7 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from tests import queries
+from tests.plan_checks import check_plan
 from tests.queries import Queries
 from tests.type_checked_executor import TypeCheckedExecutor, conforms
 
@@ -35,12 +36,15 @@ def describe(source: str, catalog: SchemaCatalog) -> str:
     except ParseError as error:
         return _ending(sections, "parse error", format_error(error, source))
     sections.append(f"ast:\n{_indent(format_ast(node))}")
+    builder = Builder(catalog)
     try:
-        plan = Builder(catalog).build(node)
+        plan = builder.build(node)
     except UnsupportedError as error:
         return _ending(sections, "unsupported", format_error(error, source))
     except AnnotationError as error:
         return _ending(sections, "annotation error", format_error(error, source))
+
+    check_plan(source, builder, plan)
 
     # The type with the plan's alignment names, then the plan.
     type_formatter = TypeFormatter()

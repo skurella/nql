@@ -11,7 +11,6 @@ from nql.tooling.plan_graph import lqp_graph
 from nql.types import IntType, NqlType
 from nql.types.cardinality import Axis
 from tests.catalogs import table_alignment
-from tests.corpus import catalog_of, corpus_that_builds
 
 
 def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
@@ -19,28 +18,6 @@ def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
     builder = Builder(catalog)
     root = builder.build(node)
     return format_lqp(root), lqp_graph(root, source_span=builder.source_span)
-
-
-@pytest.mark.parametrize(("name", "source"), corpus_that_builds())
-def test_graph_matches_text_plan(name: str, source: str) -> None:
-    """Node %N of the graph is line %N of `format_lqp`: same kind, same
-    type, and its edges come from the line's references in order."""
-    text, graph = build(source, catalog_of(name))
-    lines = text.splitlines()
-    assert [node["id"] for node in graph["nodes"]] == list(range(len(lines)))
-    assert graph["root"] == len(lines) - 1
-    for node, line in zip(graph["nodes"], lines, strict=True):
-        head, type_text = line.rsplit(" : ", 1)
-        _, expression = head.split(" = ", 1)
-        kind = expression.split(" ", 1)[0]
-        assert (node["kind"], node["type"]) == (kind, type_text)
-        alignments = type_text.rsplit(" @ ", 1)[1] if type_text.endswith(")") else "()"
-        assert node["alignments"] == re.findall(r"[A-Z]+", alignments)
-        sources = [edge["source"] for edge in graph["edges"] if edge["target"] == node["id"]]
-        if kind in ("literal", "scan"):
-            assert sources == []
-        else:
-            assert sources == [int(ref) for ref in re.findall(r"%(\d+)", expression)]
 
 
 def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
@@ -148,14 +125,6 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     for graph_node, line in zip(graph["nodes"], lines, strict=True):
         assert graph_node["type"] == line.rsplit(" : ", 1)[1]
     assert formatter.alignment_names((Axis(seed, optional=False),)) == ["A"]
-
-
-@pytest.mark.parametrize(("name", "source"), corpus_that_builds())
-def test_every_node_has_a_span_in_the_query(name: str, source: str) -> None:
-    _, graph = build(source, catalog_of(name))
-    for node in graph["nodes"]:
-        span = node["span"]
-        assert 0 <= span["start"] < span["end"] <= len(source), (node, source)
 
 
 def spans_by_kind(source: str, catalog: SchemaCatalog) -> list[tuple[str, str]]:
