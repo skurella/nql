@@ -59,18 +59,124 @@
       |  ^^
   '''
 # ---
-# name: test_it[courses.lectures.week[it > 1]]
+# name: test_it[(students.cohort)[it >= 2024][it > 0].{c: it}]
   '''
-  query: courses.lectures.week[it > 1]
+  query: (students.cohort)[it >= 2024][it > 0].{c: it}
+  ast:
+    path @0:45
+      path @1:16
+        name_ref "students" @1:9
+        field_access "cohort" @1:16
+      bracket @0:29
+        binary_expr >= @18:28
+          name_ref "it" @18:20
+          literal 2024 @24:28
+      bracket @0:37
+        binary_expr > @30:36
+          name_ref "it" @30:32
+          literal 0 @35:36
+      struct_projection @0:45
+        struct @38:45
+          named_field "c" @39:44
+            name_ref "it" @42:44
+  type: {c: int} @ (C,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = literal 2024 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %5 = filter %1 by %4 : int @ (B,)
+    %6 = literal 0 : int
+    %7 = lift %6 to %5 zip_depth 0 : int @ (B,)
+    %8 = binary_expr > %5 %7 : bool @ (B,)
+    %9 = filter %5 by %8 : int @ (C,)
+    %10 = projection from %9 {c: %9} : {c: int} @ (C,)
+  result:
+    [
+      {
+        "c": 2024
+      },
+      {
+        "c": 2024
+      }
+    ]
+  '''
+# ---
+# name: test_it[(students.cohort)[it >= 2024]]
+  '''
+  query: (students.cohort)[it >= 2024]
   ast:
     path @0:29
-      name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      field_access "week" @0:21
+      path @1:16
+        name_ref "students" @1:9
+        field_access "cohort" @1:16
       bracket @0:29
-        binary_expr > @22:28
-          name_ref "it" @22:24
-          literal 1 @27:28
+        binary_expr >= @18:28
+          name_ref "it" @18:20
+          literal 2024 @24:28
+  type: int @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = literal 2024 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %5 = filter %1 by %4 : int @ (B,)
+  result:
+    [
+      2024,
+      2024
+    ]
+  '''
+# ---
+# name: test_it[(students.{b: cohort > 2023}.b)[it]]
+  '''
+  query: (students.{b: cohort > 2023}.b)[it]
+  ast:
+    path @0:35
+      path @1:30
+        name_ref "students" @1:9
+        struct_projection @1:28
+          struct @10:28
+            named_field "b" @11:27
+              binary_expr > @14:27
+                name_ref "cohort" @14:20
+                literal 2023 @23:27
+        field_access "b" @1:30
+      bracket @0:35
+        name_ref "it" @32:34
+  type: bool @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = literal 2023 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = projection from %0 {b: %4} : {b: bool} @ (A,)
+    %6 = field_access %5 "b" : bool @ (A,)
+    %7 = filter %6 by %6 : bool @ (B,)
+  result:
+    [
+      true,
+      true
+    ]
+  '''
+# ---
+# name: test_it[courses.(lectures.week)[it > 1]]
+  '''
+  query: courses.(lectures.week)[it > 1]
+  ast:
+    path @0:31
+      name_ref "courses" @0:7
+      value_projection @0:23
+        path @9:22
+          name_ref "lectures" @9:17
+          field_access "week" @9:22
+      bracket @0:31
+        binary_expr > @24:30
+          name_ref "it" @24:26
+          literal 1 @29:30
   type: int @ (A, D)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -95,6 +201,25 @@
         3
       ]
     ]
+  '''
+# ---
+# name: test_it[courses.lectures.week[it > 1]]
+  '''
+  query: courses.lectures.week[it > 1]
+  ast:
+    path @0:29
+      name_ref "courses" @0:7
+      field_access "lectures" @0:16
+      field_access "week" @0:21
+      bracket @0:29
+        binary_expr > @22:28
+          name_ref "it" @22:24
+          literal 1 @27:28
+  annotation error:
+    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+  
+    1 | courses.lectures.week[it > 1]
+      | ^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_it[courses.{c: it, x: lectures.{w: week, t: c.title}}]
@@ -373,6 +498,56 @@
     ]
   '''
 # ---
+# name: test_it[courses.{x: (lectures.week)[it > 1]}]
+  '''
+  query: courses.{x: (lectures.week)[it > 1]}
+  ast:
+    path @0:36
+      name_ref "courses" @0:7
+      struct_projection @0:36
+        struct @8:36
+          named_field "x" @9:35
+            path @12:35
+              path @13:26
+                name_ref "lectures" @13:21
+                field_access "week" @13:26
+              bracket @12:35
+                binary_expr > @28:34
+                  name_ref "it" @28:30
+                  literal 1 @33:34
+  type: {x: int @ (D,)} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %6 = filter %2 by %5 : int @ (A, D)
+    %7 = projection from %0 {x: %6} : {x: int @ (D,)} @ (A,)
+  result:
+    [
+      {
+        "x": [
+          2,
+          3
+        ]
+      },
+      {
+        "x": [
+          2,
+          3
+        ]
+      },
+      {
+        "x": [
+          2,
+          3
+        ]
+      }
+    ]
+  '''
+# ---
 # name: test_it[courses.{x: lectures | {a: count(it)}}]
   '''
   query: courses.{x: lectures | {a: count(it)}}
@@ -413,55 +588,6 @@
         "x": {
           "a": 3
         }
-      }
-    ]
-  '''
-# ---
-# name: test_it[courses.{x: lectures.week[it > 1]}]
-  '''
-  query: courses.{x: lectures.week[it > 1]}
-  ast:
-    path @0:34
-      name_ref "courses" @0:7
-      struct_projection @0:34
-        struct @8:34
-          named_field "x" @9:33
-            path @12:33
-              name_ref "lectures" @12:20
-              field_access "week" @12:25
-              bracket @12:33
-                binary_expr > @26:32
-                  name_ref "it" @26:28
-                  literal 1 @31:32
-  type: {x: int @ (D,)} @ (A,)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %2 = field_access %1 "week" : int @ (A, B)
-    %3 = literal 1 : int
-    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
-    %5 = binary_expr > %2 %4 : bool @ (A, B)
-    %6 = filter %2 by %5 : int @ (A, D)
-    %7 = projection from %0 {x: %6} : {x: int @ (D,)} @ (A,)
-  result:
-    [
-      {
-        "x": [
-          2,
-          3
-        ]
-      },
-      {
-        "x": [
-          2,
-          3
-        ]
-      },
-      {
-        "x": [
-          2,
-          3
-        ]
       }
     ]
   '''
@@ -917,6 +1043,25 @@
     }
   '''
 # ---
+# name: test_it[students.(cohort)[it > 2023]]
+  '''
+  query: students.(cohort)[it > 2023]
+  ast:
+    path @0:28
+      name_ref "students" @0:8
+      value_projection @0:17
+        name_ref "cohort" @10:16
+      bracket @0:28
+        binary_expr > @18:27
+          name_ref "it" @18:20
+          literal 2023 @23:27
+  annotation error:
+    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+  
+    1 | students.(cohort)[it > 2023]
+      | ^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_it[students.(cohort[it > 2023])]
   '''
   query: students.(cohort[it > 2023])
@@ -1034,11 +1179,29 @@
     ]
   '''
 # ---
-# name: test_it[students.cohort[it >= 2024][it > 0].{c: it}]
+# name: test_it[students.cohort[it > 2023]]
   '''
-  query: students.cohort[it >= 2024][it > 0].{c: it}
+  query: students.cohort[it > 2023]
   ast:
-    path @0:43
+    path @0:26
+      name_ref "students" @0:8
+      field_access "cohort" @0:15
+      bracket @0:26
+        binary_expr > @16:25
+          name_ref "it" @16:18
+          literal 2023 @21:25
+  annotation error:
+    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+  
+    1 | students.cohort[it > 2023]
+      | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_it[students.cohort[it >= 2024][it > 0]]
+  '''
+  query: students.cohort[it >= 2024][it > 0]
+  ast:
+    path @0:35
       name_ref "students" @0:8
       field_access "cohort" @0:15
       bracket @0:27
@@ -1049,58 +1212,11 @@
         binary_expr > @28:34
           name_ref "it" @28:30
           literal 0 @33:34
-      struct_projection @0:43
-        struct @36:43
-          named_field "c" @37:42
-            name_ref "it" @40:42
-  type: {c: int} @ (C,)
-  plan:
-    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %1 = field_access %0 "cohort" : int @ (A,)
-    %2 = literal 2024 : int
-    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
-    %5 = filter %1 by %4 : int @ (B,)
-    %6 = literal 0 : int
-    %7 = lift %6 to %5 zip_depth 0 : int @ (B,)
-    %8 = binary_expr > %5 %7 : bool @ (B,)
-    %9 = filter %5 by %8 : int @ (C,)
-    %10 = projection from %9 {c: %9} : {c: int} @ (C,)
-  result:
-    [
-      {
-        "c": 2024
-      },
-      {
-        "c": 2024
-      }
-    ]
-  '''
-# ---
-# name: test_it[students.cohort[it >= 2024]]
-  '''
-  query: students.cohort[it >= 2024]
-  ast:
-    path @0:27
-      name_ref "students" @0:8
-      field_access "cohort" @0:15
-      bracket @0:27
-        binary_expr >= @16:26
-          name_ref "it" @16:18
-          literal 2024 @22:26
-  type: int @ (B,)
-  plan:
-    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %1 = field_access %0 "cohort" : int @ (A,)
-    %2 = literal 2024 : int
-    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
-    %5 = filter %1 by %4 : int @ (B,)
-  result:
-    [
-      2024,
-      2024
-    ]
+  annotation error:
+    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+  
+    1 | students.cohort[it >= 2024][it > 0]
+      | ^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_it[students.it]
@@ -1211,38 +1327,6 @@
     ]
   '''
 # ---
-# name: test_it[students.{b: cohort > 2023}.b[it]]
-  '''
-  query: students.{b: cohort > 2023}.b[it]
-  ast:
-    path @0:33
-      name_ref "students" @0:8
-      struct_projection @0:27
-        struct @9:27
-          named_field "b" @10:26
-            binary_expr > @13:26
-              name_ref "cohort" @13:19
-              literal 2023 @22:26
-      field_access "b" @0:29
-      bracket @0:33
-        name_ref "it" @30:32
-  type: bool @ (B,)
-  plan:
-    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %1 = field_access %0 "cohort" : int @ (A,)
-    %2 = literal 2023 : int
-    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr > %1 %3 : bool @ (A,)
-    %5 = projection from %0 {b: %4} : {b: bool} @ (A,)
-    %6 = field_access %5 "b" : bool @ (A,)
-    %7 = filter %6 by %6 : bool @ (B,)
-  result:
-    [
-      true,
-      true
-    ]
-  '''
-# ---
 # name: test_it[students.{n: it.name}]
   '''
   query: students.{n: it.name}
@@ -1272,6 +1356,29 @@
         "n": "Katherine"
       }
     ]
+  '''
+# ---
+# name: test_it[students.{n: name, c: cohort}[c >= 2024]]
+  '''
+  query: students.{n: name, c: cohort}[c >= 2024]
+  ast:
+    path @0:40
+      name_ref "students" @0:8
+      struct_projection @0:29
+        struct @9:29
+          named_field "n" @10:17
+            name_ref "name" @13:17
+          named_field "c" @19:28
+            name_ref "cohort" @22:28
+      bracket @0:40
+        binary_expr >= @30:39
+          name_ref "c" @30:31
+          literal 2024 @35:39
+  annotation error:
+    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+  
+    1 | students.{n: name, c: cohort}[c >= 2024]
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_it[students.{name, s: it}]

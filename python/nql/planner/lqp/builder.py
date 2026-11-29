@@ -181,6 +181,11 @@ class Builder:
         axes = len(path_lqp.output_type.cardinality)
         depth = context_depth + 1 if axes > context_depth else context_depth
         before = node.start.span
+        # Whether what the last step gave for each element is a list a bracket
+        # can filter: a step that gave a list per element, or a filter, which
+        # gives the filtered list. A bracket right after the start filters the
+        # start, which the depth check covers.
+        gives_list = True
         for step in node.steps:
             assert id(step) not in self._built, "AST node built twice"
 
@@ -188,10 +193,20 @@ class Builder:
             # field access skips null instead.
             match step:
                 case ast.Bracket() if depth <= context_depth:
-                    # A bracket filters the list the path is walking: it needs
-                    # one in each row of the path's context.
+                    # A bracket filters a list: the start, or what the step
+                    # before it gives, needs one in each row of the context.
                     raise AnnotationError(
                         singleton_message("filter", scope.context.cardinality), before
+                    )
+                case ast.Bracket() if not gives_list:
+                    # `xs.f[p]` is `xs.(f[p])`: a filter applies to what the
+                    # step on its left gives for each element.
+                    raise AnnotationError(
+                        "filter requires a list, but the step before it gives one value"
+                        " per element; to filter those values, put the list they come"
+                        " from and the steps after it in parentheses: (xs.f)[p],"
+                        " or ys.(xs.f)[p] for a list in each element of ys",
+                        before,
                     )
                 case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
                     self._check_step_input(path_lqp, scope.context, before)
@@ -220,8 +235,8 @@ class Builder:
             # path is walking.
             match step:
                 case ast.FieldAccess() | ast.StructProjection() | ast.ValueProjection():
-                    axes = len(path_lqp.output_type.cardinality)
-                    depth = depth + 1 if axes > depth else depth
+                    gives_list = len(path_lqp.output_type.cardinality) > depth
+                    depth = depth + 1 if gives_list else depth
                 case ast.Bracket():
                     pass
         return path_lqp

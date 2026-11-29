@@ -116,6 +116,65 @@
       |                 ^^^^^^^^
   '''
 # ---
+# name: test_errors[(students.cohort)[cohort >= 2024]]
+  '''
+  query: (students.cohort)[cohort >= 2024]
+  ast:
+    path @0:33
+      path @1:16
+        name_ref "students" @1:9
+        field_access "cohort" @1:16
+      bracket @0:33
+        binary_expr >= @18:32
+          name_ref "cohort" @18:24
+          literal 2024 @28:32
+  annotation error:
+    name 'cohort' not in scope
+  
+    1 | (students.cohort)[cohort >= 2024]
+      |                   ^^^^^^
+  '''
+# ---
+# name: test_errors[(students.cohort)[students.cohort >= 2024]]
+  '''
+  query: (students.cohort)[students.cohort >= 2024]
+  ast:
+    path @0:42
+      path @1:16
+        name_ref "students" @1:9
+        field_access "cohort" @1:16
+      bracket @0:42
+        binary_expr >= @18:41
+          path @18:33
+            name_ref "students" @18:26
+            field_access "cohort" @18:33
+          literal 2024 @37:41
+  annotation error:
+    filter predicate has incompatible cardinality: it's a list for each element
+  
+    1 | (students.cohort)[students.cohort >= 2024]
+      |                   ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[(students.cohort)[value >= 2024]]
+  '''
+  query: (students.cohort)[value >= 2024]
+  ast:
+    path @0:32
+      path @1:16
+        name_ref "students" @1:9
+        field_access "cohort" @1:16
+      bracket @0:32
+        binary_expr >= @18:31
+          name_ref "value" @18:23
+          literal 2024 @27:31
+  annotation error:
+    name 'value' not in scope
+  
+    1 | (students.cohort)[value >= 2024]
+      |                   ^^^^^
+  '''
+# ---
 # name: test_errors[-"x"]
   '''
   query: -"x"
@@ -2219,62 +2278,6 @@
   
     1 | students.cohort > 2023 and students.cohort < 2025
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_errors[students.cohort[cohort >= 2024]]
-  '''
-  query: students.cohort[cohort >= 2024]
-  ast:
-    path @0:31
-      name_ref "students" @0:8
-      field_access "cohort" @0:15
-      bracket @0:31
-        binary_expr >= @16:30
-          name_ref "cohort" @16:22
-          literal 2024 @26:30
-  annotation error:
-    name 'cohort' not in scope
-  
-    1 | students.cohort[cohort >= 2024]
-      |                 ^^^^^^
-  '''
-# ---
-# name: test_errors[students.cohort[students.cohort >= 2024]]
-  '''
-  query: students.cohort[students.cohort >= 2024]
-  ast:
-    path @0:40
-      name_ref "students" @0:8
-      field_access "cohort" @0:15
-      bracket @0:40
-        binary_expr >= @16:39
-          path @16:31
-            name_ref "students" @16:24
-            field_access "cohort" @16:31
-          literal 2024 @35:39
-  annotation error:
-    filter predicate has incompatible cardinality: it's a list for each element
-  
-    1 | students.cohort[students.cohort >= 2024]
-      |                 ^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_errors[students.cohort[value >= 2024]]
-  '''
-  query: students.cohort[value >= 2024]
-  ast:
-    path @0:30
-      name_ref "students" @0:8
-      field_access "cohort" @0:15
-      bracket @0:30
-        binary_expr >= @16:29
-          name_ref "value" @16:21
-          literal 2024 @25:29
-  annotation error:
-    name 'value' not in scope
-  
-    1 | students.cohort[value >= 2024]
-      |                 ^^^^^
   '''
 # ---
 # name: test_errors[students.{c: cohort}.c + students.cohort]

@@ -110,7 +110,7 @@ These apply to building the LQP.
   when it is not a list); inside a filter predicate, the element being
   tested; inside a pipe's body as below; inside a `group` `into:` struct,
   the group's elements (below). It is bound whether or not the
-  element is a struct (`students.cohort[it >= 2024]`), and a struct
+  element is a struct (`(students.cohort)[it >= 2024]`), and a struct
   literal inside reads it too (`students | {n: count(it)}`). The bound name
   is `it`, or `c` when a **binder** `c =>` is written at the start of a
   projection's or function argument's struct, a value projection's body,
@@ -192,14 +192,15 @@ These apply to building the LQP.
   `(courses.lectures).{week: it.week}` and gives each course its weeks.
   After a step that adds several axes, the next step goes one axis
   deeper: in `courses.lectures.{week}` it is applied to each lecture.
-- One departure from right-association: a bracket filters the list the
-  path is walking. After a step that gives a list per element it filters
-  that list, within each element (`courses.lectures[week > 1]`); after a
-  step that gives a single value per element, the list the path was
-  walking before it (`students.cohort[it > 2023]` keeps the cohorts after
-  2023). Written as `students.(cohort[it > 2023])`, the filter is inside
-  a body evaluated per student, where there is nothing to filter: an
-  error.
+- A bracket associates to the right like any other step: it filters
+  what the step on its left gives for each element, which must be a list
+  (`courses.lectures[week > 1]` filters each course's lectures), or the
+  path's start. After a step that gives one value per element there is
+  nothing to filter: `students.cohort[it > 2023]` is
+  `students.(cohort[it > 2023])`, an error. To filter such values, put
+  the list they come from and the steps after it in parentheses:
+  `(students.cohort)[it > 2023]` keeps the cohorts after 2023, and
+  `courses.(lectures.week)[it > 1]` each course's weeks after week 1.
 
 ## Build and execution
 

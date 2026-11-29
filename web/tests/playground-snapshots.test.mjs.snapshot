@@ -7162,17 +7162,17 @@ error annotation at 0-49: "operator 'and' cannot be applied between two lists; w
 check error: the run's error
 hover (none)
 
-query "students.cohort[cohort >= 2024]"
-error annotation at 16-22: "name 'cohort' not in scope"
-  1 | students.cohort[cohort >= 2024]
-    |                 ^^^^^^
+query "(students.cohort)[cohort >= 2024]"
+error annotation at 18-24: "name 'cohort' not in scope"
+  1 | (students.cohort)[cohort >= 2024]
+    |                   ^^^^^^
 check error: the run's error
 hover (none)
 
-query "students.cohort[students.cohort >= 2024]"
-error annotation at 16-39: "filter predicate has incompatible cardinality: it's a list for each element"
-  1 | students.cohort[students.cohort >= 2024]
-    |                 ^^^^^^^^^^^^^^^^^^^^^^^
+query "(students.cohort)[students.cohort >= 2024]"
+error annotation at 18-41: "filter predicate has incompatible cardinality: it's a list for each element"
+  1 | (students.cohort)[students.cohort >= 2024]
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
@@ -7183,10 +7183,10 @@ error annotation at 17-44: "filter predicate has incompatible cardinality: it's 
 check error: the run's error
 hover (none)
 
-query "students.cohort[value >= 2024]"
-error annotation at 16-21: "name 'value' not in scope"
-  1 | students.cohort[value >= 2024]
-    |                 ^^^^^
+query "(students.cohort)[value >= 2024]"
+error annotation at 18-23: "name 'value' not in scope"
+  1 | (students.cohort)[value >= 2024]
+    |                   ^^^^^
 check error: the run's error
 hover (none)
 
@@ -8391,7 +8391,7 @@ hover
   25-29 text@(B)
   32-37 text@(B)
 
-query "students.{n: name, c: cohort}[c >= 2024]"
+query "(students.{n: name, c: cohort})[c >= 2024]"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -8403,15 +8403,15 @@ plan
   %7 = binary_expr >= %4 %6 : bool @ (A,)
   %8 = filter %3 by %7 : {n: text, c: int} @ (B,)
 graph root %8
-  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 13-17  tree text@(A)
-  %2 field_access "cohort"  : int @ (A,)  alignments (A)  span 22-28  tree int@(A)
-  %3 projection  : {n: text, c: int} @ (A,)  alignments (A)  span 8-29  tree struct@(A){n: text, c: int}
-  %4 field_access "c"  : int @ (A,)  alignments (A)  span 30-31  tree int@(A)
-  %5 literal "2024"  : int  span 35-39  tree int
-  %6 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 35-39  tree int@(A)
-  %7 binary_expr ">="  : bool @ (A,)  alignments (A)  span 30-39  tree bool@(A)
-  %8 filter  : {n: text, c: int} @ (B,)  alignments (B)  span 29-40  tree struct@(B){n: text, c: int}
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 1-9  tree struct@(A){name: text, cohort: int}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 14-18  tree text@(A)
+  %2 field_access "cohort"  : int @ (A,)  alignments (A)  span 23-29  tree int@(A)
+  %3 projection  : {n: text, c: int} @ (A,)  alignments (A)  span 9-30  tree struct@(A){n: text, c: int}
+  %4 field_access "c"  : int @ (A,)  alignments (A)  span 32-33  tree int@(A)
+  %5 literal "2024"  : int  span 37-41  tree int
+  %6 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 37-41  tree int@(A)
+  %7 binary_expr ">="  : bool @ (A,)  alignments (A)  span 32-41  tree bool@(A)
+  %8 filter  : {n: text, c: int} @ (B,)  alignments (B)  span 31-42  tree struct@(B){n: text, c: int}
   %0 -> %1 producer
   %0 -> %2 producer
   %0 -> %3 input shape=true
@@ -8427,16 +8427,16 @@ graph root %8
 result type struct@(B){n: text, c: int}
 result [{"n":"Ada","c":2024},{"n":"Katherine","c":2024}]
 hover
-  0-40 struct@(A){n: text, c: int}
-  0-29 struct@(B){n: text, c: int}
-  0-8 struct@(B){name: text, cohort: int}
-  10-17 text@(B)
-  13-17 text@(B)
-  19-28 int@(B)
-  22-28 int@(B)
-  30-39 bool@(B)
-  30-31 int@(B)
-  35-39 int@(B)
+  0-42 struct@(A){n: text, c: int}
+  1-30 struct@(B){n: text, c: int}
+  1-9 struct@(B){name: text, cohort: int}
+  11-18 text@(B)
+  14-18 text@(B)
+  20-29 int@(B)
+  23-29 int@(B)
+  32-41 bool@(B)
+  32-33 int@(B)
+  37-41 int@(B)
 
 query "{filtered: students[cohort >= 2024]}"
 plan
@@ -8519,7 +8519,7 @@ hover
   32-36 int@(A, C)
   39-40 int@(A, C)
 
-query "degrees.{name, count: count(flatten(years.modules))}[count > 2]"
+query "(degrees.{name, count: count(flatten(years.modules))})[count > 2]"
 plan
   %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
@@ -8534,18 +8534,18 @@ plan
   %10 = binary_expr > %7 %9 : bool @ (A,)
   %11 = filter %6 by %10 : {name: text, count: int} @ (E,)
 graph root %11
-  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 9-13  tree text@(A)
-  %2 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 36-41  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
-  %3 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 36-49  tree struct@(A, B, C){code: text, credits: int}
-  %4 flatten  : {code: text, credits: int} @ (A, D)  alignments (A, D)  span 28-50  tree struct@(A, D){code: text, credits: int}
-  %5 aggregate "count"  : int @ (A,)  alignments (A)  span 22-51  tree int@(A)
-  %6 projection  : {name: text, count: int} @ (A,)  alignments (A)  span 7-52  tree struct@(A){name: text, count: int}
-  %7 field_access "count"  : int @ (A,)  alignments (A)  span 53-58  tree int@(A)
-  %8 literal "2"  : int  span 61-62  tree int
-  %9 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 61-62  tree int@(A)
-  %10 binary_expr ">"  : bool @ (A,)  alignments (A)  span 53-62  tree bool@(A)
-  %11 filter  : {name: text, count: int} @ (E,)  alignments (E)  span 52-63  tree struct@(E){name: text, count: int}
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 1-8  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 10-14  tree text@(A)
+  %2 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 37-42  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %3 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 37-50  tree struct@(A, B, C){code: text, credits: int}
+  %4 flatten  : {code: text, credits: int} @ (A, D)  alignments (A, D)  span 29-51  tree struct@(A, D){code: text, credits: int}
+  %5 aggregate "count"  : int @ (A,)  alignments (A)  span 23-52  tree int@(A)
+  %6 projection  : {name: text, count: int} @ (A,)  alignments (A)  span 8-53  tree struct@(A){name: text, count: int}
+  %7 field_access "count"  : int @ (A,)  alignments (A)  span 55-60  tree int@(A)
+  %8 literal "2"  : int  span 63-64  tree int
+  %9 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 63-64  tree int@(A)
+  %10 binary_expr ">"  : bool @ (A,)  alignments (A)  span 55-64  tree bool@(A)
+  %11 filter  : {name: text, count: int} @ (E,)  alignments (E)  span 54-65  tree struct@(E){name: text, count: int}
   %0 -> %1 producer
   %0 -> %2 producer
   %2 -> %3 producer
@@ -8564,18 +8564,18 @@ graph root %11
 result type struct@(E){name: text, count: int}
 result [{"name":"MEng Electronic Engineering","count":3}]
 hover
-  0-63 struct@(A){name: text, count: int}
-  0-52 struct@(B){name: text, count: int}
-  0-7 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
-  9-13 text@(B)
-  15-51 int@(B)
-  22-51 int@(B)
-  28-50 struct@(B, E){code: text, credits: int}
-  36-49 struct@(B, C, D){code: text, credits: int}
-  36-41 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
-  53-62 bool@(B)
-  53-58 int@(B)
-  61-62 int@(B)
+  0-65 struct@(A){name: text, count: int}
+  1-53 struct@(B){name: text, count: int}
+  1-8 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  10-14 text@(B)
+  16-52 int@(B)
+  23-52 int@(B)
+  29-51 struct@(B, E){code: text, credits: int}
+  37-50 struct@(B, C, D){code: text, credits: int}
+  37-42 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+  55-64 bool@(B)
+  55-60 int@(B)
+  63-64 int@(B)
 
 query "students[cohort % 2 = 0].{name}"
 plan
@@ -8763,7 +8763,7 @@ hover
   10-16 int@(B)
   20-24 int@(B)
 
-query "students.cohort[it >= 2024]"
+query "(students.cohort)[it >= 2024]"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -8772,12 +8772,12 @@ plan
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = filter %1 by %4 : int @ (B,)
 graph root %5
-  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
-  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 0-15  tree int@(A)
-  %2 literal "2024"  : int  span 22-26  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-26  tree int@(A)
-  %4 binary_expr ">="  : bool @ (A,)  alignments (A)  span 16-26  tree bool@(A)
-  %5 filter  : int @ (B,)  alignments (B)  span 15-27  tree int@(B)
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 1-9  tree struct@(A){name: text, cohort: int}
+  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 1-16  tree int@(A)
+  %2 literal "2024"  : int  span 24-28  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 24-28  tree int@(A)
+  %4 binary_expr ">="  : bool @ (A,)  alignments (A)  span 18-28  tree bool@(A)
+  %5 filter  : int @ (B,)  alignments (B)  span 17-29  tree int@(B)
   %0 -> %1 producer
   %2 -> %3 producer
   %1 -> %3 donor shape=true
@@ -8788,12 +8788,49 @@ graph root %5
 result type int@(B)
 result [2024,2024]
 hover
-  0-27 int@(A)
-  0-15 int@(B)
-  0-8 struct@(B){name: text, cohort: int}
-  16-26 bool@(B)
-  16-18 int@(B)
-  22-26 int@(B)
+  0-29 int@(A)
+  1-16 int@(B)
+  1-9 struct@(B){name: text, cohort: int}
+  18-28 bool@(B)
+  18-20 int@(B)
+  24-28 int@(B)
+
+query "courses.(lectures.week)[it > 1]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr > %2 %4 : bool @ (A, B)
+  %6 = filter %2 by %5 : int @ (A, D)
+graph root %6
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 9-17  tree struct@(A, B){week: int, title: text}
+  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 9-22  tree int@(A, B)
+  %3 literal "1"  : int  span 29-30  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 29-30  tree int@(A, B)
+  %5 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 24-30  tree bool@(A, B)
+  %6 filter  : int @ (A, D)  alignments (A, D)  span 23-31  tree int@(A, D)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %3 -> %4 producer
+  %2 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 input
+  %5 -> %6 predicate
+result type int@(A, D)
+result [[2,3],[2,3],[2,3]]
+hover
+  0-31 int@(A, B)
+  0-23 int@(A, C)
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  9-22 int@(A, C)
+  9-17 struct@(A, C){week: int, title: text}
+  24-30 bool@(A, C)
+  24-26 int@(A, C)
+  29-30 int@(A, C)
 
 `;
 
@@ -17188,7 +17225,7 @@ hover
   9-11 struct@(B){name: text, cohort: int}
   22-26 int@(B)
 
-query "students.cohort[it >= 2024]"
+query "(students.cohort)[it >= 2024]"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -17197,12 +17234,12 @@ plan
   %4 = binary_expr >= %1 %3 : bool @ (A,)
   %5 = filter %1 by %4 : int @ (B,)
 graph root %5
-  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
-  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 0-15  tree int@(A)
-  %2 literal "2024"  : int  span 22-26  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-26  tree int@(A)
-  %4 binary_expr ">="  : bool @ (A,)  alignments (A)  span 16-26  tree bool@(A)
-  %5 filter  : int @ (B,)  alignments (B)  span 15-27  tree int@(B)
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 1-9  tree struct@(A){name: text, cohort: int}
+  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 1-16  tree int@(A)
+  %2 literal "2024"  : int  span 24-28  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 24-28  tree int@(A)
+  %4 binary_expr ">="  : bool @ (A,)  alignments (A)  span 18-28  tree bool@(A)
+  %5 filter  : int @ (B,)  alignments (B)  span 17-29  tree int@(B)
   %0 -> %1 producer
   %2 -> %3 producer
   %1 -> %3 donor shape=true
@@ -17213,14 +17250,14 @@ graph root %5
 result type int@(B)
 result [2024,2024]
 hover
-  0-27 int@(A)
-  0-15 int@(B)
-  0-8 struct@(B){name: text, cohort: int}
-  16-26 bool@(B)
-  16-18 int@(B)
-  22-26 int@(B)
+  0-29 int@(A)
+  1-16 int@(B)
+  1-9 struct@(B){name: text, cohort: int}
+  18-28 bool@(B)
+  18-20 int@(B)
+  24-28 int@(B)
 
-query "students.cohort[it >= 2024][it > 0].{c: it}"
+query "(students.cohort)[it >= 2024][it > 0].{c: it}"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -17234,17 +17271,17 @@ plan
   %9 = filter %5 by %8 : int @ (C,)
   %10 = projection from %9 {c: %9} : {c: int} @ (C,)
 graph root %10
-  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
-  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 0-15  tree int@(A)
-  %2 literal "2024"  : int  span 22-26  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-26  tree int@(A)
-  %4 binary_expr ">="  : bool @ (A,)  alignments (A)  span 16-26  tree bool@(A)
-  %5 filter  : int @ (B,)  alignments (B)  span 15-27  tree int@(B)
-  %6 literal "0"  : int  span 33-34  tree int
-  %7 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 33-34  tree int@(B)
-  %8 binary_expr ">"  : bool @ (B,)  alignments (B)  span 28-34  tree bool@(B)
-  %9 filter  : int @ (C,)  alignments (C)  span 27-35  tree int@(C)
-  %10 projection  : {c: int} @ (C,)  alignments (C)  span 35-43  tree struct@(C){c: int}
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 1-9  tree struct@(A){name: text, cohort: int}
+  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 1-16  tree int@(A)
+  %2 literal "2024"  : int  span 24-28  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 24-28  tree int@(A)
+  %4 binary_expr ">="  : bool @ (A,)  alignments (A)  span 18-28  tree bool@(A)
+  %5 filter  : int @ (B,)  alignments (B)  span 17-29  tree int@(B)
+  %6 literal "0"  : int  span 35-36  tree int
+  %7 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 35-36  tree int@(B)
+  %8 binary_expr ">"  : bool @ (B,)  alignments (B)  span 30-36  tree bool@(B)
+  %9 filter  : int @ (C,)  alignments (C)  span 29-37  tree int@(C)
+  %10 projection  : {c: int} @ (C,)  alignments (C)  span 37-45  tree struct@(C){c: int}
   %0 -> %1 producer
   %2 -> %3 producer
   %1 -> %3 donor shape=true
@@ -17263,19 +17300,19 @@ graph root %10
 result type struct@(C){c: int}
 result [{"c":2024},{"c":2024}]
 hover
-  0-43 struct@(A){c: int}
-  0-35 int@(A)
-  0-27 int@(B)
-  0-15 int@(C)
-  0-8 struct@(C){name: text, cohort: int}
-  16-26 bool@(C)
-  16-18 int@(C)
-  22-26 int@(C)
-  28-34 bool@(B)
-  28-30 int@(B)
-  33-34 int@(B)
-  37-42 int@(A)
-  40-42 int@(A)
+  0-45 struct@(A){c: int}
+  0-37 int@(A)
+  0-29 int@(B)
+  1-16 int@(C)
+  1-9 struct@(C){name: text, cohort: int}
+  18-28 bool@(C)
+  18-20 int@(C)
+  24-28 int@(C)
+  30-36 bool@(B)
+  30-32 int@(B)
+  35-36 int@(B)
+  39-44 int@(A)
+  42-44 int@(A)
 
 query "students[it.cohort >= 2024].{s: it}"
 plan
@@ -17316,7 +17353,7 @@ hover
   29-34 struct@(A){name: text, cohort: int}
   32-34 struct@(A){name: text, cohort: int}
 
-query "students.{b: cohort > 2023}.b[it]"
+query "(students.{b: cohort > 2023}.b)[it]"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -17327,14 +17364,14 @@ plan
   %6 = field_access %5 "b" : bool @ (A,)
   %7 = filter %6 by %6 : bool @ (B,)
 graph root %7
-  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
-  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 13-19  tree int@(A)
-  %2 literal "2023"  : int  span 22-26  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-26  tree int@(A)
-  %4 binary_expr ">"  : bool @ (A,)  alignments (A)  span 13-26  tree bool@(A)
-  %5 projection  : {b: bool} @ (A,)  alignments (A)  span 8-27  tree struct@(A){b: bool}
-  %6 field_access "b"  : bool @ (A,)  alignments (A)  span 0-29  tree bool@(A)
-  %7 filter  : bool @ (B,)  alignments (B)  span 29-33  tree bool@(B)
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 1-9  tree struct@(A){name: text, cohort: int}
+  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 14-20  tree int@(A)
+  %2 literal "2023"  : int  span 23-27  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-27  tree int@(A)
+  %4 binary_expr ">"  : bool @ (A,)  alignments (A)  span 14-27  tree bool@(A)
+  %5 projection  : {b: bool} @ (A,)  alignments (A)  span 9-28  tree struct@(A){b: bool}
+  %6 field_access "b"  : bool @ (A,)  alignments (A)  span 1-30  tree bool@(A)
+  %7 filter  : bool @ (B,)  alignments (B)  span 31-35  tree bool@(B)
   %0 -> %1 producer
   %2 -> %3 producer
   %0 -> %3 donor shape=true
@@ -17348,17 +17385,17 @@ graph root %7
 result type bool@(B)
 result [true,true]
 hover
-  0-33 bool@(A)
-  0-29 bool@(B)
-  0-27 struct@(B){b: bool}
-  0-8 struct@(B){name: text, cohort: int}
-  10-26 bool@(B)
-  13-26 bool@(B)
-  13-19 int@(B)
-  22-26 int@(B)
-  30-32 bool@(B)
+  0-35 bool@(A)
+  1-30 bool@(B)
+  1-28 struct@(B){b: bool}
+  1-9 struct@(B){name: text, cohort: int}
+  11-27 bool@(B)
+  14-27 bool@(B)
+  14-20 int@(B)
+  23-27 int@(B)
+  32-34 bool@(B)
 
-query "courses.lectures.week[it > 1]"
+query "courses.(lectures.week)[it > 1]"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -17369,12 +17406,12 @@ plan
   %6 = filter %2 by %5 : int @ (A, D)
 graph root %6
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 0-16  tree struct@(A, B){week: int, title: text}
-  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 0-21  tree int@(A, B)
-  %3 literal "1"  : int  span 27-28  tree int
-  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 27-28  tree int@(A, B)
-  %5 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 22-28  tree bool@(A, B)
-  %6 filter  : int @ (A, D)  alignments (A, D)  span 21-29  tree int@(A, D)
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 9-17  tree struct@(A, B){week: int, title: text}
+  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 9-22  tree int@(A, B)
+  %3 literal "1"  : int  span 29-30  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 29-30  tree int@(A, B)
+  %5 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 24-30  tree bool@(A, B)
+  %6 filter  : int @ (A, D)  alignments (A, D)  span 23-31  tree int@(A, D)
   %0 -> %1 producer
   %1 -> %2 producer
   %3 -> %4 producer
@@ -17386,15 +17423,16 @@ graph root %6
 result type int@(A, D)
 result [[2,3],[2,3],[2,3]]
 hover
-  0-29 int@(A, B)
-  0-21 int@(A, C)
-  0-16 struct@(A, C){week: int, title: text}
+  0-31 int@(A, B)
+  0-23 int@(A, C)
   0-7 struct@(A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
-  22-28 bool@(A, C)
-  22-24 int@(A, C)
-  27-28 int@(A, C)
+  9-22 int@(A, C)
+  9-17 struct@(A, C){week: int, title: text}
+  24-30 bool@(A, C)
+  24-26 int@(A, C)
+  29-30 int@(A, C)
 
-query "courses.{x: lectures.week[it > 1]}"
+query "courses.{x: (lectures.week)[it > 1]}"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
   %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
@@ -17406,13 +17444,13 @@ plan
   %7 = projection from %0 {x: %6} : {x: int @ (D,)} @ (A,)
 graph root %7
   %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
-  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 12-20  tree struct@(A, B){week: int, title: text}
-  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 12-25  tree int@(A, B)
-  %3 literal "1"  : int  span 31-32  tree int
-  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 31-32  tree int@(A, B)
-  %5 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 26-32  tree bool@(A, B)
-  %6 filter  : int @ (A, D)  alignments (A, D)  span 25-33  tree int@(A, D)
-  %7 projection  : {x: int @ (D,)} @ (A,)  alignments (A)  span 7-34  tree struct@(A){x: int@(D)}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 13-21  tree struct@(A, B){week: int, title: text}
+  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 13-26  tree int@(A, B)
+  %3 literal "1"  : int  span 33-34  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 33-34  tree int@(A, B)
+  %5 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 28-34  tree bool@(A, B)
+  %6 filter  : int @ (A, D)  alignments (A, D)  span 27-35  tree int@(A, D)
+  %7 projection  : {x: int @ (D,)} @ (A,)  alignments (A)  span 7-36  tree struct@(A){x: int@(D)}
   %0 -> %1 producer
   %1 -> %2 producer
   %3 -> %4 producer
@@ -17426,15 +17464,15 @@ graph root %7
 result type struct@(A){x: int@(D)}
 result [{"x":[2,3]},{"x":[2,3]},{"x":[2,3]}]
 hover
-  0-34 struct@(A){x: int@(B)}
+  0-36 struct@(A){x: int@(B)}
   0-7 struct@(A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
-  9-33 int@(A, B)
-  12-33 int@(A, B)
-  12-25 int@(A, C)
-  12-20 struct@(A, C){week: int, title: text}
-  26-32 bool@(A, C)
-  26-28 int@(A, C)
-  31-32 int@(A, C)
+  9-35 int@(A, B)
+  12-35 int@(A, B)
+  13-26 int@(A, C)
+  13-21 struct@(A, C){week: int, title: text}
+  28-34 bool@(A, C)
+  28-30 int@(A, C)
+  33-34 int@(A, C)
 
 query "courses.{x: lectures[week > 1].{w: it}}"
 plan
@@ -18128,6 +18166,41 @@ query "students.(cohort[it > 2023])"
 error annotation at 10-16: "filter requires a non-singleton input; this is a single value per enclosing row"
   1 | students.(cohort[it > 2023])
     |           ^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort[it > 2023]"
+error annotation at 0-15: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+  1 | students.cohort[it > 2023]
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.(cohort)[it > 2023]"
+error annotation at 0-17: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+  1 | students.(cohort)[it > 2023]
+    | ^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.{n: name, c: cohort}[c >= 2024]"
+error annotation at 0-29: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+  1 | students.{n: name, c: cohort}[c >= 2024]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.lectures.week[it > 1]"
+error annotation at 0-21: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+  1 | courses.lectures.week[it > 1]
+    | ^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort[it >= 2024][it > 0]"
+error annotation at 0-15: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+  1 | students.cohort[it >= 2024][it > 0]
+    | ^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
@@ -23720,7 +23793,7 @@ hover
   23-25 int@(A)
   28-29 int@(A)
 
-query "xs.(1 // (it - 2))[false]"
+query "(xs.(1 // (it - 2)))[false]"
 plan
   %0 = literal 1 : int
   %1 = scan 'xs' : int @ (A,)
@@ -23733,16 +23806,16 @@ plan
   %8 = lift %7 to %6 zip_depth 0 : bool @ (A,)
   %9 = filter %6 by %8 : int @ (B,)
 graph root %9
-  %0 literal "1"  : int  span 4-5  tree int
-  %1 scan "xs"  : int @ (A,)  alignments (A)  span 0-2  tree int@(A)
-  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 4-5  tree int@(A)
-  %3 literal "2"  : int  span 15-16  tree int
-  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 15-16  tree int@(A)
-  %5 binary_expr "-"  : int @ (A,)  alignments (A)  span 10-16  tree int@(A)
-  %6 binary_expr "//"  : int @ (A,)  alignments (A)  span 4-17  tree int@(A)
-  %7 literal "false"  : bool  span 19-24  tree bool
-  %8 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 19-24  tree bool@(A)
-  %9 filter  : int @ (B,)  alignments (B)  span 18-25  tree int@(B)
+  %0 literal "1"  : int  span 5-6  tree int
+  %1 scan "xs"  : int @ (A,)  alignments (A)  span 1-3  tree int@(A)
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 5-6  tree int@(A)
+  %3 literal "2"  : int  span 16-17  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A)
+  %5 binary_expr "-"  : int @ (A,)  alignments (A)  span 11-17  tree int@(A)
+  %6 binary_expr "//"  : int @ (A,)  alignments (A)  span 5-18  tree int@(A)
+  %7 literal "false"  : bool  span 21-26  tree bool
+  %8 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 21-26  tree bool@(A)
+  %9 filter  : int @ (B,)  alignments (B)  span 20-27  tree int@(B)
   %0 -> %2 producer
   %1 -> %2 donor shape=true
   %3 -> %4 producer
@@ -23758,15 +23831,15 @@ graph root %9
 result type int@(B)
 result []
 hover
-  0-25 int@(A)
-  0-18 int@(B)
-  0-2 int@(B)
-  4-17 int@(B)
-  4-5 int@(B)
-  10-16 int@(B)
-  10-12 int@(B)
-  15-16 int@(B)
-  19-24 bool@(B)
+  0-27 int@(A)
+  1-19 int@(B)
+  1-3 int@(B)
+  5-18 int@(B)
+  5-6 int@(B)
+  11-17 int@(B)
+  11-13 int@(B)
+  16-17 int@(B)
+  21-26 bool@(B)
 
 query "xs.(1 // (it - 2)).(5)"
 plan
@@ -24035,20 +24108,20 @@ hover
   28-30 int@(A)
   33-34 int@(A)
 
-query "xs.(1 // (it - 2))[it > 0]"
+query "(xs.(1 // (it - 2)))[it > 0]"
 error execution at (none): "division by zero"
 hover
-  0-26 int@(A)
-  0-18 int@(B)
-  0-2 int@(B)
-  4-17 int@(B)
-  4-5 int@(B)
-  10-16 int@(B)
-  10-12 int@(B)
-  15-16 int@(B)
-  19-25 bool@(B)
-  19-21 int@(B)
-  24-25 int@(B)
+  0-28 int@(A)
+  1-19 int@(B)
+  1-3 int@(B)
+  5-18 int@(B)
+  5-6 int@(B)
+  11-17 int@(B)
+  11-13 int@(B)
+  16-17 int@(B)
+  21-27 bool@(B)
+  21-23 int@(B)
+  26-27 int@(B)
 
 query "rows.(it!).f"
 error execution at (none): "'!' found null"
@@ -31686,7 +31759,7 @@ hover
   10-12 struct@(A){name: text, cohort: int}
   15-19 text@(A)
 
-query "students.(cohort)[it > 2023]"
+query "(students.(cohort))[it > 2023]"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
   %1 = field_access %0 "cohort" : int @ (A,)
@@ -31695,12 +31768,12 @@ plan
   %4 = binary_expr > %1 %3 : bool @ (A,)
   %5 = filter %1 by %4 : int @ (B,)
 graph root %5
-  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
-  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 10-16  tree int@(A)
-  %2 literal "2023"  : int  span 23-27  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-27  tree int@(A)
-  %4 binary_expr ">"  : bool @ (A,)  alignments (A)  span 18-27  tree bool@(A)
-  %5 filter  : int @ (B,)  alignments (B)  span 17-28  tree int@(B)
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 1-9  tree struct@(A){name: text, cohort: int}
+  %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 11-17  tree int@(A)
+  %2 literal "2023"  : int  span 25-29  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 25-29  tree int@(A)
+  %4 binary_expr ">"  : bool @ (A,)  alignments (A)  span 20-29  tree bool@(A)
+  %5 filter  : int @ (B,)  alignments (B)  span 19-30  tree int@(B)
   %0 -> %1 producer
   %2 -> %3 producer
   %1 -> %3 donor shape=true
@@ -31711,13 +31784,13 @@ graph root %5
 result type int@(B)
 result [2024,2024]
 hover
-  0-28 int@(A)
-  0-17 int@(B)
-  0-8 struct@(B){name: text, cohort: int}
-  10-16 int@(B)
-  18-27 bool@(B)
-  18-20 int@(B)
-  23-27 int@(B)
+  0-30 int@(A)
+  1-18 int@(B)
+  1-9 struct@(B){name: text, cohort: int}
+  11-17 int@(B)
+  20-29 bool@(B)
+  20-22 int@(B)
+  25-29 int@(B)
 
 query "students.(cohort).(it + 1)"
 plan
@@ -32492,7 +32565,7 @@ hover
   14-20 struct@(E, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
   30-39 text@(E)
 
-query "customers.orders.items.price[it > 50]"
+query "customers.orders.(items.price)[it > 50]"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
   %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
@@ -32505,12 +32578,12 @@ plan
 graph root %7
   %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
   %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 0-16  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 0-22  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
-  %3 field_access "price"  : float @ (A, B, C)  alignments (A, B, C)  span 0-28  tree float@(A, B, C)
-  %4 literal "50"  : int  span 34-36  tree int
-  %5 lift  : int @ (A, B, C)  alignments (A, B, C)  zip_depth 0  span 34-36  tree int@(A, B, C)
-  %6 binary_expr ">"  : bool @ (A, B, C)  alignments (A, B, C)  span 29-36  tree bool@(A, B, C)
-  %7 filter  : float @ (A, B, E)  alignments (A, B, E)  span 28-37  tree float@(A, B, E)
+  %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 18-23  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %3 field_access "price"  : float @ (A, B, C)  alignments (A, B, C)  span 18-29  tree float@(A, B, C)
+  %4 literal "50"  : int  span 36-38  tree int
+  %5 lift  : int @ (A, B, C)  alignments (A, B, C)  zip_depth 0  span 36-38  tree int@(A, B, C)
+  %6 binary_expr ">"  : bool @ (A, B, C)  alignments (A, B, C)  span 31-38  tree bool@(A, B, C)
+  %7 filter  : float @ (A, B, E)  alignments (A, B, E)  span 30-39  tree float@(A, B, E)
   %0 -> %1 producer
   %1 -> %2 producer
   %2 -> %3 producer
@@ -32523,14 +32596,15 @@ graph root %7
 result type float@(A, B, E)
 result [[[79],[129]],[[349]],[[79]]]
 hover
-  0-37 float@(A, B, C)
-  0-28 float@(A, B, D)
-  0-22 struct@(A, B, D){name: text, quantity: int, price: float, discount: float?}
+  0-39 float@(A, B, C)
+  0-30 float@(A, B, D)
   0-16 struct@(A, B){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
   0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
-  29-36 bool@(A, B, D)
-  29-31 float@(A, B, D)
-  34-36 int@(A, B, D)
+  18-29 float@(A, B, D)
+  18-23 struct@(A, B, D){name: text, quantity: int, price: float, discount: float?}
+  31-38 bool@(A, B, D)
+  31-33 float@(A, B, D)
+  36-38 int@(A, B, D)
 
 query "customers.{name, country}"
 plan

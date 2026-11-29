@@ -37,7 +37,9 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       <code>x[condition]</code> keeps the elements for which the condition holds. <code>any</code>{" "}
       and <code>all</code> reduce a list of booleans, here one per order. <code>it</code> is the
-      element itself. Useful when the elements are plain values rather than structs.
+      element itself. Useful when the elements are plain values rather than structs. Like any
+      step, a filter applies to what the step on its left gives for each element: here, each
+      order&rsquo;s prices.
     </p>
   ),
   "outer-names": (
