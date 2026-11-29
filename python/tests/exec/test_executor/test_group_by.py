@@ -6,7 +6,7 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
 from nql.types.cardinality import Axis
-from tests.catalog import table_alignment
+from tests.catalogs import table_alignment
 from tests.conftest import compile_query
 from tests.queries import (
     GROUP_INTO_EQUIVALENCES,

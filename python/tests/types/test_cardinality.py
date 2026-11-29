@@ -19,8 +19,8 @@ from nql.types.cardinality import (
     Minted,
     same_cardinality,
 )
-from tests.catalog import CatalogAlignments, table_alignment
-from tests.corpus import Ending, catalog_for, corpus
+from tests.catalogs import CatalogAlignments, table_alignment
+from tests.corpus import catalog_of, corpus_that_builds
 
 
 def test_same_cardinality_compares_axes_by_position() -> None:
@@ -145,14 +145,12 @@ def test_a_filter_rejects_a_catalog_alignment_as_its_rows() -> None:
         )
 
 
-def test_every_minted_alignment_is_introduced_by_exactly_one_node(
-    parser: Parser, catalog: SchemaCatalog, optional_catalog: SchemaCatalog
-) -> None:
+def test_every_minted_alignment_is_introduced_by_exactly_one_node(parser: Parser) -> None:
     """Over the query corpus: each minted alignment in a plan is minted by
     one node, as the kind its origin says, and no node mints a catalog
     alignment."""
-    for list_name, source in corpus(Ending.RUNS, Ending.EXECUTION_ERROR):
-        query_catalog = catalog_for(list_name, catalog, optional_catalog)
+    for list_name, source in corpus_that_builds():
+        query_catalog = catalog_of(list_name)
         collector = _Nodes()
         collector.visit(Builder(query_catalog).build(parser.parse(source)))
         minters: dict[Alignment, lqp.LQPNode] = {}

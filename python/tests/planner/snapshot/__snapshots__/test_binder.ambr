@@ -1,0 +1,4572 @@
+# serializer version: 1
+# name: test_binder[(results | rs => count(rs)) + count(rs)]
+  '''
+  query: (results | rs => count(rs)) + count(rs)
+  ast:
+    binary_expr + @0:39
+      pipe @1:26
+        binder "rs" @11:13
+        input:
+          name_ref "results" @1:8
+        body:
+          call "count" @17:26
+            name_ref "rs" @23:25
+      call "count" @30:39
+        name_ref "rs" @36:38
+  error:
+    name 'rs' not in scope
+  
+    1 | (results | rs => count(rs)) + count(rs)
+      |                                     ^^
+  '''
+# ---
+# name: test_binder[courses | cs => count(cs) | cs => cs + 1]
+  '''
+  query: courses | cs => count(cs) | cs => cs + 1
+  ast:
+    pipe @0:40
+      binder "cs" @28:30
+      input:
+        pipe @0:25
+          binder "cs" @10:12
+          input:
+            name_ref "courses" @0:7
+          body:
+            call "count" @16:25
+              name_ref "cs" @22:24
+      body:
+        binary_expr + @34:40
+          name_ref "cs" @34:36
+          literal 1 @39:40
+  type: int
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = aggregate count %0 : int
+    %2 = literal 1 : int
+    %3 = binary_expr + %1 %2 : int
+  result:
+    4
+  '''
+# ---
+# name: test_binder[courses | cs => students.(count(cs))]
+  '''
+  query: courses | cs => students.(count(cs))
+  ast:
+    pipe @0:36
+      binder "cs" @10:12
+      input:
+        name_ref "courses" @0:7
+      body:
+        path @16:36
+          name_ref "students" @16:24
+          value_projection @16:36
+            call "count" @26:35
+              name_ref "cs" @32:34
+  type: int @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = scan 'students' : {name: text, cohort: int} @ (D,)
+    %2 = lift %0 to %1 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, A)
+    %3 = aggregate count %2 : int @ (D,)
+  result:
+    [
+      3,
+      3,
+      3
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => count(c.lectures))]
+  '''
+  query: courses.(c => count(c.lectures))
+  ast:
+    path @0:32
+      name_ref "courses" @0:7
+      value_projection @0:32
+        binder "c" @9:10
+        call "count" @14:31
+          path @20:30
+            name_ref "c" @20:21
+            field_access "lectures" @20:30
+  type: int @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+  result:
+    [
+      3,
+      3,
+      3
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => count(lectures))]
+  '''
+  query: courses.(c => count(lectures))
+  ast:
+    path @0:30
+      name_ref "courses" @0:7
+      value_projection @0:30
+        binder "c" @9:10
+        call "count" @14:29
+          name_ref "lectures" @20:28
+  type: int @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+  result:
+    [
+      3,
+      3,
+      3
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => group(lectures, by: {week}).{week, n: count(value)})]
+  '''
+  query: courses.(c => group(lectures, by: {week}).{week, n: count(value)})
+  ast:
+    path @0:66
+      name_ref "courses" @0:7
+      value_projection @0:66
+        binder "c" @9:10
+        path @14:65
+          call "group" @14:41
+            name_ref "lectures" @20:28
+            named_arg "by" @30:40
+              struct @34:40
+                named_field "week" @35:39
+                  name_ref "week" @35:39
+          struct_projection @14:65
+            struct @42:65
+              named_field "week" @43:47
+                name_ref "week" @43:47
+              named_field "n" @49:64
+                call "count" @52:64
+                  name_ref "value" @58:63
+  type: {week: int, n: int} @ (A, D)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = projection from %1 {week: %2} : {week: int} @ (A, B)
+    %4 = group %1 by %3 : {key: {week: int}, value: {title: text} @ (E,)} @ (A, D)
+    %5 = field_access %4 "key" : {week: int} @ (A, D)
+    %6 = field_access %5 "week" : int @ (A, D)
+    %7 = field_access %4 "value" : {title: text} @ (A, D, E)
+    %8 = projection from %4 {week: %6, value: %7} : {week: int, value: {title: text} @ (E,)} @ (A, D)
+    %9 = field_access %8 "week" : int @ (A, D)
+    %10 = field_access %8 "value" : {title: text} @ (A, D, E)
+    %11 = aggregate count %10 : int @ (A, D)
+    %12 = projection from %8 {week: %9, n: %11} : {week: int, n: int} @ (A, D)
+  result:
+    [
+      [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ],
+      [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ],
+      [
+        {
+          "n": 1,
+          "week": 1
+        },
+        {
+          "n": 1,
+          "week": 2
+        },
+        {
+          "n": 1,
+          "week": 3
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => group(lectures, by: {week}).{week, t: c.title})]
+  '''
+  query: courses.(c => group(lectures, by: {week}).{week, t: c.title})
+  ast:
+    path @0:61
+      name_ref "courses" @0:7
+      value_projection @0:61
+        binder "c" @9:10
+        path @14:60
+          call "group" @14:41
+            name_ref "lectures" @20:28
+            named_arg "by" @30:40
+              struct @34:40
+                named_field "week" @35:39
+                  name_ref "week" @35:39
+          struct_projection @14:60
+            struct @42:60
+              named_field "week" @43:47
+                name_ref "week" @43:47
+              named_field "t" @49:59
+                path @52:59
+                  name_ref "c" @52:53
+                  field_access "title" @52:59
+  type: {week: int, t: text} @ (A, D)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = projection from %1 {week: %2} : {week: int} @ (A, B)
+    %4 = group %1 by %3 : {key: {week: int}, value: {title: text} @ (E,)} @ (A, D)
+    %5 = field_access %4 "key" : {week: int} @ (A, D)
+    %6 = field_access %5 "week" : int @ (A, D)
+    %7 = field_access %4 "value" : {title: text} @ (A, D, E)
+    %8 = projection from %4 {week: %6, value: %7} : {week: int, value: {title: text} @ (E,)} @ (A, D)
+    %9 = field_access %8 "week" : int @ (A, D)
+    %10 = lift %0 to %8 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+    %11 = field_access %10 "title" : text @ (A, D)
+    %12 = projection from %8 {week: %9, t: %11} : {week: int, t: text} @ (A, D)
+  result:
+    [
+      [
+        {
+          "t": "Signals and Systems",
+          "week": 1
+        },
+        {
+          "t": "Signals and Systems",
+          "week": 2
+        },
+        {
+          "t": "Signals and Systems",
+          "week": 3
+        }
+      ],
+      [
+        {
+          "t": "Information Theory",
+          "week": 1
+        },
+        {
+          "t": "Information Theory",
+          "week": 2
+        },
+        {
+          "t": "Information Theory",
+          "week": 3
+        }
+      ],
+      [
+        {
+          "t": "VLSI Design",
+          "week": 1
+        },
+        {
+          "t": "VLSI Design",
+          "week": 2
+        },
+        {
+          "t": "VLSI Design",
+          "week": 3
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))]
+  '''
+  query: courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))
+  ast:
+    path @0:80
+      name_ref "courses" @0:7
+      value_projection @0:80
+        binder "c" @9:10
+        call "group" @14:79
+          name_ref "lectures" @20:28
+          named_arg "by" @30:40
+            struct @34:40
+              named_field "week" @35:39
+                name_ref "week" @35:39
+          named_arg "into" @42:78
+            struct @48:78
+              binder "g" @49:50
+              named_field "t" @54:64
+                path @57:64
+                  name_ref "c" @57:58
+                  field_access "title" @57:64
+              named_field "n" @66:77
+                call "count" @69:77
+                  name_ref "g" @75:76
+  type: {week: int, t: text, n: int} @ (A, D)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = projection from %1 {week: %2} : {week: int} @ (A, B)
+    %4 = group %1 by %3 : {key: {week: int}, value: {title: text} @ (E,)} @ (A, D)
+    %5 = field_access %4 "key" : {week: int} @ (A, D)
+    %6 = field_access %5 "week" : int @ (A, D)
+    %7 = lift %0 to %5 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+    %8 = field_access %7 "title" : text @ (A, D)
+    %9 = field_access %4 "value" : {title: text} @ (A, D, E)
+    %10 = aggregate count %9 : int @ (A, D)
+    %11 = projection from %5 {t: %8, n: %10} : {t: text, n: int} @ (A, D)
+    %12 = field_access %11 "t" : text @ (A, D)
+    %13 = field_access %11 "n" : int @ (A, D)
+    %14 = projection from %4 {week: %6, t: %12, n: %13} : {week: int, t: text, n: int} @ (A, D)
+  result:
+    [
+      [
+        {
+          "n": 1,
+          "t": "Signals and Systems",
+          "week": 1
+        },
+        {
+          "n": 1,
+          "t": "Signals and Systems",
+          "week": 2
+        },
+        {
+          "n": 1,
+          "t": "Signals and Systems",
+          "week": 3
+        }
+      ],
+      [
+        {
+          "n": 1,
+          "t": "Information Theory",
+          "week": 1
+        },
+        {
+          "n": 1,
+          "t": "Information Theory",
+          "week": 2
+        },
+        {
+          "n": 1,
+          "t": "Information Theory",
+          "week": 3
+        }
+      ],
+      [
+        {
+          "n": 1,
+          "t": "VLSI Design",
+          "week": 1
+        },
+        {
+          "n": 1,
+          "t": "VLSI Design",
+          "week": 2
+        },
+        {
+          "n": 1,
+          "t": "VLSI Design",
+          "week": 3
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => it.title)]
+  '''
+  query: courses.(c => it.title)
+  ast:
+    path @0:23
+      name_ref "courses" @0:7
+      value_projection @0:23
+        binder "c" @9:10
+        path @14:22
+          name_ref "it" @14:16
+          field_access "title" @14:22
+  error:
+    'it' is not bound here: the binder 'c' takes its place
+  
+    1 | courses.(c => it.title)
+      |               ^^
+  '''
+# ---
+# name: test_binder[courses.(c => lectures | ls => c.title)]
+  '''
+  query: courses.(c => lectures | ls => c.title)
+  ast:
+    path @0:39
+      name_ref "courses" @0:7
+      value_projection @0:39
+        binder "c" @9:10
+        pipe @14:38
+          binder "ls" @25:27
+          input:
+            name_ref "lectures" @14:22
+          body:
+            path @31:38
+              name_ref "c" @31:32
+              field_access "title" @31:38
+  type: text @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+  result:
+    [
+      "Signals and Systems",
+      "Information Theory",
+      "VLSI Design"
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => lectures.(c => c.week))]
+  '''
+  query: courses.(c => lectures.(c => c.week))
+  ast:
+    path @0:37
+      name_ref "courses" @0:7
+      value_projection @0:37
+        binder "c" @9:10
+        path @14:36
+          name_ref "lectures" @14:22
+          value_projection @14:36
+            binder "c" @24:25
+            path @29:35
+              name_ref "c" @29:30
+              field_access "week" @29:35
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+  result:
+    [
+      [
+        1,
+        2,
+        3
+      ],
+      [
+        1,
+        2,
+        3
+      ],
+      [
+        1,
+        2,
+        3
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))]
+  '''
+  query: courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))
+  ast:
+    path @0:88
+      name_ref "courses" @0:7
+      value_projection @0:88
+        binder "c" @9:10
+        path @14:87
+          name_ref "lectures" @14:22
+          value_projection @14:87
+            binder "l" @24:25
+            path @29:86
+              name_ref "labs" @29:33
+              value_projection @29:86
+                binder "b" @35:36
+                struct @40:85
+                  named_field "course" @41:56
+                    path @49:56
+                      name_ref "c" @49:50
+                      field_access "title" @49:56
+                  named_field "week" @58:70
+                    path @64:70
+                      name_ref "l" @64:65
+                      field_access "week" @64:70
+                  named_field "room" @72:84
+                    path @78:84
+                      name_ref "b" @78:79
+                      field_access "room" @78:84
+  type: {course: text, week: int, room: text} @ (A, B, C)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+    %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %3 = lift %1 to %2 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+    %4 = lift %0 to %3 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B, C)
+    %5 = field_access %4 "title" : text @ (A, B, C)
+    %6 = lift %2 to %3 zip_depth 2 : {week: int, title: text} @ (A, B, C)
+    %7 = field_access %6 "week" : int @ (A, B, C)
+    %8 = field_access %3 "room" : text @ (A, B, C)
+    %9 = projection from %3 {course: %5, week: %7, room: %8} : {course: text, week: int, room: text} @ (A, B, C)
+  result:
+    [
+      [
+        [
+          {
+            "course": "Signals and Systems",
+            "room": "Analog Lab",
+            "week": 1
+          },
+          {
+            "course": "Signals and Systems",
+            "room": "Signals Lab",
+            "week": 1
+          }
+        ],
+        [
+          {
+            "course": "Signals and Systems",
+            "room": "Analog Lab",
+            "week": 2
+          },
+          {
+            "course": "Signals and Systems",
+            "room": "Signals Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "course": "Signals and Systems",
+            "room": "Analog Lab",
+            "week": 3
+          },
+          {
+            "course": "Signals and Systems",
+            "room": "Signals Lab",
+            "week": 3
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "course": "Information Theory",
+            "room": "Comms Lab",
+            "week": 1
+          },
+          {
+            "course": "Information Theory",
+            "room": "Networks Lab",
+            "week": 1
+          }
+        ],
+        [
+          {
+            "course": "Information Theory",
+            "room": "Comms Lab",
+            "week": 2
+          },
+          {
+            "course": "Information Theory",
+            "room": "Networks Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "course": "Information Theory",
+            "room": "Comms Lab",
+            "week": 3
+          },
+          {
+            "course": "Information Theory",
+            "room": "Networks Lab",
+            "week": 3
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "course": "VLSI Design",
+            "room": "Clean Room",
+            "week": 1
+          },
+          {
+            "course": "VLSI Design",
+            "room": "CAD Lab",
+            "week": 1
+          }
+        ],
+        [
+          {
+            "course": "VLSI Design",
+            "room": "Clean Room",
+            "week": 2
+          },
+          {
+            "course": "VLSI Design",
+            "room": "CAD Lab",
+            "week": 2
+          }
+        ],
+        [
+          {
+            "course": "VLSI Design",
+            "room": "Clean Room",
+            "week": 3
+          },
+          {
+            "course": "VLSI Design",
+            "room": "CAD Lab",
+            "week": 3
+          }
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => lectures.{title, staff_name: c.staff_name})]
+  '''
+  query: courses.(c => lectures.{title, staff_name: c.staff_name})
+  ast:
+    path @0:57
+      name_ref "courses" @0:7
+      value_projection @0:57
+        binder "c" @9:10
+        path @14:56
+          name_ref "lectures" @14:22
+          struct_projection @14:56
+            struct @23:56
+              named_field "title" @24:29
+                name_ref "title" @24:29
+              named_field "staff_name" @31:55
+                path @43:55
+                  name_ref "c" @43:44
+                  field_access "staff_name" @43:55
+  type: {title: text, staff_name: text} @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "title" : text @ (A, B)
+    %3 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+    %4 = field_access %3 "staff_name" : text @ (A, B)
+    %5 = projection from %1 {title: %2, staff_name: %4} : {title: text, staff_name: text} @ (A, B)
+  result:
+    [
+      [
+        {
+          "staff_name": "Nyquist",
+          "title": "Continuous-Time Signals"
+        },
+        {
+          "staff_name": "Nyquist",
+          "title": "Fourier Series"
+        },
+        {
+          "staff_name": "Nyquist",
+          "title": "Laplace Transforms"
+        }
+      ],
+      [
+        {
+          "staff_name": "Shannon",
+          "title": "Entropy"
+        },
+        {
+          "staff_name": "Shannon",
+          "title": "Mutual Information"
+        },
+        {
+          "staff_name": "Shannon",
+          "title": "Channel Capacity"
+        }
+      ],
+      [
+        {
+          "staff_name": "Mead",
+          "title": "CMOS Logic"
+        },
+        {
+          "staff_name": "Mead",
+          "title": "Layout"
+        },
+        {
+          "staff_name": "Mead",
+          "title": "Timing"
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => lectures.{title, staff_name})]
+  '''
+  query: courses.(c => lectures.{title, staff_name})
+  ast:
+    path @0:43
+      name_ref "courses" @0:7
+      value_projection @0:43
+        binder "c" @9:10
+        path @14:42
+          name_ref "lectures" @14:22
+          struct_projection @14:42
+            struct @23:42
+              named_field "title" @24:29
+                name_ref "title" @24:29
+              named_field "staff_name" @31:41
+                name_ref "staff_name" @31:41
+  type: {title: text, staff_name: text} @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "title" : text @ (A, B)
+    %3 = field_access %0 "staff_name" : text @ (A,)
+    %4 = lift %3 to %1 zip_depth 1 : text @ (A, B)
+    %5 = projection from %1 {title: %2, staff_name: %4} : {title: text, staff_name: text} @ (A, B)
+  result:
+    [
+      [
+        {
+          "staff_name": "Nyquist",
+          "title": "Continuous-Time Signals"
+        },
+        {
+          "staff_name": "Nyquist",
+          "title": "Fourier Series"
+        },
+        {
+          "staff_name": "Nyquist",
+          "title": "Laplace Transforms"
+        }
+      ],
+      [
+        {
+          "staff_name": "Shannon",
+          "title": "Entropy"
+        },
+        {
+          "staff_name": "Shannon",
+          "title": "Mutual Information"
+        },
+        {
+          "staff_name": "Shannon",
+          "title": "Channel Capacity"
+        }
+      ],
+      [
+        {
+          "staff_name": "Mead",
+          "title": "CMOS Logic"
+        },
+        {
+          "staff_name": "Mead",
+          "title": "Layout"
+        },
+        {
+          "staff_name": "Mead",
+          "title": "Timing"
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => lectures.{w: it.week, t: c.title})]
+  '''
+  query: courses.(c => lectures.{w: it.week, t: c.title})
+  ast:
+    path @0:48
+      name_ref "courses" @0:7
+      value_projection @0:48
+        binder "c" @9:10
+        path @14:47
+          name_ref "lectures" @14:22
+          struct_projection @14:47
+            struct @23:47
+              named_field "w" @24:34
+                path @27:34
+                  name_ref "it" @27:29
+                  field_access "week" @27:34
+              named_field "t" @36:46
+                path @39:46
+                  name_ref "c" @39:40
+                  field_access "title" @39:46
+  type: {w: int, t: text} @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+    %4 = field_access %3 "title" : text @ (A, B)
+    %5 = projection from %1 {w: %2, t: %4} : {w: int, t: text} @ (A, B)
+  result:
+    [
+      [
+        {
+          "t": "Signals and Systems",
+          "w": 1
+        },
+        {
+          "t": "Signals and Systems",
+          "w": 2
+        },
+        {
+          "t": "Signals and Systems",
+          "w": 3
+        }
+      ],
+      [
+        {
+          "t": "Information Theory",
+          "w": 1
+        },
+        {
+          "t": "Information Theory",
+          "w": 2
+        },
+        {
+          "t": "Information Theory",
+          "w": 3
+        }
+      ],
+      [
+        {
+          "t": "VLSI Design",
+          "w": 1
+        },
+        {
+          "t": "VLSI Design",
+          "w": 2
+        },
+        {
+          "t": "VLSI Design",
+          "w": 3
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => lectures.{w: it.week})]
+  '''
+  query: courses.(c => lectures.{w: it.week})
+  ast:
+    path @0:36
+      name_ref "courses" @0:7
+      value_projection @0:36
+        binder "c" @9:10
+        path @14:35
+          name_ref "lectures" @14:22
+          struct_projection @14:35
+            struct @23:35
+              named_field "w" @24:34
+                path @27:34
+                  name_ref "it" @27:29
+                  field_access "week" @27:34
+  type: {w: int} @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = projection from %1 {w: %2} : {w: int} @ (A, B)
+  result:
+    [
+      [
+        {
+          "w": 1
+        },
+        {
+          "w": 2
+        },
+        {
+          "w": 3
+        }
+      ],
+      [
+        {
+          "w": 1
+        },
+        {
+          "w": 2
+        },
+        {
+          "w": 3
+        }
+      ],
+      [
+        {
+          "w": 1
+        },
+        {
+          "w": 2
+        },
+        {
+          "w": 3
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => lectures[it.week > 1].title)]
+  '''
+  query: courses.(c => lectures[it.week > 1].title)
+  ast:
+    path @0:42
+      name_ref "courses" @0:7
+      value_projection @0:42
+        binder "c" @9:10
+        path @14:41
+          name_ref "lectures" @14:22
+          bracket @14:35
+            binary_expr > @23:34
+              path @23:30
+                name_ref "it" @23:25
+                field_access "week" @23:30
+              literal 1 @33:34
+          field_access "title" @14:41
+  type: text @ (A, D)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = literal 1 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+    %7 = field_access %6 "title" : text @ (A, D)
+  result:
+    [
+      [
+        "Fourier Series",
+        "Laplace Transforms"
+      ],
+      [
+        "Mutual Information",
+        "Channel Capacity"
+      ],
+      [
+        "Layout",
+        "Timing"
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => lectures[l => it.week > 1])]
+  '''
+  query: courses.(c => lectures[l => it.week > 1])
+  ast:
+    path @0:41
+      name_ref "courses" @0:7
+      value_projection @0:41
+        binder "c" @9:10
+        path @14:40
+          name_ref "lectures" @14:22
+          bracket @14:40
+            binder "l" @23:24
+            binary_expr > @28:39
+              path @28:35
+                name_ref "it" @28:30
+                field_access "week" @28:35
+              literal 1 @38:39
+  error:
+    'it' is not bound here: the binder 'l' takes its place
+  
+    1 | courses.(c => lectures[l => it.week > 1])
+      |                             ^^
+  '''
+# ---
+# name: test_binder[courses.(c => title).(c)]
+  '''
+  query: courses.(c => title).(c)
+  ast:
+    path @0:24
+      name_ref "courses" @0:7
+      value_projection @0:20
+        binder "c" @9:10
+        name_ref "title" @14:19
+      value_projection @0:24
+        name_ref "c" @22:23
+  error:
+    name 'c' not in scope
+  
+    1 | courses.(c => title).(c)
+      |                       ^
+  '''
+# ---
+# name: test_binder[courses.(c => {c: 1, d: c})]
+  '''
+  query: courses.(c => {c: 1, d: c})
+  ast:
+    path @0:27
+      name_ref "courses" @0:7
+      value_projection @0:27
+        binder "c" @9:10
+        struct @14:26
+          named_field "c" @15:19
+            literal 1 @18:19
+          named_field "d" @21:25
+            name_ref "c" @24:25
+  type: {c: int, d: int} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = literal 1 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = projection from %0 {c: %2, d: %2} : {c: int, d: int} @ (A,)
+  result:
+    [
+      {
+        "c": 1,
+        "d": 1
+      },
+      {
+        "c": 1,
+        "d": 1
+      },
+      {
+        "c": 1,
+        "d": 1
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.(c => {g => e: g, t: c.title})]
+  '''
+  query: courses.(c => {g => e: g, t: c.title})
+  ast:
+    path @0:38
+      name_ref "courses" @0:7
+      value_projection @0:38
+        binder "c" @9:10
+        struct @14:37
+          binder "g" @15:16
+          named_field "e" @20:24
+            name_ref "g" @23:24
+          named_field "t" @26:36
+            path @29:36
+              name_ref "c" @29:30
+              field_access "title" @29:36
+  type: {e: {}, t: text} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = field_access %0 "title" : text @ (A,)
+    %3 = projection from %0 {e: %1, t: %2} : {e: {}, t: text} @ (A,)
+  result:
+    [
+      {
+        "e": {},
+        "t": "Signals and Systems"
+      },
+      {
+        "e": {},
+        "t": "Information Theory"
+      },
+      {
+        "e": {},
+        "t": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.(it => count(it.lectures))]
+  '''
+  query: courses.(it => count(it.lectures))
+  ast:
+    path @0:34
+      name_ref "courses" @0:7
+      value_projection @0:34
+        binder "it" @9:11
+        call "count" @15:33
+          path @21:32
+            name_ref "it" @21:23
+            field_access "lectures" @21:32
+  type: int @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+  result:
+    [
+      3,
+      3,
+      3
+    ]
+  '''
+# ---
+# name: test_binder[courses.(it => lectures.{w: it.week})]
+  '''
+  query: courses.(it => lectures.{w: it.week})
+  ast:
+    path @0:37
+      name_ref "courses" @0:7
+      value_projection @0:37
+        binder "it" @9:11
+        path @15:36
+          name_ref "lectures" @15:23
+          struct_projection @15:36
+            struct @24:36
+              named_field "w" @25:35
+                path @28:35
+                  name_ref "it" @28:30
+                  field_access "week" @28:35
+  type: {w: int} @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = projection from %1 {w: %2} : {w: int} @ (A, B)
+  result:
+    [
+      [
+        {
+          "w": 1
+        },
+        {
+          "w": 2
+        },
+        {
+          "w": 3
+        }
+      ],
+      [
+        {
+          "w": 1
+        },
+        {
+          "w": 2
+        },
+        {
+          "w": 3
+        }
+      ],
+      [
+        {
+          "w": 1
+        },
+        {
+          "w": 2
+        },
+        {
+          "w": 3
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(lectures | ls => count(ls))]
+  '''
+  query: courses.(lectures | ls => count(ls))
+  ast:
+    path @0:36
+      name_ref "courses" @0:7
+      value_projection @0:36
+        pipe @9:35
+          binder "ls" @20:22
+          input:
+            name_ref "lectures" @9:17
+          body:
+            call "count" @26:35
+              name_ref "ls" @32:34
+  type: int @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+  result:
+    [
+      3,
+      3,
+      3
+    ]
+  '''
+# ---
+# name: test_binder[courses.(lectures | ls => labs.(count(ls)))]
+  '''
+  query: courses.(lectures | ls => labs.(count(ls)))
+  ast:
+    path @0:43
+      name_ref "courses" @0:7
+      value_projection @0:43
+        pipe @9:42
+          binder "ls" @20:22
+          input:
+            name_ref "lectures" @9:17
+          body:
+            path @26:42
+              name_ref "labs" @26:30
+              value_projection @26:42
+                call "count" @32:41
+                  name_ref "ls" @38:40
+  type: int @ (A, C)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+    %3 = lift %1 to %2 zip_depth 1 : {week: int, title: text} @ (A, C, B)
+    %4 = aggregate count %3 : int @ (A, C)
+  result:
+    [
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        3
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(lectures | ls => {c: it, n: count(ls)})]
+  '''
+  query: courses.(lectures | ls => {c: it, n: count(ls)})
+  ast:
+    path @0:48
+      name_ref "courses" @0:7
+      value_projection @0:48
+        pipe @9:47
+          binder "ls" @20:22
+          input:
+            name_ref "lectures" @9:17
+          body:
+            struct @26:47
+              named_field "c" @27:32
+                name_ref "it" @30:32
+              named_field "n" @34:46
+                call "count" @37:46
+                  name_ref "ls" @43:45
+  type: {c: {}, n: int} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %3 = aggregate count %2 : int @ (A,)
+    %4 = projection from %0 {c: %1, n: %3} : {c: {}, n: int} @ (A,)
+  result:
+    [
+      {
+        "c": {},
+        "n": 3
+      },
+      {
+        "c": {},
+        "n": 3
+      },
+      {
+        "c": {},
+        "n": 3
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.(staff_name => lectures.{t: staff_name})]
+  '''
+  query: courses.(staff_name => lectures.{t: staff_name})
+  ast:
+    path @0:48
+      name_ref "courses" @0:7
+      value_projection @0:48
+        binder "staff_name" @9:19
+        path @23:47
+          name_ref "lectures" @23:31
+          struct_projection @23:47
+            struct @32:47
+              named_field "t" @33:46
+                name_ref "staff_name" @36:46
+  type: {t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+    %3 = projection from %1 {t: %2} : {t: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
+  result:
+    [
+      [
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Analog Lab",
+                "week": 1
+              },
+              {
+                "room": "Signals Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "Continuous-Time Signals",
+                "week": 1
+              },
+              {
+                "title": "Fourier Series",
+                "week": 2
+              },
+              {
+                "title": "Laplace Transforms",
+                "week": 3
+              }
+            ],
+            "staff_name": "Nyquist",
+            "title": "Signals and Systems"
+          }
+        },
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Analog Lab",
+                "week": 1
+              },
+              {
+                "room": "Signals Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "Continuous-Time Signals",
+                "week": 1
+              },
+              {
+                "title": "Fourier Series",
+                "week": 2
+              },
+              {
+                "title": "Laplace Transforms",
+                "week": 3
+              }
+            ],
+            "staff_name": "Nyquist",
+            "title": "Signals and Systems"
+          }
+        },
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Analog Lab",
+                "week": 1
+              },
+              {
+                "room": "Signals Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "Continuous-Time Signals",
+                "week": 1
+              },
+              {
+                "title": "Fourier Series",
+                "week": 2
+              },
+              {
+                "title": "Laplace Transforms",
+                "week": 3
+              }
+            ],
+            "staff_name": "Nyquist",
+            "title": "Signals and Systems"
+          }
+        }
+      ],
+      [
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Comms Lab",
+                "week": 1
+              },
+              {
+                "room": "Networks Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "Entropy",
+                "week": 1
+              },
+              {
+                "title": "Mutual Information",
+                "week": 2
+              },
+              {
+                "title": "Channel Capacity",
+                "week": 3
+              }
+            ],
+            "staff_name": "Shannon",
+            "title": "Information Theory"
+          }
+        },
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Comms Lab",
+                "week": 1
+              },
+              {
+                "room": "Networks Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "Entropy",
+                "week": 1
+              },
+              {
+                "title": "Mutual Information",
+                "week": 2
+              },
+              {
+                "title": "Channel Capacity",
+                "week": 3
+              }
+            ],
+            "staff_name": "Shannon",
+            "title": "Information Theory"
+          }
+        },
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Comms Lab",
+                "week": 1
+              },
+              {
+                "room": "Networks Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "Entropy",
+                "week": 1
+              },
+              {
+                "title": "Mutual Information",
+                "week": 2
+              },
+              {
+                "title": "Channel Capacity",
+                "week": 3
+              }
+            ],
+            "staff_name": "Shannon",
+            "title": "Information Theory"
+          }
+        }
+      ],
+      [
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Clean Room",
+                "week": 1
+              },
+              {
+                "room": "CAD Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "CMOS Logic",
+                "week": 1
+              },
+              {
+                "title": "Layout",
+                "week": 2
+              },
+              {
+                "title": "Timing",
+                "week": 3
+              }
+            ],
+            "staff_name": "Mead",
+            "title": "VLSI Design"
+          }
+        },
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Clean Room",
+                "week": 1
+              },
+              {
+                "room": "CAD Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "CMOS Logic",
+                "week": 1
+              },
+              {
+                "title": "Layout",
+                "week": 2
+              },
+              {
+                "title": "Timing",
+                "week": 3
+              }
+            ],
+            "staff_name": "Mead",
+            "title": "VLSI Design"
+          }
+        },
+        {
+          "t": {
+            "labs": [
+              {
+                "room": "Clean Room",
+                "week": 1
+              },
+              {
+                "room": "CAD Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "CMOS Logic",
+                "week": 1
+              },
+              {
+                "title": "Layout",
+                "week": 2
+              },
+              {
+                "title": "Timing",
+                "week": 3
+              }
+            ],
+            "staff_name": "Mead",
+            "title": "VLSI Design"
+          }
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(title => lectures.{t: title})]
+  '''
+  query: courses.(title => lectures.{t: title})
+  ast:
+    path @0:38
+      name_ref "courses" @0:7
+      value_projection @0:38
+        binder "title" @9:14
+        path @18:37
+          name_ref "lectures" @18:26
+          struct_projection @18:37
+            struct @27:37
+              named_field "t" @28:36
+                name_ref "title" @31:36
+  type: {t: text} @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "title" : text @ (A, B)
+    %3 = projection from %1 {t: %2} : {t: text} @ (A, B)
+  result:
+    [
+      [
+        {
+          "t": "Continuous-Time Signals"
+        },
+        {
+          "t": "Fourier Series"
+        },
+        {
+          "t": "Laplace Transforms"
+        }
+      ],
+      [
+        {
+          "t": "Entropy"
+        },
+        {
+          "t": "Mutual Information"
+        },
+        {
+          "t": "Channel Capacity"
+        }
+      ],
+      [
+        {
+          "t": "CMOS Logic"
+        },
+        {
+          "t": "Layout"
+        },
+        {
+          "t": "Timing"
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.(title => title.staff_name)]
+  '''
+  query: courses.(title => title.staff_name)
+  ast:
+    path @0:35
+      name_ref "courses" @0:7
+      value_projection @0:35
+        binder "title" @9:14
+        path @18:34
+          name_ref "title" @18:23
+          field_access "staff_name" @18:34
+  type: text @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "staff_name" : text @ (A,)
+  result:
+    [
+      "Nyquist",
+      "Shannon",
+      "Mead"
+    ]
+  '''
+# ---
+# name: test_binder[courses.lectures.(l => l.week * 2)]
+  '''
+  query: courses.lectures.(l => l.week * 2)
+  ast:
+    path @0:34
+      name_ref "courses" @0:7
+      field_access "lectures" @0:16
+      value_projection @0:34
+        binder "l" @18:19
+        binary_expr * @23:33
+          path @23:29
+            name_ref "l" @23:24
+            field_access "week" @23:29
+          literal 2 @32:33
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = literal 2 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr * %2 %4 : int @ (A, B)
+  result:
+    [
+      [
+        2,
+        4,
+        6
+      ],
+      [
+        2,
+        4,
+        6
+      ],
+      [
+        2,
+        4,
+        6
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.lectures.{x: {g => e: g, w: week}}]
+  '''
+  query: courses.lectures.{x: {g => e: g, w: week}}
+  ast:
+    path @0:42
+      name_ref "courses" @0:7
+      field_access "lectures" @0:16
+      struct_projection @0:42
+        struct @17:42
+          named_field "x" @18:41
+            struct @21:41
+              binder "g" @22:23
+              named_field "e" @27:31
+                name_ref "g" @30:31
+              named_field "w" @33:40
+                name_ref "week" @36:40
+  type: {x: {e: {}, w: int}} @ (A, B)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = projection from %1 {} : {} @ (A, B)
+    %3 = field_access %1 "week" : int @ (A, B)
+    %4 = projection from %1 {e: %2, w: %3} : {e: {}, w: int} @ (A, B)
+    %5 = projection from %1 {x: %4} : {x: {e: {}, w: int}} @ (A, B)
+  result:
+    [
+      [
+        {
+          "x": {
+            "e": {},
+            "w": 1
+          }
+        },
+        {
+          "x": {
+            "e": {},
+            "w": 2
+          }
+        },
+        {
+          "x": {
+            "e": {},
+            "w": 3
+          }
+        }
+      ],
+      [
+        {
+          "x": {
+            "e": {},
+            "w": 1
+          }
+        },
+        {
+          "x": {
+            "e": {},
+            "w": 2
+          }
+        },
+        {
+          "x": {
+            "e": {},
+            "w": 3
+          }
+        }
+      ],
+      [
+        {
+          "x": {
+            "e": {},
+            "w": 1
+          }
+        },
+        {
+          "x": {
+            "e": {},
+            "w": 2
+          }
+        },
+        {
+          "x": {
+            "e": {},
+            "w": 3
+          }
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.lectures[l => it.week > 1]]
+  '''
+  query: courses.lectures[l => it.week > 1]
+  ast:
+    path @0:34
+      name_ref "courses" @0:7
+      field_access "lectures" @0:16
+      bracket @0:34
+        binder "l" @17:18
+        binary_expr > @22:33
+          path @22:29
+            name_ref "it" @22:24
+            field_access "week" @22:29
+          literal 1 @32:33
+  error:
+    'it' is not bound here: the binder 'l' takes its place
+  
+    1 | courses.lectures[l => it.week > 1]
+      |                       ^^
+  '''
+# ---
+# name: test_binder[courses.lectures[l => l.week > 1].title]
+  '''
+  query: courses.lectures[l => l.week > 1].title
+  ast:
+    path @0:39
+      name_ref "courses" @0:7
+      field_access "lectures" @0:16
+      bracket @0:33
+        binder "l" @17:18
+        binary_expr > @22:32
+          path @22:28
+            name_ref "l" @22:23
+            field_access "week" @22:28
+          literal 1 @31:32
+      field_access "title" @0:39
+  type: text @ (A, D)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = literal 1 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+    %7 = field_access %6 "title" : text @ (A, D)
+  result:
+    [
+      [
+        "Fourier Series",
+        "Laplace Transforms"
+      ],
+      [
+        "Mutual Information",
+        "Channel Capacity"
+      ],
+      [
+        "Layout",
+        "Timing"
+      ]
+    ]
+  '''
+# ---
+# name: test_binder[courses.{c => *, n: count(c.lectures)}]
+  '''
+  query: courses.{c => *, n: count(c.lectures)}
+  ast:
+    path @0:38
+      name_ref "courses" @0:7
+      struct_projection @0:38
+        struct @8:38
+          binder "c" @9:10
+          star @14:15
+          named_field "n" @17:37
+            call "count" @20:37
+              path @26:36
+                name_ref "c" @26:27
+                field_access "lectures" @26:36
+  type: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "staff_name" : text @ (A,)
+    %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+    %5 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %6 = aggregate count %5 : int @ (A,)
+    %7 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4, n: %6} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
+  result:
+    [
+      {
+        "labs": [
+          {
+            "room": "Analog Lab",
+            "week": 1
+          },
+          {
+            "room": "Signals Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "Continuous-Time Signals",
+            "week": 1
+          },
+          {
+            "title": "Fourier Series",
+            "week": 2
+          },
+          {
+            "title": "Laplace Transforms",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Nyquist",
+        "title": "Signals and Systems"
+      },
+      {
+        "labs": [
+          {
+            "room": "Comms Lab",
+            "week": 1
+          },
+          {
+            "room": "Networks Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "Entropy",
+            "week": 1
+          },
+          {
+            "title": "Mutual Information",
+            "week": 2
+          },
+          {
+            "title": "Channel Capacity",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Shannon",
+        "title": "Information Theory"
+      },
+      {
+        "labs": [
+          {
+            "room": "Clean Room",
+            "week": 1
+          },
+          {
+            "room": "CAD Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "CMOS Logic",
+            "week": 1
+          },
+          {
+            "title": "Layout",
+            "week": 2
+          },
+          {
+            "title": "Timing",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Mead",
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{c => t: it.title}]
+  '''
+  query: courses.{c => t: it.title}
+  ast:
+    path @0:26
+      name_ref "courses" @0:7
+      struct_projection @0:26
+        struct @8:26
+          binder "c" @9:10
+          named_field "t" @14:25
+            path @17:25
+              name_ref "it" @17:19
+              field_access "title" @17:25
+  error:
+    'it' is not bound here: the binder 'c' takes its place
+  
+    1 | courses.{c => t: it.title}
+      |                  ^^
+  '''
+# ---
+# name: test_binder[courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}]
+  '''
+  query: courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}
+  ast:
+    path @0:64
+      name_ref "courses" @0:7
+      struct_projection @0:64
+        struct @8:64
+          binder "c" @9:10
+          named_field "title" @14:19
+            name_ref "title" @14:19
+          named_field "n" @21:41
+            call "count" @24:41
+              path @30:40
+                name_ref "c" @30:31
+                field_access "lectures" @30:40
+          named_field "l" @43:63
+            path @46:63
+              name_ref "c" @46:47
+              field_access "lectures" @46:56
+              struct_projection @46:63
+                struct @57:63
+                  named_field "week" @58:62
+                    name_ref "week" @58:62
+  type: {title: text, n: int, l: {week: int} @ (B,)} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %3 = aggregate count %2 : int @ (A,)
+    %4 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %5 = field_access %4 "week" : int @ (A, B)
+    %6 = projection from %4 {week: %5} : {week: int} @ (A, B)
+    %7 = projection from %0 {title: %1, n: %3, l: %6} : {title: text, n: int, l: {week: int} @ (B,)} @ (A,)
+  result:
+    [
+      {
+        "l": [
+          {
+            "week": 1
+          },
+          {
+            "week": 2
+          },
+          {
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "title": "Signals and Systems"
+      },
+      {
+        "l": [
+          {
+            "week": 1
+          },
+          {
+            "week": 2
+          },
+          {
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "title": "Information Theory"
+      },
+      {
+        "l": [
+          {
+            "week": 1
+          },
+          {
+            "week": 2
+          },
+          {
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}]
+  '''
+  query: courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}
+  ast:
+    path @0:93
+      name_ref "courses" @0:7
+      struct_projection @0:93
+        struct @8:93
+          binder "c" @9:10
+          named_field "w" @14:92
+            call "group" @17:92
+              name_ref "lectures" @23:31
+              named_arg "by" @33:53
+                struct @37:53
+                  binder "l" @38:39
+                  named_field "k" @43:52
+                    path @46:52
+                      name_ref "l" @46:47
+                      field_access "week" @46:52
+              named_arg "into" @55:91
+                struct @61:91
+                  binder "g" @62:63
+                  named_field "n" @67:78
+                    call "count" @70:78
+                      name_ref "g" @76:77
+                  named_field "t" @80:90
+                    path @83:90
+                      name_ref "c" @83:84
+                      field_access "title" @83:90
+  type: {w: {k: int, n: int, t: text} @ (D,)} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = projection from %1 {k: %2} : {k: int} @ (A, B)
+    %4 = group %1 by %3 : {key: {k: int}, value: {week: int, title: text} @ (E,)} @ (A, D)
+    %5 = field_access %4 "key" : {k: int} @ (A, D)
+    %6 = field_access %5 "k" : int @ (A, D)
+    %7 = field_access %4 "value" : {week: int, title: text} @ (A, D, E)
+    %8 = aggregate count %7 : int @ (A, D)
+    %9 = lift %0 to %5 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+    %10 = field_access %9 "title" : text @ (A, D)
+    %11 = projection from %5 {n: %8, t: %10} : {n: int, t: text} @ (A, D)
+    %12 = field_access %11 "n" : int @ (A, D)
+    %13 = field_access %11 "t" : text @ (A, D)
+    %14 = projection from %4 {k: %6, n: %12, t: %13} : {k: int, n: int, t: text} @ (A, D)
+    %15 = projection from %0 {w: %14} : {w: {k: int, n: int, t: text} @ (D,)} @ (A,)
+  result:
+    [
+      {
+        "w": [
+          {
+            "k": 1,
+            "n": 1,
+            "t": "Signals and Systems"
+          },
+          {
+            "k": 2,
+            "n": 1,
+            "t": "Signals and Systems"
+          },
+          {
+            "k": 3,
+            "n": 1,
+            "t": "Signals and Systems"
+          }
+        ]
+      },
+      {
+        "w": [
+          {
+            "k": 1,
+            "n": 1,
+            "t": "Information Theory"
+          },
+          {
+            "k": 2,
+            "n": 1,
+            "t": "Information Theory"
+          },
+          {
+            "k": 3,
+            "n": 1,
+            "t": "Information Theory"
+          }
+        ]
+      },
+      {
+        "w": [
+          {
+            "k": 1,
+            "n": 1,
+            "t": "VLSI Design"
+          },
+          {
+            "k": 2,
+            "n": 1,
+            "t": "VLSI Design"
+          },
+          {
+            "k": 3,
+            "n": 1,
+            "t": "VLSI Design"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{c => x: lectures.{t: c.title}}]
+  '''
+  query: courses.{c => x: lectures.{t: c.title}}
+  ast:
+    path @0:39
+      name_ref "courses" @0:7
+      struct_projection @0:39
+        struct @8:39
+          binder "c" @9:10
+          named_field "x" @14:38
+            path @17:38
+              name_ref "lectures" @17:25
+              struct_projection @17:38
+                struct @26:38
+                  named_field "t" @27:37
+                    path @30:37
+                      name_ref "c" @30:31
+                      field_access "title" @30:37
+  type: {x: {t: text} @ (B,)} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+    %3 = field_access %2 "title" : text @ (A, B)
+    %4 = projection from %1 {t: %3} : {t: text} @ (A, B)
+    %5 = projection from %0 {x: %4} : {x: {t: text} @ (B,)} @ (A,)
+  result:
+    [
+      {
+        "x": [
+          {
+            "t": "Signals and Systems"
+          },
+          {
+            "t": "Signals and Systems"
+          },
+          {
+            "t": "Signals and Systems"
+          }
+        ]
+      },
+      {
+        "x": [
+          {
+            "t": "Information Theory"
+          },
+          {
+            "t": "Information Theory"
+          },
+          {
+            "t": "Information Theory"
+          }
+        ]
+      },
+      {
+        "x": [
+          {
+            "t": "VLSI Design"
+          },
+          {
+            "t": "VLSI Design"
+          },
+          {
+            "t": "VLSI Design"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{c => x: {c => a: c}}]
+  '''
+  query: courses.{c => x: {c => a: c}}
+  ast:
+    path @0:29
+      name_ref "courses" @0:7
+      struct_projection @0:29
+        struct @8:29
+          binder "c" @9:10
+          named_field "x" @14:28
+            struct @17:28
+              binder "c" @18:19
+              named_field "a" @23:27
+                name_ref "c" @26:27
+  type: {x: {a: {}}} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = projection from %0 {a: %1} : {a: {}} @ (A,)
+    %3 = projection from %0 {x: %2} : {x: {a: {}}} @ (A,)
+  result:
+    [
+      {
+        "x": {
+          "a": {}
+        }
+      },
+      {
+        "x": {
+          "a": {}
+        }
+      },
+      {
+        "x": {
+          "a": {}
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{it => *, n: count(it.lectures)}]
+  '''
+  query: courses.{it => *, n: count(it.lectures)}
+  ast:
+    path @0:40
+      name_ref "courses" @0:7
+      struct_projection @0:40
+        struct @8:40
+          binder "it" @9:11
+          star @15:16
+          named_field "n" @18:39
+            call "count" @21:39
+              path @27:38
+                name_ref "it" @27:29
+                field_access "lectures" @27:38
+  type: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "staff_name" : text @ (A,)
+    %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+    %5 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %6 = aggregate count %5 : int @ (A,)
+    %7 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4, n: %6} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
+  result:
+    [
+      {
+        "labs": [
+          {
+            "room": "Analog Lab",
+            "week": 1
+          },
+          {
+            "room": "Signals Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "Continuous-Time Signals",
+            "week": 1
+          },
+          {
+            "title": "Fourier Series",
+            "week": 2
+          },
+          {
+            "title": "Laplace Transforms",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Nyquist",
+        "title": "Signals and Systems"
+      },
+      {
+        "labs": [
+          {
+            "room": "Comms Lab",
+            "week": 1
+          },
+          {
+            "room": "Networks Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "Entropy",
+            "week": 1
+          },
+          {
+            "title": "Mutual Information",
+            "week": 2
+          },
+          {
+            "title": "Channel Capacity",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Shannon",
+        "title": "Information Theory"
+      },
+      {
+        "labs": [
+          {
+            "room": "Clean Room",
+            "week": 1
+          },
+          {
+            "room": "CAD Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "CMOS Logic",
+            "week": 1
+          },
+          {
+            "title": "Layout",
+            "week": 2
+          },
+          {
+            "title": "Timing",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Mead",
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{title => *, n: count(lectures)}]
+  '''
+  query: courses.{title => *, n: count(lectures)}
+  ast:
+    path @0:40
+      name_ref "courses" @0:7
+      struct_projection @0:40
+        struct @8:40
+          binder "title" @9:14
+          star @18:19
+          named_field "n" @21:39
+            call "count" @24:39
+              name_ref "lectures" @30:38
+  type: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "staff_name" : text @ (A,)
+    %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+    %5 = aggregate count %3 : int @ (A,)
+    %6 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4, n: %5} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
+  result:
+    [
+      {
+        "labs": [
+          {
+            "room": "Analog Lab",
+            "week": 1
+          },
+          {
+            "room": "Signals Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "Continuous-Time Signals",
+            "week": 1
+          },
+          {
+            "title": "Fourier Series",
+            "week": 2
+          },
+          {
+            "title": "Laplace Transforms",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Nyquist",
+        "title": "Signals and Systems"
+      },
+      {
+        "labs": [
+          {
+            "room": "Comms Lab",
+            "week": 1
+          },
+          {
+            "room": "Networks Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "Entropy",
+            "week": 1
+          },
+          {
+            "title": "Mutual Information",
+            "week": 2
+          },
+          {
+            "title": "Channel Capacity",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Shannon",
+        "title": "Information Theory"
+      },
+      {
+        "labs": [
+          {
+            "room": "Clean Room",
+            "week": 1
+          },
+          {
+            "room": "CAD Lab",
+            "week": 2
+          }
+        ],
+        "lectures": [
+          {
+            "title": "CMOS Logic",
+            "week": 1
+          },
+          {
+            "title": "Layout",
+            "week": 2
+          },
+          {
+            "title": "Timing",
+            "week": 3
+          }
+        ],
+        "n": 3,
+        "staff_name": "Mead",
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{x: lectures.(l => it.week)}]
+  '''
+  query: courses.{x: lectures.(l => it.week)}
+  ast:
+    path @0:36
+      name_ref "courses" @0:7
+      struct_projection @0:36
+        struct @8:36
+          named_field "x" @9:35
+            path @12:35
+              name_ref "lectures" @12:20
+              value_projection @12:35
+                binder "l" @22:23
+                path @27:34
+                  name_ref "it" @27:29
+                  field_access "week" @27:34
+  error:
+    'it' is not bound here: the binder 'l' takes its place
+  
+    1 | courses.{x: lectures.(l => it.week)}
+      |                            ^^
+  '''
+# ---
+# name: test_binder[courses.{x: {g => a: g, t: title}}]
+  '''
+  query: courses.{x: {g => a: g, t: title}}
+  ast:
+    path @0:34
+      name_ref "courses" @0:7
+      struct_projection @0:34
+        struct @8:34
+          named_field "x" @9:33
+            struct @12:33
+              binder "g" @13:14
+              named_field "a" @18:22
+                name_ref "g" @21:22
+              named_field "t" @24:32
+                name_ref "title" @27:32
+  type: {x: {a: {}, t: text}} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = field_access %0 "title" : text @ (A,)
+    %3 = projection from %0 {a: %1, t: %2} : {a: {}, t: text} @ (A,)
+    %4 = projection from %0 {x: %3} : {x: {a: {}, t: text}} @ (A,)
+  result:
+    [
+      {
+        "x": {
+          "a": {},
+          "t": "Signals and Systems"
+        }
+      },
+      {
+        "x": {
+          "a": {},
+          "t": "Information Theory"
+        }
+      },
+      {
+        "x": {
+          "a": {},
+          "t": "VLSI Design"
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{x: {g => l: lectures.{e: g, week}}}]
+  '''
+  query: courses.{x: {g => l: lectures.{e: g, week}}}
+  ast:
+    path @0:44
+      name_ref "courses" @0:7
+      struct_projection @0:44
+        struct @8:44
+          named_field "x" @9:43
+            struct @12:43
+              binder "g" @13:14
+              named_field "l" @18:42
+                path @21:42
+                  name_ref "lectures" @21:29
+                  struct_projection @21:42
+                    struct @30:42
+                      named_field "e" @31:35
+                        name_ref "g" @34:35
+                      named_field "week" @37:41
+                        name_ref "week" @37:41
+  type: {x: {l: {e: {}, week: int} @ (B,)}} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = projection from %0 {} : {} @ (A,)
+    %3 = lift %2 to %1 zip_depth 1 : {} @ (A, B)
+    %4 = field_access %1 "week" : int @ (A, B)
+    %5 = projection from %1 {e: %3, week: %4} : {e: {}, week: int} @ (A, B)
+    %6 = projection from %0 {l: %5} : {l: {e: {}, week: int} @ (B,)} @ (A,)
+    %7 = projection from %0 {x: %6} : {x: {l: {e: {}, week: int} @ (B,)}} @ (A,)
+  result:
+    [
+      {
+        "x": {
+          "l": [
+            {
+              "e": {},
+              "week": 1
+            },
+            {
+              "e": {},
+              "week": 2
+            },
+            {
+              "e": {},
+              "week": 3
+            }
+          ]
+        }
+      },
+      {
+        "x": {
+          "l": [
+            {
+              "e": {},
+              "week": 1
+            },
+            {
+              "e": {},
+              "week": 2
+            },
+            {
+              "e": {},
+              "week": 3
+            }
+          ]
+        }
+      },
+      {
+        "x": {
+          "l": [
+            {
+              "e": {},
+              "week": 1
+            },
+            {
+              "e": {},
+              "week": 2
+            },
+            {
+              "e": {},
+              "week": 3
+            }
+          ]
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{x: {g => t: it.title}}]
+  '''
+  query: courses.{x: {g => t: it.title}}
+  ast:
+    path @0:31
+      name_ref "courses" @0:7
+      struct_projection @0:31
+        struct @8:31
+          named_field "x" @9:30
+            struct @12:30
+              binder "g" @13:14
+              named_field "t" @18:29
+                path @21:29
+                  name_ref "it" @21:23
+                  field_access "title" @21:29
+  error:
+    'it' is not bound here: the binder 'g' takes its place
+  
+    1 | courses.{x: {g => t: it.title}}
+      |                      ^^
+  '''
+# ---
+# name: test_binder[courses.{x: {g => y: {h => a: g, b: h}}}]
+  '''
+  query: courses.{x: {g => y: {h => a: g, b: h}}}
+  ast:
+    path @0:40
+      name_ref "courses" @0:7
+      struct_projection @0:40
+        struct @8:40
+          named_field "x" @9:39
+            struct @12:39
+              binder "g" @13:14
+              named_field "y" @18:38
+                struct @21:38
+                  binder "h" @22:23
+                  named_field "a" @27:31
+                    name_ref "g" @30:31
+                  named_field "b" @33:37
+                    name_ref "h" @36:37
+  type: {x: {y: {a: {}, b: {}}}} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = projection from %0 {} : {} @ (A,)
+    %3 = projection from %0 {a: %1, b: %2} : {a: {}, b: {}} @ (A,)
+    %4 = projection from %0 {y: %3} : {y: {a: {}, b: {}}} @ (A,)
+    %5 = projection from %0 {x: %4} : {x: {y: {a: {}, b: {}}}} @ (A,)
+  result:
+    [
+      {
+        "x": {
+          "y": {
+            "a": {},
+            "b": {}
+          }
+        }
+      },
+      {
+        "x": {
+          "y": {
+            "a": {},
+            "b": {}
+          }
+        }
+      },
+      {
+        "x": {
+          "y": {
+            "a": {},
+            "b": {}
+          }
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses.{x: {it => e: it}}]
+  '''
+  query: courses.{x: {it => e: it}}
+  ast:
+    path @0:26
+      name_ref "courses" @0:7
+      struct_projection @0:26
+        struct @8:26
+          named_field "x" @9:25
+            struct @12:25
+              binder "it" @13:15
+              named_field "e" @19:24
+                name_ref "it" @22:24
+  type: {x: {e: {}}} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = projection from %0 {e: %1} : {e: {}} @ (A,)
+    %3 = projection from %0 {x: %2} : {x: {e: {}}} @ (A,)
+  result:
+    [
+      {
+        "x": {
+          "e": {}
+        }
+      },
+      {
+        "x": {
+          "e": {}
+        }
+      },
+      {
+        "x": {
+          "e": {}
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_binder[courses[c => {g => a: it.title}.a = "x"]]
+  '''
+  query: courses[c => {g => a: it.title}.a = "x"]
+  ast:
+    path @0:40
+      name_ref "courses" @0:7
+      bracket @0:40
+        binder "c" @8:9
+        binary_expr = @13:39
+          path @13:33
+            struct @13:31
+              binder "g" @14:15
+              named_field "a" @19:30
+                path @22:30
+                  name_ref "it" @22:24
+                  field_access "title" @22:30
+            field_access "a" @13:33
+          literal 'x' @36:39
+  error:
+    'it' is not bound here: the binder 'g' takes its place
+  
+    1 | courses[c => {g => a: it.title}.a = "x"]
+      |                       ^^
+  '''
+# ---
+# name: test_binder[courses[false].{x: {g => a: g}}]
+  '''
+  query: courses[false].{x: {g => a: g}}
+  ast:
+    path @0:31
+      name_ref "courses" @0:7
+      bracket @0:14
+        literal False @8:13
+      struct_projection @0:31
+        struct @15:31
+          named_field "x" @16:30
+            struct @19:30
+              binder "g" @20:21
+              named_field "a" @25:29
+                name_ref "g" @28:29
+  type: {x: {a: {}}} @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+    %4 = projection from %3 {} : {} @ (D,)
+    %5 = projection from %3 {a: %4} : {a: {}} @ (D,)
+    %6 = projection from %3 {x: %5} : {x: {a: {}}} @ (D,)
+  result:
+    []
+  '''
+# ---
+# name: test_binder[group(results, by: {g: grade}, into: {g => n: count(g)})]
+  '''
+  query: group(results, by: {g: grade}, into: {g => n: count(g)})
+  ast:
+    call "group" @0:56
+      name_ref "results" @6:13
+      named_arg "by" @15:29
+        struct @19:29
+          named_field "g" @20:28
+            name_ref "grade" @23:28
+      named_arg "into" @31:55
+        struct @37:55
+          binder "g" @38:39
+          named_field "n" @43:54
+            call "count" @46:54
+              name_ref "g" @52:53
+  type: {g: int, n: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = projection from %0 {g: %1} : {g: int} @ (A,)
+    %3 = group %0 by %2 : {key: {g: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {g: int} @ (B,)
+    %5 = field_access %4 "g" : int @ (B,)
+    %6 = field_access %3 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+    %9 = field_access %8 "n" : int @ (B,)
+    %10 = projection from %3 {g: %5, n: %9} : {g: int, n: int} @ (B,)
+  result:
+    [
+      {
+        "g": 91,
+        "n": 1
+      },
+      {
+        "g": 88,
+        "n": 1
+      },
+      {
+        "g": 94,
+        "n": 1
+      },
+      {
+        "g": 89,
+        "n": 1
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {r => *})]
+  '''
+  query: group(results, by: {r => *})
+  ast:
+    call "group" @0:28
+      name_ref "results" @6:13
+      named_arg "by" @15:27
+        struct @19:27
+          binder "r" @20:21
+          star @25:26
+  type: {student_name: text, course_title: text, grade: int, value: {} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = field_access %0 "course_title" : text @ (A,)
+    %3 = field_access %0 "grade" : int @ (A,)
+    %4 = projection from %0 {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
+    %5 = group %0 by %4 : {key: {student_name: text, course_title: text, grade: int}, value: {} @ (C,)} @ (B,)
+    %6 = field_access %5 "key" : {student_name: text, course_title: text, grade: int} @ (B,)
+    %7 = field_access %6 "student_name" : text @ (B,)
+    %8 = field_access %6 "course_title" : text @ (B,)
+    %9 = field_access %6 "grade" : int @ (B,)
+    %10 = field_access %5 "value" : {} @ (B, C)
+    %11 = projection from %5 {student_name: %7, course_title: %8, grade: %9, value: %10} : {student_name: text, course_title: text, grade: int, value: {} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "student_name": "Ada",
+        "value": [
+          {}
+        ]
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 88,
+        "student_name": "Grace",
+        "value": [
+          {}
+        ]
+      },
+      {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine",
+        "value": [
+          {}
+        ]
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 89,
+        "student_name": "Ada",
+        "value": [
+          {}
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {r => grade: r.grade})]
+  '''
+  query: group(results, by: {r => grade: r.grade})
+  ast:
+    call "group" @0:41
+      name_ref "results" @6:13
+      named_arg "by" @15:40
+        struct @19:40
+          binder "r" @20:21
+          named_field "grade" @25:39
+            path @32:39
+              name_ref "r" @32:33
+              field_access "grade" @32:39
+  type: {grade: int, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = projection from %0 {grade: %1} : {grade: int} @ (A,)
+    %3 = group %0 by %2 : {key: {grade: int}, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {grade: int} @ (B,)
+    %5 = field_access %4 "grade" : int @ (B,)
+    %6 = field_access %3 "value" : {student_name: text, course_title: text} @ (B, C)
+    %7 = projection from %3 {grade: %5, value: %6} : {grade: int, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "grade": 91,
+        "value": [
+          {
+            "course_title": "Signals and Systems",
+            "student_name": "Ada"
+          }
+        ]
+      },
+      {
+        "grade": 88,
+        "value": [
+          {
+            "course_title": "Information Theory",
+            "student_name": "Grace"
+          }
+        ]
+      },
+      {
+        "grade": 94,
+        "value": [
+          {
+            "course_title": "VLSI Design",
+            "student_name": "Katherine"
+          }
+        ]
+      },
+      {
+        "grade": 89,
+        "value": [
+          {
+            "course_title": "Information Theory",
+            "student_name": "Ada"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {r => k: it.grade})]
+  '''
+  query: group(results, by: {r => k: it.grade})
+  ast:
+    call "group" @0:38
+      name_ref "results" @6:13
+      named_arg "by" @15:37
+        struct @19:37
+          binder "r" @20:21
+          named_field "k" @25:36
+            path @28:36
+              name_ref "it" @28:30
+              field_access "grade" @28:36
+  error:
+    'it' is not bound here: the binder 'r' takes its place
+  
+    1 | group(results, by: {r => k: it.grade})
+      |                             ^^
+  '''
+# ---
+# name: test_binder[group(results, by: {r => k: r.grade})]
+  '''
+  query: group(results, by: {r => k: r.grade})
+  ast:
+    call "group" @0:37
+      name_ref "results" @6:13
+      named_arg "by" @15:36
+        struct @19:36
+          binder "r" @20:21
+          named_field "k" @25:35
+            path @28:35
+              name_ref "r" @28:29
+              field_access "grade" @28:35
+  type: {k: int, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = projection from %0 {k: %1} : {k: int} @ (A,)
+    %3 = group %0 by %2 : {key: {k: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {k: int} @ (B,)
+    %5 = field_access %4 "k" : int @ (B,)
+    %6 = field_access %3 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+    %7 = projection from %3 {k: %5, value: %6} : {k: int, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "k": 91,
+        "value": [
+          {
+            "course_title": "Signals and Systems",
+            "grade": 91,
+            "student_name": "Ada"
+          }
+        ]
+      },
+      {
+        "k": 88,
+        "value": [
+          {
+            "course_title": "Information Theory",
+            "grade": 88,
+            "student_name": "Grace"
+          }
+        ]
+      },
+      {
+        "k": 94,
+        "value": [
+          {
+            "course_title": "VLSI Design",
+            "grade": 94,
+            "student_name": "Katherine"
+          }
+        ]
+      },
+      {
+        "k": 89,
+        "value": [
+          {
+            "course_title": "Information Theory",
+            "grade": 89,
+            "student_name": "Ada"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {r => k: r.grade}, into: {r => n: count(r)})]
+  '''
+  query: group(results, by: {r => k: r.grade}, into: {r => n: count(r)})
+  ast:
+    call "group" @0:63
+      name_ref "results" @6:13
+      named_arg "by" @15:36
+        struct @19:36
+          binder "r" @20:21
+          named_field "k" @25:35
+            path @28:35
+              name_ref "r" @28:29
+              field_access "grade" @28:35
+      named_arg "into" @38:62
+        struct @44:62
+          binder "r" @45:46
+          named_field "n" @50:61
+            call "count" @53:61
+              name_ref "r" @59:60
+  type: {k: int, n: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = projection from %0 {k: %1} : {k: int} @ (A,)
+    %3 = group %0 by %2 : {key: {k: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {k: int} @ (B,)
+    %5 = field_access %4 "k" : int @ (B,)
+    %6 = field_access %3 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+    %9 = field_access %8 "n" : int @ (B,)
+    %10 = projection from %3 {k: %5, n: %9} : {k: int, n: int} @ (B,)
+  result:
+    [
+      {
+        "k": 91,
+        "n": 1
+      },
+      {
+        "k": 88,
+        "n": 1
+      },
+      {
+        "k": 94,
+        "n": 1
+      },
+      {
+        "k": 89,
+        "n": 1
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {r => r})]
+  '''
+  query: group(results, by: {r => r})
+  ast:
+    call "group" @0:28
+      name_ref "results" @6:13
+      named_arg "by" @15:27
+        struct @19:27
+          binder "r" @20:21
+          named_field "r" @25:26
+            name_ref "r" @25:26
+  type: {r: {student_name: text, course_title: text, grade: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = projection from %0 {r: %0} : {r: {student_name: text, course_title: text, grade: int}} @ (A,)
+    %2 = group %0 by %1 : {key: {r: {student_name: text, course_title: text, grade: int}}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+    %3 = field_access %2 "key" : {r: {student_name: text, course_title: text, grade: int}} @ (B,)
+    %4 = field_access %3 "r" : {student_name: text, course_title: text, grade: int} @ (B,)
+    %5 = field_access %2 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+    %6 = projection from %2 {r: %4, value: %5} : {r: {student_name: text, course_title: text, grade: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "r": {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
+        "value": [
+          {
+            "course_title": "Signals and Systems",
+            "grade": 91,
+            "student_name": "Ada"
+          }
+        ]
+      },
+      {
+        "r": {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        },
+        "value": [
+          {
+            "course_title": "Information Theory",
+            "grade": 88,
+            "student_name": "Grace"
+          }
+        ]
+      },
+      {
+        "r": {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        },
+        "value": [
+          {
+            "course_title": "VLSI Design",
+            "grade": 94,
+            "student_name": "Katherine"
+          }
+        ]
+      },
+      {
+        "r": {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        },
+        "value": [
+          {
+            "course_title": "Information Theory",
+            "grade": 89,
+            "student_name": "Ada"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => *, grade: 1})]
+  '''
+  query: group(results, by: {student_name}, into: {g => *, grade: 1})
+  ast:
+    call "group" @0:60
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:59
+        struct @41:59
+          binder "g" @42:43
+          star @47:48
+          named_field "grade" @50:58
+            literal 1 @57:58
+  error:
+    duplicate field 'grade'
+  
+    1 | group(results, by: {student_name}, into: {g => *, grade: 1})
+      |                                                   ^^^^^^^^
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => *})]
+  '''
+  query: group(results, by: {student_name}, into: {g => *})
+  ast:
+    call "group" @0:50
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:49
+        struct @41:49
+          binder "g" @42:43
+          star @47:48
+  type: {student_name: text, course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = field_access %6 "course_title" : text @ (B, C)
+    %8 = field_access %6 "grade" : int @ (B, C)
+    %9 = projection from %4 {course_title: %7, grade: %8} : {course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+    %10 = field_access %9 "course_title" : text @ (B, C)
+    %11 = field_access %9 "grade" : int @ (B, C)
+    %12 = projection from %3 {student_name: %5, course_title: %10, grade: %11} : {student_name: text, course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "course_title": [
+          "Signals and Systems",
+          "Information Theory"
+        ],
+        "grade": [
+          91,
+          89
+        ],
+        "student_name": "Ada"
+      },
+      {
+        "course_title": [
+          "Information Theory"
+        ],
+        "grade": [
+          88
+        ],
+        "student_name": "Grace"
+      },
+      {
+        "course_title": [
+          "VLSI Design"
+        ],
+        "grade": [
+          94
+        ],
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => g})]
+  '''
+  query: group(results, by: {student_name}, into: {g => g})
+  ast:
+    call "group" @0:50
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:49
+        struct @41:49
+          binder "g" @42:43
+          named_field "g" @47:48
+            name_ref "g" @47:48
+  type: {student_name: text, g: {course_title: text, grade: int} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = projection from %4 {g: %6} : {g: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %8 = field_access %7 "g" : {course_title: text, grade: int} @ (B, C)
+    %9 = projection from %3 {student_name: %5, g: %8} : {student_name: text, g: {course_title: text, grade: int} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "g": [
+          {
+            "course_title": "Signals and Systems",
+            "grade": 91
+          },
+          {
+            "course_title": "Information Theory",
+            "grade": 89
+          }
+        ],
+        "student_name": "Ada"
+      },
+      {
+        "g": [
+          {
+            "course_title": "Information Theory",
+            "grade": 88
+          }
+        ],
+        "student_name": "Grace"
+      },
+      {
+        "g": [
+          {
+            "course_title": "VLSI Design",
+            "grade": 94
+          }
+        ],
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => n: count(g), grade})]
+  '''
+  query: group(results, by: {student_name}, into: {g => n: count(g), grade})
+  ast:
+    call "group" @0:67
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:66
+        struct @41:66
+          binder "g" @42:43
+          named_field "n" @47:58
+            call "count" @50:58
+              name_ref "g" @56:57
+          named_field "grade" @60:65
+            name_ref "grade" @60:65
+  type: {student_name: text, n: int, grade: int @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = field_access %6 "grade" : int @ (B, C)
+    %9 = projection from %4 {n: %7, grade: %8} : {n: int, grade: int @ (C,)} @ (B,)
+    %10 = field_access %9 "n" : int @ (B,)
+    %11 = field_access %9 "grade" : int @ (B, C)
+    %12 = projection from %3 {student_name: %5, n: %10, grade: %11} : {student_name: text, n: int, grade: int @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "grade": [
+          91,
+          89
+        ],
+        "n": 2,
+        "student_name": "Ada"
+      },
+      {
+        "grade": [
+          88
+        ],
+        "n": 1,
+        "student_name": "Grace"
+      },
+      {
+        "grade": [
+          94
+        ],
+        "n": 1,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}]
+  '''
+  query: group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}
+  ast:
+    path @0:67
+      call "group" @0:60
+        name_ref "results" @6:13
+        named_arg "by" @15:33
+          struct @19:33
+            named_field "student_name" @20:32
+              name_ref "student_name" @20:32
+        named_arg "into" @35:59
+          struct @41:59
+            binder "g" @42:43
+            named_field "n" @47:58
+              call "count" @50:58
+                name_ref "g" @56:57
+      struct_projection @0:67
+        struct @61:67
+          named_field "x" @62:66
+            name_ref "g" @65:66
+  error:
+    name 'g' not in scope
+  
+    1 | group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}
+      |                                                                  ^
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => n: count(g)})]
+  '''
+  query: group(results, by: {student_name}, into: {g => n: count(g)})
+  ast:
+    call "group" @0:60
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:59
+        struct @41:59
+          binder "g" @42:43
+          named_field "n" @47:58
+            call "count" @50:58
+              name_ref "g" @56:57
+  type: {student_name: text, n: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+    %9 = field_access %8 "n" : int @ (B,)
+    %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
+  result:
+    [
+      {
+        "n": 2,
+        "student_name": "Ada"
+      },
+      {
+        "n": 1,
+        "student_name": "Grace"
+      },
+      {
+        "n": 1,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => n: count(it)})]
+  '''
+  query: group(results, by: {student_name}, into: {g => n: count(it)})
+  ast:
+    call "group" @0:61
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:60
+        struct @41:60
+          binder "g" @42:43
+          named_field "n" @47:59
+            call "count" @50:59
+              name_ref "it" @56:58
+  error:
+    'it' is not bound here: the binder 'g' takes its place
+  
+    1 | group(results, by: {student_name}, into: {g => n: count(it)})
+      |                                                         ^^
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})]
+  '''
+  query: group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)].course_title})
+  ast:
+    call "group" @0:90
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:89
+        struct @41:89
+          binder "g" @42:43
+          named_field "top" @47:88
+            path @52:88
+              name_ref "g" @52:53
+              bracket @52:75
+                binary_expr = @54:74
+                  name_ref "grade" @54:59
+                  call "max" @62:74
+                    path @66:73
+                      name_ref "g" @66:67
+                      field_access "grade" @66:73
+              field_access "course_title" @52:88
+  type: {student_name: text, top: text @ (D,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = field_access %6 "grade" : int @ (B, C)
+    %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
+    %9 = field_access %8 "grade" : int @ (B, C, C)
+    %10 = aggregate max %9 : int @ (B, C)
+    %11 = binary_expr = %7 %10 : bool @ (B, C)
+    %12 = filter %6 by %11 : {course_title: text, grade: int} @ (B, D)
+    %13 = field_access %12 "course_title" : text @ (B, D)
+    %14 = projection from %4 {top: %13} : {top: text @ (D,)} @ (B,)
+    %15 = field_access %14 "top" : text @ (B, D)
+    %16 = projection from %3 {student_name: %5, top: %15} : {student_name: text, top: text @ (D,)} @ (B,)
+  result:
+    [
+      {
+        "student_name": "Ada",
+        "top": [
+          "Signals and Systems"
+        ]
+      },
+      {
+        "student_name": "Grace",
+        "top": [
+          "Information Theory"
+        ]
+      },
+      {
+        "student_name": "Katherine",
+        "top": [
+          "VLSI Design"
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})]
+  '''
+  query: group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})
+  ast:
+    call "group" @0:79
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:78
+        struct @41:78
+          binder "g" @42:43
+          named_field "x" @47:77
+            path @50:77
+              name_ref "g" @50:51
+              struct_projection @50:77
+                struct @52:77
+                  named_field "d" @53:76
+                    binary_expr - @56:76
+                      name_ref "grade" @56:61
+                      call "avg" @64:76
+                        path @68:75
+                          name_ref "g" @68:69
+                          field_access "grade" @68:75
+  type: {student_name: text, x: {d: float} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = field_access %6 "grade" : int @ (B, C)
+    %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
+    %9 = field_access %8 "grade" : int @ (B, C, C)
+    %10 = aggregate avg %9 : float @ (B, C)
+    %11 = binary_expr - %7 %10 : float @ (B, C)
+    %12 = projection from %6 {d: %11} : {d: float} @ (B, C)
+    %13 = projection from %4 {x: %12} : {x: {d: float} @ (C,)} @ (B,)
+    %14 = field_access %13 "x" : {d: float} @ (B, C)
+    %15 = projection from %3 {student_name: %5, x: %14} : {student_name: text, x: {d: float} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "student_name": "Ada",
+        "x": [
+          {
+            "d": 1.0
+          },
+          {
+            "d": -1.0
+          }
+        ]
+      },
+      {
+        "student_name": "Grace",
+        "x": [
+          {
+            "d": 0.0
+          }
+        ]
+      },
+      {
+        "student_name": "Katherine",
+        "x": [
+          {
+            "d": 0.0
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g => x: {n: count(it)}})]
+  '''
+  query: group(results, by: {student_name}, into: {g => x: {n: count(it)}})
+  ast:
+    call "group" @0:66
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:65
+        struct @41:65
+          binder "g" @42:43
+          named_field "x" @47:64
+            struct @50:64
+              named_field "n" @51:63
+                call "count" @54:63
+                  name_ref "it" @60:62
+  error:
+    aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+    1 | group(results, by: {student_name}, into: {g => x: {n: count(it)}})
+      |                                                       ^^^^^^^^^
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {g =>})]
+  '''
+  query: group(results, by: {student_name}, into: {g =>})
+  ast:
+    call "group" @0:48
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:47
+        struct @41:47
+          binder "g" @42:43
+  type: {student_name: text} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = projection from %3 {student_name: %5} : {student_name: text} @ (B,)
+  result:
+    [
+      {
+        "student_name": "Ada"
+      },
+      {
+        "student_name": "Grace"
+      },
+      {
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {grade => n: count(grade)})]
+  '''
+  query: group(results, by: {student_name}, into: {grade => n: count(grade)})
+  ast:
+    call "group" @0:68
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:67
+        struct @41:67
+          binder "grade" @42:47
+          named_field "n" @51:66
+            call "count" @54:66
+              name_ref "grade" @60:65
+  type: {student_name: text, n: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+    %9 = field_access %8 "n" : int @ (B,)
+    %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
+  result:
+    [
+      {
+        "n": 2,
+        "student_name": "Ada"
+      },
+      {
+        "n": 1,
+        "student_name": "Grace"
+      },
+      {
+        "n": 1,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {it => n: count(it)})]
+  '''
+  query: group(results, by: {student_name}, into: {it => n: count(it)})
+  ast:
+    call "group" @0:62
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:61
+        struct @41:61
+          binder "it" @42:44
+          named_field "n" @48:60
+            call "count" @51:60
+              name_ref "it" @57:59
+  type: {student_name: text, n: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+    %9 = field_access %8 "n" : int @ (B,)
+    %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
+  result:
+    [
+      {
+        "n": 2,
+        "student_name": "Ada"
+      },
+      {
+        "n": 1,
+        "student_name": "Grace"
+      },
+      {
+        "n": 1,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {student_name => n: count(student_name)})]
+  '''
+  query: group(results, by: {student_name}, into: {student_name => n: count(student_name)})
+  ast:
+    call "group" @0:82
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:81
+        struct @41:81
+          binder "student_name" @42:54
+          named_field "n" @58:80
+            call "count" @61:80
+              name_ref "student_name" @67:79
+  type: {student_name: text, n: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = projection from %4 {n: %7} : {n: int} @ (B,)
+    %9 = field_access %8 "n" : int @ (B,)
+    %10 = projection from %3 {student_name: %5, n: %9} : {student_name: text, n: int} @ (B,)
+  result:
+    [
+      {
+        "n": 2,
+        "student_name": "Ada"
+      },
+      {
+        "n": 1,
+        "student_name": "Grace"
+      },
+      {
+        "n": 1,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})]
+  '''
+  query: group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})
+  ast:
+    call "group" @0:75
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:74
+        struct @41:74
+          named_field "x" @42:73
+            struct @45:73
+              binder "g" @46:47
+              named_field "e" @51:55
+                name_ref "g" @54:55
+              named_field "n" @57:72
+                call "count" @60:72
+                  name_ref "grade" @66:71
+  type: {student_name: text, x: {e: {}, n: int}} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = projection from %4 {} : {} @ (B,)
+    %7 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %8 = field_access %7 "grade" : int @ (B, C)
+    %9 = aggregate count %8 : int @ (B,)
+    %10 = projection from %4 {e: %6, n: %9} : {e: {}, n: int} @ (B,)
+    %11 = projection from %4 {x: %10} : {x: {e: {}, n: int}} @ (B,)
+    %12 = field_access %11 "x" : {e: {}, n: int} @ (B,)
+    %13 = projection from %3 {student_name: %5, x: %12} : {student_name: text, x: {e: {}, n: int}} @ (B,)
+  result:
+    [
+      {
+        "student_name": "Ada",
+        "x": {
+          "e": {},
+          "n": 2
+        }
+      },
+      {
+        "student_name": "Grace",
+        "x": {
+          "e": {},
+          "n": 1
+        }
+      },
+      {
+        "student_name": "Katherine",
+        "x": {
+          "e": {},
+          "n": 1
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_binder[group(results, by: {student_name}, into: {x: {h => n: count(it)}})]
+  '''
+  query: group(results, by: {student_name}, into: {x: {h => n: count(it)}})
+  ast:
+    call "group" @0:66
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:65
+        struct @41:65
+          named_field "x" @42:64
+            struct @45:64
+              binder "h" @46:47
+              named_field "n" @51:63
+                call "count" @54:63
+                  name_ref "it" @60:62
+  error:
+    'it' is not bound here: the binder 'h' takes its place
+  
+    1 | group(results, by: {student_name}, into: {x: {h => n: count(it)}})
+      |                                                             ^^
+  '''
+# ---
+# name: test_binder[results | it => count(it)]
+  '''
+  query: results | it => count(it)
+  ast:
+    pipe @0:25
+      binder "it" @10:12
+      input:
+        name_ref "results" @0:7
+      body:
+        call "count" @16:25
+          name_ref "it" @22:24
+  type: int
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = aggregate count %0 : int
+  result:
+    4
+  '''
+# ---
+# name: test_binder[results | rs => count(rs) | n => n + 1]
+  '''
+  query: results | rs => count(rs) | n => n + 1
+  ast:
+    pipe @0:38
+      binder "n" @28:29
+      input:
+        pipe @0:25
+          binder "rs" @10:12
+          input:
+            name_ref "results" @0:7
+          body:
+            call "count" @16:25
+              name_ref "rs" @22:24
+      body:
+        binary_expr + @33:38
+          name_ref "n" @33:34
+          literal 1 @37:38
+  type: int
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = aggregate count %0 : int
+    %2 = literal 1 : int
+    %3 = binary_expr + %1 %2 : int
+  result:
+    5
+  '''
+# ---
+# name: test_binder[results | rs => count(rs) | n => n + count(rs)]
+  '''
+  query: results | rs => count(rs) | n => n + count(rs)
+  ast:
+    pipe @0:46
+      binder "n" @28:29
+      input:
+        pipe @0:25
+          binder "rs" @10:12
+          input:
+            name_ref "results" @0:7
+          body:
+            call "count" @16:25
+              name_ref "rs" @22:24
+      body:
+        binary_expr + @33:46
+          name_ref "n" @33:34
+          call "count" @37:46
+            name_ref "rs" @43:45
+  error:
+    name 'rs' not in scope
+  
+    1 | results | rs => count(rs) | n => n + count(rs)
+      |                                            ^^
+  '''
+# ---
+# name: test_binder[results | rs => count(rs)]
+  '''
+  query: results | rs => count(rs)
+  ast:
+    pipe @0:25
+      binder "rs" @10:12
+      input:
+        name_ref "results" @0:7
+      body:
+        call "count" @16:25
+          name_ref "rs" @22:24
+  type: int
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = aggregate count %0 : int
+  result:
+    4
+  '''
+# ---
+# name: test_binder[results | {g => n: count(it)}]
+  '''
+  query: results | {g => n: count(it)}
+  ast:
+    pipe @0:29
+      input:
+        name_ref "results" @0:7
+      body:
+        struct @10:29
+          binder "g" @11:12
+          named_field "n" @16:28
+            call "count" @19:28
+              name_ref "it" @25:27
+  error:
+    'it' is not bound here: the binder 'g' takes its place
+  
+    1 | results | {g => n: count(it)}
+      |                          ^^
+  '''
+# ---
+# name: test_binder[results | {g => n: count(results), e: g}]
+  '''
+  query: results | {g => n: count(results), e: g}
+  ast:
+    pipe @0:40
+      input:
+        name_ref "results" @0:7
+      body:
+        struct @10:40
+          binder "g" @11:12
+          named_field "n" @16:33
+            call "count" @19:33
+              name_ref "results" @25:32
+          named_field "e" @35:39
+            name_ref "g" @38:39
+  type: {n: int, e: {}}
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = aggregate count %0 : int
+    %2 = projection {} : {}
+    %3 = projection {n: %1, e: %2} : {n: int, e: {}}
+  result:
+    {
+      "e": {},
+      "n": 4
+    }
+  '''
+# ---
+# name: test_binder[results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})]
+  '''
+  query: results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})
+  ast:
+    path @0:73
+      name_ref "results" @0:7
+      value_projection @0:73
+        binder "r" @9:10
+        struct @14:72
+          named_field "row" @15:21
+            name_ref "r" @20:21
+          named_field "rank" @23:71
+            binary_expr + @29:71
+              call "count" @29:67
+                path @35:66
+                  name_ref "results" @35:42
+                  bracket @35:66
+                    binder "o" @43:44
+                    binary_expr > @48:65
+                      path @48:55
+                        name_ref "o" @48:49
+                        field_access "grade" @48:55
+                      path @58:65
+                        name_ref "r" @58:59
+                        field_access "grade" @58:65
+              literal 1 @70:71
+  type: {row: {student_name: text, course_title: text, grade: int}, rank: int} @ (A,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %2 = lift %1 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, A)
+    %3 = field_access %2 "grade" : int @ (A, A)
+    %4 = lift %0 to %2 zip_depth 1 : {student_name: text, course_title: text, grade: int} @ (A, A)
+    %5 = field_access %4 "grade" : int @ (A, A)
+    %6 = binary_expr > %3 %5 : bool @ (A, A)
+    %7 = filter %2 by %6 : {student_name: text, course_title: text, grade: int} @ (A, B)
+    %8 = aggregate count %7 : int @ (A,)
+    %9 = literal 1 : int
+    %10 = lift %9 to %0 zip_depth 0 : int @ (A,)
+    %11 = binary_expr + %8 %10 : int @ (A,)
+    %12 = projection from %0 {row: %0, rank: %11} : {row: {student_name: text, course_title: text, grade: int}, rank: int} @ (A,)
+  result:
+    [
+      {
+        "rank": 2,
+        "row": {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        }
+      },
+      {
+        "rank": 4,
+        "row": {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        }
+      },
+      {
+        "rank": 1,
+        "row": {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        }
+      },
+      {
+        "rank": 3,
+        "row": {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_binder[results[it => it.grade > 90]]
+  '''
+  query: results[it => it.grade > 90]
+  ast:
+    path @0:28
+      name_ref "results" @0:7
+      bracket @0:28
+        binder "it" @8:10
+        binary_expr > @14:27
+          path @14:22
+            name_ref "it" @14:16
+            field_access "grade" @14:22
+          literal 90 @25:27
+  type: {student_name: text, course_title: text, grade: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = literal 90 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {student_name: text, course_title: text, grade: int} @ (B,)
+  result:
+    [
+      {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "student_name": "Ada"
+      },
+      {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[results[r => grade > 90].student_name]
+  '''
+  query: results[r => grade > 90].student_name
+  ast:
+    path @0:37
+      name_ref "results" @0:7
+      bracket @0:24
+        binder "r" @8:9
+        binary_expr > @13:23
+          name_ref "grade" @13:18
+          literal 90 @21:23
+      field_access "student_name" @0:37
+  type: text @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = literal 90 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {student_name: text, course_title: text, grade: int} @ (B,)
+    %6 = field_access %5 "student_name" : text @ (B,)
+  result:
+    [
+      "Ada",
+      "Katherine"
+    ]
+  '''
+# ---
+# name: test_binder[results[r => grade > 90][r => r.grade > 93]]
+  '''
+  query: results[r => grade > 90][r => r.grade > 93]
+  ast:
+    path @0:43
+      name_ref "results" @0:7
+      bracket @0:24
+        binder "r" @8:9
+        binary_expr > @13:23
+          name_ref "grade" @13:18
+          literal 90 @21:23
+      bracket @0:43
+        binder "r" @25:26
+        binary_expr > @30:42
+          path @30:37
+            name_ref "r" @30:31
+            field_access "grade" @30:37
+          literal 93 @40:42
+  type: {student_name: text, course_title: text, grade: int} @ (C,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = literal 90 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {student_name: text, course_title: text, grade: int} @ (B,)
+    %6 = field_access %5 "grade" : int @ (B,)
+    %7 = literal 93 : int
+    %8 = lift %7 to %5 zip_depth 0 : int @ (B,)
+    %9 = binary_expr > %6 %8 : bool @ (B,)
+    %10 = filter %5 by %9 : {student_name: text, course_title: text, grade: int} @ (C,)
+  result:
+    [
+      {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[results[r => it.grade > 90]]
+  '''
+  query: results[r => it.grade > 90]
+  ast:
+    path @0:27
+      name_ref "results" @0:7
+      bracket @0:27
+        binder "r" @8:9
+        binary_expr > @13:26
+          path @13:21
+            name_ref "it" @13:15
+            field_access "grade" @13:21
+          literal 90 @24:26
+  error:
+    'it' is not bound here: the binder 'r' takes its place
+  
+    1 | results[r => it.grade > 90]
+      |              ^^
+  '''
+# ---
+# name: test_binder[results[r => r.grade > 90]]
+  '''
+  query: results[r => r.grade > 90]
+  ast:
+    path @0:26
+      name_ref "results" @0:7
+      bracket @0:26
+        binder "r" @8:9
+        binary_expr > @13:25
+          path @13:20
+            name_ref "r" @13:14
+            field_access "grade" @13:20
+          literal 90 @23:25
+  type: {student_name: text, course_title: text, grade: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = literal 90 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {student_name: text, course_title: text, grade: int} @ (B,)
+  result:
+    [
+      {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "student_name": "Ada"
+      },
+      {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[students.(s => {name, best: results[r => r.student_name = s.name].grade})]
+  '''
+  query: students.(s => {name, best: results[r => r.student_name = s.name].grade})
+  ast:
+    path @0:73
+      name_ref "students" @0:8
+      value_projection @0:73
+        binder "s" @10:11
+        struct @15:72
+          named_field "name" @16:20
+            name_ref "name" @16:20
+          named_field "best" @22:71
+            path @28:71
+              name_ref "results" @28:35
+              bracket @28:65
+                binder "r" @36:37
+                binary_expr = @41:64
+                  path @41:55
+                    name_ref "r" @41:42
+                    field_access "student_name" @41:55
+                  path @58:64
+                    name_ref "s" @58:59
+                    field_access "name" @58:64
+              field_access "grade" @28:71
+  type: {name: text, best: int @ (C,)} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
+    %3 = lift %2 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+    %4 = field_access %3 "student_name" : text @ (A, B)
+    %5 = lift %0 to %3 zip_depth 1 : {name: text, cohort: int} @ (A, B)
+    %6 = field_access %5 "name" : text @ (A, B)
+    %7 = binary_expr = %4 %6 : bool @ (A, B)
+    %8 = filter %3 by %7 : {student_name: text, course_title: text, grade: int} @ (A, C)
+    %9 = field_access %8 "grade" : int @ (A, C)
+    %10 = projection from %0 {name: %1, best: %9} : {name: text, best: int @ (C,)} @ (A,)
+  result:
+    [
+      {
+        "best": [
+          91,
+          89
+        ],
+        "name": "Ada"
+      },
+      {
+        "best": [
+          88
+        ],
+        "name": "Grace"
+      },
+      {
+        "best": [
+          94
+        ],
+        "name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_binder[{g => *, *}]
+  '''
+  query: {g => *, *}
+  ast:
+    struct @0:11
+      binder "g" @1:2
+      star @6:7
+      star @9:10
+  type: {}
+  plan:
+    %0 = projection {} : {}
+  result:
+    {}
+  '''
+# ---
+# name: test_binder[{g => *, a: g}]
+  '''
+  query: {g => *, a: g}
+  ast:
+    struct @0:14
+      binder "g" @1:2
+      star @6:7
+      named_field "a" @9:13
+        name_ref "g" @12:13
+  type: {a: {}}
+  plan:
+    %0 = projection {} : {}
+    %1 = projection {a: %0} : {a: {}}
+  result:
+    {
+      "a": {}
+    }
+  '''
+# ---
+# name: test_binder[{g => a: 1, a: 2}]
+  '''
+  query: {g => a: 1, a: 2}
+  ast:
+    struct @0:17
+      binder "g" @1:2
+      named_field "a" @6:10
+        literal 1 @9:10
+      named_field "a" @12:16
+        literal 2 @15:16
+  error:
+    duplicate field 'a'
+  
+    1 | {g => a: 1, a: 2}
+      |             ^^^^
+  '''
+# ---
+# name: test_binder[{g => a: 1}.{b: g}]
+  '''
+  query: {g => a: 1}.{b: g}
+  ast:
+    path @0:18
+      struct @0:11
+        binder "g" @1:2
+        named_field "a" @6:10
+          literal 1 @9:10
+      struct_projection @0:18
+        struct @12:18
+          named_field "b" @13:17
+            name_ref "g" @16:17
+  error:
+    name 'g' not in scope
+  
+    1 | {g => a: 1}.{b: g}
+      |                 ^
+  '''
+# ---
+# name: test_binder[{g => a: it}]
+  '''
+  query: {g => a: it}
+  ast:
+    struct @0:12
+      binder "g" @1:2
+      named_field "a" @6:11
+        name_ref "it" @9:11
+  error:
+    'it' is not bound here: the binder 'g' takes its place
+  
+    1 | {g => a: it}
+      |          ^^
+  '''
+# ---
+# name: test_binder[{g => g: 1, h: g}]
+  '''
+  query: {g => g: 1, h: g}
+  ast:
+    struct @0:17
+      binder "g" @1:2
+      named_field "g" @6:10
+        literal 1 @9:10
+      named_field "h" @12:16
+        name_ref "g" @15:16
+  type: {g: int, h: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {g: %0, h: %0} : {g: int, h: int}
+  result:
+    {
+      "g": 1,
+      "h": 1
+    }
+  '''
+# ---
+# name: test_binder[{g => x: g}]
+  '''
+  query: {g => x: g}
+  ast:
+    struct @0:11
+      binder "g" @1:2
+      named_field "x" @6:10
+        name_ref "g" @9:10
+  type: {x: {}}
+  plan:
+    %0 = projection {} : {}
+    %1 = projection {x: %0} : {x: {}}
+  result:
+    {
+      "x": {}
+    }
+  '''
+# ---
+# name: test_binder[{g => }]
+  '''
+  query: {g => }
+  ast:
+    struct @0:7
+      binder "g" @1:2
+  type: {}
+  plan:
+    %0 = projection {} : {}
+  result:
+    {}
+  '''
+# ---
+# name: test_binder[{it => a: 1}]
+  '''
+  query: {it => a: 1}
+  ast:
+    struct @0:12
+      binder "it" @1:3
+      named_field "a" @7:11
+        literal 1 @10:11
+  type: {a: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {a: %0} : {a: int}
+  result:
+    {
+      "a": 1
+    }
+  '''
+# ---

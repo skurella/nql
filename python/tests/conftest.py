@@ -10,7 +10,12 @@ from nql.planner.ast_format import format_ast
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
-from tests.catalog import CatalogAlignments, build_catalog_alignments, build_test_catalog
+from tests.catalogs import (
+    CatalogAlignments,
+    build_optional_catalog,
+    build_university_catalog,
+    university_alignments,
+)
 from tests.type_checked_executor import TypeCheckedExecutor
 
 type AstChecker = Callable[[str], bool]
@@ -49,12 +54,12 @@ def parser() -> Parser:
 
 @pytest.fixture(scope="session")
 def catalog_alignments() -> CatalogAlignments:
-    return build_catalog_alignments()
+    return university_alignments()
 
 
 @pytest.fixture(scope="session")
-def catalog(catalog_alignments: CatalogAlignments) -> SchemaCatalog:
-    return build_test_catalog(catalog_alignments)
+def catalog() -> SchemaCatalog:
+    return build_university_catalog()
 
 
 @pytest.fixture
@@ -98,7 +103,4 @@ def annotation_error_matches_snapshot(parser: Parser, snapshot: Any) -> Annotati
 
 @pytest.fixture(scope="session")
 def optional_catalog() -> SchemaCatalog:
-    """A catalog with optional values and nulls (tests/optional_catalog.py)."""
-    from tests.optional_catalog import build_optional_catalog
-
     return build_optional_catalog()

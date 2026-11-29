@@ -3667,1353 +3667,6 @@ hover
 
 `;
 
-exports[`python/tests/queries.py > ANNOTATION_ERROR_QUERIES 1`] = `
-
-query "{x: 1, x: 2}"
-error annotation at 7-11: "duplicate field 'x'"
-  1 | {x: 1, x: 2}
-    |        ^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.y"
-error annotation at 0-8: "no field 'y'"
-  1 | {x: 1}.y
-    | ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.x.z"
-error annotation at 0-10: "cannot access field on non-struct type"
-  1 | {x: 1}.x.z
-    | ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "\\"x\\" + 1"
-error annotation at 0-7: "operator '+' not supported for these types"
-  1 | "x" + 1
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "true + 1"
-error annotation at 0-8: "operator '+' not supported for these types"
-  1 | true + 1
-    | ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "7 // 2.0"
-error annotation at 0-8: "operator '//' not supported for these types"
-  1 | 7 // 2.0
-    | ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "7.0 // 2"
-error annotation at 0-8: "operator '//' not supported for these types"
-  1 | 7.0 // 2
-    | ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "7 / 2 // 3"
-error annotation at 0-10: "operator '//' not supported for these types"
-  1 | 7 / 2 // 3
-    | ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "\\"a\\" * 2"
-error annotation at 0-7: "operator '*' not supported for these types"
-  1 | "a" * 2
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "\\"a\\" % 2"
-error annotation at 0-7: "operator '%' not supported for these types"
-  1 | "a" % 2
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "true % 2"
-error annotation at 0-8: "operator '%' not supported for these types"
-  1 | true % 2
-    | ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "1 % \\"a\\""
-error annotation at 0-7: "operator '%' not supported for these types"
-  1 | 1 % "a"
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "-\\"x\\""
-error annotation at 0-4: "unary '-' not supported for this type"
-  1 | -"x"
-    | ^^^^
-check error: the run's error
-hover (none)
-
-query "x"
-error annotation at 0-1: "name 'x' not in scope"
-  1 | x
-    | ^
-check error: the run's error
-hover (none)
-
-query "{b: a, a: 1}"
-error annotation at 4-5: "name 'a' not in scope"
-  1 | {b: a, a: 1}
-    |     ^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{b: c, c: 1}"
-error annotation at 11-12: "name 'c' not in scope"
-  1 | {x: 1}.{b: c, c: 1}
-    |            ^
-check error: the run's error
-hover (none)
-
-query "(42).{x}"
-error annotation at 6-7: "name 'x' not in scope"
-  1 | (42).{x}
-    |       ^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{y}"
-error annotation at 8-9: "name 'y' not in scope"
-  1 | {x: 1}.{y}
-    |         ^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{x: 1, x: 2}"
-error annotation at 14-18: "duplicate field 'x'"
-  1 | {x: 1}.{x: 1, x: 2}
-    |               ^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1, y: {z: 2}}.{z}"
-error annotation at 19-20: "name 'z' not in scope"
-  1 | {x: 1, y: {z: 2}}.{z}
-    |                    ^
-check error: the run's error
-hover (none)
-
-query "{x: 1, y: 2}.{*, x: 99}"
-error annotation at 17-22: "duplicate field 'x'"
-  1 | {x: 1, y: 2}.{*, x: 99}
-    |                  ^^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{x, x}"
-error annotation at 11-12: "duplicate field 'x'"
-  1 | {x: 1}.{x, x}
-    |            ^
-check error: the run's error
-hover (none)
-
-query "{a: 1}.{}.{b: a}"
-error annotation at 14-15: "name 'a' not in scope"
-  1 | {a: 1}.{}.{b: a}
-    |               ^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{a: x + 1}.{b: x}"
-error annotation at 22-23: "name 'x' not in scope"
-  1 | {x: 1}.{a: x + 1}.{b: x}
-    |                       ^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{a: x}.{x}"
-error annotation at 15-16: "name 'x' not in scope"
-  1 | {x: 1}.{a: x}.{x}
-    |                ^
-check error: the run's error
-hover (none)
-
-query "courses.lectures.{week, s: staff_name}"
-error annotation at 27-37: "name 'staff_name' not in scope"
-  1 | courses.lectures.{week, s: staff_name}
-    |                            ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.lectures[week > count(labs)].{week}"
-error annotation at 30-34: "name 'labs' not in scope"
-  1 | courses.lectures[week > count(labs)].{week}
-    |                               ^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{y: 2, y}"
-error annotation at 14-15: "duplicate field 'y'"
-  1 | {x: 1}.{y: 2, y}
-    |               ^
-check error: the run's error
-hover (none)
-
-query "{x: students, x[cohort > 0]}"
-error annotation at 14-27: "duplicate field 'x'"
-  1 | {x: students, x[cohort > 0]}
-    |               ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.{x: cohort, x[it > 0]}"
-error annotation at 21-30: "duplicate field 'x'"
-  1 | students.{x: cohort, x[it > 0]}
-    |                      ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{*, x}"
-error annotation at 11-12: "duplicate field 'x'"
-  1 | {x: 1}.{*, x}
-    |            ^
-check error: the run's error
-hover (none)
-
-query "1 and true"
-error annotation at 0-10: "operator 'and' not supported for these types"
-  1 | 1 and true
-    | ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "1 or true"
-error annotation at 0-9: "operator 'or' not supported for these types"
-  1 | 1 or true
-    | ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "not 1"
-error annotation at 0-5: "unary 'not' not supported for this type"
-  1 | not 1
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "not \\"x\\""
-error annotation at 0-7: "unary 'not' not supported for this type"
-  1 | not "x"
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "1 < \\"a\\""
-error annotation at 0-7: "operator '<' not supported for these types"
-  1 | 1 < "a"
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "\\"a\\" < \\"b\\""
-error annotation at 0-9: "operator '<' not supported for these types"
-  1 | "a" < "b"
-    | ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "true < false"
-error annotation at 0-12: "operator '<' not supported for these types"
-  1 | true < false
-    | ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "1 = \\"a\\""
-error annotation at 0-7: "operator '=' not supported for these types"
-  1 | 1 = "a"
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "1 = true"
-error annotation at 0-8: "operator '=' not supported for these types"
-  1 | 1 = true
-    | ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1} = {x: 1}"
-error annotation at 0-15: "operator '=' not supported for these types"
-  1 | {x: 1} = {x: 1}
-    | ^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1}[x = 1]"
-error annotation at 0-6: "filter requires a non-singleton input"
-  1 | {x: 1}[x = 1]
-    | ^^^^^^
-check error: the run's error
-hover (none)
-
-query "students[cohort]"
-error annotation at 9-15: "filter predicate must be bool"
-  1 | students[cohort]
-    |          ^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.cohort + students[cohort >= 2024].cohort"
-error annotation at 0-49: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | students.cohort + students[cohort >= 2024].cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.lectures.week + courses.lectures[week > 1].week"
-error annotation at 0-55: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | courses.lectures.week + courses.lectures[week > 1].week
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.cohort + students.cohort"
-error annotation at 0-33: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | students.cohort + students.cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{q: lectures.week + lectures.week}"
-error annotation at 12-41: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | courses.{q: lectures.week + lectures.week}
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(courses.lectures.week * courses.lectures.week)"
-error annotation at 4-49: "operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | sum(courses.lectures.week * courses.lectures.week)
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "degrees.{x: years.modules.credits + years.year}"
-error annotation at 12-46: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | degrees.{x: years.modules.credits + years.year}
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}).{d: value.grade - value.grade}"
-error annotation at 39-64: "operator '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | group(results, by: {student_name}).{d: value.grade - value.grade}
-    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(courses, by: {k: lectures.week + lectures.week})"
-error annotation at 23-52: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | group(courses, by: {k: lectures.week + lectures.week})
-    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses[any(lectures.week > 1 and lectures.week < 3)]"
-error annotation at 12-51: "operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | courses[any(lectures.week > 1 and lectures.week < 3)]
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{a: lectures.week, b: a + a}"
-error annotation at 30-35: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | courses.{a: lectures.week, b: a + a}
-    |                               ^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.lectures.week + courses.title"
-error annotation at 0-37: "operator '+' not supported for these types"
-  1 | courses.lectures.week + courses.title
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.cohort = students.cohort"
-error annotation at 0-33: "operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | students.cohort = students.cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.cohort > 2023 and students.cohort < 2025"
-error annotation at 0-49: "operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | students.cohort > 2023 and students.cohort < 2025
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.cohort[cohort >= 2024]"
-error annotation at 16-22: "name 'cohort' not in scope"
-  1 | students.cohort[cohort >= 2024]
-    |                 ^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.cohort[students.cohort >= 2024]"
-error annotation at 16-39: "filter predicate has incompatible cardinality: it's a list for each element"
-  1 | students.cohort[students.cohort >= 2024]
-    |                 ^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.lectures[courses.staff_name = \\"Mead\\"]"
-error annotation at 17-44: "filter predicate has incompatible cardinality: it's a list for each element"
-  1 | courses.lectures[courses.staff_name = "Mead"]
-    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.cohort[value >= 2024]"
-error annotation at 16-21: "name 'value' not in scope"
-  1 | students.cohort[value >= 2024]
-    |                 ^^^^^
-check error: the run's error
-hover (none)
-
-query "students[results.grade > 90]"
-error annotation at 9-27: "filter predicate has incompatible cardinality: it's a list for each element"
-  1 | students[results.grade > 90]
-    |          ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.{c: cohort}.c + students.cohort"
-error annotation at 0-40: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | students.{c: cohort}.c + students.cohort
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "degrees.{d: it, x: degrees.{a: d.years.year + years.year}}"
-error annotation at 31-56: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
-    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: title[title = \\"VLSI Design\\"]}"
-error annotation at 12-17: "filter requires a non-singleton input; this is a single value per enclosing row"
-  1 | courses.{x: title[title = "VLSI Design"]}
-    |             ^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: lectures.{y: it[week > 1]}}"
-error annotation at 25-27: "filter requires a non-singleton input; this is a single value per enclosing row"
-  1 | courses.{x: lectures.{y: it[week > 1]}}
-    |                          ^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: lectures.{g: group(it)}}"
-error annotation at 25-34: "group requires a non-singleton input; this is a single value per enclosing row"
-  1 | courses.{x: lectures.{g: group(it)}}
-    |                          ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group({x: 1}, by: {x})"
-error annotation at 0-22: "group requires a non-singleton input"
-  1 | group({x: 1}, by: {x})
-    | ^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(students.cohort, by: {cohort})"
-error annotation at 0-36: "group requires a struct"
-  1 | group(students.cohort, by: {cohort})
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {missing})"
-error annotation at 18-25: "name 'missing' not in scope"
-  1 | group(staff, by: {missing})
-    |                   ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {title, title})"
-error annotation at 25-30: "duplicate field 'title'"
-  1 | group(staff, by: {title, title})
-    |                          ^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {*, title})"
-error annotation at 21-26: "duplicate field 'title'"
-  1 | group(staff, by: {*, title})
-    |                      ^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}).{grade}"
-error annotation at 36-41: "name 'grade' not in scope"
-  1 | group(results, by: {student_name}).{grade}
-    |                                     ^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}).{student_name, names: value.student_name}"
-error annotation at 57-75: "no field 'student_name'"
-  1 | group(results, by: {student_name}).{student_name, names: value.student_name}
-    |                                                          ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}).value.{student_name}"
-error annotation at 42-54: "name 'student_name' not in scope"
-  1 | group(results, by: {student_name}).value.{student_name}
-    |                                           ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {value})"
-error annotation at 18-23: "name 'value' not in scope"
-  1 | group(staff, by: {value})
-    |                   ^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {name: title})"
-error annotation at 18-29: "group key 'name' is not a pure field reference; give the key another name, e.g. {k: ...}"
-  1 | group(staff, by: {name: title})
-    |                   ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {grade: student_name})"
-error annotation at 20-39: "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
-  1 | group(results, by: {grade: student_name})
-    |                     ^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {grade: grade + 1})"
-error annotation at 20-36: "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
-  1 | group(results, by: {grade: grade + 1})
-    |                     ^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {g: grade + 1, grade: g})"
-error annotation at 34-42: "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
-  1 | group(results, by: {g: grade + 1, grade: g})
-    |                                   ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(group(results, by: {student_name}), by: {value: student_name})"
-error annotation at 47-66: "group key 'value' conflicts with group value field"
-  1 | group(group(results, by: {student_name}), by: {value: student_name})
-    |                                                ^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {title: name, title})"
-error annotation at 31-36: "duplicate field 'title'"
-  1 | group(staff, by: {title: name, title})
-    |                                ^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {value: title})"
-error annotation at 18-30: "group key 'value' conflicts with group value field"
-  1 | group(staff, by: {value: title})
-    |                   ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(courses, by: {lectures.{week}})"
-error annotation at 20-35: "group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}"
-  1 | group(courses, by: {lectures.{week}})
-    |                     ^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(courses, by: {lectures[week > 1]})"
-error annotation at 20-38: "group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}"
-  1 | group(courses, by: {lectures[week > 1]})
-    |                     ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(group(results, by: {student_name}), by: {*})"
-error annotation at 47-48: "group key 'value' conflicts with group value field"
-  1 | group(group(results, by: {student_name}), by: {*})
-    |                                                ^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {*, grade: grade})"
-error annotation at 23-35: "duplicate field 'grade'"
-  1 | group(results, by: {*, grade: grade})
-    |                        ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {h: g + 1, g: grade})"
-error annotation at 23-24: "name 'g' not in scope"
-  1 | group(results, by: {h: g + 1, g: grade})
-    |                        ^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: title)"
-error annotation at 17-22: "'by:' must be a struct, e.g. by: {status}"
-  1 | group(staff, by: title)
-    |                  ^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {title}, by: {name})"
-error annotation at 26-36: "duplicate argument 'by'"
-  1 | group(staff, by: {title}, by: {name})
-    |                           ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, staff, by: {title})"
-error annotation at 0-32: "function 'group' takes 1 positional argument, got 2"
-  1 | group(staff, staff, by: {title})
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(by: {title})"
-error annotation at 0-18: "function 'group' takes 1 positional argument, got 0"
-  1 | group(by: {title})
-    | ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, key: {title})"
-error annotation at 13-25: "function 'group' has no parameter 'key'"
-  1 | group(staff, key: {title})
-    |              ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {v: value})"
-error annotation at 45-50: "name 'value' not in scope"
-  1 | group(results, by: {student_name}, into: {v: value})
-    |                                              ^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {x: it.(r => it)})"
-error annotation at 54-56: "'it' is not bound here: the binder 'r' takes its place"
-  1 | group(results, by: {student_name}, into: {x: it.(r => it)})
-    |                                                       ^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {student_name: count(it)})"
-error annotation at 42-65: "duplicate field 'student_name'"
-  1 | group(results, by: {student_name}, into: {student_name: count(it)})
-    |                                           ^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: count(it))"
-error annotation at 41-50: "'into:' must be a struct, e.g. into: {n: count(it)}"
-  1 | group(results, by: {student_name}, into: count(it))
-    |                                          ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})"
-error annotation at 60-73: "aggregate 'avg' operand has nothing to fold beneath the enclosing context"
-  1 | group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})
-    |                                                             ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {n: 1}, into: {m: 2})"
-error annotation at 49-61: "duplicate argument 'into'"
-  1 | group(results, by: {student_name}, into: {n: 1}, into: {m: 2})
-    |                                                  ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(staff, by: {value: title}, into: {n: count(it)})"
-error annotation at 18-30: "group key 'value' conflicts with group value field"
-  1 | group(staff, by: {value: title}, into: {n: count(it)})
-    |                   ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "count(42)"
-error annotation at 0-9: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
-  1 | count(42)
-    | ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(42)"
-error annotation at 0-7: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
-  1 | sum(42)
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "min(42)"
-error annotation at 0-7: "aggregate 'min' operand has nothing to fold beneath the enclosing context"
-  1 | min(42)
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "max(42)"
-error annotation at 0-7: "aggregate 'max' operand has nothing to fold beneath the enclosing context"
-  1 | max(42)
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "avg(42)"
-error annotation at 0-7: "aggregate 'avg' operand has nothing to fold beneath the enclosing context"
-  1 | avg(42)
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "count({a: 1})"
-error annotation at 0-13: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
-  1 | count({a: 1})
-    | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum({a: 1})"
-error annotation at 0-11: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
-  1 | sum({a: 1})
-    | ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "min({a: 1})"
-error annotation at 0-11: "aggregate 'min' operand has nothing to fold beneath the enclosing context"
-  1 | min({a: 1})
-    | ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "max({a: 1})"
-error annotation at 0-11: "aggregate 'max' operand has nothing to fold beneath the enclosing context"
-  1 | max({a: 1})
-    | ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "avg({a: 1})"
-error annotation at 0-11: "aggregate 'avg' operand has nothing to fold beneath the enclosing context"
-  1 | avg({a: 1})
-    | ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(students.name)"
-error annotation at 0-18: "aggregate 'sum' not supported for this type"
-  1 | sum(students.name)
-    | ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "min(students.name)"
-error annotation at 0-18: "aggregate 'min' not supported for this type"
-  1 | min(students.name)
-    | ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "max(students.name)"
-error annotation at 0-18: "aggregate 'max' not supported for this type"
-  1 | max(students.name)
-    | ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "avg(students.name)"
-error annotation at 0-18: "aggregate 'avg' not supported for this type"
-  1 | avg(students.name)
-    | ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(students)"
-error annotation at 0-13: "aggregate 'sum' not supported for this type"
-  1 | sum(students)
-    | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "min(students)"
-error annotation at 0-13: "aggregate 'min' not supported for this type"
-  1 | min(students)
-    | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "max(students)"
-error annotation at 0-13: "aggregate 'max' not supported for this type"
-  1 | max(students)
-    | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "avg(students)"
-error annotation at 0-13: "aggregate 'avg' not supported for this type"
-  1 | avg(students)
-    | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(students.{flag: cohort >= 2024}.flag)"
-error annotation at 0-41: "aggregate 'sum' not supported for this type"
-  1 | sum(students.{flag: cohort >= 2024}.flag)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "min(students.{flag: cohort >= 2024}.flag)"
-error annotation at 0-41: "aggregate 'min' not supported for this type"
-  1 | min(students.{flag: cohort >= 2024}.flag)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "max(students.{flag: cohort >= 2024}.flag)"
-error annotation at 0-41: "aggregate 'max' not supported for this type"
-  1 | max(students.{flag: cohort >= 2024}.flag)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "avg(students.{flag: cohort >= 2024}.flag)"
-error annotation at 0-41: "aggregate 'avg' not supported for this type"
-  1 | avg(students.{flag: cohort >= 2024}.flag)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "any(students.cohort)"
-error annotation at 0-20: "aggregate 'any' not supported for this type"
-  1 | any(students.cohort)
-    | ^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "all(students.name)"
-error annotation at 0-18: "aggregate 'all' not supported for this type"
-  1 | all(students.name)
-    | ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "any(students)"
-error annotation at 0-13: "aggregate 'any' not supported for this type"
-  1 | any(students)
-    | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "any(true)"
-error annotation at 0-9: "aggregate 'any' operand has nothing to fold beneath the enclosing context"
-  1 | any(true)
-    | ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "all(1 = 1)"
-error annotation at 0-10: "aggregate 'all' operand has nothing to fold beneath the enclosing context"
-  1 | all(1 = 1)
-    | ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "any(any(students.cohort > 0))"
-error annotation at 0-29: "aggregate 'any' operand has nothing to fold beneath the enclosing context"
-  1 | any(any(students.cohort > 0))
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "count(lectures)"
-error annotation at 6-14: "name 'lectures' not in scope"
-  1 | count(lectures)
-    |       ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "count(cohort)"
-error annotation at 6-12: "name 'cohort' not in scope"
-  1 | count(cohort)
-    |       ^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(sum(students.cohort))"
-error annotation at 0-25: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
-  1 | sum(sum(students.cohort))
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(sum(flatten(courses.lectures.week)))"
-error annotation at 0-40: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
-  1 | sum(sum(flatten(courses.lectures.week)))
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{n: sum(sum(lectures.week))}"
-error annotation at 12-35: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
-  1 | courses.{n: sum(sum(lectures.week))}
-    |             ^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(courses.lectures.week)"
-error annotation at 0-26: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
-  1 | sum(courses.lectures.week)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "degrees.{c: sum(years.modules.credits)}"
-error annotation at 12-38: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
-  1 | degrees.{c: sum(years.modules.credits)}
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "any(degrees.years.modules.credits > 20)"
-error annotation at 0-39: "aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))"
-  1 | any(degrees.years.modules.credits > 20)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(courses, by: {staff_name}, into: {t: sum(lectures.week)})"
-error annotation at 43-61: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
-  1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
-    |                                            ^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(courses.lectures.title)"
-error annotation at 0-27: "aggregate 'sum' not supported for this type"
-  1 | sum(courses.lectures.title)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(courses.lectures)"
-error annotation at 0-21: "aggregate 'sum' not supported for this type"
-  1 | sum(courses.lectures)
-    | ^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "degrees.{n: count(years)}.{m: count(n)}"
-error annotation at 30-38: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
-  1 | degrees.{n: count(years)}.{m: count(n)}
-    |                               ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "count"
-error annotation at 0-5: "name 'count' not in scope"
-  1 | count
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "count.x"
-error annotation at 0-5: "name 'count' not in scope"
-  1 | count.x
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "count[1]"
-error annotation at 0-5: "name 'count' not in scope"
-  1 | count[1]
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "{x: summary}"
-error annotation at 4-11: "name 'summary' not in scope"
-  1 | {x: summary}
-    |     ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group"
-error annotation at 0-5: "name 'group' not in scope"
-  1 | group
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "any"
-error annotation at 0-3: "name 'any' not in scope"
-  1 | any
-    | ^^^
-check error: the run's error
-hover (none)
-
-query "{count: 1}.{n: count(count)}"
-error annotation at 15-27: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
-  1 | {count: 1}.{n: count(count)}
-    |                ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "foo(1)"
-error annotation at 0-6: "unknown function 'foo'"
-  1 | foo(1)
-    | ^^^^^^
-check error: the run's error
-hover (none)
-
-query "foo(missing)"
-error annotation at 0-12: "unknown function 'foo'"
-  1 | foo(missing)
-    | ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "COUNT(students)"
-error annotation at 0-15: "unknown function 'COUNT'"
-  1 | COUNT(students)
-    | ^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group_by(x)"
-error annotation at 0-11: "unknown function 'group_by'"
-  1 | group_by(x)
-    | ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.{y: x(1)}"
-error annotation at 11-15: "unknown function 'x'"
-  1 | {x: 1}.{y: x(1)}
-    |            ^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1, y: x (1)}"
-error annotation at 10-15: "unknown function 'x'"
-  1 | {x: 1, y: x (1)}
-    |           ^^^^^
-check error: the run's error
-hover (none)
-
-query "{f: 1}.{y: f\\n(1)}"
-error annotation at 11-16: "unknown function 'f'"
-  1 | {f: 1}.{y: f
-    |            ^^
-  2 | (1)}
-    | ^^^
-check error: the run's error
-hover (none)
-
-query "foo(bar(1))"
-error annotation at 0-11: "unknown function 'foo'"
-  1 | foo(bar(1))
-    | ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{a: foo(1), b: bar(2)}"
-error annotation at 4-10: "unknown function 'foo'"
-  1 | {a: foo(1), b: bar(2)}
-    |     ^^^^^^
-check error: the run's error
-hover (none)
-
-query "baz(1) + count(foo(2))"
-error annotation at 0-6: "unknown function 'baz'"
-  1 | baz(1) + count(foo(2))
-    | ^^^^^^
-check error: the run's error
-hover (none)
-
-query "count()"
-error annotation at 0-7: "function 'count' takes 1 argument, got 0"
-  1 | count()
-    | ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum()"
-error annotation at 0-5: "function 'sum' takes 1 argument, got 0"
-  1 | sum()
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "foo()"
-error annotation at 0-5: "unknown function 'foo'"
-  1 | foo()
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "count(students, students)"
-error annotation at 0-25: "function 'count' takes 1 argument, got 2"
-  1 | count(students, students)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "count(students, by: {cohort})"
-error annotation at 16-28: "function 'count' has no parameter 'by'"
-  1 | count(students, by: {cohort})
-    |                 ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "count(students, a: 1, a: 2)"
-error annotation at 22-26: "duplicate argument 'a'"
-  1 | count(students, a: 1, a: 2)
-    |                       ^^^^
-check error: the run's error
-hover (none)
-
-query "count(a: 1)"
-error annotation at 6-10: "function 'count' has no parameter 'a'"
-  1 | count(a: 1)
-    |       ^^^^
-check error: the run's error
-hover (none)
-
-query "foo(a: 1, a: 1)"
-error annotation at 0-15: "unknown function 'foo'"
-  1 | foo(a: 1, a: 1)
-    | ^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: {a: 1, a: 2}}"
-error annotation at 19-23: "duplicate field 'a'"
-  1 | courses.{x: {a: 1, a: 2}}
-    |                    ^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {n: 1, n: 2})"
-error annotation at 48-52: "duplicate field 'n'"
-  1 | group(results, by: {student_name}, into: {n: 1, n: 2})
-    |                                                 ^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {x: {a: 1, a: 2}})"
-error annotation at 52-56: "duplicate field 'a'"
-  1 | group(results, by: {student_name}, into: {x: {a: 1, a: 2}})
-    |                                                     ^^^^
-check error: the run's error
-hover (none)
-
-query "(degrees.years)[year > 1]"
-error annotation at 16-24: "filter predicate has incompatible cardinality: it's a list for each element"
-  1 | (degrees.years)[year > 1]
-    |                 ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "degrees.years.(count(it))"
-error annotation at 15-24: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
-  1 | degrees.years.(count(it))
-    |                ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "(degrees.years).(y => group(y.modules, by: {credits}))"
-error annotation at 22-53: "group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)"
-  1 | (degrees.years).(y => group(y.modules, by: {credits}))
-    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-`;
-
-exports[`python/tests/queries.py > BINDER_ANNOTATION_ERROR_QUERIES 1`] = `
-
-query "courses.(c => it.title)"
-error annotation at 14-16: "'it' is not bound here: the binder 'c' takes its place"
-  1 | courses.(c => it.title)
-    |               ^^
-check error: the run's error
-hover (none)
-
-query "courses.(c => lectures[l => it.week > 1])"
-error annotation at 28-30: "'it' is not bound here: the binder 'l' takes its place"
-  1 | courses.(c => lectures[l => it.week > 1])
-    |                             ^^
-check error: the run's error
-hover (none)
-
-query "courses.lectures[l => it.week > 1]"
-error annotation at 22-24: "'it' is not bound here: the binder 'l' takes its place"
-  1 | courses.lectures[l => it.week > 1]
-    |                       ^^
-check error: the run's error
-hover (none)
-
-query "results[r => it.grade > 90]"
-error annotation at 13-15: "'it' is not bound here: the binder 'r' takes its place"
-  1 | results[r => it.grade > 90]
-    |              ^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: lectures.(l => it.week)}"
-error annotation at 27-29: "'it' is not bound here: the binder 'l' takes its place"
-  1 | courses.{x: lectures.(l => it.week)}
-    |                            ^^
-check error: the run's error
-hover (none)
-
-query "courses.{c => t: it.title}"
-error annotation at 17-19: "'it' is not bound here: the binder 'c' takes its place"
-  1 | courses.{c => t: it.title}
-    |                  ^^
-check error: the run's error
-hover (none)
-
-query "courses.(c => title).(c)"
-error annotation at 22-23: "name 'c' not in scope"
-  1 | courses.(c => title).(c)
-    |                       ^
-check error: the run's error
-hover (none)
-
-query "(results | rs => count(rs)) + count(rs)"
-error annotation at 36-38: "name 'rs' not in scope"
-  1 | (results | rs => count(rs)) + count(rs)
-    |                                     ^^
-check error: the run's error
-hover (none)
-
-query "results | rs => count(rs) | n => n + count(rs)"
-error annotation at 43-45: "name 'rs' not in scope"
-  1 | results | rs => count(rs) | n => n + count(rs)
-    |                                            ^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {g => n: count(it)})"
-error annotation at 56-58: "'it' is not bound here: the binder 'g' takes its place"
-  1 | group(results, by: {student_name}, into: {g => n: count(it)})
-    |                                                         ^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {r => k: it.grade})"
-error annotation at 28-30: "'it' is not bound here: the binder 'r' takes its place"
-  1 | group(results, by: {r => k: it.grade})
-    |                             ^^
-check error: the run's error
-hover (none)
-
-query "{g => a: it}"
-error annotation at 9-11: "'it' is not bound here: the binder 'g' takes its place"
-  1 | {g => a: it}
-    |          ^^
-check error: the run's error
-hover (none)
-
-query "results | {g => n: count(it)}"
-error annotation at 25-27: "'it' is not bound here: the binder 'g' takes its place"
-  1 | results | {g => n: count(it)}
-    |                          ^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: {g => t: it.title}}"
-error annotation at 21-23: "'it' is not bound here: the binder 'g' takes its place"
-  1 | courses.{x: {g => t: it.title}}
-    |                      ^^
-check error: the run's error
-hover (none)
-
-query "courses[c => {g => a: it.title}.a = \\"x\\"]"
-error annotation at 22-24: "'it' is not bound here: the binder 'g' takes its place"
-  1 | courses[c => {g => a: it.title}.a = "x"]
-    |                       ^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {x: {h => n: count(it)}})"
-error annotation at 60-62: "'it' is not bound here: the binder 'h' takes its place"
-  1 | group(results, by: {student_name}, into: {x: {h => n: count(it)}})
-    |                                                             ^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {g => x: {n: count(it)}})"
-error annotation at 54-63: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
-  1 | group(results, by: {student_name}, into: {g => x: {n: count(it)}})
-    |                                                       ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}"
-error annotation at 65-66: "name 'g' not in scope"
-  1 | group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}
-    |                                                                  ^
-check error: the run's error
-hover (none)
-
-query "{g => a: 1}.{b: g}"
-error annotation at 16-17: "name 'g' not in scope"
-  1 | {g => a: 1}.{b: g}
-    |                 ^
-check error: the run's error
-hover (none)
-
-query "{g => a: 1, a: 2}"
-error annotation at 12-16: "duplicate field 'a'"
-  1 | {g => a: 1, a: 2}
-    |             ^^^^
-check error: the run's error
-hover (none)
-
-query "group(results, by: {student_name}, into: {g => *, grade: 1})"
-error annotation at 50-58: "duplicate field 'grade'"
-  1 | group(results, by: {student_name}, into: {g => *, grade: 1})
-    |                                                   ^^^^^^^^
-check error: the run's error
-hover (none)
-
-`;
-
 exports[`python/tests/queries.py > BINDER_EQUIVALENCES 1`] = `
 
 query "group(results, by: {student_name}, into: {g => n: count(g)})"
@@ -8266,9 +6919,1348 @@ hover
   23-27 struct@(A){}
   26-27 struct@(A){}
 
+query "courses.(c => it.title)"
+error annotation at 14-16: "'it' is not bound here: the binder 'c' takes its place"
+  1 | courses.(c => it.title)
+    |               ^^
+check error: the run's error
+hover (none)
+
+query "courses.(c => lectures[l => it.week > 1])"
+error annotation at 28-30: "'it' is not bound here: the binder 'l' takes its place"
+  1 | courses.(c => lectures[l => it.week > 1])
+    |                             ^^
+check error: the run's error
+hover (none)
+
+query "courses.lectures[l => it.week > 1]"
+error annotation at 22-24: "'it' is not bound here: the binder 'l' takes its place"
+  1 | courses.lectures[l => it.week > 1]
+    |                       ^^
+check error: the run's error
+hover (none)
+
+query "results[r => it.grade > 90]"
+error annotation at 13-15: "'it' is not bound here: the binder 'r' takes its place"
+  1 | results[r => it.grade > 90]
+    |              ^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: lectures.(l => it.week)}"
+error annotation at 27-29: "'it' is not bound here: the binder 'l' takes its place"
+  1 | courses.{x: lectures.(l => it.week)}
+    |                            ^^
+check error: the run's error
+hover (none)
+
+query "courses.{c => t: it.title}"
+error annotation at 17-19: "'it' is not bound here: the binder 'c' takes its place"
+  1 | courses.{c => t: it.title}
+    |                  ^^
+check error: the run's error
+hover (none)
+
+query "courses.(c => title).(c)"
+error annotation at 22-23: "name 'c' not in scope"
+  1 | courses.(c => title).(c)
+    |                       ^
+check error: the run's error
+hover (none)
+
+query "(results | rs => count(rs)) + count(rs)"
+error annotation at 36-38: "name 'rs' not in scope"
+  1 | (results | rs => count(rs)) + count(rs)
+    |                                     ^^
+check error: the run's error
+hover (none)
+
+query "results | rs => count(rs) | n => n + count(rs)"
+error annotation at 43-45: "name 'rs' not in scope"
+  1 | results | rs => count(rs) | n => n + count(rs)
+    |                                            ^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {g => n: count(it)})"
+error annotation at 56-58: "'it' is not bound here: the binder 'g' takes its place"
+  1 | group(results, by: {student_name}, into: {g => n: count(it)})
+    |                                                         ^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {r => k: it.grade})"
+error annotation at 28-30: "'it' is not bound here: the binder 'r' takes its place"
+  1 | group(results, by: {r => k: it.grade})
+    |                             ^^
+check error: the run's error
+hover (none)
+
+query "{g => a: it}"
+error annotation at 9-11: "'it' is not bound here: the binder 'g' takes its place"
+  1 | {g => a: it}
+    |          ^^
+check error: the run's error
+hover (none)
+
+query "results | {g => n: count(it)}"
+error annotation at 25-27: "'it' is not bound here: the binder 'g' takes its place"
+  1 | results | {g => n: count(it)}
+    |                          ^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: {g => t: it.title}}"
+error annotation at 21-23: "'it' is not bound here: the binder 'g' takes its place"
+  1 | courses.{x: {g => t: it.title}}
+    |                      ^^
+check error: the run's error
+hover (none)
+
+query "courses[c => {g => a: it.title}.a = \\"x\\"]"
+error annotation at 22-24: "'it' is not bound here: the binder 'g' takes its place"
+  1 | courses[c => {g => a: it.title}.a = "x"]
+    |                       ^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {x: {h => n: count(it)}})"
+error annotation at 60-62: "'it' is not bound here: the binder 'h' takes its place"
+  1 | group(results, by: {student_name}, into: {x: {h => n: count(it)}})
+    |                                                             ^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {g => x: {n: count(it)}})"
+error annotation at 54-63: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | group(results, by: {student_name}, into: {g => x: {n: count(it)}})
+    |                                                       ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}"
+error annotation at 65-66: "name 'g' not in scope"
+  1 | group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}
+    |                                                                  ^
+check error: the run's error
+hover (none)
+
+query "{g => a: 1}.{b: g}"
+error annotation at 16-17: "name 'g' not in scope"
+  1 | {g => a: 1}.{b: g}
+    |                 ^
+check error: the run's error
+hover (none)
+
+query "{g => a: 1, a: 2}"
+error annotation at 12-16: "duplicate field 'a'"
+  1 | {g => a: 1, a: 2}
+    |             ^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {g => *, grade: 1})"
+error annotation at 50-58: "duplicate field 'grade'"
+  1 | group(results, by: {student_name}, into: {g => *, grade: 1})
+    |                                                   ^^^^^^^^
+check error: the run's error
+hover (none)
+
 `;
 
-exports[`python/tests/queries.py > COMMENT_ANNOTATION_ERROR_QUERIES 1`] = `
+exports[`python/tests/queries.py > ERROR_QUERIES 1`] = `
+
+query "{x: 1, x: 2}"
+error annotation at 7-11: "duplicate field 'x'"
+  1 | {x: 1, x: 2}
+    |        ^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.y"
+error annotation at 0-8: "no field 'y'"
+  1 | {x: 1}.y
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.x.z"
+error annotation at 0-10: "cannot access field on non-struct type"
+  1 | {x: 1}.x.z
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "\\"x\\" + 1"
+error annotation at 0-7: "operator '+' not supported for these types"
+  1 | "x" + 1
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "true + 1"
+error annotation at 0-8: "operator '+' not supported for these types"
+  1 | true + 1
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "7 // 2.0"
+error annotation at 0-8: "operator '//' not supported for these types"
+  1 | 7 // 2.0
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "7.0 // 2"
+error annotation at 0-8: "operator '//' not supported for these types"
+  1 | 7.0 // 2
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "7 / 2 // 3"
+error annotation at 0-10: "operator '//' not supported for these types"
+  1 | 7 / 2 // 3
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "\\"a\\" * 2"
+error annotation at 0-7: "operator '*' not supported for these types"
+  1 | "a" * 2
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "\\"a\\" % 2"
+error annotation at 0-7: "operator '%' not supported for these types"
+  1 | "a" % 2
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "true % 2"
+error annotation at 0-8: "operator '%' not supported for these types"
+  1 | true % 2
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "1 % \\"a\\""
+error annotation at 0-7: "operator '%' not supported for these types"
+  1 | 1 % "a"
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "-\\"x\\""
+error annotation at 0-4: "unary '-' not supported for this type"
+  1 | -"x"
+    | ^^^^
+check error: the run's error
+hover (none)
+
+query "x"
+error annotation at 0-1: "name 'x' not in scope"
+  1 | x
+    | ^
+check error: the run's error
+hover (none)
+
+query "{b: a, a: 1}"
+error annotation at 4-5: "name 'a' not in scope"
+  1 | {b: a, a: 1}
+    |     ^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{b: c, c: 1}"
+error annotation at 11-12: "name 'c' not in scope"
+  1 | {x: 1}.{b: c, c: 1}
+    |            ^
+check error: the run's error
+hover (none)
+
+query "(42).{x}"
+error annotation at 6-7: "name 'x' not in scope"
+  1 | (42).{x}
+    |       ^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{y}"
+error annotation at 8-9: "name 'y' not in scope"
+  1 | {x: 1}.{y}
+    |         ^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{x: 1, x: 2}"
+error annotation at 14-18: "duplicate field 'x'"
+  1 | {x: 1}.{x: 1, x: 2}
+    |               ^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1, y: {z: 2}}.{z}"
+error annotation at 19-20: "name 'z' not in scope"
+  1 | {x: 1, y: {z: 2}}.{z}
+    |                    ^
+check error: the run's error
+hover (none)
+
+query "{x: 1, y: 2}.{*, x: 99}"
+error annotation at 17-22: "duplicate field 'x'"
+  1 | {x: 1, y: 2}.{*, x: 99}
+    |                  ^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{x, x}"
+error annotation at 11-12: "duplicate field 'x'"
+  1 | {x: 1}.{x, x}
+    |            ^
+check error: the run's error
+hover (none)
+
+query "{a: 1}.{}.{b: a}"
+error annotation at 14-15: "name 'a' not in scope"
+  1 | {a: 1}.{}.{b: a}
+    |               ^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{a: x + 1}.{b: x}"
+error annotation at 22-23: "name 'x' not in scope"
+  1 | {x: 1}.{a: x + 1}.{b: x}
+    |                       ^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{a: x}.{x}"
+error annotation at 15-16: "name 'x' not in scope"
+  1 | {x: 1}.{a: x}.{x}
+    |                ^
+check error: the run's error
+hover (none)
+
+query "courses.lectures.{week, s: staff_name}"
+error annotation at 27-37: "name 'staff_name' not in scope"
+  1 | courses.lectures.{week, s: staff_name}
+    |                            ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.lectures[week > count(labs)].{week}"
+error annotation at 30-34: "name 'labs' not in scope"
+  1 | courses.lectures[week > count(labs)].{week}
+    |                               ^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{y: 2, y}"
+error annotation at 14-15: "duplicate field 'y'"
+  1 | {x: 1}.{y: 2, y}
+    |               ^
+check error: the run's error
+hover (none)
+
+query "{x: students, x[cohort > 0]}"
+error annotation at 14-27: "duplicate field 'x'"
+  1 | {x: students, x[cohort > 0]}
+    |               ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.{x: cohort, x[it > 0]}"
+error annotation at 21-30: "duplicate field 'x'"
+  1 | students.{x: cohort, x[it > 0]}
+    |                      ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{*, x}"
+error annotation at 11-12: "duplicate field 'x'"
+  1 | {x: 1}.{*, x}
+    |            ^
+check error: the run's error
+hover (none)
+
+query "1 and true"
+error annotation at 0-10: "operator 'and' not supported for these types"
+  1 | 1 and true
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "1 or true"
+error annotation at 0-9: "operator 'or' not supported for these types"
+  1 | 1 or true
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "not 1"
+error annotation at 0-5: "unary 'not' not supported for this type"
+  1 | not 1
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "not \\"x\\""
+error annotation at 0-7: "unary 'not' not supported for this type"
+  1 | not "x"
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "1 < \\"a\\""
+error annotation at 0-7: "operator '<' not supported for these types"
+  1 | 1 < "a"
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "\\"a\\" < \\"b\\""
+error annotation at 0-9: "operator '<' not supported for these types"
+  1 | "a" < "b"
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "true < false"
+error annotation at 0-12: "operator '<' not supported for these types"
+  1 | true < false
+    | ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "1 = \\"a\\""
+error annotation at 0-7: "operator '=' not supported for these types"
+  1 | 1 = "a"
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "1 = true"
+error annotation at 0-8: "operator '=' not supported for these types"
+  1 | 1 = true
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1} = {x: 1}"
+error annotation at 0-15: "operator '=' not supported for these types"
+  1 | {x: 1} = {x: 1}
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}[x = 1]"
+error annotation at 0-6: "filter requires a non-singleton input"
+  1 | {x: 1}[x = 1]
+    | ^^^^^^
+check error: the run's error
+hover (none)
+
+query "students[cohort]"
+error annotation at 9-15: "filter predicate must be bool"
+  1 | students[cohort]
+    |          ^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort + students[cohort >= 2024].cohort"
+error annotation at 0-49: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | students.cohort + students[cohort >= 2024].cohort
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.lectures.week + courses.lectures[week > 1].week"
+error annotation at 0-55: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | courses.lectures.week + courses.lectures[week > 1].week
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort + students.cohort"
+error annotation at 0-33: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | students.cohort + students.cohort
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{q: lectures.week + lectures.week}"
+error annotation at 12-41: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | courses.{q: lectures.week + lectures.week}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(courses.lectures.week * courses.lectures.week)"
+error annotation at 4-49: "operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | sum(courses.lectures.week * courses.lectures.week)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "degrees.{x: years.modules.credits + years.year}"
+error annotation at 12-46: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | degrees.{x: years.modules.credits + years.year}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}).{d: value.grade - value.grade}"
+error annotation at 39-64: "operator '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | group(results, by: {student_name}).{d: value.grade - value.grade}
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(courses, by: {k: lectures.week + lectures.week})"
+error annotation at 23-52: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | group(courses, by: {k: lectures.week + lectures.week})
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses[any(lectures.week > 1 and lectures.week < 3)]"
+error annotation at 12-51: "operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | courses[any(lectures.week > 1 and lectures.week < 3)]
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{a: lectures.week, b: a + a}"
+error annotation at 30-35: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | courses.{a: lectures.week, b: a + a}
+    |                               ^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.lectures.week + courses.title"
+error annotation at 0-37: "operator '+' not supported for these types"
+  1 | courses.lectures.week + courses.title
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort = students.cohort"
+error annotation at 0-33: "operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | students.cohort = students.cohort
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort > 2023 and students.cohort < 2025"
+error annotation at 0-49: "operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | students.cohort > 2023 and students.cohort < 2025
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort[cohort >= 2024]"
+error annotation at 16-22: "name 'cohort' not in scope"
+  1 | students.cohort[cohort >= 2024]
+    |                 ^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort[students.cohort >= 2024]"
+error annotation at 16-39: "filter predicate has incompatible cardinality: it's a list for each element"
+  1 | students.cohort[students.cohort >= 2024]
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.lectures[courses.staff_name = \\"Mead\\"]"
+error annotation at 17-44: "filter predicate has incompatible cardinality: it's a list for each element"
+  1 | courses.lectures[courses.staff_name = "Mead"]
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort[value >= 2024]"
+error annotation at 16-21: "name 'value' not in scope"
+  1 | students.cohort[value >= 2024]
+    |                 ^^^^^
+check error: the run's error
+hover (none)
+
+query "students[results.grade > 90]"
+error annotation at 9-27: "filter predicate has incompatible cardinality: it's a list for each element"
+  1 | students[results.grade > 90]
+    |          ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.{c: cohort}.c + students.cohort"
+error annotation at 0-40: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | students.{c: cohort}.c + students.cohort
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "degrees.{d: it, x: degrees.{a: d.years.year + years.year}}"
+error annotation at 31-56: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: title[title = \\"VLSI Design\\"]}"
+error annotation at 12-17: "filter requires a non-singleton input; this is a single value per enclosing row"
+  1 | courses.{x: title[title = "VLSI Design"]}
+    |             ^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: lectures.{y: it[week > 1]}}"
+error annotation at 25-27: "filter requires a non-singleton input; this is a single value per enclosing row"
+  1 | courses.{x: lectures.{y: it[week > 1]}}
+    |                          ^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: lectures.{g: group(it)}}"
+error annotation at 25-34: "group requires a non-singleton input; this is a single value per enclosing row"
+  1 | courses.{x: lectures.{g: group(it)}}
+    |                          ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group({x: 1}, by: {x})"
+error annotation at 0-22: "group requires a non-singleton input"
+  1 | group({x: 1}, by: {x})
+    | ^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(students.cohort, by: {cohort})"
+error annotation at 0-36: "group requires a struct"
+  1 | group(students.cohort, by: {cohort})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {missing})"
+error annotation at 18-25: "name 'missing' not in scope"
+  1 | group(staff, by: {missing})
+    |                   ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {title, title})"
+error annotation at 25-30: "duplicate field 'title'"
+  1 | group(staff, by: {title, title})
+    |                          ^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {*, title})"
+error annotation at 21-26: "duplicate field 'title'"
+  1 | group(staff, by: {*, title})
+    |                      ^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}).{grade}"
+error annotation at 36-41: "name 'grade' not in scope"
+  1 | group(results, by: {student_name}).{grade}
+    |                                     ^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}).{student_name, names: value.student_name}"
+error annotation at 57-75: "no field 'student_name'"
+  1 | group(results, by: {student_name}).{student_name, names: value.student_name}
+    |                                                          ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}).value.{student_name}"
+error annotation at 42-54: "name 'student_name' not in scope"
+  1 | group(results, by: {student_name}).value.{student_name}
+    |                                           ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {value})"
+error annotation at 18-23: "name 'value' not in scope"
+  1 | group(staff, by: {value})
+    |                   ^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {name: title})"
+error annotation at 18-29: "group key 'name' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  1 | group(staff, by: {name: title})
+    |                   ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {grade: student_name})"
+error annotation at 20-39: "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  1 | group(results, by: {grade: student_name})
+    |                     ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {grade: grade + 1})"
+error annotation at 20-36: "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  1 | group(results, by: {grade: grade + 1})
+    |                     ^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {g: grade + 1, grade: g})"
+error annotation at 34-42: "group key 'grade' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  1 | group(results, by: {g: grade + 1, grade: g})
+    |                                   ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(group(results, by: {student_name}), by: {value: student_name})"
+error annotation at 47-66: "group key 'value' conflicts with group value field"
+  1 | group(group(results, by: {student_name}), by: {value: student_name})
+    |                                                ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {title: name, title})"
+error annotation at 31-36: "duplicate field 'title'"
+  1 | group(staff, by: {title: name, title})
+    |                                ^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {value: title})"
+error annotation at 18-30: "group key 'value' conflicts with group value field"
+  1 | group(staff, by: {value: title})
+    |                   ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(courses, by: {lectures.{week}})"
+error annotation at 20-35: "group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  1 | group(courses, by: {lectures.{week}})
+    |                     ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(courses, by: {lectures[week > 1]})"
+error annotation at 20-38: "group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}"
+  1 | group(courses, by: {lectures[week > 1]})
+    |                     ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(group(results, by: {student_name}), by: {*})"
+error annotation at 47-48: "group key 'value' conflicts with group value field"
+  1 | group(group(results, by: {student_name}), by: {*})
+    |                                                ^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {*, grade: grade})"
+error annotation at 23-35: "duplicate field 'grade'"
+  1 | group(results, by: {*, grade: grade})
+    |                        ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {h: g + 1, g: grade})"
+error annotation at 23-24: "name 'g' not in scope"
+  1 | group(results, by: {h: g + 1, g: grade})
+    |                        ^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: title)"
+error annotation at 17-22: "'by:' must be a struct, e.g. by: {status}"
+  1 | group(staff, by: title)
+    |                  ^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {title}, by: {name})"
+error annotation at 26-36: "duplicate argument 'by'"
+  1 | group(staff, by: {title}, by: {name})
+    |                           ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, staff, by: {title})"
+error annotation at 0-32: "function 'group' takes 1 positional argument, got 2"
+  1 | group(staff, staff, by: {title})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(by: {title})"
+error annotation at 0-18: "function 'group' takes 1 positional argument, got 0"
+  1 | group(by: {title})
+    | ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, key: {title})"
+error annotation at 13-25: "function 'group' has no parameter 'key'"
+  1 | group(staff, key: {title})
+    |              ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {v: value})"
+error annotation at 45-50: "name 'value' not in scope"
+  1 | group(results, by: {student_name}, into: {v: value})
+    |                                              ^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {x: it.(r => it)})"
+error annotation at 54-56: "'it' is not bound here: the binder 'r' takes its place"
+  1 | group(results, by: {student_name}, into: {x: it.(r => it)})
+    |                                                       ^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {student_name: count(it)})"
+error annotation at 42-65: "duplicate field 'student_name'"
+  1 | group(results, by: {student_name}, into: {student_name: count(it)})
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: count(it))"
+error annotation at 41-50: "'into:' must be a struct, e.g. into: {n: count(it)}"
+  1 | group(results, by: {student_name}, into: count(it))
+    |                                          ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})"
+error annotation at 60-73: "aggregate 'avg' operand has nothing to fold beneath the enclosing context"
+  1 | group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})
+    |                                                             ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {n: 1}, into: {m: 2})"
+error annotation at 49-61: "duplicate argument 'into'"
+  1 | group(results, by: {student_name}, into: {n: 1}, into: {m: 2})
+    |                                                  ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(staff, by: {value: title}, into: {n: count(it)})"
+error annotation at 18-30: "group key 'value' conflicts with group value field"
+  1 | group(staff, by: {value: title}, into: {n: count(it)})
+    |                   ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count(42)"
+error annotation at 0-9: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | count(42)
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(42)"
+error annotation at 0-7: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
+  1 | sum(42)
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "min(42)"
+error annotation at 0-7: "aggregate 'min' operand has nothing to fold beneath the enclosing context"
+  1 | min(42)
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "max(42)"
+error annotation at 0-7: "aggregate 'max' operand has nothing to fold beneath the enclosing context"
+  1 | max(42)
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "avg(42)"
+error annotation at 0-7: "aggregate 'avg' operand has nothing to fold beneath the enclosing context"
+  1 | avg(42)
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count({a: 1})"
+error annotation at 0-13: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | count({a: 1})
+    | ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum({a: 1})"
+error annotation at 0-11: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
+  1 | sum({a: 1})
+    | ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "min({a: 1})"
+error annotation at 0-11: "aggregate 'min' operand has nothing to fold beneath the enclosing context"
+  1 | min({a: 1})
+    | ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "max({a: 1})"
+error annotation at 0-11: "aggregate 'max' operand has nothing to fold beneath the enclosing context"
+  1 | max({a: 1})
+    | ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "avg({a: 1})"
+error annotation at 0-11: "aggregate 'avg' operand has nothing to fold beneath the enclosing context"
+  1 | avg({a: 1})
+    | ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(students.name)"
+error annotation at 0-18: "aggregate 'sum' not supported for this type"
+  1 | sum(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "min(students.name)"
+error annotation at 0-18: "aggregate 'min' not supported for this type"
+  1 | min(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "max(students.name)"
+error annotation at 0-18: "aggregate 'max' not supported for this type"
+  1 | max(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "avg(students.name)"
+error annotation at 0-18: "aggregate 'avg' not supported for this type"
+  1 | avg(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(students)"
+error annotation at 0-13: "aggregate 'sum' not supported for this type"
+  1 | sum(students)
+    | ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "min(students)"
+error annotation at 0-13: "aggregate 'min' not supported for this type"
+  1 | min(students)
+    | ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "max(students)"
+error annotation at 0-13: "aggregate 'max' not supported for this type"
+  1 | max(students)
+    | ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "avg(students)"
+error annotation at 0-13: "aggregate 'avg' not supported for this type"
+  1 | avg(students)
+    | ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(students.{flag: cohort >= 2024}.flag)"
+error annotation at 0-41: "aggregate 'sum' not supported for this type"
+  1 | sum(students.{flag: cohort >= 2024}.flag)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "min(students.{flag: cohort >= 2024}.flag)"
+error annotation at 0-41: "aggregate 'min' not supported for this type"
+  1 | min(students.{flag: cohort >= 2024}.flag)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "max(students.{flag: cohort >= 2024}.flag)"
+error annotation at 0-41: "aggregate 'max' not supported for this type"
+  1 | max(students.{flag: cohort >= 2024}.flag)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "avg(students.{flag: cohort >= 2024}.flag)"
+error annotation at 0-41: "aggregate 'avg' not supported for this type"
+  1 | avg(students.{flag: cohort >= 2024}.flag)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "any(students.cohort)"
+error annotation at 0-20: "aggregate 'any' not supported for this type"
+  1 | any(students.cohort)
+    | ^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "all(students.name)"
+error annotation at 0-18: "aggregate 'all' not supported for this type"
+  1 | all(students.name)
+    | ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "any(students)"
+error annotation at 0-13: "aggregate 'any' not supported for this type"
+  1 | any(students)
+    | ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "any(true)"
+error annotation at 0-9: "aggregate 'any' operand has nothing to fold beneath the enclosing context"
+  1 | any(true)
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "all(1 = 1)"
+error annotation at 0-10: "aggregate 'all' operand has nothing to fold beneath the enclosing context"
+  1 | all(1 = 1)
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "any(any(students.cohort > 0))"
+error annotation at 0-29: "aggregate 'any' operand has nothing to fold beneath the enclosing context"
+  1 | any(any(students.cohort > 0))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count(lectures)"
+error annotation at 6-14: "name 'lectures' not in scope"
+  1 | count(lectures)
+    |       ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count(cohort)"
+error annotation at 6-12: "name 'cohort' not in scope"
+  1 | count(cohort)
+    |       ^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(sum(students.cohort))"
+error annotation at 0-25: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
+  1 | sum(sum(students.cohort))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(sum(flatten(courses.lectures.week)))"
+error annotation at 0-40: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
+  1 | sum(sum(flatten(courses.lectures.week)))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{n: sum(sum(lectures.week))}"
+error annotation at 12-35: "aggregate 'sum' operand has nothing to fold beneath the enclosing context"
+  1 | courses.{n: sum(sum(lectures.week))}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(courses.lectures.week)"
+error annotation at 0-26: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+  1 | sum(courses.lectures.week)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "degrees.{c: sum(years.modules.credits)}"
+error annotation at 12-38: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+  1 | degrees.{c: sum(years.modules.credits)}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "any(degrees.years.modules.credits > 20)"
+error annotation at 0-39: "aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))"
+  1 | any(degrees.years.modules.credits > 20)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(courses, by: {staff_name}, into: {t: sum(lectures.week)})"
+error annotation at 43-61: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+  1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
+    |                                            ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(courses.lectures.title)"
+error annotation at 0-27: "aggregate 'sum' not supported for this type"
+  1 | sum(courses.lectures.title)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(courses.lectures)"
+error annotation at 0-21: "aggregate 'sum' not supported for this type"
+  1 | sum(courses.lectures)
+    | ^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "degrees.{n: count(years)}.{m: count(n)}"
+error annotation at 30-38: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | degrees.{n: count(years)}.{m: count(n)}
+    |                               ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count"
+error annotation at 0-5: "name 'count' not in scope"
+  1 | count
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "count.x"
+error annotation at 0-5: "name 'count' not in scope"
+  1 | count.x
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "count[1]"
+error annotation at 0-5: "name 'count' not in scope"
+  1 | count[1]
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: summary}"
+error annotation at 4-11: "name 'summary' not in scope"
+  1 | {x: summary}
+    |     ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group"
+error annotation at 0-5: "name 'group' not in scope"
+  1 | group
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "any"
+error annotation at 0-3: "name 'any' not in scope"
+  1 | any
+    | ^^^
+check error: the run's error
+hover (none)
+
+query "{count: 1}.{n: count(count)}"
+error annotation at 15-27: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | {count: 1}.{n: count(count)}
+    |                ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "foo(1)"
+error annotation at 0-6: "unknown function 'foo'"
+  1 | foo(1)
+    | ^^^^^^
+check error: the run's error
+hover (none)
+
+query "foo(missing)"
+error annotation at 0-12: "unknown function 'foo'"
+  1 | foo(missing)
+    | ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "COUNT(students)"
+error annotation at 0-15: "unknown function 'COUNT'"
+  1 | COUNT(students)
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group_by(x)"
+error annotation at 0-11: "unknown function 'group_by'"
+  1 | group_by(x)
+    | ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.{y: x(1)}"
+error annotation at 11-15: "unknown function 'x'"
+  1 | {x: 1}.{y: x(1)}
+    |            ^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1, y: x (1)}"
+error annotation at 10-15: "unknown function 'x'"
+  1 | {x: 1, y: x (1)}
+    |           ^^^^^
+check error: the run's error
+hover (none)
+
+query "{f: 1}.{y: f\\n(1)}"
+error annotation at 11-16: "unknown function 'f'"
+  1 | {f: 1}.{y: f
+    |            ^^
+  2 | (1)}
+    | ^^^
+check error: the run's error
+hover (none)
+
+query "foo(bar(1))"
+error annotation at 0-11: "unknown function 'foo'"
+  1 | foo(bar(1))
+    | ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{a: foo(1), b: bar(2)}"
+error annotation at 4-10: "unknown function 'foo'"
+  1 | {a: foo(1), b: bar(2)}
+    |     ^^^^^^
+check error: the run's error
+hover (none)
+
+query "baz(1) + count(foo(2))"
+error annotation at 0-6: "unknown function 'baz'"
+  1 | baz(1) + count(foo(2))
+    | ^^^^^^
+check error: the run's error
+hover (none)
+
+query "count()"
+error annotation at 0-7: "function 'count' takes 1 argument, got 0"
+  1 | count()
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum()"
+error annotation at 0-5: "function 'sum' takes 1 argument, got 0"
+  1 | sum()
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "foo()"
+error annotation at 0-5: "unknown function 'foo'"
+  1 | foo()
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "count(students, students)"
+error annotation at 0-25: "function 'count' takes 1 argument, got 2"
+  1 | count(students, students)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count(students, by: {cohort})"
+error annotation at 16-28: "function 'count' has no parameter 'by'"
+  1 | count(students, by: {cohort})
+    |                 ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count(students, a: 1, a: 2)"
+error annotation at 22-26: "duplicate argument 'a'"
+  1 | count(students, a: 1, a: 2)
+    |                       ^^^^
+check error: the run's error
+hover (none)
+
+query "count(a: 1)"
+error annotation at 6-10: "function 'count' has no parameter 'a'"
+  1 | count(a: 1)
+    |       ^^^^
+check error: the run's error
+hover (none)
+
+query "foo(a: 1, a: 1)"
+error annotation at 0-15: "unknown function 'foo'"
+  1 | foo(a: 1, a: 1)
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: {a: 1, a: 2}}"
+error annotation at 19-23: "duplicate field 'a'"
+  1 | courses.{x: {a: 1, a: 2}}
+    |                    ^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {n: 1, n: 2})"
+error annotation at 48-52: "duplicate field 'n'"
+  1 | group(results, by: {student_name}, into: {n: 1, n: 2})
+    |                                                 ^^^^
+check error: the run's error
+hover (none)
+
+query "group(results, by: {student_name}, into: {x: {a: 1, a: 2}})"
+error annotation at 52-56: "duplicate field 'a'"
+  1 | group(results, by: {student_name}, into: {x: {a: 1, a: 2}})
+    |                                                     ^^^^
+check error: the run's error
+hover (none)
+
+query "(degrees.years)[year > 1]"
+error annotation at 16-24: "filter predicate has incompatible cardinality: it's a list for each element"
+  1 | (degrees.years)[year > 1]
+    |                 ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "degrees.years.(count(it))"
+error annotation at 15-24: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | degrees.years.(count(it))
+    |                ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "(degrees.years).(y => group(y.modules, by: {credits}))"
+error annotation at 22-53: "group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)"
+  1 | (degrees.years).(y => group(y.modules, by: {credits}))
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
 
 query "-- no such table\\nnope"
 error annotation at 17-21: "name 'nope' not in scope"
@@ -9105,80 +9097,6 @@ hover
 
 `;
 
-exports[`python/tests/queries.py > FLATTEN_ANNOTATION_ERROR_QUERIES 1`] = `
-
-query "flatten(students)"
-error annotation at 0-17: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
-  1 | flatten(students)
-    | ^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: flatten(lectures)}"
-error annotation at 12-29: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
-  1 | courses.{x: flatten(lectures)}
-    |             ^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "flatten(department)"
-error annotation at 0-19: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
-  1 | flatten(department)
-    | ^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "flatten(courses.lectures, by: {week})"
-error annotation at 26-36: "function 'flatten' has no parameter 'by'"
-  1 | flatten(courses.lectures, by: {week})
-    |                           ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "flatten(courses.lectures, degrees.years)"
-error annotation at 0-40: "function 'flatten' takes 1 argument, got 2"
-  1 | flatten(courses.lectures, degrees.years)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "flatten(flatten(degrees.years.modules))"
-error annotation at 0-39: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
-  1 | flatten(flatten(degrees.years.modules))
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "flatten(group(flatten(courses.lectures), by: {week}))"
-error annotation at 0-53: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
-  1 | flatten(group(flatten(courses.lectures), by: {week}))
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(courses.lectures, by: {week})"
-error annotation at 0-35: "group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)"
-  1 | group(courses.lectures, by: {week})
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "degrees.{g: group(years.modules, by: {credits})}"
-error annotation at 12-47: "group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)"
-  1 | degrees.{g: group(years.modules, by: {credits})}
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(courses.lectures.week)"
-error annotation at 0-28: "group requires a struct"
-  1 | group(courses.lectures.week)
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-`;
-
 exports[`python/tests/queries.py > FLATTEN_QUERIES 1`] = `
 
 query "flatten(courses.lectures)"
@@ -9892,6 +9810,76 @@ hover
   30-51 struct@(A, B, A, B, D){code: text, credits: int}
   30-43 struct@(A, B, A, B){year: int, modules: struct@(D){code: text, credits: int}}
   30-37 struct@(A, B, A){name: text, years: struct@(B){year: int, modules: struct@(D){code: text, credits: int}}}
+
+query "flatten(students)"
+error annotation at 0-17: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
+  1 | flatten(students)
+    | ^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: flatten(lectures)}"
+error annotation at 12-29: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
+  1 | courses.{x: flatten(lectures)}
+    |             ^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "flatten(department)"
+error annotation at 0-19: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
+  1 | flatten(department)
+    | ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "flatten(courses.lectures, by: {week})"
+error annotation at 26-36: "function 'flatten' has no parameter 'by'"
+  1 | flatten(courses.lectures, by: {week})
+    |                           ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "flatten(courses.lectures, degrees.years)"
+error annotation at 0-40: "function 'flatten' takes 1 argument, got 2"
+  1 | flatten(courses.lectures, degrees.years)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "flatten(flatten(degrees.years.modules))"
+error annotation at 0-39: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
+  1 | flatten(flatten(degrees.years.modules))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "flatten(group(flatten(courses.lectures), by: {week}))"
+error annotation at 0-53: "flatten input has nothing to flatten beneath the enclosing context; it needs a nested list"
+  1 | flatten(group(flatten(courses.lectures), by: {week}))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(courses.lectures, by: {week})"
+error annotation at 0-35: "group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)"
+  1 | group(courses.lectures, by: {week})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "degrees.{g: group(years.modules, by: {credits})}"
+error annotation at 12-47: "group takes struct elements, but each element here is a list; flatten first: group(flatten(...), ...)"
+  1 | degrees.{g: group(years.modules, by: {credits})}
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(courses.lectures.week)"
+error annotation at 0-28: "group requires a struct"
+  1 | group(courses.lectures.week)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
 
 `;
 
@@ -17240,101 +17228,6 @@ hover
 
 `;
 
-exports[`python/tests/queries.py > IT_ANNOTATION_ERROR_QUERIES 1`] = `
-
-query "it"
-error annotation at 0-2: "name 'it' not in scope"
-  1 | it
-    | ^^
-check error: the run's error
-hover (none)
-
-query "students.{r: {s: it, n: it.name}}"
-error annotation at 24-31: "no field 'name'"
-  1 | students.{r: {s: it, n: it.name}}
-    |                         ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students | {a: it.name}"
-error annotation at 15-22: "no field 'name'"
-  1 | students | {a: it.name}
-    |                ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "term | {a: it.name, w: it.weeks, d: it.weeks * 2}"
-error annotation at 11-18: "no field 'name'"
-  1 | term | {a: it.name, w: it.weeks, d: it.weeks * 2}
-    |            ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: lectures | {a: count(it)}}"
-error annotation at 27-36: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
-  1 | courses.{x: lectures | {a: count(it)}}
-    |                            ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "courses.{x: {it => t: it.title}}"
-error annotation at 22-30: "no field 'title'"
-  1 | courses.{x: {it => t: it.title}}
-    |                       ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{g => a: (g | it).x}"
-error annotation at 9-19: "no field 'x'"
-  1 | {g => a: (g | it).x}
-    |          ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.it"
-error annotation at 0-11: "no field 'it'"
-  1 | students.it
-    | ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "students.cohort.{*}"
-error annotation at 17-18: "'*' needs a struct input to expand"
-  1 | students.cohort.{*}
-    |                  ^
-check error: the run's error
-hover (none)
-
-query "(42).{*}"
-error annotation at 6-7: "'*' needs a struct input to expand"
-  1 | (42).{*}
-    |       ^
-check error: the run's error
-hover (none)
-
-query "students.cohort.{c: cohort}"
-error annotation at 20-26: "name 'cohort' not in scope"
-  1 | students.cohort.{c: cohort}
-    |                     ^^^^^^
-check error: the run's error
-hover (none)
-
-query "(42)[it > 1]"
-error annotation at 1-3: "filter requires a non-singleton input"
-  1 | (42)[it > 1]
-    |  ^^
-check error: the run's error
-hover (none)
-
-query "students.(cohort[it > 2023])"
-error annotation at 10-16: "filter requires a non-singleton input; this is a single value per enclosing row"
-  1 | students.(cohort[it > 2023])
-    |           ^^^^^^
-check error: the run's error
-hover (none)
-
-`;
-
 exports[`python/tests/queries.py > IT_QUERIES 1`] = `
 
 query "students.{name, s: it}"
@@ -18359,6 +18252,97 @@ hover
   15-16 int
   19-23 int
   25-28 int
+
+query "it"
+error annotation at 0-2: "name 'it' not in scope"
+  1 | it
+    | ^^
+check error: the run's error
+hover (none)
+
+query "students.{r: {s: it, n: it.name}}"
+error annotation at 24-31: "no field 'name'"
+  1 | students.{r: {s: it, n: it.name}}
+    |                         ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students | {a: it.name}"
+error annotation at 15-22: "no field 'name'"
+  1 | students | {a: it.name}
+    |                ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "term | {a: it.name, w: it.weeks, d: it.weeks * 2}"
+error annotation at 11-18: "no field 'name'"
+  1 | term | {a: it.name, w: it.weeks, d: it.weeks * 2}
+    |            ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: lectures | {a: count(it)}}"
+error annotation at 27-36: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | courses.{x: lectures | {a: count(it)}}
+    |                            ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{x: {it => t: it.title}}"
+error annotation at 22-30: "no field 'title'"
+  1 | courses.{x: {it => t: it.title}}
+    |                       ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{g => a: (g | it).x}"
+error annotation at 9-19: "no field 'x'"
+  1 | {g => a: (g | it).x}
+    |          ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.it"
+error annotation at 0-11: "no field 'it'"
+  1 | students.it
+    | ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "students.cohort.{*}"
+error annotation at 17-18: "'*' needs a struct input to expand"
+  1 | students.cohort.{*}
+    |                  ^
+check error: the run's error
+hover (none)
+
+query "(42).{*}"
+error annotation at 6-7: "'*' needs a struct input to expand"
+  1 | (42).{*}
+    |       ^
+check error: the run's error
+hover (none)
+
+query "students.cohort.{c: cohort}"
+error annotation at 20-26: "name 'cohort' not in scope"
+  1 | students.cohort.{c: cohort}
+    |                     ^^^^^^
+check error: the run's error
+hover (none)
+
+query "(42)[it > 1]"
+error annotation at 1-3: "filter requires a non-singleton input"
+  1 | (42)[it > 1]
+    |  ^^
+check error: the run's error
+hover (none)
+
+query "students.(cohort[it > 2023])"
+error annotation at 10-16: "filter requires a non-singleton input; this is a single value per enclosing row"
+  1 | students.(cohort[it > 2023])
+    |           ^^^^^^
+check error: the run's error
+hover (none)
 
 `;
 
@@ -19641,224 +19625,6 @@ hover
   13-18 struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
   29-38 int@(A, B)
   35-37 struct@(A, B, C){code: text, credits: int}
-
-`;
-
-exports[`python/tests/queries.py > OPTIONAL_ANNOTATION_ERROR_QUERIES 1`] = `
-
-query "xs + marks"
-error annotation at 0-10: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | xs + marks
-    | ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "mark[true]"
-error annotation at 0-4: "filter requires a non-singleton input"
-  1 | mark[true]
-    | ^^^^
-check error: the run's error
-hover (none)
-
-query "rows[f > 0]"
-error annotation at 5-10: "filter predicate must be bool, not bool?"
-  1 | rows[f > 0]
-    |      ^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(marks)"
-error annotation at 0-10: "aggregate 'sum' takes elements that are not optional"
-  1 | sum(marks)
-    | ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "min(marks)"
-error annotation at 0-10: "aggregate 'min' takes elements that are not optional"
-  1 | min(marks)
-    | ^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "sum(people.age)"
-error annotation at 0-15: "aggregate 'sum' takes elements that are not optional"
-  1 | sum(people.age)
-    | ^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "any(marks.(it > 0))"
-error annotation at 0-19: "aggregate 'any' takes elements that are not optional"
-  1 | any(marks.(it > 0))
-    | ^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(people, by: {name}, into: {s: sum(age)})"
-error annotation at 36-44: "aggregate 'sum' takes elements that are not optional"
-  1 | group(people, by: {name}, into: {s: sum(age)})
-    |                                     ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "xs ?? 0"
-error annotation at 0-2: "'??' needs an optional value on its left"
-  1 | xs ?? 0
-    | ^^
-check error: the run's error
-hover (none)
-
-query "1 ?? 0"
-error annotation at 0-1: "'??' needs an optional value on its left"
-  1 | 1 ?? 0
-    | ^
-check error: the run's error
-hover (none)
-
-query "marks ?? 0"
-error annotation at 0-5: "'??' needs an optional value on its left"
-  1 | marks ?? 0
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "mark ?? \\"none\\""
-error annotation at 8-14: "'??' fallback must have the type of the value on its left"
-  1 | mark ?? "none"
-    |         ^^^^^^
-check error: the run's error
-hover (none)
-
-query "has_value(1)"
-error annotation at 0-12: "has_value needs an optional value"
-  1 | has_value(1)
-    | ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "has_value(marks)"
-error annotation at 0-16: "has_value needs an optional value"
-  1 | has_value(marks)
-    | ^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "xs!"
-error annotation at 0-2: "'!' needs an optional value"
-  1 | xs!
-    | ^^
-check error: the run's error
-hover (none)
-
-query "1!"
-error annotation at 0-1: "'!' needs an optional value"
-  1 | 1!
-    | ^
-check error: the run's error
-hover (none)
-
-query "marks!"
-error annotation at 0-5: "'!' needs an optional value"
-  1 | marks!
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "five!!"
-error annotation at 0-5: "'!' needs an optional value"
-  1 | five!!
-    | ^^^^^
-check error: the run's error
-hover (none)
-
-query "has_value(mark!)"
-error annotation at 0-16: "has_value needs an optional value"
-  1 | has_value(mark!)
-    | ^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "mark ?? 0 ?? 1"
-error annotation at 0-9: "'??' needs an optional value on its left"
-  1 | mark ?? 0 ?? 1
-    | ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "mark ?? xs"
-error annotation at 8-10: "'??' fallback must have the type of the value on its left"
-  1 | mark ?? xs
-    |         ^^
-check error: the run's error
-hover (none)
-
-query "ys ?? 0"
-error annotation at 6-7: "'??' fallback must have the type of the value on its left"
-  1 | ys ?? 0
-    |       ^
-check error: the run's error
-hover (none)
-
-query "r5 ?? {f: mark}"
-error annotation at 6-15: "'??' fallback must have the type of the value on its left"
-  1 | r5 ?? {f: mark}
-    |       ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "r5 ?? {f: 1.5}"
-error annotation at 6-14: "'??' fallback must have the type of the value on its left"
-  1 | r5 ?? {f: 1.5}
-    |       ^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "s_null ?? {g: mark, marks: xs}"
-error annotation at 10-30: "'??' fallback must have the type of the value on its left"
-  1 | s_null ?? {g: mark, marks: xs}
-    |           ^^^^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "group(people, by: {name}, into: {s: sum(age ?? 0)})"
-error annotation at 40-43: "'??' needs an optional value on its left"
-  1 | group(people, by: {name}, into: {s: sum(age ?? 0)})
-    |                                         ^^^
-check error: the run's error
-hover (none)
-
-`;
-
-exports[`python/tests/queries.py > OPTIONAL_EXECUTION_ERROR_QUERIES 1`] = `
-
-query "mark!"
-error execution at (none): "'!' found null"
-hover
-  0-5 int
-  0-4 int?
-
-query "ys!"
-error execution at (none): "'!' found null"
-hover
-  0-3 int@(A)
-  0-2 int@(A?)
-
-query "marks.(it!)"
-error execution at (none): "'!' found null"
-hover
-  0-11 int@(A)
-  0-5 int?@(A)
-  7-10 int@(A)
-  7-9 int?@(A)
-
-query "people.(age!)"
-error execution at (none): "'!' found null"
-hover
-  0-13 int@(A)
-  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
-  8-12 int@(A)
-  8-11 int?@(A)
 
 `;
 
@@ -22398,9 +22164,215 @@ hover
   8-13 int@(B, C)
   8-12 int@(B?, C)
 
-`;
+query "xs + marks"
+error annotation at 0-10: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | xs + marks
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
 
-exports[`python/tests/queries.py > OPTIONAL_UNSUPPORTED_QUERIES 1`] = `
+query "mark[true]"
+error annotation at 0-4: "filter requires a non-singleton input"
+  1 | mark[true]
+    | ^^^^
+check error: the run's error
+hover (none)
+
+query "rows[f > 0]"
+error annotation at 5-10: "filter predicate must be bool, not bool?"
+  1 | rows[f > 0]
+    |      ^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(marks)"
+error annotation at 0-10: "aggregate 'sum' takes elements that are not optional"
+  1 | sum(marks)
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "min(marks)"
+error annotation at 0-10: "aggregate 'min' takes elements that are not optional"
+  1 | min(marks)
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(people.age)"
+error annotation at 0-15: "aggregate 'sum' takes elements that are not optional"
+  1 | sum(people.age)
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "any(marks.(it > 0))"
+error annotation at 0-19: "aggregate 'any' takes elements that are not optional"
+  1 | any(marks.(it > 0))
+    | ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(people, by: {name}, into: {s: sum(age)})"
+error annotation at 36-44: "aggregate 'sum' takes elements that are not optional"
+  1 | group(people, by: {name}, into: {s: sum(age)})
+    |                                     ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "xs ?? 0"
+error annotation at 0-2: "'??' needs an optional value on its left"
+  1 | xs ?? 0
+    | ^^
+check error: the run's error
+hover (none)
+
+query "1 ?? 0"
+error annotation at 0-1: "'??' needs an optional value on its left"
+  1 | 1 ?? 0
+    | ^
+check error: the run's error
+hover (none)
+
+query "marks ?? 0"
+error annotation at 0-5: "'??' needs an optional value on its left"
+  1 | marks ?? 0
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "mark ?? \\"none\\""
+error annotation at 8-14: "'??' fallback must have the type of the value on its left"
+  1 | mark ?? "none"
+    |         ^^^^^^
+check error: the run's error
+hover (none)
+
+query "has_value(1)"
+error annotation at 0-12: "has_value needs an optional value"
+  1 | has_value(1)
+    | ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "has_value(marks)"
+error annotation at 0-16: "has_value needs an optional value"
+  1 | has_value(marks)
+    | ^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "xs!"
+error annotation at 0-2: "'!' needs an optional value"
+  1 | xs!
+    | ^^
+check error: the run's error
+hover (none)
+
+query "1!"
+error annotation at 0-1: "'!' needs an optional value"
+  1 | 1!
+    | ^
+check error: the run's error
+hover (none)
+
+query "marks!"
+error annotation at 0-5: "'!' needs an optional value"
+  1 | marks!
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "five!!"
+error annotation at 0-5: "'!' needs an optional value"
+  1 | five!!
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "has_value(mark!)"
+error annotation at 0-16: "has_value needs an optional value"
+  1 | has_value(mark!)
+    | ^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "mark ?? 0 ?? 1"
+error annotation at 0-9: "'??' needs an optional value on its left"
+  1 | mark ?? 0 ?? 1
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "mark ?? xs"
+error annotation at 8-10: "'??' fallback must have the type of the value on its left"
+  1 | mark ?? xs
+    |         ^^
+check error: the run's error
+hover (none)
+
+query "ys ?? 0"
+error annotation at 6-7: "'??' fallback must have the type of the value on its left"
+  1 | ys ?? 0
+    |       ^
+check error: the run's error
+hover (none)
+
+query "r5 ?? {f: mark}"
+error annotation at 6-15: "'??' fallback must have the type of the value on its left"
+  1 | r5 ?? {f: mark}
+    |       ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "r5 ?? {f: 1.5}"
+error annotation at 6-14: "'??' fallback must have the type of the value on its left"
+  1 | r5 ?? {f: 1.5}
+    |       ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "s_null ?? {g: mark, marks: xs}"
+error annotation at 10-30: "'??' fallback must have the type of the value on its left"
+  1 | s_null ?? {g: mark, marks: xs}
+    |           ^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(people, by: {name}, into: {s: sum(age ?? 0)})"
+error annotation at 40-43: "'??' needs an optional value on its left"
+  1 | group(people, by: {name}, into: {s: sum(age ?? 0)})
+    |                                         ^^^
+check error: the run's error
+hover (none)
+
+query "mark!"
+error execution at (none): "'!' found null"
+hover
+  0-5 int
+  0-4 int?
+
+query "ys!"
+error execution at (none): "'!' found null"
+hover
+  0-3 int@(A)
+  0-2 int@(A?)
+
+query "marks.(it!)"
+error execution at (none): "'!' found null"
+hover
+  0-11 int@(A)
+  0-5 int?@(A)
+  7-10 int@(A)
+  7-9 int?@(A)
+
+query "people.(age!)"
+error execution at (none): "'!' found null"
+hover
+  0-13 int@(A)
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  8-12 int@(A)
+  8-11 int?@(A)
 
 query "count(zs)"
 error annotation at 0-9: "aggregate 'count' of an optional list is not supported yet"
@@ -22525,52 +22497,6 @@ query "nested.(has_value(it))"
 error annotation at 0-6: "projections and filters on a list of optional lists are not supported yet"
   1 | nested.(has_value(it))
     | ^^^^^^
-check error: the run's error
-hover (none)
-
-`;
-
-exports[`python/tests/queries.py > PIPE_ANNOTATION_ERROR_QUERIES 1`] = `
-
-query "it | 1"
-error annotation at 0-2: "name 'it' not in scope"
-  1 | it | 1
-    | ^^
-check error: the run's error
-hover (none)
-
-query "students.{a: name} | a"
-error annotation at 21-22: "name 'a' not in scope"
-  1 | students.{a: name} | a
-    |                      ^
-check error: the run's error
-hover (none)
-
-query "term | weeks"
-error annotation at 7-12: "name 'weeks' not in scope"
-  1 | term | weeks
-    |        ^^^^^
-check error: the run's error
-hover (none)
-
-query "students | count(name)"
-error annotation at 17-21: "name 'name' not in scope"
-  1 | students | count(name)
-    |                  ^^^^
-check error: the run's error
-hover (none)
-
-query "{a: 1} | a + 1"
-error annotation at 9-10: "name 'a' not in scope"
-  1 | {a: 1} | a + 1
-    |          ^
-check error: the run's error
-hover (none)
-
-query "students.cohort | it + it"
-error annotation at 18-25: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | students.cohort | it + it
-    |                   ^^^^^^^
 check error: the run's error
 hover (none)
 
@@ -24778,6 +24704,48 @@ hover
   13-15 struct@(A){name: text, cohort: int}
   18-25 text@(A)
   18-20 struct@(A){name: text, cohort: int}
+
+query "it | 1"
+error annotation at 0-2: "name 'it' not in scope"
+  1 | it | 1
+    | ^^
+check error: the run's error
+hover (none)
+
+query "students.{a: name} | a"
+error annotation at 21-22: "name 'a' not in scope"
+  1 | students.{a: name} | a
+    |                      ^
+check error: the run's error
+hover (none)
+
+query "term | weeks"
+error annotation at 7-12: "name 'weeks' not in scope"
+  1 | term | weeks
+    |        ^^^^^
+check error: the run's error
+hover (none)
+
+query "students | count(name)"
+error annotation at 17-21: "name 'name' not in scope"
+  1 | students | count(name)
+    |                  ^^^^
+check error: the run's error
+hover (none)
+
+query "{a: 1} | a + 1"
+error annotation at 9-10: "name 'a' not in scope"
+  1 | {a: 1} | a + 1
+    |          ^
+check error: the run's error
+hover (none)
+
+query "students.cohort | it + it"
+error annotation at 18-25: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | students.cohort | it + it
+    |                   ^^^^^^^
+check error: the run's error
+hover (none)
 
 `;
 
@@ -28422,52 +28390,6 @@ hover
 
 `;
 
-exports[`python/tests/queries.py > VALUE_PROJECTION_ANNOTATION_ERROR_QUERIES 1`] = `
-
-query "{a: students.cohort, b: students.cohort}.(a + b)"
-error annotation at 42-47: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
-  1 | {a: students.cohort, b: students.cohort}.(a + b)
-    |                                           ^^^^^
-check error: the run's error
-hover (none)
-
-query "students.(nope)"
-error annotation at 10-14: "name 'nope' not in scope"
-  1 | students.(nope)
-    |           ^^^^
-check error: the run's error
-hover (none)
-
-query "students.(it.nope)"
-error annotation at 10-17: "no field 'nope'"
-  1 | students.(it.nope)
-    |           ^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{x: 1}.(x + 1).(x)"
-error annotation at 16-17: "name 'x' not in scope"
-  1 | {x: 1}.(x + 1).(x)
-    |                 ^
-check error: the run's error
-hover (none)
-
-query "term.(nope)"
-error annotation at 6-10: "name 'nope' not in scope"
-  1 | term.(nope)
-    |       ^^^^
-check error: the run's error
-hover (none)
-
-query "students.(count(it))"
-error annotation at 10-19: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
-  1 | students.(count(it))
-    |           ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-`;
-
 exports[`python/tests/queries.py > VALUE_PROJECTION_QUERIES 1`] = `
 
 query "students.(name)"
@@ -29640,9 +29562,57 @@ hover
   20-29 int@(A)
   26-28 struct@(A, B){week: int, title: text}
 
+query "{a: students.cohort, b: students.cohort}.(a + b)"
+error annotation at 42-47: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | {a: students.cohort, b: students.cohort}.(a + b)
+    |                                           ^^^^^
+check error: the run's error
+hover (none)
+
+query "students.(nope)"
+error annotation at 10-14: "name 'nope' not in scope"
+  1 | students.(nope)
+    |           ^^^^
+check error: the run's error
+hover (none)
+
+query "students.(it.nope)"
+error annotation at 10-17: "no field 'nope'"
+  1 | students.(it.nope)
+    |           ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.(x + 1).(x)"
+error annotation at 16-17: "name 'x' not in scope"
+  1 | {x: 1}.(x + 1).(x)
+    |                 ^
+check error: the run's error
+hover (none)
+
+query "term.(nope)"
+error annotation at 6-10: "name 'nope' not in scope"
+  1 | term.(nope)
+    |       ^^^^
+check error: the run's error
+hover (none)
+
+query "students.(count(it))"
+error annotation at 10-19: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | students.(count(it))
+    |           ^^^^^^^^^
+check error: the run's error
+hover (none)
+
 `;
 
-exports[`schema panel: corpus catalog 1`] = `
+exports[`schema panel: sample catalog 1`] = `
+
+customers: struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+
+`;
+
+exports[`schema panel: university catalog 1`] = `
 
 department: text
 term: struct{name: text, weeks: int}
@@ -29652,12 +29622,6 @@ staff: struct@(B){name: text, title: text}
 courses: struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
 results: struct@(F){student_name: text, course_title: text, grade: int}
 degrees: struct@(G){name: text, years: struct@(H){year: int, modules: struct@(I){code: text, credits: int}}}
-
-`;
-
-exports[`schema panel: sample catalog 1`] = `
-
-customers: struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
 
 `;
 
