@@ -715,7 +715,7 @@ IT_QUERIES = Queries(
         "students.cohort.{*}",
         "(42).{*}",
         "students.cohort.{c: cohort}",
-        # A filter still needs a non-singleton input.
+        # A filter still needs a list.
         "(42)[it > 1]",
         # In a body evaluated per element there is no list to filter, and a
         # filter after a step filters what that step gave for each element:

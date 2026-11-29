@@ -7058,7 +7058,7 @@ check error: the run's error
 hover (none)
 
 query "{x: 1}[x = 1]"
-error annotation at 0-6: "filter requires a list, but this is one value per row"
+error annotation at 0-6: "filter requires a list, but this is one value"
   1 | {x: 1}[x = 1]
     | ^^^^^^
 check error: the run's error
@@ -7212,14 +7212,14 @@ check error: the run's error
 hover (none)
 
 query "courses.{x: title[title = \\"VLSI Design\\"]}"
-error annotation at 12-17: "filter requires a list, but this is one value per row"
+error annotation at 12-17: "filter requires a list, but this is one value per enclosing row"
   1 | courses.{x: title[title = "VLSI Design"]}
     |             ^^^^^
 check error: the run's error
 hover (none)
 
 query "courses.{x: lectures.{y: it[week > 1]}}"
-error annotation at 25-27: "filter requires a list, but this is one value per row"
+error annotation at 25-27: "filter requires a list, but this is one value per enclosing row"
   1 | courses.{x: lectures.{y: it[week > 1]}}
     |                          ^^
 check error: the run's error
@@ -18156,49 +18156,49 @@ check error: the run's error
 hover (none)
 
 query "(42)[it > 1]"
-error annotation at 1-3: "filter requires a list, but this is one value per row"
+error annotation at 1-3: "filter requires a list, but this is one value"
   1 | (42)[it > 1]
     |  ^^
 check error: the run's error
 hover (none)
 
 query "students.(cohort[it > 2023])"
-error annotation at 10-16: "filter requires a list, but this is one value per row"
+error annotation at 10-16: "filter requires a list, but this is one value per enclosing row"
   1 | students.(cohort[it > 2023])
     |           ^^^^^^
 check error: the run's error
 hover (none)
 
 query "students.cohort[it > 2023]"
-error annotation at 0-15: "filter requires a list, but this is one value per row; to filter the values of a step, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+error annotation at 0-15: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
   1 | students.cohort[it > 2023]
     | ^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "students.(cohort)[it > 2023]"
-error annotation at 0-17: "filter requires a list, but this is one value per row; to filter the values of a step, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+error annotation at 0-17: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
   1 | students.(cohort)[it > 2023]
     | ^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "students.{n: name, c: cohort}[c >= 2024]"
-error annotation at 0-29: "filter requires a list, but this is one value per row; to filter the values of a step, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+error annotation at 0-29: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
   1 | students.{n: name, c: cohort}[c >= 2024]
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "courses.lectures.week[it > 1]"
-error annotation at 0-21: "filter requires a list, but this is one value per row; to filter the values of a step, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+error annotation at 0-21: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
   1 | courses.lectures.week[it > 1]
     | ^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "students.cohort[it >= 2024][it > 0]"
-error annotation at 0-15: "filter requires a list, but this is one value per row; to filter the values of a step, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
+error annotation at 0-15: "filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys"
   1 | students.cohort[it >= 2024][it > 0]
     | ^^^^^^^^^^^^^^^
 check error: the run's error
@@ -22265,7 +22265,7 @@ check error: the run's error
 hover (none)
 
 query "mark[true]"
-error annotation at 0-4: "filter requires a list, but this is one value per row"
+error annotation at 0-4: "filter requires a list, but this is one value"
   1 | mark[true]
     | ^^^^
 check error: the run's error
