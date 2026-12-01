@@ -4,7 +4,7 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import Aggregate, failure
+from nql.functions.kernels import Aggregate, attempt
 from nql.planner import lqp
 from nql.types import NqlType, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -193,10 +193,7 @@ def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
             error = error_among(operand_row)
             if error is not None:
                 return error
-        try:
-            return function.apply(operand_row)
-        except (ExecutionError, OverflowError) as error:
-            return failure(error)
+        return attempt(lambda: function.apply(operand_row))
 
     return _apply_per_row(result_depth, fold, value)
 
@@ -206,10 +203,7 @@ def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
     the value is null; an error value on the left gives that error."""
     chosen = fallback if value is None else value
     if to_float and type(chosen) is int:
-        try:
-            return float(chosen)
-        except OverflowError as error:
-            return failure(error)
+        return attempt(lambda: float(chosen))
     return chosen
 
 

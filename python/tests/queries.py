@@ -594,7 +594,10 @@ NESTED_CARDINALITY_QUERIES = Queries(
         "degrees.(years.(modules[false].(credits + year // 0)))",
         "courses.(lectures[week > count(labs) // 0])",
         "degrees.(count(flatten(years.modules.(credits // 0))))",
+        # A `group` key with an error makes the groups that error: here each
+        # course's `g` fails, and only a query that reads `g` raises.
         "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}.title",
+        "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}",
         "courses.(count(group(lectures, by: {k: week // 0})))",
         "courses.lectures.title",
         "courses.{lectures}",

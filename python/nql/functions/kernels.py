@@ -10,14 +10,17 @@ from nql.errors import ExecutionError
 from nql.types import ElementType
 from nql.values import ErrorValue, Value, error_among
 
-TOO_LARGE = "operand or result too large for a float"
 
-
-def failure(error: ExecutionError | OverflowError) -> ErrorValue:
-    """The error value of a kernel whose computation raised `error`."""
-    if isinstance(error, OverflowError):
-        return ErrorValue(TOO_LARGE)
-    return ErrorValue(str(error))
+def attempt(compute: Callable[[], Value]) -> Value:
+    """The value `compute` gives, or the error value of its failure: an
+    ExecutionError, or Python's OverflowError for a number too large for a
+    float."""
+    try:
+        return compute()
+    except ExecutionError as error:
+        return ErrorValue(str(error))
+    except OverflowError:
+        return ErrorValue("operand or result too large for a float")
 
 
 @overload
@@ -44,10 +47,7 @@ def per_element(scalar: Callable[..., Value]) -> Callable[..., Value]:
             lists = cast(list[list[Value]], operands)
             return [wrapped(*elements) for elements in zip(*lists, strict=True)]
         assert not any(isinstance(operand, list) for operand in operands)
-        try:
-            return scalar(*operands)
-        except (ExecutionError, OverflowError) as error:
-            return failure(error)
+        return attempt(lambda: scalar(*operands))
 
     return wrapped
 

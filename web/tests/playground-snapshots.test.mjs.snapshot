@@ -18548,6 +18548,24 @@ hover
   54-57 struct@(A, D){w: int}
   55-56 int@(A, D)
 
+query "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}"
+error execution at (none): "division by zero"
+hover
+  0-59 struct@(A){title: text, g: struct@(B){w: int, value: struct@(C){}}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  9-14 text@(A)
+  16-58 struct@(A, B){w: int, value: struct@(C){}}
+  19-58 struct@(A, B){w: int, value: struct@(C){}}
+  25-48 struct@(A, D){w: int}
+  25-33 struct@(A, D){week: int, title: text}
+  35-47 int@(A, D)
+  38-47 int@(A, D)
+  38-42 int@(A, D)
+  46-47 int@(A, D)
+  50-57 struct@(A, D){w: int}
+  54-57 struct@(A, D){w: int}
+  55-56 int@(A, D)
+
 query "courses.(count(group(lectures, by: {k: week // 0})))"
 error execution at (none): "division by zero"
 hover
