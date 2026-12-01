@@ -176,16 +176,18 @@ def _assert_present(value: Value) -> Value:
 
 
 class Executor:
-    """Memoizes node values, so any LQP node shared between multiple
-    parents (a sibling-ref direct edge, or a FieldAccessNode shared
-    across uses within a projection) is evaluated once."""
+    """Memoizes node values per executor, so any LQP node shared between
+    multiple parents (a sibling-ref direct edge, or a FieldAccessNode
+    shared across uses within a projection) is evaluated once."""
 
     def __init__(self, catalog: SchemaCatalog) -> None:
         self._catalog = catalog
+        self._values: dict[lqp.LQPNode, Value] = {}
 
-    @functools.cache  # noqa: B019  -- Executor is query-scoped; leak is bounded.
     def execute(self, node: lqp.LQPNode) -> Value:
-        return self._eval(node)
+        if node not in self._values:
+            self._values[node] = self._eval(node)
+        return self._values[node]
 
     def _eval(self, node: lqp.LQPNode) -> Value:
         match node:
