@@ -220,6 +220,12 @@ struct constructors, projections, scans, filters and lifts
 - **Resolving an optional value.** `??`, `has_value` and `!` are
   `CoalesceNode`, `HasValueNode` and `AssertPresentNode`
   ([types.md](types.md#resolving-an-optional-value)).
+- **Errors are values.** A node whose computation fails, such as a
+  division by zero or `!` on null, gives an error value in that row
+  instead of raising, and nodes pass it along like any value. The
+  executor raises an error only if the query's result holds it, so the
+  plan carries no record of which rows a body applies to
+  ([types.md](types.md#error-propagation)).
 - **Behavior is type-directed.** A `BinaryExpr(+, lhs, rhs)`
   doesn't carry a row-context marker; its behavior is decided by
   the *types* of its inputs. Today's dispatch is strict: at least one

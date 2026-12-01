@@ -6,8 +6,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import cast, overload
 
+from nql.errors import ExecutionError
 from nql.types import ElementType
-from nql.values import Value
+from nql.values import ErrorValue, Value
+
+TOO_LARGE = "operand or result too large for a float"
+
+
+def failure(error: ExecutionError | OverflowError) -> ErrorValue:
+    """The error value of a kernel whose computation raised `error`."""
+    if isinstance(error, OverflowError):
+        return ErrorValue(TOO_LARGE)
+    return ErrorValue(str(error))
 
 
 @overload
@@ -19,17 +29,25 @@ def per_element(scalar: Callable[..., Value]) -> Callable[..., Value]:
     cardinality: lists are walked in parallel, and the function is called
     on the scalars at each position. The LQP lifts an operand that is one
     value per row to the others, so operands are either all lists or all
-    scalars. A null operand gives null, a null list as a whole or an
-    element."""
+    scalars. An operand that is an error value gives that error, a list as
+    a whole or an element; otherwise a null operand gives null. A scalar
+    function signals a failure by raising ExecutionError (or Python's
+    OverflowError), which gives an error value."""
 
     def wrapped(*operands: Value) -> Value:
+        for operand in operands:
+            if isinstance(operand, ErrorValue):
+                return operand
         if any(operand is None for operand in operands):
             return None
         if all(isinstance(operand, list) for operand in operands):
             lists = cast(list[list[Value]], operands)
             return [wrapped(*elements) for elements in zip(*lists, strict=True)]
         assert not any(isinstance(operand, list) for operand in operands)
-        return scalar(*operands)
+        try:
+            return scalar(*operands)
+        except (ExecutionError, OverflowError) as error:
+            return failure(error)
 
     return wrapped
 
@@ -65,10 +83,14 @@ class Aggregate:
     apply. `apply` folds the list of element values to one result value.
     `accepts_lists` says whether the elements may be lists, as with
     `count`, and `accepts_optional_elements` whether they may be null, as
-    with `count`, which counts them."""
+    with `count`, which counts them. `takes_error_elements` says whether
+    `apply` gets elements that are error values and decides itself what
+    they mean, as `count`, `any` and `all` do; otherwise an error element
+    makes the aggregate that error."""
 
     name: str
     resolve: Callable[[ElementType], ElementType | None]
     apply: Callable[[list[Value]], Value]
     accepts_lists: bool = False
     accepts_optional_elements: bool = field(kw_only=True)
+    takes_error_elements: bool = field(default=False, kw_only=True)

@@ -22,6 +22,7 @@ from nql.planner.parser import Parser
         ("courses.{x: lectures.(week / 0)}", "division by zero"),
         ("7 // 0", "division by zero"),
         (f"{10**400} / 3", "too large for a float"),
+        (f"{10**400} * 1.5", "too large for a float"),
         ("students.(cohort // 0)", "division by zero"),
         ("courses.{x: lectures.(week // 0)}", "division by zero"),
     ],

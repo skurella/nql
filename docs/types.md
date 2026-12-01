@@ -92,7 +92,7 @@ The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
 on `.` and the pipe on optional values, on the precedence of `??`, and on error propagation.
 Not implemented yet: projections and filters on an optional value or on
 a list of optional lists; aggregates, `group` and `flatten` of an optional
-list; error propagation; `??` on lists; and `group` over a list with
+list; `??` on lists; and `group` over a list with
 optional elements.
 
 ### Optional types
@@ -194,10 +194,14 @@ at `K` lifted to a list gives null in every element: for a null `mark`,
 A body's errors propagate only from the rows it applies to: each element of
 the list the step receives, after any earlier filter, and an optional value
 only where it is present. This covers the whole body, not only the parts that
-depend on the element. `and`, `or` and `??` propagate errors from their right
-side only where the left side does not decide the result. The plan may
-compute anything early, as long as an error from elsewhere does not
-propagate.
+depend on the element. `and` and `or` propagate errors from one side only
+where the other side does not decide the result, and `??` from its fallback
+only where the value is null. An error propagates only if the query's result
+needs the value: a struct field the query does not read, or a row a later
+filter drops, raises nothing. An operator with a null operand and a failing
+one fails. A step on a list that fails as a whole fails, and so does a value
+lifted onto it, since its rows are unknown. The plan may compute anything
+early, as long as an error from elsewhere does not propagate.
 
 | Query | Result |
 | --- | --- |
@@ -206,6 +210,11 @@ propagate.
 | `rows[has_value(mark)].(mark!)` | never raises |
 | `rows[has_value(mark) and mark! > 0]` | never raises |
 | `mark ?? 1 // 0` for a present `mark` | `mark` |
+| `1 // 0 = 1 and false` | `false` |
+| `{a: 1 // 0, b: 2}.b` | `2` |
+| `xs.(1 // (it - 2))[false]` for `xs = [1, 2, 3]` | `[]` |
+| `mark + 1 // 0` for a null `mark` | raises |
+| `has_value(ys) and ys!.(it > 0)` for a null `ys` | raises |
 | `people.(address.(age!))`, for `people: list(struct{age: int?, address: struct{city: text}?})` | raises only for a person with an address and a null age |
 
 ### Resolving an optional value
@@ -214,7 +223,7 @@ propagate.
 | --- | --- |
 | `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives the value of `x` when present, otherwise the fallback. The fallback must have the type of `x` apart from the outermost `?` and the `int`/`float` conversion, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
 | `has_value(x)` | For `x: T?`, a `bool` that is not optional: true exactly when `x` is present. |
-| `x!` | For `x: T?`, the present `T`, or an execution error on null. |
+| `x!` | For `x: T?`, the present `T`, or an execution error on null ([where it propagates](#error-propagation)). |
 
 For `marks: list(int)`, `avg(marks) ?? 0` has type `float` and is `0.0` for an
 empty list.

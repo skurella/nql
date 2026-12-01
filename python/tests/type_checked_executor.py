@@ -14,18 +14,21 @@ from nql.types import (
     TimestampType,
     is_optional_at,
 )
-from nql.values import Value
+from nql.values import ErrorValue, Value
 
 __test__ = False
 
 
 def conforms(value: Value, nql_type: NqlType) -> str | None:
     """Why `value` does not have type `nql_type`, or None if it does. Null
-    may appear only where the type is optional."""
+    may appear only where the type is optional; an error value may appear
+    anywhere."""
     return _check(value, nql_type, 0)
 
 
 def _check(value: Value, nql_type: NqlType, level: int) -> str | None:
+    if isinstance(value, ErrorValue):
+        return None
     if value is None:
         if is_optional_at(nql_type, level):
             return None
