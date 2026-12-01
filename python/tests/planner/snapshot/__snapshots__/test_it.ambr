@@ -53,7 +53,7 @@
           name_ref "it" @5:7
           literal 1 @10:11
   annotation error:
-    filter requires a list, but this is one value
+    filter requires a list, but what it follows is a single value
   
     1 | (42)[it > 1]
       |  ^^
@@ -216,7 +216,7 @@
           name_ref "it" @22:24
           literal 1 @27:28
   annotation error:
-    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+    filter requires a list, but what it follows is a single value
   
     1 | courses.lectures.week[it > 1]
       | ^^^^^^^^^^^^^^^^^^^^^
@@ -1056,7 +1056,7 @@
           name_ref "it" @18:20
           literal 2023 @23:27
   annotation error:
-    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+    filter requires a list, but what it follows is a single value
   
     1 | students.(cohort)[it > 2023]
       | ^^^^^^^^^^^^^^^^^
@@ -1076,7 +1076,7 @@
               name_ref "it" @17:19
               literal 2023 @22:26
   annotation error:
-    filter requires a list, but this is one value per enclosing row
+    filter requires a list, but what it follows is a single value
   
     1 | students.(cohort[it > 2023])
       |           ^^^^^^
@@ -1191,7 +1191,7 @@
           name_ref "it" @16:18
           literal 2023 @21:25
   annotation error:
-    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+    filter requires a list, but what it follows is a single value
   
     1 | students.cohort[it > 2023]
       | ^^^^^^^^^^^^^^^
@@ -1213,7 +1213,7 @@
           name_ref "it" @28:30
           literal 0 @33:34
   annotation error:
-    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+    filter requires a list, but what it follows is a single value
   
     1 | students.cohort[it >= 2024][it > 0]
       | ^^^^^^^^^^^^^^^
@@ -1375,7 +1375,7 @@
           name_ref "c" @30:31
           literal 2024 @35:39
   annotation error:
-    filter requires a list, but the step before it gives one value per element; to filter those values, put the list they come from and the steps after it in parentheses: (xs.f)[p], or ys.(xs.f)[p] for a list in each element of ys
+    filter requires a list, but what it follows is a single value
   
     1 | students.{n: name, c: cohort}[c >= 2024]
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -2453,7 +2453,7 @@
       bracket @0:10
         literal True @5:9
   annotation error:
-    filter requires a list, but this is one value
+    filter requires a list, but what it follows is a single value
   
     1 | mark[true]
       | ^^^^

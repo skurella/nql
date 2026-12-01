@@ -190,18 +190,9 @@ class Builder:
                 case ast.Bracket() if not gives_list:
                     # `xs.f[p]` is `xs.(f[p])`: a filter applies to what the
                     # start, or the step on its left, gives in each row.
-                    if step is node.steps[0]:
-                        message = "filter requires a list, but this is one value"
-                        if context:
-                            message += " per enclosing row"
-                    else:
-                        message = (
-                            "filter requires a list, but the step before it gives one value"
-                            " per element; to filter those values, put the list they come"
-                            " from and the steps after it in parentheses: (xs.f)[p],"
-                            " or ys.(xs.f)[p] for a list in each element of ys"
-                        )
-                    raise AnnotationError(message, before)
+                    raise AnnotationError(
+                        "filter requires a list, but what it follows is a single value", before
+                    )
                 case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
                     self._check_step_input(path_lqp, scope.context, before)
                 case ast.FieldAccess():
