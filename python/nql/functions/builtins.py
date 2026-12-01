@@ -111,8 +111,7 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         if a is deciding or b is deciding:
             return deciding
-        error = error_among((a, b))
-        if error is not None:
+        if (error := error_among((a, b))) is not None:
             return error
         if a is None or b is None:
             return None
@@ -212,8 +211,7 @@ def _fold_logical(values: list[Value], deciding: bool) -> Value:
     where another element is an error value."""
     if any(v is deciding for v in values):
         return deciding
-    error = error_among(values)
-    if error is not None:
+    if (error := error_among(values)) is not None:
         return error
     assert all(isinstance(v, bool) for v in values)
     return not deciding

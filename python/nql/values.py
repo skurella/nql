@@ -38,7 +38,6 @@ def first_error(value: Value) -> ErrorValue | None:
         case _:
             return None
     for item in items:
-        error = first_error(item)
-        if error is not None:
+        if (error := first_error(item)) is not None:
             return error
     return None

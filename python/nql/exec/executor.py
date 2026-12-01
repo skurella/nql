@@ -22,8 +22,7 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     assert depth >= 0
     if depth == 0:
         return function(*values)
-    error = error_among(values)
-    if error is not None:
+    if (error := error_among(values)) is not None:
         return error
     if any(value is None for value in values):
         return None
@@ -36,10 +35,15 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
-        if struct is None or isinstance(struct, ErrorValue):
-            return struct
-        assert isinstance(struct, dict)
-        return struct[name]
+        match struct:
+            case None:
+                return None
+            case ErrorValue():
+                return struct
+            case dict():
+                return struct[name]
+            case _:
+                raise AssertionError(f"field access on {struct!r}")
 
     return _apply_per_row(depth, read_field, value)
 
@@ -78,13 +82,11 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     list there that error, since it is unknown which elements to keep."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
-        error = error_among([elements, keeps])
-        if error is not None:
+        if (error := error_among([elements, keeps])) is not None:
             return error
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
-        error = error_among(keeps)
-        if error is not None:
+        if (error := error_among(keeps)) is not None:
             return error
         assert all(type(keep) is bool for keep in keeps)
         return [element for element, keep in zip(elements, keeps, strict=True) if keep]
@@ -111,13 +113,11 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     its key's group as it is."""
 
     def group_rows(rows: Value, row_keys: Value) -> Value:
-        error = error_among([rows, row_keys])
-        if error is not None:
+        if (error := error_among([rows, row_keys])) is not None:
             return error
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
-        error = first_error(row_keys)
-        if error is not None:
+        if (error := first_error(row_keys)) is not None:
             return error
         groups: dict[Hashable, tuple[dict[str, Value], list[Value]]] = {}
         for row, row_key in zip(rows, row_keys, strict=True):
@@ -189,10 +189,8 @@ def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
         if isinstance(operand_row, ErrorValue):
             return operand_row
         assert isinstance(operand_row, list)
-        if not function.takes_error_elements:
-            error = error_among(operand_row)
-            if error is not None:
-                return error
+        if not function.takes_error_elements and (error := error_among(operand_row)) is not None:
+            return error
         return attempt(lambda: function.apply(operand_row))
 
     return _apply_per_row(result_depth, fold, value)
@@ -234,8 +232,7 @@ class Executor:
         raised as an ExecutionError (which one is not specified). Error
         values that `node`'s value does not hold are never raised."""
         value = self._value(node)
-        error = first_error(value)
-        if error is not None:
+        if (error := first_error(value)) is not None:
             raise ExecutionError(error.message)
         return value
 

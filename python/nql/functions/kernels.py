@@ -38,8 +38,7 @@ def per_element(scalar: Callable[..., Value]) -> Callable[..., Value]:
     OverflowError), which gives an error value."""
 
     def wrapped(*operands: Value) -> Value:
-        error = error_among(operands)
-        if error is not None:
+        if (error := error_among(operands)) is not None:
             return error
         if any(operand is None for operand in operands):
             return None
