@@ -8,7 +8,7 @@ from typing import cast, overload
 
 from nql.errors import ExecutionError
 from nql.types import ElementType
-from nql.values import ErrorValue, Value
+from nql.values import ErrorValue, Value, error_among
 
 TOO_LARGE = "operand or result too large for a float"
 
@@ -35,9 +35,9 @@ def per_element(scalar: Callable[..., Value]) -> Callable[..., Value]:
     OverflowError), which gives an error value."""
 
     def wrapped(*operands: Value) -> Value:
-        for operand in operands:
-            if isinstance(operand, ErrorValue):
-                return operand
+        error = error_among(operands)
+        if error is not None:
+            return error
         if any(operand is None for operand in operands):
             return None
         if all(isinstance(operand, list) for operand in operands):
@@ -86,7 +86,9 @@ class Aggregate:
     with `count`, which counts them. `takes_error_elements` says whether
     `apply` gets elements that are error values and decides itself what
     they mean, as `count`, `any` and `all` do; otherwise an error element
-    makes the aggregate that error."""
+    makes the aggregate that error. Unlike an operator's, `apply` may raise
+    ExecutionError, as `min` does on an empty list; the executor turns it
+    into an error value."""
 
     name: str
     resolve: Callable[[ElementType], ElementType | None]

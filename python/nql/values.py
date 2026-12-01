@@ -16,6 +16,15 @@ class ErrorValue:
     message: str
 
 
+def error_among(values: tuple[Value, ...] | list[Value]) -> ErrorValue | None:
+    """The first of `values` that is itself an error value, not looking
+    inside structs or lists."""
+    for value in values:
+        if isinstance(value, ErrorValue):
+            return value
+    return None
+
+
 def first_error(value: Value) -> ErrorValue | None:
     """The first ErrorValue in `value`, walking struct fields and list
     elements in order, or None if it holds none."""

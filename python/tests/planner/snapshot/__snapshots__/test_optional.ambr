@@ -1,4 +1,28 @@
 # serializer version: 1
+# name: test_optional[(mark + 1 // 0) ?? 3]
+  '''
+  query: (mark + 1 // 0) ?? 3
+  ast:
+    coalesce @0:20
+      binary_expr + @1:14
+        name_ref "mark" @1:5
+        binary_expr // @8:14
+          literal 1 @8:9
+          literal 0 @13:14
+      literal 3 @19:20
+  type: int
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = literal 0 : int
+    %3 = binary_expr // %1 %2 : int
+    %4 = binary_expr + %0 %3 : int?
+    %5 = literal 3 : int
+    %6 = coalesce %4 %5 to_float False : int
+  execution error:
+    division by zero
+  '''
+# ---
 # name: test_optional[(r5!).f]
   '''
   query: (r5!).f
@@ -295,6 +319,48 @@
     true
   '''
 # ---
+# name: test_optional[count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))]
+  '''
+  query: count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))
+  ast:
+    call "count" @0:47
+      call "group" @6:46
+        path @12:22
+          name_ref "xs" @12:14
+          struct_projection @12:22
+            struct @15:22
+              named_field "a" @16:21
+                name_ref "it" @19:21
+        named_arg "by" @24:45
+          struct @28:45
+            named_field "k" @29:44
+              binary_expr // @32:44
+                literal 1 @32:33
+                binary_expr - @38:43
+                  name_ref "a" @38:39
+                  literal 2 @42:43
+  type: int
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = projection from %0 {a: %0} : {a: int} @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = field_access %1 "a" : int @ (A,)
+    %5 = literal 2 : int
+    %6 = lift %5 to %1 zip_depth 0 : int @ (A,)
+    %7 = binary_expr - %4 %6 : int @ (A,)
+    %8 = binary_expr // %3 %7 : int @ (A,)
+    %9 = projection from %1 {k: %8} : {k: int} @ (A,)
+    %10 = group %1 by %9 : {key: {k: int}, value: {a: int} @ (C,)} @ (B,)
+    %11 = field_access %10 "key" : {k: int} @ (B,)
+    %12 = field_access %11 "k" : int @ (B,)
+    %13 = field_access %10 "value" : {a: int} @ (B, C)
+    %14 = projection from %10 {k: %12, value: %13} : {k: int, value: {a: int} @ (C,)} @ (B,)
+    %15 = aggregate count %14 : int
+  execution error:
+    division by zero
+  '''
+# ---
 # name: test_optional[count(marks)]
   '''
   query: count(marks)
@@ -403,6 +469,39 @@
     %9 = aggregate count %8 : int
   result:
     3
+  '''
+# ---
+# name: test_optional[count(xs[1 // (it - 2) > 0])]
+  '''
+  query: count(xs[1 // (it - 2) > 0])
+  ast:
+    call "count" @0:28
+      path @6:27
+        name_ref "xs" @6:8
+        bracket @6:27
+          binary_expr > @9:26
+            binary_expr // @9:22
+              literal 1 @9:10
+              binary_expr - @15:21
+                name_ref "it" @15:17
+                literal 2 @20:21
+            literal 0 @25:26
+  type: int
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal 1 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr - %0 %4 : int @ (A,)
+    %6 = binary_expr // %2 %5 : int @ (A,)
+    %7 = literal 0 : int
+    %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
+    %9 = binary_expr > %6 %8 : bool @ (A,)
+    %10 = filter %0 by %9 : int @ (B,)
+    %11 = aggregate count %10 : int
+  execution error:
+    division by zero
   '''
 # ---
 # name: test_optional[count(zs)]
@@ -2468,6 +2567,33 @@
       null,
       8
     ]
+  '''
+# ---
+# name: test_optional[max(xs.(1 // (it - 2)))]
+  '''
+  query: max(xs.(1 // (it - 2)))
+  ast:
+    call "max" @0:23
+      path @4:22
+        name_ref "xs" @4:6
+        value_projection @4:22
+          binary_expr // @8:21
+            literal 1 @8:9
+            binary_expr - @14:20
+              name_ref "it" @14:16
+              literal 2 @19:20
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = binary_expr - %1 %4 : int @ (A,)
+    %6 = binary_expr // %2 %5 : int @ (A,)
+    %7 = aggregate max %6 : int
+  execution error:
+    division by zero
   '''
 # ---
 # name: test_optional[min(marks)]
@@ -4655,6 +4781,42 @@
     %11 = binary_expr = %9 %10 : bool
     %12 = lift %11 to %6 zip_depth 0 : bool @ (B,)
     %13 = binary_expr and %6 %12 : bool @ (B,)
+  result:
+    []
+  '''
+# ---
+# name: test_optional[xs[it > 5][1 // 0 = 1]]
+  '''
+  query: xs[it > 5][1 // 0 = 1]
+  ast:
+    path @0:22
+      name_ref "xs" @0:2
+      bracket @0:10
+        binary_expr > @3:9
+          name_ref "it" @3:5
+          literal 5 @8:9
+      bracket @0:22
+        binary_expr = @11:21
+          binary_expr // @11:17
+            literal 1 @11:12
+            literal 0 @16:17
+          literal 1 @20:21
+  type: int @ (C,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal 5 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = binary_expr > %0 %2 : bool @ (A,)
+    %4 = filter %0 by %3 : int @ (B,)
+    %5 = literal 1 : int
+    %6 = lift %5 to %4 zip_depth 0 : int @ (B,)
+    %7 = literal 0 : int
+    %8 = lift %7 to %4 zip_depth 0 : int @ (B,)
+    %9 = binary_expr // %6 %8 : int @ (B,)
+    %10 = literal 1 : int
+    %11 = lift %10 to %4 zip_depth 0 : int @ (B,)
+    %12 = binary_expr = %9 %11 : bool @ (B,)
+    %13 = filter %4 by %12 : int @ (C,)
   result:
     []
   '''

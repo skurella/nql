@@ -7,15 +7,7 @@ from nql.errors import ExecutionError
 from nql.functions.kernels import Aggregate, failure
 from nql.planner import lqp
 from nql.types import NqlType, struct_element
-from nql.values import ErrorValue, Value, first_error
-
-
-def _shallow_error(values: tuple[Value, ...] | list[Value]) -> ErrorValue | None:
-    """The first of `values` that is itself an error value."""
-    for value in values:
-        if isinstance(value, ErrorValue):
-            return value
-    return None
+from nql.values import ErrorValue, Value, error_among, first_error
 
 
 def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -> Value:
@@ -30,7 +22,7 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     assert depth >= 0
     if depth == 0:
         return function(*values)
-    error = _shallow_error(values)
+    error = error_among(values)
     if error is not None:
         return error
     if any(value is None for value in values):
@@ -86,12 +78,12 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     list there that error, since it is unknown which elements to keep."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
-        error = _shallow_error([elements, keeps])
+        error = error_among([elements, keeps])
         if error is not None:
             return error
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
-        error = _shallow_error(keeps)
+        error = error_among(keeps)
         if error is not None:
             return error
         assert all(type(keep) is bool for keep in keeps)
@@ -119,7 +111,7 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     its key's group as it is."""
 
     def group_rows(rows: Value, row_keys: Value) -> Value:
-        error = _shallow_error([rows, row_keys])
+        error = error_among([rows, row_keys])
         if error is not None:
             return error
         assert isinstance(rows, list)
@@ -198,7 +190,7 @@ def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
             return operand_row
         assert isinstance(operand_row, list)
         if not function.takes_error_elements:
-            error = _shallow_error(operand_row)
+            error = error_among(operand_row)
             if error is not None:
                 return error
         try:
@@ -222,6 +214,7 @@ def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
 
 
 def _has_value(value: Value) -> Value:
+    """Whether `value` is present; an error value gives that error."""
     if isinstance(value, ErrorValue):
         return value
     return value is not None
@@ -243,9 +236,9 @@ class Executor:
         self._values: dict[lqp.LQPNode, Value] = {}
 
     def execute(self, node: lqp.LQPNode) -> Value:
-        """The value of `node`; the first error value it holds, in result
-        order, is raised as an ExecutionError. Error values that `node`'s
-        value does not hold are never raised."""
+        """The value of `node`; if it holds error values, one of them is
+        raised as an ExecutionError (which one is not specified). Error
+        values that `node`'s value does not hold are never raised."""
         value = self._value(node)
         error = first_error(value)
         if error is not None:

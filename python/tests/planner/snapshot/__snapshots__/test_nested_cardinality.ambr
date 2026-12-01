@@ -544,6 +544,39 @@
     ]
   '''
 # ---
+# name: test_nested_cardinality[courses.(lectures[week > count(labs) // 0])]
+  '''
+  query: courses.(lectures[week > count(labs) // 0])
+  ast:
+    path @0:43
+      name_ref "courses" @0:7
+      value_projection @0:43
+        path @9:42
+          name_ref "lectures" @9:17
+          bracket @9:42
+            binary_expr > @18:41
+              name_ref "week" @18:22
+              binary_expr // @25:41
+                call "count" @25:36
+                  name_ref "labs" @31:35
+                literal 0 @40:41
+  type: {week: int, title: text} @ (A, D)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+    %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
+    %5 = aggregate count %4 : int @ (A, B)
+    %6 = literal 0 : int
+    %7 = lift %6 to %1 zip_depth 0 : int @ (A, B)
+    %8 = binary_expr // %5 %7 : int @ (A, B)
+    %9 = binary_expr > %2 %8 : bool @ (A, B)
+    %10 = filter %1 by %9 : {week: int, title: text} @ (A, D)
+  execution error:
+    division by zero
+  '''
+# ---
 # name: test_nested_cardinality[courses.lectures.title]
   '''
   query: courses.lectures.title
@@ -1322,6 +1355,58 @@
     ]
   '''
 # ---
+# name: test_nested_cardinality[courses.{title, g: group(lectures.{w: week // 0}, by: {w})}.title]
+  '''
+  query: courses.{title, g: group(lectures.{w: week // 0}, by: {w})}.title
+  ast:
+    path @0:65
+      name_ref "courses" @0:7
+      struct_projection @0:59
+        struct @8:59
+          named_field "title" @9:14
+            name_ref "title" @9:14
+          named_field "g" @16:58
+            call "group" @19:58
+              path @25:48
+                name_ref "lectures" @25:33
+                struct_projection @25:48
+                  struct @34:48
+                    named_field "w" @35:47
+                      binary_expr // @38:47
+                        name_ref "week" @38:42
+                        literal 0 @46:47
+              named_arg "by" @50:57
+                struct @54:57
+                  named_field "w" @55:56
+                    name_ref "w" @55:56
+      field_access "title" @0:65
+  type: text @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %3 = field_access %2 "week" : int @ (A, B)
+    %4 = literal 0 : int
+    %5 = lift %4 to %2 zip_depth 0 : int @ (A, B)
+    %6 = binary_expr // %3 %5 : int @ (A, B)
+    %7 = projection from %2 {w: %6} : {w: int} @ (A, B)
+    %8 = field_access %7 "w" : int @ (A, B)
+    %9 = projection from %7 {w: %8} : {w: int} @ (A, B)
+    %10 = group %7 by %9 : {key: {w: int}, value: {} @ (E,)} @ (A, D)
+    %11 = field_access %10 "key" : {w: int} @ (A, D)
+    %12 = field_access %11 "w" : int @ (A, D)
+    %13 = field_access %10 "value" : {} @ (A, D, E)
+    %14 = projection from %10 {w: %12, value: %13} : {w: int, value: {} @ (E,)} @ (A, D)
+    %15 = projection from %0 {title: %1, g: %14} : {title: text, g: {w: int, value: {} @ (E,)} @ (D,)} @ (A,)
+    %16 = field_access %15 "title" : text @ (A,)
+  result:
+    [
+      "Signals and Systems",
+      "Information Theory",
+      "VLSI Design"
+    ]
+  '''
+# ---
 # name: test_nested_cardinality[courses.{title, lectures.{week}}]
   '''
   query: courses.{title, lectures.{week}}
@@ -1996,6 +2081,90 @@
           }
         ]
       }
+    ]
+  '''
+# ---
+# name: test_nested_cardinality[degrees.(count(flatten(years.modules.(credits // 0))))]
+  '''
+  query: degrees.(count(flatten(years.modules.(credits // 0))))
+  ast:
+    path @0:54
+      name_ref "degrees" @0:7
+      value_projection @0:54
+        call "count" @9:53
+          call "flatten" @15:52
+            path @23:51
+              name_ref "years" @23:28
+              field_access "modules" @23:36
+              value_projection @23:51
+                binary_expr // @38:50
+                  name_ref "credits" @38:45
+                  literal 0 @49:50
+  type: int @ (A,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = field_access %2 "credits" : int @ (A, B, C)
+    %4 = literal 0 : int
+    %5 = lift %4 to %2 zip_depth 0 : int @ (A, B, C)
+    %6 = binary_expr // %3 %5 : int @ (A, B, C)
+    %7 = flatten %6 : int @ (A, D)
+    %8 = aggregate count %7 : int @ (A,)
+  result:
+    [
+      3,
+      1,
+      0
+    ]
+  '''
+# ---
+# name: test_nested_cardinality[degrees.(years.(modules[false].(credits + year // 0)))]
+  '''
+  query: degrees.(years.(modules[false].(credits + year // 0)))
+  ast:
+    path @0:54
+      name_ref "degrees" @0:7
+      value_projection @0:54
+        path @9:53
+          name_ref "years" @9:14
+          value_projection @9:53
+            path @16:52
+              name_ref "modules" @16:23
+              bracket @16:30
+                literal False @24:29
+              value_projection @16:52
+                binary_expr + @32:51
+                  name_ref "credits" @32:39
+                  binary_expr // @42:51
+                    name_ref "year" @42:46
+                    literal 0 @50:51
+  type: int @ (A, B, D)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = literal False : bool
+    %4 = lift %3 to %2 zip_depth 0 : bool @ (A, B, C)
+    %5 = filter %2 by %4 : {code: text, credits: int} @ (A, B, D)
+    %6 = field_access %5 "credits" : int @ (A, B, D)
+    %7 = field_access %1 "year" : int @ (A, B)
+    %8 = lift %7 to %5 zip_depth 2 : int @ (A, B, D)
+    %9 = literal 0 : int
+    %10 = lift %9 to %5 zip_depth 0 : int @ (A, B, D)
+    %11 = binary_expr // %8 %10 : int @ (A, B, D)
+    %12 = binary_expr + %6 %11 : int @ (A, B, D)
+  result:
+    [
+      [
+        [],
+        []
+      ],
+      [
+        [],
+        []
+      ],
+      []
     ]
   '''
 # ---

@@ -199,8 +199,9 @@ where the other side does not decide the result, and `??` from its fallback
 only where the value is null. An error propagates only if the query's result
 needs the value: a struct field the query does not read, or a row a later
 filter drops, raises nothing. An operator with a null operand and a failing
-one fails. A step on a list that fails as a whole fails, and so does a value
-lifted onto it, since its rows are unknown. The plan may compute anything
+one fails, but a value lifted onto a null or empty list is not computed. A
+step on a list that fails as a whole fails, and so does a value lifted onto
+it, since its rows are unknown. The plan may compute anything
 early, as long as an error from elsewhere does not propagate.
 
 | Query | Result |
@@ -214,6 +215,7 @@ early, as long as an error from elsewhere does not propagate.
 | `{a: 1 // 0, b: 2}.b` | `2` |
 | `xs.(1 // (it - 2))[false]` for `xs = [1, 2, 3]` | `[]` |
 | `mark + 1 // 0` for a null `mark` | raises |
+| `ys + 1 // 0` for a null `ys` | null |
 | `has_value(ys) and ys!.(it > 0)` for a null `ys` | raises |
 | `people.(address.(age!))`, for `people: list(struct{age: int?, address: struct{city: text}?})` | raises only for a person with an address and a null age |
 

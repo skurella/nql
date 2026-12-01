@@ -590,6 +590,11 @@ SCOPE_QUERIES = Queries(
 NESTED_CARDINALITY_QUERIES = Queries(
     build_university_catalog,
     [
+        # An error raises only where the result needs it, at every depth.
+        "degrees.(years.(modules[false].(credits + year // 0)))",
+        "courses.(lectures[week > count(labs) // 0])",
+        "degrees.(count(flatten(years.modules.(credits // 0))))",
+        "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}.title",
         "courses.lectures.title",
         "courses.{lectures}",
         "courses.lectures.{week, course_titles: courses.title}",
@@ -1332,6 +1337,13 @@ OPTIONAL_QUERIES = Queries(
         "all(xs.(1 // (it - 2) > 5))",
         "any(xs.(1 // (it - 2) > 5))",
         "sum(xs.(1 // (it - 2)))",
+        "max(xs.(1 // (it - 2)))",
+        # A failing filter predicate or `group` key fails, even where no row
+        # would be kept; an error on the left of `??` counts.
+        "count(xs[1 // (it - 2) > 0])",
+        "xs[it > 5][1 // 0 = 1]",
+        "count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))",
+        "(mark + 1 // 0) ?? 3",
         # Optional values in projections, filters, aggregates, group and flatten
         # that are not supported yet.
         "count(zs)",

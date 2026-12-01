@@ -12,7 +12,7 @@ from nql.functions.declarations import (
 )
 from nql.functions.kernels import BinaryOp, UnaryOp, per_element
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
-from nql.values import ErrorValue, Value
+from nql.values import Value, error_among
 
 
 def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
@@ -75,10 +75,7 @@ def _bool(left_element_type: ElementType, right_element_type: ElementType) -> El
 def _apply_div(a: Value, b: Value) -> Value:
     if b == 0:
         raise ExecutionError("division by zero")
-    try:
-        return a / b  # type: ignore[operator]
-    except OverflowError as error:
-        raise ExecutionError("operand or result too large for a float") from error
+    return a / b  # type: ignore[operator]
 
 
 def _apply_floordiv(a: Value, b: Value) -> Value:
@@ -114,9 +111,9 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         if a is deciding or b is deciding:
             return deciding
-        for side in (a, b):
-            if isinstance(side, ErrorValue):
-                return side
+        error = error_among((a, b))
+        if error is not None:
+            return error
         if a is None or b is None:
             return None
         assert type(a) is bool and type(b) is bool
@@ -215,10 +212,10 @@ def _fold_logical(values: list[Value], deciding: bool) -> Value:
     where another element is an error value."""
     if any(v is deciding for v in values):
         return deciding
-    for v in values:
-        if isinstance(v, ErrorValue):
-            return v
-        assert isinstance(v, bool)
+    error = error_among(values)
+    if error is not None:
+        return error
+    assert all(isinstance(v, bool) for v in values)
     return not deciding
 
 
