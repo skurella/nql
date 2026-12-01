@@ -199,7 +199,7 @@ where the other side does not decide the result, and `??` from its fallback
 only where the value is null. An error propagates only if the query's result
 needs the value: a struct field the query does not read, or a row a later
 filter drops, raises nothing. An operator with a null operand and a failing
-one fails, but a value lifted onto a null or empty list is not computed. A
+one fails, but a value lifted onto a null or empty list is dropped. A
 step on a list that fails as a whole fails, and so does a value lifted onto
 it, since its rows are unknown. The plan may compute anything
 early, as long as an error from elsewhere does not propagate.

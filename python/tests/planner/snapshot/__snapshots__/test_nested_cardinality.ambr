@@ -544,6 +544,41 @@
     ]
   '''
 # ---
+# name: test_nested_cardinality[courses.(count(group(lectures, by: {k: week // 0})))]
+  '''
+  query: courses.(count(group(lectures, by: {k: week // 0})))
+  ast:
+    path @0:52
+      name_ref "courses" @0:7
+      value_projection @0:52
+        call "count" @9:51
+          call "group" @15:50
+            name_ref "lectures" @21:29
+            named_arg "by" @31:49
+              struct @35:49
+                named_field "k" @36:48
+                  binary_expr // @39:48
+                    name_ref "week" @39:43
+                    literal 0 @47:48
+  type: int @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = literal 0 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr // %2 %4 : int @ (A, B)
+    %6 = projection from %1 {k: %5} : {k: int} @ (A, B)
+    %7 = group %1 by %6 : {key: {k: int}, value: {week: int, title: text} @ (E,)} @ (A, D)
+    %8 = field_access %7 "key" : {k: int} @ (A, D)
+    %9 = field_access %8 "k" : int @ (A, D)
+    %10 = field_access %7 "value" : {week: int, title: text} @ (A, D, E)
+    %11 = projection from %7 {k: %9, value: %10} : {k: int, value: {week: int, title: text} @ (E,)} @ (A, D)
+    %12 = aggregate count %11 : int @ (A,)
+  execution error:
+    division by zero
+  '''
+# ---
 # name: test_nested_cardinality[courses.(lectures[week > count(labs) // 0])]
   '''
   query: courses.(lectures[week > count(labs) // 0])

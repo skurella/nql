@@ -319,6 +319,33 @@
     true
   '''
 # ---
+# name: test_optional[avg(xs.(1 // (it - 2)))]
+  '''
+  query: avg(xs.(1 // (it - 2)))
+  ast:
+    call "avg" @0:23
+      path @4:22
+        name_ref "xs" @4:6
+        value_projection @4:22
+          binary_expr // @8:21
+            literal 1 @8:9
+            binary_expr - @14:20
+              name_ref "it" @14:16
+              literal 2 @19:20
+  type: float
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = binary_expr - %1 %4 : int @ (A,)
+    %6 = binary_expr // %2 %5 : int @ (A,)
+    %7 = aggregate avg %6 : float
+  execution error:
+    division by zero
+  '''
+# ---
 # name: test_optional[count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))]
   '''
   query: count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))
@@ -359,6 +386,52 @@
     %15 = aggregate count %14 : int
   execution error:
     division by zero
+  '''
+# ---
+# name: test_optional[count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))]
+  '''
+  query: count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))
+  ast:
+    call "count" @0:49
+      call "group" @6:48
+        path @12:30
+          name_ref "xs" @12:14
+          bracket @12:22
+            binary_expr > @15:21
+              name_ref "it" @15:17
+              literal 5 @20:21
+          struct_projection @12:30
+            struct @23:30
+              named_field "a" @24:29
+                name_ref "it" @27:29
+        named_arg "by" @32:47
+          struct @36:47
+            named_field "k" @37:46
+              binary_expr // @40:46
+                literal 1 @40:41
+                literal 0 @45:46
+  type: int
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal 5 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = binary_expr > %0 %2 : bool @ (A,)
+    %4 = filter %0 by %3 : int @ (B,)
+    %5 = projection from %4 {a: %4} : {a: int} @ (B,)
+    %6 = literal 1 : int
+    %7 = lift %6 to %5 zip_depth 0 : int @ (B,)
+    %8 = literal 0 : int
+    %9 = lift %8 to %5 zip_depth 0 : int @ (B,)
+    %10 = binary_expr // %7 %9 : int @ (B,)
+    %11 = projection from %5 {k: %10} : {k: int} @ (B,)
+    %12 = group %5 by %11 : {key: {k: int}, value: {a: int} @ (D,)} @ (C,)
+    %13 = field_access %12 "key" : {k: int} @ (C,)
+    %14 = field_access %13 "k" : int @ (C,)
+    %15 = field_access %12 "value" : {a: int} @ (C, D)
+    %16 = projection from %12 {k: %14, value: %15} : {k: int, value: {a: int} @ (D,)} @ (C,)
+    %17 = aggregate count %16 : int
+  result:
+    0
   '''
 # ---
 # name: test_optional[count(marks)]
@@ -2607,6 +2680,33 @@
   
     1 | min(marks)
       | ^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[min(xs.(1 // (it - 2)))]
+  '''
+  query: min(xs.(1 // (it - 2)))
+  ast:
+    call "min" @0:23
+      path @4:22
+        name_ref "xs" @4:6
+        value_projection @4:22
+          binary_expr // @8:21
+            literal 1 @8:9
+            binary_expr - @14:20
+              name_ref "it" @14:16
+              literal 2 @19:20
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = binary_expr - %1 %4 : int @ (A,)
+    %6 = binary_expr // %2 %5 : int @ (A,)
+    %7 = aggregate min %6 : int
+  execution error:
+    division by zero
   '''
 # ---
 # name: test_optional[nested.(has_value(it))]

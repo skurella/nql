@@ -87,8 +87,8 @@ class Aggregate:
     `apply` gets elements that are error values and decides itself what
     they mean, as `count`, `any` and `all` do; otherwise an error element
     makes the aggregate that error. Unlike an operator's, `apply` may raise
-    ExecutionError, as `min` does on an empty list; the executor turns it
-    into an error value."""
+    ExecutionError, as `min` does on an empty list, or OverflowError; the
+    executor turns either into an error value."""
 
     name: str
     resolve: Callable[[ElementType], ElementType | None]

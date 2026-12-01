@@ -595,6 +595,7 @@ NESTED_CARDINALITY_QUERIES = Queries(
         "courses.(lectures[week > count(labs) // 0])",
         "degrees.(count(flatten(years.modules.(credits // 0))))",
         "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}.title",
+        "courses.(count(group(lectures, by: {k: week // 0})))",
         "courses.lectures.title",
         "courses.{lectures}",
         "courses.lectures.{week, course_titles: courses.title}",
@@ -1338,11 +1339,15 @@ OPTIONAL_QUERIES = Queries(
         "any(xs.(1 // (it - 2) > 5))",
         "sum(xs.(1 // (it - 2)))",
         "max(xs.(1 // (it - 2)))",
+        "min(xs.(1 // (it - 2)))",
+        "avg(xs.(1 // (it - 2)))",
         # A failing filter predicate or `group` key fails, even where no row
-        # would be kept; an error on the left of `??` counts.
+        # would be kept; over no rows, there is nothing to fail.
         "count(xs[1 // (it - 2) > 0])",
-        "xs[it > 5][1 // 0 = 1]",
         "count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))",
+        "xs[it > 5][1 // 0 = 1]",
+        "count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))",
+        # An error on the left of `??` counts.
         "(mark + 1 // 0) ?? 3",
         # Optional values in projections, filters, aggregates, group and flatten
         # that are not supported yet.

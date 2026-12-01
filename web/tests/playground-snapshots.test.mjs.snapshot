@@ -18548,6 +18548,21 @@ hover
   54-57 struct@(A, D){w: int}
   55-56 int@(A, D)
 
+query "courses.(count(group(lectures, by: {k: week // 0})))"
+error execution at (none): "division by zero"
+hover
+  0-52 int@(A)
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  9-51 int@(A)
+  15-50 struct@(A, D){k: int, value: struct@(E){week: int, title: text}}
+  21-29 struct@(A, B){week: int, title: text}
+  31-49 struct@(A, B){k: int}
+  35-49 struct@(A, B){k: int}
+  36-48 int@(A, B)
+  39-48 int@(A, B)
+  39-43 int@(A, B)
+  47-48 int@(A, B)
+
 query "courses.lectures.title"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -24741,6 +24756,30 @@ hover
   14-16 int@(A)
   19-20 int@(A)
 
+query "min(xs.(1 // (it - 2)))"
+error execution at (none): "division by zero"
+hover
+  0-23 int
+  4-22 int@(A)
+  4-6 int@(A)
+  8-21 int@(A)
+  8-9 int@(A)
+  14-20 int@(A)
+  14-16 int@(A)
+  19-20 int@(A)
+
+query "avg(xs.(1 // (it - 2)))"
+error execution at (none): "division by zero"
+hover
+  0-23 float
+  4-22 int@(A)
+  4-6 int@(A)
+  8-21 int@(A)
+  8-9 int@(A)
+  14-20 int@(A)
+  14-16 int@(A)
+  19-20 int@(A)
+
 query "count(xs[1 // (it - 2) > 0])"
 error execution at (none): "division by zero"
 hover
@@ -24754,6 +24793,24 @@ hover
   15-17 int@(B)
   20-21 int@(B)
   25-26 int@(B)
+
+query "count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))"
+error execution at (none): "division by zero"
+hover
+  0-47 int
+  6-46 struct@(A){k: int, value: struct@(B){a: int}}
+  12-22 struct@(C){a: int}
+  12-14 int@(C)
+  16-21 int@(C)
+  19-21 int@(C)
+  24-45 struct@(C){k: int}
+  28-45 struct@(C){k: int}
+  29-44 int@(C)
+  32-44 int@(C)
+  32-33 int@(C)
+  38-43 int@(C)
+  38-39 int@(C)
+  42-43 int@(C)
 
 query "xs[it > 5][1 // 0 = 1]"
 plan
@@ -24819,23 +24876,89 @@ hover
   16-17 int@(B)
   20-21 int@(B)
 
-query "count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))"
-error execution at (none): "division by zero"
+query "count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))"
+plan
+  %0 = scan 'xs' : int @ (A,)
+  %1 = literal 5 : int
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+  %3 = binary_expr > %0 %2 : bool @ (A,)
+  %4 = filter %0 by %3 : int @ (B,)
+  %5 = projection from %4 {a: %4} : {a: int} @ (B,)
+  %6 = literal 1 : int
+  %7 = lift %6 to %5 zip_depth 0 : int @ (B,)
+  %8 = literal 0 : int
+  %9 = lift %8 to %5 zip_depth 0 : int @ (B,)
+  %10 = binary_expr // %7 %9 : int @ (B,)
+  %11 = projection from %5 {k: %10} : {k: int} @ (B,)
+  %12 = group %5 by %11 : {key: {k: int}, value: {a: int} @ (D,)} @ (C,)
+  %13 = field_access %12 "key" : {k: int} @ (C,)
+  %14 = field_access %13 "k" : int @ (C,)
+  %15 = field_access %12 "value" : {a: int} @ (C, D)
+  %16 = projection from %12 {k: %14, value: %15} : {k: int, value: {a: int} @ (D,)} @ (C,)
+  %17 = aggregate count %16 : int
+graph root %17
+  %0 scan "xs"  : int @ (A,)  alignments (A)  span 12-14  tree int@(A)
+  %1 literal "5"  : int  span 20-21  tree int
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 20-21  tree int@(A)
+  %3 binary_expr ">"  : bool @ (A,)  alignments (A)  span 15-21  tree bool@(A)
+  %4 filter  : int @ (B,)  alignments (B)  span 14-22  tree int@(B)
+  %5 projection  : {a: int} @ (B,)  alignments (B)  span 22-30  tree struct@(B){a: int}
+  %6 literal "1"  : int  span 40-41  tree int
+  %7 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 40-41  tree int@(B)
+  %8 literal "0"  : int  span 45-46  tree int
+  %9 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 45-46  tree int@(B)
+  %10 binary_expr "//"  : int @ (B,)  alignments (B)  span 40-46  tree int@(B)
+  %11 projection  : {k: int} @ (B,)  alignments (B)  span 36-47  tree struct@(B){k: int}
+  %12 group  : {key: {k: int}, value: {a: int} @ (D,)} @ (C,)  alignments (C)  span 6-48  tree struct@(C){key: struct{k: int}, value: struct@(D){a: int}}
+  %13 field_access "key"  : {k: int} @ (C,)  alignments (C)  span 6-48  tree struct@(C){k: int}
+  %14 field_access "k"  : int @ (C,)  alignments (C)  span 37-46  tree int@(C)
+  %15 field_access "value"  : {a: int} @ (C, D)  alignments (C, D)  span 6-48  tree struct@(C, D){a: int}
+  %16 projection  : {k: int, value: {a: int} @ (D,)} @ (C,)  alignments (C)  span 6-48  tree struct@(C){k: int, value: struct@(D){a: int}}
+  %17 aggregate "count"  : int  span 0-49  tree int
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 left
+  %2 -> %3 right
+  %0 -> %4 input
+  %3 -> %4 predicate
+  %4 -> %5 input shape=true
+  %4 -> %5 a
+  %6 -> %7 producer
+  %5 -> %7 donor shape=true
+  %8 -> %9 producer
+  %5 -> %9 donor shape=true
+  %7 -> %10 left
+  %9 -> %10 right
+  %5 -> %11 input shape=true
+  %10 -> %11 k
+  %5 -> %12 input
+  %11 -> %12 key
+  %12 -> %13 producer
+  %13 -> %14 producer
+  %12 -> %15 producer
+  %12 -> %16 input shape=true
+  %14 -> %16 k
+  %15 -> %16 value
+  %16 -> %17 operand
+result type int
+result 0
 hover
-  0-47 int
-  6-46 struct@(A){k: int, value: struct@(B){a: int}}
-  12-22 struct@(C){a: int}
-  12-14 int@(C)
-  16-21 int@(C)
-  19-21 int@(C)
-  24-45 struct@(C){k: int}
-  28-45 struct@(C){k: int}
-  29-44 int@(C)
-  32-44 int@(C)
-  32-33 int@(C)
-  38-43 int@(C)
-  38-39 int@(C)
-  42-43 int@(C)
+  0-49 int
+  6-48 struct@(A){k: int, value: struct@(B){a: int}}
+  12-30 struct@(C){a: int}
+  12-22 int@(C)
+  12-14 int@(D)
+  15-21 bool@(D)
+  15-17 int@(D)
+  20-21 int@(D)
+  24-29 int@(C)
+  27-29 int@(C)
+  32-47 struct@(C){k: int}
+  36-47 struct@(C){k: int}
+  37-46 int@(C)
+  40-46 int@(C)
+  40-41 int@(C)
+  45-46 int@(C)
 
 query "(mark + 1 // 0) ?? 3"
 error execution at (none): "division by zero"
