@@ -10,7 +10,7 @@ from nql.functions.declarations import (
     HasValueFunction,
     ListFunction,
 )
-from nql.functions.kernels import BinaryOp, UnaryOp
+from nql.functions.kernels import BinaryOp, UnaryOp, per_element
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
 from nql.values import Value
 
@@ -101,24 +101,6 @@ def _not(element_type: ElementType) -> ElementType | None:
     return element_type if isinstance(element_type, BoolType) else None
 
 
-def _binary(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value], Value]:
-    """Applies a scalar binary op pointwise over same-length list operands.
-    The LQP lifts an operand that is one value per row to the other operand,
-    so the only mixed shape that can reach apply is list×list at the same
-    cardinality."""
-
-    def wrapped(a: Value, b: Value) -> Value:
-        # A null operand gives null, a null list as a whole or an element.
-        if a is None or b is None:
-            return None
-        if isinstance(a, list) and isinstance(b, list):
-            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
-        assert not isinstance(a, list) and not isinstance(b, list)
-        return scalar(a, b)
-
-    return wrapped
-
-
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
     SQL's three-valued logic: a side equal to `deciding` gives it whatever
@@ -137,39 +119,27 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     return wrapped
 
 
-def _unary(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]:
-    def wrapped(a: Value) -> Value:
-        if a is None:
-            return None
-        if isinstance(a, list):
-            return [wrapped(x) for x in a]
-        assert not isinstance(a, list)
-        return scalar(a)
-
-    return wrapped
-
-
 BINARY_OPS: dict[str, BinaryOp] = {
-    "+": BinaryOp("+", _numeric, _binary(lambda a, b: a + b)),  # type: ignore[operator]
-    "-": BinaryOp("-", _numeric, _binary(lambda a, b: a - b)),  # type: ignore[operator]
-    "*": BinaryOp("*", _numeric, _binary(lambda a, b: a * b)),  # type: ignore[operator]
-    "/": BinaryOp("/", _float_division, _binary(_apply_div)),
-    "//": BinaryOp("//", _ints, _binary(_apply_floordiv)),
+    "+": BinaryOp("+", _numeric, per_element(lambda a, b: a + b)),  # type: ignore[operator]
+    "-": BinaryOp("-", _numeric, per_element(lambda a, b: a - b)),  # type: ignore[operator]
+    "*": BinaryOp("*", _numeric, per_element(lambda a, b: a * b)),  # type: ignore[operator]
+    "/": BinaryOp("/", _float_division, per_element(_apply_div)),
+    "//": BinaryOp("//", _ints, per_element(_apply_floordiv)),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-    "%": BinaryOp("%", _numeric, _binary(_apply_mod)),
-    "=": BinaryOp("=", _equality, _binary(lambda a, b: a == b)),
-    "!=": BinaryOp("!=", _equality, _binary(lambda a, b: a != b)),
-    "<": BinaryOp("<", _numeric_comparison, _binary(lambda a, b: a < b)),  # type: ignore[operator]
-    "<=": BinaryOp("<=", _numeric_comparison, _binary(lambda a, b: a <= b)),  # type: ignore[operator]
-    ">": BinaryOp(">", _numeric_comparison, _binary(lambda a, b: a > b)),  # type: ignore[operator]
-    ">=": BinaryOp(">=", _numeric_comparison, _binary(lambda a, b: a >= b)),  # type: ignore[operator]
+    "%": BinaryOp("%", _numeric, per_element(_apply_mod)),
+    "=": BinaryOp("=", _equality, per_element(lambda a, b: a == b)),
+    "!=": BinaryOp("!=", _equality, per_element(lambda a, b: a != b)),
+    "<": BinaryOp("<", _numeric_comparison, per_element(lambda a, b: a < b)),  # type: ignore[operator]
+    "<=": BinaryOp("<=", _numeric_comparison, per_element(lambda a, b: a <= b)),  # type: ignore[operator]
+    ">": BinaryOp(">", _numeric_comparison, per_element(lambda a, b: a > b)),  # type: ignore[operator]
+    ">=": BinaryOp(">=", _numeric_comparison, per_element(lambda a, b: a >= b)),  # type: ignore[operator]
     "and": BinaryOp("and", _bool, _logical(deciding=False)),
     "or": BinaryOp("or", _bool, _logical(deciding=True)),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {
-    "-": UnaryOp("-", _neg, _unary(lambda a: -a)),  # type: ignore[operator]
-    "not": UnaryOp("not", _not, _unary(lambda a: not a)),
+    "-": UnaryOp("-", _neg, per_element(lambda a: -a)),  # type: ignore[operator]
+    "not": UnaryOp("not", _not, per_element(lambda a: not a)),
 }
 
 

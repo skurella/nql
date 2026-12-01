@@ -4,9 +4,34 @@ Nothing here depends on the planner, so LQP nodes can hold kernels."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import cast, overload
 
 from nql.types import ElementType
 from nql.values import Value
+
+
+@overload
+def per_element(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]: ...
+@overload
+def per_element(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value], Value]: ...
+def per_element(scalar: Callable[..., Value]) -> Callable[..., Value]:
+    """Applies a scalar function pointwise over operands of the same
+    cardinality: lists are walked in parallel, and the function is called
+    on the scalars at each position. The LQP lifts an operand that is one
+    value per row to the others, so operands are either all lists or all
+    scalars. A null operand gives null, a null list as a whole or an
+    element."""
+
+    def wrapped(*operands: Value) -> Value:
+        if any(operand is None for operand in operands):
+            return None
+        if all(isinstance(operand, list) for operand in operands):
+            lists = cast(list[list[Value]], operands)
+            return [wrapped(*elements) for elements in zip(*lists, strict=True)]
+        assert not any(isinstance(operand, list) for operand in operands)
+        return scalar(*operands)
+
+    return wrapped
 
 
 @dataclass(frozen=True)

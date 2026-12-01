@@ -554,8 +554,11 @@ def outcome(catalog: Catalog, query: str) -> list[Any]:
     except NqlError as error:
         value = f"error: {format_error(error, query)}"
     finally:
-        # The executor memoizes per method; clear it so runs do not leak.
-        Executor.execute.cache_clear()
+        # A revision whose executor memoizes per method leaks values across
+        # runs unless its cache is cleared; newer ones memoize per instance.
+        cache_clear = getattr(Executor.execute, "cache_clear", None)
+        if cache_clear is not None:
+            cache_clear()
     return ["ok", formatter.format(root.output_type), format_lqp(root), hovers, graph, value]
 
 
