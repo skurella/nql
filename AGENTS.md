@@ -378,9 +378,7 @@ merged. It runs without waiting for the owner:
   catalogs, with a timeout, and says which it ran: the corpus alone
   missed almost every bug the optimizer spike found. Each bug found in
   existing code goes to the orchestrator, so it reaches the test
-  corpus. While the executor caches per method, a harness that runs
-  many queries creates its own executor memo, since those caches leak
-  across runs.
+  corpus.
 - **Review per area until clean.** Give each reviewer one area and
   keep running rounds until one finds nothing substantive; reviews
   kept finding real bugs through round five.
