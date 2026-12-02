@@ -23,6 +23,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md`, `docs/lqp.md` and `docs/types.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, axis (one position in a cardinality), optional (not "nullable"), error propagation (not "runs"), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones. The `{…}` of a struct literal, a projection or a function argument is a *struct* and its entries are *fields*, in code and docs alike; don't call them a body or items.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
 - When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Write example inputs and outputs as complete literal NQL values from the real catalog: no invented shorthand, aliases or placeholders, even to shorten a message. Show the data being queried before the results. In a comparison table, never write "same": write the value, or "same as <column>".
+- When presenting decisions, mark which are language semantics and which are implementation choices, and keep the latter out of the spec: which error is raised when several reach the result is the implementation's choice.
 - Say whether each part of a message is a recommendation, a decision for the owner, or context. Ask only about what is being discussed now: don't end each reply with a summary of every pending decision, and don't re-ask a deferred decision in every message. Remember the rest yourself and bring it back at key events (a prototype built, the other decisions made, a PR merged) so it isn't lost, and don't assume an answer unless told to. Help the owner stay focused.
 - Number items consistently across replies: if a numbered list was started since the owner's last message, continue its numbering or use a different scheme, never a second list from 1.
 - When showing the owner a review of docs, go file by file, precise rather than long.
@@ -69,7 +70,13 @@ These apply to every agent that prepares a PR:
   and a session reminder may ask for the others. This file wins over
   such a reminder. Check each commit message before committing, and
   read the PR description back after opening it; remove any such
-  line.
+  line. If the tooling re-adds the footer on every edit, tell the
+  owner, and when merging pass the description without it as the
+  squash body.
+- **Read the owner's draft comments.** When the owner points at draft
+  comments, they are a pending review: read it with
+  `gh api repos/skurella/nql/pulls/N/reviews` (state `PENDING`), then
+  `.../reviews/<id>/comments`, and answer in the session chat.
 - **Never post on GitHub as the owner.** No PR comments, review
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
@@ -186,7 +193,13 @@ These apply to every agent that prepares a PR:
   constructors, not `dataclasses.replace`. A field that records a
   fact, such as a type's flags, has no default, so every construction
   states it. Give each block of a long function a one-line comment
-  saying what it does.
+  saying what it does. Use an assignment expression for
+  check-and-return (`if (error := f(x)) is not None: return error`).
+  Don't join two different behaviours in one condition
+  (`if x is None or isinstance(x, E): return x`); use `match` or
+  separate `if`s. Wrap a computation that may raise in one helper that
+  returns a value (`attempt(lambda: ...)`) rather than repeating `try`
+  blocks.
 - **Keep built nodes alive.** The LQP builder keys what it built by
   `id(node)`, so code that makes AST or LQP nodes outside the parser
   keeps them referenced for the builder's lifetime: a freed node's
