@@ -4,6 +4,7 @@ from nql.errors import ExecutionError
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
 from nql.types import BoolType, ElementType, FloatType, IntType, StructType, TextType, TimestampType
+from nql.values import ErrorValue
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TextType(),
@@ -211,3 +212,32 @@ def test_registry_has_all_ops() -> None:
 def test_registry_op_names_match_keys() -> None:
     for key, op in LIST_FUNCTIONS.items():
         assert op.name == key
+
+
+# --- apply: error values ------------------------------------------------------
+
+
+def test_count_does_not_read_error_elements() -> None:
+    assert _aggregate("count").takes_error_elements
+    assert _aggregate("count").apply([1, ErrorValue("division by zero")]) == 2
+
+
+@pytest.mark.parametrize(
+    ("op_name", "values", "expected"),
+    [
+        ("any", [ErrorValue("e"), True], True),
+        ("any", [False, ErrorValue("e")], ErrorValue("e")),
+        ("all", [ErrorValue("e"), False], False),
+        ("all", [True, ErrorValue("e")], ErrorValue("e")),
+    ],
+)
+def test_any_all_join_error_elements_like_or_and(
+    op_name: str, values: list[bool | ErrorValue], expected: bool | ErrorValue
+) -> None:
+    assert _aggregate(op_name).takes_error_elements
+    assert _aggregate(op_name).apply(list(values)) == expected
+
+
+@pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg"])
+def test_other_aggregates_do_not_take_error_elements(op_name: str) -> None:
+    assert not _aggregate(op_name).takes_error_elements
