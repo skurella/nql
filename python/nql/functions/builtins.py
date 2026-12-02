@@ -12,7 +12,7 @@ from nql.functions.declarations import (
 )
 from nql.functions.kernels import BinaryOp, UnaryOp, per_element
 from nql.types import BoolType, ElementType, FloatType, IntType, TextType
-from nql.values import Value
+from nql.values import Value, error_among
 
 
 def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
@@ -75,10 +75,7 @@ def _bool(left_element_type: ElementType, right_element_type: ElementType) -> El
 def _apply_div(a: Value, b: Value) -> Value:
     if b == 0:
         raise ExecutionError("division by zero")
-    try:
-        return a / b  # type: ignore[operator]
-    except OverflowError as error:
-        raise ExecutionError("operand or result too large for a float") from error
+    return a / b  # type: ignore[operator]
 
 
 def _apply_floordiv(a: Value, b: Value) -> Value:
@@ -104,16 +101,21 @@ def _not(element_type: ElementType) -> ElementType | None:
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
     SQL's three-valued logic: a side equal to `deciding` gives it whatever
-    the other side is; otherwise a null side gives null (docs/types.md). A
-    null list gives null."""
+    the other side is, even an error value; otherwise an error value on
+    either side gives that error, and a null side gives null
+    (docs/types.md). A list that is an error value or null as a whole gives
+    that, since its elements are unknown."""
 
     def wrapped(a: Value, b: Value) -> Value:
         if isinstance(a, list) and isinstance(b, list):
             return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
         if a is deciding or b is deciding:
             return deciding
+        if (error := error_among((a, b))) is not None:
+            return error
         if a is None or b is None:
             return None
+        assert type(a) is bool and type(b) is bool
         return not deciding
 
     return wrapped
@@ -203,21 +205,34 @@ def _apply_avg(values: list[Value]) -> Value:
     return total / len(values)
 
 
+def _fold_logical(values: list[Value], deciding: bool) -> Value:
+    """`any` (`deciding` true) or `all` (`deciding` false): the elements
+    joined by `or` or `and`, so an element equal to `deciding` decides even
+    where another element is an error value."""
+    if any(v is deciding for v in values):
+        return deciding
+    if (error := error_among(values)) is not None:
+        return error
+    assert all(isinstance(v, bool) for v in values)
+    return not deciding
+
+
 def _apply_any(values: list[Value]) -> Value:
-    for v in values:
-        assert isinstance(v, bool)
-    return any(values)
+    return _fold_logical(values, deciding=True)
 
 
 def _apply_all(values: list[Value]) -> Value:
-    for v in values:
-        assert isinstance(v, bool)
-    return all(values)
+    return _fold_logical(values, deciding=False)
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
     "count": AggregateFunction(
-        "count", _count_resolve, _apply_count, accepts_lists=True, accepts_optional_elements=True
+        "count",
+        _count_resolve,
+        _apply_count,
+        accepts_lists=True,
+        accepts_optional_elements=True,
+        takes_error_elements=True,
     ),
     "sum": AggregateFunction(
         "sum", _sum_min_max_resolve, _apply_sum, accepts_optional_elements=False
@@ -229,8 +244,20 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
         "max", _sum_min_max_resolve, _apply_max, accepts_optional_elements=False
     ),
     "avg": AggregateFunction("avg", _avg_resolve, _apply_avg, accepts_optional_elements=False),
-    "any": AggregateFunction("any", _bool_resolve, _apply_any, accepts_optional_elements=False),
-    "all": AggregateFunction("all", _bool_resolve, _apply_all, accepts_optional_elements=False),
+    "any": AggregateFunction(
+        "any",
+        _bool_resolve,
+        _apply_any,
+        accepts_optional_elements=False,
+        takes_error_elements=True,
+    ),
+    "all": AggregateFunction(
+        "all",
+        _bool_resolve,
+        _apply_all,
+        accepts_optional_elements=False,
+        takes_error_elements=True,
+    ),
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
     "has_value": HasValueFunction("has_value"),

@@ -2,6 +2,7 @@ import pytest
 
 from nql.functions.builtins import BINARY_OPS, UNARY_OPS
 from nql.types import BoolType, ElementType, FloatType, IntType, StructType, TextType, TimestampType
+from nql.values import ErrorValue
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TextType(),
@@ -86,3 +87,28 @@ def test_not_resolves_only_bool() -> None:
     op = UNARY_OPS["not"]
     assert op.resolve(BoolType()) == BoolType()
     assert op.resolve(IntType()) is None
+
+
+# --- apply: error values ------------------------------------------------------
+
+
+def test_failing_operator_gives_error_value() -> None:
+    assert BINARY_OPS["//"].apply([1, 2], [1, 0]) == [1, ErrorValue("division by zero")]
+
+
+def test_error_value_operand_wins_over_null() -> None:
+    error = ErrorValue("division by zero")
+    assert BINARY_OPS["+"].apply(None, error) == error
+    assert BINARY_OPS["+"].apply(error, None) == error
+    assert UNARY_OPS["-"].apply(error) == error
+
+
+@pytest.mark.parametrize(("op_name", "deciding"), [("and", False), ("or", True)])
+def test_deciding_side_drops_error_on_either_side(op_name: str, deciding: bool) -> None:
+    error = ErrorValue("division by zero")
+    op = BINARY_OPS[op_name]
+    assert op.apply(deciding, error) is deciding
+    assert op.apply(error, deciding) is deciding
+    assert op.apply(not deciding, error) == error
+    assert op.apply(error, not deciding) == error
+    assert op.apply(None, error) == error

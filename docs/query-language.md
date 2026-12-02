@@ -119,6 +119,8 @@ maybe_created!::date        -- timestamp? → date, runtime error if null
 
 `count`, `sum`, `any` and `all` have a natural value for an empty input, so their result is not optional for a list that is not optional (a null list gives null: for `zs: list(int)?`, `count(zs)` is `int?`): `0` for `count`, zero of the element type for `sum`, `false` for `any`, `true` for `all`. `min` and `max` have none, so they return `T?`, and `avg` returns `float?`; each is null when there is nothing to aggregate. This is the static result type even for data that is never empty: if two rows have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is `[7.0, null]` and `rows.(sum(marks))` is `[14, 0]`. `count` counts every element of a present list, including null elements: for `marks = [null, 8]`, `count(marks)` is `2`. The other aggregates do not accept optional elements: `sum(marks)` is a compile error, and `sum(marks.(it ?? 0))` is `8`.
 
+An element whose computation failed ([error propagation](types.md#error-propagation)) makes `sum`, `min`, `max` and `avg` fail. `count` does not read its elements, so it counts a failed one like any other. `any` and `all` join their elements with `or` and `and`: for `xs = [1, 2, 3]`, `any(xs.(1 // (it - 2) > -5))` is `true`, since a true element decides, and `any(xs.(1 // (it - 2) > 5))` fails.
+
 ```
 count(orders)             -- int   (0 if no orders)
 sum(orders.total)         -- float (0 if no orders)
@@ -529,7 +531,7 @@ race.{
 
 #### Arithmetic
 
-`+`, `-`, `*` and `%` give an `int` for two `int`s and a `float` otherwise. `/` always gives a `float`: `7 / 2` is `3.5`. `//` divides two `int`s and rounds down, toward negative infinity: `7 // 2` is `3` and `-7 // 2` is `-4`; a `float` operand is a compile error. `%` is floored the same way, so the result takes the divisor's sign and `a = (a // b) * b + a % b`. Dividing by zero, with `/`, `//` or `%`, is a runtime error.
+`+`, `-`, `*` and `%` give an `int` for two `int`s and a `float` otherwise. `/` always gives a `float`: `7 / 2` is `3.5`. `//` divides two `int`s and rounds down, toward negative infinity: `7 // 2` is `3` and `-7 // 2` is `-4`; a `float` operand is a compile error. `%` is floored the same way, so the result takes the divisor's sign and `a = (a // b) * b + a % b`. Dividing by zero, with `/`, `//` or `%`, is a runtime error ([where it propagates](types.md#error-propagation)).
 
 #### Operator precedence
 

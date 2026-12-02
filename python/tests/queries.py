@@ -590,6 +590,15 @@ SCOPE_QUERIES = Queries(
 NESTED_CARDINALITY_QUERIES = Queries(
     build_university_catalog,
     [
+        # An error raises only where the result needs it, at every depth.
+        "degrees.(years.(modules[false].(credits + year // 0)))",
+        "courses.(lectures[week > count(labs) // 0])",
+        "degrees.(count(flatten(years.modules.(credits // 0))))",
+        # A `group` key with an error makes the groups that error: here each
+        # course's `g` fails, and only a query that reads `g` raises.
+        "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}.title",
+        "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}",
+        "courses.(count(group(lectures, by: {k: week // 0})))",
         "courses.lectures.title",
         "courses.{lectures}",
         "courses.lectures.{week, course_titles: courses.title}",
@@ -1256,6 +1265,93 @@ OPTIONAL_QUERIES = Queries(
         "ys!",
         "marks.(it!)",
         "people.(age!)",
+        # A failing kernel gives an error value; only an error the result
+        # holds is raised. `and` and `or` drop an error on either side where
+        # the other side decides; `??` drops its fallback's error where the
+        # value is present.
+        "false and 1 // 0 = 1",
+        "1 // 0 = 1 and false",
+        "true or 1 // 0 = 1",
+        "1 // 0 = 1 or true",
+        "1 // 0 = 1 and true",
+        "false or 1 // 0 = 1",
+        "flag and 1 // 0 = 1",
+        "true and (false or 1 // 0 = 1)",
+        "{a: false and 1 // 0 = 1}",
+        "{a: true, b: a and a}",
+        "has_value(flag) and flag!",
+        "mark | has_value(it) and it! > 0",
+        "five ?? 1 // 0",
+        "mark ?? 1 // 0",
+        "mark ?? five ?? 1 // 0",
+        "people.(age ?? 1 // 0)",
+        "xs.(it != 2 and 10 // (it - 2) > 0)",
+        "xs.(it = 2 or 10 // (it - 2) > 0)",
+        "xs.{a: it != 2, b: a and 10 // (it - 2) > 0}",
+        "xs.(it > 1 and (it | it > 2))",
+        "marks.(has_value(it) and it! > 6)",
+        "rows[has_value(it) and it!.f > 0]",
+        "people[has_value(age) and age! > 30].name",
+        "people.(has_value(age) and count(xs[it < age!]) > 0)",
+        "people.(has_value(age) and xs.(it < age!))",
+        "people.(has_value(scores) and count(scores!) > 1)",
+        "group(marks.{m: it}, by: {k: has_value(m) and m! > 6}, into: {n: count(it)})",
+        # A single value on one side of `and` or `or` is decided per element
+        # of a list on the other side, but a list that fails as a whole has
+        # no elements to decide.
+        "xs.(it > 5) and 1 // 0 = 1",
+        "xs[false].(it > 1) and 1 // 0 = 1",
+        "true or xs.(1 // (it - 2) > 0)",
+        "has_value(ys) and ys!.(it > 0)",
+        "ys!.(it > 0) and false",
+        "people.(has_value(scores) and scores!.(it > 0))",
+        "people.(has_value(scores) and any(scores!.(it > 3)))",
+        "has_value(zs) and zs!.(it > 0)",
+        # An error the result does not hold is not raised.
+        "xs.(1 // (it - 2))[false]",
+        "xs.(1 // (it - 2)).(5)",
+        "xs.{a: 1 // 0}.{b: 1}",
+        "{a: 1 // 0, b: 2}.b",
+        "people.{name, s: scores!}.name",
+        "group(xs.{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})",
+        "{n: count(xs), s: xs.(1 // (it - 2))}",
+        "xs.(1 // (it - 2))[it > 0]",
+        "rows.(it!).f",
+        # A step on a list that fails as a whole fails: its rows are unknown.
+        "people.(scores!).(5)",
+        "flatten(people.(scores!))",
+        "group(rows.(it!), by: {k: 1})",
+        # An operator with a null operand and a failing one fails; a value
+        # lifted onto a null or empty list is not computed.
+        "mark + 1 // 0",
+        "marks.(it * 0 + (it ?? 0) // (it ?? 0))",
+        "people.(age * 0 + age!)",
+        "has_value(mark + 1 // 0)",
+        "people.(scores + age!)",
+        "ys + 1 // 0",
+        "xs[false] + 1 // 0",
+        # `count` does not read its elements; `any` and `all` join theirs by
+        # `or` and `and`; other aggregates fail on a failing element.
+        "count(xs.(1 // (it - 2)))",
+        "count(xs.(xs.(1 // (it - 2))))",
+        "count(people.(age!))",
+        "people.(count(scores!))",
+        "any(xs.(1 // (it - 2) > -5))",
+        "any(xs.(10 // (it - 1) > 0))",
+        "all(xs.(1 // (it - 2) > 5))",
+        "any(xs.(1 // (it - 2) > 5))",
+        "sum(xs.(1 // (it - 2)))",
+        "max(xs.(1 // (it - 2)))",
+        "min(xs.(1 // (it - 2)))",
+        "avg(xs.(1 // (it - 2)))",
+        # A failing filter predicate or `group` key fails, even where no row
+        # would be kept; over no rows, there is nothing to fail.
+        "count(xs[1 // (it - 2) > 0])",
+        "count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))",
+        "xs[it > 5][1 // 0 = 1]",
+        "count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))",
+        # An error on the left of `??` counts.
+        "(mark + 1 // 0) ?? 3",
         # Optional values in projections, filters, aggregates, group and flatten
         # that are not supported yet.
         "count(zs)",
