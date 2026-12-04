@@ -140,10 +140,6 @@ These apply to every agent that prepares a PR:
   merge uses the PR title with ` (#N)` appended as the commit title
   and the PR description verbatim as the body. Do not write a shorter
   or different message by hand.
-- **Start from the smallest change.** Try the smallest edit to the
-  existing check or code path that meets the goal; generalize an
-  interface or add a refactor only when that edit can't express it,
-  and say why in the plan.
 - **Refactors go first, in their own PR.** A behaviour change does
   not carry the restructuring that prepares for it. A refactor that
   rewrites executor code compares old against new on generated
