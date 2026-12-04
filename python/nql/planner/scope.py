@@ -15,17 +15,18 @@ class Context:
     context of what is built under the frame, which the frame's names are
     paired with.
 
-    `input` is a node with one value per row of `K`, or None at the top
-    level, where `K` is `()`. A name or literal lifted to the context is
-    lifted to it, and a struct's projection takes it as its input. It is the
-    input of the innermost projection, value projection, filter or `group`
-    argument, or the donor that gives that input's rows."""
+    `input` is a node with one value per row of `K`: the input of the
+    nearest projection, value projection, filter or `group` argument that
+    encloses the expression in the query, or the donor that gives that
+    input's rows. It is None outside all of them, where `K` is `()`. A name
+    or literal lifted to the context is lifted to `input`, and a struct's
+    projection takes it as its input."""
 
     input: lqp.LQPNode | None
 
     @property
     def cardinality(self) -> Cardinality:
-        """`K`: the cardinality of `input`, `()` at the top level."""
+        """`K`: the cardinality of `input`, or `()` without one."""
         return () if self.input is None else self.input.output_type.cardinality
 
 
@@ -124,9 +125,9 @@ type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame
 
 @dataclass(frozen=True)
 class Scope:
-    """The frames in scope at a point of the query, innermost last, each
-    paired with its context (docs/scope.md). The innermost frame's context
-    is the context `K` of what is built there. A scope is not changed:
+    """The frames in scope at a point of the query, in the order they were
+    pushed, each paired with its context (docs/scope.md). The context of the
+    last frame pushed is the context `K` of what is built there. A scope is not changed:
     pushing frames gives a new one, though an output frame grows in place as
     its struct's fields are built."""
 
@@ -134,7 +135,8 @@ class Scope:
 
     @staticmethod
     def root(catalog: SchemaCatalog) -> Scope:
-        """The scope of a query: the catalog's tables, at the top level."""
+        """The scope a query starts in: the catalog's tables, in the context
+        `()`."""
         return Scope(((Context(None), SchemaFrame(catalog)),))
 
     @property

@@ -40,7 +40,7 @@ the input LQP's type.
 
 This is the key asymmetry: **scope flows down (as a stack), the result
 flows up.** Each frame in the scope is paired with its context, the `K`
-of what is built under it; the innermost frame's is the current `K`.
+of what is built under it; the last frame pushed has the current `K`.
 Sibling fields of a struct do not see each other's entries via "child scope
 plumbing" — they see them because the enclosing struct mutates a shared
 frame in the scope it passes to each sibling.
@@ -60,8 +60,9 @@ These apply to building the LQP.
 - A name denotes the whole value it resolves to. **A name is paired with
   the rows of the context of the frame it resolves in**, and with nothing
   deeper: over the rest of the enclosing context `K` (the rows the
-  expression is evaluated for: the rows of the innermost projection,
-  value projection, filter or `group` argument, `()` when there is none)
+  expression is evaluated for: the rows of the nearest projection, value
+  projection, filter or `group` argument that encloses it in the query,
+  `()` when none does)
   it is broadcast, the same value in every row. The context of a frame is
   the `K` of an expression placed directly in it, which the scope
   records with it: `()` for the catalog, the rows of the projection, value
@@ -165,9 +166,9 @@ These apply to building the LQP.
   `courses.{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
   `count(lectures)` is still out of scope. The aggregate's result is at
-  the enclosing context `K`, the rows of the innermost projection, value
-  projection, filter predicate, `by:` or `into:` struct (`()`
-  when there is none): the aggregate folds the first axis of its operand
+  the enclosing context `K`, the rows of the nearest projection, value
+  projection, filter predicate, `by:` or `into:` struct that encloses it
+  in the query (`()` when none does): the aggregate folds the first axis of its operand
   past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, `flatten` and field reference
   expressions pass scope to their children unchanged.

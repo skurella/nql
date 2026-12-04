@@ -125,17 +125,19 @@ struct constructors, projections, scans, filters and lifts
   assemble one report per customer. Every child already starts with the
   projection's cardinality: a name or literal is lifted where it is read
   (below). A struct literal's bound name (`it`, or its binder's name)
-  lowers to an empty `ProjectionNode` over the same parent, none at the
-  top level, and is in the plan only when read: `projection {} : {}`
-  at top level, `projection from %0 {} : {} @ (A,)` inside a projection
+  lowers to an empty `ProjectionNode` over the same parent, none
+  outside every projection, value projection, filter and `group`
+  argument, and is in the plan only when read: `projection {} : {}`
+  outside them, `projection from %0 {} : {} @ (A,)` inside a projection
   over `%0`. This isn't a
   retreat from "no row-context marker"; the executor still dispatches on
   `output_type.cardinality`, not on the edge's presence.
 
-  The builder finds this shape source in the context of the innermost
-  frame in scope ([scope.md](scope.md)): the parent LQP is the
-  context's input (a donor, for an `into:` struct), and there is none at
-  the top level. When it
+  The builder finds this shape source in the context of the last frame
+  pushed on the scope ([scope.md](scope.md)): the parent LQP is the
+  context's input (a donor, for an `into:` struct), and there is none
+  outside every projection, value projection, filter and `group`
+  argument. When it
   lowers a projection, it first builds the projection input, then builds
   every projection field in a context whose input is
   that input LQP, or a donor with the step's rows. A value
