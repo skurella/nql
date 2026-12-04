@@ -218,6 +218,21 @@ Expression = (
 )
 
 
+def first_step(body: Expression) -> FieldAccess | StructProjection | ValueProjection:
+    """The step a dot's body starts with, applied to each element of the
+    dot's source: the field access, struct projection or value projection at
+    the left end of the body's dots and brackets."""
+    match body:
+        case Dot(source=source):
+            return first_step(source)
+        case Bracket(operand=operand):
+            return first_step(operand)
+        case FieldAccess() | StructProjection() | ValueProjection():
+            return body
+        case _:
+            raise AssertionError(f"a dot's body starts with a step, not {body!r}")
+
+
 def implied_name(expr: Expression) -> str | None:
     """The field name a keyless field (one without `name:`) takes from `expr`, or None if
     it implies none: `a` is `a`; `x.{...}`, `x[p]` and `x!` keep the name of `x`.

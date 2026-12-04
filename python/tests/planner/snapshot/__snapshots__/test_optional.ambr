@@ -3321,7 +3321,7 @@
           name_ref "it" @14:16
           literal 3 @19:20
   unsupported:
-    projections and filters on a list of optional lists are not supported yet
+    projections and filters on an optional value are not supported yet
   
     1 | people.scores[it > 3]
       | ^^^^^^^^^^^^^
@@ -4163,7 +4163,7 @@
             named_field "a" @19:24
               name_ref "it" @22:24
   unsupported:
-    projections and filters on a list of optional lists are not supported yet
+    projections and filters on an optional value are not supported yet
   
     1 | transcripts.marks.{a: it}
       | ^^^^^^^^^^^^^^^^^

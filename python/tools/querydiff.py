@@ -197,9 +197,8 @@ def element_fields(element: Type) -> dict[str, Type]:
 
 
 # A source a step can follow: its text, its type, and the number of axes a
-# step after it is evaluated per (the context of the builder's
-# `DotSourceFrame`), but relative to the enclosing context: 1 for a step on the immediate elements
-# of a list.
+# step after it is evaluated per (the context of a dot's body), relative to
+# the enclosing context: 1 for a step on the immediate elements of a list.
 type Source = tuple[str, Type, int]
 
 

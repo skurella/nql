@@ -10,7 +10,6 @@ from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
     Context,
-    DotSourceFrame,
     InputFrame,
     OutputFrame,
     Scope,
@@ -115,12 +114,12 @@ class Builder:
             case ast.Bracket():
                 result = self._visit_bracket(node, scope)
             case ast.FieldAccess():
-                result = self._field_access(node, self._dot_source(scope).source)
+                result = self._field_access(node, self._dot_source(scope))
             case ast.StructProjection(struct=struct):
-                source = self._element_source(scope)
+                source = self._dot_source(scope)
                 result = self._struct_projection(struct, source, scope, scope.context)
             case ast.ValueProjection():
-                source = self._element_source(scope)
+                source = self._dot_source(scope)
                 result = self._value_projection(node, source, scope, scope.context)
             case ast.BinaryExpr():
                 result = self._visit_binary_expr(node, scope)
@@ -181,19 +180,24 @@ class Builder:
     def _visit_dot(self, node: ast.Dot, scope: Scope) -> lqp.LQPNode:
         """`source.body` (docs/scope.md): `body` is built once per immediate
         element of `source`, one axis past the context `K` when `source` is
-        a list there, or once per row of `K` when it is one value. It is built
-        under a `DotSourceFrame`, which gives no names, so a step sees only
-        the names of the element it is applied to."""
+        a list there, or once per row of `K` when it is one value. Its first
+        step applies to that element, which the dot binds to `it`: `.f` is
+        `it.f`. The dot gives no other names, so a step sees only the names
+        of the element it is applied to."""
         source = self.visit(node.source, scope)
         context_depth = len(scope.context.cardinality)
         is_list = len(source.output_type.cardinality) > context_depth
         body_context = self._step_context(
             source, context_depth + 1 if is_list else context_depth, node.source.span
         )
-        frame = DotSourceFrame(
-            source=source, span=node.source.span, root_context=self._root_context(scope)
-        )
-        return self.visit(node.body, scope.enter(body_context, frame))
+        # A projection or value projection binds the elements, and needs an
+        # input it supports; field access skips null instead.
+        match ast.first_step(node.body):
+            case ast.StructProjection() | ast.ValueProjection():
+                self._check_step_input(source, scope.context, node.source.span)
+            case ast.FieldAccess():
+                pass
+        return self.visit(node.body, scope.enter(body_context, BoundNameFrame(source)))
 
     def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
         """`operand[p]` filters `operand`, which must be a list in each row
@@ -206,35 +210,18 @@ class Builder:
             raise AnnotationError(
                 "filter requires a list, but what it follows is a single value", node.operand.span
             )
-        self._check_step_input(operand, self._root_context(scope), node.operand.span)
+        self._check_step_input(operand, scope.context, node.operand.span)
         step_context = self._step_context(operand, context_depth + 1, node.operand.span)
         return self._filter(node, operand, scope, step_context)
 
     @staticmethod
-    def _dot_source(scope: Scope) -> DotSourceFrame:
-        """The frame of the dot whose body the current step starts."""
-        _, frame = scope.records[-1]
-        assert isinstance(frame, DotSourceFrame), "a step outside a dot's body"
-        return frame
-
-    @staticmethod
-    def _root_context(scope: Scope) -> int:
-        """The length of the context `K` of the chain of dots the current
-        position is in: its start's, which a dot's body keeps in its
-        `DotSourceFrame`."""
-        match scope.records[-1]:
-            case _, DotSourceFrame(root_context=root_context):
-                return root_context
-            case _:
-                return len(scope.context.cardinality)
-
-    def _element_source(self, scope: Scope) -> lqp.LQPNode:
-        """The source of the dot whose body a struct or value projection
-        starts. Binding its elements needs an input it supports; field access
-        skips null instead."""
-        frame = self._dot_source(scope)
-        self._check_step_input(frame.source, frame.root_context, frame.span)
-        return frame.source
+    def _dot_source(scope: Scope) -> lqp.LQPNode:
+        """The element the step a dot's body starts with applies to: what the
+        dot bound to `it`, the last frame pushed."""
+        resolved = resolve(scope, ast.IT)
+        assert resolved is not None, "a step outside a dot's body"
+        source, _ = resolved
+        return source
 
     def _step_context(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> Context:
         """The context of a step over `path_lqp`, written at `span` and
@@ -657,15 +644,17 @@ class Builder:
         return self.visit(node.expr, element_scope)
 
     @staticmethod
-    def _check_step_input(input_lqp: lqp.LQPNode, depth: int, span: Span) -> None:
-        """The input of a projection or filter is not optional at `depth`, the
-        length of the context of the chain of dots it is in, and has no
-        optional inner list past it: skipping null, and binding `it` to each
-        optional inner list (docs/types.md), are not supported yet. A list that
-        is not optional may have optional elements; the projection or filter
-        binds each as it is."""
+    def _check_step_input(input_lqp: lqp.LQPNode, context: Context, span: Span) -> None:
+        """The input of a projection or filter, built in `context`, is not
+        optional there, and neither is any list on the way to it: no axis of
+        `context` is optional, and no inner list past the one it walks is.
+        Skipping null, and binding `it` to each optional inner list
+        (docs/types.md), are not supported yet. A list that is not optional
+        may have optional elements; the projection or filter binds each as it
+        is."""
         input_type = input_lqp.output_type
-        if is_optional_at(input_type, depth):
+        depth = len(context.cardinality)
+        if any(axis.optional for axis in context.cardinality) or is_optional_at(input_type, depth):
             raise UnsupportedError(
                 "projections and filters on an optional value are not supported yet", span
             )

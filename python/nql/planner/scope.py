@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
-from nql.span import Span
 from nql.types import NqlType, StructType, effective_field_type
 from nql.types.cardinality import Cardinality, same_cardinality
 
@@ -120,29 +119,7 @@ class SchemaFrame:
         return None
 
 
-@dataclass(frozen=True, kw_only=True)
-class DotSourceFrame:
-    """The frame a dot's body is built under (`ast.Dot`): it holds the dot's
-    source, `source`, for the step its body starts with, the field access,
-    struct projection or value projection applied to each element of it. It
-    gives no names, so a step sees only the names of the element it is
-    applied to, which its own input frame gives (docs/scope.md). Its context
-    has one row per immediate element of `source`.
-
-    `span` is the source's text, and `root_context` the length of the
-    context of the chain of dots the dot is in: projections and filters in
-    the chain check their input there for optional values they do not
-    support yet."""
-
-    source: lqp.LQPNode
-    span: Span
-    root_context: int
-
-    def lookup(self, name: str) -> lqp.LQPNode | None:
-        return None
-
-
-type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame | DotSourceFrame
+type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame
 
 
 @dataclass(frozen=True)

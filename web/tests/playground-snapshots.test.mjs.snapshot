@@ -24948,7 +24948,7 @@ check error: the run's error
 hover (none)
 
 query "people.scores[it > 3]"
-error annotation at 0-13: "projections and filters on a list of optional lists are not supported yet"
+error annotation at 0-13: "projections and filters on an optional value are not supported yet"
   1 | people.scores[it > 3]
     | ^^^^^^^^^^^^^
 check error: the run's error
@@ -24962,7 +24962,7 @@ check error: the run's error
 hover (none)
 
 query "transcripts.marks.{a: it}"
-error annotation at 0-17: "projections and filters on a list of optional lists are not supported yet"
+error annotation at 0-17: "projections and filters on an optional value are not supported yet"
   1 | transcripts.marks.{a: it}
     | ^^^^^^^^^^^^^^^^^
 check error: the run's error
