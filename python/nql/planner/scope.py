@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
@@ -9,8 +8,30 @@ from nql.types import NqlType, StructType, effective_field_type
 from nql.types.cardinality import Cardinality, same_cardinality
 
 
+@dataclass(frozen=True)
+class Context:
+    """The enclosing context `K` of an expression: it is built once per row
+    of `K` (docs/scope.md). Each frame of a scope is paired with one: the
+    context of what is built under the frame, which the frame's names are
+    paired with.
+
+    `input` is a node with one value per row of `K`: the input of the
+    nearest projection, value projection, filter or `group` argument that
+    encloses the expression in the query, or the donor that gives that
+    input's rows. It is None outside all of them, where `K` is `()`. A name
+    or literal lifted to the context is lifted to `input`, and a struct's
+    projection takes it as its input."""
+
+    input: lqp.LQPNode | None
+
+    @property
+    def cardinality(self) -> Cardinality:
+        """`K`: the cardinality of `input`, or `()` without one."""
+        return () if self.input is None else self.input.output_type.cardinality
+
+
 @dataclass
-class StructFrame:
+class OutputFrame:
     """The growing output frame of a struct: a struct literal's, a
     projection's or a function argument's. Each entry maps a name to the LQP
     node built for it."""
@@ -26,39 +47,22 @@ class StructFrame:
 
 @dataclass
 class InputFrame:
-    """A frame contributed by the input of a projection, a value projection,
-    a filter or a function argument such as `group`'s `by:` or `into:`: the
-    element's fields, and the rows of the body inside it. It binds no name;
-    a `BoundNameFrame` above it binds the element. A field resolves to a
-    `FieldAccessNode` over `input_lqp`, made on its first read and kept in
-    `field_accesses`, so every read of a field through this frame shares
-    one.
+    """The fields of the element that a projection, a value projection, a
+    filter or a function argument such as `group`'s `by:` or `into:` is
+    applied to, as names. It binds no name; a `BoundNameFrame` above it
+    binds the element. A field resolves to a `FieldAccessNode` over
+    `input_lqp`, made on its first read and kept in `field_accesses`, so
+    every read of a field through this frame shares one. A `*` expands these
+    fields.
 
-    Its rows, the context `K` of the body inside it, are the input's. Given
-    a `donor`, a node whose cardinality the input's starts with, they are
-    the donor's instead: the body is evaluated once per row of the donor,
-    and each field is a list of the input's elements in that row (`group`'s
+    Its context is the input's rows, or fewer of them (a donor's), and then
+    each field is a list of the input's elements in that row (`group`'s
     `into:`)."""
 
     input_lqp: lqp.LQPNode
-    donor: lqp.LQPNode | None = None
     field_accesses: dict[str, lqp.FieldAccessNode] = field(
         default_factory=dict[str, lqp.FieldAccessNode]
     )
-
-    def __post_init__(self) -> None:
-        if self.donor is not None:
-            donor_cardinality = self.donor.output_type.cardinality
-            assert same_cardinality(
-                self.input_lqp.output_type.cardinality[: len(donor_cardinality)],
-                donor_cardinality,
-            ), "an input frame's input must start with its donor's cardinality"
-
-    @property
-    def effective_donor(self) -> lqp.LQPNode:
-        """The node whose rows this frame introduces: the donor, or without
-        one the input."""
-        return self.input_lqp if self.donor is None else self.donor
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         return self.field_access(name)
@@ -87,7 +91,7 @@ class InputFrame:
 @dataclass
 class BoundNameFrame:
     """The frame that binds a bound name, `it` or a binder's name, to a
-    bound value, `input_lqp`, and contributes no other names and no rows
+    bound value, `input_lqp`, and contributes no other names
     (docs/scope.md). A projection, a value projection, a filter and a
     function argument push one over their element, above its input frame;
     a pipe `x | e` pushes one over `x` as a whole for `e`; a struct literal
@@ -116,8 +120,49 @@ class SchemaFrame:
         return None
 
 
-type Frame = StructFrame | InputFrame | BoundNameFrame | SchemaFrame
-type Scope = list[Frame]
+type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame
+
+
+@dataclass(frozen=True)
+class Scope:
+    """The frames in scope at a point of the query, in the order they were
+    pushed, each paired with its context (docs/scope.md). The context of the
+    last frame pushed is the context `K` of what is built there. A scope is not changed:
+    pushing frames gives a new one, though an output frame grows in place as
+    its struct's fields are built."""
+
+    records: tuple[tuple[Context, Frame], ...]
+
+    @staticmethod
+    def root(catalog: SchemaCatalog) -> Scope:
+        """The scope a query starts in: the catalog's tables, in the context
+        `()`."""
+        return Scope(((Context(None), SchemaFrame(catalog)),))
+
+    @property
+    def context(self) -> Context:
+        """The context `K` of what is built in this scope."""
+        return self.records[-1][0]
+
+    def enter(self, context: Context, *frames: Frame) -> Scope:
+        """This scope with `frames` pushed in a new context: what is built
+        under them is built once per row of `context`. A projection, a value
+        projection, a filter and a function argument enter their element's
+        frames."""
+        for frame in frames:
+            match frame:
+                case InputFrame(input_lqp=input_lqp):
+                    assert same_cardinality(
+                        input_lqp.output_type.cardinality[: len(context.cardinality)],
+                        context.cardinality,
+                    ), "an input frame's input must start with its context"
+                case _:
+                    pass
+        return Scope((*self.records, *((context, frame) for frame in frames)))
+
+    def push(self, *frames: Frame) -> Scope:
+        """This scope with `frames` pushed in the same context."""
+        return self.enter(self.context, *frames)
 
 
 def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
@@ -135,13 +180,12 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
 
     Returns the LQP node the name resolves to and the context of the frame
     it resolved in: the rows the name is paired with."""
-    for subscope in subscopes(scope):
-        frame = subscope[-1]
+    for context, frame in reversed(scope.records):
         if name == ast.IT:
             # `it` names the bound value of the innermost `BoundNameFrame` only.
             match frame:
                 case BoundNameFrame(bound_name=ast.IT):
-                    return frame.input_lqp, context_cardinality(subscope)
+                    return frame.input_lqp, context.cardinality
                 case BoundNameFrame():
                     return None
                 case _:
@@ -150,7 +194,7 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
             case None:
                 continue
             case result:
-                return result, context_cardinality(subscope)
+                return result, context.cardinality
     return None
 
 
@@ -162,38 +206,7 @@ def bound_name(binder: ast.Binder | None) -> str:
 def innermost_bound_name(scope: Scope) -> str | None:
     """The bound name of the innermost `BoundNameFrame`: what `it` would have to be
     to resolve there. None outside any such frame."""
-    for frame in reversed(scope):
+    for _, frame in reversed(scope.records):
         if isinstance(frame, BoundNameFrame):
             return frame.bound_name
-    return None
-
-
-def subscopes(scope: Scope) -> Iterator[Scope]:
-    """The scope, then the scope without its innermost frame, and so on:
-    `[a, b, c]`, `[a, b]`, `[a]`. Each one's last frame sees the frames
-    beneath it, so `context_cardinality` of a subscope is the context of its
-    last frame."""
-    for end in range(len(scope), 0, -1):
-        yield scope[:end]
-
-
-def context_cardinality(scope: Scope) -> Cardinality:
-    """The enclosing context `K`: the cardinality of the rows of the innermost
-    projection, value projection, filter or `group` input frame (its donor's,
-    when it has one), or `()` when no such
-    frame encloses the current position. Only input frames introduce rows:
-    a struct literal and a pipe's body take their enclosing context,
-    and a projection's output has its input's rows."""
-    for frame in reversed(scope):
-        if isinstance(frame, InputFrame):
-            return frame.effective_donor.output_type.cardinality
-    return ()
-
-
-def context_input(scope: Scope) -> lqp.LQPNode | None:
-    """The input whose rows are the enclosing context `K`: that of the
-    innermost input frame, or None outside any (`context_cardinality`)."""
-    for frame in reversed(scope):
-        if isinstance(frame, InputFrame):
-            return frame.effective_donor
     return None
