@@ -35,8 +35,7 @@ Three earlier design choices shape the model:
   builder inserts a `LiftNode` before the binary node; the binary node
   itself receives exact-cardinality inputs.
 - **Scope symmetry.** Per [scope.md](scope.md), building the LQP and
-  execution both use one visit per node: the builder's is
-  `visit(node, scope, context) -> result`. Tables cannot require a
+  execution both use `visit(node, scope) -> result`. Tables cannot require a
   second hidden row-context scope that only one phase understands.
 - **NQL nests.** A struct field can itself be many-shaped. A table is not
   a separate island in the planner; it is a struct value whose

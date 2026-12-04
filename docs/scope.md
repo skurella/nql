@@ -39,9 +39,9 @@ fields frame purely from the result of visiting its input: the fields of
 the input LQP's type.
 
 This is the key asymmetry: **scope flows down (as a stack), the result
-flows up.** The enclosing context `K` flows down beside the scope: the
-builder passes it to each visit, and the scope gives names only. Sibling
-fields of a struct do not see each other's entries via "child scope
+flows up.** Each frame in the scope is paired with its context, the `K`
+of what is built under it; the innermost frame's is the current `K`.
+Sibling fields of a struct do not see each other's entries via "child scope
 plumbing" — they see them because the enclosing struct mutates a shared
 frame in the scope it passes to each sibling.
 
@@ -63,8 +63,8 @@ These apply to building the LQP.
   expression is evaluated for: the rows of the innermost projection,
   value projection, filter or `group` argument, `()` when there is none)
   it is broadcast, the same value in every row. The context of a frame is
-  the `K` of an expression placed directly in it, which the frame
-  records: `()` for the catalog, the rows of the projection, value
+  the `K` of an expression placed directly in it, which the scope
+  records with it: `()` for the catalog, the rows of the projection, value
   projection, filter or `group` argument that pushed it, and for a struct
   literal's or pipe's frames the `K` they were pushed in. So a field of
   an outer current element is that element's field (in `students.{name, x: results.{n: name}}`,

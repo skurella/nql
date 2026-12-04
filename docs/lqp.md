@@ -132,8 +132,8 @@ struct constructors, projections, scans, filters and lifts
   retreat from "no row-context marker"; the executor still dispatches on
   `output_type.cardinality`, not on the edge's presence.
 
-  The builder finds this shape source in the context it passes down
-  beside the scope ([scope.md](scope.md)): the parent LQP is the
+  The builder finds this shape source in the context of the innermost
+  frame in scope ([scope.md](scope.md)): the parent LQP is the
   context's input (a donor, for an `into:` struct), and there is none at
   the top level. When it
   lowers a projection, it first builds the projection input, then builds
