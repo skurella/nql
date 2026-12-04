@@ -253,7 +253,7 @@ field access has type:
 producer.f : T @ (C ++ R)
 ```
 
-This rule is used by dot access, fields-frame references
+This rule is used by dot access, input-frame references
 (including a shorthand field `{f}`, which is `{f: f}`), and `*`.
 
 ### Singleton vs Many-with-One-Alignment Are Distinct Types
@@ -443,7 +443,7 @@ Evaluation walks producer and donor values together:
 - keep whatever producer suffix remains as the inner value.
 
 For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,
-`returns` resolves in the customers fields frame, whose context is
+`returns` resolves in the customers input frame, whose context is
 `(A,)`: the producer has cardinality `(A, C)` and the donor has
 `(A, B)`, so `zip_depth` is 1. Evaluation zips the first axis. For each
 customer, it keeps that customer's full `(C,)` list of returns and
@@ -729,7 +729,7 @@ Walk-through:
   each outer row.
 - Filter `[l_id = r_id]`:
   - Input is the lifted right_table at `(A, B)`.
-  - Predicate: `l_id` from the outer fields frame, `r_id @ (A, B)` via
+  - Predicate: `l_id` from the outer input frame, `r_id @ (A, B)` via
     field access on the lifted right_table. `l_id` is lifted at its
     reference to `(A, B)` (`zip_depth` 1), so the equality receives
     exact-cardinality operands and returns `bool @ (A, B)`.

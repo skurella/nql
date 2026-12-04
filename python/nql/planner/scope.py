@@ -45,7 +45,7 @@ class OutputFrame:
 
 
 @dataclass
-class FieldsFrame:
+class InputFrame:
     """The fields of the element that a projection, a value projection, a
     filter or a function argument such as `group`'s `by:` or `into:` is
     applied to, as names. It binds no name; a `BoundNameFrame` above it
@@ -92,7 +92,7 @@ class BoundNameFrame:
     """The frame that binds a bound name, `it` or a binder's name, to a
     bound value, `input_lqp`, and contributes no other names
     (docs/scope.md). A projection, a value projection, a filter and a
-    function argument push one over their element, above its fields frame;
+    function argument push one over their element, above its input frame;
     a pipe `x | e` pushes one over `x` as a whole for `e`; a struct literal
     pushes one over `{}`."""
 
@@ -119,7 +119,7 @@ class SchemaFrame:
         return None
 
 
-type Frame = OutputFrame | FieldsFrame | BoundNameFrame | SchemaFrame
+type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame
 
 
 @dataclass(frozen=True)
@@ -149,11 +149,11 @@ class Scope:
         frames."""
         for frame in frames:
             match frame:
-                case FieldsFrame(input_lqp=input_lqp):
-                    rows = context.cardinality
-                    assert same_cardinality(input_lqp.output_type.cardinality[: len(rows)], rows), (
-                        "a fields frame's input must start with its context"
-                    )
+                case InputFrame(input_lqp=input_lqp):
+                    assert same_cardinality(
+                        input_lqp.output_type.cardinality[: len(context.cardinality)],
+                        context.cardinality,
+                    ), "an input frame's input must start with its context"
                 case _:
                     pass
         return Scope((*self.records, *((context, frame) for frame in frames)))
@@ -167,7 +167,7 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
     """Resolve `name` in `scope` (docs/scope.md).
 
     Walks the frames innermost → outermost and takes the first frame whose
-    `lookup` finds the name. A `BoundNameFrame` sits above the fields frame of its
+    `lookup` finds the name. A `BoundNameFrame` sits above the input frame of its
     element, so a bound name is found before the element's fields, a nested
     step reaches an enclosing element by its binder's name, and a name of
     an inner frame hides it.

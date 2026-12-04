@@ -142,9 +142,9 @@ struct constructors, projections, scans, filters and lifts
   projection `x.(e)` is lowered the same way as a single field and has no node of
   its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
   computes one value per element of `x`. Each AST node
-  is built exactly once; a name that resolves to a field of a fields
+  is built exactly once; a name that resolves to a field of an input
   frame's element lowers to `FieldAccessNode(input, field)` over the
-  LQP held by the fields frame *that resolved the name* — the innermost
+  LQP held by the input frame *that resolved the name* — the innermost
   input, or an enclosing projection's, value projection's or filter's
   input when the name comes from an outer frame
   (`title` in `courses.{x: labs.{t: title}}`).
@@ -344,11 +344,11 @@ How this falls out of scope.md plus build-time memoization:
 
 - `b: a` is a `NamedField` whose `expr` is a `NameRef("a")`.
   When the builder visits this `NameRef` it walks the scope and
-  finds `a` in the projection's `fields_frame`, which holds the
+  finds `a` in the projection's `input_frame`, which holds the
   already-built `Struct`. It lowers the name to a
-  `FieldAccessNode(struct, "a")` with that LQP as producer. The fields
+  `FieldAccessNode(struct, "a")` with that LQP as producer. The input
   frame keeps the access nodes it has made, so it interns one access
-  node per `(fields frame, field)`.
+  node per `(input frame, field)`.
 - Visiting `b: a` also enters `b` into the projection's
   `output_frame`, bound to the LQP just built for it: that
   `FieldAccessNode(struct, "a")`.
@@ -357,7 +357,7 @@ How this falls out of scope.md plus build-time memoization:
   *same* `FieldAccessNode(struct, "a")`.
   That's why `BinExpr.left` and `Proj.b:` point at one shared
   node in the diagram: shared by construction, via the frames holding
-  LQP nodes plus the fields frame's interned access nodes.
+  LQP nodes plus the input frame's interned access nodes.
 - `Lit(2)` is consumed whole (no destructuring), so
   `BinExpr.right` references it directly without a wrapper.
 
@@ -482,7 +482,7 @@ the name:
   that field against the input, because the value being passed through
   is not a sibling expression but a field of the projection's input. A
   sibling ref to such a name (e.g. `y` in `{x: 1}.{*, y: x + 1}`) gets
-  back that same node — interned per `(fields frame, field)` so the
+  back that same node — interned per `(input frame, field)` so the
   `*` field and any sibling refs to it share one access node.
 
 So a `FieldAccess` appears whenever the consumer is *destructuring*
