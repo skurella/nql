@@ -171,7 +171,7 @@ These apply to every agent that prepares a PR:
   layer it appears in: the node, the text plan, the tooling export.
   Before pushing, check each new identifier against the name the code
   already uses for the same fact (the executor's `depth`,
-  `InputFrame.donor`, the `_lqp` suffix for nodes), and ask reviewers
+  `Context.input`, the `_lqp` suffix for nodes), and ask reviewers
   to check names too.
 - **Keep named intermediates.** Don't inline a well-named
   intermediate variable to save a line; but a local that only renames
