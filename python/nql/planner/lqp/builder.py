@@ -10,6 +10,7 @@ from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
     Context,
+    DotSourceFrame,
     InputFrame,
     OutputFrame,
     Scope,
@@ -109,8 +110,18 @@ class Builder:
                 result = self._visit_literal(node, scope)
             case ast.Struct():
                 result = self._visit_struct_literal(node, scope)
-            case ast.Path():
-                result = self._visit_path(node, scope)
+            case ast.Dot():
+                result = self._visit_dot(node, scope)
+            case ast.Bracket():
+                result = self._visit_bracket(node, scope)
+            case ast.FieldAccess():
+                result = self._field_access(node, self._dot_source(scope).source)
+            case ast.StructProjection(struct=struct):
+                source = self._element_source(scope)
+                result = self._struct_projection(struct, source, scope, scope.context)
+            case ast.ValueProjection():
+                source = self._element_source(scope)
+                result = self._value_projection(node, source, scope, scope.context)
             case ast.BinaryExpr():
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
@@ -129,7 +140,7 @@ class Builder:
                 assert_never(node)
         return self._record(node, result)
 
-    def _record(self, node: ast.Expression | ast.Step, result: lqp.LQPNode) -> lqp.LQPNode:
+    def _record(self, node: ast.Expression, result: lqp.LQPNode) -> lqp.LQPNode:
         """Record `result` as the LQP of `node`. First span wins: a node
         shared by a wrapper (`x.(e)` returns e's LQP) keeps the inner span,
         and a sibling ref keeps its definition's."""
@@ -138,7 +149,7 @@ class Builder:
         return result
 
     @staticmethod
-    def _own_span(node: ast.Expression | ast.Step) -> Span:
+    def _own_span(node: ast.Expression) -> Span:
         """The query text of `node` itself: a bracket or struct projection is
         its own `[...]` / `.{...}`, not its input."""
         match node:
@@ -167,64 +178,63 @@ class Builder:
         self._spans.setdefault(literal, node.span)
         return self._lift_to_context(literal, 0, scope.context, node.span)
 
-    def _visit_path(self, node: ast.Path, scope: Scope) -> lqp.LQPNode:
-        """A path (docs/scope.md): each step is applied to each element of
-        the path before it, in the path's own scope, so a step does not see
-        the names of an earlier step's element. `path_lqp` is the LQP of the
-        path so far, and the next step is evaluated once per row of its
-        cardinality up to `depth`."""
+    def _visit_dot(self, node: ast.Dot, scope: Scope) -> lqp.LQPNode:
+        """`source.body` (docs/scope.md): `body` is built once per immediate
+        element of `source`, one axis past the context `K` when `source` is
+        a list there, or once per row of `K` when it is one value. It is built
+        under a `DotSourceFrame`, which gives no names, so a step sees only
+        the names of the element it is applied to."""
+        source = self.visit(node.source, scope)
         context_depth = len(scope.context.cardinality)
-        path_lqp = self.visit(node.start, scope)
-        before = node.start.span
-        # Whether the start, or what the last step gave for each element, is a
-        # list: the next step acts on its elements, one axis deeper, and a
-        # bracket filters it. A filter gives the filtered list.
-        gives_list = len(path_lqp.output_type.cardinality) > context_depth
-        depth = context_depth + 1 if gives_list else context_depth
-        for step in node.steps:
-            assert id(step) not in self._built, "AST node built twice"
+        is_list = len(source.output_type.cardinality) > context_depth
+        body_context = self._step_context(
+            source, context_depth + 1 if is_list else context_depth, node.source.span
+        )
+        frame = DotSourceFrame(
+            source=source, span=node.source.span, root_context=self._root_context(scope)
+        )
+        return self.visit(node.body, scope.enter(body_context, frame))
 
-            # A step that binds the path's elements needs an input it supports;
-            # field access skips null instead.
-            match step:
-                case ast.Bracket() if not gives_list:
-                    # `xs.f[p]` is `xs.(f[p])`: a filter applies to what the
-                    # start, or the step on its left, gives in each row.
-                    raise AnnotationError(
-                        "filter requires a list, but what it follows is a single value", before
-                    )
-                case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
-                    self._check_step_input(path_lqp, scope.context, before)
-                case ast.FieldAccess():
-                    pass
+    def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
+        """`operand[p]` filters `operand`, which must be a list in each row
+        of the context `K`: `p` is evaluated once per element, one axis past
+        `K`. In a dot's body the operand is what the step on its left gives,
+        so `xs.f[p]` is `xs.(f[p])`."""
+        operand = self.visit(node.operand, scope)
+        context_depth = len(scope.context.cardinality)
+        if len(operand.output_type.cardinality) <= context_depth:
+            raise AnnotationError(
+                "filter requires a list, but what it follows is a single value", node.operand.span
+            )
+        self._check_step_input(operand, self._root_context(scope), node.operand.span)
+        step_context = self._step_context(operand, context_depth + 1, node.operand.span)
+        return self._filter(node, operand, scope, step_context)
 
-            # Build the step.
-            match step:
-                case ast.FieldAccess():
-                    path_lqp = self._field_access(step, path_lqp)
-                case ast.StructProjection(struct=struct):
-                    step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._struct_projection(struct, path_lqp, scope, step_context)
-                case ast.ValueProjection():
-                    step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._value_projection(step, path_lqp, scope, step_context)
-                case ast.Bracket():
-                    step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._filter(step, path_lqp, scope, step_context)
-            self._record(step, path_lqp)
-            before = step.span
+    @staticmethod
+    def _dot_source(scope: Scope) -> DotSourceFrame:
+        """The frame of the dot whose body the current step starts."""
+        _, frame = scope.records[-1]
+        assert isinstance(frame, DotSourceFrame), "a step outside a dot's body"
+        return frame
 
-            # The depth the next step is evaluated at: the immediate elements
-            # of this step's result, one axis deeper, or the same rows when it
-            # is a single value in each of them; a filter keeps the axes the
-            # path is walking.
-            match step:
-                case ast.FieldAccess() | ast.StructProjection() | ast.ValueProjection():
-                    gives_list = len(path_lqp.output_type.cardinality) > depth
-                    depth = depth + 1 if gives_list else depth
-                case ast.Bracket():
-                    pass
-        return path_lqp
+    @staticmethod
+    def _root_context(scope: Scope) -> int:
+        """The length of the context `K` of the chain of dots the current
+        position is in: its start's, which a dot's body keeps in its
+        `DotSourceFrame`."""
+        match scope.records[-1]:
+            case _, DotSourceFrame(root_context=root_context):
+                return root_context
+            case _:
+                return len(scope.context.cardinality)
+
+    def _element_source(self, scope: Scope) -> lqp.LQPNode:
+        """The source of the dot whose body a struct or value projection
+        starts. Binding its elements needs an input it supports; field access
+        skips null instead."""
+        frame = self._dot_source(scope)
+        self._check_step_input(frame.source, frame.root_context, frame.span)
+        return frame.source
 
     def _step_context(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> Context:
         """The context of a step over `path_lqp`, written at `span` and
@@ -647,14 +657,14 @@ class Builder:
         return self.visit(node.expr, element_scope)
 
     @staticmethod
-    def _check_step_input(input_lqp: lqp.LQPNode, context: Context, span: Span) -> None:
-        """The input of a projection or filter is not optional at the context
-        `K`, and has no optional inner list: skipping null, and binding `it`
-        to each optional inner list (docs/types.md), are not supported yet. A
-        list that is not optional may have optional elements; the projection
-        or filter binds each as it is."""
+    def _check_step_input(input_lqp: lqp.LQPNode, depth: int, span: Span) -> None:
+        """The input of a projection or filter is not optional at `depth`, the
+        length of the context of the chain of dots it is in, and has no
+        optional inner list past it: skipping null, and binding `it` to each
+        optional inner list (docs/types.md), are not supported yet. A list that
+        is not optional may have optional elements; the projection or filter
+        binds each as it is."""
         input_type = input_lqp.output_type
-        depth = len(context.cardinality)
         if is_optional_at(input_type, depth):
             raise UnsupportedError(
                 "projections and filters on an optional value are not supported yet", span

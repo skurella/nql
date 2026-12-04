@@ -196,9 +196,10 @@ def element_fields(element: Type) -> dict[str, Type]:
     return {n: list_levels(element, ft) for n, ft in fields_of(element).items()}
 
 
-# A source a step can follow: its text, its type, and the depth the step
-# is evaluated at, as the builder's path loop counts it but relative to the
-# enclosing context: 1 for a step on the immediate elements of a list.
+# A source a step can follow: its text, its type, and the number of axes a
+# step after it is evaluated per (the context of the builder's
+# `DotSourceFrame`), but relative to the enclosing context: 1 for a step on the immediate elements
+# of a list.
 type Source = tuple[str, Type, int]
 
 

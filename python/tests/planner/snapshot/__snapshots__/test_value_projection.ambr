@@ -3,7 +3,7 @@
   '''
   query: (42).(it + 1)
   ast:
-    path @0:13
+    dot @0:13
       literal 42 @1:3
       value_projection @0:13
         binary_expr + @6:12
@@ -22,15 +22,14 @@
   '''
   query: (students.(cohort))[it > 2023]
   ast:
-    path @0:30
-      path @1:18
+    bracket @0:30
+      dot @1:18
         name_ref "students" @1:9
         value_projection @1:18
           name_ref "cohort" @11:17
-      bracket @0:30
-        binary_expr > @20:29
-          name_ref "it" @20:22
-          literal 2023 @25:29
+      binary_expr > @20:29
+        name_ref "it" @20:22
+        literal 2023 @25:29
   type: int @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -51,7 +50,7 @@
   query: count(courses.(lectures))
   ast:
     call "count" @0:25
-      path @6:24
+      dot @6:24
         name_ref "courses" @6:13
         value_projection @6:24
           name_ref "lectures" @15:23
@@ -68,7 +67,7 @@
   '''
   query: courses.(count(lectures))
   ast:
-    path @0:25
+    dot @0:25
       name_ref "courses" @0:7
       value_projection @0:25
         call "count" @9:24
@@ -90,7 +89,7 @@
   '''
   query: courses.(count(students))
   ast:
-    path @0:25
+    dot @0:25
       name_ref "courses" @0:7
       value_projection @0:25
         call "count" @9:24
@@ -113,7 +112,7 @@
   '''
   query: courses.(lectures | count(it))
   ast:
-    path @0:30
+    dot @0:30
       name_ref "courses" @0:7
       value_projection @0:30
         pipe @9:29
@@ -139,7 +138,7 @@
   '''
   query: courses.(lectures)
   ast:
-    path @0:18
+    dot @0:18
       name_ref "courses" @0:7
       value_projection @0:18
         name_ref "lectures" @9:17
@@ -198,13 +197,13 @@
   '''
   query: courses.(lectures.(it.week))
   ast:
-    path @0:28
+    dot @0:28
       name_ref "courses" @0:7
       value_projection @0:28
-        path @9:27
+        dot @9:27
           name_ref "lectures" @9:17
           value_projection @9:27
-            path @19:26
+            dot @19:26
               name_ref "it" @19:21
               field_access "week" @19:26
   type: int @ (A, B)
@@ -236,10 +235,10 @@
   '''
   query: courses.(lectures.week)
   ast:
-    path @0:23
+    dot @0:23
       name_ref "courses" @0:7
       value_projection @0:23
-        path @9:22
+        dot @9:22
           name_ref "lectures" @9:17
           field_access "week" @9:22
   type: int @ (A, B)
@@ -271,10 +270,10 @@
   '''
   query: courses.(students.name)
   ast:
-    path @0:23
+    dot @0:23
       name_ref "courses" @0:7
       value_projection @0:23
-        path @9:22
+        dot @9:22
           name_ref "students" @9:17
           field_access "name" @9:22
   type: text @ (B, A)
@@ -307,7 +306,7 @@
   '''
   query: courses.({t: title, n: count(lectures)})
   ast:
-    path @0:40
+    dot @0:40
       name_ref "courses" @0:7
       value_projection @0:40
         struct @9:39
@@ -344,13 +343,14 @@
   '''
   query: courses.({t: title}).t
   ast:
-    path @0:22
+    dot @0:22
       name_ref "courses" @0:7
-      value_projection @0:20
-        struct @9:19
-          named_field "t" @10:18
-            name_ref "title" @13:18
-      field_access "t" @0:22
+      dot @0:22
+        value_projection @0:20
+          struct @9:19
+            named_field "t" @10:18
+              name_ref "title" @13:18
+        field_access "t" @0:22
   type: text @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -369,11 +369,12 @@
   '''
   query: courses.lectures.(week)
   ast:
-    path @0:23
+    dot @0:23
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      value_projection @0:23
-        name_ref "week" @18:22
+      dot @0:23
+        field_access "lectures" @0:16
+        value_projection @0:23
+          name_ref "week" @18:22
   type: int @ (A, B)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -403,12 +404,12 @@
   '''
   query: courses.{a: lectures.(week), b: sum(a)}
   ast:
-    path @0:39
+    dot @0:39
       name_ref "courses" @0:7
       struct_projection @0:39
         struct @8:39
           named_field "a" @9:27
-            path @12:27
+            dot @12:27
               name_ref "lectures" @12:20
               value_projection @12:27
                 name_ref "week" @22:26
@@ -455,12 +456,12 @@
   '''
   query: courses.{q: lectures.(week + week)}
   ast:
-    path @0:35
+    dot @0:35
       name_ref "courses" @0:7
       struct_projection @0:35
         struct @8:35
           named_field "q" @9:34
-            path @12:34
+            dot @12:34
               name_ref "lectures" @12:20
               value_projection @12:34
                 binary_expr + @22:33
@@ -503,14 +504,14 @@
   '''
   query: courses.{t: title, x: lectures.(t)}
   ast:
-    path @0:35
+    dot @0:35
       name_ref "courses" @0:7
       struct_projection @0:35
         struct @8:35
           named_field "t" @9:17
             name_ref "title" @12:17
           named_field "x" @19:34
-            path @22:34
+            dot @22:34
               name_ref "lectures" @22:30
               value_projection @22:34
                 name_ref "t" @32:33
@@ -554,14 +555,14 @@
   '''
   query: courses.{title, w: lectures.(week * 2)}
   ast:
-    path @0:39
+    dot @0:39
       name_ref "courses" @0:7
       struct_projection @0:39
         struct @8:39
           named_field "title" @9:14
             name_ref "title" @9:14
           named_field "w" @16:38
-            path @19:38
+            dot @19:38
               name_ref "lectures" @19:27
               value_projection @19:38
                 binary_expr * @29:37
@@ -610,12 +611,12 @@
   '''
   query: courses.{x: lectures.(labs)}
   ast:
-    path @0:28
+    dot @0:28
       name_ref "courses" @0:7
       struct_projection @0:28
         struct @8:28
           named_field "x" @9:27
-            path @12:27
+            dot @12:27
               name_ref "lectures" @12:20
               value_projection @12:27
                 name_ref "labs" @22:26
@@ -737,11 +738,11 @@
   '''
   query: courses[any(labs.(room = "CAD Lab"))].{title}
   ast:
-    path @0:45
-      name_ref "courses" @0:7
+    dot @0:45
       bracket @0:37
+        name_ref "courses" @0:7
         call "any" @8:36
-          path @12:35
+          dot @12:35
             name_ref "labs" @12:16
             value_projection @12:35
               binary_expr = @18:34
@@ -775,15 +776,16 @@
   '''
   query: degrees.(sum(flatten(years.modules.credits)))
   ast:
-    path @0:45
+    dot @0:45
       name_ref "degrees" @0:7
       value_projection @0:45
         call "sum" @9:44
           call "flatten" @13:43
-            path @21:42
+            dot @21:42
               name_ref "years" @21:26
-              field_access "modules" @21:34
-              field_access "credits" @21:42
+              dot @21:42
+                field_access "modules" @21:34
+                field_access "credits" @21:42
   type: int @ (A,)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -804,13 +806,13 @@
   '''
   query: degrees.(years.(modules.(credits)))
   ast:
-    path @0:35
+    dot @0:35
       name_ref "degrees" @0:7
       value_projection @0:35
-        path @9:34
+        dot @9:34
           name_ref "years" @9:14
           value_projection @9:34
-            path @16:33
+            dot @16:33
               name_ref "modules" @16:23
               value_projection @16:33
                 name_ref "credits" @25:32
@@ -845,12 +847,13 @@
   '''
   query: degrees.years.(count(modules))
   ast:
-    path @0:30
+    dot @0:30
       name_ref "degrees" @0:7
-      field_access "years" @0:13
-      value_projection @0:30
-        call "count" @15:29
-          name_ref "modules" @21:28
+      dot @0:30
+        field_access "years" @0:13
+        value_projection @0:30
+          call "count" @15:29
+            name_ref "modules" @21:28
   type: int @ (A, B)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -875,16 +878,16 @@
   '''
   query: degrees.{x: years.(modules.credits + year)}
   ast:
-    path @0:43
+    dot @0:43
       name_ref "degrees" @0:7
       struct_projection @0:43
         struct @8:43
           named_field "x" @9:42
-            path @12:42
+            dot @12:42
               name_ref "years" @12:17
               value_projection @12:42
                 binary_expr + @19:41
-                  path @19:34
+                  dot @19:34
                     name_ref "modules" @19:26
                     field_access "credits" @19:34
                   name_ref "year" @37:41
@@ -929,7 +932,7 @@
   '''
   query: group(results, by: {student_name}).{d: value.(grade - grade)}
   ast:
-    path @0:61
+    dot @0:61
       call "group" @0:34
         name_ref "results" @6:13
         named_arg "by" @15:33
@@ -939,7 +942,7 @@
       struct_projection @0:61
         struct @35:61
           named_field "d" @36:60
-            path @39:60
+            dot @39:60
               name_ref "value" @39:44
               value_projection @39:60
                 binary_expr - @46:59
@@ -984,7 +987,7 @@
   '''
   query: group(students, by: {cohort}).(count(value))
   ast:
-    path @0:44
+    dot @0:44
       call "group" @0:29
         name_ref "students" @6:14
         named_arg "by" @16:28
@@ -1021,7 +1024,7 @@
       input:
         name_ref "students" @0:8
       body:
-        path @11:20
+        dot @11:20
           name_ref "it" @11:13
           value_projection @11:20
             name_ref "name" @15:19
@@ -1041,7 +1044,7 @@
   '''
   query: students.(1)
   ast:
-    path @0:12
+    dot @0:12
       name_ref "students" @0:8
       value_projection @0:12
         literal 1 @10:11
@@ -1062,7 +1065,7 @@
   '''
   query: students.(cohort + 1)
   ast:
-    path @0:21
+    dot @0:21
       name_ref "students" @0:8
       value_projection @0:21
         binary_expr + @10:20
@@ -1087,7 +1090,7 @@
   '''
   query: students.(cohort + cohort)
   ast:
-    path @0:26
+    dot @0:26
       name_ref "students" @0:8
       value_projection @0:26
         binary_expr + @10:25
@@ -1110,14 +1113,15 @@
   '''
   query: students.(cohort).(it + 1)
   ast:
-    path @0:26
+    dot @0:26
       name_ref "students" @0:8
-      value_projection @0:17
-        name_ref "cohort" @10:16
-      value_projection @0:26
-        binary_expr + @19:25
-          name_ref "it" @19:21
-          literal 1 @24:25
+      dot @0:26
+        value_projection @0:17
+          name_ref "cohort" @10:16
+        value_projection @0:26
+          binary_expr + @19:25
+            name_ref "it" @19:21
+            literal 1 @24:25
   type: int @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1137,7 +1141,7 @@
   '''
   query: students.(count(it))
   ast:
-    path @0:20
+    dot @0:20
       name_ref "students" @0:8
       value_projection @0:20
         call "count" @10:19
@@ -1153,7 +1157,7 @@
   '''
   query: students.(department)
   ast:
-    path @0:21
+    dot @0:21
       name_ref "students" @0:8
       value_projection @0:21
         name_ref "department" @10:20
@@ -1174,14 +1178,14 @@
   '''
   query: students.(it | it.name)
   ast:
-    path @0:23
+    dot @0:23
       name_ref "students" @0:8
       value_projection @0:23
         pipe @10:22
           input:
             name_ref "it" @10:12
           body:
-            path @15:22
+            dot @15:22
               name_ref "it" @15:17
               field_access "name" @15:22
   type: text @ (A,)
@@ -1200,14 +1204,15 @@
   '''
   query: students.(it).{name}
   ast:
-    path @0:20
+    dot @0:20
       name_ref "students" @0:8
-      value_projection @0:13
-        name_ref "it" @10:12
-      struct_projection @0:20
-        struct @14:20
-          named_field "name" @15:19
-            name_ref "name" @15:19
+      dot @0:20
+        value_projection @0:13
+          name_ref "it" @10:12
+        struct_projection @0:20
+          struct @14:20
+            named_field "name" @15:19
+              name_ref "name" @15:19
   type: {name: text} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1231,7 +1236,7 @@
   '''
   query: students.(it)
   ast:
-    path @0:13
+    dot @0:13
       name_ref "students" @0:8
       value_projection @0:13
         name_ref "it" @10:12
@@ -1259,10 +1264,10 @@
   '''
   query: students.(it.name)
   ast:
-    path @0:18
+    dot @0:18
       name_ref "students" @0:8
       value_projection @0:18
-        path @10:17
+        dot @10:17
           name_ref "it" @10:12
           field_access "name" @10:17
   type: text @ (A,)
@@ -1281,10 +1286,10 @@
   '''
   query: students.(it.nope)
   ast:
-    path @0:18
+    dot @0:18
       name_ref "students" @0:8
       value_projection @0:18
-        path @10:17
+        dot @10:17
           name_ref "it" @10:12
           field_access "nope" @10:17
   annotation error:
@@ -1298,7 +1303,7 @@
   '''
   query: students.(name)
   ast:
-    path @0:15
+    dot @0:15
       name_ref "students" @0:8
       value_projection @0:15
         name_ref "name" @10:14
@@ -1318,7 +1323,7 @@
   '''
   query: students.(nope)
   ast:
-    path @0:15
+    dot @0:15
       name_ref "students" @0:8
       value_projection @0:15
         name_ref "nope" @10:14
@@ -1333,13 +1338,14 @@
   '''
   query: students.cohort.(it * 2)
   ast:
-    path @0:24
+    dot @0:24
       name_ref "students" @0:8
-      field_access "cohort" @0:15
-      value_projection @0:24
-        binary_expr * @17:23
-          name_ref "it" @17:19
-          literal 2 @22:23
+      dot @0:24
+        field_access "cohort" @0:15
+        value_projection @0:24
+          binary_expr * @17:23
+            name_ref "it" @17:19
+            literal 2 @22:23
   type: int @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1359,9 +1365,9 @@
   '''
   query: students[cohort > 9999].(1)
   ast:
-    path @0:27
-      name_ref "students" @0:8
+    dot @0:27
       bracket @0:23
+        name_ref "students" @0:8
         binary_expr > @9:22
           name_ref "cohort" @9:15
           literal 9999 @18:22
@@ -1386,7 +1392,7 @@
   query: sum(courses.(count(lectures)))
   ast:
     call "sum" @0:30
-      path @4:29
+      dot @4:29
         name_ref "courses" @4:11
         value_projection @4:29
           call "count" @13:28
@@ -1407,13 +1413,14 @@
   ast:
     call "sum" @0:44
       call "flatten" @4:43
-        path @12:42
+        dot @12:42
           name_ref "courses" @12:19
-          field_access "lectures" @12:28
-          value_projection @12:42
-            binary_expr * @30:41
-              name_ref "week" @30:34
-              name_ref "week" @37:41
+          dot @12:42
+            field_access "lectures" @12:28
+            value_projection @12:42
+              binary_expr * @30:41
+                name_ref "week" @30:34
+                name_ref "week" @37:41
   type: int
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -1430,7 +1437,7 @@
   '''
   query: term.(1)
   ast:
-    path @0:8
+    dot @0:8
       name_ref "term" @0:4
       value_projection @0:8
         literal 1 @6:7
@@ -1445,7 +1452,7 @@
   '''
   query: term.(count(students))
   ast:
-    path @0:22
+    dot @0:22
       name_ref "term" @0:4
       value_projection @0:22
         call "count" @6:21
@@ -1462,7 +1469,7 @@
   '''
   query: term.(nope)
   ast:
-    path @0:11
+    dot @0:11
       name_ref "term" @0:4
       value_projection @0:11
         name_ref "nope" @6:10
@@ -1477,7 +1484,7 @@
   '''
   query: term.(weeks * 2)
   ast:
-    path @0:16
+    dot @0:16
       name_ref "term" @0:4
       value_projection @0:16
         binary_expr * @6:15
@@ -1497,14 +1504,14 @@
   '''
   query: {a: students.cohort, b: students.cohort}.(a + b)
   ast:
-    path @0:48
+    dot @0:48
       struct @0:40
         named_field "a" @1:19
-          path @4:19
+          dot @4:19
             name_ref "students" @4:12
             field_access "cohort" @4:19
         named_field "b" @21:39
-          path @24:39
+          dot @24:39
             name_ref "students" @24:32
             field_access "cohort" @24:39
       value_projection @0:48
@@ -1522,7 +1529,7 @@
   '''
   query: {count: 2, price: 3}.(count * price)
   ast:
-    path @0:36
+    dot @0:36
       struct @0:20
         named_field "count" @1:9
           literal 2 @8:9
@@ -1548,16 +1555,17 @@
   '''
   query: {x: 1}.(x + 1).(x)
   ast:
-    path @0:18
+    dot @0:18
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
-      value_projection @0:14
-        binary_expr + @8:13
-          name_ref "x" @8:9
-          literal 1 @12:13
-      value_projection @0:18
-        name_ref "x" @16:17
+      dot @0:18
+        value_projection @0:14
+          binary_expr + @8:13
+            name_ref "x" @8:9
+            literal 1 @12:13
+        value_projection @0:18
+          name_ref "x" @16:17
   annotation error:
     name 'x' not in scope
   
@@ -1569,7 +1577,7 @@
   '''
   query: {x: 1}.(x)
   ast:
-    path @0:10
+    dot @0:10
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5

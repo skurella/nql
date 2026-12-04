@@ -18,7 +18,7 @@ def format_ast(root: ast.Expression) -> str:
             lines.append(f'{" " * indent}  binder "{binder.name}" {span(binder)}')
 
     def walk(
-        node: ast.Expression | ast.Step | ast.Field | ast.NamedArgument,
+        node: ast.Expression | ast.Field | ast.NamedArgument,
         indent: int,
     ) -> None:
         prefix = " " * indent
@@ -33,11 +33,10 @@ def format_ast(root: ast.Expression) -> str:
                 write_binder(binder, indent)
                 for field in fields:
                     walk(field, indent + 2)
-            case ast.Path(start=start, steps=steps):
-                lines.append(f"{prefix}path {span(node)}")
-                walk(start, indent + 2)
-                for step in steps:
-                    walk(step, indent + 2)
+            case ast.Dot(source=source, body=body):
+                lines.append(f"{prefix}dot {span(node)}")
+                walk(source, indent + 2)
+                walk(body, indent + 2)
             case ast.FieldAccess(name=name):
                 lines.append(f'{prefix}field_access "{name}" {span(node)}')
             case ast.StructProjection(struct=struct):
@@ -57,8 +56,9 @@ def format_ast(root: ast.Expression) -> str:
             case ast.AssertPresent(operand=operand):
                 lines.append(f"{prefix}assert_present {span(node)}")
                 walk(operand, indent + 2)
-            case ast.Bracket(expr=expr, binder=binder):
+            case ast.Bracket(operand=operand, expr=expr, binder=binder):
                 lines.append(f"{prefix}bracket {span(node)}")
+                walk(operand, indent + 2)
                 write_binder(binder, indent)
                 walk(expr, indent + 2)
             case ast.Call(name=name, args=args, named_args=named_args):

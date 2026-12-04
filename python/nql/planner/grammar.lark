@@ -36,23 +36,24 @@
        | NOT factor -> not_expr
        | postfix
 
-// `x!`: x, which must be present. It binds like a step, so `r!.f` is
-// `(r!).f`. The lexer takes the longest match, so `x!=0` is `x != 0`.
-?postfix: present step+ -> path
-        | present
-        | path
-?present: postfix "!" -> assert_present
-
-// A path: a start followed by steps. Each step is applied to each element
-// of the value before it: a field name, a projection's struct `{...}`, a
-// value projection `(...)`, or a bracket.
-?path: atom step+ -> path
+// `x.body`: the body is applied to each element of `x`, and dots group to
+// the right: `x.a.b` is `x.(a.b)`. A body starts with a field name, a
+// projection's struct `{...}` or a value projection `(...)`.
+?postfix: base chain -> dot
+        | base
+// `x[p]` filters the expression on its left, `x!` asserts it is present.
+// `!` takes everything before it, so `r.f!.g` is `(r.f)!.g`. The lexer
+// takes the longest match, so `x!=0` is `x != 0`.
+?base: postfix "!" -> assert_present
+     | base LSQB [binder] expression "]" -> bracket
      | atom
-
-?step: "." IDENT -> field_access
+?chain: link chain -> dot
+      | link
+?link: link LSQB [binder] expression "]" -> bracket
+     | head
+?head: "." IDENT -> field_access
      | "." struct -> struct_projection
      | "." "(" [binder] expression ")" -> value_projection
-     | "[" [binder] expression "]" -> bracket
 
 ?atom: FLOAT          -> float_literal
      | INT            -> int_literal
@@ -88,6 +89,8 @@ star: "*"
 // bracket's expression runs on, or a pipe's left side.
 binder: IDENT ARROW
 
+// Named, so the parser sees where a bracket's own text starts.
+LSQB: "["
 TRUE:  "true"
 FALSE: "false"
 AND: "and"

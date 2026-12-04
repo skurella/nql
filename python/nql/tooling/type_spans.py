@@ -10,7 +10,9 @@ from nql.types import NqlType
 
 def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlType]]:
     """Every expression node of a built AST with its source span and
-    inferred type, in pre-order. A named field (`name: value`) and a named
+    inferred type, in source order, outer spans before the spans inside
+    them: in `x.a.b`, `x.a.b`, `x.a`, `x`. A dot has no entry of its own:
+    its last step spans the same text with the same type. A named field (`name: value`) and a named
     argument (`by: {...}`) also get an entry, spanning name and value, with
     the value's type. A keyless field spans only its value, which already
     has an entry, and a `*` field has none. A binder's name (`c` in
@@ -31,21 +33,15 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
                 return
             case ast.Star():
                 return
-            case ast.Path(start=start, steps=steps):
-                # Each step spans the path up to its end, the last first, then
-                # the start, then what each step contains: outer spans before
-                # the spans inside them, in `x.a.b` `x.a.b`, `x.a`, `x`.
-                for step in reversed(steps):
-                    entries.append((step.span, builder.type_of(step)))
-                walk(start)
-                for step in steps:
-                    walk_step(step)
+            case ast.Dot(source=source, body=body):
+                walk(source)
+                walk(body)
                 return
             case _:
                 pass
         entries.append((node.span, builder.type_of(node)))
         match node:
-            case ast.Literal() | ast.NameRef():
+            case ast.Literal() | ast.NameRef() | ast.FieldAccess():
                 pass
             case ast.Struct(fields=fields, binder=binder):
                 walk_binder(binder)
@@ -56,6 +52,17 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
             case ast.BinaryExpr(left=left, right=right) | ast.Coalesce(value=left, fallback=right):
                 walk(left)
                 walk(right)
+            case ast.StructProjection(struct=struct):
+                walk_binder(struct.binder)
+                for field in struct.fields:
+                    walk(field)
+            case ast.ValueProjection(expr=expr, binder=binder):
+                walk_binder(binder)
+                walk(expr)
+            case ast.Bracket(operand=operand, expr=expr, binder=binder):
+                walk(operand)
+                walk_binder(binder)
+                walk(expr)
             case ast.Call(args=args, named_args=named_args):
                 for arg in [*args, *named_args]:
                     walk(arg)
@@ -66,21 +73,7 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
             case _:
                 assert_never(node)
 
-    def walk_step(step: ast.Step) -> None:
-        """What a step contains."""
-        match step:
-            case ast.FieldAccess():
-                pass
-            case ast.StructProjection(struct=struct):
-                walk_binder(struct.binder)
-                for field in struct.fields:
-                    walk(field)
-            case (
-                ast.ValueProjection(expr=expr, binder=binder)
-                | ast.Bracket(expr=expr, binder=binder)
-            ):
-                walk_binder(binder)
-                walk(expr)
-
     walk(root)
+    # The walk visits a dot's source before its steps, which span more.
+    entries.sort(key=lambda entry: (entry[0].start, -entry[0].end))
     return entries

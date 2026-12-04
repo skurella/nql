@@ -3,8 +3,8 @@
   '''
   query: (degrees.{name, count: count(flatten(years.modules))})[count > 2]
   ast:
-    path @0:65
-      path @1:53
+    bracket @0:65
+      dot @1:53
         name_ref "degrees" @1:8
         struct_projection @1:53
           struct @9:53
@@ -13,13 +13,12 @@
             named_field "count" @16:52
               call "count" @23:52
                 call "flatten" @29:51
-                  path @37:50
+                  dot @37:50
                     name_ref "years" @37:42
                     field_access "modules" @37:50
-      bracket @0:65
-        binary_expr > @55:64
-          name_ref "count" @55:60
-          literal 2 @63:64
+      binary_expr > @55:64
+        name_ref "count" @55:60
+        literal 2 @63:64
   type: {name: text, count: int} @ (E,)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -47,14 +46,13 @@
   '''
   query: (students.cohort)[it >= 2024]
   ast:
-    path @0:29
-      path @1:16
+    bracket @0:29
+      dot @1:16
         name_ref "students" @1:9
         field_access "cohort" @1:16
-      bracket @0:29
-        binary_expr >= @18:28
-          name_ref "it" @18:20
-          literal 2024 @24:28
+      binary_expr >= @18:28
+        name_ref "it" @18:20
+        literal 2024 @24:28
   type: int @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -74,8 +72,8 @@
   '''
   query: (students.{n: name, c: cohort})[c >= 2024]
   ast:
-    path @0:42
-      path @1:30
+    bracket @0:42
+      dot @1:30
         name_ref "students" @1:9
         struct_projection @1:30
           struct @10:30
@@ -83,10 +81,9 @@
               name_ref "name" @14:18
             named_field "c" @20:29
               name_ref "cohort" @23:29
-      bracket @0:42
-        binary_expr >= @32:41
-          name_ref "c" @32:33
-          literal 2024 @37:41
+      binary_expr >= @32:41
+        name_ref "c" @32:33
+        literal 2024 @37:41
   type: {n: text, c: int} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -115,13 +112,13 @@
   '''
   query: courses.(lectures.week)[it > 1]
   ast:
-    path @0:31
+    dot @0:31
       name_ref "courses" @0:7
-      value_projection @0:23
-        path @9:22
-          name_ref "lectures" @9:17
-          field_access "week" @9:22
       bracket @0:31
+        value_projection @0:23
+          dot @9:22
+            name_ref "lectures" @9:17
+            field_access "week" @9:22
         binary_expr > @24:30
           name_ref "it" @24:26
           literal 1 @29:30
@@ -155,17 +152,18 @@
   '''
   query: courses.lectures[week > 1].{title}
   ast:
-    path @0:34
+    dot @0:34
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      bracket @0:26
-        binary_expr > @17:25
-          name_ref "week" @17:21
-          literal 1 @24:25
-      struct_projection @0:34
-        struct @27:34
-          named_field "title" @28:33
-            name_ref "title" @28:33
+      dot @0:34
+        bracket @0:26
+          field_access "lectures" @0:16
+          binary_expr > @17:25
+            name_ref "week" @17:21
+            literal 1 @24:25
+        struct_projection @0:34
+          struct @27:34
+            named_field "title" @28:33
+              name_ref "title" @28:33
   type: {title: text} @ (A, D)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -210,10 +208,10 @@
   '''
   query: courses.lectures[week > 1]
   ast:
-    path @0:26
+    dot @0:26
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
       bracket @0:26
+        field_access "lectures" @0:16
         binary_expr > @17:25
           name_ref "week" @17:21
           literal 1 @24:25
@@ -265,17 +263,18 @@
   '''
   query: courses.{count: lectures}.count[week > 1]
   ast:
-    path @0:41
+    dot @0:41
       name_ref "courses" @0:7
-      struct_projection @0:25
-        struct @8:25
-          named_field "count" @9:24
-            name_ref "lectures" @16:24
-      field_access "count" @0:31
-      bracket @0:41
-        binary_expr > @32:40
-          name_ref "week" @32:36
-          literal 1 @39:40
+      dot @0:41
+        struct_projection @0:25
+          struct @8:25
+            named_field "count" @9:24
+              name_ref "lectures" @16:24
+        bracket @0:41
+          field_access "count" @0:31
+          binary_expr > @32:40
+            name_ref "week" @32:36
+            literal 1 @39:40
   type: {week: int, title: text} @ (A, D)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -326,16 +325,16 @@
   '''
   query: courses.{title, lectures[week > 1].{title}}
   ast:
-    path @0:43
+    dot @0:43
       name_ref "courses" @0:7
       struct_projection @0:43
         struct @8:43
           named_field "title" @9:14
             name_ref "title" @9:14
           named_field "lectures" @16:42
-            path @16:42
-              name_ref "lectures" @16:24
+            dot @16:42
               bracket @16:34
+                name_ref "lectures" @16:24
                 binary_expr > @25:33
                   name_ref "week" @25:29
                   literal 1 @32:33
@@ -398,19 +397,18 @@
   '''
   query: courses.{title, lectures[week > 1]}
   ast:
-    path @0:35
+    dot @0:35
       name_ref "courses" @0:7
       struct_projection @0:35
         struct @8:35
           named_field "title" @9:14
             name_ref "title" @9:14
           named_field "lectures" @16:34
-            path @16:34
+            bracket @16:34
               name_ref "lectures" @16:24
-              bracket @16:34
-                binary_expr > @25:33
-                  name_ref "week" @25:29
-                  literal 1 @32:33
+              binary_expr > @25:33
+                name_ref "week" @25:29
+                literal 1 @32:33
   type: {title: text, lectures: {week: int, title: text} @ (D,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -470,9 +468,9 @@
   '''
   query: students[cohort % 2 = 0].{name}
   ast:
-    path @0:31
-      name_ref "students" @0:8
+    dot @0:31
       bracket @0:24
+        name_ref "students" @0:8
         binary_expr = @9:23
           binary_expr % @9:19
             name_ref "cohort" @9:15
@@ -510,16 +508,15 @@
   '''
   query: students[cohort >= 2024 and name != "Ada"]
   ast:
-    path @0:42
+    bracket @0:42
       name_ref "students" @0:8
-      bracket @0:42
-        binary_expr and @9:41
-          binary_expr >= @9:23
-            name_ref "cohort" @9:15
-            literal 2024 @19:23
-          binary_expr != @28:41
-            name_ref "name" @28:32
-            literal 'Ada' @36:41
+      binary_expr and @9:41
+        binary_expr >= @9:23
+          name_ref "cohort" @9:15
+          literal 2024 @19:23
+        binary_expr != @28:41
+          name_ref "name" @28:32
+          literal 'Ada' @36:41
   type: {name: text, cohort: int} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -546,9 +543,9 @@
   '''
   query: students[cohort >= 2024].{name, next_cohort: cohort + 1}
   ast:
-    path @0:56
-      name_ref "students" @0:8
+    dot @0:56
       bracket @0:24
+        name_ref "students" @0:8
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
@@ -591,9 +588,9 @@
   '''
   query: students[cohort >= 2024].{name}
   ast:
-    path @0:31
-      name_ref "students" @0:8
+    dot @0:31
       bracket @0:24
+        name_ref "students" @0:8
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
@@ -626,16 +623,15 @@
   '''
   query: students[cohort >= 2024][name = "Ada"]
   ast:
-    path @0:38
-      name_ref "students" @0:8
+    bracket @0:38
       bracket @0:24
+        name_ref "students" @0:8
         binary_expr >= @9:23
           name_ref "cohort" @9:15
           literal 2024 @19:23
-      bracket @0:38
-        binary_expr = @25:37
-          name_ref "name" @25:29
-          literal 'Ada' @32:37
+      binary_expr = @25:37
+        name_ref "name" @25:29
+        literal 'Ada' @32:37
   type: {name: text, cohort: int} @ (C,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -662,12 +658,11 @@
   '''
   query: students[cohort >= 2024]
   ast:
-    path @0:24
+    bracket @0:24
       name_ref "students" @0:8
-      bracket @0:24
-        binary_expr >= @9:23
-          name_ref "cohort" @9:15
-          literal 2024 @19:23
+      binary_expr >= @9:23
+        name_ref "cohort" @9:15
+        literal 2024 @19:23
   type: {name: text, cohort: int} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -693,9 +688,9 @@
   '''
   query: students[name = "Ada"].{cohort}
   ast:
-    path @0:31
-      name_ref "students" @0:8
+    dot @0:31
       bracket @0:22
+        name_ref "students" @0:8
         binary_expr = @9:21
           name_ref "name" @9:13
           literal 'Ada' @16:21
@@ -725,13 +720,12 @@
   '''
   query: students[not (cohort < 2024)]
   ast:
-    path @0:29
+    bracket @0:29
       name_ref "students" @0:8
-      bracket @0:29
-        unary_expr not @9:28
-          binary_expr < @14:27
-            name_ref "cohort" @14:20
-            literal 2024 @23:27
+      unary_expr not @9:28
+        binary_expr < @14:27
+          name_ref "cohort" @14:20
+          literal 2024 @23:27
   type: {name: text, cohort: int} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -758,10 +752,9 @@
   '''
   query: students[true]
   ast:
-    path @0:14
+    bracket @0:14
       name_ref "students" @0:8
-      bracket @0:14
-        literal True @9:13
+      literal True @9:13
   type: {name: text, cohort: int} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -791,12 +784,11 @@
   ast:
     struct @0:36
       named_field "filtered" @1:35
-        path @11:35
+        bracket @11:35
           name_ref "students" @11:19
-          bracket @11:35
-            binary_expr >= @20:34
-              name_ref "cohort" @20:26
-              literal 2024 @30:34
+          binary_expr >= @20:34
+            name_ref "cohort" @20:26
+            literal 2024 @30:34
   type: {filtered: {name: text, cohort: int} @ (B,)}
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -827,12 +819,11 @@
   ast:
     struct @0:26
       named_field "students" @1:25
-        path @1:25
+        bracket @1:25
           name_ref "students" @1:9
-          bracket @1:25
-            binary_expr >= @10:24
-              name_ref "cohort" @10:16
-              literal 2024 @20:24
+          binary_expr >= @10:24
+            name_ref "cohort" @10:16
+            literal 2024 @20:24
   type: {students: {name: text, cohort: int} @ (B,)}
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)

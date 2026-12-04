@@ -24,6 +24,7 @@ from nql.planner.ast import (
     Bracket,
     Call,
     Coalesce,
+    Dot,
     Expression,
     Field,
     FieldAccess,
@@ -31,10 +32,8 @@ from nql.planner.ast import (
     NamedArgument,
     NamedField,
     NameRef,
-    Path,
     Pipe,
     Star,
-    Step,
     Struct,
     StructProjection,
     UnaryExpr,
@@ -42,6 +41,20 @@ from nql.planner.ast import (
     implied_name,
 )
 from nql.span import Span
+
+
+def _span_from(node: Expression, start: int) -> None:
+    """Make `node`, and the dots, brackets and steps of the chain it is
+    part of, span from `start` to their own ends."""
+    node.span = Span(start, node.span.end)
+    match node:
+        case Dot(source=source, body=body):
+            _span_from(source, start)
+            _span_from(body, start)
+        case Bracket(operand=operand):
+            _span_from(operand, start)
+        case _:
+            pass
 
 
 class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
@@ -183,13 +196,13 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         return UnaryExpr(span=self._meta_span(meta), op="not", operand=operand)
 
     @v_args(meta=True)
-    def path(self, meta: Meta, children: list[object]) -> Path:
-        start = cast(Expression, children[0])
-        steps = cast("list[Step]", children[1:])
-        # Each step spans the path up to its end.
-        for step in steps:
-            step.span = Span(meta.start_pos, step.span.end)
-        return Path(span=self._meta_span(meta), start=start, steps=steps)
+    def dot(self, meta: Meta, children: list[object]) -> Dot:
+        source = cast(Expression, children[0])
+        body = cast(Expression, children[1])
+        # Every node of the body spans the chain from its start, the dot
+        # rule's, which includes a parenthesized source's `(`.
+        _span_from(body, meta.start_pos)
+        return Dot(span=self._meta_span(meta), source=source, body=body)
 
     @v_args(meta=True)
     def struct_projection(self, meta: Meta, children: list[Struct]) -> StructProjection:
@@ -217,9 +230,17 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def bracket(self, meta: Meta, children: list[object]) -> Bracket:
         own = self._meta_span(meta)
-        binder = cast(Binder | None, children[0])
-        expr = cast(Expression, children[1])
-        return Bracket(span=own, expr=expr, suffix_span=own, binder=binder)
+        operand = cast(Expression, children[0])
+        open_bracket = cast(Token, children[1])
+        binder = cast(Binder | None, children[2])
+        expr = cast(Expression, children[3])
+        return Bracket(
+            span=own,
+            operand=operand,
+            expr=expr,
+            suffix_span=Span(self._to_span(open_bracket).start, own.end),
+            binder=binder,
+        )
 
     @v_args(meta=True)
     def named_arg(self, meta: Meta, children: list[object]) -> NamedArgument:

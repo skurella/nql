@@ -854,10 +854,10 @@
   query: grading.distinction_mark - grading.pass_mark
   ast:
     binary_expr - @0:44
-      path @0:24
+      dot @0:24
         name_ref "grading" @0:7
         field_access "distinction_mark" @0:24
-      path @27:44
+      dot @27:44
         name_ref "grading" @27:34
         field_access "pass_mark" @27:44
   type: int
@@ -876,10 +876,10 @@
   query: grading.pass_mark + grading.distinction_mark
   ast:
     binary_expr + @0:44
-      path @0:17
+      dot @0:17
         name_ref "grading" @0:7
         field_access "pass_mark" @0:17
-      path @20:44
+      dot @20:44
         name_ref "grading" @20:27
         field_access "distinction_mark" @20:44
   type: int
@@ -930,7 +930,7 @@
   query: results.grade > 90
   ast:
     binary_expr > @0:18
-      path @0:13
+      dot @0:13
         name_ref "results" @0:7
         field_access "grade" @0:13
       literal 90 @16:18
@@ -954,7 +954,7 @@
   '''
   query: results.{adjusted: grade + 5}
   ast:
-    path @0:29
+    dot @0:29
       name_ref "results" @0:7
       struct_projection @0:29
         struct @8:29
@@ -991,7 +991,7 @@
   '''
   query: results.{grade, q: grade // 10}
   ast:
-    path @0:31
+    dot @0:31
       name_ref "results" @0:7
       struct_projection @0:31
         struct @8:31
@@ -1034,7 +1034,7 @@
   '''
   query: results.{grade, r: grade % 10}
   ast:
-    path @0:30
+    dot @0:30
       name_ref "results" @0:7
       struct_projection @0:30
         struct @8:30
@@ -1078,7 +1078,7 @@
   query: students.cohort >= 2024
   ast:
     binary_expr >= @0:23
-      path @0:15
+      dot @0:15
         name_ref "students" @0:8
         field_access "cohort" @0:15
       literal 2024 @19:23
@@ -1102,7 +1102,7 @@
   query: term.weeks * 2
   ast:
     binary_expr * @0:14
-      path @0:10
+      dot @0:10
         name_ref "term" @0:4
         field_access "weeks" @0:10
       literal 2 @13:14
@@ -1169,7 +1169,7 @@
   query: {x: 3}.x * 2
   ast:
     binary_expr * @0:12
-      path @0:8
+      dot @0:8
         struct @0:6
           named_field "x" @1:5
             literal 3 @4:5

@@ -58,21 +58,26 @@ class Struct(Node):
 
 
 @dataclass(eq=False)
-class Path(Node):
-    """`start` followed by `steps`, in source order: `x[p].a.{...}`. Each step
-    is applied to each element of the value before it (docs/scope.md). A
-    parenthesized path is a start: `(x.a).b` is the path `x.a` followed by
-    `b`. Every step spans the path up to its end: in `x.a.b`, the step `a`
-    spans `x.a`."""
+class Dot(Node):
+    """`source.body`: `body` is built once per immediate element of
+    `source` (docs/scope.md). Dots group to the right, so `x.a.b` is
+    `Dot(x, Dot(a, b))`, and a bracket binds tighter, so `x.a[p]` is
+    `Dot(x, Bracket(a, p))`. A body starts with the step applied to
+    each element: a `FieldAccess`, `StructProjection` or `ValueProjection`. A parenthesized
+    source is a single expression: `(x.a).b` is `Dot(Dot(x, a), b)`.
 
-    start: Expression
-    steps: list[Step]
+    Every node in a body spans the chain of dots and brackets from its start
+    to the node's own end, as each step did when a path was a flat list: in
+    `x.a.b`, `a` spans `x.a`."""
+
+    source: Expression
+    body: Expression
 
 
 @dataclass(eq=False)
 class FieldAccess(Node):
-    """The step `.name`, e.g. the `x` in `{x: 1}.x`: reads a field of each
-    element."""
+    """The step `.name`, e.g. the `x` in `{x: 1}.x`: reads a field of
+    each element."""
 
     name: str
 
@@ -107,12 +112,13 @@ class Binder(Node):
 
 @dataclass(eq=False)
 class Bracket(Node):
-    """A postfix bracket `<input>[<expr>]`, e.g. `customers[age >= 18]`.
-    `expr` is evaluated per element of the input; a bool `expr` makes the
-    bracket a filter, keeping the elements for which it is true. The parser
-    does not know `expr`'s type, so the LQP builder decides what the bracket
-    does."""
+    """A postfix bracket `<operand>[<expr>]`, e.g. `customers[age >= 18]`,
+    applied to the expression on its left as a whole. `expr` is evaluated
+    per element of the operand; a bool `expr` makes the bracket a filter,
+    keeping the elements for which it is true. The parser does not know
+    `expr`'s type, so the LQP builder decides what the bracket does."""
 
+    operand: Expression
     expr: Expression
     # The bracket's own text, `[...]`, without its input.
     suffix_span: Span
@@ -161,8 +167,8 @@ class Pipe(Node):
 
 @dataclass(eq=False)
 class StructProjection(Node):
-    """The step `.{<fields>}`, a struct projection: `struct` applied to each
-    element. Compare a value projection, `.(<expr>)`."""
+    """The step `.{<fields>}`, a struct projection: `struct` applied to
+    each element. Compare a value projection, `.(<expr>)`."""
 
     struct: Struct
     # The struct projection's own text, `.{...}`.
@@ -175,9 +181,6 @@ class ValueProjection(Node):
 
     expr: Expression
     binder: Binder | None = None
-
-
-Step = FieldAccess | StructProjection | ValueProjection | Bracket
 
 
 @dataclass(eq=False)
@@ -200,7 +203,11 @@ class AssertPresent(Node):
 Expression = (
     Literal
     | Struct
-    | Path
+    | Dot
+    | Bracket
+    | FieldAccess
+    | StructProjection
+    | ValueProjection
     | BinaryExpr
     | UnaryExpr
     | Call
@@ -218,19 +225,26 @@ def implied_name(expr: Expression) -> str | None:
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
-        case AssertPresent(operand=operand):
+        case AssertPresent(operand=operand) | Bracket(operand=operand):
             return implied_name(operand)
-        case Path(start=start, steps=steps) if all(map(_keeps_name, steps)):
-            return implied_name(start)
+        case Dot(source=source, body=body) if _keeps_name(body):
+            return implied_name(source)
         case _:
             return None
 
 
-def _keeps_name(step: Step) -> bool:
-    """Whether a step keeps the name of what it follows: struct projections
-    and brackets do."""
-    match step:
-        case StructProjection() | Bracket():
+def _keeps_name(body: Expression) -> bool:
+    """Whether a dot's body keeps the name of what it follows: struct
+    projections and brackets do, and so does a dot whose source and body
+    both keep it."""
+    match body:
+        case StructProjection():
             return True
         case FieldAccess() | ValueProjection():
             return False
+        case Bracket(operand=operand):
+            return _keeps_name(operand)
+        case Dot(source=source, body=rest):
+            return _keeps_name(source) and _keeps_name(rest)
+        case _:
+            raise AssertionError(f"a dot's body is a chain of steps, not {body!r}")

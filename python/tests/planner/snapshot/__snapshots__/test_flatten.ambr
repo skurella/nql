@@ -3,7 +3,7 @@
   '''
   query: courses.{title, n: count(flatten(courses.lectures))}
   ast:
-    path @0:52
+    dot @0:52
       name_ref "courses" @0:7
       struct_projection @0:52
         struct @8:52
@@ -12,7 +12,7 @@
           named_field "n" @16:51
             call "count" @19:51
               call "flatten" @25:50
-                path @33:49
+                dot @33:49
                   name_ref "courses" @33:40
                   field_access "lectures" @33:49
   type: {title: text, n: int} @ (A,)
@@ -46,7 +46,7 @@
   '''
   query: courses.{x: flatten(lectures)}
   ast:
-    path @0:30
+    dot @0:30
       name_ref "courses" @0:7
       struct_projection @0:30
         struct @8:30
@@ -64,12 +64,12 @@
   '''
   query: degrees.(flatten(years.modules).code)
   ast:
-    path @0:37
+    dot @0:37
       name_ref "degrees" @0:7
       value_projection @0:37
-        path @9:36
+        dot @9:36
           call "flatten" @9:31
-            path @17:30
+            dot @17:30
               name_ref "years" @17:22
               field_access "modules" @17:30
           field_access "code" @9:36
@@ -100,12 +100,13 @@
   ast:
     pipe @0:40
       input:
-        path @0:21
+        dot @0:21
           name_ref "degrees" @0:7
-          field_access "years" @0:13
-          field_access "modules" @0:21
+          dot @0:21
+            field_access "years" @0:13
+            field_access "modules" @0:21
       body:
-        path @24:40
+        dot @24:40
           call "flatten" @24:35
             name_ref "it" @32:34
           field_access "code" @24:40
@@ -129,13 +130,13 @@
   '''
   query: degrees.{g: group(years.modules, by: {credits})}
   ast:
-    path @0:48
+    dot @0:48
       name_ref "degrees" @0:7
       struct_projection @0:48
         struct @8:48
           named_field "g" @9:47
             call "group" @12:47
-              path @18:31
+              dot @18:31
                 name_ref "years" @18:23
                 field_access "modules" @18:31
               named_arg "by" @33:46
@@ -153,16 +154,16 @@
   '''
   query: degrees.{name, codes: flatten(years.modules).code}
   ast:
-    path @0:50
+    dot @0:50
       name_ref "degrees" @0:7
       struct_projection @0:50
         struct @8:50
           named_field "name" @9:13
             name_ref "name" @9:13
           named_field "codes" @15:49
-            path @22:49
+            dot @22:49
               call "flatten" @22:44
-                path @30:43
+                dot @30:43
                   name_ref "years" @30:35
                   field_access "modules" @30:43
               field_access "code" @22:49
@@ -202,22 +203,23 @@
   '''
   query: degrees.{y: years.{m: flatten(degrees.years.modules).code}}
   ast:
-    path @0:59
+    dot @0:59
       name_ref "degrees" @0:7
       struct_projection @0:59
         struct @8:59
           named_field "y" @9:58
-            path @12:58
+            dot @12:58
               name_ref "years" @12:17
               struct_projection @12:58
                 struct @18:58
                   named_field "m" @19:57
-                    path @22:57
+                    dot @22:57
                       call "flatten" @22:52
-                        path @30:51
+                        dot @30:51
                           name_ref "degrees" @30:37
-                          field_access "years" @30:43
-                          field_access "modules" @30:51
+                          dot @30:51
+                            field_access "years" @30:43
+                            field_access "modules" @30:51
                       field_access "code" @22:57
   type: {y: {m: text @ (D,)} @ (B,)} @ (A,)
   plan:
@@ -283,13 +285,13 @@
   '''
   query: degrees[count(flatten(years.modules)) > 2].name
   ast:
-    path @0:47
-      name_ref "degrees" @0:7
+    dot @0:47
       bracket @0:42
+        name_ref "degrees" @0:7
         binary_expr > @8:41
           call "count" @8:37
             call "flatten" @14:36
-              path @22:35
+              dot @22:35
                 name_ref "years" @22:27
                 field_access "modules" @22:35
           literal 2 @40:41
@@ -317,10 +319,10 @@
   query: flatten(courses.(lectures.{title, staff_name}))
   ast:
     call "flatten" @0:47
-      path @8:46
+      dot @8:46
         name_ref "courses" @8:15
         value_projection @8:46
-          path @17:45
+          dot @17:45
             name_ref "lectures" @17:25
             struct_projection @17:45
               struct @26:45
@@ -382,12 +384,12 @@
   '''
   query: flatten(courses.lectures)[week = 1].title
   ast:
-    path @0:41
-      call "flatten" @0:25
-        path @8:24
-          name_ref "courses" @8:15
-          field_access "lectures" @8:24
+    dot @0:41
       bracket @0:35
+        call "flatten" @0:25
+          dot @8:24
+            name_ref "courses" @8:15
+            field_access "lectures" @8:24
         binary_expr = @26:34
           name_ref "week" @26:30
           literal 1 @33:34
@@ -416,7 +418,7 @@
   query: flatten(courses.lectures)
   ast:
     call "flatten" @0:25
-      path @8:24
+      dot @8:24
         name_ref "courses" @8:15
         field_access "lectures" @8:24
   type: {week: int, title: text} @ (D,)
@@ -470,7 +472,7 @@
   query: flatten(courses.lectures, by: {week})
   ast:
     call "flatten" @0:37
-      path @8:24
+      dot @8:24
         name_ref "courses" @8:15
         field_access "lectures" @8:24
       named_arg "by" @26:36
@@ -489,10 +491,10 @@
   query: flatten(courses.lectures, degrees.years)
   ast:
     call "flatten" @0:40
-      path @8:24
+      dot @8:24
         name_ref "courses" @8:15
         field_access "lectures" @8:24
-      path @26:39
+      dot @26:39
         name_ref "degrees" @26:33
         field_access "years" @26:39
   annotation error:
@@ -506,13 +508,13 @@
   '''
   query: flatten(degrees.years).(modules.code)
   ast:
-    path @0:37
+    dot @0:37
       call "flatten" @0:22
-        path @8:21
+        dot @8:21
           name_ref "degrees" @8:15
           field_access "years" @8:21
       value_projection @0:37
-        path @24:36
+        dot @24:36
           name_ref "modules" @24:31
           field_access "code" @24:36
   type: text @ (D, C)
@@ -542,9 +544,9 @@
   '''
   query: flatten(degrees.years).year
   ast:
-    path @0:27
+    dot @0:27
       call "flatten" @0:22
-        path @8:21
+        dot @8:21
           name_ref "degrees" @8:15
           field_access "years" @8:21
       field_access "year" @0:27
@@ -567,12 +569,13 @@
   '''
   query: flatten(degrees.years.modules).code
   ast:
-    path @0:35
+    dot @0:35
       call "flatten" @0:30
-        path @8:29
+        dot @8:29
           name_ref "degrees" @8:15
-          field_access "years" @8:21
-          field_access "modules" @8:29
+          dot @8:29
+            field_access "years" @8:21
+            field_access "modules" @8:29
       field_access "code" @0:35
   type: text @ (D,)
   plan:
@@ -595,12 +598,13 @@
   query: flatten(degrees.years.modules[false])
   ast:
     call "flatten" @0:37
-      path @8:36
+      dot @8:36
         name_ref "degrees" @8:15
-        field_access "years" @8:21
-        field_access "modules" @8:29
-        bracket @8:36
-          literal False @30:35
+        dot @8:36
+          field_access "years" @8:21
+          bracket @8:36
+            field_access "modules" @8:29
+            literal False @30:35
   type: {code: text, credits: int} @ (E,)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -619,12 +623,13 @@
   query: flatten(degrees[false].years.modules)
   ast:
     call "flatten" @0:37
-      path @8:36
-        name_ref "degrees" @8:15
+      dot @8:36
         bracket @8:22
+          name_ref "degrees" @8:15
           literal False @16:21
-        field_access "years" @8:28
-        field_access "modules" @8:36
+        dot @8:36
+          field_access "years" @8:28
+          field_access "modules" @8:36
   type: {code: text, credits: int} @ (E,)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -656,9 +661,9 @@
   query: flatten(flatten(degrees.years).modules)
   ast:
     call "flatten" @0:39
-      path @8:38
+      dot @8:38
         call "flatten" @8:30
-          path @16:29
+          dot @16:29
             name_ref "degrees" @16:23
             field_access "years" @16:29
         field_access "modules" @8:38
@@ -696,10 +701,11 @@
   ast:
     call "flatten" @0:39
       call "flatten" @8:38
-        path @16:37
+        dot @16:37
           name_ref "degrees" @16:23
-          field_access "years" @16:29
-          field_access "modules" @16:37
+          dot @16:37
+            field_access "years" @16:29
+            field_access "modules" @16:37
   annotation error:
     flatten input has nothing to flatten beneath the enclosing context; it needs a nested list
   
@@ -714,7 +720,7 @@
     call "flatten" @0:53
       call "group" @8:52
         call "flatten" @14:39
-          path @22:38
+          dot @22:38
             name_ref "courses" @22:29
             field_access "lectures" @22:38
         named_arg "by" @41:51
@@ -733,7 +739,7 @@
   query: flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))
   ast:
     call "flatten" @0:86
-      path @8:85
+      dot @8:85
         call "group" @8:42
           name_ref "results" @14:21
           named_arg "by" @23:41
@@ -741,7 +747,7 @@
               named_field "course_title" @28:40
                 name_ref "course_title" @28:40
         value_projection @8:85
-          path @44:84
+          dot @44:84
             name_ref "value" @44:49
             struct_projection @44:84
               struct @50:84
@@ -817,7 +823,7 @@
   query: group(courses.lectures, by: {week})
   ast:
     call "group" @0:35
-      path @6:22
+      dot @6:22
         name_ref "courses" @6:13
         field_access "lectures" @6:22
       named_arg "by" @24:34
@@ -836,10 +842,11 @@
   query: group(courses.lectures.week)
   ast:
     call "group" @0:28
-      path @6:27
+      dot @6:27
         name_ref "courses" @6:13
-        field_access "lectures" @6:22
-        field_access "week" @6:27
+        dot @6:27
+          field_access "lectures" @6:22
+          field_access "week" @6:27
   annotation error:
     group requires a struct
   
@@ -851,7 +858,7 @@
   '''
   query: group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}
   ast:
-    path @0:73
+    dot @0:73
       call "group" @0:54
         name_ref "degrees" @6:13
         named_arg "by" @15:53
@@ -859,7 +866,7 @@
             named_field "n" @20:52
               call "count" @23:52
                 call "flatten" @29:51
-                  path @37:50
+                  dot @37:50
                     name_ref "years" @37:42
                     field_access "modules" @37:50
       struct_projection @0:73
@@ -867,7 +874,7 @@
           named_field "n" @56:57
             name_ref "n" @56:57
           named_field "d" @59:72
-            path @62:72
+            dot @62:72
               name_ref "value" @62:67
               field_access "name" @62:72
   type: {n: int, d: text @ (F,)} @ (E,)
@@ -914,10 +921,10 @@
   '''
   query: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}
   ast:
-    path @0:68
+    dot @0:68
       call "group" @0:44
         call "flatten" @6:31
-          path @14:30
+          dot @14:30
             name_ref "courses" @14:21
             field_access "lectures" @14:30
         named_arg "by" @33:43
