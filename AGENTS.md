@@ -231,8 +231,9 @@ These apply to every agent that prepares a PR:
 - **Generated files stay readable on GitHub.** Split a snapshot file
   by topic so each stays a few thousand lines: GitHub does not render a
   33k-line file.
-- **Reuse one parser in test helpers.** Building a `Parser` per query
-  recompiles the grammar and made the suite five times slower.
+- **Reuse one parser in test helpers and tools.** Building a `Parser`
+  per query recompiles the grammar: it made the suite five times
+  slower, and was 96% of querydiff's run time.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
 - **A new language capability reaches the site.** A PR that changes
