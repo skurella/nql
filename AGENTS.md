@@ -241,9 +241,6 @@ These apply to every agent that prepares a PR:
   and the landing roadmap in the same PR, following `web/AGENTS.md`:
   it says how their queries are checked, and that any change a
   visitor sees comes with before and after screenshots.
-- **One open PR edits a doc at a time.** When another open PR is
-  rewriting a doc, send your edits for it to that PR through the
-  orchestrator instead of editing the doc yourself.
 - **A dependency bump lists the behaviour it turns on.** When an
   update turns on new runtime behaviour, such as a newer wrangler
   `compatibility_date`, the PR description lists what it turns on, so
@@ -258,9 +255,11 @@ These apply to every agent that prepares a PR:
 When an effort is split into several PRs coordinated by an
 orchestrator session:
 
-- **What the orchestrator does.** It factors the work: it decides
+- **What the orchestrator does.** It proposes how to factor the work:
   how to split it into sessions and PRs, in what order, and which
-  session takes a follow-up, without asking the owner. It keeps track
+  session takes a follow-up. It spots similarities between pieces of
+  work and tells sessions about each other's work that affects them.
+  The owner decides what goes where and how it is split. It keeps track
   of open and punted work and reports it when asked. It presents
   spike reports and answers the owner's questions. It does not ask the
   owner questions that belong to a child (the child asks them in its
@@ -359,12 +358,10 @@ orchestrator session:
 - **Moves land first.** A PR that moves or renames a module merges
   before other PRs that edit the moved files, which rebase after it.
   Other work does not stall for a move.
-- **Avoid stacked PRs.** Open the upper PR after the lower one
-  merges, or keep both as commits in one PR: GitHub refuses to
-  rebase or squash-merge a stacked PR through the tools, even after
-  the lower PR has merged: retarget the upper PR to `main`, or ask the
-  owner to merge it in the GitHub UI. If a stack
-  is unavoidable, one session handles all of it.
+- **Stacked PRs are fine; GitHub's Stacks feature is not.** A
+  session may open a PR based on another PR's branch, under the usual
+  rules for opening a PR. Don't turn on GitHub's Stacks feature for
+  them: it stops agents from merging the PRs.
   After the lower PR is squash-merged, move the upper branch with
   `git rebase --onto origin/main <old-lower-branch>`; a plain rebase
   replays the already-merged commit.
@@ -467,7 +464,6 @@ Pipeline: **parse → build LQP → execute.**
 
 - **Scope is a stack of frames; it flows down only.** `visit` returns the node's LQP; it never returns scope.
 - A struct literal extends scope with a bound-name frame binding `it` (or the binder's name) to `{}`, its input, and one growing frame. A projection extends with **three** frames: an `input_frame` derived purely from the input LQP's struct fields, a bound-name frame binding `it` (or the binder's name) to the element, and a growing `output_frame`.
-- A step of a path sees only its own element's names, not an earlier step's: `{x:1}.{a: x+1}.{b: x}` is an annotation error — `x` is not in scope in the last step's struct. Parentheses nest instead: in `x.(s.t)` the inner path sees `x`'s element names. This is enforced when the LQP is built, not at runtime.
 - Forward references inside a struct fail by construction: a frame contains only entries already built, and siblings see each other via in-place mutation of a shared frame reference.
 - `Star` resolves only against the struct's input (structural lookup): a projection's `input_frame`, the group's elements in `into:`, and `{}`, which has no fields, in a struct literal; the `by:` struct of `group(x, by: {…})` is scoped like a projection's struct over the grouped element. A shorthand field `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `NamedField`'s expression / `NameRef`.
 
