@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import ast as pyast
+import functools
 import importlib
 import importlib.util
 import json
@@ -515,6 +516,15 @@ def build_catalog(catalog: Catalog) -> Any:
             return old.build_optional_catalog()
 
 
+@functools.cache
+def parser() -> Any:
+    """One parser per process: building one compiles the grammar, which costs
+    far more than parsing a query."""
+    from nql.planner.parser import Parser
+
+    return Parser()
+
+
 def outcome(catalog: Catalog, query: str) -> list[Any]:
     """What one query does on the named catalog: `["parse", message]`,
     `["error", message]`, `["ok", type, plan, hovers, plan graph, value]`,
@@ -525,14 +535,13 @@ def outcome(catalog: Catalog, query: str) -> list[Any]:
     from nql.exec.executor import Executor
     from nql.planner.lqp.builder import Builder
     from nql.planner.lqp.format import TypeFormatter, format_lqp
-    from nql.planner.parser import Parser
     from nql.tooling.plan_graph import lqp_graph
     from nql.tooling.type_spans import typed_spans
 
     # Parse and build; a failure there is the outcome.
     schema = build_catalog(catalog)
     try:
-        node = Parser().parse(query)
+        node = parser().parse(query)
     except ParseError as error:
         return ["parse", format_error(error, query)]
     builder = Builder(schema)
