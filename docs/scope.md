@@ -35,11 +35,12 @@ scalar type otherwise.
 
 Anything in the caller that needs to know "what does this node make
 available" reads that result. In particular, a projection derives its
-input frame purely from the result of visiting its input: the fields of
+fields frame purely from the result of visiting its input: the fields of
 the input LQP's type.
 
 This is the key asymmetry: **scope flows down (as a stack), the result
-flows up.** Sibling fields of a struct do not see each other's
+flows up.** The enclosing context `K` flows down beside the scope: the
+builder passes it to each visit, and the scope gives names only. Sibling fields of a struct do not see each other's
 entries via "child scope plumbing" — they see them because the enclosing
 struct mutates a shared frame in the scope it passes to each sibling.
 
@@ -58,12 +59,13 @@ These apply to building the LQP.
 - A name denotes the whole value it resolves to. **A name is paired with
   the rows of the context of the frame it resolves in**, and with nothing
   deeper: over the rest of the enclosing context `K` (the rows the
-  expression is evaluated for: the input cardinality of the innermost
-  input frame, `()` when there is none) it is broadcast, the same value
-  in every row. The context of a frame is the `K` of an
-  expression placed directly in it: `()` for the catalog, the input's
-  cardinality for an input frame, and for any other frame that of the
-  nearest input frame beneath it. So a field of an outer current element
+  expression is evaluated for: the rows of the innermost projection,
+  value projection, filter or `group` argument, `()` when there is none)
+  it is broadcast, the same value in every row. The context of a frame is
+  the `K` of an expression placed directly in it, which the frame
+  records: `()` for the catalog, the rows of the projection, value
+  projection, filter or `group` argument that pushed it, and for a struct
+  literal's or pipe's frames the `K` they were pushed in. So a field of an outer current element
   is that element's field (in `students.{name, x: results.{n: name}}`,
   `n` is the current student's name), while a table named inside a
   projection over itself is the whole table (`courses.{n: count(courses)}`
@@ -76,22 +78,22 @@ These apply to building the LQP.
   applies it to each element of `x`; a function argument (`group`'s
   `by:` and `into:`) is applied to what the function chooses; a struct
   literal is a struct applied alone, once per row of `K`, to `{}`. A struct
-  extends scope with three frames: an *input frame* (derived from the
+  extends scope with three frames: a *fields frame* (derived from the
   result of visiting the input expression), a bound-name frame (below)
-  and a growing *output frame*. Applied alone, a struct has no input
+  and a growing *output frame*. Applied alone, a struct has no fields
   frame, and its bound-name frame binds `{}`. All are visible inside field expressions via walk-frame. A shorthand
   field `a.{x}` is short for `a.{x: x}`, so its name resolves by the
   same walk as any other name. Only `*` is structural — it reads the
-  input frame's fields directly, and applied alone it expands `{}`'s,
-  none. The input need not be a struct: a non-struct input frame
+  fields frame's fields directly, and applied alone it expands `{}`'s,
+  none. The input need not be a struct: a non-struct fields frame
   contributes no names, and `*` over it is an annotation error.
 - A filter extends scope only for its predicate. It requires an input
   longer than the enclosing context `K` (a list in each row) and a
-  predicate that is one bool per element, and pushes an input frame derived from
+  predicate that is one bool per element, and pushes a fields frame derived from
   that input, like a projection without an output frame. Filters do not
   contribute entries visible to later expressions.
 - A value projection `x.(e)` evaluates `e` per element of `x`. `e` sees
-  what a field of `x.{…}` sees — an input frame derived from `x`, then the outer
+  what a field of `x.{…}` sees — a fields frame derived from `x`, then the outer
   frames — but there is no output frame, since there are no siblings.
   The result is `e`'s value per element of `x`, like a projection field
   (the value itself when `x` is not a list): a row-independent value is
@@ -99,7 +101,7 @@ These apply to building the LQP.
   is a list of lists.
 - A bound-name frame binds a **bound name** to its bound value. A
   projection, a value projection, a filter and a `group` argument push
-  one above their input frame, and a pipe and a struct literal push one
+  one above their fields frame, and a pipe and a struct literal push one
   alone. The bound
   value is: inside a projection's struct (a `group` `by:` struct included) or a
   value projection, the current element of the input (the whole input
@@ -138,13 +140,13 @@ These apply to building the LQP.
   `courses.{n: count(lectures)}`. The pipe's result is `e`'s; `x`'s LQP
   is in the plan only when `e` reads the bound name.
 - `group(x, by: {…})` derives a new struct-typed table from `x`. Its `by:`
-  struct is scoped exactly like the struct of `x.{…}`: an input frame for the
+  struct is scoped exactly like the struct of `x.{…}`: a fields frame for the
   grouped element plus a growing output frame. The result's fields are the key
   fields plus `value`, so later projections see only those names; non-key
   input fields are available only under `value`.
 - `group(x, by: {…}, into: {…})` replaces `value` with the fields of
   `into:`. The `into:` struct is scoped like the struct of a projection over
-  the group's key, with a second input frame inside the key's: one over
+  the group's key, with a second fields frame inside the key's: one over
   the group's elements, `value`, that takes its rows from the key, and a
   bound-name frame above it, so `it` (or the binder's name, `g` in
   `into: {g => …}`) is the group's elements and each of their fields is a
@@ -160,10 +162,10 @@ These apply to building the LQP.
   **not** push any scope frame. Its operand is visited in the current
   scope. For example, `count(lectures)` can resolve `lectures` inside
   `courses.{lecture_count: count(lectures)}` because the surrounding
-  projection has already pushed the `courses` input frame; top-level
+  projection has already pushed the `courses` fields frame; top-level
   `count(lectures)` is still out of scope. The aggregate's result is at
-  the enclosing context `K`, the cardinality of the innermost input
-  frame's rows (projection, value projection, filter predicate, `by:` or `into:` struct; `()`
+  the enclosing context `K`, the rows of the innermost projection, value
+  projection, filter predicate, `by:` or `into:` struct (`()`
   when there is none): the aggregate folds the first axis of its operand
   past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, `flatten` and field reference

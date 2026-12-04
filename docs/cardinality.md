@@ -35,7 +35,8 @@ Three earlier design choices shape the model:
   builder inserts a `LiftNode` before the binary node; the binary node
   itself receives exact-cardinality inputs.
 - **Scope symmetry.** Per [scope.md](scope.md), building the LQP and
-  execution both use `visit(node, scope) -> result`. Tables cannot require a
+  execution both use one visit per node: the builder's is
+  `visit(node, scope, context) -> result`. Tables cannot require a
   second hidden row-context scope that only one phase understands.
 - **NQL nests.** A struct field can itself be many-shaped. A table is not
   a separate island in the planner; it is a struct value whose
@@ -93,9 +94,9 @@ with the axes before it; its alignment alone does not identify its
 lists. `(C, L)` has two axes: courses, then each course's lectures.
 
 The last axis is the innermost. The *enclosing context* `K` of an
-expression is the cardinality of the innermost input frame around it,
-`()` when there is none ([scope.md](scope.md)): the rows the expression
-is evaluated for. A single-row slice pops the last axis, an aggregate
+expression is the cardinality of the rows of the innermost projection,
+value projection, filter or `group` argument around it, `()` when there
+is none ([scope.md](scope.md)): the rows the expression is evaluated for. A single-row slice pops the last axis, an aggregate
 folds the first axis past `K`, and a filter replaces the alignment of the
 last axis the path is walking with a fresh one.
 
@@ -442,7 +443,7 @@ Evaluation walks producer and donor values together:
 - keep whatever producer suffix remains as the inner value.
 
 For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,
-`returns` resolves in the customers input frame, whose context is
+`returns` resolves in the customers fields frame, whose context is
 `(A,)`: the producer has cardinality `(A, C)` and the donor has
 `(A, B)`, so `zip_depth` is 1. Evaluation zips the first axis. For each
 customer, it keeps that customer's full `(C,)` list of returns and
@@ -728,7 +729,7 @@ Walk-through:
   each outer row.
 - Filter `[l_id = r_id]`:
   - Input is the lifted right_table at `(A, B)`.
-  - Predicate: `l_id` from the outer input frame, `r_id @ (A, B)` via
+  - Predicate: `l_id` from the outer fields frame, `r_id @ (A, B)` via
     field access on the lifted right_table. `l_id` is lifted at its
     reference to `(A, B)` (`zip_depth` 1), so the equality receives
     exact-cardinality operands and returns `bool @ (A, B)`.

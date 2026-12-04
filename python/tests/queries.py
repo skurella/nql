@@ -484,7 +484,7 @@ ACCESS_AND_PROJECTION_QUERIES = Queries(
         "{x: 1}.{}",
         "{x: 1, y: 2}.{x: 99, *}",
         # A shorthand field is `name: name`: a sibling ref shares its access node,
-        # `*` skips it, and the input frame shadows the catalog.
+        # `*` skips it, and the fields frame shadows the catalog.
         "{x: 1}.{x, y: x + 1}",
         "{x: 1, y: 2}.{y, *}",
         "{students: 1}.{students}",
@@ -542,7 +542,7 @@ SCOPE_QUERIES = Queries(
         "courses.{all_results: {grades: results.grade, curved: results.grade + 5}}",
         "courses.{all_results: {rows: results.{student_name, grade}}}",
         # A shorthand projection field is `name: name`, so it walks outward like any
-        # other name: past the input frame to a catalog entry.
+        # other name: past the fields frame to a catalog entry.
         "students.{name, department}",
         "students.{name, term}",
         "courses.{title, students}",
@@ -604,7 +604,7 @@ NESTED_CARDINALITY_QUERIES = Queries(
         "courses.lectures.{week, course_titles: courses.title}",
         "courses.lectures.{week, lab_rooms: courses.labs.room}",
         "courses.lectures.{meta: {week: week, course_title: title}}",
-        # Names resolved through an enclosing projection's input frame (or an
+        # Names resolved through an enclosing projection's fields frame (or an
         # enclosing sibling), lifted to the inner cardinality.
         "courses.{x: labs.{t: title}}",
         "courses.{t: title, x: labs.{n: t}}",
@@ -746,7 +746,7 @@ PIPE_QUERIES = Queries(
         "sum(flatten(courses | it.lectures.week))",
         "group(students, by: {c: cohort | it})",
         # The pipe opens no fields, so names resolve as without it: through an
-        # enclosing input frame...
+        # enclosing fields frame...
         "courses.{x: lectures | title}",
         "courses.{n: lectures | count(it) + count(labs)}",
         # ...or to an enclosing sibling. The input need not be used.

@@ -125,26 +125,26 @@ struct constructors, projections, scans, filters and lifts
   assemble one report per customer. Every child already starts with the
   projection's cardinality: a name or literal is lifted where it is read
   (below). A struct literal's bound name (`it`, or its binder's name)
-  lowers to an empty `ProjectionNode` over the same parent, none outside
-  any input frame, and is in the plan only when read: `projection {} : {}`
+  lowers to an empty `ProjectionNode` over the same parent, none at the
+  top level, and is in the plan only when read: `projection {} : {}`
   at top level, `projection from %0 {} : {} @ (A,)` inside a projection
   over `%0`. This isn't a
   retreat from "no row-context marker"; the executor still dispatches on
   `output_type.cardinality`, not on the edge's presence.
 
-  The builder finds this shape source in the scope: the parent LQP is
-  the one the innermost input frame holds (its donor, for an `into:`
-  struct), and there is none outside
-  every input frame. When it
+  The builder finds this shape source in the context it passes down
+  beside the scope ([scope.md](scope.md)): the parent LQP is the
+  context's input (a donor, for an `into:` struct), and there is none at
+  the top level. When it
   lowers a projection, it first builds the projection input, then builds
-  every projection field in a scope whose innermost input frame holds
+  every projection field in a context whose input is
   that input LQP. A value
   projection `x.(e)` is lowered the same way as a single field and has no node of
   its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
   computes one value per element of `x`. Each AST node
   is built exactly once; a name that resolves to a field of an input
   frame's element lowers to `FieldAccessNode(input, field)` over the
-  LQP held by the input frame *that resolved the name* — the innermost
+  LQP held by the fields frame *that resolved the name* — the innermost
   input, or an enclosing projection's, value projection's or filter's
   input when the name comes from an outer frame
   (`title` in `courses.{x: labs.{t: title}}`).
@@ -344,11 +344,11 @@ How this falls out of scope.md plus build-time memoization:
 
 - `b: a` is a `NamedField` whose `expr` is a `NameRef("a")`.
   When the builder visits this `NameRef` it walks the scope and
-  finds `a` in the projection's `input_frame`, which holds the
+  finds `a` in the projection's `fields_frame`, which holds the
   already-built `Struct`. It lowers the name to a
-  `FieldAccessNode(struct, "a")` with that LQP as producer. The input
+  `FieldAccessNode(struct, "a")` with that LQP as producer. The fields
   frame keeps the access nodes it has made, so it interns one access
-  node per `(input frame, field)`.
+  node per `(fields frame, field)`.
 - Visiting `b: a` also enters `b` into the projection's
   `output_frame`, bound to the LQP just built for it: that
   `FieldAccessNode(struct, "a")`.
@@ -357,7 +357,7 @@ How this falls out of scope.md plus build-time memoization:
   *same* `FieldAccessNode(struct, "a")`.
   That's why `BinExpr.left` and `Proj.b:` point at one shared
   node in the diagram: shared by construction, via the frames holding
-  LQP nodes plus the input frame's interned access nodes.
+  LQP nodes plus the fields frame's interned access nodes.
 - `Lit(2)` is consumed whole (no destructuring), so
   `BinExpr.right` references it directly without a wrapper.
 
@@ -482,7 +482,7 @@ the name:
   that field against the input, because the value being passed through
   is not a sibling expression but a field of the projection's input. A
   sibling ref to such a name (e.g. `y` in `{x: 1}.{*, y: x + 1}`) gets
-  back that same node — interned per `(input frame, field)` so the
+  back that same node — interned per `(fields frame, field)` so the
   `*` field and any sibling refs to it share one access node.
 
 So a `FieldAccess` appears whenever the consumer is *destructuring*
