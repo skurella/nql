@@ -96,9 +96,10 @@ lists. `(C, L)` has two axes: courses, then each course's lectures.
 The last axis is the innermost. The *enclosing context* `K` of an
 expression is the cardinality of the rows of the innermost projection,
 value projection, filter or `group` argument around it, `()` when there
-is none ([scope.md](scope.md)): the rows the expression is evaluated for. A single-row slice pops the last axis, an aggregate
-folds the first axis past `K`, and a filter replaces the alignment of the
-last axis the path is walking with a fresh one.
+is none ([scope.md](scope.md)): the rows the expression is evaluated
+for. A single-row slice pops the last axis, an aggregate folds the first
+axis past `K`, and a filter replaces the alignment of the last axis the
+path is walking with a fresh one.
 
 The *immediate elements* of a list are the elements on its first axis
 past `K`: for `arr = [[1, 2], [3]]` at the top level, `[1, 2]` and `[3]`,
@@ -253,7 +254,7 @@ field access has type:
 producer.f : T @ (C ++ R)
 ```
 
-This rule is used by dot access, input-frame references
+This rule is used by dot access, fields-frame references
 (including a shorthand field `{f}`, which is `{f: f}`), and `*`.
 
 ### Singleton vs Many-with-One-Alignment Are Distinct Types

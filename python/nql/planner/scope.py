@@ -35,7 +35,7 @@ class StructFrame:
     node built for it. `context` is the context the struct is built in, which
     its fields are paired with."""
 
-    context: Cardinality
+    context: Context
     entries: list[tuple[str, lqp.LQPNode]] = field(default_factory=list[tuple[str, lqp.LQPNode]])
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
@@ -61,15 +61,16 @@ class FieldsFrame:
     in that row (`group`'s `into:`)."""
 
     input_lqp: lqp.LQPNode
-    context: Cardinality
+    context: Context
     field_accesses: dict[str, lqp.FieldAccessNode] = field(
         default_factory=dict[str, lqp.FieldAccessNode]
     )
 
     def __post_init__(self) -> None:
-        assert same_cardinality(
-            self.input_lqp.output_type.cardinality[: len(self.context)], self.context
-        ), "a fields frame's input must start with its context"
+        rows = self.context.cardinality
+        assert same_cardinality(self.input_lqp.output_type.cardinality[: len(rows)], rows), (
+            "a fields frame's input must start with its context"
+        )
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         return self.field_access(name)
@@ -106,7 +107,7 @@ class BoundNameFrame:
     with: the body's, which for an element is its fields frame's."""
 
     input_lqp: lqp.LQPNode
-    context: Cardinality
+    context: Context
     bound_name: str = ast.IT
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
@@ -123,7 +124,7 @@ class SchemaFrame:
 
     _catalog: SchemaCatalog
     # Catalog tables are at the top level.
-    context: Cardinality = ()
+    context: Context = Context(None)
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         if name in self._catalog:
@@ -155,7 +156,7 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
             # `it` names the bound value of the innermost `BoundNameFrame` only.
             match frame:
                 case BoundNameFrame(bound_name=ast.IT):
-                    return frame.input_lqp, frame.context
+                    return frame.input_lqp, frame.context.cardinality
                 case BoundNameFrame():
                     return None
                 case _:
@@ -164,7 +165,7 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
             case None:
                 continue
             case result:
-                return result, frame.context
+                return result, frame.context.cardinality
     return None
 
 

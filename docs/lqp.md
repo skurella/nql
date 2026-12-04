@@ -138,11 +138,11 @@ struct constructors, projections, scans, filters and lifts
   the top level. When it
   lowers a projection, it first builds the projection input, then builds
   every projection field in a context whose input is
-  that input LQP. A value
+  that input LQP, or a donor with the step's rows. A value
   projection `x.(e)` is lowered the same way as a single field and has no node of
   its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
   computes one value per element of `x`. Each AST node
-  is built exactly once; a name that resolves to a field of an input
+  is built exactly once; a name that resolves to a field of a fields
   frame's element lowers to `FieldAccessNode(input, field)` over the
   LQP held by the fields frame *that resolved the name* — the innermost
   input, or an enclosing projection's, value projection's or filter's

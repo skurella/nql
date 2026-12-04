@@ -40,9 +40,10 @@ the input LQP's type.
 
 This is the key asymmetry: **scope flows down (as a stack), the result
 flows up.** The enclosing context `K` flows down beside the scope: the
-builder passes it to each visit, and the scope gives names only. Sibling fields of a struct do not see each other's
-entries via "child scope plumbing" — they see them because the enclosing
-struct mutates a shared frame in the scope it passes to each sibling.
+builder passes it to each visit, and the scope gives names only. Sibling
+fields of a struct do not see each other's entries via "child scope
+plumbing" — they see them because the enclosing struct mutates a shared
+frame in the scope it passes to each sibling.
 
 ## Invariants
 
@@ -65,8 +66,8 @@ These apply to building the LQP.
   the `K` of an expression placed directly in it, which the frame
   records: `()` for the catalog, the rows of the projection, value
   projection, filter or `group` argument that pushed it, and for a struct
-  literal's or pipe's frames the `K` they were pushed in. So a field of an outer current element
-  is that element's field (in `students.{name, x: results.{n: name}}`,
+  literal's or pipe's frames the `K` they were pushed in. So a field of
+  an outer current element is that element's field (in `students.{name, x: results.{n: name}}`,
   `n` is the current student's name), while a table named inside a
   projection over itself is the whole table (`courses.{n: count(courses)}`
   is 3 per course). Inside `K`, every expression's cardinality starts
@@ -236,7 +237,7 @@ flowchart TD
     class BX1,BX2,SLfields expr
 ```
 
-Note that the outer projection's scope contains only its input
+Note that the outer projection's scope contains only its fields
 frame (`F_a_input` from the middle projection's type), its bound-name
 frame and its own growing output frame. `F_xy_input` is not present — it does not leak
 across the middle projection. So `{x:1}.{a: x+1}.{b: x}` is an

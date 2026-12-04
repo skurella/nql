@@ -105,6 +105,9 @@ class Builder:
         """The LQP of `node`, evaluated once per row of `context`, with the
         names of `scope`."""
         assert id(node) not in self._built, "AST node built twice"
+        assert same_cardinality(scope[-1].context.cardinality, context.cardinality), (
+            "the innermost frame's names are paired with the context"
+        )
         match node:
             case ast.Literal():
                 result = self._visit_literal(node, scope, context)
@@ -203,13 +206,13 @@ class Builder:
                     path_lqp = self._field_access(step, path_lqp)
                 case ast.StructProjection(struct=struct):
                     step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._struct_projection(struct, path_lqp, step_context, scope)
+                    path_lqp = self._struct_projection(struct, path_lqp, scope, step_context)
                 case ast.ValueProjection():
                     step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._value_projection(step, path_lqp, step_context, scope)
+                    path_lqp = self._value_projection(step, path_lqp, scope, step_context)
                 case ast.Bracket():
                     step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._filter(step, path_lqp, step_context, scope)
+                    path_lqp = self._filter(step, path_lqp, scope, step_context)
             self._record(step, path_lqp)
             before = step.span
 
@@ -271,11 +274,11 @@ class Builder:
         element_type = operator.resolve(left_type.element, right_type.element)
         if element_type is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
-        rows = context.cardinality
-        assert same_cardinality(left_type.cardinality[: len(rows)], rows)
-        assert same_cardinality(right_type.cardinality[: len(rows)], rows)
-        left_is_list = len(left_type.cardinality) > len(rows)
-        right_is_list = len(right_type.cardinality) > len(rows)
+        depth = len(context.cardinality)
+        assert same_cardinality(left_type.cardinality[:depth], context.cardinality)
+        assert same_cardinality(right_type.cardinality[:depth], context.cardinality)
+        left_is_list = len(left_type.cardinality) > depth
+        right_is_list = len(right_type.cardinality) > depth
         if left_is_list and right_is_list:
             raise AnnotationError(
                 f"operator '{node.op}' cannot be applied between two lists;"
@@ -384,9 +387,7 @@ class Builder:
         # `{}`, once per row of the context: what the literal `{}` builds.
         unit, _ = self._visit_struct([], scope, context, None)
         self._record_binder(node.binder, unit)
-        bound_name_frame = BoundNameFrame(
-            unit, context.cardinality, bound_name=bound_name(node.binder)
-        )
+        bound_name_frame = BoundNameFrame(unit, context, bound_name=bound_name(node.binder))
         projection, _ = self._visit_struct(node.fields, [*scope, bound_name_frame], context, None)
         # `{}` spans its first read; unread, it is not in the plan.
         self._spans.setdefault(unit, node.span)
@@ -433,9 +434,8 @@ class Builder:
         unchanged."""
         if zip_depth == len(context.cardinality):
             return stored
-        donor = context.input
-        assert donor is not None
-        return self._lift(stored, donor, zip_depth, span)
+        assert context.input is not None
+        return self._lift(stored, context.input, zip_depth, span)
 
     def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
         """`operand` lifted to `other` when it is shorter: it is one value per
@@ -536,15 +536,14 @@ class Builder:
                 # `it`, paired with the same rows. `*` expands the last, and
                 # the binder names it.
                 argument_context = Context(to)
-                rows = argument_context.cardinality
                 fields_frames = [
-                    FieldsFrame(to, rows),
-                    *([] if it is None else [FieldsFrame(it, rows)]),
+                    FieldsFrame(to, argument_context),
+                    *([] if it is None else [FieldsFrame(it, argument_context)]),
                 ]
                 # The struct's input: the element, or the `it` given.
                 fields_frame = fields_frames[-1]
                 bound_name_frame = BoundNameFrame(
-                    fields_frame.input_lqp, rows, bound_name=bound_name(struct.binder)
+                    fields_frame.input_lqp, argument_context, bound_name=bound_name(struct.binder)
                 )
                 projection, spans = builder._visit_struct(
                     struct.fields,
@@ -586,7 +585,7 @@ class Builder:
         return result
 
     def _filter(
-        self, node: ast.Bracket, input_lqp: lqp.LQPNode, context: Context, scope: Scope
+        self, node: ast.Bracket, input_lqp: lqp.LQPNode, scope: Scope, context: Context
     ) -> lqp.LQPNode:
         """The bracket `[p]` over `input_lqp`: it filters the last of the
         axes the path is walking, with `p` evaluated once per row of
@@ -596,7 +595,7 @@ class Builder:
         depth = len(context.cardinality)
 
         self._record_binder(node.binder, input_lqp)
-        predicate_scope = self._element_scope(input_lqp, context, scope, node.binder)
+        predicate_scope = self._element_scope(input_lqp, scope, context, node.binder)
         predicate = self.visit(node.expr, predicate_scope, context)
         predicate_type = predicate.output_type
         # The predicate starts with the context's axes; it must be one bool
@@ -634,35 +633,31 @@ class Builder:
         input's LQP."""
         input_lqp = self.visit(node.input, scope, context)
         self._record_binder(node.binder, input_lqp)
-        bound_name_frame = BoundNameFrame(
-            input_lqp, context.cardinality, bound_name=bound_name(node.binder)
-        )
+        bound_name_frame = BoundNameFrame(input_lqp, context, bound_name=bound_name(node.binder))
         return self.visit(node.body, [*scope, bound_name_frame], context)
 
     def _struct_projection(
-        self, struct: ast.Struct, input_lqp: lqp.LQPNode, context: Context, scope: Scope
+        self, struct: ast.Struct, input_lqp: lqp.LQPNode, scope: Scope, context: Context
     ) -> lqp.LQPNode:
         """The step `.{...}`: `struct` applied to each element of
         `input_lqp`, once per row of `context`, the step's."""
         self._record_binder(struct.binder, input_lqp)
-        fields_frame = FieldsFrame(input_lqp, context.cardinality)
-        bound_name_frame = BoundNameFrame(
-            input_lqp, context.cardinality, bound_name=bound_name(struct.binder)
-        )
+        fields_frame = FieldsFrame(input_lqp, context)
+        bound_name_frame = BoundNameFrame(input_lqp, context, bound_name=bound_name(struct.binder))
         projection, _ = self._visit_struct(
             struct.fields, [*scope, fields_frame, bound_name_frame], context, fields_frame
         )
         return projection
 
     def _value_projection(
-        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, context: Context, scope: Scope
+        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope, context: Context
     ) -> lqp.LQPNode:
         """The step `.(expr)`, typed like one projection field (docs/scope.md):
         `expr` is visited once per row of `context`, the step's, so its type
         starts with the context's cardinality. There is no node to assemble a
         struct: the value per element is its LQP."""
         self._record_binder(node.binder, input_lqp)
-        element_scope = self._element_scope(input_lqp, context, scope, node.binder)
+        element_scope = self._element_scope(input_lqp, scope, context, node.binder)
         return self.visit(node.expr, element_scope, context)
 
     @staticmethod
@@ -685,7 +680,7 @@ class Builder:
 
     @staticmethod
     def _element_scope(
-        input_lqp: lqp.LQPNode, context: Context, scope: Scope, binder: ast.Binder | None
+        input_lqp: lqp.LQPNode, scope: Scope, context: Context, binder: ast.Binder | None
     ) -> Scope:
         """The scope of a body evaluated once per element of `input_lqp`, per
         row of `context`: a value projection's body or a filter predicate. It
@@ -694,8 +689,8 @@ class Builder:
         `it` without one (docs/scope.md)."""
         return [
             *scope,
-            FieldsFrame(input_lqp, context.cardinality),
-            BoundNameFrame(input_lqp, context.cardinality, bound_name=bound_name(binder)),
+            FieldsFrame(input_lqp, context),
+            BoundNameFrame(input_lqp, context, bound_name=bound_name(binder)),
         ]
 
     def _record_binder(self, binder: ast.Binder | None, bound: lqp.LQPNode) -> None:
@@ -730,7 +725,7 @@ class Builder:
         input_cardinality = context.cardinality
         projection_input = context.input if input_cardinality else None
 
-        output_frame = StructFrame(input_cardinality)
+        output_frame = StructFrame(context)
         field_scope: Scope = [*scope, output_frame]
         out_fields: list[FieldDef] = []
         seen: set[str] = set()
