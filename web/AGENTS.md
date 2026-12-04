@@ -9,7 +9,7 @@ npm run dev          # Next.js dev server (fast iteration; reads .dev.vars)
 npm run preview      # Cloudflare local preview via wrangler (reads .dev.vars; closest to prod)
 npm run typecheck    # tsc --noEmit
 npm test             # unit tests in tests/ (node:test); stages assets first
-npm run test:update-snapshots  # rewrite the DOM snapshots after an intended rendering change
+npm run test:update-snapshots  # rewrite the DOM and playground snapshots after an intended change
 npm run deploy       # full build + wrangler deploy (requires CLOUDFLARE_API_TOKEN in env)
 npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI does)
 ```
@@ -27,6 +27,12 @@ in `web/`, uncommitted, since `playwright.config.ts` resolves its paths from the
 spreads `playwright.config.ts`, and its `use`, and sets `use.launchOptions.executablePath`
 to `/opt/pw-browsers/chromium`.
 
+Smoke steps set editor text with the `replaceText` helper (select all, then type), never
+`locator.fill`: an editor update between fill's selection and its insert makes CodeMirror
+append the text instead of replacing it. To reproduce a flake, loop inside one throwaway test
+that logs in with the session cookie (`--repeat-each` on the real spec hits the login limit),
+with the CPU throttled through CDP (`Emulation.setCPUThrottlingRate`).
+
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
 `public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
 queries and records their results in `lib/.generated/tourResults.ts` (a failing tour
@@ -34,6 +40,13 @@ query fails it). It runs automatically before `npm run dev` and `npm test` (`pre
 `pretest`) and before `next build` (`prebuild`, so `preview` and `deploy` too). After
 editing `lib/tourExamples.json` or a file under `python/nql/` or `web/python/`, rerun it or
 restart `npm run dev`; the browser does not see the change until then.
+CI stages the assets once, in its own step, and runs the npm scripts with `--ignore-scripts`:
+a new `pre`/`post` script in `package.json` does not run in CI, so add its work to the
+workflow too.
+
+Snapshot tests are declared through `snapshots.test` / `snapshots.describe`
+(`tests/snapshotEntries.mjs`), one snapshot per test; a final test fails on snapshot entries
+no test produced.
 
 Before running the playground locally, do the one-time setup in `web/README.md`, including
 applying `schema.sql` to the local D1: without it the password login fails, runs are not
@@ -88,9 +101,18 @@ npm run deploy
 `wrangler deploy` will prompt about custom domains (`nql.dev`, `www.nql.dev`) if they
 point to another worker. Answer Y to cut over.
 
+To check a deploy, `GET https://nql.dev/api/health` reports the deployed `git_sha`. The rest
+of the site is password-gated, so a session without the password can reach only the health
+and auth routes; ask the owner to run a query. A cloud session needs `nql.dev` in its
+environment's allowed hosts.
+
 ## Authentication in local testing
 
 The local password is `nql` (from `.dev.vars`).
+
+Screenshot and probe scripts set the session cookie below instead of logging in through the
+form: the local D1 allows five login attempts per window, so scripted form logins soon hang
+at the login gate. If locked out, clear the `auth_attempt` table.
 
 To generate a valid session token programmatically (e.g. for Playwright scripts):
 

@@ -1,5 +1,6 @@
-# Claude Code
-.claude/
+# Claude Code (shared settings, commands and skills are tracked)
+.claude/settings.local.json
+.claude/worktrees/
 
 # Editors
 .idea/

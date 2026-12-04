@@ -14,4 +14,4 @@ For each PR:
 
 If a PR can't be merged (CI red, conflicts, review threads still open), don't archive its session: report why and what it needs.
 
-Whenever you report status to the owner, end with a "Ready to merge" list: each PR you consider ready, one line on why, so the owner can reply `/ship <numbers>` or `/ship all`.
+When the owner asks for the PRs that are ready, give a "Ready to merge" list: each PR you consider ready, one line on why, so the owner can reply `/ship <numbers>` or `/ship all`. Don't append it to other messages.
