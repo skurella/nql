@@ -213,7 +213,7 @@ early, as long as an error from elsewhere does not propagate.
 | `mark ?? 1 // 0` for a present `mark` | `mark` |
 | `1 // 0 = 1 and false` | `false` |
 | `{a: 1 // 0, b: 2}.b` | `2` |
-| `xs.(1 // (it - 2))[false]` for `xs = [1, 2, 3]` | `[]` |
+| `(xs.(1 // (it - 2)))[false]` for `xs = [1, 2, 3]` | `[]` |
 | `mark + 1 // 0` for a null `mark` | raises |
 | `ys + 1 // 0` for a null `ys` | null |
 | `has_value(ys) and ys!.(it > 0)` for a null `ys` | raises |

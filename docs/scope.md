@@ -65,9 +65,9 @@ These apply to building the LQP.
   `()` when none does)
   it is broadcast, the same value in every row. The context of a frame is
   the `K` of an expression placed directly in it, which the scope
-  records with it: `()` for the catalog, the rows of the projection, value
-  projection, filter or `group` argument that pushed it, and for a struct
-  literal's or pipe's frames the `K` they were pushed in. So a field of an outer current element
+  records with it: `()` for the catalog, the rows of the dot's body,
+  projection, value projection, filter or `group` argument that pushed it,
+  and for a struct literal's or pipe's frames the `K` they were pushed in. So a field of an outer current element
   is that element's field (in `students.{name, x: results.{n: name}}`,
   `n` is the current student's name), while a table named inside a
   projection over itself is the whole table (`courses.{n: count(courses)}`
@@ -104,7 +104,7 @@ These apply to building the LQP.
   is a list of lists.
 - A bound-name frame binds a **bound name** to its bound value. A
   projection, a value projection, a filter and a `group` argument push
-  one above their input frame, and a pipe pushes one alone. The bound
+  one above their input frame, and a dot and a pipe push one alone. The bound
   value is: inside a projection's struct (a `group` `by:` struct included) or a
   value projection, the current element of the input (the whole input
   when it is not a list); inside a filter predicate, the element being
@@ -172,18 +172,22 @@ These apply to building the LQP.
   past `K`, and there must be at least one.
 - Literals, arithmetic, unary, aggregate, `flatten` and field reference
   expressions pass scope to their children unchanged.
-- `.` associates to the right: `x.s.t` is `x.(s.t)`, each step applied
-  to each element of what it follows. But in a path a step sees only the
-  names of the element it is applied to: names visible *across* a step
-  are bounded by its result — there is no automatic walk-through to
-  grandparent frames. Written as `x.(s.t)`, the body `(s.t)` sees the
-  names of `x`'s element.
+- A **step** is what follows an expression: a field access `.name`, a
+  struct projection `.{…}`, a value projection `.(…)` or a bracket `[p]`.
+- `.` associates to the right: `x.s.t` is `x.(s.t)`. A dot `x.body`
+  builds `body` once per immediate element of `x`, in a bound-name frame
+  that binds the element to `it` and gives no other names: the step the
+  body starts with is applied to `it` (`.f` is `it.f`), and the body sees
+  no field of the element by name. So a step sees only the names of the
+  element it is applied to: names visible *across* a step are bounded by
+  its result — there is no automatic walk-through to grandparent frames.
+  Written as `x.(s.t)`, the body `(s.t)` sees the names of `x`'s element,
+  which the value projection's input frame gives.
 - A step is applied to each **immediate element**
   ([cardinality.md](cardinality.md)) of what it follows: each element on
-  the first axis past *the axes the path has walked*. Those are `K` at the
-  path's start, and each step but a filter walks one axis further; when
-  the value has no axis past them, the step is applied to it once per
-  row. On a list of lists the elements are lists: `(courses.lectures)` is
+  the first axis past the context `K`, which in a dot's body has one row
+  per immediate element of the dot's source; when the value has no axis
+  past `K`, the step is applied to it once per row. On a list of lists the elements are lists: `(courses.lectures)` is
   a parenthesized expression, which behaves like a name holding its
   value, each course's list of lectures, so
   `(courses.lectures).(count(it))` counts each course's lectures. A bare
@@ -193,9 +197,10 @@ These apply to building the LQP.
   After a step that adds several axes, the next step goes one axis
   deeper: in `courses.lectures.{week}` it is applied to each lecture.
 - A bracket associates to the right like any other step: it filters
-  what the step on its left gives for each element, which must be a list
-  (`courses.lectures[week > 1]` filters each course's lectures), or the
-  path's start. After a step that gives one value per element there is
+  what is immediately on its left, which must be a list: what the step on
+  its left gives for each element (`courses.lectures[week > 1]` filters
+  each course's lectures), or a whole expression (`courses[…]`,
+  `(students.cohort)[…]`). After a step that gives one value per element there is
   nothing to filter: `students.cohort[it > 2023]` is
   `students.(cohort[it > 2023])`, an error. To filter such values, put
   the list they come from and the steps after it in parentheses:

@@ -62,13 +62,13 @@ class Dot(Node):
     """`source.body`: `body` is built once per immediate element of
     `source` (docs/scope.md). Dots group to the right, so `x.a.b` is
     `Dot(x, Dot(a, b))`, and a bracket binds tighter, so `x.a[p]` is
-    `Dot(x, Bracket(a, p))`. A body starts with the step applied to
-    each element: a `FieldAccess`, `StructProjection` or `ValueProjection`. A parenthesized
-    source is a single expression: `(x.a).b` is `Dot(Dot(x, a), b)`.
+    `Dot(x, Bracket(a, p))`. A body starts with the step applied to each
+    element (`first_step`): a `FieldAccess`, `StructProjection` or
+    `ValueProjection`. A parenthesized source is a single expression:
+    `(x.a).b` is `Dot(Dot(x, a), b)`.
 
-    Every node in a body spans the chain of dots and brackets from its start
-    to the node's own end, as each step did when a path was a flat list: in
-    `x.a.b`, `a` spans `x.a`."""
+    Every node of a body spans from the start of the outermost dot it is
+    under to its own end: in `x.a.b`, `a` spans `x.a`."""
 
     source: Expression
     body: Expression
@@ -76,8 +76,8 @@ class Dot(Node):
 
 @dataclass(eq=False)
 class FieldAccess(Node):
-    """The step `.name`, e.g. the `x` in `{x: 1}.x`: reads a field of
-    each element."""
+    """The step `.name`, e.g. the `x` in `{x: 1}.x`: reads a field of each
+    element."""
 
     name: str
 
@@ -112,15 +112,16 @@ class Binder(Node):
 
 @dataclass(eq=False)
 class Bracket(Node):
-    """A postfix bracket `<operand>[<expr>]`, e.g. `customers[age >= 18]`,
-    applied to the expression on its left as a whole. `expr` is evaluated
-    per element of the operand; a bool `expr` makes the bracket a filter,
+    """A postfix bracket `<operand>[<expr>]`, e.g. `customers[age >= 18]`.
+    `operand` is what is immediately on its left: the step `.a` in `x.a[p]`,
+    the whole expression in `x[p]` and `(x.a)[p]`. `expr` is evaluated per
+    element of the operand; a bool `expr` makes the bracket a filter,
     keeping the elements for which it is true. The parser does not know
     `expr`'s type, so the LQP builder decides what the bracket does."""
 
     operand: Expression
     expr: Expression
-    # The bracket's own text, `[...]`, without its input.
+    # The bracket's own text, `[...]`, without its operand.
     suffix_span: Span
     binder: Binder | None = None
 
@@ -167,8 +168,8 @@ class Pipe(Node):
 
 @dataclass(eq=False)
 class StructProjection(Node):
-    """The step `.{<fields>}`, a struct projection: `struct` applied to
-    each element. Compare a value projection, `.(<expr>)`."""
+    """The step `.{<fields>}`, a struct projection: `struct` applied to each
+    element. Compare a value projection, `.(<expr>)`."""
 
     struct: Struct
     # The struct projection's own text, `.{...}`.
@@ -224,9 +225,9 @@ def first_step(body: Expression) -> FieldAccess | StructProjection | ValueProjec
     access, struct projection or value projection; the rest of the body, the
     brackets and dots around it, applies to what that step gives.
 
-    Dots and brackets group to the right, so the first step sits at the
-    bottom of the body's left spine: the source of each inner dot and the
-    operand of each bracket. For `x.a[p].b`, the body of the dot after `x`
+    Dots and brackets group to the right, so the first step is found by
+    going down through the source of each inner dot and the operand of each
+    bracket. For `x.a[p].b`, the body of the dot after `x`
     is `Dot(Bracket(a, p), b)`, and its first step is `.a`: `.a` reads each
     element of `x`, the bracket filters what `.a` gives, and `.b` applies
     to each element of that. More examples, each for the dot after `x`:
@@ -279,4 +280,4 @@ def _keeps_name(body: Expression) -> bool:
         case Dot(source=source, body=rest):
             return _keeps_name(source) and _keeps_name(rest)
         case _:
-            raise AssertionError(f"a dot's body is a chain of steps, not {body!r}")
+            raise AssertionError(f"a dot's body is made of steps, brackets and dots, not {body!r}")

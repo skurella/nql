@@ -44,8 +44,9 @@ from nql.span import Span
 
 
 def _span_from(node: Expression, start: int) -> None:
-    """Make `node`, and the dots, brackets and steps of the chain it is
-    part of, span from `start` to their own ends."""
+    """Move the start of `node`'s span to `start`, and that of each dot,
+    bracket and step of the body under it, but not of what a step or a
+    bracket's expression contains."""
     node.span = Span(start, node.span.end)
     match node:
         case Dot(source=source, body=body):
@@ -53,8 +54,10 @@ def _span_from(node: Expression, start: int) -> None:
             _span_from(body, start)
         case Bracket(operand=operand):
             _span_from(operand, start)
-        case _:
+        case FieldAccess() | StructProjection() | ValueProjection():
             pass
+        case _:
+            raise AssertionError(f"a dot's body is made of steps, brackets and dots, not {node!r}")
 
 
 class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
@@ -199,8 +202,9 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def dot(self, meta: Meta, children: list[object]) -> Dot:
         source = cast(Expression, children[0])
         body = cast(Expression, children[1])
-        # Every node of the body spans the chain from its start, the dot
-        # rule's, which includes a parenthesized source's `(`.
+        # Both grammar rules that build a dot come here. Every node of the
+        # body spans from the dot's start, which includes a parenthesized
+        # source's `(`.
         _span_from(body, meta.start_pos)
         return Dot(span=self._meta_span(meta), source=source, body=body)
 

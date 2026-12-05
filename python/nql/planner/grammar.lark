@@ -37,21 +37,24 @@
        | postfix
 
 // `x.body`: the body is applied to each element of `x`, and dots group to
-// the right: `x.a.b` is `x.(a.b)`. A body starts with a field name, a
+// the right: `x.a.b` is `x.(a.b)`. A body is a step, with any brackets on
+// it, followed by the rest of the body; a step is a field name, a
 // projection's struct `{...}` or a value projection `(...)`.
-?postfix: base chain -> dot
+?postfix: base body -> dot
         | base
-// `x[p]` filters the expression on its left, `x!` asserts it is present.
-// `!` takes everything before it, so `r.f!.g` is `(r.f)!.g`. The lexer
-// takes the longest match, so `x!=0` is `x != 0`.
+// Outside a body, `x[p]` filters the whole expression before it, and `x!`
+// asserts it is present. `!` takes everything before it, so `r.f!.g` is
+// `(r.f)!.g`. The lexer takes the longest match, so `x!=0` is `x != 0`.
 ?base: postfix "!" -> assert_present
      | base LSQB [binder] expression "]" -> bracket
      | atom
-?chain: link chain -> dot
-      | link
-?link: link LSQB [binder] expression "]" -> bracket
-     | head
-?head: "." IDENT -> field_access
+?body: bracketed_step body -> dot
+     | bracketed_step
+// Inside a body, `[p]` applies to the step on its left: `x.a[p]` is
+// `x.(a[p])`.
+?bracketed_step: bracketed_step LSQB [binder] expression "]" -> bracket
+               | step
+?step: "." IDENT -> field_access
      | "." struct -> struct_projection
      | "." "(" [binder] expression ")" -> value_projection
 

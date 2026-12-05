@@ -117,10 +117,10 @@ class Builder:
                 result = self._field_access(node, self._dot_source(scope))
             case ast.StructProjection(struct=struct):
                 source = self._dot_source(scope)
-                result = self._struct_projection(struct, source, scope, scope.context)
+                result = self._struct_projection(struct, source, scope)
             case ast.ValueProjection():
                 source = self._dot_source(scope)
-                result = self._value_projection(node, source, scope, scope.context)
+                result = self._value_projection(node, source, scope)
             case ast.BinaryExpr():
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
@@ -190,8 +190,8 @@ class Builder:
         body_context = self._step_context(
             source, context_depth + 1 if is_list else context_depth, node.source.span
         )
-        # A projection or value projection binds the elements, and needs an
-        # input it supports; field access skips null instead.
+        # A struct projection or a value projection binds the elements, and
+        # needs an input it supports; field access skips null instead.
         match ast.first_step(node.body):
             case ast.StructProjection() | ast.ValueProjection():
                 self._check_step_input(source, scope.context, node.source.span)
@@ -206,36 +206,46 @@ class Builder:
         so `xs.f[p]` is `xs.(f[p])`."""
         operand = self.visit(node.operand, scope)
         context_depth = len(scope.context.cardinality)
+
+        # The operand must be a list in each row of `K`, of a kind filters
+        # support.
         if len(operand.output_type.cardinality) <= context_depth:
             raise AnnotationError(
                 "filter requires a list, but what it follows is a single value", node.operand.span
             )
         self._check_step_input(operand, scope.context, node.operand.span)
-        step_context = self._step_context(operand, context_depth + 1, node.operand.span)
-        return self._filter(node, operand, scope, step_context)
+
+        # Build the predicate once per element.
+        predicate_context = self._step_context(operand, context_depth + 1, node.operand.span)
+        return self._filter(node, operand, scope, predicate_context)
 
     @staticmethod
     def _dot_source(scope: Scope) -> lqp.LQPNode:
-        """The element the step a dot's body starts with applies to: what the
-        dot bound to `it`, the last frame pushed."""
-        resolved = resolve(scope, ast.IT)
-        assert resolved is not None, "a step outside a dot's body"
-        source, _ = resolved
-        return source
+        """The source of the dot whose body is being built in `scope`, which
+        the step the body starts with (`ast.first_step`) is applied to: in
+        `x.a`, the value of `x`. `_visit_dot` binds it to `it` in the frame
+        it pushes last, and nothing is pushed between a dot and that step."""
+        _, frame = scope.records[-1]
+        match frame:
+            case BoundNameFrame(input_lqp=source, bound_name=ast.IT):
+                return source
+            case _:
+                raise AssertionError("a step outside a dot's body")
 
-    def _step_context(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> Context:
-        """The context of a step over `path_lqp`, written at `span` and
-        evaluated once per row of `path_lqp`'s cardinality up to `depth`: its
-        input is `path_lqp` when that is all of its cardinality, and otherwise
-        a donor, a projection without fields at that cardinality, one `{}` per
-        row, so each field of the element is a list."""
-        cardinality = path_lqp.output_type.cardinality
+    def _step_context(self, input_lqp: lqp.LQPNode, depth: int, span: Span) -> Context:
+        """The context of what is built once per row of `input_lqp`'s
+        cardinality up to `depth`, `input_lqp` being written at `span`: a
+        dot's body or a filter predicate. Its input is `input_lqp` when that
+        is all of its cardinality, and otherwise a donor, a projection
+        without fields at that cardinality, one `{}` per row, so each field of
+        the element is a list."""
+        cardinality = input_lqp.output_type.cardinality
         if depth == len(cardinality):
-            return Context(path_lqp)
+            return Context(input_lqp)
         donor = lqp.ProjectionNode(
             output_type=NqlType(StructType(fields=()), cardinality[:depth], optional=False),
             fields=(),
-            input=path_lqp,
+            input=input_lqp,
         )
         self._spans.setdefault(donor, span)
         return Context(donor)
@@ -570,9 +580,9 @@ class Builder:
     def _filter(
         self, node: ast.Bracket, input_lqp: lqp.LQPNode, scope: Scope, context: Context
     ) -> lqp.LQPNode:
-        """The bracket `[p]` over `input_lqp`: it filters the last of the
-        axes the path is walking, with `p` evaluated once per row of
-        `context`, the step's."""
+        """The bracket `[p]` over `input_lqp`: it filters the immediate
+        elements of `input_lqp`, the last axis of `context`, with `p`
+        evaluated once per row of `context`."""
         input_type = input_lqp.output_type
         input_cardinality = input_type.cardinality
         depth = len(context.cardinality)
@@ -620,38 +630,41 @@ class Builder:
         return self.visit(node.body, scope.push(bound_name_frame))
 
     def _struct_projection(
-        self, struct: ast.Struct, input_lqp: lqp.LQPNode, scope: Scope, context: Context
+        self, struct: ast.Struct, input_lqp: lqp.LQPNode, scope: Scope
     ) -> lqp.LQPNode:
-        """The step `.{...}`: `struct` applied to each element of
-        `input_lqp`, once per row of `context`, the step's."""
+        """The step `.{...}`: `struct` applied to `input_lqp`, the source of
+        the dot whose body it starts, once per row of the context of `scope`,
+        the dot's body."""
         self._record_binder(struct.binder, input_lqp)
         input_frame = InputFrame(input_lqp)
         bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(struct.binder))
         projection, _ = self._visit_struct(
-            struct.fields, scope.enter(context, input_frame, bound_name_frame), input_frame
+            struct.fields, scope.push(input_frame, bound_name_frame), input_frame
         )
         return projection
 
     def _value_projection(
-        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope, context: Context
+        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
     ) -> lqp.LQPNode:
         """The step `.(expr)`, typed like one projection field (docs/scope.md):
-        `expr` is visited once per row of `context`, the step's, so its type
-        starts with the context's cardinality. There is no node to assemble a
-        struct: the value per element is its LQP."""
+        `expr` is visited once per row of the context of `scope`, the body of
+        the dot whose source is `input_lqp`, so its type starts with that
+        context's cardinality. There is no node to assemble a struct: the
+        value per element is its LQP."""
         self._record_binder(node.binder, input_lqp)
-        element_scope = self._element_scope(input_lqp, scope, context, node.binder)
+        element_scope = self._element_scope(input_lqp, scope, scope.context, node.binder)
         return self.visit(node.expr, element_scope)
 
     @staticmethod
     def _check_step_input(input_lqp: lqp.LQPNode, context: Context, span: Span) -> None:
-        """The input of a projection or filter, built in `context`, is not
-        optional there, and neither is any list on the way to it: no axis of
-        `context` is optional, and no inner list past the one it walks is.
-        Skipping null, and binding `it` to each optional inner list
-        (docs/types.md), are not supported yet. A list that is not optional
-        may have optional elements; the projection or filter binds each as it
-        is."""
+        """The input of a struct projection, value projection or filter, built
+        in `context`, is one these support yet: no axis of `context` is
+        optional, the input is not optional there (the list along the next
+        axis, or the value when there is none), and no list inside its
+        immediate elements is optional. Skipping null, and binding `it` to
+        each optional inner list (docs/types.md), are not supported yet. A
+        list that is not optional may have optional elements; the projection
+        or filter binds each as it is."""
         input_type = input_lqp.output_type
         depth = len(context.cardinality)
         if any(axis.optional for axis in context.cardinality) or is_optional_at(input_type, depth):

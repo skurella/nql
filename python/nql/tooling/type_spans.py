@@ -12,10 +12,10 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
     """Every expression node of a built AST with its source span and
     inferred type, in source order, outer spans before the spans inside
     them: in `x.a.b`, `x.a.b`, `x.a`, `x`. A dot has no entry of its own:
-    its last step spans the same text with the same type. A named field (`name: value`) and a named
-    argument (`by: {...}`) also get an entry, spanning name and value, with
-    the value's type. A keyless field spans only its value, which already
-    has an entry, and a `*` field has none. A binder's name (`c` in
+    its last step spans the same text with the same type. A named field
+    (`name: value`) and a named argument (`by: {...}`) also get an entry,
+    spanning name and value, with the value's type. A keyless field spans
+    only its value, which already has an entry, and a `*` field has none. A binder's name (`c` in
     `x.(c => ...)`) gets the type of the value it binds, the type `it` would
     have there."""
     entries: list[tuple[Span, NqlType]] = []

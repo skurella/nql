@@ -46,6 +46,8 @@ def _first_step_text(query: str) -> str:
         ("x[p].a.b", ".a"),
         ("(x.a).b", ".b"),
         ("(x.a).{c}.b", ".{c}"),
+        # `!` takes everything before it, so it ends the source too.
+        ("x.a!.b", ".b"),
     ],
 )
 def test_first_step(query: str, step: str) -> None:

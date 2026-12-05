@@ -1203,6 +1203,7 @@ OPTIONAL_QUERIES = Queries(
         "marks.(it ?? 0)",
         "rows.(it ?? {f: 0}).f",
         "people.(age ?? 0)",
+        "(people.age).(it ?? 0)",
         'customer.address.city ?? "none"',
         "flag ?? false or true",
         # has_value tests one value or one list per row; it does not lift.
@@ -1385,11 +1386,17 @@ OPTIONAL_QUERIES = Queries(
         "ys.(it + 1)",
         "ys[it > 1]",
         "people.(scores.(it))",
+        # Steps group to the right, so a step after one that gives an
+        # optional value per element is applied to that optional value:
+        # `people.age.(e)` is `people.(age.(e))`.
+        "people.scores[it > 3]",
+        "transcripts.marks.{a: it}",
+        "people.address.{city}",
+        "people.age.(it ?? 0)",
+        "marks.(it).(it ?? 0)",
         # Projections and filters on a list of optional lists will bind each
         # optional inner list.
-        "people.scores[it > 3]",
         "nested.(it)",
-        "transcripts.marks.{a: it}",
         "nested.(has_value(it))",
     ],
 )

@@ -23,6 +23,33 @@
     division by zero
   '''
 # ---
+# name: test_optional[(people.age).(it ?? 0)]
+  '''
+  query: (people.age).(it ?? 0)
+  ast:
+    dot @0:22
+      dot @1:11
+        name_ref "people" @1:7
+        field_access "age" @1:11
+      value_projection @0:22
+        coalesce @14:21
+          name_ref "it" @14:16
+          literal 0 @20:21
+  type: int @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+    %2 = literal 0 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = coalesce %1 %3 to_float False : int @ (A,)
+  result:
+    [
+      36,
+      0,
+      20
+    ]
+  '''
+# ---
 # name: test_optional[(r5!).f]
   '''
   query: (r5!).f
@@ -2658,6 +2685,26 @@
     '!' found null
   '''
 # ---
+# name: test_optional[marks.(it).(it ?? 0)]
+  '''
+  query: marks.(it).(it ?? 0)
+  ast:
+    dot @0:20
+      name_ref "marks" @0:5
+      dot @0:20
+        value_projection @0:10
+          name_ref "it" @7:9
+        value_projection @0:20
+          coalesce @12:19
+            name_ref "it" @12:14
+            literal 0 @18:19
+  unsupported:
+    projections and filters on an optional value are not supported yet
+  
+    1 | marks.(it).(it ?? 0)
+      | ^^^^^^^^^^
+  '''
+# ---
 # name: test_optional[marks[has_value(it)].(it!)]
   '''
   query: marks[has_value(it)].(it!)
@@ -3280,6 +3327,44 @@
       null,
       "Paris"
     ]
+  '''
+# ---
+# name: test_optional[people.address.{city}]
+  '''
+  query: people.address.{city}
+  ast:
+    dot @0:21
+      name_ref "people" @0:6
+      dot @0:21
+        field_access "address" @0:14
+        struct_projection @0:21
+          struct @15:21
+            named_field "city" @16:20
+              name_ref "city" @16:20
+  unsupported:
+    projections and filters on an optional value are not supported yet
+  
+    1 | people.address.{city}
+      | ^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[people.age.(it ?? 0)]
+  '''
+  query: people.age.(it ?? 0)
+  ast:
+    dot @0:20
+      name_ref "people" @0:6
+      dot @0:20
+        field_access "age" @0:10
+        value_projection @0:20
+          coalesce @12:19
+            name_ref "it" @12:14
+            literal 0 @18:19
+  unsupported:
+    projections and filters on an optional value are not supported yet
+  
+    1 | people.age.(it ?? 0)
+      | ^^^^^^^^^^
   '''
 # ---
 # name: test_optional[people.scores + five]

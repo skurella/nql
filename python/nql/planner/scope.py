@@ -16,9 +16,9 @@ class Context:
     paired with.
 
     `input` is a node with one value per row of `K`: the input of the
-    nearest projection, value projection, filter or `group` argument that
-    encloses the expression in the query, or the donor that gives that
-    input's rows. It is None outside all of them, where `K` is `()`. A name
+    nearest dot's body, projection, value projection, filter or `group`
+    argument that encloses the expression in the query, or the donor that
+    gives that input's rows. It is None outside all of them, where `K` is `()`. A name
     or literal lifted to the context is lifted to `input`, and a struct's
     projection takes it as its input."""
 
@@ -94,7 +94,8 @@ class BoundNameFrame:
     bound value, `input_lqp`, and contributes no other names
     (docs/scope.md). A projection, a value projection, a filter and a
     function argument push one over their element, above its input frame;
-    a pipe `x | e` pushes one over `x` as a whole for `e`."""
+    a dot `x.body` pushes one over `x` alone, for `body`, whose first step
+    resolves it; a pipe `x | e` pushes one over `x` as a whole for `e`."""
 
     input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
