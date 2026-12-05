@@ -1,4 +1,13 @@
-"""The built-in functions and operators."""
+"""The functions and operators of the default function catalog, in two kinds.
+
+Declared per primitive type, for the default type catalog
+(`nql/types/default_catalog.py`): the arithmetic and comparison operators,
+`=` and `!=` (with their `bool` signature), unary `-`, and `sum`, `min`, `max`
+and `avg`. Another type catalog would come with its own.
+
+The language's own: `count`, `group`, `flatten` and `has_value`, whose typing
+is about lists and presence, and `and`, `or`, `not`, `any` and `all`, declared
+only on the language's `bool`."""
 
 from collections.abc import Callable
 
