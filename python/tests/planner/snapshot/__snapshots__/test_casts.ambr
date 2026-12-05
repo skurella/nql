@@ -1662,11 +1662,26 @@
                 field_access "b" @8:14
                 field_access "c" @8:16
           literal 0 @20:21
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | visits.(it.a.b.c ?? 0)
-      |         ^^^^
+  type: float @ (A,)
+  plan:
+    %0 = scan 'visits' : {id: int, a: {b: {c: float?}?}?} @ (A,)
+    %1 = field_access %0 "a" : {b: {c: float?}?}? @ (A,)
+    %2 = assume_present %1 depth 1 : {b: {c: float?}?} @ (A,)
+    %3 = field_access %2 "b" : {c: float?}? @ (A,)
+    %4 = assume_present %3 depth 1 : {c: float?} @ (A,)
+    %5 = field_access %4 "c" : float? @ (A,)
+    %6 = restore_null %5 mask %3 depth 1 : float? @ (A,)
+    %7 = restore_null %6 mask %1 depth 1 : float? @ (A,)
+    %8 = literal 0 : int
+    %9 = lift %8 to %0 zip_depth 0 : int @ (A,)
+    %10 = coalesce %7 %9 to_float True : float @ (A,)
+  result:
+    [
+      1.5,
+      0.0,
+      0.0,
+      0.0
+    ]
   '''
 # ---
 # name: test_casts[visits.(it.a.b.c!)]
@@ -1684,11 +1699,19 @@
               dot @8:16
                 field_access "b" @8:14
                 field_access "c" @8:16
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | visits.(it.a.b.c!)
-      |         ^^^^
+  type: float @ (A,)
+  plan:
+    %0 = scan 'visits' : {id: int, a: {b: {c: float?}?}?} @ (A,)
+    %1 = field_access %0 "a" : {b: {c: float?}?}? @ (A,)
+    %2 = assume_present %1 depth 1 : {b: {c: float?}?} @ (A,)
+    %3 = field_access %2 "b" : {c: float?}? @ (A,)
+    %4 = assume_present %3 depth 1 : {c: float?} @ (A,)
+    %5 = field_access %4 "c" : float? @ (A,)
+    %6 = restore_null %5 mask %3 depth 1 : float? @ (A,)
+    %7 = restore_null %6 mask %1 depth 1 : float? @ (A,)
+    %8 = assert_present %7 depth 1 : float @ (A,)
+  execution error:
+    '!' found null
   '''
 # ---
 # name: test_casts[xss.(avg(it))]

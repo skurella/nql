@@ -6,7 +6,7 @@ from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.functions.kernels import Aggregate, attempt
 from nql.planner import lqp
-from nql.types import NqlType, struct_element
+from nql.types import NqlType, is_optional_from, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
@@ -199,13 +199,17 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
+def _aggregate(
+    value: Value, function: Aggregate, result_depth: int, *, optional_elements: bool
+) -> Value:
     """Once per row of the aggregate's result cardinality, its first
     `result_depth` axes, reduces the list there with `function`: its
     elements are the values on the operand's next axis, lists when the
     operand has more axes. A list that is an error value gives that error;
     so does an element that is one, unless the function takes error
-    elements. A function that raises gives an error value."""
+    elements. A function that raises gives an error value.
+    `optional_elements` says whether the operand's type lets its elements
+    be null."""
 
     def fold(operand_row: Value) -> Value:
         match operand_row:
@@ -220,11 +224,9 @@ def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
                 raise AssertionError(f"an aggregate of {operand_row!r}")
         if not function.takes_error_elements and (error := error_among(operand_row)) is not None:
             return error
-        # A null element the function does not take was lifted in, in a row
-        # a step on an optional value skips.
-        skipped_row = not function.accepts_optional_elements and any(
-            item is None for item in operand_row
-        )
+        # A null element where the type says present was lifted in, in a
+        # row a step on an optional value skips.
+        skipped_row = not optional_elements and any(item is None for item in operand_row)
         if skipped_row:
             return None
         return attempt(lambda: function.apply(operand_row))
@@ -358,7 +360,11 @@ class Executor:
                 return operator.apply(self._value(operand))
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self._value(operand)
-                return _aggregate(operand_value, function, len(node.output_type.cardinality))
+                result_depth = len(node.output_type.cardinality)
+                optional_elements = is_optional_from(operand.output_type, result_depth + 1)
+                return _aggregate(
+                    operand_value, function, result_depth, optional_elements=optional_elements
+                )
             case lqp.AssumePresentNode(input=input_node):
                 # Only the type changes: a null value stays null, and the
                 # RestoreNullNode over the body makes its rows null again.
