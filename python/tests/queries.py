@@ -1509,7 +1509,8 @@ OPTIONAL_STEP_QUERIES = Queries(
         "has_value(transcript.marks)",
         "people.address.{city}",
         # Steps group to the right: `people.age.(e)` is `people.(age.(e))`,
-        # so `it` is each person's age, present.
+        # and `marks.(it).(e)` is `marks.(it.(e))`, so `it` is present there
+        # and `it ?? 0` is an error.
         "people.age.(it ?? 0)",
         "marks.(it).(it ?? 0)",
         # A body applies to a present value: its fields keep their own types.
