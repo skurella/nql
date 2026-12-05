@@ -199,7 +199,7 @@ class AggregateFunction(ListFunction, Aggregate):
                 f"aggregate '{self.name}' takes elements that are not optional", call.span
             )
         return lqp.AggregateNode(
-            output_type=NqlType(element_type, cardinality, optional=False),
+            output_type=NqlType(element_type, cardinality, optional=self.optional_result),
             function=self,
             operand=operand,
         )

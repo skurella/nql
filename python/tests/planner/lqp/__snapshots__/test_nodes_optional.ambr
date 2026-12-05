@@ -6,7 +6,7 @@
   'AggregateNode folds an optional list'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_output_optional]
-  'AggregateNode output is optional'
+  "AggregateNode sum output optional differs from its function's"
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[assert_present_depth_past_cardinality]
   "AssertPresentNode depth 3 is past its operand's cardinality"

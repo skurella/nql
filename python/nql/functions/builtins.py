@@ -181,7 +181,7 @@ def _apply_sum(values: list[Value]) -> Value:
 
 def _apply_min(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("min of an empty input")
+        return None
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
     return min(values)  # type: ignore[type-var]
@@ -189,7 +189,7 @@ def _apply_min(values: list[Value]) -> Value:
 
 def _apply_max(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("max of an empty input")
+        return None
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
     return max(values)  # type: ignore[type-var]
@@ -197,7 +197,7 @@ def _apply_max(values: list[Value]) -> Value:
 
 def _apply_avg(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("avg of an empty input")
+        return None
     total: float = 0.0
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -232,30 +232,57 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
         _apply_count,
         accepts_lists=True,
         accepts_optional_elements=True,
+        optional_result=False,
         takes_error_elements=True,
     ),
     "sum": AggregateFunction(
-        "sum", _sum_min_max_resolve, _apply_sum, accepts_optional_elements=False
+        "sum",
+        _sum_min_max_resolve,
+        _apply_sum,
+        accepts_lists=False,
+        accepts_optional_elements=False,
+        optional_result=False,
     ),
     "min": AggregateFunction(
-        "min", _sum_min_max_resolve, _apply_min, accepts_optional_elements=False
+        "min",
+        _sum_min_max_resolve,
+        _apply_min,
+        accepts_lists=False,
+        accepts_optional_elements=False,
+        optional_result=True,
     ),
     "max": AggregateFunction(
-        "max", _sum_min_max_resolve, _apply_max, accepts_optional_elements=False
+        "max",
+        _sum_min_max_resolve,
+        _apply_max,
+        accepts_lists=False,
+        accepts_optional_elements=False,
+        optional_result=True,
     ),
-    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg, accepts_optional_elements=False),
+    "avg": AggregateFunction(
+        "avg",
+        _avg_resolve,
+        _apply_avg,
+        accepts_lists=False,
+        accepts_optional_elements=False,
+        optional_result=True,
+    ),
     "any": AggregateFunction(
         "any",
         _bool_resolve,
         _apply_any,
+        accepts_lists=False,
         accepts_optional_elements=False,
+        optional_result=False,
         takes_error_elements=True,
     ),
     "all": AggregateFunction(
         "all",
         _bool_resolve,
         _apply_all,
+        accepts_lists=False,
         accepts_optional_elements=False,
+        optional_result=False,
         takes_error_elements=True,
     ),
     "group": GroupFunction("group"),

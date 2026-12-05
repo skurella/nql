@@ -1,6 +1,5 @@
 import pytest
 
-from nql.errors import ExecutionError
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
 from nql.types import BoolType, ElementType, FloatType, IntType, StructType, TextType, TimestampType
@@ -137,9 +136,8 @@ def test_max_apply_float() -> None:
 
 
 @pytest.mark.parametrize("op_name", ["min", "max"])
-def test_min_max_apply_raises_on_empty(op_name: str) -> None:
-    with pytest.raises(ExecutionError, match="empty"):
-        _aggregate(op_name).apply([])
+def test_min_max_apply_gives_null_on_empty(op_name: str) -> None:
+    assert _aggregate(op_name).apply([]) is None
 
 
 @pytest.mark.parametrize("op_name", ["min", "max"])
@@ -166,9 +164,8 @@ def test_avg_apply_int_column_does_not_truncate() -> None:
     assert _aggregate("avg").apply([1, 2]) == 1.5
 
 
-def test_avg_apply_raises_on_empty() -> None:
-    with pytest.raises(ExecutionError, match="empty"):
-        _aggregate("avg").apply([])
+def test_avg_apply_gives_null_on_empty() -> None:
+    assert _aggregate("avg").apply([]) is None
 
 
 def test_avg_apply_rejects_bool_at_runtime() -> None:

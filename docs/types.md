@@ -81,8 +81,7 @@ annotation error; `arr.(it[it > 1])` is `[[2], [3]]`.
 
 [Aggregates](query-language.md#aggregate-count-sum-avg-min-max-any-all) are
 specified in the language spec. The current implementation differs from it:
-`min`, `max` and `avg` have result types that are not optional and raise an execution error on empty
-input; and `min` and `max` accept only numeric elements. The
+`min` and `max` accept only numeric elements. The
 cardinality of `group`, `flatten` and the other operators is in
 [cardinality.md](cardinality.md#operator-survey).
 

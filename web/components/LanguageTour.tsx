@@ -92,6 +92,7 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       A type ending in <code>?</code> may be null: <code>phone</code> is <code>text?</code>, and
       operators other than <code>and</code> and <code>or</code> give null where an operand is null.{" "}
+      <code>min</code>, <code>max</code> and <code>avg</code> of an empty list give null.{" "}
       <code>x ?? y</code> takes <code>y</code> where <code>x</code> is null,{" "}
       <code>has_value(x)</code> tests whether it is present, and <code>x!</code> asserts that it is.
     </p>

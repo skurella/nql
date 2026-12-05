@@ -210,8 +210,8 @@ struct constructors, projections, scans, filters and lifts
   projection without fields may keep only a prefix of its input's axes).
   `count` accepts any element type, lists included; the others take
   scalar elements: `sum`, `min`, `max` preserve the
-  numeric scalar kind; `avg` always returns `float`; `any` and `all` take
-  and return `bool`. Lowering is
+  numeric scalar kind, `min` and `max` made optional; `avg` returns
+  `float?`; `any` and `all` take and return `bool`. Lowering is
   one-armed: build the operand under the same parent and wrap it in an
   `AggregateNode`.
 - **Resolving an optional value.** `??`, `has_value` and `!` are
