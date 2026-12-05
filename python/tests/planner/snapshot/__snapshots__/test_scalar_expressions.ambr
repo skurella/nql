@@ -247,6 +247,20 @@
     0.5
   '''
 # ---
+# name: test_scalar_expressions[-not true]
+  '''
+  query: -not true
+  ast:
+    unary_expr - @0:9
+      unary_expr not @1:9
+        literal True @5:9
+  annotation error:
+    unary '-' not supported for this type
+  
+    1 | -not true
+      | ^^^^^^^^^
+  '''
+# ---
 # name: test_scalar_expressions[1 != 2]
   '''
   query: 1 != 2
@@ -313,6 +327,21 @@
     %4 = binary_expr + %0 %3 : int
   result:
     4
+  '''
+# ---
+# name: test_scalar_expressions[1 + not true]
+  '''
+  query: 1 + not true
+  ast:
+    binary_expr + @0:12
+      literal 1 @0:1
+      unary_expr not @4:12
+        literal True @8:12
+  annotation error:
+    operator '+' not supported for these types
+  
+    1 | 1 + not true
+      | ^^^^^^^^^^^^
   '''
 # ---
 # name: test_scalar_expressions[1 - 2]
@@ -911,6 +940,72 @@
     false
   '''
 # ---
+# name: test_scalar_expressions[not 1 = 1 and false]
+  '''
+  query: not 1 = 1 and false
+  ast:
+    binary_expr and @0:19
+      binary_expr = @0:9
+        unary_expr not @0:5
+          literal 1 @4:5
+        literal 1 @8:9
+      literal False @14:19
+  annotation error:
+    unary 'not' not supported for this type
+  
+    1 | not 1 = 1 and false
+      | ^^^^^
+  '''
+# ---
+# name: test_scalar_expressions[not 1 = 2]
+  '''
+  query: not 1 = 2
+  ast:
+    binary_expr = @0:9
+      unary_expr not @0:5
+        literal 1 @4:5
+      literal 2 @8:9
+  annotation error:
+    unary 'not' not supported for this type
+  
+    1 | not 1 = 2
+      | ^^^^^
+  '''
+# ---
+# name: test_scalar_expressions[not not true]
+  '''
+  query: not not true
+  ast:
+    unary_expr not @0:12
+      unary_expr not @4:12
+        literal True @8:12
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = unary_expr not %0 : bool
+    %2 = unary_expr not %1 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions[not true or true]
+  '''
+  query: not true or true
+  ast:
+    binary_expr or @0:16
+      unary_expr not @0:8
+        literal True @4:8
+      literal True @12:16
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = unary_expr not %0 : bool
+    %2 = literal True : bool
+    %3 = binary_expr or %1 %2 : bool
+  result:
+    true
+  '''
+# ---
 # name: test_scalar_expressions[not true]
   '''
   query: not true
@@ -1132,6 +1227,24 @@
     false
   '''
 # ---
+# name: test_scalar_expressions[true = not false]
+  '''
+  query: true = not false
+  ast:
+    binary_expr = @0:16
+      literal True @0:4
+      unary_expr not @7:16
+        literal False @11:16
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = literal False : bool
+    %2 = unary_expr not %1 : bool
+    %3 = binary_expr = %0 %2 : bool
+  result:
+    true
+  '''
+# ---
 # name: test_scalar_expressions[true and false]
   '''
   query: true and false
@@ -1162,6 +1275,22 @@
     %2 = binary_expr or %0 %1 : bool
   result:
     true
+  '''
+# ---
+# name: test_scalar_expressions[{x: 1}.not]
+  '''
+  query: {x: 1}.not
+  ast:
+    dot @0:10
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      field_access "not" @0:10
+  annotation error:
+    no field 'not'
+  
+    1 | {x: 1}.not
+      | ^^^^^^^^^^
   '''
 # ---
 # name: test_scalar_expressions[{x: 3}.x * 2]

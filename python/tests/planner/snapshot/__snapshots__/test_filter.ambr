@@ -748,6 +748,25 @@
     ]
   '''
 # ---
+# name: test_filter[students[not cohort = 2024].name]
+  '''
+  query: students[not cohort = 2024].name
+  ast:
+    dot @0:32
+      bracket @0:27
+        name_ref "students" @0:8
+        binary_expr = @9:26
+          unary_expr not @9:19
+            name_ref "cohort" @13:19
+          literal 2024 @22:26
+      field_access "name" @0:32
+  annotation error:
+    unary 'not' not supported for this type
+  
+    1 | students[not cohort = 2024].name
+      |          ^^^^^^^^^^
+  '''
+# ---
 # name: test_filter[students[true]]
   '''
   query: students[true]

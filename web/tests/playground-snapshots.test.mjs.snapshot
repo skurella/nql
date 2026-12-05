@@ -10339,6 +10339,13 @@ hover
   14-20 int@(B)
   23-27 int@(B)
 
+query "students[not cohort = 2024].name"
+error annotation at 9-19: "unary 'not' not supported for this type"
+  1 | students[not cohort = 2024].name
+    |          ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
 query "students[cohort >= 2024].{name, next_cohort: cohort + 1}"
 plan
   %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -23428,6 +23435,13 @@ hover
   8-13 bool
   17-21 bool
 
+query "flag ?? not 1 = 2"
+error annotation at 8-13: "unary 'not' not supported for this type"
+  1 | flag ?? not 1 = 2
+    |         ^^^^^
+check error: the run's error
+hover (none)
+
 query "has_value(mark)"
 plan
   %0 = scan 'mark' : int?
@@ -30396,6 +30410,103 @@ hover
   5-6 int
   9-10 int
 
+query "not 1 = 2"
+error annotation at 0-5: "unary 'not' not supported for this type"
+  1 | not 1 = 2
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "not 1 = 1 and false"
+error annotation at 0-5: "unary 'not' not supported for this type"
+  1 | not 1 = 1 and false
+    | ^^^^^
+check error: the run's error
+hover (none)
+
+query "not true or true"
+plan
+  %0 = literal True : bool
+  %1 = unary_expr not %0 : bool
+  %2 = literal True : bool
+  %3 = binary_expr or %1 %2 : bool
+graph root %3
+  %0 literal "true"  : bool  span 4-8  tree bool
+  %1 unary_expr "not"  : bool  span 0-8  tree bool
+  %2 literal "true"  : bool  span 12-16  tree bool
+  %3 binary_expr "or"  : bool  span 0-16  tree bool
+  %0 -> %1 operand
+  %1 -> %3 left
+  %2 -> %3 right
+result type bool
+result true
+hover
+  0-16 bool
+  0-8 bool
+  4-8 bool
+  12-16 bool
+
+query "not not true"
+plan
+  %0 = literal True : bool
+  %1 = unary_expr not %0 : bool
+  %2 = unary_expr not %1 : bool
+graph root %2
+  %0 literal "true"  : bool  span 8-12  tree bool
+  %1 unary_expr "not"  : bool  span 4-12  tree bool
+  %2 unary_expr "not"  : bool  span 0-12  tree bool
+  %0 -> %1 operand
+  %1 -> %2 operand
+result type bool
+result true
+hover
+  0-12 bool
+  4-12 bool
+  8-12 bool
+
+query "true = not false"
+plan
+  %0 = literal True : bool
+  %1 = literal False : bool
+  %2 = unary_expr not %1 : bool
+  %3 = binary_expr = %0 %2 : bool
+graph root %3
+  %0 literal "true"  : bool  span 0-4  tree bool
+  %1 literal "false"  : bool  span 11-16  tree bool
+  %2 unary_expr "not"  : bool  span 7-16  tree bool
+  %3 binary_expr "="  : bool  span 0-16  tree bool
+  %1 -> %2 operand
+  %0 -> %3 left
+  %2 -> %3 right
+result type bool
+result true
+hover
+  0-16 bool
+  0-4 bool
+  7-16 bool
+  11-16 bool
+
+query "1 + not true"
+error annotation at 0-12: "operator '+' not supported for these types"
+  1 | 1 + not true
+    | ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "-not true"
+error annotation at 0-9: "unary '-' not supported for this type"
+  1 | -not true
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{x: 1}.not"
+error annotation at 0-10: "no field 'not'"
+  1 | {x: 1}.not
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
 query "(1 < 2) and (3 > 1)"
 plan
   %0 = literal 1 : int
@@ -32974,6 +33085,49 @@ hover
   6-10 bool
   12-20 bool
   17-20 bool
+
+query "{nothing: 1, not_a: 2, notes: 3}.{nothing, not_a, notes}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = literal 3 : int
+  %3 = projection {nothing: %0, not_a: %1, notes: %2} : {nothing: int, not_a: int, notes: int}
+  %4 = field_access %3 "nothing" : int
+  %5 = field_access %3 "not_a" : int
+  %6 = field_access %3 "notes" : int
+  %7 = projection {nothing: %4, not_a: %5, notes: %6} : {nothing: int, not_a: int, notes: int}
+graph root %7
+  %0 literal "1"  : int  span 10-11  tree int
+  %1 literal "2"  : int  span 20-21  tree int
+  %2 literal "3"  : int  span 30-31  tree int
+  %3 projection  : {nothing: int, not_a: int, notes: int}  span 0-32  tree struct{nothing: int, not_a: int, notes: int}
+  %4 field_access "nothing"  : int  span 34-41  tree int
+  %5 field_access "not_a"  : int  span 43-48  tree int
+  %6 field_access "notes"  : int  span 50-55  tree int
+  %7 projection  : {nothing: int, not_a: int, notes: int}  span 32-56  tree struct{nothing: int, not_a: int, notes: int}
+  %0 -> %3 nothing
+  %1 -> %3 not_a
+  %2 -> %3 notes
+  %3 -> %4 producer
+  %3 -> %5 producer
+  %3 -> %6 producer
+  %4 -> %7 nothing
+  %5 -> %7 not_a
+  %6 -> %7 notes
+result type struct{nothing: int, not_a: int, notes: int}
+result {"nothing":1,"not_a":2,"notes":3}
+hover
+  0-56 struct{nothing: int, not_a: int, notes: int}
+  0-32 struct{nothing: int, not_a: int, notes: int}
+  1-11 int
+  10-11 int
+  13-21 int
+  20-21 int
+  23-31 int
+  30-31 int
+  34-41 int
+  43-48 int
+  50-55 int
 
 query "{*}"
 error annotation at 1-2: "'*' has nothing to expand"

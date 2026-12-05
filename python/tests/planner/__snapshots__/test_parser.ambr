@@ -630,6 +630,32 @@
   
   '''
 # ---
+# name: test_parse_boolean_expression[not a = b]
+  '''
+  binary_expr = @0:9
+    unary_expr not @0:5
+      name_ref "a" @4:5
+    name_ref "b" @8:9
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not a and b]
+  '''
+  binary_expr and @0:11
+    unary_expr not @0:5
+      name_ref "a" @4:5
+    name_ref "b" @10:11
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not not a]
+  '''
+  unary_expr not @0:9
+    unary_expr not @4:9
+      name_ref "a" @8:9
+  
+  '''
+# ---
 # name: test_parse_boolean_expression[not true]
   '''
   unary_expr not @0:8

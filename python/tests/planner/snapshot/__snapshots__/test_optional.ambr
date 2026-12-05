@@ -1026,6 +1026,23 @@
     true
   '''
 # ---
+# name: test_optional[flag ?? not 1 = 2]
+  '''
+  query: flag ?? not 1 = 2
+  ast:
+    coalesce @0:17
+      name_ref "flag" @0:4
+      binary_expr = @8:17
+        unary_expr not @8:13
+          literal 1 @12:13
+        literal 2 @16:17
+  annotation error:
+    unary 'not' not supported for this type
+  
+    1 | flag ?? not 1 = 2
+      |         ^^^^^
+  '''
+# ---
 # name: test_optional[flag and 1 // 0 = 1]
   '''
   query: flag and 1 // 0 = 1

@@ -63,6 +63,8 @@ VALUE_CONSTRUCTION_QUERIES = Queries(
         "{min: 1, max: 2, avg: min + max}",
         "{minimum: 1, y: minimum}",
         "{any: true, all: any}",
+        # Identifiers that merely start with a reserved word lex whole too.
+        "{nothing: 1, not_a: 2, notes: 3}.{nothing, not_a, notes}",
         # `*` in a struct literal.
         "{*}",
         "{a: 1, *}",
@@ -117,6 +119,16 @@ SCALAR_EXPRESSION_QUERIES = Queries(
         "true or false",
         "not true",
         "not (1 = 1)",
+        # Where `not` falls among the other operators.
+        "not 1 = 2",
+        "not 1 = 1 and false",
+        "not true or true",
+        "not not true",
+        "true = not false",
+        "1 + not true",
+        "-not true",
+        # `not` after a field step.
+        "{x: 1}.not",
         "(1 < 2) and (3 > 1)",
         "1 < 2 or 3 > 4",
         # `%` is floored, like `//`: the result takes the divisor's sign.
@@ -158,6 +170,7 @@ FILTER_QUERIES = Queries(
         "students[true]",
         'students[cohort >= 2024 and name != "Ada"]',
         "students[not (cohort < 2024)]",
+        "students[not cohort = 2024].name",
         "students[cohort >= 2024].{name, next_cohort: cohort + 1}",
         'students[cohort >= 2024][name = "Ada"]',
         # A filter after a projection filters what the projection gave: put the
@@ -1205,6 +1218,7 @@ OPTIONAL_QUERIES = Queries(
         "people.(age ?? 0)",
         "(people.age).(it ?? 0)",
         "flag ?? false or true",
+        "flag ?? not 1 = 2",
         # has_value tests one value or one list per row; it does not lift.
         "has_value(mark)",
         "has_value(five)",
