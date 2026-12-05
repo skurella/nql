@@ -134,6 +134,10 @@ longer relative to one element (it is the whole operand's type, or each
 immediate element's), and `::?` fails for that whole unit; roadmap item 5
 would change the node then.
 
+A value that does not convert, under `cast_if` false, gives an error value,
+as any failing operation does since #144 ("Errors are values"): it raises
+only if the query result needs it, so `rows[false].(code::int)` is `[]`.
+
 An **implicit cast** is a `CastNode` the builder inserts, as it inserts a
 `LiftNode` today: `cast_if` false, a primitive target, optional where the
 operand's element is. An **explicit cast** is one the query writes.
@@ -499,5 +503,12 @@ type catalog and `CastNode`.
   `int -> float` implicit it changes no result; it becomes necessary with a
   second type for a literal form, such as `decimal`.
 - **Package names, traits, laws and coherence.** There is one type catalog.
+- **The number type `count` gives.** It stays the default type catalog's
+  `int`; the packages notes leave the language's own number type open.
+- **Casts to `struct{…}`, and conversions to and from `dynamic`.** The
+  semi-structured work adds them to the same type catalog and `CastNode`.
+- **An implicit cast of a dynamic argument**, such as the semi-structured
+  notes' deferred `count(doc)` meaning `count(doc::list(dynamic))`. It would
+  need an exception to rule 1 of "Choosing a signature".
 - **New types** such as `date` or `decimal`.
 - **Ints beyond the range of a float**, an edge case left for later.
