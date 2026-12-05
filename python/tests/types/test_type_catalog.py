@@ -1,8 +1,9 @@
 import pytest
 
-from nql.types import PrimitiveType
-from nql.types.catalog import CatalogLiteralForm, LiteralValue, TypeCatalog
+from nql.types import NqlType, PrimitiveType
+from nql.types.catalog import CatalogLiteralForm, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, TYPE_CATALOG
+from nql.values import Scalar
 
 
 def test_the_default_type_catalog_declares_the_four_primitives() -> None:
@@ -41,6 +42,6 @@ def test_a_literal_type_is_declared() -> None:
     [("int", 3, INT), ("float", 3.0, FLOAT), ("string", "three", TEXT)],
 )
 def test_a_literal_takes_its_form_s_type_and_keeps_its_value(
-    form: CatalogLiteralForm, value: LiteralValue, primitive: PrimitiveType
+    form: CatalogLiteralForm, value: Scalar, primitive: PrimitiveType
 ) -> None:
-    assert TYPE_CATALOG.literal(form, value) == (primitive, value)
+    assert TYPE_CATALOG.literal(form, value) == (NqlType(primitive, optional=False), value)

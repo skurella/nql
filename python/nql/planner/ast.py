@@ -4,6 +4,7 @@ import typing
 from dataclasses import dataclass
 
 from nql.span import Span
+from nql.types.catalog import CatalogLiteralForm
 
 # The reserved name of the innermost bound input (docs/scope.md).
 IT = "it"
@@ -19,7 +20,7 @@ class Node:
 
 # How a literal is written: `3`, `3.0`, `"three"` or `true`. The type
 # catalog gives each form but `bool` its type and value.
-type LiteralForm = typing.Literal["int", "float", "string", "bool"]
+type LiteralForm = CatalogLiteralForm | typing.Literal["bool"]
 
 
 @dataclass(eq=False)
