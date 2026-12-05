@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
-from nql.types import NqlType, StructType, effective_field_type
+from nql.types import StructType
 from nql.types.cardinality import Cardinality, same_cardinality
 
 
@@ -45,44 +45,32 @@ class OutputFrame:
         return None
 
 
+@dataclass(frozen=True)
+class InputField:
+    """A name that resolves to field `field_name` of an input frame's element:
+    the builder reads it from `producer`, the frame's input."""
+
+    producer: lqp.LQPNode
+    field_name: str
+
+
 @dataclass
 class InputFrame:
     """The fields of the element that a projection, a value projection, a
     filter or a function argument such as `group`'s `by:` or `into:` is
     applied to, as names. It binds no name; a `BoundNameFrame` above it
-    binds the element. A field resolves to a `FieldAccessNode` over
-    `input_lqp`, made on its first read and kept in `field_accesses`, so
-    every read of a field through this frame shares one.
+    binds the element. A field resolves to an `InputField` of `input_lqp`.
 
     Its context is the input's rows, or fewer of them (a donor's), and then
     each field is a list of the input's elements in that row (`group`'s
     `into:`)."""
 
     input_lqp: lqp.LQPNode
-    field_accesses: dict[str, lqp.FieldAccessNode] = field(
-        default_factory=dict[str, lqp.FieldAccessNode]
-    )
 
-    def lookup(self, name: str) -> lqp.LQPNode | None:
-        return self.field_access(name)
-
-    def field_access(self, name: str) -> lqp.FieldAccessNode | None:
-        """The access of the element's field `name`, with the field's effective
-        type (the input's cardinality followed by the field's), or None."""
-        if name in self.field_accesses:
-            return self.field_accesses[name]
-        input_type = self.input_lqp.output_type
-        match input_type:
-            case NqlType(element=StructType() as input_struct) if input_struct.has_field(name):
-                access = lqp.FieldAccessNode(
-                    output_type=effective_field_type(
-                        input_struct.get_field(name).field_type, input_type
-                    ),
-                    producer=self.input_lqp,
-                    field_name=name,
-                )
-                self.field_accesses[name] = access
-                return access
+    def lookup(self, name: str) -> InputField | None:
+        match self.input_lqp.output_type.element:
+            case StructType() as input_struct if input_struct.has_field(name):
+                return InputField(self.input_lqp, name)
             case _:
                 return None
 
@@ -164,7 +152,7 @@ class Scope:
         return self.enter(self.context, *frames)
 
 
-def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
+def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode | InputField, Cardinality] | None:
     """Resolve `name` in `scope` (docs/scope.md).
 
     Walks the frames innermost → outermost and takes the first frame whose
@@ -177,8 +165,9 @@ def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode, Cardinality] | None:
     `BoundNameFrame` only, and nothing when that frame's bound name is written
     (`innermost_bound_name` tells which).
 
-    Returns the LQP node the name resolves to and the context of the frame
-    it resolved in: the rows the name is paired with."""
+    Returns what the name resolves to, an LQP node or a field of an input
+    frame's element, and the context of the frame it resolved in: the rows
+    the name is paired with."""
     for context, frame in reversed(scope.records):
         if name == ast.IT:
             # `it` names the bound value of the innermost `BoundNameFrame` only.

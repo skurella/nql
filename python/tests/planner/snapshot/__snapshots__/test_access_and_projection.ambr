@@ -216,8 +216,7 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = field_access %0 "name" : text @ (A,)
-    %3 = field_access %0 "cohort" : int @ (A,)
-    %4 = projection from %0 {count: %1, name: %2, cohort: %3} : {count: int, name: text, cohort: int} @ (A,)
+    %3 = projection from %0 {count: %1, name: %2, cohort: %1} : {count: int, name: text, cohort: int} @ (A,)
   result:
     [
       {

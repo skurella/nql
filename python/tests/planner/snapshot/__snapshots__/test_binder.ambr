@@ -1773,9 +1773,8 @@
     %2 = field_access %0 "staff_name" : text @ (A,)
     %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-    %5 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %6 = aggregate count %5 : int @ (A,)
-    %7 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4, n: %6} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
+    %5 = aggregate count %3 : int @ (A,)
+    %6 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4, n: %5} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
   result:
     [
       {
@@ -1919,10 +1918,9 @@
     %1 = field_access %0 "title" : text @ (A,)
     %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %3 = aggregate count %2 : int @ (A,)
-    %4 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %5 = field_access %4 "week" : int @ (A, B)
-    %6 = projection from %4 {week: %5} : {week: int} @ (A, B)
-    %7 = projection from %0 {title: %1, n: %3, l: %6} : {title: text, n: int, l: {week: int} @ (B,)} @ (A,)
+    %4 = field_access %2 "week" : int @ (A, B)
+    %5 = projection from %2 {week: %4} : {week: int} @ (A, B)
+    %6 = projection from %0 {title: %1, n: %3, l: %5} : {title: text, n: int, l: {week: int} @ (B,)} @ (A,)
   result:
     [
       {
@@ -2274,9 +2272,8 @@
     %2 = field_access %0 "staff_name" : text @ (A,)
     %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-    %5 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %6 = aggregate count %5 : int @ (A,)
-    %7 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4, n: %6} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
+    %5 = aggregate count %3 : int @ (A,)
+    %6 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4, n: %5} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
   result:
     [
       {
