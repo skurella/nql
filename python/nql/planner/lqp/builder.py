@@ -82,10 +82,10 @@ class Builder:
         # Source span for each LQP node: the first AST node that produced
         # it, or for nodes the builder adds itself (lifts, group keys, `*`
         # reads) the source they stand for.
+        self._spans = _NodeSpans()
         # The read of each field of each producer built so far: one node per
         # producer and field (`_shared_field_access`).
         self._field_accesses: dict[tuple[lqp.LQPNode, str], lqp.FieldAccessNode] = {}
-        self._spans = _NodeSpans()
         # The nodes a function passed to `apply_argument` as `to` and `it`.
         # The builder gives a function's nodes the call's span only after its
         # `build` returns, so while the argument is applied these nodes may have no

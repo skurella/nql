@@ -345,7 +345,8 @@ How this falls out of scope.md plus build-time memoization:
   already-built `Struct`. It lowers the name to a
   `FieldAccessNode(struct, "a")` with that LQP as producer. The
   builder makes one access node per producer and field, however the
-  query reads the field (a name, `it.a`, `.a`, `*`).
+  query reads the field (a name, `it.a`, `.a`, `*`). The reads `group`
+  builds itself are its own nodes.
 - Visiting `b: a` also enters `b` into the projection's
   `output_frame`, bound to the LQP just built for it: that
   `FieldAccessNode(struct, "a")`.
