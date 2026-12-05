@@ -423,10 +423,9 @@ class AggregateNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class AssumePresentNode(AbstractLQPNode):
-    """The input of a projection or filter on an optional value
-    (docs/types.md): `input`, typed with its value `depth` levels in present:
-    one value or list per row of the first `depth` axes, the enclosing
-    context `K` or the axes up to the list a step walks. It changes only
+    """The input of a step on an optional value (docs/types.md): `input`,
+    typed with its value `depth` levels in present: one value or list per
+    row of the first `depth` axes, the enclosing context `K`. It changes only
     the type: where the value is null it stays null, and the body computes
     over it. The RestoreNullNode over the body's result makes those rows
     null again."""
@@ -444,11 +443,11 @@ class AssumePresentNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class RestoreNullNode(AbstractLQPNode):
-    """The result of a projection or filter on an optional value: `value`,
-    computed over an AssumePresentNode of `mask`, made null in each row of
-    the first `depth` axes where `mask` is null. What `value` holds in those
-    rows, error values included, is dropped; an error value in `mask` gives
-    that error."""
+    """The result of a step on an optional value: `value`, computed over an
+    AssumePresentNode of `mask`, made null in each row of the first `depth`
+    axes where `mask` is null. What `value` holds in those rows, error
+    values included, is dropped; an error value in `mask` gives that
+    error."""
 
     value: LQPNode
     mask: LQPNode

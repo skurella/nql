@@ -198,13 +198,13 @@ class Builder:
         source = self.visit(node.source, scope)
         context_depth = len(scope.context.cardinality)
         is_list = len(source.output_type.cardinality) > context_depth
-        rows = context_depth + 1 if is_list else context_depth
+        body_depth = context_depth + 1 if is_list else context_depth
 
         # Where the source, one value or list per row of `K`, is null, the
         # dot gives null (docs/types.md); the body applies to it present.
         def build(present: lqp.LQPNode) -> lqp.LQPNode:
             self._spans.setdefault(present, node.source.span)
-            body_context = self._step_context(present, rows, node.source.span)
+            body_context = self._step_context(present, body_depth, node.source.span)
             return self.visit(node.body, scope.enter(body_context, BoundNameFrame(present)))
 
         return skipping_null(source, context_depth, build)
@@ -639,8 +639,7 @@ class Builder:
             raise AnnotationError("filter predicate must be bool, not bool?", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
-            # The filter keeps the elements as they are, and the filtered list
-            # may be null where the input's is.
+            # The filter keeps the elements as they are.
             output_type=NqlType(
                 input_type.element,
                 (

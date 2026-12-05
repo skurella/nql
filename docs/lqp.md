@@ -221,8 +221,8 @@ struct constructors, projections, scans, filters and lifts
   `mask`. In the rows where the value is null, the body computes over the
   null, and the `RestoreNullNode` makes the result null there, dropping
   what the body computed, error values included. So inside the body a
-  node's value may be null where its type says present, and every node
-  gives null or an error value there.
+  node's value may be null where its type says present; whatever a node
+  gives in those rows is dropped.
 - **Resolving an optional value.** `??`, `has_value` and `!` are
   `CoalesceNode`, `HasValueNode` and `AssertPresentNode`
   ([types.md](types.md#resolving-an-optional-value)).

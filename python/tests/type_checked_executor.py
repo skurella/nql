@@ -95,10 +95,15 @@ class _PendingSkips(LQPVisitor[frozenset[lqp.AssumePresentNode]]):
             case lqp.AssumePresentNode(input=input_node):
                 return self.visit(input_node) | {node}
             case lqp.RestoreNullNode(value=value, mask=mask, depth=depth):
-                restored = frozenset(
-                    skip for skip in self.visit(value) if skip.input is mask and skip.depth == depth
-                )
-                return (self.visit(value) - restored) | self.visit(mask)
+
+                def restored_here(skip: lqp.AssumePresentNode) -> bool:
+                    """Whether this node makes the rows `skip` made present
+                    null again: it masks the same value at the same depth."""
+                    return skip.input is mask and skip.depth == depth
+
+                pending = self.visit(value)
+                restored = frozenset(filter(restored_here, pending))
+                return (pending - restored) | self.visit(mask)
             case _:
                 return frozenset[lqp.AssumePresentNode]().union(
                     *(self.visit(slot.child) for slot in slots)

@@ -123,7 +123,7 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
         if (error := error_among([rows, row_keys])) is not None:
             return error
         if rows is None:
-            # A null list, in a row a projection or filter skips.
+            # A null list, in a row a step on an optional value skips.
             return None
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)

@@ -7,6 +7,7 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.type_spans import typed_spans
+from tests.catalogs import build_optional_catalog
 
 TYPE_SPAN_QUERIES = [
     "{a: 1, b: a + 1}",
@@ -39,6 +40,22 @@ def test_typed_spans(source: str, parser: Parser, catalog: SchemaCatalog, snapsh
         for span, nql_type in typed_spans(node, builder)
     ]
     assert "\n".join(lines) + "\n" == snapshot
+
+
+# A dot over an optional value has its own entry: its value is null where
+# its source is, unlike the step written last inside it.
+OPTIONAL_TYPE_SPAN_QUERIES = [
+    "r.f",
+    "customer.address.city",
+    "ys[it > 1]",
+    "r5.(q => q.f + 1)",
+    "s.marks.(it + 1)",
+]
+
+
+@pytest.mark.parametrize("source", OPTIONAL_TYPE_SPAN_QUERIES)
+def test_typed_spans_over_optional_values(source: str, parser: Parser, snapshot: Any) -> None:
+    test_typed_spans(source, parser, build_optional_catalog(), snapshot)
 
 
 def test_typed_spans_share_alignment_names_with_plan(
