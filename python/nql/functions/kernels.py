@@ -89,7 +89,8 @@ def check_signatures[Apply](
     """Each signature has `arity` parameters, and no two have the same."""
     for signature in signatures:
         assert len(signature.parameters) == arity, (
-            f"{owner}: signature {signature.parameters} does not have {arity} parameters"
+            f"{owner}: signature {signature.parameters} takes"
+            f" {len(signature.parameters)} parameter(s), not {arity}"
         )
     parameters = [signature.parameters for signature in signatures]
     assert len(parameters) == len(set(parameters)), f"{owner}: a signature is declared twice"

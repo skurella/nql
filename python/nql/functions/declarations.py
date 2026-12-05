@@ -241,7 +241,7 @@ class CountFunction(AggregateFunction):
     signature: Signature[AggregateApply]
 
     def __post_init__(self) -> None:
-        assert not self.signature.parameters, "count's signature takes any element"
+        assert self.signature.parameters == (), "count's signature has parameters"
 
     def signature_for(self, element: NqlType) -> Signature[AggregateApply] | str:
         return self.signature

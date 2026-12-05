@@ -425,6 +425,8 @@ class BinaryExprNode(AbstractLQPNode):
     right: LQPNode
 
     def __post_init__(self) -> None:
+        # The signature is one of the operator's, takes the operands'
+        # elements and types the output.
         assert self.signature in self.op.signatures, (
             f"BinaryExprNode signature {self.signature.parameters} is not one of {self.op.symbol}'s"
         )
@@ -436,6 +438,8 @@ class BinaryExprNode(AbstractLQPNode):
         assert self.output_type.element == self.signature.result, (
             "BinaryExprNode output element is not its signature's result"
         )
+        # The operands and the output share their axes, and the output is
+        # optional where an operand is.
         left_cardinality = self.left.output_type.cardinality
         right_cardinality = self.right.output_type.cardinality
         output_cardinality = self.output_type.cardinality
@@ -462,6 +466,8 @@ class UnaryExprNode(AbstractLQPNode):
     operand: LQPNode
 
     def __post_init__(self) -> None:
+        # The signature is one of the operator's, takes the operand's
+        # element and types the output.
         assert self.signature in self.op.signatures, (
             f"UnaryExprNode signature {self.signature.parameters} is not one of {self.op.symbol}'s"
         )
@@ -473,6 +479,7 @@ class UnaryExprNode(AbstractLQPNode):
         assert self.output_type.element == self.signature.result, (
             "UnaryExprNode output element is not its signature's result"
         )
+        # The output keeps the operand's axes and whether it is optional.
         operand_cardinality = self.operand.output_type.cardinality
         output_cardinality = self.output_type.cardinality
         assert same_cardinality(operand_cardinality, output_cardinality), (

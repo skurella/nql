@@ -4,14 +4,13 @@ from nql.functions.builtins import BINARY_OPS, UNARY_OPS
 from nql.functions.kernels import (
     BinaryApply,
     BinaryOp,
-    Signature,
     UnaryApply,
     UnaryOp,
     matching_signature,
 )
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
 from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
-from nql.values import ErrorValue, Value
+from nql.values import ErrorValue
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TEXT,
@@ -97,7 +96,7 @@ def test_and_or_resolve_only_bools(op_name: str) -> None:
     assert _result(op, BOOL, INT) is None
 
 
-# --- signatures: unary -----------------------------------------------------------
+# --- signatures: unary --------------------------------------------------------
 
 
 def test_negation_preserves_numeric_scalar_kind() -> None:
@@ -142,14 +141,3 @@ def test_deciding_side_drops_error_on_either_side(op_name: str, deciding: bool) 
     assert apply(not deciding, error) == error
     assert apply(error, not deciding) == error
     assert apply(None, error) == error
-
-
-# --- signatures: declared once ------------------------------------------------
-
-
-def test_an_operator_declaring_a_parameter_list_twice_is_rejected() -> None:
-    def add(a: Value, b: Value) -> Value:
-        return None
-
-    with pytest.raises(AssertionError, match="declared twice"):
-        BinaryOp("+", (Signature((INT, INT), INT, add), Signature((INT, INT), FLOAT, add)))

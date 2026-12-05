@@ -447,6 +447,18 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "does not take its operand",
     ),
+    "unary_signature_of_another_operator": (
+        lambda: lqp.UnaryExprNode(
+            NqlType(BOOL, optional=False), UNARY_OPS["-"], _unary_signature("not", BOOL), bools()
+        ),
+        "is not one of",
+    ),
+    "unary_output_element_is_not_the_signature_result": (
+        lambda: lqp.UnaryExprNode(
+            NqlType(FLOAT, optional=False), UNARY_OPS["-"], _unary_signature("-", INT), ints()
+        ),
+        "is not its signature's result",
+    ),
     # `sum` folds the first axis only, so its elements here are lists.
     "aggregate_kernel_rejects_list_elements": (
         lambda: lqp.AggregateNode(
