@@ -117,22 +117,21 @@ conversions from and to `dynamic`; none of them is implicit.
 - `cast_if`, whether a value that does not convert gives null instead of an
   execution error.
 
-As described here, the node is pointwise, which implicit casts need
-whatever the open question on lists decides (`avg` of a list of ints). It
-converts each element of the operand through the conversion the type
-catalog declares for the pair (operand element type, target element type),
-and a null list gives null. A null element gives null where the output is
-optional:
-with an optional target, or with `cast_if`, which makes the output
-optional (`x::?T` keeps the target `T`). Otherwise the element must not be
-optional (decision 5). The fields are those of the cast node on branch
-`semi-structured-prototype`, so that the prototype's casts of dynamic
-values can become uses of this node; there `target` may also have list
-levels of its own, below one element, for a dynamic value cast to a list.
-Under the other two answers to the open question on lists, `target` is no
-longer relative to one element (it is the whole operand's type, or each
-immediate element's), and `::?` fails for that whole unit; roadmap item 5
-would change the node then.
+The node is pointwise, which implicit casts need (`avg` of a list of
+ints). It converts each element of the operand through the conversion the
+type catalog declares for the pair (operand element type, target element
+type), and a null list gives null. A null element gives null where the
+output is optional: with an optional target, or with `cast_if`, which makes
+the output optional (`x::?T` keeps the target `T`). Otherwise the element
+must not be optional (decision 5). An explicit cast names the whole value's
+type (decision 7); the builder checks that its list levels and their `?`
+match the operand's and keeps the element type as `target`. On a list,
+`::?` gives null for the whole list, not per element, so roadmap item 5
+adds to the node the level at which `::?` gives null. The fields are those
+of the cast node on branch `semi-structured-prototype`, so that the
+prototype's casts of dynamic values can become uses of this node; there
+`target` may also have list levels of its own, below one element, for a
+dynamic value cast to a list.
 
 A value that does not convert, under `cast_if` false, gives an error value,
 as any failing operation does since #144 ("Errors are values"): it raises
@@ -280,7 +279,7 @@ Rules that complete it:
    - `::` and `::?` are postfix operators with the precedence of a step
      and, like `!`, take everything before them: `mark::float + 1` is
      `(mark::float) + 1`, and `rows.bonus::float?` is
-     `(rows.bonus)::float?`.
+     `(rows.bonus)::float?`, an annotation error by decision 7.
    - A shorthand field takes the cast operand's name: `{mark::text}` is
      `{mark: mark::text}`, as `{bonus!}` is `{bonus: bonus!}` on `main`.
 
@@ -321,82 +320,34 @@ Rules that complete it:
    filters each post's `tags` (`[["y"], ["y"]]` on `main`), because a filter
    is a step, while `!` tests whether a value is present.
 
+7. **A cast names the type of the whole value (Decided, language).** A cast
+   never converts the elements of a list on its own: on a list, the target
+   is a list type with the same list levels, each `?` included. Elements
+   are converted through a projection, `zs.(it::float?)`. A cast states
+   the shape of the data, not only a conversion for an operation. As in
+   Postgres, DuckDB and Spark SQL (`::bigint[]`, `CAST(x AS ARRAY<DOUBLE>)`).
+
+   | Query | Result |
+   | --- | --- |
+   | `zs::list(float?)?` | `[1.0, null]` |
+   | `zs::float?` | annotation error: `zs` is a list |
+   | `zs::list(float?)` | annotation error: `zs` is optional; write `zs!::list(float?)` |
+   | `zs.(it::float?)` | `[1.0, null]` |
+   | `rows.code::?int` | annotation error: `rows.code` is a list; `rows.(code::?int)` is `[12, null]` |
+   | `rows.code::?list(int)` | null: `"x"` does not convert, so the whole list fails |
+   | `xss::list(list(float))` | `[[1.0, 2.0], [3.0]]` |
+   | `xss::list(float)` | annotation error: two list levels, not one |
+
+   Rejected alternatives: the target names the element type and the cast
+   is pointwise, as numpy's `astype` and NQL's unary operators (`-xss`);
+   and the target names the type of each immediate element. This reverses
+   `docs/types.md`, where a cast to `T?` works "per element over a list",
+   and the semi-structured notes' "A cast applies to each element of its
+   operand": there `events::struct{id: int}` becomes
+   `events::list(struct{id: int})`. Implicit casts are unaffected: the
+   builder inserts them where a signature needs them.
+
 ## Open questions
-
-### How a cast applies to a list (Open)
-
-By decision 4, a cast applies to the expression before it, so
-`rows.code::?int` casts the list `rows.code` and `zs::float?` casts the
-list `zs`. The question is what the target names when the operand is a
-list. Three alternatives:
-
-- **The target names the type of the whole value.** A cast never converts
-  elements on its own: on a list, the target is a list type with the same
-  list levels. Elements are converted through a projection, `zs.(it::float?)`.
-- **The target names the element type, and the cast is pointwise**, as
-  unary operators are on `main`: `-xss` is `[[-1, -2], [-3]]`, `-zs` is
-  `[-1, null]` and `-zn` is null. `docs/types.md` already groups casts with
-  scalar operators ("carry null") and says a cast to `T?` works "per
-  element over a list, and a null list gives null". Under decision 5 the
-  elements must not be optional for a target that is not optional; the
-  list's own `?` passes through.
-- **The target names the type of each immediate element**, the elements a
-  projection would visit, and the list's own `?` passes through. Each
-  immediate element is converted as a whole
-  to `T`: `T` is an element type when the immediate elements are not
-  lists, as on `zs`, and a list type when they are, as on `xss`.
-
-```
--- whole value              -- element type, pointwise      -- immediate elements
-l::T    T is the type of l   l::T    T is the element type;   l::T    T is the type of each
-        as a whole                   each element converts;           immediate element of l;
-                                     l's lists are kept               each converts as a whole
-```
-
-| Query | Target is the whole value's type | Target is the element type, pointwise | Target is each immediate element's type |
-| --- | --- | --- | --- |
-| `zs::float?` | annotation error: `zs` is a list | `[1.0, null]`, type `list(float?)?` | `[1.0, null]`, type `list(float?)?` |
-| `zn::float?` | annotation error: `zn` is a list | null, type `list(float?)?` | null, type `list(float?)?` |
-| `zs::float` | annotation error: `zs` is a list | annotation error: the elements are optional | annotation error: the elements are optional |
-| `ys::float` | annotation error: `ys` is a list | `[1.0, 2.0]`, type `list(float)?` | `[1.0, 2.0]`, type `list(float)?` |
-| `zs::list(float?)?` | `[1.0, null]` | annotation error: an int is not a list | annotation error: an int is not a list |
-| `zs::list(float?)` | annotation error: `zs` is optional; write `zs!::list(float?)` | annotation error: an int is not a list | annotation error: an int is not a list |
-| `zs.(it::float?)` | `[1.0, null]` | `[1.0, null]` | `[1.0, null]` |
-| `rows.code::?int` | annotation error: `rows.code` is a list | `[12, null]` | `[12, null]` |
-| `rows.code::?list(int)` | null: one element does not convert, so the whole list fails | annotation error: a text is not a list | annotation error: a text is not a list |
-| `xss::float` | annotation error: `xss` is a list | `[[1.0, 2.0], [3.0]]` | annotation error: each immediate element is a list |
-| `xss::list(list(float))` | `[[1.0, 2.0], [3.0]]` | annotation error: an int is not a list | annotation error: an immediate element is a list of ints, not of lists |
-| `xss::list(float)` | annotation error: two lists, not one | annotation error: an int is not a list | `[[1.0, 2.0], [3.0]]` |
-| `rows::float` | annotation error: `rows` is a list | annotation error: a struct does not convert to a float | annotation error: a struct does not convert to a float |
-
-**In other languages.** Postgres and DuckDB name the whole value's type:
-an integer array is cast with `::bigint[]` or `CAST(x AS BIGINT[])`, and
-casting it to `bigint` is an error. Spark SQL does the same
-(`CAST(x AS ARRAY<DOUBLE>)`). numpy and pandas name the element type:
-`a.astype(float)` converts every element of an n-dimensional numpy array, and pandas' `astype` every value of a column. NQL's
-own unary operators behave like numpy here. The two keep the nesting in
-different places: SQL array types carry it in the type name, while numpy
-keeps the element type (`dtype`) apart from the shape, as `NqlType` keeps
-the element apart from the cardinality. No language in common use was found
-whose cast converts each element one level in.
-
-**For the element type, pointwise:** the shortest; it follows the unary
-operators and `docs/types.md`; the semi-structured prototype does it.
-**Against:** the target does not show how many lists the cast passes
-through, and `::?` gives null per element, never for the whole list.
-
-**For the whole value's type:** the target states the whole result type,
-as in SQL; `::?` can reject a whole list. **Against:** longer on lists; it
-reverses the `docs/types.md` sentence above and the semi-structured notes'
-decided "A cast applies to each element of its operand", so
-`events::struct{id: int}` there would become
-`events::list(struct{id: int})`.
-
-**For each immediate element's type:** it matches how `.` and aggregates act
-on immediate elements. **Against:** the target is an element type on `zs`
-but a list type on `xss`, and no language in common use does this.
-
-The owner leans towards the element type, pointwise.
 
 ### How a list type is written in a cast target (Open)
 
@@ -425,9 +376,32 @@ form for their other parametric types, as DuckDB does with `MAP(K, V)`.
 - Both: Postgres habits work, but a query and its plan text may spell one
   type two ways.
 
-**Recommended: `list(T)` only.** If a cast is pointwise, a list target is
-needed only where the value is not a list yet, mainly a dynamic value
-(`d::list(int)`), so the longer form is rarely written.
+**Recommended: `list(T)` only.** By decision 7, every explicit cast of a
+list writes a list type, so this is needed for roadmap item 5. The owner
+plans to describe whether a list's order must be preserved, as for a SQL
+table, by a property of `list` of the same kind as the order of a
+`desc` or `collate` key, rather than by a second collection type such as
+`table` beside `ordered_table` (`docs/query-language.md`). `list(T)` can
+then take that property as a further argument if it belongs in the type;
+`T[]` has no place for one. Brackets then mean values only: list literals,
+filters and indexing.
+
+### List literals (Recommended, not in this roadmap)
+
+`[1, 2, 3]`. A filter or index `[…]` follows an expression, while a
+literal starts one, as in Python and JavaScript: `[1, 2, 3][it > 1]` is
+`[2, 3]`.
+
+- The element type is the common type by implicit conversions:
+  `[1, 2.5]` is `[1.0, 2.5]`, of type `list(float)`; `[1, "a"]` is an
+  annotation error.
+- `[]` has no element type of its own and needs a cast: `[]::list(int)`.
+  A type from context, as in `ys ?? []`, can come later without changing
+  a query that works.
+- Each element is evaluated in the enclosing context `K`, and the literal
+  mints a fresh alignment for its elements: `rows.([mark, bonus ?? 0])` is
+  `[[7, 2], [8, 0]]`.
+- Its order is the written order.
 
 ### Several signatures that apply (Recommended)
 
@@ -474,7 +448,7 @@ Each item is one pull request, in this order.
    (empty lists and every depth included), show no difference, and no
    query moves between success and error.
 4. **Implicit casts.** The pointwise `CastNode` (its `cast_if` always false
-   until item 5; it does not wait for the open question on lists), the
+   until item 5), the
    conversion `int -> float`, choosing a signature, one
    implementation per signature, `??` through an implicit cast without
    `to_float`, the display, and `docs/types.md` and `docs/lqp.md`. It needs
@@ -483,16 +457,13 @@ Each item is one pull request, in this order.
    generated queries, and asks the owner to confirm the plan graph and
    playground rendering.
 5. **Explicit casts between primitives.** `x::T` and `x::?T`, decisions 3 to
-   5, the answer to how a cast applies to a list (and, unless it is
-   pointwise, how a list type is written), the plan text of `::?` for the
+   5 and 7, how a list type is written, the plan text of `::?` for the
    owner to confirm, `docs/query-language.md`,
    and the language tour, the Language page's planned features and the
    landing roadmap on the site. `querydiff compare origin/main` on the
    corpus and generated queries shows no existing query changing, and its
    generator gains casts on optional and list operands. Its examples on
-   optional values need #135. If casts on lists are pointwise, no cast
-   between primitives needs a list target, so the spelling of list types
-   can wait for the semi-structured work.
+   optional values need #135.
 
 The semi-structured work then adds `dynamic` and its conversions to the
 type catalog and `CastNode`.
@@ -510,5 +481,6 @@ type catalog and `CastNode`.
 - **An implicit cast of a dynamic argument**, such as the semi-structured
   notes' deferred `count(doc)` meaning `count(doc::list(dynamic))`. It would
   need an exception to rule 1 of "Choosing a signature".
+- **List literals**, discussed under open questions.
 - **New types** such as `date` or `decimal`.
 - **Ints beyond the range of a float**, an edge case left for later.
