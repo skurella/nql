@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import default_catalog
-from nql.types.cardinality import Minted, has_alignment, same_cardinality
+from nql.types.alignments import alignments_of, common_type
+from nql.types.cardinality import Minted, has_alignment, same_alignment, same_cardinality
 from nql.types.element import BOOL, StructType
 from nql.types.type import (
     NqlType,
@@ -14,7 +15,9 @@ from nql.types.type import (
     present_at,
     relative_field_type,
     same_element,
+    same_shape,
     same_type,
+    same_type_apart_from_alignments,
 )
 
 
@@ -92,6 +95,61 @@ class ProjectionNode(AbstractLQPNode):
                 f"ProjectionNode field {name!r} at {field_cardinality} "
                 f"does not start with output {output_cardinality}"
             )
+
+
+@dataclass(eq=False)
+class ListLiteralNode(AbstractLQPNode):
+    """A list literal `[e1, e2, ...]`: per row of the enclosing context `K`,
+    the list of its elements' values, in the written order. `depth` is the
+    length of `K`, and every element starts with `K`. The output is at `K`,
+    then the list's own axis, then the elements' axes past `K`. Its type
+    past the list's axis is the elements' common type: optional wherever one
+    of them is. The node mints a fresh alignment for every axis past `K`,
+    those inside struct fields included, since the elements' own alignments
+    differ."""
+
+    elements: tuple[LQPNode, ...]
+    depth: int
+
+    def __post_init__(self) -> None:
+        output_cardinality = self.output_type.cardinality
+        assert self.elements, "ListLiteralNode has no elements"
+        assert 0 <= self.depth < len(output_cardinality), (
+            f"ListLiteralNode depth {self.depth} leaves no list axis in {output_cardinality}"
+        )
+        # Every element starts with `K`.
+        context = output_cardinality[: self.depth]
+        for element in self.elements:
+            assert same_cardinality(element.output_type.cardinality[: self.depth], context), (
+                f"ListLiteralNode element at {element.output_type.cardinality} "
+                f"does not start with its context {context}"
+            )
+        element_types = [
+            relative_field_type(element.output_type, context) for element in self.elements
+        ]
+        for element_type in element_types[1:]:
+            assert same_shape(element_type, element_types[0]), (
+                "ListLiteralNode elements differ in shape"
+            )
+        # The list itself is present, and holds the elements' common type.
+        assert not output_cardinality[self.depth].optional, "ListLiteralNode list is optional"
+        output_element_type = relative_field_type(
+            self.output_type, output_cardinality[: self.depth + 1]
+        )
+        assert same_type_apart_from_alignments(
+            output_element_type, common_type(element_types, Minted.LITERAL)
+        ), "ListLiteralNode output is not its elements' common type"
+        # Every alignment past `K` is minted here.
+        minted = [output_cardinality[self.depth].alignment, *alignments_of(output_element_type)]
+        for alignment in minted:
+            assert alignment.origin is Minted.LITERAL, (
+                "ListLiteralNode axis is not minted as literal"
+            )
+            for element in self.elements:
+                element_alignments = alignments_of(element.output_type)
+                assert not any(same_alignment(alignment, other) for other in element_alignments), (
+                    "ListLiteralNode does not mint a fresh alignment"
+                )
 
 
 @dataclass(eq=False)
@@ -499,6 +557,7 @@ class AssertPresentNode(AbstractLQPNode):
 
 type LQPNode = (
     LiteralNode
+    | ListLiteralNode
     | ProjectionNode
     | FieldAccessNode
     | LiftNode

@@ -88,9 +88,12 @@ def test_minting_nodes_mint_alignments_of_their_kind(
         ('degrees[name = "MSc Communications"]', lqp.FilterNode),
         ("group(results, by: {course_title})", lqp.GroupByNode),
         ("flatten(degrees.years)", lqp.FlattenNode),
+        ("degrees.([{y: years}, {y: years}])", lqp.ListLiteralNode),
     ]:
         node = only_node(Builder(catalog).build(parser.parse(source)), kind)
-        for alignment, minted_as in minted_by(node):
+        minted = minted_by(node)
+        assert minted
+        for alignment, minted_as in minted:
             assert alignment.origin is minted_as
 
 

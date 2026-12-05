@@ -513,6 +513,7 @@ race.{
 | Computed field | `name: expr` inside `.{}` | |
 | Field path | `a.b.c` | navigate nested structs; skips a null value |
 | Filter | `T[condition]` | chainable |
+| List literal | `[e1, e2, …]` | elements of one type, in the written order; a `[` after an expression is a filter ([types.md](types.md#list-literals)) |
 | Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})`; a struct literal takes none | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
 | Cast | `expr::type` | an optional source needs an optional target; a mismatch that way is a compile error |
 | Null assert | `expr!` | `T?` → `T`; runtime error if null |

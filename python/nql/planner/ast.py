@@ -66,6 +66,13 @@ class Struct(Node):
 
 
 @dataclass(eq=False)
+class ListLiteral(Node):
+    """A list literal `[e1, e2, ...]`: its elements, in the written order."""
+
+    elements: list[Expression]
+
+
+@dataclass(eq=False)
 class Dot(Node):
     """`source.body`: `body` is built once per immediate element of
     `source` (docs/scope.md). Dots group to the right, so `x.a.b` is
@@ -212,6 +219,7 @@ class AssertPresent(Node):
 Expression = (
     Literal
     | Struct
+    | ListLiteral
     | Dot
     | Bracket
     | FieldAccess

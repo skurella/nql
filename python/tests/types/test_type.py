@@ -10,7 +10,9 @@ from nql.types.type import (
     is_optional_from,
     relative_field_type,
     same_element,
+    same_shape,
     same_type,
+    same_type_apart_from_alignments,
 )
 from tests.catalogs import table_alignment
 
@@ -138,3 +140,33 @@ def test_optional_from_looks_at_that_level_and_deeper() -> None:
     assert is_optional_from(nql_type, 0)
     assert not is_optional_from(nql_type, 1)
     assert is_optional_from(NqlType(INT, (), optional=True), 0)
+
+
+def _ints_in(name: str, *, list_optional: bool, element_optional: bool) -> NqlType:
+    """A struct whose one field `name` is a list of ints with a catalog alignment."""
+    field_type = NqlType(
+        INT, (Axis(table_alignment(), optional=list_optional),), optional=element_optional
+    )
+    return NqlType(StructType(fields=(FieldDef(name, field_type),)), optional=False)
+
+
+def test_same_shape_ignores_alignments_and_optional() -> None:
+    a = _ints_in("xs", list_optional=False, element_optional=False)
+    b = _ints_in("xs", list_optional=True, element_optional=True)
+    assert same_shape(a, b)
+    assert not same_type_apart_from_alignments(a, b)
+    assert same_type_apart_from_alignments(
+        a, _ints_in("xs", list_optional=False, element_optional=False)
+    )
+
+
+def test_same_shape_compares_field_names_in_order_and_list_levels() -> None:
+    assert not same_shape(
+        _ints_in("xs", list_optional=False, element_optional=False),
+        _ints_in("ys", list_optional=False, element_optional=False),
+    )
+    assert not same_shape(NqlType(INT, optional=False), NqlType(TEXT, optional=False))
+    assert not same_shape(
+        NqlType(INT, optional=False),
+        NqlType(INT, (Axis(table_alignment(), optional=False),), optional=False),
+    )

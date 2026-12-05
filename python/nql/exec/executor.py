@@ -33,6 +33,12 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     ]
 
 
+def _list_of(*elements: Value) -> Value:
+    """A list literal's list in one row: its elements' values there, each
+    kept as it is, null and error values included."""
+    return list(elements)
+
+
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
         match struct:
@@ -258,6 +264,10 @@ class Executor:
                 input_value = self._value(input_node)
                 columns = {name: self._value(child) for name, child in fields}
                 return _project(input_value, columns, len(node.output_type.cardinality))
+            case lqp.ListLiteralNode(elements=elements, depth=depth):
+                return _apply_per_row(
+                    depth, _list_of, *(self._value(element) for element in elements)
+                )
             case lqp.FieldAccessNode(producer=producer, field_name=field_name):
                 return _field_access(
                     self._value(producer),

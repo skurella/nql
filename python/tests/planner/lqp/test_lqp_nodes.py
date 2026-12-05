@@ -66,6 +66,11 @@ def fresh() -> Axis:
     return Axis(Alignment(Minted.ROWS), optional=False)
 
 
+def literal_axis(*, optional: bool = False) -> Axis:
+    """An axis with a fresh alignment, minted by a list literal."""
+    return Axis(Alignment(Minted.LITERAL), optional=optional)
+
+
 def empty_struct(cardinality: Cardinality) -> NqlType:
     return NqlType(StructType(fields=()), cardinality=cardinality, optional=False)
 
@@ -343,6 +348,76 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.AggregateNode(NqlType(INT, optional=False), _sum(), ints(a, b)),
         "takes a list of scalar elements",
     ),
+    "list_literal_without_elements": (
+        lambda: lqp.ListLiteralNode(NqlType(INT, (literal_axis(),), optional=False), (), 0),
+        "has no elements",
+    ),
+    "list_literal_element_not_at_its_context": (
+        lambda: lqp.ListLiteralNode(
+            NqlType(INT, (a, literal_axis()), optional=False), (ints(b),), 1
+        ),
+        "does not start with its context",
+    ),
+    "list_literal_elements_of_different_shapes": (
+        lambda: lqp.ListLiteralNode(
+            NqlType(INT, (literal_axis(),), optional=False), (ints(), ints(a)), 0
+        ),
+        "differ in shape",
+    ),
+    "list_literal_optional_list": (
+        lambda: lqp.ListLiteralNode(
+            NqlType(INT, (literal_axis(optional=True),), optional=False), (ints(),), 0
+        ),
+        "list is optional",
+    ),
+    "list_literal_element_optional_where_no_element_is": (
+        lambda: lqp.ListLiteralNode(NqlType(INT, (literal_axis(),), optional=True), (ints(),), 0),
+        "not its elements' common type",
+    ),
+    "list_literal_inner_list_optional_where_no_element_is": (
+        lambda: lqp.ListLiteralNode(
+            NqlType(INT, (literal_axis(), literal_axis(optional=True)), optional=False),
+            (ints(a),),
+            0,
+        ),
+        "not its elements' common type",
+    ),
+    "list_literal_axis_minted_as_rows": (
+        lambda: lqp.ListLiteralNode(NqlType(INT, (fresh(),), optional=False), (ints(),), 0),
+        "not minted as literal",
+    ),
+    "list_literal_keeps_an_element_alignment": (
+        lambda: (
+            lambda inner: lqp.ListLiteralNode(
+                NqlType(INT, (literal_axis(), inner), optional=False), (ints(inner),), 0
+            )
+        )(literal_axis()),
+        "does not mint a fresh alignment",
+    ),
+    "list_literal_keeps_an_alignment_inside_a_struct_field": (
+        lambda: (
+            lambda inner: lqp.ListLiteralNode(
+                NqlType(
+                    StructType(fields=(FieldDef("xs", NqlType(INT, (inner,), optional=False)),)),
+                    (literal_axis(),),
+                    optional=False,
+                ),
+                (
+                    lqp.ScanNode(
+                        NqlType(
+                            StructType(
+                                fields=(FieldDef("xs", NqlType(INT, (inner,), optional=False)),)
+                            ),
+                            optional=False,
+                        ),
+                        "s",
+                    ),
+                ),
+                0,
+            )
+        )(literal_axis()),
+        "does not mint a fresh alignment",
+    ),
 }
 
 
@@ -361,3 +436,16 @@ def test_projection_without_fields_and_filter_take_rows_from_a_prefix() -> None:
     c = fresh()
     lqp.ProjectionNode(empty_struct((a, b)), (), rows(a, b, c))
     lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))
+
+
+def test_list_literal_is_optional_where_an_element_is() -> None:
+    # `[xs, ys]` at the top level, for `xs: list(int)` and `ys: list(int?)?`:
+    # a list of optional lists of optional ints, with fresh alignments.
+    optional_ints = lqp.ScanNode(
+        NqlType(INT, (Axis(table_alignment(), optional=True),), optional=True), "ys"
+    )
+    lqp.ListLiteralNode(
+        NqlType(INT, (literal_axis(), literal_axis(optional=True)), optional=True),
+        (ints(a), optional_ints),
+        0,
+    )

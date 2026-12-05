@@ -9,6 +9,9 @@
         },
         {
           "query": "{a: 7 / 2, b: 7 // 2, c: 7 % 2}"
+        },
+        {
+          "query": "{sizes: [36, 38, 40], biggest: max(sizes)}"
         }
       ]
     },
@@ -36,6 +39,9 @@
         },
         {
           "query": "customers.orders.items[price > 50]"
+        },
+        {
+          "query": "customers[any([\"NL\", \"DE\"] = country)].name"
         }
       ]
     },

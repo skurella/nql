@@ -189,6 +189,13 @@ struct constructors, projections, scans, filters and lifts
   concatenates every axis of `x` past its enclosing context `K` into one
   list with a fresh alignment, once per row of `K`: `flatten(courses.lectures)`
   takes `(A, B)` to `(C,)`. The input needs at least two axes past `K`.
+- **`ListLiteralNode` carries its elements and `depth`.** For
+  `[e1, e2, …]` it gives, per row of the enclosing context `K` (`depth` is
+  its length), the list of its elements' values in the written order. Each
+  element is built in `K`, so it starts with `K`; the output is `K`, the
+  list's own axis, then the elements' axes past `K`. The node mints a fresh
+  alignment for every axis past `K`, those inside struct fields included,
+  since the elements' own alignments differ (`[[1, 2], [3]]`).
 - **`AggregateNode` folds the first axis past `K`.** It carries a
   single `operand` edge — the value being folded — and a `function`
   (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the

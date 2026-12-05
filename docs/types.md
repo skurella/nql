@@ -19,7 +19,7 @@ rules below are stated per row of the enclosing context `K`.
 | `timestamp` | None. |
 
 Values also come from catalog fields, and operators yield `int`, `float` and
-`bool`. There is no list literal and no `null` literal. Any type can be
+`bool`. There is no `null` literal. Any type can be
 [optional](#optional-values).
 
 A struct type is an ordered sequence of uniquely named fields. A duplicate
@@ -29,6 +29,25 @@ cardinality is relative to the struct. For example,
 `{mark: 8, detail: {passed: true}}` has type
 `struct{mark: int, detail: struct{passed: bool}}`. The empty struct `{}` is
 also a value.
+
+### List literals
+
+`[e1, e2, …]` is a list of its elements in the written order. A `[` that
+starts an expression starts a list literal, and a `[` after an expression
+starts a filter: `[1, 2, 3][it > 1]` is `[2, 3]`. Each element is evaluated
+per row of the enclosing context `K`, and the literal gives one list per row,
+with a fresh alignment: for `rows = [{mark: 7, bonus: 2}, {mark: 8, bonus: null}]`,
+`rows.([mark, bonus ?? 0])` is `[[7, 2], [8, 0]]`.
+
+The elements have the same type apart from `?`: as many list levels, the
+same primitive, or structs with the same field names in the same order. The
+list's element is optional wherever an element's is, so `rows.([mark, bonus])`
+is `[[7, 2], [8, null]]` of type `list(list(int?))`. Elements that are lists
+stay lists: `[[1, 2], [3]]` has two elements, and `flatten` concatenates them.
+`[1, "a"]` is an annotation error, and so are `[1, 2.5]`, until implicit
+conversions land, and `[]`, which has no element type
+([type catalog and casts](2026-12-05%20type%20catalog%20and%20casts.md),
+decision 9).
 
 ### Operators
 

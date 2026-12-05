@@ -398,6 +398,15 @@ otherwise the two element types must be equal, as on `main`.
      `[[7, 2], [8, 0]]`.
    - Its order is the written order.
 
+   List literals land first with elements of one type apart from `?`: the
+   element is optional wherever an element's is, struct elements have the
+   same field names in the same order, and `[1, 2.5]` and `[]` are
+   annotation errors. Item 4 then makes `[1, 2.5]` `[1.0, 2.5]`, and item 5
+   makes `[]::list(int)` `[]`, once per row in `rows.([]::list(int))`
+   (`[[], []]`). How list and struct elements reach a common type by
+   implicit conversions, as in `[[1], [2.5]]` and `[{a: 1}, {a: 2.5}]`, is
+   decided with item 4.
+
 10. **A tie between signatures is an annotation error (Decided,
     language)**: several fit with the same fewest conversions (decision
     11). This cannot happen with today's types. With a later

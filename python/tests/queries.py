@@ -1563,6 +1563,98 @@ CAST_QUERIES = Queries(
 )
 
 
+LIST_LITERAL_QUERIES = Queries(
+    build_casts_catalog,
+    [
+        # Elements in the written order; a bracket after a literal filters it.
+        "[1, 2, 3]",
+        "[3, 1, 2]",
+        "[1, 2, 3][it > 1]",
+        "[1, 2, 3,]",
+        '["a"]',
+        "[true, false]",
+        "[1, 2].(it * 10)",
+        "[1, 2] | count(it)",
+        "[1] [it > 0]",
+        # Each element per row of the enclosing context `K`.
+        "rows.([mark, bonus ?? 0])",
+        "rows.([mark, mark])",
+        "rows.([1, 2])",
+        "rows[false].([mark])",
+        "rows.{a: mark, b: [a, 1]}",
+        "rows.{xs: [mark, 1], inner: posts.{n: count(xs)}}",
+        "rows.(r => [r.mark, r.mark])",
+        "rows | [it, it]",
+        "rows.(xss | [count(it)])",
+        "posts.(tags.([it, title]))",
+        "xss.([it, it])",
+        "xss.(it.([it, count(xss)]))",
+        # Optional elements make the list's element optional.
+        "rows.([mark, bonus])",
+        "rows.([bonus, bonus])",
+        "rows.([1, bonus])",
+        "[{a: 1}, {a: big}]",
+        "rows.([{b: bonus}, {b: 0}])",
+        # Elements that are lists, at different sizes, one empty; a list of
+        # lists is not concatenated: `flatten` concatenates.
+        "[[1, 2], [3]]",
+        "[[1, 2], [3]].(count(it))",
+        "[[1, 2], [3][false]]",
+        "[xss, [[4]]]",
+        "[rows.mark, [1]]",
+        "count([rows.mark, [1]])",
+        "flatten([rows.mark, [1]])",
+        "[ys, [3]]",
+        "count([ys, [3]])",
+        "flatten([ys, [3]])",
+        "[ys, [3]].(count(it))",
+        "[zn, [3]]",
+        # Struct elements, with list fields.
+        "[{a: 1, b: 2}, {a: 3, b: 4}]",
+        "[{a: 1, b: 2}, {a: 3, b: 4}].a",
+        'rows.([{n: name, m: mark}, {n: "x", m: 0}])',
+        "posts.([{t: tags}, {t: tags[true]}])",
+        "posts.([{t: tags}, {t: tags[true]}]).t",
+        "[{a: 1}, {a: 2}].{*}",
+        "group([{a: 1}, {a: 1}, {a: 2}], by: {a})",
+        "group(rows, by: {k: [mark, 1]})",
+        "group(rows, by: {code}, into: {ms: [count(it), 1]})",
+        "group([1, 2], by: {v: it})",
+        # Aggregates and operators.
+        "rows.(max([mark, bonus ?? 0]))",
+        "sum([1, 2, 3])",
+        "sum(rows.([mark, bonus]))",
+        "rows[any([7, 9] = mark)].name",
+        "[1, 2] + 1",
+        "-[1, 2]",
+        "[1, 2] + [3, 4]",
+        "[1, 2] = [1, 2]",
+        "[1]!",
+        "has_value([1])",
+        "ys ?? [0]",
+        # An element that fails is an error value in the list.
+        "[1, 1 // 0]",
+        "{a: [1, 1 // 0], b: 2}.b",
+        "[1 // 0][false]",
+        "[1, 1 // 0][it > 0]",
+        "count([1, 1 // 0])",
+        "[zn!, [3]]",
+        "count([zn!, [3]])",
+        # Elements of different types; `[]` has no element type.
+        "[1, 2.5]",
+        '[1, "a"]',
+        "[1, [2]]",
+        "[xss, [1]]",
+        "[{a: 1}, {b: 1}]",
+        "[{a: 1, b: 2}, {b: 4, a: 3}]",
+        "[{a: 1}, {a: 1, b: 2}]",
+        "rows.([mark, rows.mark])",
+        "[]",
+        "rows.([])",
+    ],
+)
+
+
 ERROR_QUERIES = Queries(
     build_university_catalog,
     [
