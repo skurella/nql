@@ -197,8 +197,9 @@ struct constructors, projections, scans, filters and lifts
   alignment for every axis past `K`, those inside struct fields included,
   since the elements' own alignments differ (`[[1, 2], [3]]`).
 - **`AggregateNode` folds the first axis past `K`.** It carries a
-  single `operand` edge — the value being folded — and a `function`
-  (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
+  single `operand` edge — the value being folded — a `function`
+  (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`) and the `signature`
+  the builder chose for the operand's elements. Output cardinality is the
   aggregate's enclosing context `K`
   (the row cardinality of the innermost projection, value projection,
   filter predicate, or `group` `by:` or `into:` struct,
