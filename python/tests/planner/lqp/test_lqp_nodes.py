@@ -345,7 +345,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     # `sum` folds the first axis only, so its elements here are lists.
     "aggregate_kernel_rejects_list_elements": (
         lambda: lqp.AggregateNode(NqlType(IntType(), optional=False), _sum(), ints(a, b)),
-        "takes scalar elements",
+        "takes a list of scalar elements",
     ),
 }
 

@@ -403,7 +403,7 @@
               field_access "credits" @4:33
         literal 20 @36:38
   annotation error:
-    aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))
+    aggregate 'any' takes a list of scalar elements, but each element here is a list; flatten first: any(flatten(...))
   
     1 | any(degrees.years.modules.credits > 20)
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1053,7 +1053,7 @@
                   field_access "modules" @16:29
                   field_access "credits" @16:37
   annotation error:
-    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+    aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | degrees.{c: sum(years.modules.credits)}
       |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1308,7 +1308,7 @@
                 name_ref "lectures" @47:55
                 field_access "week" @47:60
   annotation error:
-    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+    aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
       |                                            ^^^^^^^^^^^^^^^^^^
@@ -2478,7 +2478,7 @@
           field_access "lectures" @4:20
           field_access "week" @4:25
   annotation error:
-    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+    aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | sum(courses.lectures.week)
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^

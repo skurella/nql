@@ -158,19 +158,19 @@ def _scalar_aggregate_type(
     resolve: Callable[[ElementType], ElementType | None],
     optional_result: bool,
 ) -> NqlType | str:
-    """The result type of an aggregate that takes scalar elements that are
-    not optional: `resolve` types one element, and the result may be null
+    """The result type of an aggregate that takes a list of scalar elements
+    that are not optional: `resolve` types one element, and the result may be null
     when `optional_result` says so (`min` of an empty list)."""
     result_element = resolve(element.element)
     if result_element is None:
         return f"aggregate '{name}' not supported for this type"
     if element.cardinality:
         return (
-            f"aggregate '{name}' takes scalar elements, but each element here"
+            f"aggregate '{name}' takes a list of scalar elements, but each element here"
             f" is a list; flatten first: {name}(flatten(...))"
         )
     if element.optional:
-        return f"aggregate '{name}' takes elements that are not optional"
+        return f"aggregate '{name}' takes a list of elements that are not optional"
     return NqlType(result_element, optional=optional_result)
 
 

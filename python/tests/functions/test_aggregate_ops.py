@@ -107,9 +107,9 @@ def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
 def test_scalar_aggregates_reject_lists_and_optional_elements(op_name: str) -> None:
     element = BoolType() if op_name in ("any", "all") else IntType()
     a_list = NqlType(element, (Axis(table_alignment(), optional=False),), optional=False)
-    assert "takes scalar elements" in str(_result(op_name, a_list))
+    assert "takes a list of scalar elements" in str(_result(op_name, a_list))
     assert _result(op_name, _one(element, optional=True)) == (
-        f"aggregate '{op_name}' takes elements that are not optional"
+        f"aggregate '{op_name}' takes a list of elements that are not optional"
     )
 
 

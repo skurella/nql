@@ -305,7 +305,7 @@
             name_ref "it" @11:13
             literal 0 @16:17
   annotation error:
-    aggregate 'any' takes elements that are not optional
+    aggregate 'any' takes a list of elements that are not optional
   
     1 | any(marks.(it > 0))
       | ^^^^^^^^^^^^^^^^^^^
@@ -1739,7 +1739,7 @@
             call "sum" @36:44
               name_ref "age" @40:43
   annotation error:
-    aggregate 'sum' takes elements that are not optional
+    aggregate 'sum' takes a list of elements that are not optional
   
     1 | group(people, by: {name}, into: {s: sum(age)})
       |                                     ^^^^^^^^
@@ -2897,7 +2897,7 @@
     call "min" @0:10
       name_ref "marks" @4:9
   annotation error:
-    aggregate 'min' takes elements that are not optional
+    aggregate 'min' takes a list of elements that are not optional
   
     1 | min(marks)
       | ^^^^^^^^^^
@@ -4301,7 +4301,7 @@
     call "sum" @0:10
       name_ref "marks" @4:9
   annotation error:
-    aggregate 'sum' takes elements that are not optional
+    aggregate 'sum' takes a list of elements that are not optional
   
     1 | sum(marks)
       | ^^^^^^^^^^
@@ -4329,7 +4329,7 @@
         name_ref "people" @4:10
         field_access "age" @4:14
   annotation error:
-    aggregate 'sum' takes elements that are not optional
+    aggregate 'sum' takes a list of elements that are not optional
   
     1 | sum(people.age)
       | ^^^^^^^^^^^^^^^
@@ -4411,7 +4411,7 @@
                 name_ref "it" @15:17
                 literal 5 @20:21
   annotation error:
-    aggregate 'sum' takes elements that are not optional
+    aggregate 'sum' takes a list of elements that are not optional
   
     1 | sum(xs.(max(xs[it > 5])))
       | ^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -9753,28 +9753,28 @@ check error: the run's error
 hover (none)
 
 query "sum(courses.lectures.week)"
-error annotation at 0-26: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+error annotation at 0-26: "aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
   1 | sum(courses.lectures.week)
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "degrees.{c: sum(years.modules.credits)}"
-error annotation at 12-38: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+error annotation at 12-38: "aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
   1 | degrees.{c: sum(years.modules.credits)}
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "any(degrees.years.modules.credits > 20)"
-error annotation at 0-39: "aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))"
+error annotation at 0-39: "aggregate 'any' takes a list of scalar elements, but each element here is a list; flatten first: any(flatten(...))"
   1 | any(degrees.years.modules.credits > 20)
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "group(courses, by: {staff_name}, into: {t: sum(lectures.week)})"
-error annotation at 43-61: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+error annotation at 43-61: "aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
   1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
     |                                            ^^^^^^^^^^^^^^^^^^
 check error: the run's error
@@ -24173,35 +24173,35 @@ check error: the run's error
 hover (none)
 
 query "sum(marks)"
-error annotation at 0-10: "aggregate 'sum' takes elements that are not optional"
+error annotation at 0-10: "aggregate 'sum' takes a list of elements that are not optional"
   1 | sum(marks)
     | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "min(marks)"
-error annotation at 0-10: "aggregate 'min' takes elements that are not optional"
+error annotation at 0-10: "aggregate 'min' takes a list of elements that are not optional"
   1 | min(marks)
     | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "sum(people.age)"
-error annotation at 0-15: "aggregate 'sum' takes elements that are not optional"
+error annotation at 0-15: "aggregate 'sum' takes a list of elements that are not optional"
   1 | sum(people.age)
     | ^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "any(marks.(it > 0))"
-error annotation at 0-19: "aggregate 'any' takes elements that are not optional"
+error annotation at 0-19: "aggregate 'any' takes a list of elements that are not optional"
   1 | any(marks.(it > 0))
     | ^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "group(people, by: {name}, into: {s: sum(age)})"
-error annotation at 36-44: "aggregate 'sum' takes elements that are not optional"
+error annotation at 36-44: "aggregate 'sum' takes a list of elements that are not optional"
   1 | group(people, by: {name}, into: {s: sum(age)})
     |                                     ^^^^^^^^
 check error: the run's error
@@ -26917,7 +26917,7 @@ hover
   16-21 bool@(A, A)
 
 query "sum(xs.(max(xs[it > 5])))"
-error annotation at 0-25: "aggregate 'sum' takes elements that are not optional"
+error annotation at 0-25: "aggregate 'sum' takes a list of elements that are not optional"
   1 | sum(xs.(max(xs[it > 5])))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error

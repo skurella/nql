@@ -1,6 +1,6 @@
 # serializer version: 1
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_elements]
-  "AggregateNode sum: aggregate 'sum' takes elements that are not optional"
+  "AggregateNode sum: aggregate 'sum' takes a list of elements that are not optional"
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_list]
   'AggregateNode folds an optional list'
