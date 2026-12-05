@@ -49,6 +49,7 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("value", "value", value), Slot("fallback", "fallback", fallback))
         case (
             lqp.UnaryExprNode(operand=operand)
+            | lqp.CastNode(operand=operand)
             | lqp.AggregateNode(operand=operand)
             | lqp.HasValueNode(operand=operand)
             | lqp.AssertPresentNode(operand=operand)

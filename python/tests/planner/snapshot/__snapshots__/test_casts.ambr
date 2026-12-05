@@ -109,8 +109,9 @@
     %0 = literal 0.5 : float
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %2 = field_access %1 "mark" : int @ (A,)
-    %3 = lift %0 to %2 zip_depth 0 : float @ (A,)
-    %4 = binary_expr * %3 %2 : float @ (A,)
+    %3 = cast %2 to float : float @ (A,)
+    %4 = lift %0 to %3 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %4 %3 : float @ (A,)
   result:
     [
       3.5,
@@ -140,8 +141,9 @@
   type: float
   plan:
     %0 = literal 1 : int
-    %1 = literal 1.5 : float
-    %2 = binary_expr + %0 %1 : float
+    %1 = cast %0 to float : float
+    %2 = literal 1.5 : float
+    %3 = binary_expr + %1 %2 : float
   result:
     2.5
   '''
@@ -156,8 +158,9 @@
   type: bool
   plan:
     %0 = literal 1 : int
-    %1 = literal 1.0 : float
-    %2 = binary_expr = %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 1.0 : float
+    %3 = binary_expr = %1 %2 : bool
   result:
     true
   '''
@@ -184,8 +187,9 @@
   type: float
   plan:
     %0 = literal 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 : int
-    %1 = literal 0.5 : float
-    %2 = binary_expr + %0 %1 : float
+    %1 = cast %0 to float : float
+    %2 = literal 0.5 : float
+    %3 = binary_expr + %1 %2 : float
   execution error:
     operand or result too large for a float
   '''
@@ -200,10 +204,11 @@
   type: bool
   plan:
     %0 = literal 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 : int
-    %1 = literal 0.5 : float
-    %2 = binary_expr < %0 %1 : bool
-  result:
-    false
+    %1 = cast %0 to float : float
+    %2 = literal 0.5 : float
+    %3 = binary_expr < %1 %2 : bool
+  execution error:
+    operand or result too large for a float
   '''
 # ---
 # name: test_casts[1e3]
@@ -230,10 +235,11 @@
   type: float @ (A,)
   plan:
     %0 = literal 2 : int
-    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %2 = field_access %1 "weight" : float @ (A,)
-    %3 = lift %0 to %2 zip_depth 0 : int @ (A,)
-    %4 = binary_expr * %3 %2 : float @ (A,)
+    %1 = cast %0 to float : float
+    %2 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %3 = field_access %2 "weight" : float @ (A,)
+    %4 = lift %1 to %3 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %4 %3 : float @ (A,)
   result:
     [
       1.0,
@@ -252,7 +258,8 @@
   plan:
     %0 = literal 2.0 : float
     %1 = literal 2 : int
-    %2 = binary_expr = %0 %1 : bool
+    %2 = cast %1 to float : float
+    %3 = binary_expr = %0 %2 : bool
   result:
     true
   '''
@@ -295,10 +302,11 @@
   type: bool
   plan:
     %0 = literal 9007199254740993 : int
-    %1 = literal 9007199254740992.0 : float
-    %2 = binary_expr = %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 9007199254740992.0 : float
+    %3 = binary_expr = %1 %2 : bool
   result:
-    false
+    true
   '''
 # ---
 # name: test_casts[9007199254740995 < 9007199254740996.0]
@@ -311,10 +319,11 @@
   type: bool
   plan:
     %0 = literal 9007199254740995 : int
-    %1 = literal 9007199254740996.0 : float
-    %2 = binary_expr < %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 9007199254740996.0 : float
+    %3 = binary_expr < %1 %2 : bool
   result:
-    true
+    false
   '''
 # ---
 # name: test_casts[avg(rows.mark)]
@@ -329,7 +338,8 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = aggregate avg %1 : float?
+    %2 = cast %1 to float : float @ (A,)
+    %3 = aggregate avg %2 : float?
   result:
     7.5
   '''
@@ -368,9 +378,38 @@
     %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
     %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
     %4 = field_access %3 "mark" : int @ (B,)
-    %5 = aggregate avg %4 : float?
+    %5 = cast %4 to float : float @ (B,)
+    %6 = aggregate avg %5 : float?
   result:
     null
+  '''
+# ---
+# name: test_casts[avg(single(xss[count(it) = 1]))]
+  '''
+  query: avg(single(xss[count(it) = 1]))
+  ast:
+    call "avg" @0:31
+      call "single" @4:30
+        bracket @11:29
+          name_ref "xss" @11:14
+          binary_expr = @15:28
+            call "count" @15:24
+              name_ref "it" @21:23
+            literal 1 @27:28
+  type: float?
+  plan:
+    %0 = scan 'xss' : int @ (A, B)
+    %1 = aggregate count %0 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = projection from %0 {} : {} @ (A,)
+    %4 = lift %2 to %3 zip_depth 0 : int @ (A,)
+    %5 = binary_expr = %1 %4 : bool @ (A,)
+    %6 = filter %0 by %5 : int @ (C, B)
+    %7 = aggregate single %6 : int @ (D,)
+    %8 = cast %7 to float : float @ (D,)
+    %9 = aggregate avg %8 : float?
+  result:
+    3.0
   '''
 # ---
 # name: test_casts[big != 9007199254740992.0]
@@ -383,10 +422,11 @@
   type: bool
   plan:
     %0 = scan 'big' : int
-    %1 = literal 9007199254740992.0 : float
-    %2 = binary_expr != %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 9007199254740992.0 : float
+    %3 = binary_expr != %1 %2 : bool
   result:
-    true
+    false
   '''
 # ---
 # name: test_casts[big * 1.0]
@@ -399,8 +439,9 @@
   type: float
   plan:
     %0 = scan 'big' : int
-    %1 = literal 1.0 : float
-    %2 = binary_expr * %0 %1 : float
+    %1 = cast %0 to float : float
+    %2 = literal 1.0 : float
+    %3 = binary_expr * %1 %2 : float
   result:
     9007199254740992.0
   '''
@@ -415,8 +456,9 @@
   type: float
   plan:
     %0 = scan 'big' : int
-    %1 = literal 0.5 : float
-    %2 = binary_expr + %0 %1 : float
+    %1 = cast %0 to float : float
+    %2 = literal 0.5 : float
+    %3 = binary_expr + %1 %2 : float
   result:
     9007199254740992.0
   '''
@@ -463,8 +505,9 @@
   type: bool
   plan:
     %0 = scan 'big' : int
-    %1 = literal 9007199254740992.0 : float
-    %2 = binary_expr < %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 9007199254740992.0 : float
+    %3 = binary_expr < %1 %2 : bool
   result:
     false
   '''
@@ -479,10 +522,11 @@
   type: bool
   plan:
     %0 = scan 'big' : int
-    %1 = literal 9007199254740992.0 : float
-    %2 = binary_expr <= %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 9007199254740992.0 : float
+    %3 = binary_expr <= %1 %2 : bool
   result:
-    false
+    true
   '''
 # ---
 # name: test_casts[big = 9007199254740992.0]
@@ -495,10 +539,11 @@
   type: bool
   plan:
     %0 = scan 'big' : int
-    %1 = literal 9007199254740992.0 : float
-    %2 = binary_expr = %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 9007199254740992.0 : float
+    %3 = binary_expr = %1 %2 : bool
   result:
-    false
+    true
   '''
 # ---
 # name: test_casts[big > 9007199254740992.0]
@@ -511,10 +556,11 @@
   type: bool
   plan:
     %0 = scan 'big' : int
-    %1 = literal 9007199254740992.0 : float
-    %2 = binary_expr > %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 9007199254740992.0 : float
+    %3 = binary_expr > %1 %2 : bool
   result:
-    true
+    false
   '''
 # ---
 # name: test_casts[big >= 9007199254740992.0]
@@ -527,8 +573,9 @@
   type: bool
   plan:
     %0 = scan 'big' : int
-    %1 = literal 9007199254740992.0 : float
-    %2 = binary_expr >= %0 %1 : bool
+    %1 = cast %0 to float : float
+    %2 = literal 9007199254740992.0 : float
+    %3 = binary_expr >= %1 %2 : bool
   result:
     true
   '''
@@ -545,8 +592,9 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = aggregate count %0 : int
-    %2 = literal 0.5 : float
-    %3 = binary_expr * %1 %2 : float
+    %2 = cast %1 to float : float
+    %3 = literal 0.5 : float
+    %4 = binary_expr * %2 %3 : float
   result:
     1.0
   '''
@@ -576,10 +624,11 @@
     %5 = field_access %4 "code" : text @ (B,)
     %6 = field_access %3 "value" : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)
     %7 = field_access %6 "mark" : int @ (B, C)
-    %8 = aggregate avg %7 : float? @ (B,)
-    %9 = projection from %4 {m: %8} : {m: float?} @ (B,)
-    %10 = field_access %9 "m" : float? @ (B,)
-    %11 = projection from %3 {code: %5, m: %10} : {code: text, m: float?} @ (B,)
+    %8 = cast %7 to float : float @ (B, C)
+    %9 = aggregate avg %8 : float? @ (B,)
+    %10 = projection from %4 {m: %9} : {m: float?} @ (B,)
+    %11 = field_access %10 "m" : float? @ (B,)
+    %12 = projection from %3 {code: %5, m: %11} : {code: text, m: float?} @ (B,)
   result:
     [
       {
@@ -623,10 +672,11 @@
     %7 = field_access %6 "weight" : float @ (B, C)
     %8 = aggregate sum %7 : float @ (B,)
     %9 = aggregate count %6 : int @ (B,)
-    %10 = binary_expr + %8 %9 : float @ (B,)
-    %11 = projection from %4 {s: %10} : {s: float} @ (B,)
-    %12 = field_access %11 "s" : float @ (B,)
-    %13 = projection from %3 {code: %5, s: %12} : {code: text, s: float} @ (B,)
+    %10 = cast %9 to float : float @ (B,)
+    %11 = binary_expr + %8 %10 : float @ (B,)
+    %12 = projection from %4 {s: %11} : {s: float} @ (B,)
+    %13 = field_access %12 "s" : float @ (B,)
+    %14 = projection from %3 {code: %5, s: %13} : {code: text, s: float} @ (B,)
   result:
     [
       {
@@ -656,14 +706,15 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = field_access %0 "weight" : float @ (A,)
-    %3 = coalesce %1 %2 to_float True : float @ (A,)
-    %4 = projection from %0 {k: %3} : {k: float} @ (A,)
-    %5 = group %0 by %4 : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
-    %6 = field_access %5 "key" : {k: float} @ (B,)
-    %7 = field_access %6 "k" : float @ (B,)
-    %8 = field_access %5 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
-    %9 = projection from %5 {k: %7, value: %8} : {k: float, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+    %2 = cast %1 to float? : float? @ (A,)
+    %3 = field_access %0 "weight" : float @ (A,)
+    %4 = coalesce %2 %3 : float @ (A,)
+    %5 = projection from %0 {k: %4} : {k: float} @ (A,)
+    %6 = group %0 by %5 : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+    %7 = field_access %6 "key" : {k: float} @ (B,)
+    %8 = field_access %7 "k" : float @ (B,)
+    %9 = field_access %6 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
+    %10 = projection from %6 {k: %8, value: %9} : {k: float, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
   result:
     [
       {
@@ -709,15 +760,16 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = literal 1.0 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = binary_expr * %1 %3 : float @ (A,)
-    %5 = projection from %0 {k: %4} : {k: float} @ (A,)
-    %6 = group %0 by %5 : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
-    %7 = field_access %6 "key" : {k: float} @ (B,)
-    %8 = field_access %7 "k" : float @ (B,)
-    %9 = field_access %6 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
-    %10 = projection from %6 {k: %8, value: %9} : {k: float, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = literal 1.0 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %2 %4 : float @ (A,)
+    %6 = projection from %0 {k: %5} : {k: float} @ (A,)
+    %7 = group %0 by %6 : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+    %8 = field_access %7 "key" : {k: float} @ (B,)
+    %9 = field_access %8 "k" : float @ (B,)
+    %10 = field_access %7 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
+    %11 = projection from %7 {k: %9, value: %10} : {k: float, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
   result:
     [
       {
@@ -849,7 +901,8 @@
     %4 = field_access %3 "weight" : float @ (B,)
     %5 = aggregate min %4 : float?
     %6 = literal 0 : int
-    %7 = coalesce %5 %6 to_float True : float
+    %7 = cast %6 to float : float
+    %8 = coalesce %5 %7 : float
   result:
     0.0
   '''
@@ -875,7 +928,8 @@
     %1 = field_access %0 "weight" : float @ (A,)
     %2 = aggregate sum %1 : float
     %3 = aggregate count %0 : int
-    %4 = binary_expr + %2 %3 : float
+    %4 = cast %3 to float : float
+    %5 = binary_expr + %2 %4 : float
   result:
     4.0
   '''
@@ -896,12 +950,14 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = literal 1.0 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = binary_expr * %1 %3 : float? @ (A,)
-    %5 = literal 1 : int
-    %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
-    %7 = coalesce %4 %6 to_float True : float @ (A,)
+    %2 = cast %1 to float? : float? @ (A,)
+    %3 = literal 1.0 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %2 %4 : float? @ (A,)
+    %6 = literal 1 : int
+    %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
+    %8 = cast %7 to float : float @ (A,)
+    %9 = coalesce %5 %8 : float @ (A,)
   result:
     [
       2.0,
@@ -925,12 +981,14 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = literal 1.0 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = binary_expr * %1 %3 : float? @ (A,)
-    %5 = scan 'big' : int
-    %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
-    %7 = coalesce %4 %6 to_float True : float @ (A,)
+    %2 = cast %1 to float? : float? @ (A,)
+    %3 = literal 1.0 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %2 %4 : float? @ (A,)
+    %6 = scan 'big' : int
+    %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
+    %8 = cast %7 to float : float @ (A,)
+    %9 = coalesce %5 %8 : float @ (A,)
   result:
     [
       2.0,
@@ -974,9 +1032,10 @@
     %0 = scan 'big' : int
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
-    %3 = literal 0.5 : float
-    %4 = lift %3 to %1 zip_depth 0 : float @ (A,)
-    %5 = binary_expr * %2 %4 : float @ (A,)
+    %3 = cast %2 to float : float @ (A,)
+    %4 = literal 0.5 : float
+    %5 = lift %4 to %1 zip_depth 0 : float @ (A,)
+    %6 = binary_expr * %3 %5 : float @ (A,)
   result:
     [
       4503599627370496.0,
@@ -998,8 +1057,9 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = field_access %0 "weight" : float @ (A,)
-    %3 = binary_expr * %1 %2 : float? @ (A,)
+    %2 = cast %1 to float? : float? @ (A,)
+    %3 = field_access %0 "weight" : float @ (A,)
+    %4 = binary_expr * %2 %3 : float? @ (A,)
   result:
     [
       1.0,
@@ -1021,9 +1081,10 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = literal 0.5 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = binary_expr + %1 %3 : float? @ (A,)
+    %2 = cast %1 to float? : float? @ (A,)
+    %3 = literal 0.5 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = binary_expr + %2 %4 : float? @ (A,)
   result:
     [
       2.5,
@@ -1047,7 +1108,7 @@
     %1 = field_access %0 "bonus" : int? @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = coalesce %1 %3 to_float False : int @ (A,)
+    %4 = coalesce %1 %3 : int @ (A,)
   result:
     [
       2,
@@ -1069,9 +1130,10 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = literal 0.5 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = coalesce %1 %3 to_float True : float @ (A,)
+    %2 = cast %1 to float? : float? @ (A,)
+    %3 = literal 0.5 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = coalesce %2 %4 : float @ (A,)
   result:
     [
       2.0,
@@ -1110,8 +1172,9 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = field_access %0 "weight" : float @ (A,)
-    %3 = coalesce %1 %2 to_float True : float @ (A,)
+    %2 = cast %1 to float? : float? @ (A,)
+    %3 = field_access %0 "weight" : float @ (A,)
+    %4 = coalesce %2 %3 : float @ (A,)
   result:
     [
       2.0,
@@ -1135,9 +1198,10 @@
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
     %2 = assert_present %1 depth 1 : int @ (A,)
-    %3 = literal 0.5 : float
-    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = binary_expr * %2 %4 : float @ (A,)
+    %3 = cast %2 to float : float @ (A,)
+    %4 = literal 0.5 : float
+    %5 = lift %4 to %0 zip_depth 0 : float @ (A,)
+    %6 = binary_expr * %3 %5 : float @ (A,)
   execution error:
     '!' found null
   '''
@@ -1182,10 +1246,12 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = literal 0.5 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = binary_expr * %1 %3 : float @ (A,)
-    %5 = binary_expr + %4 %1 : float @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = literal 0.5 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %2 %4 : float @ (A,)
+    %6 = cast %1 to float : float @ (A,)
+    %7 = binary_expr + %5 %6 : float @ (A,)
   result:
     [
       10.5,
@@ -1210,11 +1276,12 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %3 = lift %2 to %0 zip_depth 0 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, A)
-    %4 = field_access %3 "weight" : float @ (A, A)
-    %5 = aggregate sum %4 : float @ (A,)
-    %6 = binary_expr * %1 %5 : float @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %4 = lift %3 to %0 zip_depth 0 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, A)
+    %5 = field_access %4 "weight" : float @ (A, A)
+    %6 = aggregate sum %5 : float @ (A,)
+    %7 = binary_expr * %2 %6 : float @ (A,)
   result:
     [
       14.0,
@@ -1260,8 +1327,9 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = field_access %0 "weight" : float @ (A,)
-    %3 = binary_expr + %1 %2 : float @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = field_access %0 "weight" : float @ (A,)
+    %4 = binary_expr + %2 %3 : float @ (A,)
   result:
     [
       7.5,
@@ -1283,9 +1351,10 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = literal 0.5 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = binary_expr - %1 %3 : float @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = literal 0.5 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = binary_expr - %2 %4 : float @ (A,)
   result:
     [
       6.5,
@@ -1372,8 +1441,9 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = field_access %0 "weight" : float @ (A,)
-    %3 = binary_expr < %1 %2 : bool @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = field_access %0 "weight" : float @ (A,)
+    %4 = binary_expr < %2 %3 : bool @ (A,)
   result:
     [
       false,
@@ -1395,9 +1465,10 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = literal 7.0 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = literal 7.0 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = binary_expr = %2 %4 : bool @ (A,)
   result:
     [
       true,
@@ -1419,8 +1490,9 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = field_access %0 "weight" : float @ (A,)
-    %3 = binary_expr = %1 %2 : bool @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = field_access %0 "weight" : float @ (A,)
+    %4 = binary_expr = %2 %3 : bool @ (A,)
   result:
     [
       false,
@@ -1447,7 +1519,8 @@
     %1 = field_access %0 "weight" : float @ (A,)
     %2 = literal 2 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr * %1 %3 : float @ (A,)
+    %4 = cast %3 to float : float @ (A,)
+    %5 = binary_expr * %1 %4 : float @ (A,)
   result:
     [
       1.0,
@@ -1475,8 +1548,9 @@
     %3 = field_access %2 "weight" : float @ (A, A)
     %4 = literal 2 : int
     %5 = lift %4 to %1 zip_depth 0 : int @ (A,)
-    %6 = lift %5 to %3 zip_depth 1 : int @ (A, A)
-    %7 = binary_expr * %3 %6 : float @ (A, A)
+    %6 = cast %5 to float : float @ (A,)
+    %7 = lift %6 to %3 zip_depth 1 : float @ (A, A)
+    %8 = binary_expr * %3 %7 : float @ (A, A)
   result:
     [
       [
@@ -1487,6 +1561,36 @@
         1.0,
         3.0
       ]
+    ]
+  '''
+# ---
+# name: test_casts[rows.(sum(rows[false].weight))]
+  '''
+  query: rows.(sum(rows[false].weight))
+  ast:
+    dot @0:30
+      name_ref "rows" @0:4
+      value_projection @0:30
+        call "sum" @6:29
+          dot @10:28
+            bracket @10:21
+              name_ref "rows" @10:14
+              literal False @15:20
+            field_access "weight" @10:28
+  type: float @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, A)
+    %3 = literal False : bool
+    %4 = lift %3 to %2 zip_depth 0 : bool @ (A, A)
+    %5 = filter %2 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, B)
+    %6 = field_access %5 "weight" : float @ (A, B)
+    %7 = aggregate sum %6 : float @ (A,)
+  result:
+    [
+      0.0,
+      0.0
     ]
   '''
 # ---
@@ -1530,7 +1634,8 @@
     %1 = field_access %0 "weight" : float @ (A,)
     %2 = literal 1 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr % %1 %3 : float @ (A,)
+    %4 = cast %3 to float : float @ (A,)
+    %5 = binary_expr % %1 %4 : float @ (A,)
   result:
     [
       0.5,
@@ -1554,7 +1659,8 @@
     %1 = field_access %0 "weight" : float @ (A,)
     %2 = literal 2 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr * %1 %3 : float @ (A,)
+    %4 = cast %3 to float : float @ (A,)
+    %5 = binary_expr * %1 %4 : float @ (A,)
   result:
     [
       1.0,
@@ -1594,9 +1700,10 @@
     %0 = scan 'xss' : int @ (A, B)
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)
     %2 = lift %0 to %1 zip_depth 0 : int @ (C, A, B)
-    %3 = field_access %1 "weight" : float @ (C,)
-    %4 = lift %3 to %2 zip_depth 1 : float @ (C, A, B)
-    %5 = binary_expr * %2 %4 : float @ (C, A, B)
+    %3 = cast %2 to float : float @ (C, A, B)
+    %4 = field_access %1 "weight" : float @ (C,)
+    %5 = lift %4 to %3 zip_depth 1 : float @ (C, A, B)
+    %6 = binary_expr * %3 %5 : float @ (C, A, B)
   result:
     [
       [
@@ -1633,9 +1740,10 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = literal 0.5 : float
-    %3 = lift %2 to %1 zip_depth 0 : float @ (A,)
-    %4 = binary_expr * %1 %3 : float @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = literal 0.5 : float
+    %4 = lift %3 to %2 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %2 %4 : float @ (A,)
   result:
     [
       3.5,
@@ -1659,7 +1767,8 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = aggregate avg %1 : float?
+    %2 = cast %1 to float : float @ (A,)
+    %3 = aggregate avg %2 : float?
   result:
     7.5
   '''
@@ -1678,8 +1787,9 @@
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "weight" : float @ (A,)
     %2 = literal 2 : int
-    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = binary_expr * %1 %3 : float @ (A,)
+    %3 = cast %2 to float : float
+    %4 = lift %3 to %1 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %1 %4 : float @ (A,)
   result:
     [
       1.0,
@@ -1707,8 +1817,9 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = field_access %0 "weight" : float @ (A,)
     %3 = field_access %0 "mark" : int @ (A,)
-    %4 = binary_expr + %2 %3 : float @ (A,)
-    %5 = projection from %0 {name: %1, w: %4} : {name: text, w: float} @ (A,)
+    %4 = cast %3 to float : float @ (A,)
+    %5 = binary_expr + %2 %4 : float @ (A,)
+    %6 = projection from %0 {name: %1, w: %5} : {name: text, w: float} @ (A,)
   result:
     [
       {
@@ -1736,27 +1847,13 @@
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = scan 'big' : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = literal 9007199254740992.0 : float
-    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = binary_expr > %2 %4 : bool @ (A,)
-    %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %3 = cast %2 to float : float @ (A,)
+    %4 = literal 9007199254740992.0 : float
+    %5 = lift %4 to %0 zip_depth 0 : float @ (A,)
+    %6 = binary_expr > %3 %5 : bool @ (A,)
+    %7 = filter %0 by %6 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
   result:
-    [
-      {
-        "bonus": 2,
-        "code": "12",
-        "mark": 7,
-        "name": "Ann",
-        "weight": 0.5
-      },
-      {
-        "bonus": null,
-        "code": "x",
-        "mark": 8,
-        "name": "Bob",
-        "weight": 1.5
-      }
-    ]
+    []
   '''
 # ---
 # name: test_casts[rows[mark < weight * 10]]
@@ -1774,12 +1871,14 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = field_access %0 "weight" : float @ (A,)
-    %3 = literal 10 : int
-    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = binary_expr * %2 %4 : float @ (A,)
-    %6 = binary_expr < %1 %5 : bool @ (A,)
-    %7 = filter %0 by %6 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = field_access %0 "weight" : float @ (A,)
+    %4 = literal 10 : int
+    %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+    %6 = cast %5 to float : float @ (A,)
+    %7 = binary_expr * %3 %6 : float @ (A,)
+    %8 = binary_expr < %2 %7 : bool @ (A,)
+    %9 = filter %0 by %8 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
   result:
     [
       {
@@ -1805,10 +1904,11 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = literal 7.5 : float
-    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = binary_expr > %1 %3 : bool @ (A,)
-    %5 = filter %0 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = literal 7.5 : float
+    %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
+    %5 = binary_expr > %2 %4 : bool @ (A,)
+    %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
   result:
     [
       {
@@ -1836,8 +1936,9 @@
     %1 = field_access %0 "weight" : float @ (A,)
     %2 = literal 1 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr > %1 %3 : bool @ (A,)
-    %5 = filter %0 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %4 = cast %3 to float : float @ (A,)
+    %5 = binary_expr > %1 %4 : bool @ (A,)
+    %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
   result:
     [
       {
@@ -1848,6 +1949,68 @@
         "weight": 1.5
       }
     ]
+  '''
+# ---
+# name: test_casts[single(rows[mark = 7].bonus) ?? 1.5]
+  '''
+  query: single(rows[mark = 7].bonus) ?? 1.5
+  ast:
+    coalesce @0:35
+      call "single" @0:28
+        dot @7:27
+          bracket @7:21
+            name_ref "rows" @7:11
+            binary_expr = @12:20
+              name_ref "mark" @12:16
+              literal 7 @19:20
+          field_access "bonus" @7:27
+      literal 1.5 @32:35
+  type: float
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 7 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %6 = field_access %5 "bonus" : int? @ (B,)
+    %7 = aggregate single %6 : int?
+    %8 = cast %7 to float? : float?
+    %9 = literal 1.5 : float
+    %10 = coalesce %8 %9 : float
+  result:
+    2.0
+  '''
+# ---
+# name: test_casts[single(rows[mark = 7].mark) + 0.5]
+  '''
+  query: single(rows[mark = 7].mark) + 0.5
+  ast:
+    binary_expr + @0:33
+      call "single" @0:27
+        dot @7:26
+          bracket @7:21
+            name_ref "rows" @7:11
+            binary_expr = @12:20
+              name_ref "mark" @12:16
+              literal 7 @19:20
+          field_access "mark" @7:26
+      literal 0.5 @30:33
+  type: float
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 7 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %6 = field_access %5 "mark" : int @ (B,)
+    %7 = aggregate single %6 : int
+    %8 = cast %7 to float : float
+    %9 = literal 0.5 : float
+    %10 = binary_expr + %8 %9 : float
+  result:
+    7.5
   '''
 # ---
 # name: test_casts[sum(rows.mark)]
@@ -1885,7 +2048,8 @@
     %2 = aggregate sum %1 : float
     %3 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %4 = aggregate count %3 : int
-    %5 = binary_expr / %2 %4 : float
+    %5 = cast %4 to float : float
+    %6 = binary_expr / %2 %5 : float
   result:
     1.0
   '''
@@ -1927,6 +2091,55 @@
     %5 = aggregate sum %4 : int
   result:
     0
+  '''
+# ---
+# name: test_casts[sum(rows[false].weight) = 0]
+  '''
+  query: sum(rows[false].weight) = 0
+  ast:
+    binary_expr = @0:27
+      call "sum" @0:23
+        dot @4:22
+          bracket @4:15
+            name_ref "rows" @4:8
+            literal False @9:14
+          field_access "weight" @4:22
+      literal 0 @26:27
+  type: bool
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %4 = field_access %3 "weight" : float @ (B,)
+    %5 = aggregate sum %4 : float
+    %6 = literal 0 : int
+    %7 = cast %6 to float : float
+    %8 = binary_expr = %5 %7 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_casts[sum(rows[false].weight)]
+  '''
+  query: sum(rows[false].weight)
+  ast:
+    call "sum" @0:23
+      dot @4:22
+        bracket @4:15
+          name_ref "rows" @4:8
+          literal False @9:14
+        field_access "weight" @4:22
+  type: float
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %4 = field_access %3 "weight" : float @ (B,)
+    %5 = aggregate sum %4 : float
+  result:
+    0.0
   '''
 # ---
 # name: test_casts[visits.(it.a ?? 0)]
@@ -2003,9 +2216,10 @@
   type: float @ (A, B)
   plan:
     %0 = scan 'xss' : int @ (A, B)
-    %1 = literal 0.5 : float
-    %2 = lift %1 to %0 zip_depth 0 : float @ (A, B)
-    %3 = binary_expr * %0 %2 : float @ (A, B)
+    %1 = cast %0 to float : float @ (A, B)
+    %2 = literal 0.5 : float
+    %3 = lift %2 to %1 zip_depth 0 : float @ (A, B)
+    %4 = binary_expr * %1 %3 : float @ (A, B)
   result:
     [
       [
@@ -2030,7 +2244,8 @@
   type: float? @ (A,)
   plan:
     %0 = scan 'xss' : int @ (A, B)
-    %1 = aggregate avg %0 : float? @ (A,)
+    %1 = cast %0 to float : float @ (A, B)
+    %2 = aggregate avg %1 : float? @ (A,)
   result:
     [
       1.5,
@@ -2051,11 +2266,12 @@
   type: float @ (A, B)
   plan:
     %0 = scan 'xss' : int @ (A, B)
-    %1 = literal 0.5 : float
-    %2 = projection from %0 {} : {} @ (A,)
-    %3 = lift %1 to %2 zip_depth 0 : float @ (A,)
-    %4 = lift %3 to %0 zip_depth 1 : float @ (A, B)
-    %5 = binary_expr * %0 %4 : float @ (A, B)
+    %1 = cast %0 to float : float @ (A, B)
+    %2 = literal 0.5 : float
+    %3 = projection from %0 {} : {} @ (A,)
+    %4 = lift %2 to %3 zip_depth 0 : float @ (A,)
+    %5 = lift %4 to %1 zip_depth 1 : float @ (A, B)
+    %6 = binary_expr * %1 %5 : float @ (A, B)
   result:
     [
       [
@@ -2084,9 +2300,10 @@
   type: float @ (A, B)
   plan:
     %0 = scan 'xss' : int @ (A, B)
-    %1 = literal 0.5 : float
-    %2 = lift %1 to %0 zip_depth 0 : float @ (A, B)
-    %3 = binary_expr * %0 %2 : float @ (A, B)
+    %1 = cast %0 to float : float @ (A, B)
+    %2 = literal 0.5 : float
+    %3 = lift %2 to %0 zip_depth 0 : float @ (A, B)
+    %4 = binary_expr * %1 %3 : float @ (A, B)
   result:
     [
       [
@@ -2114,10 +2331,11 @@
   type: int @ (A, C)
   plan:
     %0 = scan 'xss' : int @ (A, B)
-    %1 = literal 1.5 : float
-    %2 = lift %1 to %0 zip_depth 0 : float @ (A, B)
-    %3 = binary_expr > %0 %2 : bool @ (A, B)
-    %4 = filter %0 by %3 : int @ (A, C)
+    %1 = cast %0 to float : float @ (A, B)
+    %2 = literal 1.5 : float
+    %3 = lift %2 to %0 zip_depth 0 : float @ (A, B)
+    %4 = binary_expr > %1 %3 : bool @ (A, B)
+    %5 = filter %0 by %4 : int @ (A, C)
   result:
     [
       [
@@ -2139,9 +2357,10 @@
   type: float @ (A?,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
-    %1 = literal 0.5 : float
-    %2 = lift %1 to %0 zip_depth 0 : float @ (A?,)
-    %3 = binary_expr * %0 %2 : float @ (A?,)
+    %1 = cast %0 to float : float @ (A?,)
+    %2 = literal 0.5 : float
+    %3 = lift %2 to %1 zip_depth 0 : float @ (A?,)
+    %4 = binary_expr * %1 %3 : float @ (A?,)
   result:
     [
       0.5,
@@ -2159,9 +2378,10 @@
   type: float? @ (A?,)
   plan:
     %0 = scan 'zn' : int? @ (A?,)
-    %1 = literal 0.5 : float
-    %2 = lift %1 to %0 zip_depth 0 : float @ (A?,)
-    %3 = binary_expr * %0 %2 : float? @ (A?,)
+    %1 = cast %0 to float? : float? @ (A?,)
+    %2 = literal 0.5 : float
+    %3 = lift %2 to %1 zip_depth 0 : float @ (A?,)
+    %4 = binary_expr * %1 %3 : float? @ (A?,)
   result:
     null
   '''
@@ -2176,9 +2396,10 @@
   type: float? @ (A?,)
   plan:
     %0 = scan 'zs' : int? @ (A?,)
-    %1 = literal 0.5 : float
-    %2 = lift %1 to %0 zip_depth 0 : float @ (A?,)
-    %3 = binary_expr * %0 %2 : float? @ (A?,)
+    %1 = cast %0 to float? : float? @ (A?,)
+    %2 = literal 0.5 : float
+    %3 = lift %2 to %1 zip_depth 0 : float @ (A?,)
+    %4 = binary_expr * %1 %3 : float? @ (A?,)
   result:
     [
       0.5,
@@ -2214,9 +2435,10 @@
   type: {a: int, b: float}
   plan:
     %0 = literal 1 : int
-    %1 = literal 0.5 : float
-    %2 = binary_expr * %0 %1 : float
-    %3 = projection {a: %0, b: %2} : {a: int, b: float}
+    %1 = cast %0 to float : float
+    %2 = literal 0.5 : float
+    %3 = binary_expr * %1 %2 : float
+    %4 = projection {a: %0, b: %3} : {a: int, b: float}
   result:
     {
       "a": 1,

@@ -14,13 +14,15 @@ from nql.functions.kernels import (
     UnaryApply,
     UnaryOp,
 )
-from nql.functions.signatures import Signature, matching_signature
+from nql.functions.signatures import Signature
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Minted
-from nql.types.default_catalog import FLOAT, INT
+from nql.types.catalog import Conversion
+from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType
 from tests.catalogs import table_alignment
+from tests.declared_signatures import declared_signature
 
 a = table_alignment()
 b = table_alignment()
@@ -40,23 +42,30 @@ def _sum() -> AggregateFunction:
     return _aggregate("sum")
 
 
+def _int_to_float() -> Conversion:
+    """The default type catalog's conversion from int to float."""
+    conversion = TYPE_CATALOG.conversion(INT, FLOAT)
+    assert conversion is not None
+    return conversion
+
+
 def _binary_signature(
     name: str, left: ElementType, right: ElementType
 ) -> Signature[BinaryOp, BinaryApply]:
-    signature = matching_signature(BINARY_OPS[name].signatures, (left, right))
+    signature = declared_signature(BINARY_OPS[name].signatures, (left, right))
     assert signature is not None
     return signature
 
 
 def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, UnaryApply]:
-    signature = matching_signature(UNARY_OPS[name].signatures, (operand,))
+    signature = declared_signature(UNARY_OPS[name].signatures, (operand,))
     assert signature is not None
     return signature
 
 
 def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
     """`function`'s signature for an element of type `element`."""
-    match function.signature_for(NqlType(element, optional=False)):
+    match function.signature_for(NqlType(element, optional=False), TYPE_CATALOG):
         case AggregateSignature() as signature:
             return signature
         case str(message):
@@ -136,24 +145,28 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         ints(_axis(a, optional=True)),
     ),
     "literal_optional": lambda: lqp.LiteralNode(_int(optional=True), 1),
-    "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints(), to_float=False),
+    "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints()),
     "coalesce_drops_fallback_optional": lambda: lqp.CoalesceNode(
-        _int(), ints(optional=True), ints(optional=True), to_float=False
+        _int(), ints(optional=True), ints(optional=True)
     ),
     "coalesce_cardinality_differs": lambda: lqp.CoalesceNode(
-        _int(), ints(_axis(a), optional=True), ints(), to_float=False
+        _int(), ints(_axis(a), optional=True), ints()
     ),
-    "coalesce_float_without_to_float": lambda: lqp.CoalesceNode(
-        NqlType(FLOAT, (), optional=False),
-        ints(optional=True),
-        floats(),
-        to_float=False,
+    "coalesce_sides_differ": lambda: lqp.CoalesceNode(
+        NqlType(FLOAT, (), optional=False), ints(optional=True), floats()
     ),
-    "coalesce_to_float_with_nothing_to_convert": lambda: lqp.CoalesceNode(
-        _int(), ints(optional=True), ints(), to_float=True
+    "coalesce_element_differs": lambda: lqp.CoalesceNode(_int(), bools(optional=True), bools()),
+    "cast_optional_element_to_a_present_one": lambda: lqp.CastNode(
+        NqlType(FLOAT, (_axis(a),), optional=False),
+        ints(_axis(a), optional=True),
+        _int_to_float(),
+        cast_if=False,
     ),
-    "coalesce_element_differs": lambda: lqp.CoalesceNode(
-        _int(), bools(optional=True), bools(), to_float=False
+    "cast_present_element_to_an_optional_one": lambda: lqp.CastNode(
+        NqlType(FLOAT, (_axis(a),), optional=True),
+        ints(_axis(a)),
+        _int_to_float(),
+        cast_if=False,
     ),
     "has_value_output_not_bool": lambda: lqp.HasValueNode(_int(), ints(optional=True)),
     "assert_present_depth_past_cardinality": lambda: lqp.AssertPresentNode(

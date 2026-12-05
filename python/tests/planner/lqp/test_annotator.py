@@ -1,12 +1,22 @@
+from typing import Any
+
+import pytest
+
 from nql.catalog import SchemaCatalog
+from nql.errors import AnnotationError
+from nql.functions.catalog import FunctionCatalog
+from nql.functions.kernels import BinaryApply, BinaryOp, UnaryOp
+from nql.functions.signatures import Signature
 from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types.cardinality import Axis
-from nql.types.default_catalog import INT, TEXT
-from nql.types.element import FieldDef, StructType
+from nql.types.catalog import Conversion, TypeCatalog
+from nql.types.default_catalog import FLOAT, INT, TEXT, DefaultTypeCatalog
+from nql.types.element import FieldDef, PrimitiveType, StructType
 from nql.types.type import NqlType
-from tests.catalogs import table_alignment
+from nql.values import Value
+from tests.catalogs import build_casts_catalog, table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 
 
@@ -181,3 +191,67 @@ def test_value_projection_repeats_an_alignment(
         "courses.modules.sessions.(courses.labs.sessions.records.id)",
         _repeated_alignment_catalog(),
     )
+
+
+# --- implicit casts -------------------------------------------------------------
+
+_DECIMAL = PrimitiveType("decimal")
+
+
+def _identity(value: Value) -> Value:
+    return value
+
+
+def _type_catalog(*implicit: tuple[PrimitiveType, PrimitiveType]) -> TypeCatalog:
+    return DefaultTypeCatalog(
+        primitives=(INT, FLOAT, TEXT, _DECIMAL),
+        conversions=tuple(
+            Conversion(source, target, implicit=True, apply=_identity)
+            for source, target in implicit
+        ),
+    )
+
+
+def _build(source: str, parser: Parser, **builder_arguments: Any) -> lqp.LQPNode:
+    return Builder(build_casts_catalog(), **builder_arguments).build(parser.parse(source))
+
+
+def test_coalesce_casts_an_optional_fallback(parser: Parser) -> None:
+    plan = _build("rows.((bonus * 1.0) ?? bonus)", parser)
+    assert isinstance(plan, lqp.CoalesceNode)
+    fallback = plan.fallback
+    assert isinstance(fallback, lqp.CastNode)
+    assert fallback.conversion.target == FLOAT
+    assert fallback.output_type.optional
+    assert plan.output_type.element == FLOAT
+    assert plan.output_type.optional
+
+
+def test_coalesce_where_each_side_converts_to_the_other_is_ambiguous(parser: Parser) -> None:
+    type_catalog = _type_catalog((INT, FLOAT), (FLOAT, INT))
+    with pytest.raises(
+        AnnotationError, match="'\\?\\?' is ambiguous for these types: each side converts"
+    ):
+        _build("rows.(bonus ?? weight)", parser, type_catalog=type_catalog)
+
+
+def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
+    """With `int -> float` and `int -> decimal` both implicit,
+    `1 + 1` fits `+` on floats and on decimals alike."""
+    float_and_decimal: tuple[Signature[BinaryOp, BinaryApply], ...] = (
+        Signature((FLOAT, FLOAT), FLOAT, _identity_binary),
+        Signature((_DECIMAL, _DECIMAL), _DECIMAL, _identity_binary),
+    )
+    functions = FunctionCatalog(
+        {}, {"+": BinaryOp("+", float_and_decimal)}, {"-": UnaryOp("-", ())}
+    )
+    type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
+    with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):
+        _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
+    plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
+    assert isinstance(plan, lqp.BinaryExprNode)
+    assert plan.signature.parameters == (FLOAT, FLOAT)
+
+
+def _identity_binary(left: Value, right: Value) -> Value:
+    return left

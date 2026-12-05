@@ -22,16 +22,25 @@ def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
 
 
 def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
+    # `qty`, an int, is cast to float for `*`; its literal is shared by the
+    # cast and the projection.
     _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
     kinds = [node["kind"] for node in graph["nodes"]]
-    assert kinds == ["literal", "literal", "binary_expr", "projection"]
+    assert kinds == ["literal", "literal", "cast", "binary_expr", "projection"]
     assert graph["edges"] == [
-        {"source": 0, "target": 2, "role": "left"},
-        {"source": 1, "target": 2, "role": "right"},
-        {"source": 0, "target": 3, "role": "price"},
-        {"source": 1, "target": 3, "role": "qty"},
-        {"source": 2, "target": 3, "role": "total"},
+        {"source": 1, "target": 2, "role": "operand"},
+        {"source": 0, "target": 3, "role": "left"},
+        {"source": 2, "target": 3, "role": "right"},
+        {"source": 0, "target": 4, "role": "price"},
+        {"source": 1, "target": 4, "role": "qty"},
+        {"source": 3, "target": 4, "role": "total"},
     ]
+
+
+def test_an_implicit_cast_shows_its_target(catalog: SchemaCatalog) -> None:
+    _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
+    cast = graph["nodes"][2]
+    assert (cast["kind"], cast["detail"], cast["type"]) == ("cast", "float", "float")
 
 
 def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
@@ -144,12 +153,29 @@ def spans_by_kind(source: str, catalog: SchemaCatalog) -> list[tuple[str, str]]:
 
 
 def test_sibling_ref_shares_its_definition_span(catalog: SchemaCatalog) -> None:
+    # An implicit cast spans its operand where it is read, `qty`.
     assert spans_by_kind("{price: 79.0, qty: 2, total: price * qty}", catalog) == [
         ("literal", "79.0"),
         ("literal", "2"),
+        ("cast", "qty"),
         ("binary_expr", "price * qty"),
         ("projection", "{price: 79.0, qty: 2, total: price * qty}"),
     ]
+
+
+def test_an_implicit_cast_spans_its_operand_at_each_use(catalog: SchemaCatalog) -> None:
+    # An aggregate's cast spans its argument; each read of a field is cast
+    # on its own, spanning that read.
+    assert ("cast", "students.cohort") in spans_by_kind("avg(students.cohort)", catalog)
+    spans = spans_by_kind("students.(cohort * 0.5 + cohort)", catalog)
+    casts = [span for kind, span in spans if kind == "cast"]
+    assert casts == ["cohort", "cohort"]
+    starts = [
+        node["span"]["start"]
+        for node in build("students.(cohort * 0.5 + cohort)", catalog)[1]["nodes"]
+        if node["kind"] == "cast"
+    ]
+    assert starts == [10, 25]
 
 
 def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatalog) -> None:

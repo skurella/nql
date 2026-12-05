@@ -10,7 +10,6 @@ from nql.functions.kernels import (
     UnaryOp,
 )
 from nql.functions.signatures import Signature
-from nql.types import default_catalog
 from nql.types.alignments import alignments_of, first_lists
 from nql.types.cardinality import (
     Minted,
@@ -19,6 +18,7 @@ from nql.types.cardinality import (
     same_axis,
     same_cardinality,
 )
+from nql.types.catalog import Conversion
 from nql.types.element import BOOL, StructType
 from nql.types.type import (
     NqlType,
@@ -591,15 +591,50 @@ class AggregateNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class CastNode(AbstractLQPNode):
+    """Each element of `operand`, at every level of its lists, converted by
+    `conversion`, which the type catalog declares from the operand's element
+    type to the output's. The output keeps the operand's axes, so a null
+    list gives null; a null element gives null, which the output admits
+    where it is optional. A value that does not convert gives an error
+    value. `cast_if`, a cast that gives null instead, comes with explicit
+    casts; the builder inserts implicit casts, with `cast_if` false and the
+    output optional where the operand's element is."""
+
+    operand: LQPNode
+    conversion: Conversion
+    cast_if: bool
+
+    def __post_init__(self) -> None:
+        operand_type = self.operand.output_type
+        assert not self.cast_if, "CastNode cast_if comes with explicit casts"
+        # The conversion takes the operand's element and gives the output's.
+        assert operand_type.element == self.conversion.source, (
+            f"CastNode conversion from {self.conversion.source.name} does not take its operand"
+        )
+        assert self.output_type.element == self.conversion.target, (
+            f"CastNode conversion to {self.conversion.target.name} does not give its output"
+        )
+        # The output keeps the operand's axes.
+        assert same_cardinality(self.output_type.cardinality, operand_type.cardinality), (
+            f"CastNode output {self.output_type.cardinality} differs from operand "
+            f"{operand_type.cardinality}"
+        )
+        # The output is optional exactly where the operand is.
+        assert self.output_type.optional == operand_type.optional, (
+            "CastNode output is not optional exactly where its operand is"
+        )
+
+
+@dataclass(eq=False)
 class CoalesceNode(AbstractLQPNode):
     """`value ?? fallback`: per row of the enclosing context `K`, `value`
     where it is present, otherwise `fallback`. Both are one value per row
-    of `K`. With `to_float`, an int taken from either side becomes a
-    float."""
+    of `K`, of the same element type: the builder casts a side whose element
+    converts to the other's."""
 
     value: LQPNode
     fallback: LQPNode
-    to_float: bool
 
     def __post_init__(self) -> None:
         value_type = self.value.output_type
@@ -612,21 +647,12 @@ class CoalesceNode(AbstractLQPNode):
         assert self.output_type.optional == fallback_type.optional, (
             "CoalesceNode output element optional differs from its fallback's"
         )
-        # The output element is each side's, or float where one side is int
-        # and the other float, and then `to_float` converts the int.
+        # The output element is each side's.
         element = self.output_type.element
-        sides = (value_type.element, fallback_type.element)
-        match element, sides:
-            case default_catalog.FLOAT, (
-                (default_catalog.INT, default_catalog.FLOAT)
-                | (default_catalog.FLOAT, default_catalog.INT)
-            ):
-                assert self.to_float, "CoalesceNode converts an int without to_float"
-            case _:
-                assert all(same_element(element, side) for side in sides), (
-                    "CoalesceNode output element differs from its value's and fallback's"
-                )
-                assert not self.to_float, "CoalesceNode has to_float with nothing to convert"
+        for side in (value_type.element, fallback_type.element):
+            assert same_element(element, side), (
+                "CoalesceNode output element differs from its value's and fallback's"
+            )
 
 
 @dataclass(eq=False)
@@ -681,6 +707,7 @@ type LQPNode = (
     | UnaryExprNode
     | AggregateNode
     | ScanNode
+    | CastNode
     | CoalesceNode
     | HasValueNode
     | AssertPresentNode

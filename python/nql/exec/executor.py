@@ -1,10 +1,9 @@
-import functools
 from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import AggregateSignature, attempt
+from nql.functions.kernels import AggregateSignature, attempt, per_element
 from nql.planner import lqp
 from nql.types.type import NqlType, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -205,13 +204,10 @@ def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) 
     return _apply_per_row(context_depth, fold, value)
 
 
-def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
+def _coalesce(value: Value, fallback: Value) -> Value:
     """`value ?? fallback`: the fallback, and its error, matter only where
     the value is null; an error value on the left gives that error."""
-    chosen = fallback if value is None else value
-    if to_float and type(chosen) is int:
-        return attempt(lambda: float(chosen))
-    return chosen
+    return fallback if value is None else value
 
 
 def _has_value(value: Value) -> Value:
@@ -315,10 +311,14 @@ class Executor:
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
-            case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
+            case lqp.CastNode(operand=operand, conversion=conversion):
+                # Each element converted, at every level of the operand's
+                # lists; nulls and error values pass through.
+                return per_element(conversion.apply)(self._value(operand))
+            case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(node.output_type.cardinality),
-                    functools.partial(_coalesce, to_float=to_float),
+                    _coalesce,
                     self._value(value),
                     self._value(fallback),
                 )
