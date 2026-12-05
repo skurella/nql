@@ -14,7 +14,7 @@ from nql.planner.scope import (
     OutputFrame,
     Scope,
     bound_name,
-    innermost_bound,
+    innermost_bound_frame,
     innermost_bound_name,
     resolve,
 )
@@ -727,25 +727,20 @@ class Builder:
             match field:
                 case ast.Star():
                     # `*` is `f: it.f` for each field `f` of the bound value.
-                    bound = innermost_bound(scope)
-                    if bound is None:
+                    bound_frame = innermost_bound_frame(scope)
+                    if bound_frame is None:
                         raise AnnotationError("'*' has nothing to expand", field.span)
-                    bound_frame, input_frame = bound
                     star_type = bound_frame.input_lqp.output_type
                     if not isinstance(star_type.element, StructType):
                         raise AnnotationError("'*' needs a struct to expand", field.span)
-                    # Read through the input frame, sharing the reads of the
-                    # fields by name; a pipe's bound value has none.
-                    match input_frame:
-                        case InputFrame():
-                            fields_frame = input_frame
-                        case None:
-                            fields_frame = InputFrame(bound_frame.input_lqp)
                     for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
-                        access = fields_frame.field_access(field_def.name)
-                        assert access is not None
+                        access = lqp.FieldAccessNode(
+                            output_type=effective_field_type(field_def.field_type, star_type),
+                            producer=bound_frame.input_lqp,
+                            field_name=field_def.name,
+                        )
                         self._spans.setdefault(access, field.span)
                         add(field_def.name, access, field.span)
                 case ast.NamedField(name=name, expr=expr):

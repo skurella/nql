@@ -52,8 +52,7 @@ class InputFrame:
     applied to, as names. It binds no name; a `BoundNameFrame` above it
     binds the element. A field resolves to a `FieldAccessNode` over
     `input_lqp`, made on its first read and kept in `field_accesses`, so
-    every read of a field through this frame shares one. A `*` expands these
-    fields.
+    every read of a field through this frame shares one.
 
     Its context is the input's rows, or fewer of them (a donor's), and then
     each field is a list of the input's elements in that row (`group`'s
@@ -203,28 +202,19 @@ def bound_name(binder: ast.Binder | None) -> str:
     return ast.IT if binder is None else binder.name
 
 
-def innermost_bound_name(scope: Scope) -> str | None:
-    """The bound name of the innermost `BoundNameFrame`: what `it` would have to be
-    to resolve there. None outside any such frame."""
+def innermost_bound_frame(scope: Scope) -> BoundNameFrame | None:
+    """The innermost `BoundNameFrame`, or None outside any."""
     for _, frame in reversed(scope.records):
-        if isinstance(frame, BoundNameFrame):
-            return frame.bound_name
-    return None
-
-
-def innermost_bound(scope: Scope) -> tuple[BoundNameFrame, InputFrame | None] | None:
-    """The innermost `BoundNameFrame`, and the input frame of the element it
-    binds: the frame beneath it over the same node, or None for a pipe's,
-    which binds a whole value. None outside any bound-name frame."""
-    frames = [frame for _, frame in scope.records]
-    for index in range(len(frames) - 1, 0, -1):
-        match frames[index], frames[index - 1]:
-            case BoundNameFrame() as bound, InputFrame() as beneath if (
-                beneath.input_lqp is bound.input_lqp
-            ):
-                return bound, beneath
-            case BoundNameFrame() as bound, _:
-                return bound, None
+        match frame:
+            case BoundNameFrame():
+                return frame
             case _:
                 continue
     return None
+
+
+def innermost_bound_name(scope: Scope) -> str | None:
+    """The bound name of the innermost `BoundNameFrame`: what `it` would have to be
+    to resolve there. None outside any such frame."""
+    frame = innermost_bound_frame(scope)
+    return None if frame is None else frame.bound_name

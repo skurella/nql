@@ -479,9 +479,8 @@ the name:
   that field against the bound value, because the value being passed
   through is not a sibling expression but a field of the element. A
   sibling ref to such a name (e.g. `y` in `{x: 1}.{*, y: x + 1}`) gets
-  back that same node; where the bound value is an element, the access
-  is interned per `(input frame, field)`, so the `*` field and reads of
-  the field by name share one access node.
+  back that same node. A read of the field by name made before the `*`
+  goes through the input frame and is another node.
 
 So a `FieldAccess` appears whenever the consumer is *destructuring*
 a complex-typed producer it sees as an opaque value — including
