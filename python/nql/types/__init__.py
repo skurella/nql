@@ -162,13 +162,6 @@ def present_at(nql_type: NqlType, depth: int) -> NqlType:
     return NqlType(nql_type.element, cardinality, optional=nql_type.optional)
 
 
-def folded_element_type(nql_type: NqlType, depth: int) -> NqlType:
-    """The type of one element of the list `nql_type` holds along axis
-    `depth`: its element, with the axes after that one, optional where the
-    element is."""
-    return NqlType(nql_type.element, nql_type.cardinality[depth + 1 :], optional=nql_type.optional)
-
-
 def is_optional_from(nql_type: NqlType, depth: int) -> bool:
     """Whether anything `depth` levels in or deeper may be null: a list along
     axis `depth` or a later one, or the element."""

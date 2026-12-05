@@ -77,8 +77,8 @@ class UnaryOp:
 
 @dataclass(frozen=True)
 class Aggregate:
-    """`result_type` types the aggregate: it takes the type of one element
-    of the list it folds (`folded_element_type`) and returns the type of its
+    """`get_result_type` types the aggregate: it takes the type of one
+    element of the list it folds, relative to that list, and returns the type of its
     result, one per row of the enclosing context, or a message saying why
     the aggregate does not apply. `apply` folds the list of element values
     to one result value. `takes_error_elements` says whether `apply` gets
@@ -88,6 +88,6 @@ class Aggregate:
     huge int does; the executor turns it into an error value."""
 
     name: str
-    result_type: Callable[[NqlType], NqlType | str]
+    get_result_type: Callable[[NqlType], NqlType | str]
     apply: Callable[[list[Value]], Value]
     takes_error_elements: bool = field(kw_only=True)

@@ -37,10 +37,10 @@ def _one(element: ElementType, *, optional: bool = False) -> NqlType:
 
 
 def _result(op_name: str, element: NqlType) -> NqlType | str:
-    return _aggregate(op_name).result_type(element)
+    return _aggregate(op_name).get_result_type(element)
 
 
-# --- result_type: count -------------------------------------------------------
+# --- get_result_type: count -------------------------------------------------------
 
 
 @pytest.mark.parametrize("element", [IntType(), FloatType(), *NON_NUMERIC_ELEMENTS])
@@ -56,7 +56,7 @@ def test_count_gives_int_for_any_element(element: ElementType) -> None:
     )
 
 
-# --- result_type: sum / min / max ---------------------------------------------
+# --- get_result_type: sum / min / max ---------------------------------------------
 
 
 def test_sum_preserves_the_numeric_kind() -> None:
@@ -76,7 +76,7 @@ def test_numeric_aggregates_reject_non_numeric(op_name: str, element: ElementTyp
     assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
 
 
-# --- result_type: avg ---------------------------------------------------------
+# --- get_result_type: avg ---------------------------------------------------------
 
 
 @pytest.mark.parametrize("element", [IntType(), FloatType()])
@@ -84,7 +84,7 @@ def test_avg_gives_an_optional_float(element: ElementType) -> None:
     assert _result("avg", _one(element)) == NqlType(FloatType(), optional=True)
 
 
-# --- result_type: any / all ---------------------------------------------------
+# --- get_result_type: any / all ---------------------------------------------------
 
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
@@ -100,7 +100,7 @@ def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
     assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
 
 
-# --- result_type: elements only count takes -----------------------------------
+# --- get_result_type: elements only count takes -----------------------------------
 
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg", "any", "all"])

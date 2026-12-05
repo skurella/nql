@@ -17,9 +17,9 @@ from nql.types import (
     NqlType,
     StructType,
     effective_field_type,
-    folded_element_type,
     is_optional_at,
     is_optional_from,
+    relative_field_type,
     struct_element,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
@@ -154,7 +154,7 @@ class AggregateFunction(ListFunction, Aggregate):
         innermost enclosing projection, value projection, filter predicate, or
         `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
         it folds the first axis of the operand past K. The function's
-        `result_type` types the result from one element: only `count` takes
+        `get_result_type` types the result from one element: only `count` takes
         elements that are lists.
 
         - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
@@ -181,7 +181,10 @@ class AggregateFunction(ListFunction, Aggregate):
             )
 
         # The function types its result from one element.
-        match self.result_type(folded_element_type(operand_type, len(cardinality))):
+        element = relative_field_type(
+            operand_type, operand_type.cardinality[: len(cardinality) + 1]
+        )
+        match self.get_result_type(element):
             case NqlType() as result_type:
                 assert not result_type.cardinality, f"aggregate '{self.name}' gives a list"
                 return lqp.AggregateNode(

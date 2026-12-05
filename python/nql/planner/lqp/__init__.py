@@ -10,10 +10,10 @@ from nql.types import (
     NqlType,
     StructType,
     effective_field_type,
-    folded_element_type,
     is_optional_at,
     is_optional_from,
     present_at,
+    relative_field_type,
     same_element,
     same_type,
 )
@@ -389,7 +389,7 @@ class AggregateNode(AbstractLQPNode):
     enclosing context `K`. `output_type.cardinality` is `K`, and the
     operand's cardinality starts with `K` and is longer; any axes past the
     folded one belong to its elements. The output's type per row of `K` is
-    the one the `function` gives for an element (`result_type`)."""
+    the one the `function` gives for an element (`get_result_type`)."""
 
     function: Aggregate
     operand: LQPNode
@@ -407,7 +407,8 @@ class AggregateNode(AbstractLQPNode):
         operand_type = self.operand.output_type
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
         # The function types the output from one element.
-        match self.function.result_type(folded_element_type(operand_type, depth)):
+        element = relative_field_type(operand_type, operand_cardinality[: depth + 1])
+        match self.function.get_result_type(element):
             case NqlType() as result_type:
                 output_per_row = NqlType(
                     self.output_type.element, optional=self.output_type.optional
