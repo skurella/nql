@@ -86,10 +86,13 @@ These apply to building the LQP.
   with its output frame only, so `it` and every other name in it resolve
   as around it, and it takes no binder. All frames are visible inside field expressions via walk-frame. A shorthand
   field `a.{x}` is short for `a.{x: x}`, so its name resolves by the
-  same walk as any other name. Only `*` is structural — it reads the
-  input frame's fields directly, and in a struct literal it expands
-  nothing. The input need not be a struct: a non-struct input frame
-  contributes no names, and `*` over it is an annotation error.
+  same walk as any other name. Only `*` is structural — it expands every
+  field `f` of the innermost bound value (below) as `f: it.f`, in a struct
+  literal too: `courses.{x: {*}}` gives each course's fields to `x`, and
+  `results | {*}` gives a struct with one list per field of `results`. The
+  input need not be a struct: a non-struct input frame contributes no
+  names, and `*` over a value that is not a struct, or with nothing bound,
+  is an annotation error.
 - A filter extends scope only for its predicate. It requires an input
   longer than the enclosing context `K` (a list in each row) and a
   predicate that is one bool per element, and pushes an input frame derived from

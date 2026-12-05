@@ -210,3 +210,21 @@ def innermost_bound_name(scope: Scope) -> str | None:
         if isinstance(frame, BoundNameFrame):
             return frame.bound_name
     return None
+
+
+def innermost_bound(scope: Scope) -> tuple[BoundNameFrame, InputFrame | None] | None:
+    """The innermost `BoundNameFrame`, and the input frame of the element it
+    binds: the frame beneath it over the same node, or None for a pipe's,
+    which binds a whole value. None outside any bound-name frame."""
+    frames = [frame for _, frame in scope.records]
+    for index in range(len(frames) - 1, 0, -1):
+        match frames[index], frames[index - 1]:
+            case BoundNameFrame() as bound, InputFrame() as beneath if (
+                beneath.input_lqp is bound.input_lqp
+            ):
+                return bound, beneath
+            case BoundNameFrame() as bound, _:
+                return bound, None
+            case _:
+                continue
+    return None

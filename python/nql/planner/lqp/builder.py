@@ -14,6 +14,7 @@ from nql.planner.scope import (
     OutputFrame,
     Scope,
     bound_name,
+    innermost_bound,
     innermost_bound_name,
     resolve,
 )
@@ -377,10 +378,11 @@ class Builder:
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
         """A struct literal is one struct per row of its context K (`()`
         outside any). It binds nothing: `it` and every other name in it
-        resolve as around it, and `*` expands nothing."""
+        resolve as around it, and `*` expands the fields of the value bound
+        around it."""
         if node.binder is not None:
             raise AnnotationError("a struct literal takes no binder", node.binder.span)
-        projection, _ = self._visit_struct(node.fields, scope, None)
+        projection, _ = self._visit_struct(node.fields, scope)
         return projection
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
@@ -537,7 +539,6 @@ class Builder:
                 projection, spans = builder._visit_struct(
                     struct.fields,
                     scope.enter(Context(to), *input_frames, bound_name_frame),
-                    input_frame,
                 )
                 builder._spans.setdefault(projection, struct.span)
                 if it is not None:
@@ -633,9 +634,7 @@ class Builder:
         self._record_binder(struct.binder, input_lqp)
         input_frame = InputFrame(input_lqp)
         bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(struct.binder))
-        projection, _ = self._visit_struct(
-            struct.fields, scope.push(input_frame, bound_name_frame), input_frame
-        )
+        projection, _ = self._visit_struct(struct.fields, scope.push(input_frame, bound_name_frame))
         return projection
 
     def _value_projection(
@@ -692,7 +691,6 @@ class Builder:
         self,
         fields: list[ast.Field],
         scope: Scope,
-        input_frame: InputFrame | None,
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
         """A struct, of a struct literal, a projection or a function argument:
         one struct per row of the context of `scope`, with a growing output frame in which
@@ -700,8 +698,8 @@ class Builder:
         what the struct is applied to: for a projection, an input frame for
         the element and a `BoundNameFrame` binding it; for a function
         argument, input frames and a `BoundNameFrame`; for a struct literal,
-        nothing (docs/scope.md). `*` expands the fields of `input_frame`;
-        without one, it expands nothing.
+        nothing (docs/scope.md). `*` expands the fields of the innermost
+        bound value, what `it` or the binder names.
 
         Fields are stored relative to the context by dropping its axes: in
         context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
@@ -728,16 +726,25 @@ class Builder:
         for field in fields:
             match field:
                 case ast.Star():
-                    if input_frame is None:
-                        # `{}` has no fields.
-                        continue
-                    star_type = input_frame.input_lqp.output_type
+                    # `*` is `f: it.f` for each field `f` of the bound value.
+                    bound = innermost_bound(scope)
+                    if bound is None:
+                        raise AnnotationError("'*' has nothing to expand", field.span)
+                    bound_frame, input_frame = bound
+                    star_type = bound_frame.input_lqp.output_type
                     if not isinstance(star_type.element, StructType):
-                        raise AnnotationError("'*' needs a struct input to expand", field.span)
+                        raise AnnotationError("'*' needs a struct to expand", field.span)
+                    # Read through the input frame, sharing the reads of the
+                    # fields by name; a pipe's bound value has none.
+                    match input_frame:
+                        case InputFrame():
+                            fields_frame = input_frame
+                        case None:
+                            fields_frame = InputFrame(bound_frame.input_lqp)
                     for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
-                        access = input_frame.field_access(field_def.name)
+                        access = fields_frame.field_access(field_def.name)
                         assert access is not None
                         self._spans.setdefault(access, field.span)
                         add(field_def.name, access, field.span)
