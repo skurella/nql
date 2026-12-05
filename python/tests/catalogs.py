@@ -295,11 +295,14 @@ def _single(element: ElementType, *, optional: bool) -> NqlType:
     return NqlType(element, (), optional=optional)
 
 
-def _list(element: ElementType, *axes_optional: bool, element_optional: bool) -> NqlType:
+def _list(
+    element: ElementType, *axes_optional: bool, element_optional: bool, entry: str = "optional"
+) -> NqlType:
     """A list nested once per entry of `axes_optional`, each saying whether
-    the list along that axis may be null."""
+    the list along that axis may be null. `entry` is the path of the
+    `CatalogEntry` the alignments belong to."""
     axes = tuple(
-        Axis(Alignment(CatalogEntry("optional")), optional=optional) for optional in axes_optional
+        Axis(Alignment(CatalogEntry(entry)), optional=optional) for optional in axes_optional
     )
     return NqlType(element, axes, optional=element_optional)
 
@@ -380,6 +383,69 @@ def build_optional_catalog() -> SchemaCatalog:
             {"name": "Ada", "age": 36, "address": {"city": "London"}, "scores": [3, 4]},
             {"name": "Bo", "age": None, "address": None, "scores": None},
             {"name": "Cy", "age": 20, "address": {"city": "Paris"}, "scores": []},
+        ],
+    )
+    return catalog
+
+
+# The casts catalog.
+
+
+@cache
+def build_casts_catalog() -> SchemaCatalog:
+    """Ints, floats and optional values mixed, for the queries on implicit and
+    explicit casts: the sample data of the type catalog and casts design
+    (docs/2026-12-05 type catalog and casts.md). Built once; every caller
+    shares it."""
+    catalog = SchemaCatalog()
+    int_ = _single(IntType(), optional=False)
+    optional_int = _single(IntType(), optional=True)
+    float_ = _single(FloatType(), optional=False)
+    text = _single(TextType(), optional=False)
+
+    catalog.register(
+        "rows",
+        _list(
+            _struct(name=text, mark=int_, weight=float_, bonus=optional_int, code=text),
+            False,
+            element_optional=False,
+            entry="casts",
+        ),
+        [
+            {"name": "Ann", "mark": 7, "weight": 0.5, "bonus": 2, "code": "12"},
+            {"name": "Bob", "mark": 8, "weight": 1.5, "bonus": None, "code": "x"},
+        ],
+    )
+    # Above 2^53: no float holds it exactly.
+    catalog.register("big", int_, 9007199254740993)
+    catalog.register("zs", _list(IntType(), True, element_optional=True, entry="casts"), [1, None])
+    catalog.register("zn", _list(IntType(), True, element_optional=True, entry="casts"), None)
+    catalog.register("ys", _list(IntType(), True, element_optional=False, entry="casts"), [1, 2])
+    catalog.register(
+        "xss", _list(IntType(), False, False, element_optional=False, entry="casts"), [[1, 2], [3]]
+    )
+    catalog.register(
+        "posts",
+        _list(
+            _struct(
+                title=text, tags=_list(TextType(), False, element_optional=False, entry="casts")
+            ),
+            False,
+            element_optional=False,
+            entry="casts",
+        ),
+        [{"title": "p1", "tags": ["x", "y"]}, {"title": "p2", "tags": ["y"]}],
+    )
+    c = _single(_struct(c=_single(FloatType(), optional=True)), optional=True)
+    b = _single(_struct(b=c), optional=True)
+    catalog.register(
+        "visits",
+        _list(_struct(id=int_, a=b), False, element_optional=False, entry="casts"),
+        [
+            {"id": 1, "a": {"b": {"c": 1.5}}},
+            {"id": 2, "a": None},
+            {"id": 3, "a": {"b": None}},
+            {"id": 4, "a": {"b": {"c": None}}},
         ],
     )
     return catalog

@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from nql.catalog import SchemaCatalog
-from tests.catalogs import build_optional_catalog, build_university_catalog
+from tests.catalogs import build_casts_catalog, build_optional_catalog, build_university_catalog
 
 
 @dataclass(frozen=True, eq=False)
@@ -1415,6 +1415,115 @@ OPTIONAL_QUERIES = Queries(
         # optional inner list.
         "nested.(it)",
         "nested.(has_value(it))",
+    ],
+)
+
+
+CAST_QUERIES = Queries(
+    build_casts_catalog,
+    [
+        # Ints and floats mixed: what implicit and explicit casts (docs/2026-12-05
+        # type catalog and casts.md) change or must keep.
+        # An int above 2^53 compared with a float (decision 1: the int is
+        # rounded first once the cast is implicit).
+        "big = 9007199254740992.0",
+        "big != 9007199254740992.0",
+        "big < 9007199254740992.0",
+        "big <= 9007199254740992.0",
+        "big > 9007199254740992.0",
+        "big >= 9007199254740992.0",
+        "9007199254740993 = 9007199254740992.0",
+        "rows[big > 9007199254740992.0]",
+        # An int above 2^53 in arithmetic: `/` of two ints stays exact, by a
+        # signature of its own.
+        "big + 0.5",
+        "big * 1.0",
+        "big / 3",
+        "big // 2",
+        "rows.(mark + big)",
+        # Where an implicit cast shows in the plan (decision 2).
+        "rows.(weight * 2)",
+        "rows.weight * 2",
+        "rows.(bonus ?? weight)",
+        # Each operator on int, float and mixed operands.
+        "1 + 1.5",
+        "7 / 2",
+        "1 = 1.0",
+        "2.0 = 2",
+        "rows.(mark + weight)",
+        "rows.(mark - 0.5)",
+        "rows.(mark / 2)",
+        "rows.(mark // 2)",
+        "rows.(mark % 3)",
+        "rows.(weight % 1)",
+        "rows.(mark < weight)",
+        "rows.(mark = weight)",
+        "rows.(mark = 7.0)",
+        "rows.(weight != 0.5)",
+        "rows.(-weight)",
+        # Rejected today, and still rejected once casts are implicit.
+        "rows.(weight // 2)",
+        "rows.(mark // 2.0)",
+        "{a: 1} = {a: 1.0}",
+        "rows.(bonus ?? code)",
+        "visits.(it.a ?? 0)",
+        # Aggregates. `avg` of ints converts each int.
+        "sum(rows.mark)",
+        "sum(rows.weight)",
+        "avg(rows.mark)",
+        "avg(rows.weight)",
+        "min(rows.weight)",
+        "max(rows.mark)",
+        "sum(rows[false].mark)",
+        "avg(rows[false].mark)",
+        "xss.(avg(it))",
+        "count(rows) * 0.5",
+        "sum(rows.weight) / count(rows)",
+        "rows | sum(it.weight) + count(it)",
+        "rows.(mark * sum(rows.weight))",
+        # `??` with ints on both sides, then an int on one side and a float on
+        # the other.
+        "rows.(bonus ?? 0)",
+        "rows.(bonus ?? 0.5)",
+        "rows.((bonus * 1.0) ?? 1)",
+        "rows.((bonus * 1.0) ?? big)",
+        # Null through a mixed operator, or `!` raising.
+        "rows.(bonus + 0.5)",
+        "rows.(bonus * weight)",
+        "rows.(bonus! * 0.5)",
+        # Filters, group keys, struct fields and binders.
+        "rows[weight > 1]",
+        "rows[mark > 7.5]",
+        "rows[mark < weight * 10]",
+        "xss.(it[it > 1.5])",
+        "group(rows, by: {weight})",
+        "group(rows, by: {k: mark * 1.0})",
+        "group(rows, by: {k: bonus ?? weight})",
+        "group(rows, by: {code}, into: {s: sum(weight) + count(it)})",
+        "{a: 1, b: a * 0.5}",
+        "rows.{name, w: weight + mark}",
+        "rows.(r => r.weight * 2)",
+        "xss.(it.(it * 0.5))",
+        # Unary minus on lists, optional ones included.
+        "-xss",
+        "-zs",
+        "-zn",
+        "-ys",
+        # Literal forms, whose types a later type catalog declares.
+        "1e3",
+        "1.5e-3",
+        ".5",
+        "5.",
+        "007",
+        "-0.0",
+        # An int, 10^400, beyond the range of a float.
+        "1" + "0" * 400 + " + 0.5",
+        "1" + "0" * 400 + " < 0.5",
+        # A step on an optional value, unsupported until #135.
+        "visits.(it.a.b.c ?? 0)",
+        "visits.(it.a.b.c!)",
+        # `??` on a list, not implemented yet (docs/types.md).
+        "zs ?? ys",
     ],
 )
 
