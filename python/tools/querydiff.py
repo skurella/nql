@@ -89,14 +89,25 @@ def family_queries(casts: bool) -> list[Query]:
     on the casts catalog: every family of `tests/queries.py` whose catalog
     is one of them, each on its own catalog."""
     from tests import queries
-    from tests.catalogs import build_casts_catalog, build_optional_catalog
+    from tests.catalogs import (
+        build_casts_catalog,
+        build_optional_catalog,
+        build_university_catalog,
+    )
 
+    # The university catalog's queries come from the corpus.
+    names: dict[Callable[[], Any], Catalog | None] = {
+        build_university_catalog: None,
+        build_optional_catalog: "optional",
+        build_casts_catalog: "casts" if casts else None,
+    }
     found: set[Query] = set()
     for family in queries.FAMILIES:
-        if family.catalog is build_optional_catalog:
-            found.update(on_catalog("optional", family.queries))
-        elif casts and family.catalog is build_casts_catalog:
-            found.update(on_catalog("casts", family.queries))
+        assert family.catalog in names, (
+            f"querydiff does not know the catalog of {family.queries[0]!r}"
+        )
+        if (name := names[family.catalog]) is not None:
+            found.update(on_catalog(name, family.queries))
     return sorted(found)
 
 
@@ -553,8 +564,9 @@ def numeric_result(left: str, op: str, right: str) -> str:
 
 class NumericGenerator:
     """Random queries over the casts catalog that mix ints, floats and
-    optional ints. `env` maps each name in scope to its numeric type, and
-    `lists` each list expression in scope to its element type."""
+    optional values. Its methods take `env`, which maps each name in scope
+    to its numeric type, and `lists`, which maps each list expression in
+    scope to its element type."""
 
     def __init__(self, seed: int) -> None:
         self.random = random.Random(seed)
@@ -697,8 +709,10 @@ OK_PARTS = ("kind", "type", "plan", "hovers", "graph", "value")
 
 def check_imports(queries: list[Query]) -> None:
     """Fail clearly when the revision being run lacks a module this script
-    reads (it needs the `nql/planner/lqp` package, #102 or later, and for
-    the optional catalog's queries `tests/optional_catalog.py`, #122)."""
+    reads (it needs the `nql/planner/lqp` package, #102 or later, for the
+    optional catalog's queries `tests/optional_catalog.py`, #122, and for
+    the casts catalog's queries `build_casts_catalog`). A base without the
+    casts catalog is found only when its own run starts."""
     modules = [
         "nql.planner.lqp.builder",
         "nql.planner.lqp.format",
@@ -839,8 +853,9 @@ def run(queries: list[Query]) -> list[Row]:
 
 
 def compare_outcomes(base: list[Row], head: list[Row], examples: int) -> dict[str, Any]:
-    """Per change of outcome kind (`ok -> error`, `ok -> ok` with a
-    different result, ...), the number of queries and some examples."""
+    """Per change of outcome kind (`ok -> error`, ...), or for two `ok`
+    outcomes per set of parts that differ (`ok -> ok [plan, value]`), the
+    number of queries and some examples."""
     changed: dict[str, list[dict[str, Any]]] = defaultdict(list)
     head_outcomes = {(catalog, query): result for catalog, query, result in head}
     kinds = Counter(result[0] for result in head_outcomes.values())
@@ -887,8 +902,6 @@ def print_report(report: dict[str, Any]) -> None:
             print(f"  {item['query']}{on}")
             print(f"    base: {short(item['base'])}")
             print(f"    head: {short(item['head'])}")
-            if item["base"][0] == item["head"][0] == "ok":
-                print(f"    differ: {', '.join(differing_parts(item['base'], item['head']))}")
 
 
 def all_queries(generated: int, numeric: int, seed: int, casts: bool) -> list[Query]:

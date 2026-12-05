@@ -299,8 +299,8 @@ def _list(
     element: ElementType, *axes_optional: bool, element_optional: bool, entry: str = "optional"
 ) -> NqlType:
     """A list nested once per entry of `axes_optional`, each saying whether
-    the list along that axis may be null. `entry` names the catalog the
-    alignments belong to."""
+    the list along that axis may be null. `entry` is the path of the
+    `CatalogEntry` the alignments belong to."""
     axes = tuple(
         Axis(Alignment(CatalogEntry(entry)), optional=optional) for optional in axes_optional
     )

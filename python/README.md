@@ -40,5 +40,6 @@ plan, hovers, plan graph, error or value differs:
 uv run python tools/querydiff.py compare origin/main
 ```
 
-The base must have the `nql/planner/lqp` package (#102 or later). With the
+The base must have the `nql/planner/lqp` package (#102 or later) and,
+unless `--no-casts` leaves out its queries, the casts catalog. With the
 default 5000 generated queries, a run takes a minute or two on 4 cores.

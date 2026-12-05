@@ -1434,6 +1434,8 @@ CAST_QUERIES = Queries(
         "big >= 9007199254740992.0",
         "9007199254740993 = 9007199254740992.0",
         "rows[big > 9007199254740992.0]",
+        # An int above 2^53 in arithmetic: `/` of two ints stays exact, by a
+        # signature of its own.
         "big + 0.5",
         "big * 1.0",
         "big / 3",
@@ -1479,12 +1481,13 @@ CAST_QUERIES = Queries(
         "sum(rows.weight) / count(rows)",
         "rows | sum(it.weight) + count(it)",
         "rows.(mark * sum(rows.weight))",
-        # `??` with an int on one side and a float on the other.
+        # `??` with ints on both sides, then an int on one side and a float on
+        # the other.
         "rows.(bonus ?? 0)",
         "rows.(bonus ?? 0.5)",
         "rows.((bonus * 1.0) ?? 1)",
         "rows.((bonus * 1.0) ?? big)",
-        # Null through a mixed operator.
+        # Null through a mixed operator, or `!` raising.
         "rows.(bonus + 0.5)",
         "rows.(bonus * weight)",
         "rows.(bonus! * 0.5)",
@@ -1516,8 +1519,10 @@ CAST_QUERIES = Queries(
         # An int, 10^400, beyond the range of a float.
         "1" + "0" * 400 + " + 0.5",
         "1" + "0" * 400 + " < 0.5",
-        # Unsupported until #135: a step on an optional value, `??` on a list.
+        # A step on an optional value, unsupported until #135.
         "visits.(it.a.b.c ?? 0)",
+        "visits.(it.a.b.c!)",
+        # `??` on a list, not implemented yet (docs/types.md).
         "zs ?? ys",
     ],
 )
