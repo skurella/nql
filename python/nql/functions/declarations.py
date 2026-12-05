@@ -12,7 +12,7 @@ from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
 from nql.types import (
-    BoolType,
+    BOOL,
     FieldDef,
     NqlType,
     StructType,
@@ -433,6 +433,6 @@ class HasValueFunction(ListFunction):
         if not is_optional_at(operand.output_type, len(call.context)):
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(
-            output_type=NqlType(BoolType(), call.context, optional=False),
+            output_type=NqlType(BOOL, call.context, optional=False),
             operand=operand,
         )

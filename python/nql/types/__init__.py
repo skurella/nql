@@ -68,31 +68,20 @@ def relative_field_type(value_type: NqlType, struct_cardinality: Cardinality) ->
 
 
 @dataclass(frozen=True)
-class IntType:
-    pass
+class PrimitiveType:
+    """A primitive type: `bool`, which the language declares, or one a type
+    catalog declares (`nql/types/catalog.py`). Two primitives are the same
+    exactly when their names are: a type catalog's names are unique and
+    never `bool`."""
+
+    name: str
 
 
-@dataclass(frozen=True)
-class TextType:
-    pass
+# The one primitive the language declares: a filter's predicate needs it.
+BOOL = PrimitiveType("bool")
 
-
-@dataclass(frozen=True)
-class FloatType:
-    pass
-
-
-@dataclass(frozen=True)
-class BoolType:
-    pass
-
-
-@dataclass(frozen=True)
-class TimestampType:
-    pass
-
-
-type ScalarType = IntType | TextType | FloatType | BoolType | TimestampType
+# The type of a cast target and of a conversion's ends.
+type ScalarType = PrimitiveType
 
 
 # --- Composite types --------------------------------------------------------
@@ -125,8 +114,8 @@ type ElementType = ScalarType | StructType
 class NqlType:
     """An element type at a cardinality. `optional` says whether the element
     may be null; whether a list may be null is its axis's (`Axis.optional`).
-    `list(int?)` is `NqlType(IntType(), (Axis(A, optional=False),),
-    optional=True)`, and `list(int)?` is `NqlType(IntType(),
+    `list(int?)` is `NqlType(default_catalog.INT, (Axis(A, optional=False),),
+    optional=True)`, and `list(int)?` is `NqlType(default_catalog.INT,
     (Axis(A, optional=True),), optional=False)`. In `nql/`, compare
     alignments, axes, cardinalities and types with `same_alignment`,
     `same_axis`, `same_cardinality`, `same_element` and `same_type`, so that

@@ -4,11 +4,10 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import (
-    BoolType,
-    FloatType,
-    IntType,
+    BOOL,
     NqlType,
     StructType,
+    default_catalog,
     effective_field_type,
     is_optional_at,
     is_optional_from,
@@ -448,7 +447,10 @@ class CoalesceNode(AbstractLQPNode):
         element = self.output_type.element
         sides = (value_type.element, fallback_type.element)
         match element, sides:
-            case FloatType(), ((IntType(), FloatType()) | (FloatType(), IntType())):
+            case default_catalog.FLOAT, (
+                (default_catalog.INT, default_catalog.FLOAT)
+                | (default_catalog.FLOAT, default_catalog.INT)
+            ):
                 assert self.to_float, "CoalesceNode converts an int without to_float"
             case _:
                 assert all(same_element(element, side) for side in sides), (
@@ -472,7 +474,7 @@ class HasValueNode(AbstractLQPNode):
         assert same_cardinality(self.output_type.cardinality, operand_type.cardinality[:depth]), (
             "HasValueNode output is not at the operand's enclosing context"
         )
-        assert self.output_type.element == BoolType(), "HasValueNode output is not bool"
+        assert self.output_type.element == BOOL, "HasValueNode output is not bool"
         assert not self.output_type.optional, "HasValueNode output is optional"
 
 
