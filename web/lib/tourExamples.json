@@ -143,7 +143,7 @@
           "query": "flatten(customers.orders.items).{name, net: price - (discount ?? 0.0)}"
         },
         {
-          "query": "customers.{name, top_discounted: max(flatten(orders.items)[has_value(discount)].price)}"
+          "query": "customers.{\n  name,\n  top_discounted: max(\n    flatten(orders.items)[has_value(discount)].price\n  )\n}"
         }
       ]
     },
