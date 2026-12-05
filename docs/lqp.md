@@ -214,8 +214,9 @@ struct constructors, projections, scans, filters and lifts
   `float?`; `any` and `all` take and return `bool`. Lowering is
   one-armed: build the operand under the same parent and wrap it in an
   `AggregateNode`.
-- **Optional values are skipped, not branched on.** A dot's body or a
-  filter over a value that is optional at `K` is built on an
+- **Optional values are skipped, not branched on.** A dot's body, a
+  filter, an aggregate, `group` or `flatten` over a value that is optional
+  at `K` is built on an
   `AssumePresentNode` of it, which types the value present and changes
   nothing else, and wrapped in a `RestoreNullNode` with the value as
   `mask`. In the rows where the value is null, the body computes over the

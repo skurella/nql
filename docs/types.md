@@ -89,8 +89,7 @@ cardinality of `group`, `flatten` and the other operators is in
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
 on `.` and the pipe on optional values, on the precedence of `??`, and on error propagation.
-Not implemented yet: aggregates, `group` and `flatten` of an optional
-list; `??` on lists; and `group` over a list with
+Not implemented yet: `??` on lists, and `group` over a list with
 optional elements.
 
 ### Optional types

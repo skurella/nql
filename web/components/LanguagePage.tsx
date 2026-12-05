@@ -71,7 +71,7 @@ export default function LanguagePage() {
 
               <FeatureBlock name="Optional values">
                 <p className="prose">
-                  An aggregate, <code>group</code> or <code>flatten</code> of a null list gives
+                  <code>min</code>, <code>max</code> and <code>avg</code> of an empty list give
                   null.
                 </p>
               </FeatureBlock>
