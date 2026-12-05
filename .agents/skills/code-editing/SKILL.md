@@ -18,7 +18,7 @@ description: Conventions to follow when writing or editing code in this repo.
 
 ## Imports
 
-- **Import internal modules as modules, not their contents.** Use `from nql.planner import lqp`, `from nql.planner import ast`, `from nql import types`, then reference names as `lqp.LQPNode`, `types.IntType`, etc. Do not unpack with `from nql.planner.lqp import BinaryExprNode, ...` or `from nql.types import IntType, ...`.
+- **Import internal modules as modules, not their contents.** Use `from nql.planner import lqp`, `from nql.planner import ast`, `from nql import types`, then reference names as `lqp.LQPNode`, `types.NqlType`, etc. Do not unpack with `from nql.planner.lqp import BinaryExprNode, ...` or `from nql.types import NqlType, ...`.
 
 ## Debuggable lines
 
