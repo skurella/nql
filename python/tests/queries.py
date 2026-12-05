@@ -446,6 +446,7 @@ AGGREGATE_QUERIES = Queries(
         "degrees[count(years[count(modules) > 0]) > 1].{name}",
         # ...and inside a projection or filter over itself.
         "students[cohort = max(students.cohort)!].{name}",
+        "students[cohort = max(students.cohort)].{name}",
         "students[cohort = max(students[true].cohort)!].{name}",
         "students[any(students.cohort > 2000)]",
         "courses.{n: count(courses)}",
@@ -1364,6 +1365,15 @@ OPTIONAL_QUERIES = Queries(
         "count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))",
         # An error on the left of `??` counts.
         "(mark + 1 // 0) ?? 3",
+        # `min`, `max` and `avg` give null for an empty list.
+        "max(xs[false])",
+        "max(xs[false]) ?? 0",
+        "has_value(max(xs[false]))",
+        "max(xs[false])!",
+        "max(xs[false]) + 1",
+        "xs.(it + max(xs[false]))",
+        "sum(xs.(max(xs[it > 5])))",
+        "sum(xs.(max(xs[it > 5]) ?? 0))",
         # Optional values in steps, aggregates, group and flatten
         # that are not supported yet.
         "count(zs)",

@@ -2233,6 +2233,30 @@
     ]
   '''
 # ---
+# name: test_aggregates[students[cohort = max(students.cohort)].{name}]
+  '''
+  query: students[cohort = max(students.cohort)].{name}
+  ast:
+    dot @0:46
+      bracket @0:39
+        name_ref "students" @0:8
+        binary_expr = @9:38
+          name_ref "cohort" @9:15
+          call "max" @18:38
+            dot @22:37
+              name_ref "students" @22:30
+              field_access "cohort" @22:37
+      struct_projection @0:46
+        struct @40:46
+          named_field "name" @41:45
+            name_ref "name" @41:45
+  annotation error:
+    filter predicate must be bool, not bool?
+  
+    1 | students[cohort = max(students.cohort)].{name}
+      |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_aggregates[students[cohort = max(students[true].cohort)!].{name}]
   '''
   query: students[cohort = max(students[true].cohort)!].{name}

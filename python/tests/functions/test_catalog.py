@@ -31,6 +31,7 @@ def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
         accepts_lists=False,
         accepts_optional_elements=False,
         optional_result=False,
+        takes_error_elements=False,
     )
     functions = FunctionCatalog({**LIST_FUNCTIONS, "product": product}, BINARY_OPS, UNARY_OPS)
     catalog = build_university_catalog()

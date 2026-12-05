@@ -92,6 +92,7 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "aggregate_output_optional": lambda: lqp.AggregateNode(
         _int(optional=True), _sum(), ints(_axis(a))
     ),
+    "min_output_present": lambda: lqp.AggregateNode(_int(), _aggregate("min"), ints(_axis(a))),
     "count_folds_optional_list": lambda: lqp.AggregateNode(
         _int(), _aggregate("count"), ints(_axis(a, optional=True))
     ),

@@ -242,6 +242,7 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
         accepts_lists=False,
         accepts_optional_elements=False,
         optional_result=False,
+        takes_error_elements=False,
     ),
     "min": AggregateFunction(
         "min",
@@ -250,6 +251,7 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
         accepts_lists=False,
         accepts_optional_elements=False,
         optional_result=True,
+        takes_error_elements=False,
     ),
     "max": AggregateFunction(
         "max",
@@ -258,6 +260,7 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
         accepts_lists=False,
         accepts_optional_elements=False,
         optional_result=True,
+        takes_error_elements=False,
     ),
     "avg": AggregateFunction(
         "avg",
@@ -266,6 +269,7 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
         accepts_lists=False,
         accepts_optional_elements=False,
         optional_result=True,
+        takes_error_elements=False,
     ),
     "any": AggregateFunction(
         "any",

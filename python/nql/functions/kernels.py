@@ -83,10 +83,10 @@ class Aggregate:
     `accepts_lists` says whether the elements may be lists, as with
     `count`; `accepts_optional_elements` whether they may be null, as with
     `count`, which counts them; and `optional_result` whether the result
-    may be null, as with `min` of an empty list. `takes_error_elements` says whether
-    `apply` gets elements that are error values and decides itself what
-    they mean, as `count`, `any` and `all` do; otherwise an error element
-    makes the aggregate that error. Unlike an operator's, `apply` may raise
+    may be null, as with `min` of an empty list. `takes_error_elements`
+    says whether `apply` gets elements that are error values and decides
+    itself what they mean, as `count`, `any` and `all` do; otherwise an
+    error element makes the aggregate that error. `apply` may raise
     OverflowError, as `avg` of a huge int does; the executor turns it into
     an error value."""
 
@@ -96,4 +96,4 @@ class Aggregate:
     accepts_lists: bool = field(kw_only=True)
     accepts_optional_elements: bool = field(kw_only=True)
     optional_result: bool = field(kw_only=True)
-    takes_error_elements: bool = field(default=False, kw_only=True)
+    takes_error_elements: bool = field(kw_only=True)

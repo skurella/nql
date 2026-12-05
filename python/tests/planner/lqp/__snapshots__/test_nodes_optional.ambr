@@ -83,6 +83,9 @@
 # name: test_node_rejects_inconsistent_optional_flags[literal_optional]
   'LiteralNode output is optional'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[min_output_present]
+  "AggregateNode min output optional differs from its function's"
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[projection_output_optional]
   'ProjectionNode output struct is optional'
 # ---
