@@ -1544,6 +1544,8 @@ CAST_QUERIES = Queries(
         "big > 9007199254740992.0",
         "big >= 9007199254740992.0",
         "9007199254740993 = 9007199254740992.0",
+        # An int that rounds up to the float it is compared with.
+        "9007199254740995 < 9007199254740996.0",
         "rows[big > 9007199254740992.0]",
         # An int above 2^53 in arithmetic: `/` of two ints stays exact, by a
         # signature of its own.
@@ -1556,6 +1558,19 @@ CAST_QUERIES = Queries(
         "rows.(weight * 2)",
         "rows.weight * 2",
         "rows.(bonus ?? weight)",
+        # The cast and the lifts around it: a list cast before a literal is
+        # lifted onto it, either side; a literal lifted to its row then lifted
+        # again by the operator; an outer name lifted to its row; a nested
+        # list; and two reads of one field.
+        "rows.mark * 0.5",
+        "0.5 * rows.mark",
+        "2 * rows.weight",
+        "rows.(rows.weight * 2)",
+        "rows.(big * 0.5)",
+        "rows.(xss * weight)",
+        "xss * 0.5",
+        "xss.(it * 0.5)",
+        "rows.(mark * 0.5 + mark)",
         # Each operator on int, float and mixed operands.
         "1 + 1.5",
         "7 / 2",
@@ -1592,6 +1607,9 @@ CAST_QUERIES = Queries(
         "sum(rows.weight) / count(rows)",
         "rows | sum(it.weight) + count(it)",
         "rows.(mark * sum(rows.weight))",
+        "rows.mark | avg(it)",
+        "group(rows, by: {code}, into: {m: avg(mark)})",
+        "min(rows[false].weight) ?? 0",
         # `??` with ints on both sides, then an int on one side and a float on
         # the other.
         "rows.(bonus ?? 0)",
@@ -1620,6 +1638,10 @@ CAST_QUERIES = Queries(
         "-zs",
         "-zn",
         "-ys",
+        # A mixed operator on an optional list, and on a null one.
+        "ys * 0.5",
+        "zn * 0.5",
+        "zs * 0.5",
         # Literal forms, whose types the type catalog declares.
         "1e3",
         "1.5e-3",
