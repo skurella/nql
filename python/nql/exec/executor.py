@@ -1,12 +1,12 @@
-import functools
 from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import AggregateApply, attempt
+from nql.functions.kernels import AggregateApply, attempt, per_element
 from nql.planner import lqp
-from nql.types import NqlType, struct_element
+from nql.types import NqlType, PrimitiveType, default_catalog, struct_element
+from nql.types.catalog import TypeCatalog
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
@@ -198,13 +198,10 @@ def _aggregate(
     return _apply_per_row(result_depth, fold, value)
 
 
-def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
+def _coalesce(value: Value, fallback: Value) -> Value:
     """`value ?? fallback`: the fallback, and its error, matter only where
     the value is null; an error value on the left gives that error."""
-    chosen = fallback if value is None else value
-    if to_float and type(chosen) is int:
-        return attempt(lambda: float(chosen))
-    return chosen
+    return fallback if value is None else value
 
 
 def _has_value(value: Value) -> Value:
@@ -223,10 +220,15 @@ def _assert_present(value: Value) -> Value:
 class Executor:
     """Memoizes node values per executor, so any LQP node shared between
     multiple parents (a sibling-ref direct edge, or a FieldAccessNode
-    shared across uses within a projection) is evaluated once."""
+    shared across uses within a projection) is evaluated once. A cast
+    converts through the conversion `type_catalog` declares, the type
+    catalog the plan was built with (the default one, as for `Builder`)."""
 
-    def __init__(self, catalog: SchemaCatalog) -> None:
+    def __init__(self, catalog: SchemaCatalog, type_catalog: TypeCatalog | None = None) -> None:
         self._catalog = catalog
+        self._type_catalog = (
+            type_catalog if type_catalog is not None else default_catalog.TYPE_CATALOG
+        )
         self._values: dict[lqp.LQPNode, Value] = {}
 
     def execute(self, node: lqp.LQPNode) -> Value:
@@ -309,10 +311,21 @@ class Executor:
                     len(node.output_type.cardinality),
                     takes_error_elements=function.takes_error_elements,
                 )
-            case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
+            case lqp.CastNode(operand=operand, target=target):
+                # Each element converted, at every level of the operand's
+                # lists; nulls and error values pass through.
+                source = operand.output_type.element
+                assert isinstance(source, PrimitiveType)
+                assert isinstance(target.element, PrimitiveType)
+                conversion = self._type_catalog.conversion(source, target.element)
+                assert conversion is not None, (
+                    f"no conversion from {source.name} to {target.element.name}"
+                )
+                return per_element(conversion.apply)(self._value(operand))
+            case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(node.output_type.cardinality),
-                    functools.partial(_coalesce, to_float=to_float),
+                    _coalesce,
                     self._value(value),
                     self._value(fallback),
                 )

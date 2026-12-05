@@ -460,6 +460,39 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "takes a list of scalar elements",
     ),
+    "cast_changes_the_cardinality": (
+        lambda: lqp.CastNode(
+            NqlType(FLOAT, (b,), optional=False), ints(a), NqlType(FLOAT, optional=False), False
+        ),
+        "differs from operand",
+    ),
+    "cast_output_element_is_not_the_target": (
+        lambda: lqp.CastNode(
+            NqlType(INT, (a,), optional=False), ints(a), NqlType(FLOAT, optional=False), False
+        ),
+        "output element is not its target",
+    ),
+    "cast_target_has_list_levels": (
+        lambda: lqp.CastNode(
+            NqlType(FLOAT, (a, b), optional=False),
+            ints(a),
+            NqlType(FLOAT, (b,), optional=False),
+            False,
+        ),
+        "target has list levels",
+    ),
+    "cast_of_a_struct": (
+        lambda: lqp.CastNode(
+            NqlType(FLOAT, (a,), optional=False), rows(a), NqlType(FLOAT, optional=False), False
+        ),
+        "operand element is not a primitive",
+    ),
+    "cast_if_before_explicit_casts": (
+        lambda: lqp.CastNode(
+            NqlType(FLOAT, (a,), optional=True), ints(a), NqlType(FLOAT, optional=True), True
+        ),
+        "cast_if comes with explicit casts",
+    ),
 }
 
 

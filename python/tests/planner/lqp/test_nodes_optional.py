@@ -135,24 +135,28 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         ints(_axis(a, optional=True)),
     ),
     "literal_optional": lambda: lqp.LiteralNode(_int(optional=True), 1),
-    "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints(), to_float=False),
+    "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints()),
     "coalesce_drops_fallback_optional": lambda: lqp.CoalesceNode(
-        _int(), ints(optional=True), ints(optional=True), to_float=False
+        _int(), ints(optional=True), ints(optional=True)
     ),
     "coalesce_cardinality_differs": lambda: lqp.CoalesceNode(
-        _int(), ints(_axis(a), optional=True), ints(), to_float=False
+        _int(), ints(_axis(a), optional=True), ints()
     ),
-    "coalesce_float_without_to_float": lambda: lqp.CoalesceNode(
-        NqlType(FLOAT, (), optional=False),
-        ints(optional=True),
-        floats(),
-        to_float=False,
+    "coalesce_sides_differ": lambda: lqp.CoalesceNode(
+        NqlType(FLOAT, (), optional=False), ints(optional=True), floats()
     ),
-    "coalesce_to_float_with_nothing_to_convert": lambda: lqp.CoalesceNode(
-        _int(), ints(optional=True), ints(), to_float=True
+    "coalesce_element_differs": lambda: lqp.CoalesceNode(_int(), bools(optional=True), bools()),
+    "cast_optional_element_to_a_present_target": lambda: lqp.CastNode(
+        NqlType(FLOAT, (_axis(a),), optional=False),
+        ints(_axis(a), optional=True),
+        NqlType(FLOAT, optional=False),
+        cast_if=False,
     ),
-    "coalesce_element_differs": lambda: lqp.CoalesceNode(
-        _int(), bools(optional=True), bools(), to_float=False
+    "cast_output_optional_differs_from_target": lambda: lqp.CastNode(
+        NqlType(FLOAT, (_axis(a),), optional=False),
+        ints(_axis(a), optional=True),
+        NqlType(FLOAT, optional=True),
+        cast_if=False,
     ),
     "has_value_output_not_bool": lambda: lqp.HasValueNode(_int(), ints(optional=True)),
     "assert_present_depth_past_cardinality": lambda: lqp.AssertPresentNode(

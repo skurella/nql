@@ -213,11 +213,24 @@ struct constructors, projections, scans, filters and lifts
   scalar elements: `sum`, `min`, `max` preserve the
   numeric scalar kind, `min` and `max` made optional; `avg` returns
   `float?`; `any` and `all` take and return `bool`. Lowering is
-  one-armed: build the operand under the same parent and wrap it in an
-  `AggregateNode`.
+  one-armed: build the operand under the same parent, cast it where the
+  signature chosen for its elements needs it (`avg` of ints), and wrap it
+  in an `AggregateNode`.
 - **Resolving an optional value.** `??`, `has_value` and `!` are
   `CoalesceNode`, `HasValueNode` and `AssertPresentNode`
   ([types.md](types.md#resolving-an-optional-value)).
+- **Casts.** A `CastNode` converts each element of its `operand`, at every
+  level of its lists, to `target`, the type of one element, through the
+  conversion the type catalog declares; it keeps the operand's axes, a null
+  list or element gives null, and a value that does not convert an error
+  value. `cast_if` (a null instead of an error) comes with explicit casts.
+  The builder inserts an implicit cast where the signature it chooses for an
+  operator or aggregate takes another element type than an argument has, by
+  a conversion the type catalog declares implicit (`int` to `float`), and on
+  the side of `??` whose element converts to the other's. An operand that a
+  binary operator lifts is cast before the lift, once per row of `K`; a
+  literal or name lifted to `K` where it is read is cast after that lift:
+  in `rows.(weight * 2)`, `2` is lifted to each row, then cast.
 - **Errors are values.** A node whose computation fails, such as a
   division by zero or `!` on null, gives an error value in that row
   instead of raising, and nodes pass it along like any value. The

@@ -1,6 +1,13 @@
-"""The built-in functions and operators."""
+"""The built-in functions and operators.
 
+Each signature has its own implementation, built from the operation its
+types share and the Python class of its parameters' values (`_typed`,
+`_typed_fold`): an implementation asserts that it gets values of that class,
+so an operand the LQP builder failed to cast fails loudly."""
+
+import operator
 from collections.abc import Callable
+from typing import Any, cast, overload
 
 from nql.errors import ExecutionError
 from nql.functions.declarations import (
@@ -16,11 +23,44 @@ from nql.functions.kernels import (
     BinaryApply,
     BinaryOp,
     Signature,
+    UnaryApply,
     UnaryOp,
     per_element,
 )
-from nql.types import BOOL, PrimitiveType, default_catalog
+from nql.types import BOOL, PrimitiveType
+from nql.types.default_catalog import FLOAT, INT, TEXT
 from nql.values import Value, error_among
+
+
+@overload
+def _typed(value_class: type, operation: Callable[[Any], Value]) -> UnaryApply: ...
+@overload
+def _typed(value_class: type, operation: Callable[[Any, Any], Value]) -> BinaryApply: ...
+def _typed(value_class: type, operation: Callable[..., Value]) -> Callable[..., Value]:
+    """`operation` applied pointwise (`per_element`) to operands that are
+    values of `value_class`, the Python class of its signature's parameter
+    types: `int` for `int`, `bool` for `bool`."""
+
+    def checked(*operands: Value) -> Value:
+        for operand in operands:
+            assert type(operand) is value_class, (
+                f"{operand!r} is not a value of {value_class.__name__}"
+            )
+        return operation(*operands)
+
+    return per_element(checked)
+
+
+def _typed_fold(value_class: type, fold: Callable[[list[Value]], Value]) -> AggregateApply:
+    """`fold` of a list whose elements are values of `value_class`, the
+    Python class of its signature's parameter type."""
+
+    def checked(values: list[Value]) -> Value:
+        for value in values:
+            assert type(value) is value_class, f"{value!r} is not a value of {value_class.__name__}"
+        return fold(values)
+
+    return checked
 
 
 def _apply_div(a: Value, b: Value) -> Value:
@@ -64,98 +104,71 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     return wrapped
 
 
-def _int_float_mixes(
-    result: PrimitiveType, apply: BinaryApply
+def _arithmetic_signatures(
+    operation: Callable[[Any, Any], Value],
 ) -> tuple[Signature[BinaryApply], ...]:
-    """(int, float) and (float, int), which implicit casts will replace
-    (docs/2026-12-05 type catalog and casts.md): until then, `apply` gets
-    the mixed pair and Python converts the int."""
+    """Two ints give an int, two floats a float."""
     return (
-        Signature((default_catalog.INT, default_catalog.FLOAT), result, apply),
-        Signature((default_catalog.FLOAT, default_catalog.INT), result, apply),
+        Signature((INT, INT), INT, _typed(int, operation)),
+        Signature((FLOAT, FLOAT), FLOAT, _typed(float, operation)),
     )
 
 
-def _arithmetic_signatures(apply: BinaryApply) -> tuple[Signature[BinaryApply], ...]:
-    """Two ints give an int, two floats or an int/float mix a float."""
+def _comparison_signatures(
+    operation: Callable[[Any, Any], Value],
+) -> tuple[Signature[BinaryApply], ...]:
+    """Two ints or two floats give a bool."""
     return (
-        Signature((default_catalog.INT, default_catalog.INT), default_catalog.INT, apply),
-        Signature((default_catalog.FLOAT, default_catalog.FLOAT), default_catalog.FLOAT, apply),
-        *_int_float_mixes(default_catalog.FLOAT, apply),
+        Signature((INT, INT), BOOL, _typed(int, operation)),
+        Signature((FLOAT, FLOAT), BOOL, _typed(float, operation)),
     )
 
 
-def _comparison_signatures(apply: BinaryApply) -> tuple[Signature[BinaryApply], ...]:
-    """Two numbers, of the same type or mixed, give a bool."""
+def _equality_signatures(
+    operation: Callable[[Any, Any], Value],
+) -> tuple[Signature[BinaryApply], ...]:
+    """Two ints, two floats, two texts or two bools give a bool."""
     return (
-        Signature((default_catalog.INT, default_catalog.INT), BOOL, apply),
-        Signature((default_catalog.FLOAT, default_catalog.FLOAT), BOOL, apply),
-        *_int_float_mixes(BOOL, apply),
+        *_comparison_signatures(operation),
+        Signature((TEXT, TEXT), BOOL, _typed(str, operation)),
+        Signature((BOOL, BOOL), BOOL, _typed(bool, operation)),
     )
 
-
-def _equality_signatures(apply: BinaryApply) -> tuple[Signature[BinaryApply], ...]:
-    """Two numbers, of the same type or mixed, or two texts or two bools,
-    give a bool."""
-    return (
-        Signature((default_catalog.INT, default_catalog.INT), BOOL, apply),
-        Signature((default_catalog.FLOAT, default_catalog.FLOAT), BOOL, apply),
-        Signature((default_catalog.TEXT, default_catalog.TEXT), BOOL, apply),
-        Signature((BOOL, BOOL), BOOL, apply),
-        *_int_float_mixes(BOOL, apply),
-    )
-
-
-_divide = per_element(_apply_div)
 
 BINARY_OPS: dict[str, BinaryOp] = {
-    "+": BinaryOp("+", _arithmetic_signatures(per_element(lambda a, b: a + b))),  # type: ignore[operator]
-    "-": BinaryOp("-", _arithmetic_signatures(per_element(lambda a, b: a - b))),  # type: ignore[operator]
-    "*": BinaryOp("*", _arithmetic_signatures(per_element(lambda a, b: a * b))),  # type: ignore[operator]
-    # Two ints divide into a float: `7 / 2` is `3.5`.
+    "+": BinaryOp("+", _arithmetic_signatures(operator.add)),
+    "-": BinaryOp("-", _arithmetic_signatures(operator.sub)),
+    "*": BinaryOp("*", _arithmetic_signatures(operator.mul)),
+    # Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
     "/": BinaryOp(
         "/",
         (
-            Signature((default_catalog.INT, default_catalog.INT), default_catalog.FLOAT, _divide),
-            Signature(
-                (default_catalog.FLOAT, default_catalog.FLOAT), default_catalog.FLOAT, _divide
-            ),
-            *_int_float_mixes(default_catalog.FLOAT, _divide),
+            Signature((INT, INT), FLOAT, _typed(int, _apply_div)),
+            Signature((FLOAT, FLOAT), FLOAT, _typed(float, _apply_div)),
         ),
     ),
-    "//": BinaryOp(
-        "//",
-        (
-            Signature(
-                (default_catalog.INT, default_catalog.INT),
-                default_catalog.INT,
-                per_element(_apply_floordiv),
-            ),
-        ),
-    ),
+    "//": BinaryOp("//", (Signature((INT, INT), INT, _typed(int, _apply_floordiv)),)),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-    "%": BinaryOp("%", _arithmetic_signatures(per_element(_apply_mod))),
-    "=": BinaryOp("=", _equality_signatures(per_element(lambda a, b: a == b))),
-    "!=": BinaryOp("!=", _equality_signatures(per_element(lambda a, b: a != b))),
-    "<": BinaryOp("<", _comparison_signatures(per_element(lambda a, b: a < b))),  # type: ignore[operator]
-    "<=": BinaryOp("<=", _comparison_signatures(per_element(lambda a, b: a <= b))),  # type: ignore[operator]
-    ">": BinaryOp(">", _comparison_signatures(per_element(lambda a, b: a > b))),  # type: ignore[operator]
-    ">=": BinaryOp(">=", _comparison_signatures(per_element(lambda a, b: a >= b))),  # type: ignore[operator]
+    "%": BinaryOp("%", _arithmetic_signatures(_apply_mod)),
+    "=": BinaryOp("=", _equality_signatures(operator.eq)),
+    "!=": BinaryOp("!=", _equality_signatures(operator.ne)),
+    "<": BinaryOp("<", _comparison_signatures(operator.lt)),
+    "<=": BinaryOp("<=", _comparison_signatures(operator.le)),
+    ">": BinaryOp(">", _comparison_signatures(operator.gt)),
+    ">=": BinaryOp(">=", _comparison_signatures(operator.ge)),
     "and": BinaryOp("and", (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),)),
     "or": BinaryOp("or", (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),)),
 }
-
-_negate = per_element(lambda a: -a)  # type: ignore[operator]
 
 UNARY_OPS: dict[str, UnaryOp] = {
     "-": UnaryOp(
         "-",
         (
-            Signature((default_catalog.INT,), default_catalog.INT, _negate),
-            Signature((default_catalog.FLOAT,), default_catalog.FLOAT, _negate),
+            Signature((INT,), INT, _typed(int, operator.neg)),
+            Signature((FLOAT,), FLOAT, _typed(float, operator.neg)),
         ),
     ),
-    "not": UnaryOp("not", (Signature((BOOL,), BOOL, per_element(lambda a: not a)),)),
+    "not": UnaryOp("not", (Signature((BOOL,), BOOL, _typed(bool, operator.not_)),)),
 }
 
 
@@ -163,38 +176,37 @@ def _apply_count(values: list[Value]) -> Value:
     return len(values)
 
 
-def _apply_sum(values: list[Value]) -> Value:
-    total: int | float = 0
-    for v in values:
-        assert isinstance(v, (int, float)) and not isinstance(v, bool)
-        total += v
-    return total
+def _sum_from(zero: int | float) -> Callable[[list[Value]], Value]:
+    """`sum`, starting from `zero`: `0` for ints, `0.0` for floats. Added
+    one by one, left to right: Python's `sum` of floats compensates for
+    rounding, which would change results."""
+
+    def fold(values: list[Value]) -> Value:
+        total = zero
+        for value in cast(list[int | float], values):
+            total += value
+        return total
+
+    return fold
 
 
 def _apply_min(values: list[Value]) -> Value:
     if not values:
         return None
-    for v in values:
-        assert isinstance(v, (int, float)) and not isinstance(v, bool)
-    return min(values)  # type: ignore[type-var]
+    return min(cast(list[int | float], values))
 
 
 def _apply_max(values: list[Value]) -> Value:
     if not values:
         return None
-    for v in values:
-        assert isinstance(v, (int, float)) and not isinstance(v, bool)
-    return max(values)  # type: ignore[type-var]
+    return max(cast(list[int | float], values))
 
 
 def _apply_avg(values: list[Value]) -> Value:
     if not values:
         return None
-    total: float = 0.0
-    for v in values:
-        assert isinstance(v, (int, float)) and not isinstance(v, bool)
-        total += v
-    return total / len(values)
+    total = _sum_from(0.0)(values)
+    return cast(float, total) / len(values)
 
 
 def _fold_logical(values: list[Value], deciding: bool) -> Value:
@@ -217,47 +229,51 @@ def _apply_all(values: list[Value]) -> Value:
     return _fold_logical(values, deciding=False)
 
 
-def _same_numeric_signatures(apply: AggregateApply) -> tuple[Signature[AggregateApply], ...]:
-    """A list of ints gives an int, a list of floats a float."""
-    return (
-        Signature((default_catalog.INT,), default_catalog.INT, apply),
-        Signature((default_catalog.FLOAT,), default_catalog.FLOAT, apply),
+def _same_numeric_signatures(
+    fold_for: Callable[[type[int] | type[float]], Callable[[list[Value]], Value]],
+) -> tuple[Signature[AggregateApply], ...]:
+    """A list of ints gives an int, a list of floats a float; `fold_for`
+    gives the fold for the Python class of the elements."""
+    signatures: list[Signature[AggregateApply]] = []
+    value_classes: tuple[tuple[PrimitiveType, type[int] | type[float]], ...] = (
+        (INT, int),
+        (FLOAT, float),
     )
+    for element, value_class in value_classes:
+        fold = _typed_fold(value_class, fold_for(value_class))
+        signatures.append(Signature((element,), element, fold))
+    return tuple(signatures)
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
     "count": CountFunction(
         "count",
-        signature=Signature((), default_catalog.INT, _apply_count),
+        signature=Signature((), INT, _apply_count),
         optional_result=False,
         takes_error_elements=True,
     ),
     "sum": ScalarAggregateFunction(
         "sum",
-        signatures=_same_numeric_signatures(_apply_sum),
+        signatures=_same_numeric_signatures(lambda value_class: _sum_from(value_class())),
         optional_result=False,
         takes_error_elements=False,
     ),
     "min": ScalarAggregateFunction(
         "min",
-        signatures=_same_numeric_signatures(_apply_min),
+        signatures=_same_numeric_signatures(lambda _value_class: _apply_min),
         optional_result=True,
         takes_error_elements=False,
     ),
     "max": ScalarAggregateFunction(
         "max",
-        signatures=_same_numeric_signatures(_apply_max),
+        signatures=_same_numeric_signatures(lambda _value_class: _apply_max),
         optional_result=True,
         takes_error_elements=False,
     ),
+    # A list of ints gets an implicit cast to float.
     "avg": ScalarAggregateFunction(
         "avg",
-        signatures=(
-            Signature((default_catalog.FLOAT,), default_catalog.FLOAT, _apply_avg),
-            # A list of ints, which implicit casts will replace: until then,
-            # `_apply_avg` adds the ints into a float.
-            Signature((default_catalog.INT,), default_catalog.FLOAT, _apply_avg),
-        ),
+        signatures=(Signature((FLOAT,), FLOAT, _typed_fold(float, _apply_avg)),),
         optional_result=True,
         takes_error_elements=False,
     ),

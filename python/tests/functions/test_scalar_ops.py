@@ -4,12 +4,15 @@ from nql.functions.builtins import BINARY_OPS, UNARY_OPS
 from nql.functions.kernels import (
     BinaryApply,
     BinaryOp,
+    NoSignature,
+    SignatureChoice,
     UnaryApply,
     UnaryOp,
+    choose_signature,
     matching_signature,
 )
 from nql.types import BOOL, ElementType, PrimitiveType, StructType
-from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
+from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG
 from nql.values import ErrorValue
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
@@ -25,6 +28,21 @@ def _result(operator: BinaryOp | UnaryOp, *elements: ElementType) -> PrimitiveTy
     None."""
     signature = matching_signature(operator.signatures, elements)
     return None if signature is None else signature.result
+
+
+def _chosen(
+    operator: BinaryOp | UnaryOp, *elements: ElementType
+) -> tuple[tuple[PrimitiveType, ...], tuple[str | None, ...]] | NoSignature:
+    """The parameters of the signature chosen for `elements` with the default
+    type catalog, and per argument the name of the type it is converted to."""
+    match choose_signature(operator.signatures, elements, TYPE_CATALOG):
+        case SignatureChoice(signature=signature, conversions=conversions):
+            converted_to = tuple(
+                None if conversion is None else conversion.target.name for conversion in conversions
+            )
+            return signature.parameters, converted_to
+        case NoSignature() as no_signature:
+            return no_signature
 
 
 def _binary_apply(symbol: str, left: ElementType, right: ElementType) -> BinaryApply:
@@ -46,16 +64,32 @@ def _unary_apply(symbol: str, operand: ElementType) -> UnaryApply:
 def test_arithmetic_resolves_numeric_element_types(op_name: str) -> None:
     op = BINARY_OPS[op_name]
     assert _result(op, INT, INT) == INT
-    assert _result(op, INT, FLOAT) == FLOAT
     assert _result(op, FLOAT, FLOAT) == FLOAT
 
 
 def test_division_always_resolves_to_float() -> None:
     op = BINARY_OPS["/"]
     assert _result(op, INT, INT) == FLOAT
-    assert _result(op, INT, FLOAT) == FLOAT
-    assert _result(op, FLOAT, INT) == FLOAT
     assert _result(op, FLOAT, FLOAT) == FLOAT
+
+
+@pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
+def test_no_operator_declares_an_int_float_mix(op_name: str) -> None:
+    op = BINARY_OPS[op_name]
+    assert _result(op, INT, FLOAT) is None
+    assert _result(op, FLOAT, INT) is None
+
+
+@pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
+def test_an_int_beside_a_float_is_converted(op_name: str) -> None:
+    op = BINARY_OPS[op_name]
+    assert _chosen(op, INT, FLOAT) == ((FLOAT, FLOAT), ("float", None))
+    assert _chosen(op, FLOAT, INT) == ((FLOAT, FLOAT), (None, "float"))
+
+
+@pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
+def test_two_ints_take_the_int_signature(op_name: str) -> None:
+    assert _chosen(BINARY_OPS[op_name], INT, INT) == ((INT, INT), (None, None))
 
 
 def test_floor_division_resolves_only_ints() -> None:
@@ -64,6 +98,7 @@ def test_floor_division_resolves_only_ints() -> None:
     assert _result(op, INT, FLOAT) is None
     assert _result(op, FLOAT, INT) is None
     assert _result(op, FLOAT, FLOAT) is None
+    assert _chosen(op, INT, FLOAT) is NoSignature.NONE_FITS
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "//", "%", "<", "<=", ">", ">="])
@@ -75,15 +110,17 @@ def test_arithmetic_and_ordering_reject_non_numeric(op_name: str, element: Eleme
 
 @pytest.mark.parametrize("op_name", ["<", "<=", ">", ">="])
 def test_ordering_resolves_to_bool(op_name: str) -> None:
-    assert _result(BINARY_OPS[op_name], INT, FLOAT) == BOOL
+    assert _result(BINARY_OPS[op_name], INT, INT) == BOOL
+    assert _result(BINARY_OPS[op_name], FLOAT, FLOAT) == BOOL
 
 
 @pytest.mark.parametrize("op_name", ["=", "!="])
-def test_equality_resolves_same_scalar_kind_or_two_numbers(op_name: str) -> None:
+def test_equality_resolves_same_scalar_kind(op_name: str) -> None:
     op = BINARY_OPS[op_name]
     assert _result(op, TEXT, TEXT) == BOOL
     assert _result(op, BOOL, BOOL) == BOOL
-    assert _result(op, INT, FLOAT) == BOOL
+    assert _result(op, INT, INT) == BOOL
+    assert _result(op, FLOAT, FLOAT) == BOOL
     assert _result(op, TEXT, INT) is None
     assert _result(op, TIMESTAMP, TIMESTAMP) is None
     assert _result(op, StructType(fields=()), StructType(fields=())) is None
@@ -141,3 +178,20 @@ def test_deciding_side_drops_error_on_either_side(op_name: str, deciding: bool) 
     assert apply(not deciding, error) == error
     assert apply(error, not deciding) == error
     assert apply(None, error) == error
+
+
+# --- apply: one implementation per signature ----------------------------------
+
+
+def test_an_implementation_takes_only_its_signature_s_values() -> None:
+    """An operand the LQP builder did not cast fails loudly."""
+    with pytest.raises(AssertionError, match="1 is not a value of float"):
+        _binary_apply("+", FLOAT, FLOAT)(1, 0.5)
+    with pytest.raises(AssertionError, match="0.5 is not a value of int"):
+        _binary_apply("<", INT, INT)(1, 0.5)
+    with pytest.raises(AssertionError, match="True is not a value of int"):
+        _unary_apply("-", INT)(True)
+
+
+def test_int_division_stays_exact() -> None:
+    assert _binary_apply("/", INT, INT)(9007199254740993, 3) == 3002399751580331.0

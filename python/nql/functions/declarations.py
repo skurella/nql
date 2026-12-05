@@ -11,8 +11,11 @@ from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import (
     Aggregate,
     AggregateApply,
+    NoSignature,
     Signature,
+    SignatureChoice,
     check_signatures,
+    choose_signature,
     matching_signature,
 )
 from nql.planner import lqp
@@ -29,6 +32,7 @@ from nql.types import (
     struct_element,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from nql.types.catalog import Conversion, TypeCatalog
 
 
 class Default(Enum):
@@ -77,9 +81,10 @@ class NamedParameter(Parameter):
 
 class Call(ABC):
     """A call of a list function, as the function's `build` sees it: the
-    call's span and context K, and its arguments, each built when the
-    function asks for it, in the scoping its parameter declares. A function
-    asks for each argument the call gives exactly once."""
+    call's span and context K, the type catalog, and its arguments, each
+    built when the function asks for it, in the scoping its parameter
+    declares. A function asks for each argument the call gives exactly
+    once."""
 
     @property
     @abstractmethod
@@ -89,6 +94,12 @@ class Call(ABC):
     @abstractmethod
     def context(self) -> Cardinality: ...
 
+    @property
+    @abstractmethod
+    def type_catalog(self) -> TypeCatalog:
+        """The type catalog, whose implicit conversions a function chooses
+        its signature with."""
+
     @abstractmethod
     def uses_default_argument(self, name: str) -> bool:
         """Whether the call leaves out the argument for `name`, so that it
@@ -97,6 +108,12 @@ class Call(ABC):
     @abstractmethod
     def argument(self, name: str) -> lqp.LQPNode:
         """The LQP of a `VALUE` argument."""
+
+    @abstractmethod
+    def implicit_cast(self, name: str, conversion: Conversion) -> lqp.CastNode:
+        """The `VALUE` argument `name`, already built by `argument`,
+        converted by `conversion`: an implicit cast, which spans the
+        argument."""
 
     @abstractmethod
     def apply_argument(
@@ -155,14 +172,23 @@ class AggregateFunction(ListFunction, Aggregate):
 
     positional_parameters = (Parameter("operand"),)
 
+    @abstractmethod
+    def choose_signature(
+        self, element: NqlType, type_catalog: TypeCatalog
+    ) -> SignatureChoice[AggregateApply] | str:
+        """The signature for `element`, the type of one element of the
+        folded list relative to it, and the conversion declared implicit that
+        the element needs, if any; or a message saying why there is none."""
+
     def build(self, call: Call) -> lqp.LQPNode:
         """
         An aggregate's result is at its context K: the cardinality of the
         innermost enclosing projection, value projection, filter predicate, or
         `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
         it folds the first axis of the operand past K. The function's
-        `signature_for` finds the signature for one element: only `count` takes
-        elements that are lists.
+        `choose_signature` finds the signature for one element: only `count`
+        takes elements that are lists. Where the element must be converted
+        (`avg` of ints), the operand gets an implicit cast.
 
         - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
@@ -192,20 +218,25 @@ class AggregateFunction(ListFunction, Aggregate):
             operand_type, operand_type.cardinality[: len(cardinality) + 1]
         )
 
-        # The signature declared for that element folds the operand.
-        match self.signature_for(element):
-            case Signature() as signature:
-                result_type = self.result_type(signature)
-                return lqp.AggregateNode(
-                    output_type=NqlType(
-                        result_type.element, cardinality, optional=result_type.optional
-                    ),
-                    function=self,
-                    signature=signature,
-                    operand=operand,
-                )
+        # The signature chosen for that element folds the operand, cast
+        # where the element must be converted.
+        match self.choose_signature(element, call.type_catalog):
             case str(message):
                 raise AnnotationError(message, call.span)
+            case SignatureChoice() as choice:
+                pass
+        match choice.conversions:
+            case (Conversion() as conversion,):
+                operand = call.implicit_cast("operand", conversion)
+            case _:
+                pass
+        result_type = self.result_type(choice.signature)
+        return lqp.AggregateNode(
+            output_type=NqlType(result_type.element, cardinality, optional=result_type.optional),
+            function=self,
+            signature=choice.signature,
+            operand=operand,
+        )
 
 
 @dataclass(frozen=True)
@@ -223,6 +254,29 @@ class ScalarAggregateFunction(AggregateFunction):
         signature = matching_signature(self.signatures, (element.element,))
         if signature is None:
             return f"aggregate '{self.name}' not supported for this type"
+        if (problem := self._element_problem(element)) is not None:
+            return problem
+        return signature
+
+    def choose_signature(
+        self, element: NqlType, type_catalog: TypeCatalog
+    ) -> SignatureChoice[AggregateApply] | str:
+        match choose_signature(self.signatures, (element.element,), type_catalog):
+            case NoSignature.NONE_FITS:
+                return f"aggregate '{self.name}' not supported for this type"
+            case NoSignature.TIE:
+                return (
+                    f"aggregate '{self.name}' is ambiguous for this type:"
+                    " several signatures need the same number of conversions"
+                )
+            case SignatureChoice() as choice:
+                if (problem := self._element_problem(element)) is not None:
+                    return problem
+                return choice
+
+    def _element_problem(self, element: NqlType) -> str | None:
+        """Why `element`, whose element type a signature takes, is not one
+        this aggregate folds: a list, or optional."""
         if element.cardinality:
             return (
                 f"aggregate '{self.name}' takes a list of scalar elements, but each element here"
@@ -230,7 +284,7 @@ class ScalarAggregateFunction(AggregateFunction):
             )
         if element.optional:
             return f"aggregate '{self.name}' takes a list of elements that are not optional"
-        return signature
+        return None
 
 
 @dataclass(frozen=True)
@@ -247,6 +301,11 @@ class CountFunction(AggregateFunction):
 
     def signature_for(self, element: NqlType) -> Signature[AggregateApply] | str:
         return self.signature
+
+    def choose_signature(
+        self, element: NqlType, type_catalog: TypeCatalog
+    ) -> SignatureChoice[AggregateApply] | str:
+        return SignatureChoice(self.signature, conversions=())
 
 
 @dataclass(frozen=True)

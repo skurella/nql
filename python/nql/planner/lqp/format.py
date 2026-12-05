@@ -97,8 +97,10 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"unary_expr {operator.symbol} {self.visit(operand)}"
             case lqp.AggregateNode(function=function, operand=operand):
                 expr = f"aggregate {function.name} {self.visit(operand)}"
-            case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
-                expr = f"coalesce {self.visit(value)} {self.visit(fallback)} to_float {to_float}"
+            case lqp.CastNode(operand=operand, target=target):
+                expr = f"cast {self.visit(operand)} to {self._type_formatter.format(target)}"
+            case lqp.CoalesceNode(value=value, fallback=fallback):
+                expr = f"coalesce {self.visit(value)} {self.visit(fallback)}"
             case lqp.HasValueNode(operand=operand):
                 expr = f"has_value {self.visit(operand)}"
             case lqp.AssertPresentNode(operand=operand, depth=depth):

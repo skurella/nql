@@ -19,22 +19,13 @@ state.
 
 ## Goal
 
-Today the int/float mix is special-cased in several places on `main`:
-
-- each operator and aggregate has a typing function in
-  `python/nql/functions/builtins.py` that lists the int/float mixes it
-  accepts, and one implementation for both, where Python converts a mixed
-  pair without the plan showing it;
-- `??` records a `to_float` flag on its `CoalesceNode`, and the executor
-  converts an int itself.
-
-The goal is to replace these with one mechanism:
+The goal is one mechanism for primitives and the conversions between them:
 
 1. A **type catalog** declares the primitive types, the conversions between
    them and the type each literal form takes.
 2. Operators and aggregates are declared by **signatures**. The builder
    chooses a signature for each call and inserts an **implicit cast** where
-   an operand must be converted, so `??` needs no `to_float`.
+   an operand must be converted, so `??` needs no conversion of its own.
 3. A query can write an **explicit cast**, `x::T`, between primitives.
 4. Implicit and explicit casts are one LQP node. The semi-structured design
    (`docs/2026-11-28 semi-structured.md` on branch `semi-structured-design`,
@@ -74,7 +65,8 @@ visits = [ {id: 1, a: {b: {c: 1.5}}},  {id: 2, a: null},
            {id: 3, a: {b: null}},      {id: 4, a: {b: {c: null}}} ]
 ```
 
-Results marked "on `main`" were run. The others follow the rules below.
+Results marked "on `main`" or "Before implicit casts" were run. The others
+follow the rules below.
 Examples that name a dynamic value, `d` or `events`, refer to the JSON
 data of the semi-structured notes.
 Steps on an optional value, such as `zs.(it::float?)` and
@@ -163,12 +155,13 @@ avg          list of float -> float
 any all      list of bool -> bool
 ```
 
-- `/` keeps a signature for two ints, so that it keeps `main`'s results:
-  an int divided by an int is exact division on `main`. Casting first would change it: `big / 3` is
-  `3002399751580331.0` on `main`, and `3002399751580330.5` after a cast.
+- `/` keeps a signature for two ints, so that an int divided by an int
+  stays exact division, as before implicit casts. Casting first would
+  change it: `big / 3` is `3002399751580331.0`, and would be
+  `3002399751580330.5` after a cast.
 - `avg` has no int signature: `avg` of ints gets an implicit cast to
-  float, which gives the same result as `main`, where `avg` adds ints into
-  a float.
+  float, which gives the same result as before implicit casts, when `avg`
+  added ints into a float.
 - `count`, `group`, `flatten`, `??`, `has_value` and `!` keep their own
   typing: they take lists and structs as elements, or test whether a value
   is present. `count` gives the catalog's `int`; which number type the
@@ -200,11 +193,11 @@ otherwise the two element types must be equal, as on `main`.
 ## Decisions
 
 1. **`int -> float` is declared implicit (Decided, default type
-   catalog).** It keeps every mixed query that works on `main`. Results change for comparisons
+   catalog).** It keeps every mixed query that worked before implicit casts. Results change for comparisons
    between an int above 2^53 and a float (for `big`, which rounds down,
    `=`, `!=`, `<=` and `>`), and for the sum of an empty list of floats:
 
-   | Query | On `main` | With implicit casts |
+   | Query | Before implicit casts | With implicit casts |
    | --- | --- | --- |
    | `big = 9007199254740992.0` | `false` | `true`: `big` is rounded to a float first |
    | `big <= 9007199254740992.0` | `false` | `true` |
@@ -243,8 +236,7 @@ otherwise the two element types must be equal, as on `main`.
    %5 = binary_expr * %1 %4 : float @ (A,)
    ```
 
-   and `rows.(bonus ?? weight)`, which on `main` prints
-   `coalesce %1 %2 to_float True`:
+   and `rows.(bonus ?? weight)`:
 
    ```
    %2 = cast %1 to float? : float? @ (A,)

@@ -6,10 +6,12 @@ Nothing here depends on the planner, so LQP nodes can hold kernels."""
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import cast, overload
 
 from nql.errors import ExecutionError
 from nql.types import ElementType, NqlType, PrimitiveType
+from nql.types.catalog import Conversion, TypeCatalog
 from nql.values import ErrorValue, Value, error_among
 
 
@@ -82,6 +84,77 @@ def matching_signature[Apply](
     return None
 
 
+@dataclass(frozen=True)
+class SignatureChoice[Apply]:
+    """The signature chosen for a call, and per argument the conversion
+    declared implicit that it needs, or None where the argument's element is
+    the parameter's type. `count`, which reads no element, has no
+    parameters and no conversions."""
+
+    signature: Signature[Apply]
+    conversions: tuple[Conversion | None, ...]
+
+    def __post_init__(self) -> None:
+        parameters = self.signature.parameters
+        assert len(self.conversions) == len(parameters), (
+            f"{len(self.conversions)} conversions for parameters {parameters}"
+        )
+        for conversion, parameter in zip(self.conversions, parameters, strict=True):
+            if conversion is not None:
+                assert conversion.implicit, "an implicit cast of a conversion not declared implicit"
+                assert conversion.target == parameter, (
+                    f"a conversion to {conversion.target.name} for a parameter {parameter.name}"
+                )
+
+
+class NoSignature(Enum):
+    """Why no signature is chosen for a call."""
+
+    # No signature takes the arguments, as they are or converted.
+    NONE_FITS = "none_fits"
+    # Several take them with the same, fewest, conversions.
+    TIE = "tie"
+
+
+def choose_signature[Apply](
+    signatures: tuple[Signature[Apply], ...],
+    arguments: tuple[ElementType, ...],
+    type_catalog: TypeCatalog,
+) -> SignatureChoice[Apply] | NoSignature:
+    """The signature for a call whose arguments have these element types
+    (docs/2026-12-05 type catalog and casts.md, decision 11). A signature
+    fits when each argument is its parameter's type or converts to it by one
+    conversion declared implicit; chains are not followed. Of those that fit,
+    the one needing the fewest conversions in total is chosen, so an exact
+    match wins; several with the fewest are a tie."""
+    fits: list[SignatureChoice[Apply]] = []
+    for signature in signatures:
+        assert len(signature.parameters) == len(arguments), (
+            f"signature {signature.parameters} for {len(arguments)} argument(s)"
+        )
+        conversions: list[Conversion | None] = []
+        for argument, parameter in zip(arguments, signature.parameters, strict=True):
+            if argument == parameter:
+                conversions.append(None)
+            elif (conversion := type_catalog.implicit_conversion(argument, parameter)) is not None:
+                conversions.append(conversion)
+            else:
+                break
+        else:
+            fits.append(SignatureChoice(signature, tuple(conversions)))
+    if not fits:
+        return NoSignature.NONE_FITS
+
+    def conversion_count(choice: SignatureChoice[Apply]) -> int:
+        return sum(conversion is not None for conversion in choice.conversions)
+
+    fewest = min(conversion_count(choice) for choice in fits)
+    best = [choice for choice in fits if conversion_count(choice) == fewest]
+    if len(best) > 1:
+        return NoSignature.TIE
+    return best[0]
+
+
 def check_signatures[Apply](
     owner: str, signatures: tuple[Signature[Apply], ...], arity: int
 ) -> None:
@@ -129,8 +202,8 @@ class Aggregate(ABC):
     empty list). `takes_error_elements` says whether the implementation
     gets elements that are error values and decides itself what they mean,
     as `count`, `any` and `all` do; otherwise an error element makes the
-    aggregate that error. An implementation may raise OverflowError, as
-    `avg` of a huge int does; the executor turns it into an error value."""
+    aggregate that error. An implementation that raises ExecutionError or
+    OverflowError gives an error value."""
 
     name: str
     optional_result: bool = field(kw_only=True)
