@@ -75,10 +75,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         tok = children[0]
         return Literal(span=self._to_span(tok), value=float(tok), form="float")
 
-    def string_literal(self, children: list[Token]) -> Literal:
+    def text_literal(self, children: list[Token]) -> Literal:
         tok = children[0]
         return Literal(
-            span=self._to_span(tok), value=cast(str, _ast.literal_eval(str(tok))), form="string"
+            span=self._to_span(tok), value=cast(str, _ast.literal_eval(str(tok))), form="text"
         )
 
     def bool_literal(self, children: list[Token]) -> Literal:

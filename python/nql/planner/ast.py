@@ -25,7 +25,7 @@ type LiteralForm = CatalogLiteralForm | typing.Literal["bool"]
 
 @dataclass(eq=False)
 class Literal(Node):
-    """A scalar literal — int, float, string, or bool."""
+    """A scalar literal — int, float, text, or bool."""
 
     value: int | float | str | bool
     form: LiteralForm

@@ -60,7 +60,7 @@
 
 ?atom: FLOAT          -> float_literal
      | INT            -> int_literal
-     | ESCAPED_STRING -> string_literal
+     | ESCAPED_STRING -> text_literal
      | TRUE           -> bool_literal
      | FALSE          -> bool_literal
      | IDENT "(" call_args ")" -> call

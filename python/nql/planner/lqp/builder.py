@@ -184,7 +184,7 @@ class Builder:
         match node.form:
             case "bool":
                 output_type, value = NqlType(BOOL, optional=False), node.value
-            case "int" | "float" | "string" as form:
+            case "int" | "float" | "text" as form:
                 output_type, value = self._type_catalog.literal(form, node.value)
         literal = lqp.LiteralNode(output_type=output_type, value=value)
         self._spans.setdefault(literal, node.span)

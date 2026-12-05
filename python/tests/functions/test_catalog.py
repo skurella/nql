@@ -20,6 +20,7 @@ def _apply_product(values: list[Value]) -> Value:
 
 def _product_type(element: NqlType) -> NqlType | str:
     match element:
+        # dotted name: a bare INT here would capture, not compare
         case NqlType(element=default_catalog.INT, cardinality=(), optional=False):
             return NqlType(INT, optional=False)
         case _:
