@@ -51,13 +51,13 @@ those and `not`, `and`, `or`, and timestamps and structs have no operators.
 [arithmetic](query-language.md#arithmetic). `and` and `or` evaluate
 both operands, so `false and (1 / 0 = 1)` raises.
 
-Where the operand types match no row as they are, an `int` operand is
-converted to `float`, the one conversion the default type catalog declares
-implicit. The row that needs the fewest conversions is used, with one
-conversion at most per operand: `1 + 2` is the `int` `3`, `1 + 1.5` is `2.5`,
-and an `int` that no `float` holds exactly is rounded before it is compared,
-so `9007199254740993 = 9007199254740992.0` is `true`. Aggregates choose the
-same way: `avg` takes floats, so `avg` of ints converts each int.
+Each operator is declared for operands of one type. Where one operand is an
+`int` and the other a `float`, the `int` is converted to `float` first, the
+one conversion the default type catalog declares implicit: `1 + 2` is the
+`int` `3`, `1 + 1.5` is `2.5`, and an `int` that no `float` holds exactly is
+rounded before it is compared, so `9007199254740993 = 9007199254740992.0` is
+`true`. Aggregates choose the same way: `avg` takes floats, so `avg` of ints
+converts each int.
 
 Unary operators apply pointwise. For a binary operator, at least one operand
 must be at `K`; it is lifted to the other. Two operands longer than `K` are an

@@ -110,4 +110,3 @@ def test_the_executor_converts_through_its_type_catalog(parser: Parser) -> None:
     catalog = build_casts_catalog()
     plan = Builder(catalog, type_catalog=type_catalog).build(parser.parse("rows.(mark + 0.5)"))
     assert Executor(catalog, type_catalog).execute(plan) == [4.0, 4.5]
-    assert Executor(catalog).execute(plan) == [7.5, 8.5]

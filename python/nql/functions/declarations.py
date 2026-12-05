@@ -228,8 +228,10 @@ class AggregateFunction(ListFunction, Aggregate):
         match choice.conversions:
             case (Conversion() as conversion,):
                 operand = call.implicit_cast("operand", conversion)
-            case _:
+            case () | (None,):
                 pass
+            case conversions:
+                raise AssertionError(f"conversions for one operand: {conversions}")
         result_type = self.result_type(choice.signature)
         return lqp.AggregateNode(
             output_type=NqlType(result_type.element, cardinality, optional=result_type.optional),
