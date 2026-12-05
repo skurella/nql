@@ -185,7 +185,7 @@ otherwise the signatures that apply are those where each argument has the
     parameter's type or a conversion to it declared implicit
 exactly one applies -> insert an implicit cast on each argument that differs
 none applies        -> annotation error, as today
-several apply       -> annotation error: cast an operand (Recommended; see open questions)
+several apply       -> annotation error: cast an operand (decision 10)
 ```
 
 `x ?? fallback` uses the same idea: if one side's element type converts to
@@ -401,16 +401,17 @@ Rules that complete it:
      `[[7, 2], [8, 0]]`.
    - Its order is the written order.
 
+10. **Several signatures that apply give an annotation error (Decided,
+    language).** This cannot happen with today's types. With a later
+    `decimal` and both `int -> float` and `int -> decimal` implicit,
+    `avg(rows.mark)` would match `avg` on `list(float)` and on
+    `list(decimal)`; the query then casts its argument. `1 + 1.5`, with
+    `1.5` a decimal literal, is not ambiguous: only `(decimal, decimal)`
+    applies. Rejected: a preference the type catalog declares, as Postgres
+    prefers `double precision`; it can still be added later without
+    changing a query that works.
+
 ## Open questions
-
-### Several signatures that apply (Recommended)
-
-This cannot happen with today's types. With a later `decimal`, and both
-`int -> float` and `int -> decimal` implicit, a call could match two
-signatures. **Recommended:** an annotation error. Results then do not
-depend on the order of declarations, which the packages notes rule out
-("never by import order"), and the rule can be relaxed later without
-changing a query that works.
 
 ### Exact text forms (Open, decided in roadmap item 5)
 
@@ -451,8 +452,7 @@ Each item is one pull request, in this order.
    until item 5), the
    conversion `int -> float`, choosing a signature, one
    implementation per signature, `??` through an implicit cast without
-   `to_float`, the display, and `docs/types.md` and `docs/lqp.md`. It needs
-   the owner's answer on several signatures that apply. It
+   `to_float`, the display, and `docs/types.md` and `docs/lqp.md`. It
    reports the changes under decision 1 with `querydiff` on the corpus and
    generated queries, and asks the owner to confirm the plan graph and
    playground rendering.
