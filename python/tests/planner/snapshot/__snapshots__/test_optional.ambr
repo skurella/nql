@@ -1032,15 +1032,20 @@
   ast:
     coalesce @0:17
       name_ref "flag" @0:4
-      binary_expr = @8:17
-        unary_expr not @8:13
+      unary_expr not @8:17
+        binary_expr = @12:17
           literal 1 @12:13
-        literal 2 @16:17
-  annotation error:
-    unary 'not' not supported for this type
-  
-    1 | flag ?? not 1 = 2
-      |         ^^^^^
+          literal 2 @16:17
+  type: bool
+  plan:
+    %0 = scan 'flag' : bool?
+    %1 = literal 1 : int
+    %2 = literal 2 : int
+    %3 = binary_expr = %1 %2 : bool
+    %4 = unary_expr not %3 : bool
+    %5 = coalesce %0 %4 to_float False : bool
+  result:
+    true
   '''
 # ---
 # name: test_optional[flag and 1 // 0 = 1]

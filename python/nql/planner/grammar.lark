@@ -16,7 +16,11 @@
 ?or_expr: or_expr OR and_expr -> or_expr
         | and_expr
 
-?and_expr: and_expr AND comparison -> and_expr
+?and_expr: and_expr AND not_expr -> and_expr
+         | not_expr
+
+// `not` binds looser than comparison: `not a = b` is `not (a = b)`.
+?not_expr: NOT not_expr -> not_expr
          | comparison
 
 ?comparison: sum COMPARE sum -> comparison_expr
@@ -33,7 +37,6 @@
      | factor
 
 ?factor: "-" factor -> neg
-       | NOT factor -> not_expr
        | postfix
 
 // `x.body`: the body is applied to each element of `x`, and dots group to
@@ -102,7 +105,9 @@ NOT: "not"
 // Named, with priority: an anonymous "=>" would lose to COMPARE "=".
 ARROW.2: "=>"
 COMPARE: "=" | "!=" | "<=" | ">=" | "<" | ">"
-IDENT: /[a-zA-Z_][a-zA-Z0-9_]*/
+// `not` is reserved, also where the grammar does not expect it: `1 + not x`
+// is an error at `not`.
+IDENT: /(?!not\b)[a-zA-Z_][a-zA-Z0-9_]*/
 %import common.INT
 %import common.FLOAT
 %import common.ESCAPED_STRING

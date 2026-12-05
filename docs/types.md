@@ -56,10 +56,6 @@ must be at `K`; it is lifted to the other. Two operands longer than `K` are an
 annotation error: `students.cohort + 1` is valid and
 `students.cohort + students.cohort` is not.
 
-Because prefix `not` binds more tightly than comparison (see
-[operator precedence](query-language.md#operator-precedence)), `not a = b`
-parses as `(not a) = b`.
-
 ### Postfix steps and the pipe
 
 | Construct | Typing rule |

@@ -755,16 +755,25 @@
     dot @0:32
       bracket @0:27
         name_ref "students" @0:8
-        binary_expr = @9:26
-          unary_expr not @9:19
+        unary_expr not @9:26
+          binary_expr = @13:26
             name_ref "cohort" @13:19
-          literal 2024 @22:26
+            literal 2024 @22:26
       field_access "name" @0:32
-  annotation error:
-    unary 'not' not supported for this type
-  
-    1 | students[not cohort = 2024].name
-      |          ^^^^^^^^^^
+  type: text @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = literal 2024 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = unary_expr not %4 : bool @ (A,)
+    %6 = filter %0 by %5 : {name: text, cohort: int} @ (B,)
+    %7 = field_access %6 "name" : text @ (B,)
+  result:
+    [
+      "Grace"
+    ]
   '''
 # ---
 # name: test_filter[students[true]]
