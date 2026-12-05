@@ -338,10 +338,10 @@ class Generator:
         # An int: a count, a field, a sum.
         if kind == 1:
             return self.scalar(env, depth), ANY_INT
-        # A struct literal, applied to `{}`, so `*` expands nothing.
+        # A struct literal: it binds nothing, so its fields see the names
+        # around it, `it` included.
         if kind == 8:
-            binder, inner = self.bind(env, Struct(()))
-            return f"{{{binder}{self.fields(inner, depth - 1, {})}}}", Struct(())
+            return f"{{{self.fields(env, depth - 1, {})}}}", Struct(())
         # The rest step over a source: preferably a list, now and then one
         # that itself ends with a step, so the second step continues it.
         found = (

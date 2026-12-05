@@ -208,6 +208,45 @@
     ]
   '''
 # ---
+# name: test_values[results | {*}]
+  '''
+  query: results | {*}
+  ast:
+    pipe @0:13
+      input:
+        name_ref "results" @0:7
+      body:
+        struct @10:13
+          star @11:12
+  type: {}
+  plan:
+    %0 = projection {} : {}
+  result:
+    {}
+  '''
+# ---
+# name: test_values[results.({*})]
+  '''
+  query: results.({*})
+  ast:
+    path @0:13
+      name_ref "results" @0:7
+      value_projection @0:13
+        struct @9:12
+          star @10:11
+  type: {} @ (A,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+  result:
+    [
+      {},
+      {},
+      {},
+      {}
+    ]
+  '''
+# ---
 # name: test_values[term]
   '''
   query: term

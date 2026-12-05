@@ -1053,27 +1053,11 @@
             path @29:36
               name_ref "c" @29:30
               field_access "title" @29:36
-  type: {e: {}, t: text} @ (A,)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
-    %2 = field_access %0 "title" : text @ (A,)
-    %3 = projection from %0 {e: %1, t: %2} : {e: {}, t: text} @ (A,)
-  result:
-    [
-      {
-        "e": {},
-        "t": "Signals and Systems"
-      },
-      {
-        "e": {},
-        "t": "Information Theory"
-      },
-      {
-        "e": {},
-        "t": "VLSI Design"
-      }
-    ]
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | courses.(c => {g => e: g, t: c.title})
+      |                ^
   '''
 # ---
 # name: test_binder[courses.(it => count(it.lectures))]
@@ -1247,28 +1231,11 @@
               named_field "n" @34:46
                 call "count" @37:46
                   name_ref "ls" @43:45
-  type: {c: {}, n: int} @ (A,)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
-    %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %3 = aggregate count %2 : int @ (A,)
-    %4 = projection from %0 {c: %1, n: %3} : {c: {}, n: int} @ (A,)
-  result:
-    [
-      {
-        "c": {},
-        "n": 3
-      },
-      {
-        "c": {},
-        "n": 3
-      },
-      {
-        "c": {},
-        "n": 3
-      }
-    ]
+  annotation error:
+    'it' is not bound here: the binder 'ls' takes its place
+  
+    1 | courses.(lectures | ls => {c: it, n: count(ls)})
+      |                               ^^
   '''
 # ---
 # name: test_binder[courses.(staff_name => lectures.{t: staff_name})]
@@ -1711,77 +1678,11 @@
                 name_ref "g" @30:31
               named_field "w" @33:40
                 name_ref "week" @36:40
-  type: {x: {e: {}, w: int}} @ (A, B)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %2 = projection from %1 {} : {} @ (A, B)
-    %3 = field_access %1 "week" : int @ (A, B)
-    %4 = projection from %1 {e: %2, w: %3} : {e: {}, w: int} @ (A, B)
-    %5 = projection from %1 {x: %4} : {x: {e: {}, w: int}} @ (A, B)
-  result:
-    [
-      [
-        {
-          "x": {
-            "e": {},
-            "w": 1
-          }
-        },
-        {
-          "x": {
-            "e": {},
-            "w": 2
-          }
-        },
-        {
-          "x": {
-            "e": {},
-            "w": 3
-          }
-        }
-      ],
-      [
-        {
-          "x": {
-            "e": {},
-            "w": 1
-          }
-        },
-        {
-          "x": {
-            "e": {},
-            "w": 2
-          }
-        },
-        {
-          "x": {
-            "e": {},
-            "w": 3
-          }
-        }
-      ],
-      [
-        {
-          "x": {
-            "e": {},
-            "w": 1
-          }
-        },
-        {
-          "x": {
-            "e": {},
-            "w": 2
-          }
-        },
-        {
-          "x": {
-            "e": {},
-            "w": 3
-          }
-        }
-      ]
-    ]
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | courses.lectures.{x: {g => e: g, w: week}}
+      |                       ^
   '''
 # ---
 # name: test_binder[courses.lectures[l => it.week > 1]]
@@ -2261,28 +2162,87 @@
               binder "c" @18:19
               named_field "a" @23:27
                 name_ref "c" @26:27
-  type: {x: {a: {}}} @ (A,)
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | courses.{c => x: {c => a: c}}
+      |                   ^
+  '''
+# ---
+# name: test_binder[courses.{g => a: 1, a: 2}]
+  '''
+  query: courses.{g => a: 1, a: 2}
+  ast:
+    path @0:25
+      name_ref "courses" @0:7
+      struct_projection @0:25
+        struct @8:25
+          binder "g" @9:10
+          named_field "a" @14:18
+            literal 1 @17:18
+          named_field "a" @20:24
+            literal 2 @23:24
+  annotation error:
+    duplicate field 'a'
+  
+    1 | courses.{g => a: 1, a: 2}
+      |                     ^^^^
+  '''
+# ---
+# name: test_binder[courses.{g => a: 1}.{b: g}]
+  '''
+  query: courses.{g => a: 1}.{b: g}
+  ast:
+    path @0:26
+      name_ref "courses" @0:7
+      struct_projection @0:19
+        struct @8:19
+          binder "g" @9:10
+          named_field "a" @14:18
+            literal 1 @17:18
+      struct_projection @0:26
+        struct @20:26
+          named_field "b" @21:25
+            name_ref "g" @24:25
+  annotation error:
+    name 'g' not in scope
+  
+    1 | courses.{g => a: 1}.{b: g}
+      |                         ^
+  '''
+# ---
+# name: test_binder[courses.{g => g: 1, h: g}]
+  '''
+  query: courses.{g => g: 1, h: g}
+  ast:
+    path @0:25
+      name_ref "courses" @0:7
+      struct_projection @0:25
+        struct @8:25
+          binder "g" @9:10
+          named_field "g" @14:18
+            literal 1 @17:18
+          named_field "h" @20:24
+            name_ref "g" @23:24
+  type: {g: int, h: int} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
-    %2 = projection from %0 {a: %1} : {a: {}} @ (A,)
-    %3 = projection from %0 {x: %2} : {x: {a: {}}} @ (A,)
+    %1 = literal 1 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = projection from %0 {g: %2, h: %2} : {g: int, h: int} @ (A,)
   result:
     [
       {
-        "x": {
-          "a": {}
-        }
+        "g": 1,
+        "h": 1
       },
       {
-        "x": {
-          "a": {}
-        }
+        "g": 1,
+        "h": 1
       },
       {
-        "x": {
-          "a": {}
-        }
+        "g": 1,
+        "h": 1
       }
     ]
   '''
@@ -2556,34 +2516,11 @@
                 name_ref "g" @21:22
               named_field "t" @24:32
                 name_ref "title" @27:32
-  type: {x: {a: {}, t: text}} @ (A,)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
-    %2 = field_access %0 "title" : text @ (A,)
-    %3 = projection from %0 {a: %1, t: %2} : {a: {}, t: text} @ (A,)
-    %4 = projection from %0 {x: %3} : {x: {a: {}, t: text}} @ (A,)
-  result:
-    [
-      {
-        "x": {
-          "a": {},
-          "t": "Signals and Systems"
-        }
-      },
-      {
-        "x": {
-          "a": {},
-          "t": "Information Theory"
-        }
-      },
-      {
-        "x": {
-          "a": {},
-          "t": "VLSI Design"
-        }
-      }
-    ]
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | courses.{x: {g => a: g, t: title}}
+      |              ^
   '''
 # ---
 # name: test_binder[courses.{x: {g => l: lectures.{e: g, week}}}]
@@ -2606,73 +2543,11 @@
                         name_ref "g" @34:35
                       named_field "week" @37:41
                         name_ref "week" @37:41
-  type: {x: {l: {e: {}, week: int} @ (B,)}} @ (A,)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %2 = projection from %0 {} : {} @ (A,)
-    %3 = lift %2 to %1 zip_depth 1 : {} @ (A, B)
-    %4 = field_access %1 "week" : int @ (A, B)
-    %5 = projection from %1 {e: %3, week: %4} : {e: {}, week: int} @ (A, B)
-    %6 = projection from %0 {l: %5} : {l: {e: {}, week: int} @ (B,)} @ (A,)
-    %7 = projection from %0 {x: %6} : {x: {l: {e: {}, week: int} @ (B,)}} @ (A,)
-  result:
-    [
-      {
-        "x": {
-          "l": [
-            {
-              "e": {},
-              "week": 1
-            },
-            {
-              "e": {},
-              "week": 2
-            },
-            {
-              "e": {},
-              "week": 3
-            }
-          ]
-        }
-      },
-      {
-        "x": {
-          "l": [
-            {
-              "e": {},
-              "week": 1
-            },
-            {
-              "e": {},
-              "week": 2
-            },
-            {
-              "e": {},
-              "week": 3
-            }
-          ]
-        }
-      },
-      {
-        "x": {
-          "l": [
-            {
-              "e": {},
-              "week": 1
-            },
-            {
-              "e": {},
-              "week": 2
-            },
-            {
-              "e": {},
-              "week": 3
-            }
-          ]
-        }
-      }
-    ]
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | courses.{x: {g => l: lectures.{e: g, week}}}
+      |              ^
   '''
 # ---
 # name: test_binder[courses.{x: {g => t: it.title}}]
@@ -2691,10 +2566,10 @@
                   name_ref "it" @21:23
                   field_access "title" @21:29
   annotation error:
-    'it' is not bound here: the binder 'g' takes its place
+    a struct literal takes no binder
   
     1 | courses.{x: {g => t: it.title}}
-      |                      ^^
+      |              ^
   '''
 # ---
 # name: test_binder[courses.{x: {g => y: {h => a: g, b: h}}}]
@@ -2715,41 +2590,11 @@
                     name_ref "g" @30:31
                   named_field "b" @33:37
                     name_ref "h" @36:37
-  type: {x: {y: {a: {}, b: {}}}} @ (A,)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
-    %2 = projection from %0 {} : {} @ (A,)
-    %3 = projection from %0 {a: %1, b: %2} : {a: {}, b: {}} @ (A,)
-    %4 = projection from %0 {y: %3} : {y: {a: {}, b: {}}} @ (A,)
-    %5 = projection from %0 {x: %4} : {x: {y: {a: {}, b: {}}}} @ (A,)
-  result:
-    [
-      {
-        "x": {
-          "y": {
-            "a": {},
-            "b": {}
-          }
-        }
-      },
-      {
-        "x": {
-          "y": {
-            "a": {},
-            "b": {}
-          }
-        }
-      },
-      {
-        "x": {
-          "y": {
-            "a": {},
-            "b": {}
-          }
-        }
-      }
-    ]
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | courses.{x: {g => y: {h => a: g, b: h}}}
+      |              ^
   '''
 # ---
 # name: test_binder[courses.{x: {it => e: it}}]
@@ -2765,30 +2610,11 @@
               binder "it" @13:15
               named_field "e" @19:24
                 name_ref "it" @22:24
-  type: {x: {e: {}}} @ (A,)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
-    %2 = projection from %0 {e: %1} : {e: {}} @ (A,)
-    %3 = projection from %0 {x: %2} : {x: {e: {}}} @ (A,)
-  result:
-    [
-      {
-        "x": {
-          "e": {}
-        }
-      },
-      {
-        "x": {
-          "e": {}
-        }
-      },
-      {
-        "x": {
-          "e": {}
-        }
-      }
-    ]
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | courses.{x: {it => e: it}}
+      |              ^^
   '''
 # ---
 # name: test_binder[courses[c => {g => a: it.title}.a = "x"]]
@@ -2810,10 +2636,40 @@
             field_access "a" @13:33
           literal 'x' @36:39
   annotation error:
-    'it' is not bound here: the binder 'g' takes its place
+    a struct literal takes no binder
   
     1 | courses[c => {g => a: it.title}.a = "x"]
-      |                       ^^
+      |               ^
+  '''
+# ---
+# name: test_binder[courses[false].{g => x: {a: g.title}}]
+  '''
+  query: courses[false].{g => x: {a: g.title}}
+  ast:
+    path @0:37
+      name_ref "courses" @0:7
+      bracket @0:14
+        literal False @8:13
+      struct_projection @0:37
+        struct @15:37
+          binder "g" @16:17
+          named_field "x" @21:36
+            struct @24:36
+              named_field "a" @25:35
+                path @28:35
+                  name_ref "g" @28:29
+                  field_access "title" @28:35
+  type: {x: {a: text}} @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+    %4 = field_access %3 "title" : text @ (D,)
+    %5 = projection from %3 {a: %4} : {a: text} @ (D,)
+    %6 = projection from %3 {x: %5} : {x: {a: text}} @ (D,)
+  result:
+    []
   '''
 # ---
 # name: test_binder[courses[false].{x: {g => a: g}}]
@@ -2831,17 +2687,11 @@
               binder "g" @20:21
               named_field "a" @25:29
                 name_ref "g" @28:29
-  type: {x: {a: {}}} @ (D,)
-  plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = literal False : bool
-    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
-    %3 = filter %0 by %2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
-    %4 = projection from %3 {} : {} @ (D,)
-    %5 = projection from %3 {a: %4} : {a: {}} @ (D,)
-    %6 = projection from %3 {x: %5} : {x: {a: {}}} @ (D,)
-  result:
-    []
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | courses[false].{x: {g => a: g}}
+      |                     ^
   '''
 # ---
 # name: test_binder[group(results, by: {g: grade}, into: {g => n: count(g)})]
@@ -3707,10 +3557,10 @@
                 call "count" @54:63
                   name_ref "it" @60:62
   annotation error:
-    aggregate 'count' operand has nothing to fold beneath the enclosing context
+    'it' is not bound here: the binder 'g' takes its place
   
     1 | group(results, by: {student_name}, into: {g => x: {n: count(it)}})
-      |                                                       ^^^^^^^^^
+      |                                                             ^^
   '''
 # ---
 # name: test_binder[group(results, by: {student_name}, into: {g =>})]
@@ -3907,46 +3757,11 @@
               named_field "n" @57:72
                 call "count" @60:72
                   name_ref "grade" @66:71
-  type: {student_name: text, x: {e: {}, n: int}} @ (B,)
-  plan:
-    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
-    %1 = field_access %0 "student_name" : text @ (A,)
-    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
-    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
-    %4 = field_access %3 "key" : {student_name: text} @ (B,)
-    %5 = field_access %4 "student_name" : text @ (B,)
-    %6 = projection from %4 {} : {} @ (B,)
-    %7 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
-    %8 = field_access %7 "grade" : int @ (B, C)
-    %9 = aggregate count %8 : int @ (B,)
-    %10 = projection from %4 {e: %6, n: %9} : {e: {}, n: int} @ (B,)
-    %11 = projection from %4 {x: %10} : {x: {e: {}, n: int}} @ (B,)
-    %12 = field_access %11 "x" : {e: {}, n: int} @ (B,)
-    %13 = projection from %3 {student_name: %5, x: %12} : {student_name: text, x: {e: {}, n: int}} @ (B,)
-  result:
-    [
-      {
-        "student_name": "Ada",
-        "x": {
-          "e": {},
-          "n": 2
-        }
-      },
-      {
-        "student_name": "Grace",
-        "x": {
-          "e": {},
-          "n": 1
-        }
-      },
-      {
-        "student_name": "Katherine",
-        "x": {
-          "e": {},
-          "n": 1
-        }
-      }
-    ]
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})
+      |                                               ^
   '''
 # ---
 # name: test_binder[group(results, by: {student_name}, into: {x: {h => n: count(it)}})]
@@ -3968,10 +3783,10 @@
                 call "count" @54:63
                   name_ref "it" @60:62
   annotation error:
-    'it' is not bound here: the binder 'h' takes its place
+    a struct literal takes no binder
   
     1 | group(results, by: {student_name}, into: {x: {h => n: count(it)}})
-      |                                                             ^^
+      |                                               ^
   '''
 # ---
 # name: test_binder[results | it => count(it)]
@@ -4080,10 +3895,10 @@
             call "count" @19:28
               name_ref "it" @25:27
   annotation error:
-    'it' is not bound here: the binder 'g' takes its place
+    a struct literal takes no binder
   
     1 | results | {g => n: count(it)}
-      |                          ^^
+      |            ^
   '''
 # ---
 # name: test_binder[results | {g => n: count(results), e: g}]
@@ -4101,17 +3916,11 @@
               name_ref "results" @25:32
           named_field "e" @35:39
             name_ref "g" @38:39
-  type: {n: int, e: {}}
-  plan:
-    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
-    %1 = aggregate count %0 : int
-    %2 = projection {} : {}
-    %3 = projection {n: %1, e: %2} : {n: int, e: {}}
-  result:
-    {
-      "e": {},
-      "n": 4
-    }
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | results | {g => n: count(results), e: g}
+      |            ^
   '''
 # ---
 # name: test_binder[results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})]
@@ -4422,11 +4231,11 @@
       binder "g" @1:2
       star @6:7
       star @9:10
-  type: {}
-  plan:
-    %0 = projection {} : {}
-  result:
-    {}
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | {g => *, *}
+      |  ^
   '''
 # ---
 # name: test_binder[{g => *, a: g}]
@@ -4438,14 +4247,11 @@
       star @6:7
       named_field "a" @9:13
         name_ref "g" @12:13
-  type: {a: {}}
-  plan:
-    %0 = projection {} : {}
-    %1 = projection {a: %0} : {a: {}}
-  result:
-    {
-      "a": {}
-    }
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | {g => *, a: g}
+      |  ^
   '''
 # ---
 # name: test_binder[{g => a: 1, a: 2}]
@@ -4459,10 +4265,10 @@
       named_field "a" @12:16
         literal 2 @15:16
   annotation error:
-    duplicate field 'a'
+    a struct literal takes no binder
   
     1 | {g => a: 1, a: 2}
-      |             ^^^^
+      |  ^
   '''
 # ---
 # name: test_binder[{g => a: 1}.{b: g}]
@@ -4479,10 +4285,10 @@
           named_field "b" @13:17
             name_ref "g" @16:17
   annotation error:
-    name 'g' not in scope
+    a struct literal takes no binder
   
     1 | {g => a: 1}.{b: g}
-      |                 ^
+      |  ^
   '''
 # ---
 # name: test_binder[{g => a: it}]
@@ -4494,10 +4300,10 @@
       named_field "a" @6:11
         name_ref "it" @9:11
   annotation error:
-    'it' is not bound here: the binder 'g' takes its place
+    a struct literal takes no binder
   
     1 | {g => a: it}
-      |          ^^
+      |  ^
   '''
 # ---
 # name: test_binder[{g => g: 1, h: g}]
@@ -4510,15 +4316,11 @@
         literal 1 @9:10
       named_field "h" @12:16
         name_ref "g" @15:16
-  type: {g: int, h: int}
-  plan:
-    %0 = literal 1 : int
-    %1 = projection {g: %0, h: %0} : {g: int, h: int}
-  result:
-    {
-      "g": 1,
-      "h": 1
-    }
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | {g => g: 1, h: g}
+      |  ^
   '''
 # ---
 # name: test_binder[{g => x: g}]
@@ -4529,14 +4331,11 @@
       binder "g" @1:2
       named_field "x" @6:10
         name_ref "g" @9:10
-  type: {x: {}}
-  plan:
-    %0 = projection {} : {}
-    %1 = projection {x: %0} : {x: {}}
-  result:
-    {
-      "x": {}
-    }
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | {g => x: g}
+      |  ^
   '''
 # ---
 # name: test_binder[{g => }]
@@ -4545,11 +4344,11 @@
   ast:
     struct @0:7
       binder "g" @1:2
-  type: {}
-  plan:
-    %0 = projection {} : {}
-  result:
-    {}
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | {g => }
+      |  ^
   '''
 # ---
 # name: test_binder[{it => a: 1}]
@@ -4560,13 +4359,10 @@
       binder "it" @1:3
       named_field "a" @7:11
         literal 1 @10:11
-  type: {a: int}
-  plan:
-    %0 = literal 1 : int
-    %1 = projection {a: %0} : {a: int}
-  result:
-    {
-      "a": 1
-    }
+  annotation error:
+    a struct literal takes no binder
+  
+    1 | {it => a: 1}
+      |  ^^
   '''
 # ---
