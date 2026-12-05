@@ -12,8 +12,10 @@ examples.
 **Decided** marks a decision the owner took; each can be revisited.
 **Recommended** marks a proposal the owner has not answered. **Open** marks
 a question still being discussed. Each decision also says whether it is
-**language** semantics, which the spec states, or an **implementation**
-choice, which it does not.
+**language** semantics, which the spec states; a property of the
+**default type catalog**, which another type catalog may declare
+differently; or an **implementation** choice, which the spec does not
+state.
 
 ## Goal
 
@@ -208,8 +210,8 @@ Rules that complete it:
 
 ## Decisions
 
-1. **`int -> float` is declared implicit (Decided, language).** It keeps
-   every mixed query that works on `main`. Results change for comparisons
+1. **`int -> float` is declared implicit (Decided, default type
+   catalog).** It keeps every mixed query that works on `main`. Results change for comparisons
    between an int above 2^53 and a float (for `big`, which rounds down,
    `=`, `!=`, `<=` and `>`), and for the sum of an empty list of floats:
 
@@ -255,7 +257,8 @@ Rules that complete it:
    %4 = coalesce %2 %3 : float @ (A,)
    ```
 
-3. **The conversions of the default type catalog (Decided, language).**
+3. **The conversions of the default type catalog (Decided, default type
+   catalog).**
    Rows are the source, columns the target; "-" means no conversion, so
    `x::T` and `x::?T` are annotation errors. A conversion keeps the value,
    up to the target's precision, or fails.
