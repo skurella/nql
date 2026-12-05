@@ -347,61 +347,61 @@ Rules that complete it:
    `events::list(struct{id: int})`. Implicit casts are unaffected: the
    builder inserts them where a signature needs them.
 
+8. **A list type is written `list(T)` (Decided, language).**
+
+   `list(float?)?`, the spelling of `docs/types.md` and the semi-structured
+   prototype, rather than `float?[]?`, or both.
+
+   | Type | `list(T)` | `T[]` |
+   | --- | --- | --- |
+   | a list of optional floats | `list(float?)` | `float?[]` |
+   | an optional list of optional floats | `list(float?)?` | `float?[]?` |
+   | a list of lists of ints | `list(list(int))` | `int[][]` |
+
+   **In other languages.** Postgres, DuckDB, TypeScript and C# write lists as
+   `T[]` (C#: `int?[]?` with nullable reference types). BigQuery writes
+   `ARRAY<T>`, Kotlin `List<T>`, Python `list[T]`; most of these use a named
+   form for their other parametric types, as DuckDB does with `MAP(K, V)`.
+
+   - `list(T)` has the form of the other parametric types the packages notes
+     expect, such as `map(K, V)`, and of `struct{…}`, and cannot be confused
+     with a bracket. It is longer, and nested lists stack parentheses.
+   - `T[]` is short and familiar to Postgres users, and each `?` follows what
+     it makes optional. But `[` after a cast can also start a filter:
+     `x::int[]` and `x::int[it > 0]` are told apart only by whether the
+     brackets are empty, and the planned indexing `[n]` on ordered tables
+     (`docs/query-language.md`) would add a third reading.
+   - Both: Postgres habits work, but a query and its plan text may spell one
+     type two ways.
+
+   `list(T)` only. By decision 7, every explicit cast of a
+   list writes a list type, so this is needed for roadmap item 5. The owner
+   plans to describe whether a list's order must be preserved, as for a SQL
+   table, by a property of `list` of the same kind as the order of a
+   `desc` or `collate` key, rather than by a second collection type such as
+   `table` beside `ordered_table` (`docs/query-language.md`). `list(T)` can
+   then take that property as a further argument if it belongs in the type;
+   `T[]` has no place for one. Brackets then mean values only: list literals,
+   filters and indexing.
+
+9. **List literals are written `[1, 2, 3]` (Decided, language; not in this roadmap).**
+
+   `[1, 2, 3]`. A filter or index `[…]` follows an expression, while a
+   literal starts one, as in Python and JavaScript: `[1, 2, 3][it > 1]` is
+   `[2, 3]`.
+
+   - The element type is the common type by implicit conversions:
+     `[1, 2.5]` is `[1.0, 2.5]`, of type `list(float)`; `[1, "a"]` is an
+     annotation error.
+   - `[]` has no element type of its own and needs a cast: `[]::list(int)`.
+     A type from context, as in `ys ?? []`, can come later without changing
+     a query that works.
+   - Each element is evaluated in the enclosing context `K`, and the literal
+     mints a fresh alignment for its elements: `rows.([mark, bonus ?? 0])` is
+     `[[7, 2], [8, 0]]`.
+   - Its order is the written order.
+
 ## Open questions
-
-### How a list type is written in a cast target (Open)
-
-`list(float?)?`, the spelling of `docs/types.md` and the semi-structured
-prototype, or `float?[]?`, or both.
-
-| Type | `list(T)` | `T[]` |
-| --- | --- | --- |
-| a list of optional floats | `list(float?)` | `float?[]` |
-| an optional list of optional floats | `list(float?)?` | `float?[]?` |
-| a list of lists of ints | `list(list(int))` | `int[][]` |
-
-**In other languages.** Postgres, DuckDB, TypeScript and C# write lists as
-`T[]` (C#: `int?[]?` with nullable reference types). BigQuery writes
-`ARRAY<T>`, Kotlin `List<T>`, Python `list[T]`; most of these use a named
-form for their other parametric types, as DuckDB does with `MAP(K, V)`.
-
-- `list(T)` has the form of the other parametric types the packages notes
-  expect, such as `map(K, V)`, and of `struct{…}`, and cannot be confused
-  with a bracket. It is longer, and nested lists stack parentheses.
-- `T[]` is short and familiar to Postgres users, and each `?` follows what
-  it makes optional. But `[` after a cast can also start a filter:
-  `x::int[]` and `x::int[it > 0]` are told apart only by whether the
-  brackets are empty, and the planned indexing `[n]` on ordered tables
-  (`docs/query-language.md`) would add a third reading.
-- Both: Postgres habits work, but a query and its plan text may spell one
-  type two ways.
-
-**Recommended: `list(T)` only.** By decision 7, every explicit cast of a
-list writes a list type, so this is needed for roadmap item 5. The owner
-plans to describe whether a list's order must be preserved, as for a SQL
-table, by a property of `list` of the same kind as the order of a
-`desc` or `collate` key, rather than by a second collection type such as
-`table` beside `ordered_table` (`docs/query-language.md`). `list(T)` can
-then take that property as a further argument if it belongs in the type;
-`T[]` has no place for one. Brackets then mean values only: list literals,
-filters and indexing.
-
-### List literals (Recommended, not in this roadmap)
-
-`[1, 2, 3]`. A filter or index `[…]` follows an expression, while a
-literal starts one, as in Python and JavaScript: `[1, 2, 3][it > 1]` is
-`[2, 3]`.
-
-- The element type is the common type by implicit conversions:
-  `[1, 2.5]` is `[1.0, 2.5]`, of type `list(float)`; `[1, "a"]` is an
-  annotation error.
-- `[]` has no element type of its own and needs a cast: `[]::list(int)`.
-  A type from context, as in `ys ?? []`, can come later without changing
-  a query that works.
-- Each element is evaluated in the enclosing context `K`, and the literal
-  mints a fresh alignment for its elements: `rows.([mark, bonus ?? 0])` is
-  `[[7, 2], [8, 0]]`.
-- Its order is the written order.
 
 ### Several signatures that apply (Recommended)
 
@@ -457,7 +457,7 @@ Each item is one pull request, in this order.
    generated queries, and asks the owner to confirm the plan graph and
    playground rendering.
 5. **Explicit casts between primitives.** `x::T` and `x::?T`, decisions 3 to
-   5 and 7, how a list type is written, the plan text of `::?` for the
+   5, 7 and 8, the plan text of `::?` for the
    owner to confirm, `docs/query-language.md`,
    and the language tour, the Language page's planned features and the
    landing roadmap on the site. `querydiff compare origin/main` on the
@@ -481,6 +481,6 @@ type catalog and `CastNode`.
 - **An implicit cast of a dynamic argument**, such as the semi-structured
   notes' deferred `count(doc)` meaning `count(doc::list(dynamic))`. It would
   need an exception to rule 1 of "Choosing a signature".
-- **List literals**, discussed under open questions.
+- **List literals**, decided in decision 9.
 - **New types** such as `date` or `decimal`.
 - **Ints beyond the range of a float**, an edge case left for later.
