@@ -541,6 +541,9 @@ class Builder:
                 assert parameters[name].scoping is Scoping.VALUE
                 return builder.visit(arguments[name], scope)
 
+            def argument_span(self, name: str) -> Span:
+                return arguments[name].span
+
             def uses_default_argument(self, name: str) -> bool:
                 return name not in given_parameters
 

@@ -8,12 +8,6 @@
       ]
     },
     {
-      "name": "Optional values",
-      "examples": [
-        { "query": "count(transcript.marks)", "comment": "null if transcript is null" }
-      ]
-    },
-    {
       "name": "Union",
       "examples": [
         { "query": "union(orders_2024, orders_2025)", "comment": "all rows including duplicates" },

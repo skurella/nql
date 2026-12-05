@@ -1374,18 +1374,52 @@ OPTIONAL_QUERIES = Queries(
         "xs.(it + max(xs[false]))",
         "sum(xs.(max(xs[it > 5])))",
         "sum(xs.(max(xs[it > 5]) ?? 0))",
-        # Optional values in aggregates, group and flatten that are not
-        # supported yet.
+        # Aggregates, group and flatten of an optional list are null where
+        # the list is null.
         "count(zs)",
-        # An aggregate of an optional list is not supported yet, whatever
-        # its elements are.
+        "count(ys)",
+        "count(empty_zs)",
+        "sum(zs)",
+        "sum(ys)",
+        "any(zs.(it > 1))",
+        "count(grid)",
+        "people.(count(scores))",
+        "people.{name, total: sum(scores)}",
+        "people.(sum(scores) ?? 0)",
+        "s_null.(count(marks))",
+        # Its elements are checked as for a present list.
         "any(zs)",
         "sum(grid)",
         "sum(opt_rows)",
         "people.{s: any(scores)}",
-        "group(rows)",
-        "group(opt_rows)",
+        # So are `flatten` and `group` of an optional list.
         "flatten(grid)",
+        "xs.(flatten(grid))",
+        "group(opt_rows)",
+        "group(opt_rows, by: {k}, into: {n: count(it)})",
+        "group(ys.{v: it}, by: {v})",
+        "group(zs.{v: it}, by: {v}, into: {n: count(it)}).n",
+        "people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))",
+        "has_value(count(ys))",
+        "people.(flatten(scores.(xs)))",
+        "group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})",
+        "r.(count(ys))",
+        "zs.(count(ys))",
+        "min(ys)",
+        "max(zs)",
+        "avg(ys)",
+        "count(transcript.marks)",
+        "people.(min(scores))",
+        "flatten(ys.(nested))",
+        "flatten(zs.(nested))",
+        "group(opt_rows, by: {z: count(zs)})",
+        "group(opt_rows, by: {e => k: e.k})",
+        # An error in a null row is dropped; for a present list it stays.
+        "group(ys.{v: it}, by: {w: 1 // 0})",
+        "group(zs.{v: it}, by: {w: 1 // 0})",
+        # `group` of a list with optional elements is not supported yet.
+        "group(rows)",
+        "group(people.{a: address}.a)",
         # `??` on two lists, whatever their elements.
         "zs ?? xs",
         "ys ?? zs",

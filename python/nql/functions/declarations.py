@@ -3,13 +3,16 @@ typed and builds its LQP node. The LQP builder types a call through them;
 what a node holds for the executor is in `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import partial
 from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
+from nql.planner.lqp.optional import skipping_null
 from nql.span import Span
 from nql.types import (
     BoolType,
@@ -18,7 +21,6 @@ from nql.types import (
     StructType,
     effective_field_type,
     is_optional_at,
-    is_optional_from,
     relative_field_type,
     struct_element,
 )
@@ -93,6 +95,10 @@ class Call(ABC):
         """The LQP of a `VALUE` argument."""
 
     @abstractmethod
+    def argument_span(self, name: str) -> Span:
+        """The span of the argument the call gives for `name`."""
+
+    @abstractmethod
     def apply_argument(
         self,
         name: str,
@@ -118,6 +124,21 @@ class Call(ABC):
     def function_span(self, name: str, field: str) -> Span:
         """The span of the field of the `FUNCTION` argument `name`, already
         applied, that produced its output field `field`."""
+
+
+def _skipping_null(
+    call: Call, name: str, input_lqp: lqp.LQPNode, build: Callable[[lqp.LQPNode], lqp.LQPNode]
+) -> lqp.LQPNode:
+    """`build` applied to the argument `input_lqp` given for `name`, skipping
+    null where it is null at the call's context K (`skipping_null`). The
+    present argument spans the argument's text, as a dot's source does."""
+
+    def build_present(present: lqp.LQPNode) -> lqp.LQPNode:
+        if present is not input_lqp:
+            call.set_span(present, call.argument_span(name))
+        return build(present)
+
+    return skipping_null(input_lqp, len(call.context), build_present)
 
 
 @dataclass(frozen=True)
@@ -174,12 +195,6 @@ class AggregateFunction(ListFunction, Aggregate):
                 call.span,
             )
 
-        # An aggregate of an optional list is not supported yet.
-        if is_optional_at(operand_type, len(cardinality)):
-            raise UnsupportedError(
-                f"aggregate '{self.name}' of an optional list is not supported yet", call.span
-            )
-
         # The function types its result from one element.
         element = relative_field_type(
             operand_type, operand_type.cardinality[: len(cardinality) + 1]
@@ -187,15 +202,20 @@ class AggregateFunction(ListFunction, Aggregate):
         match self.get_result_type(element):
             case NqlType() as result_type:
                 assert not result_type.cardinality, f"aggregate '{self.name}' gives a list"
-                return lqp.AggregateNode(
-                    output_type=NqlType(
-                        result_type.element, cardinality, optional=result_type.optional
-                    ),
-                    function=self,
-                    operand=operand,
-                )
             case str(message):
                 raise AnnotationError(message, call.span)
+
+        # Of an optional list, the result is null where the list is.
+        def fold(present: lqp.LQPNode) -> lqp.LQPNode:
+            return lqp.AggregateNode(
+                output_type=NqlType(
+                    result_type.element, cardinality, optional=result_type.optional
+                ),
+                function=self,
+                operand=present,
+            )
+
+        return _skipping_null(call, "operand", operand, fold)
 
 
 @dataclass(frozen=True)
@@ -237,7 +257,6 @@ class GroupFunction(ListFunction):
         input_type = input_lqp.output_type
         if not isinstance(input_type.element, StructType):
             raise AnnotationError("group requires a struct", call.span)
-        input_struct = input_type.element
         input_cardinality = input_type.cardinality
         if len(input_cardinality) <= len(call.context):
             raise AnnotationError(singleton_message("group", call.context), call.span)
@@ -247,10 +266,18 @@ class GroupFunction(ListFunction):
                 " flatten first: group(flatten(...), ...)",
                 call.span,
             )
-        if is_optional_from(input_type, len(call.context)):
+        if input_type.optional:
             raise UnsupportedError(
-                "group of an optional list or optional elements is not supported yet", call.span
+                "group of a list with optional elements is not supported yet", call.span
             )
+
+        # Of an optional list, the result is null where the list is.
+        return _skipping_null(call, "input", input_lqp, partial(self._group, call))
+
+    def _group(self, call: Call, input_lqp: lqp.LQPNode) -> lqp.LQPNode:
+        """`group` of `input_lqp`, a list per row of the enclosing context K
+        whose elements are present structs."""
+        input_struct = struct_element(input_lqp.output_type)
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
@@ -404,19 +431,21 @@ class FlattenFunction(ListFunction):
                 " it needs a nested list",
                 call.span,
             )
-        # An optional list is not supported yet; a null inner list adds no
-        # elements.
-        if is_optional_at(input_type, len(context)):
-            raise UnsupportedError("flatten of an optional list is not supported yet", call.span)
-        return lqp.FlattenNode(
-            # Concatenating keeps the elements as they are.
-            output_type=NqlType(
-                input_type.element,
-                (*context, Axis(Alignment(Minted.ROWS), optional=False)),
-                optional=input_type.optional,
-            ),
-            input=input_lqp,
-        )
+
+        # Of an optional list, the result is null where the list is.
+        def concatenate(present: lqp.LQPNode) -> lqp.LQPNode:
+            return lqp.FlattenNode(
+                # Concatenating keeps the elements as they are; a null inner
+                # list adds none.
+                output_type=NqlType(
+                    input_type.element,
+                    (*context, Axis(Alignment(Minted.ROWS), optional=False)),
+                    optional=input_type.optional,
+                ),
+                input=present,
+            )
+
+        return _skipping_null(call, "input", input_lqp, concatenate)
 
 
 @dataclass(frozen=True)
