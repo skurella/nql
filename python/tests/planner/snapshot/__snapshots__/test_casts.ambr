@@ -95,6 +95,29 @@
     0.5
   '''
 # ---
+# name: test_casts[0.5 * rows.mark]
+  '''
+  query: 0.5 * rows.mark
+  ast:
+    binary_expr * @0:15
+      literal 0.5 @0:3
+      dot @6:15
+        name_ref "rows" @6:10
+        field_access "mark" @6:15
+  type: float @ (A,)
+  plan:
+    %0 = literal 0.5 : float
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = field_access %1 "mark" : int @ (A,)
+    %3 = lift %0 to %2 zip_depth 0 : float @ (A,)
+    %4 = binary_expr * %3 %2 : float @ (A,)
+  result:
+    [
+      3.5,
+      4.0
+    ]
+  '''
+# ---
 # name: test_casts[007]
   '''
   query: 007
@@ -195,6 +218,29 @@
     1000.0
   '''
 # ---
+# name: test_casts[2 * rows.weight]
+  '''
+  query: 2 * rows.weight
+  ast:
+    binary_expr * @0:15
+      literal 2 @0:1
+      dot @4:15
+        name_ref "rows" @4:8
+        field_access "weight" @4:15
+  type: float @ (A,)
+  plan:
+    %0 = literal 2 : int
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = field_access %1 "weight" : float @ (A,)
+    %3 = lift %0 to %2 zip_depth 0 : int @ (A,)
+    %4 = binary_expr * %3 %2 : float @ (A,)
+  result:
+    [
+      1.0,
+      3.0
+    ]
+  '''
+# ---
 # name: test_casts[2.0 = 2]
   '''
   query: 2.0 = 2
@@ -253,6 +299,22 @@
     %2 = binary_expr = %0 %1 : bool
   result:
     false
+  '''
+# ---
+# name: test_casts[9007199254740995 < 9007199254740996.0]
+  '''
+  query: 9007199254740995 < 9007199254740996.0
+  ast:
+    binary_expr < @0:37
+      literal 9007199254740995 @0:16
+      literal 9007199254740996.0 @19:37
+  type: bool
+  plan:
+    %0 = literal 9007199254740995 : int
+    %1 = literal 9007199254740996.0 : float
+    %2 = binary_expr < %0 %1 : bool
+  result:
+    true
   '''
 # ---
 # name: test_casts[avg(rows.mark)]
@@ -487,6 +549,48 @@
     %3 = binary_expr * %1 %2 : float
   result:
     1.0
+  '''
+# ---
+# name: test_casts[group(rows, by: {code}, into: {m: avg(mark)})]
+  '''
+  query: group(rows, by: {code}, into: {m: avg(mark)})
+  ast:
+    call "group" @0:45
+      name_ref "rows" @6:10
+      named_arg "by" @12:22
+        struct @16:22
+          named_field "code" @17:21
+            name_ref "code" @17:21
+      named_arg "into" @24:44
+        struct @30:44
+          named_field "m" @31:43
+            call "avg" @34:43
+              name_ref "mark" @38:42
+  type: {code: text, m: float?} @ (B,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "code" : text @ (A,)
+    %2 = projection from %0 {code: %1} : {code: text} @ (A,)
+    %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {code: text} @ (B,)
+    %5 = field_access %4 "code" : text @ (B,)
+    %6 = field_access %3 "value" : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)
+    %7 = field_access %6 "mark" : int @ (B, C)
+    %8 = aggregate avg %7 : float? @ (B,)
+    %9 = projection from %4 {m: %8} : {m: float?} @ (B,)
+    %10 = field_access %9 "m" : float? @ (B,)
+    %11 = projection from %3 {code: %5, m: %10} : {code: text, m: float?} @ (B,)
+  result:
+    [
+      {
+        "code": "12",
+        "m": 7.0
+      },
+      {
+        "code": "x",
+        "m": 8.0
+      }
+    ]
   '''
 # ---
 # name: test_casts[group(rows, by: {code}, into: {s: sum(weight) + count(it)})]
@@ -724,6 +828,32 @@
     0.5
   '''
 # ---
+# name: test_casts[min(rows[false].weight) ?? 0]
+  '''
+  query: min(rows[false].weight) ?? 0
+  ast:
+    coalesce @0:28
+      call "min" @0:23
+        dot @4:22
+          bracket @4:15
+            name_ref "rows" @4:8
+            literal False @9:14
+          field_access "weight" @4:22
+      literal 0 @27:28
+  type: float
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %4 = field_access %3 "weight" : float @ (B,)
+    %5 = aggregate min %4 : float?
+    %6 = literal 0 : int
+    %7 = coalesce %5 %6 to_float True : float
+  result:
+    0.0
+  '''
+# ---
 # name: test_casts[rows | sum(it.weight) + count(it)]
   '''
   query: rows | sum(it.weight) + count(it)
@@ -826,6 +956,31 @@
     [
       -0.5,
       -1.5
+    ]
+  '''
+# ---
+# name: test_casts[rows.(big * 0.5)]
+  '''
+  query: rows.(big * 0.5)
+  ast:
+    dot @0:16
+      name_ref "rows" @0:4
+      value_projection @0:16
+        binary_expr * @6:15
+          name_ref "big" @6:9
+          literal 0.5 @12:15
+  type: float @ (A,)
+  plan:
+    %0 = scan 'big' : int
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
+    %3 = literal 0.5 : float
+    %4 = lift %3 to %1 zip_depth 0 : float @ (A,)
+    %5 = binary_expr * %2 %4 : float @ (A,)
+  result:
+    [
+      4503599627370496.0,
+      4503599627370496.0
     ]
   '''
 # ---
@@ -1008,6 +1163,33 @@
     [
       1,
       2
+    ]
+  '''
+# ---
+# name: test_casts[rows.(mark * 0.5 + mark)]
+  '''
+  query: rows.(mark * 0.5 + mark)
+  ast:
+    dot @0:24
+      name_ref "rows" @0:4
+      value_projection @0:24
+        binary_expr + @6:23
+          binary_expr * @6:16
+            name_ref "mark" @6:10
+            literal 0.5 @13:16
+          name_ref "mark" @19:23
+  type: float @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 0.5 : float
+    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
+    %4 = binary_expr * %1 %3 : float @ (A,)
+    %5 = binary_expr + %4 %1 : float @ (A,)
+  result:
+    [
+      10.5,
+      12.0
     ]
   '''
 # ---
@@ -1273,6 +1455,41 @@
     ]
   '''
 # ---
+# name: test_casts[rows.(rows.weight * 2)]
+  '''
+  query: rows.(rows.weight * 2)
+  ast:
+    dot @0:22
+      name_ref "rows" @0:4
+      value_projection @0:22
+        binary_expr * @6:21
+          dot @6:17
+            name_ref "rows" @6:10
+            field_access "weight" @6:17
+          literal 2 @20:21
+  type: float @ (A, A)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, A)
+    %3 = field_access %2 "weight" : float @ (A, A)
+    %4 = literal 2 : int
+    %5 = lift %4 to %1 zip_depth 0 : int @ (A,)
+    %6 = lift %5 to %3 zip_depth 1 : int @ (A, A)
+    %7 = binary_expr * %3 %6 : float @ (A, A)
+  result:
+    [
+      [
+        1.0,
+        3.0
+      ],
+      [
+        1.0,
+        3.0
+      ]
+    ]
+  '''
+# ---
 # name: test_casts[rows.(weight != 0.5)]
   '''
   query: rows.(weight != 0.5)
@@ -1360,6 +1577,91 @@
   
     1 | rows.(weight // 2)
       |       ^^^^^^^^^^^
+  '''
+# ---
+# name: test_casts[rows.(xss * weight)]
+  '''
+  query: rows.(xss * weight)
+  ast:
+    dot @0:19
+      name_ref "rows" @0:4
+      value_projection @0:19
+        binary_expr * @6:18
+          name_ref "xss" @6:9
+          name_ref "weight" @12:18
+  type: float @ (C, A, B)
+  plan:
+    %0 = scan 'xss' : int @ (A, B)
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (C, A, B)
+    %3 = field_access %1 "weight" : float @ (C,)
+    %4 = lift %3 to %2 zip_depth 1 : float @ (C, A, B)
+    %5 = binary_expr * %2 %4 : float @ (C, A, B)
+  result:
+    [
+      [
+        [
+          0.5,
+          1.0
+        ],
+        [
+          1.5
+        ]
+      ],
+      [
+        [
+          1.5,
+          3.0
+        ],
+        [
+          4.5
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_casts[rows.mark * 0.5]
+  '''
+  query: rows.mark * 0.5
+  ast:
+    binary_expr * @0:15
+      dot @0:9
+        name_ref "rows" @0:4
+        field_access "mark" @0:9
+      literal 0.5 @12:15
+  type: float @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 0.5 : float
+    %3 = lift %2 to %1 zip_depth 0 : float @ (A,)
+    %4 = binary_expr * %1 %3 : float @ (A,)
+  result:
+    [
+      3.5,
+      4.0
+    ]
+  '''
+# ---
+# name: test_casts[rows.mark | avg(it)]
+  '''
+  query: rows.mark | avg(it)
+  ast:
+    pipe @0:19
+      input:
+        dot @0:9
+          name_ref "rows" @0:4
+          field_access "mark" @0:9
+      body:
+        call "avg" @12:19
+          name_ref "it" @16:18
+  type: float?
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = aggregate avg %1 : float?
+  result:
+    7.5
   '''
 # ---
 # name: test_casts[rows.weight * 2]
@@ -1691,6 +1993,31 @@
       |         ^^^^
   '''
 # ---
+# name: test_casts[xss * 0.5]
+  '''
+  query: xss * 0.5
+  ast:
+    binary_expr * @0:9
+      name_ref "xss" @0:3
+      literal 0.5 @6:9
+  type: float @ (A, B)
+  plan:
+    %0 = scan 'xss' : int @ (A, B)
+    %1 = literal 0.5 : float
+    %2 = lift %1 to %0 zip_depth 0 : float @ (A, B)
+    %3 = binary_expr * %0 %2 : float @ (A, B)
+  result:
+    [
+      [
+        0.5,
+        1.0
+      ],
+      [
+        1.5
+      ]
+    ]
+  '''
+# ---
 # name: test_casts[xss.(avg(it))]
   '''
   query: xss.(avg(it))
@@ -1708,6 +2035,36 @@
     [
       1.5,
       3.0
+    ]
+  '''
+# ---
+# name: test_casts[xss.(it * 0.5)]
+  '''
+  query: xss.(it * 0.5)
+  ast:
+    dot @0:14
+      name_ref "xss" @0:3
+      value_projection @0:14
+        binary_expr * @5:13
+          name_ref "it" @5:7
+          literal 0.5 @10:13
+  type: float @ (A, B)
+  plan:
+    %0 = scan 'xss' : int @ (A, B)
+    %1 = literal 0.5 : float
+    %2 = projection from %0 {} : {} @ (A,)
+    %3 = lift %1 to %2 zip_depth 0 : float @ (A,)
+    %4 = lift %3 to %0 zip_depth 1 : float @ (A, B)
+    %5 = binary_expr * %0 %4 : float @ (A, B)
+  result:
+    [
+      [
+        0.5,
+        1.0
+      ],
+      [
+        1.5
+      ]
     ]
   '''
 # ---
@@ -1769,6 +2126,63 @@
       [
         3
       ]
+    ]
+  '''
+# ---
+# name: test_casts[ys * 0.5]
+  '''
+  query: ys * 0.5
+  ast:
+    binary_expr * @0:8
+      name_ref "ys" @0:2
+      literal 0.5 @5:8
+  type: float @ (A?,)
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = literal 0.5 : float
+    %2 = lift %1 to %0 zip_depth 0 : float @ (A?,)
+    %3 = binary_expr * %0 %2 : float @ (A?,)
+  result:
+    [
+      0.5,
+      1.0
+    ]
+  '''
+# ---
+# name: test_casts[zn * 0.5]
+  '''
+  query: zn * 0.5
+  ast:
+    binary_expr * @0:8
+      name_ref "zn" @0:2
+      literal 0.5 @5:8
+  type: float? @ (A?,)
+  plan:
+    %0 = scan 'zn' : int? @ (A?,)
+    %1 = literal 0.5 : float
+    %2 = lift %1 to %0 zip_depth 0 : float @ (A?,)
+    %3 = binary_expr * %0 %2 : float? @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_casts[zs * 0.5]
+  '''
+  query: zs * 0.5
+  ast:
+    binary_expr * @0:8
+      name_ref "zs" @0:2
+      literal 0.5 @5:8
+  type: float? @ (A?,)
+  plan:
+    %0 = scan 'zs' : int? @ (A?,)
+    %1 = literal 0.5 : float
+    %2 = lift %1 to %0 zip_depth 0 : float @ (A?,)
+    %3 = binary_expr * %0 %2 : float? @ (A?,)
+  result:
+    [
+      0.5,
+      null
     ]
   '''
 # ---
