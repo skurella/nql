@@ -219,9 +219,26 @@ Expression = (
 
 
 def first_step(body: Expression) -> FieldAccess | StructProjection | ValueProjection:
-    """The step a dot's body starts with, applied to each element of the
-    dot's source: the field access, struct projection or value projection at
-    the left end of the body's dots and brackets."""
+    """The step at the left end of `body`, the body of a dot `Dot(source,
+    body)`: the one step that reads the elements of `source`. It is a field
+    access, struct projection or value projection; the rest of the body, the
+    brackets and dots around it, applies to what that step gives.
+
+    Dots and brackets group to the right, so the first step sits at the
+    bottom of the body's left spine: the source of each inner dot and the
+    operand of each bracket. For `x.a[p].b`, the body of the dot after `x`
+    is `Dot(Bracket(a, p), b)`, and its first step is `.a`: `.a` reads each
+    element of `x`, the bracket filters what `.a` gives, and `.b` applies
+    to each element of that. More examples, each for the dot after `x`:
+
+    - `x.a` and `x.a.b`: `.a`;
+    - `x.{c}.b` and `x.{c}[p]`: `.{c}`;
+    - `x.(e).b` and `x.(e)[p][q]`: `.(e)`;
+    - `x[p].a`: `.a`, since `x[p]` is the dot's source;
+    - `(x.a).b`: `.b`, since `(x.a)` is the dot's source.
+
+    The LQP builder asks for it to tell a step that binds the elements, a
+    struct or value projection, from a field access."""
     match body:
         case Dot(source=source):
             return first_step(source)
