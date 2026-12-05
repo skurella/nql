@@ -26991,28 +26991,25 @@ plan
   %1 = assume_present %0 depth 0 : {marks: int? @ (A,)}
   %2 = field_access %1 "marks" : int? @ (A,)
   %3 = aggregate count %2 : int
-  %4 = field_access %1 "marks" : int? @ (A,)
-  %5 = projection {a: %3, marks: %4} : {a: int, marks: int? @ (A,)}
-  %6 = field_access %5 "marks" : int? @ (A,)
-  %7 = restore_null %6 mask %0 depth 0 : int? @ (A?,)
-graph root %7
+  %4 = projection {a: %3, marks: %2} : {a: int, marks: int? @ (A,)}
+  %5 = field_access %4 "marks" : int? @ (A,)
+  %6 = restore_null %5 mask %0 depth 0 : int? @ (A?,)
+graph root %6
   %0 scan "transcript"  : {marks: int? @ (A,)}?  span 0-10  tree struct?{marks: int?@(A)}
   %1 assume_present  : {marks: int? @ (A,)}  span 0-10  tree struct{marks: int?@(A)} other depth=0
   %2 field_access "marks"  : int? @ (A,)  alignments (A)  span 21-26  tree int?@(A)
   %3 aggregate "count"  : int  span 15-27  tree int
-  %4 field_access "marks"  : int? @ (A,)  alignments (A)  span 29-30  tree int?@(A)
-  %5 projection  : {a: int, marks: int? @ (A,)}  span 10-31  tree struct{a: int, marks: int?@(A)}
-  %6 field_access "marks"  : int? @ (A,)  alignments (A)  span 33-38  tree int?@(A)
-  %7 restore_null  : int? @ (A?,)  alignments (A)  span 0-39  tree int?@(A?) other depth=0
+  %4 projection  : {a: int, marks: int? @ (A,)}  span 10-31  tree struct{a: int, marks: int?@(A)}
+  %5 field_access "marks"  : int? @ (A,)  alignments (A)  span 33-38  tree int?@(A)
+  %6 restore_null  : int? @ (A?,)  alignments (A)  span 0-39  tree int?@(A?) other depth=0
   %0 -> %1 input
   %1 -> %2 producer
   %2 -> %3 operand
-  %1 -> %4 producer
-  %3 -> %5 a
-  %4 -> %5 marks
-  %5 -> %6 producer
-  %6 -> %7 value
-  %0 -> %7 mask
+  %3 -> %4 a
+  %2 -> %4 marks
+  %4 -> %5 producer
+  %5 -> %6 value
+  %0 -> %6 mask
 result type int?@(A?)
 result null
 hover
