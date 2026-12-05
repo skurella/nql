@@ -13,6 +13,7 @@ from nql.types import (
     is_optional_at,
     is_optional_from,
     present_at,
+    relative_field_type,
     same_element,
     same_type,
 )
@@ -387,9 +388,8 @@ class AggregateNode(AbstractLQPNode):
     """Reduces `operand` along its first axis past the aggregate's
     enclosing context `K`. `output_type.cardinality` is `K`, and the
     operand's cardinality starts with `K` and is longer; any axes past the
-    folded one belong to its elements, which only a `function` that accepts
-    lists takes. The output is optional exactly when the function's result
-    is (`optional_result`)."""
+    folded one belong to its elements. The output's type per row of `K` is
+    the one the `function` gives for an element (`get_result_type`)."""
 
     function: Aggregate
     operand: LQPNode
@@ -403,20 +403,22 @@ class AggregateNode(AbstractLQPNode):
             f"AggregateNode output {output_cardinality} "
             f"is not a strict prefix of operand {operand_cardinality}"
         )
-        if not self.function.accepts_lists:
-            assert len(operand_cardinality) - len(output_cardinality) == 1, (
-                f"AggregateNode {self.function.name} does not accept list elements"
-            )
         depth = len(output_cardinality)
         operand_type = self.operand.output_type
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
-        if not self.function.accepts_optional_elements:
-            assert not is_optional_from(operand_type, depth + 1), (
-                f"AggregateNode {self.function.name} does not accept optional elements"
-            )
-        assert self.output_type.optional == self.function.optional_result, (
-            f"AggregateNode {self.function.name} output optional differs from its function's"
-        )
+        # The function types the output from one element.
+        element = relative_field_type(operand_type, operand_cardinality[: depth + 1])
+        match self.function.get_result_type(element):
+            case NqlType() as result_type:
+                output_per_row = NqlType(
+                    self.output_type.element, optional=self.output_type.optional
+                )
+                assert same_type(output_per_row, result_type), (
+                    f"AggregateNode output {self.output_type} is not what"
+                    f" {self.function.name} gives: {result_type}"
+                )
+            case str(message):
+                raise AssertionError(f"AggregateNode {self.function.name}: {message}")
 
 
 @dataclass(eq=False)

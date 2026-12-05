@@ -1377,6 +1377,12 @@ OPTIONAL_QUERIES = Queries(
         # Optional values in steps, aggregates, group and flatten
         # that are not supported yet.
         "count(zs)",
+        # An aggregate of an optional list is not supported yet, whatever
+        # its elements are.
+        "any(zs)",
+        "sum(grid)",
+        "sum(opt_rows)",
+        "people.{s: any(scores)}",
         "group(rows)",
         "group(opt_rows)",
         "flatten(grid)",

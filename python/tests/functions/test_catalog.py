@@ -4,7 +4,7 @@ from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import AggregateFunction
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import ElementType, IntType
+from nql.types import IntType, NqlType
 from nql.values import Value
 from tests.catalogs import build_university_catalog
 
@@ -17,8 +17,12 @@ def _apply_product(values: list[Value]) -> Value:
     return product
 
 
-def _resolve_product(element_type: ElementType) -> ElementType | None:
-    return IntType() if isinstance(element_type, IntType) else None
+def _product_type(element: NqlType) -> NqlType | str:
+    match element:
+        case NqlType(element=IntType(), cardinality=(), optional=False):
+            return NqlType(IntType(), optional=False)
+        case _:
+            return "aggregate 'product' takes ints"
 
 
 def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
@@ -26,11 +30,8 @@ def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
     passed to the builder is all a query needs."""
     product = AggregateFunction(
         "product",
-        _resolve_product,
+        _product_type,
         _apply_product,
-        accepts_lists=False,
-        accepts_optional_elements=False,
-        optional_result=False,
         takes_error_elements=False,
     )
     functions = FunctionCatalog({**LIST_FUNCTIONS, "product": product}, BINARY_OPS, UNARY_OPS)

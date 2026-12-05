@@ -19,6 +19,7 @@ from nql.types import (
     effective_field_type,
     is_optional_at,
     is_optional_from,
+    relative_field_type,
     struct_element,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
@@ -152,8 +153,9 @@ class AggregateFunction(ListFunction, Aggregate):
         An aggregate's result is at its context K: the cardinality of the
         innermost enclosing projection, value projection, filter predicate, or
         `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
-        it folds the first axis of the operand past K. Only an aggregate that
-        accepts lists (`count`) takes an operand with more axes.
+        it folds the first axis of the operand past K. The function's
+        `get_result_type` types the result from one element: only `count` takes
+        elements that are lists.
 
         - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
@@ -172,37 +174,28 @@ class AggregateFunction(ListFunction, Aggregate):
                 call.span,
             )
 
-        # Type one element through the function.
-        element_type = self.resolve(operand_type.element)
-        if element_type is None:
-            raise AnnotationError(
-                f"aggregate '{self.name}' not supported for this type",
-                call.span,
-            )
-        elements_are_lists = len(operand_type.cardinality) > len(cardinality) + 1
-        if elements_are_lists and not self.accepts_lists:
-            raise AnnotationError(
-                f"aggregate '{self.name}' takes scalar elements, but each element here"
-                f" is a list; flatten first: {self.name}(flatten(...))",
-                call.span,
-            )
-        # An aggregate of an optional list is not supported yet. Only an
-        # aggregate that accepts optional elements takes them: `count`
-        # counts them.
+        # An aggregate of an optional list is not supported yet.
         if is_optional_at(operand_type, len(cardinality)):
             raise UnsupportedError(
                 f"aggregate '{self.name}' of an optional list is not supported yet", call.span
             )
-        optional_elements = is_optional_from(operand_type, len(cardinality) + 1)
-        if optional_elements and not self.accepts_optional_elements:
-            raise AnnotationError(
-                f"aggregate '{self.name}' takes elements that are not optional", call.span
-            )
-        return lqp.AggregateNode(
-            output_type=NqlType(element_type, cardinality, optional=self.optional_result),
-            function=self,
-            operand=operand,
+
+        # The function types its result from one element.
+        element = relative_field_type(
+            operand_type, operand_type.cardinality[: len(cardinality) + 1]
         )
+        match self.get_result_type(element):
+            case NqlType() as result_type:
+                assert not result_type.cardinality, f"aggregate '{self.name}' gives a list"
+                return lqp.AggregateNode(
+                    output_type=NqlType(
+                        result_type.element, cardinality, optional=result_type.optional
+                    ),
+                    function=self,
+                    operand=operand,
+                )
+            case str(message):
+                raise AnnotationError(message, call.span)
 
 
 @dataclass(frozen=True)

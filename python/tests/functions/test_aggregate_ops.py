@@ -2,8 +2,19 @@ import pytest
 
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
-from nql.types import BoolType, ElementType, FloatType, IntType, StructType, TextType, TimestampType
+from nql.types import (
+    BoolType,
+    ElementType,
+    FloatType,
+    IntType,
+    NqlType,
+    StructType,
+    TextType,
+    TimestampType,
+)
+from nql.types.cardinality import Axis
 from nql.values import ErrorValue
+from tests.catalogs import table_alignment
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TextType(),
@@ -20,57 +31,65 @@ def _aggregate(name: str) -> AggregateFunction:
     return function
 
 
-# --- resolve: count -----------------------------------------------------------
+def _one(element: ElementType, *, optional: bool = False) -> NqlType:
+    """The type of one element that is a single value."""
+    return NqlType(element, optional=optional)
 
 
-def test_count_resolve_returns_int_for_any_element_type() -> None:
-    op = _aggregate("count")
-    assert op.resolve(IntType()) == IntType()
-    assert op.resolve(FloatType()) == IntType()
-    assert op.resolve(TextType()) == IntType()
-    assert op.resolve(BoolType()) == IntType()
-    assert op.resolve(TimestampType()) == IntType()
-    assert op.resolve(StructType(fields=())) == IntType()
+def _result(op_name: str, element: NqlType) -> NqlType | str:
+    return _aggregate(op_name).get_result_type(element)
 
 
-# --- resolve: sum / min / max -------------------------------------------------
+# --- get_result_type: count -------------------------------------------------------
 
 
-@pytest.mark.parametrize("op_name", ["sum", "min", "max"])
-def test_sum_min_max_preserve_numeric_scalar_kind(op_name: str) -> None:
-    op = _aggregate(op_name)
-    assert op.resolve(IntType()) == IntType()
-    assert op.resolve(FloatType()) == FloatType()
+@pytest.mark.parametrize("element", [IntType(), FloatType(), *NON_NUMERIC_ELEMENTS])
+def test_count_gives_int_for_any_element(element: ElementType) -> None:
+    int_type = NqlType(IntType(), optional=False)
+    assert _result("count", _one(element)) == int_type
+    assert _result("count", _one(element, optional=True)) == int_type
+    assert (
+        _result(
+            "count", NqlType(element, (Axis(table_alignment(), optional=False),), optional=False)
+        )
+        == int_type
+    )
 
 
-@pytest.mark.parametrize("op_name", ["sum", "min", "max"])
+# --- get_result_type: sum / min / max ---------------------------------------------
+
+
+def test_sum_preserves_the_numeric_kind() -> None:
+    assert _result("sum", _one(IntType())) == NqlType(IntType(), optional=False)
+    assert _result("sum", _one(FloatType())) == NqlType(FloatType(), optional=False)
+
+
+@pytest.mark.parametrize("op_name", ["min", "max"])
+def test_min_max_preserve_the_numeric_kind_and_are_optional(op_name: str) -> None:
+    assert _result(op_name, _one(IntType())) == NqlType(IntType(), optional=True)
+    assert _result(op_name, _one(FloatType())) == NqlType(FloatType(), optional=True)
+
+
+@pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg"])
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
-def test_sum_min_max_reject_non_numeric(op_name: str, element: ElementType) -> None:
-    assert _aggregate(op_name).resolve(element) is None
+def test_numeric_aggregates_reject_non_numeric(op_name: str, element: ElementType) -> None:
+    assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
 
 
-# --- resolve: avg -------------------------------------------------------------
+# --- get_result_type: avg ---------------------------------------------------------
 
 
-def test_avg_returns_float_for_int_input() -> None:
-    assert _aggregate("avg").resolve(IntType()) == FloatType()
+@pytest.mark.parametrize("element", [IntType(), FloatType()])
+def test_avg_gives_an_optional_float(element: ElementType) -> None:
+    assert _result("avg", _one(element)) == NqlType(FloatType(), optional=True)
 
 
-def test_avg_returns_float_for_float_input() -> None:
-    assert _aggregate("avg").resolve(FloatType()) == FloatType()
-
-
-@pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
-def test_avg_rejects_non_numeric(element: ElementType) -> None:
-    assert _aggregate("avg").resolve(element) is None
-
-
-# --- resolve: any / all -------------------------------------------------------
+# --- get_result_type: any / all ---------------------------------------------------
 
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
-def test_any_all_resolve_bool(op_name: str) -> None:
-    assert _aggregate(op_name).resolve(BoolType()) == BoolType()
+def test_any_all_give_bool(op_name: str) -> None:
+    assert _result(op_name, _one(BoolType())) == NqlType(BoolType(), optional=False)
 
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
@@ -78,7 +97,20 @@ def test_any_all_resolve_bool(op_name: str) -> None:
     "element", [IntType(), FloatType(), TextType(), TimestampType(), StructType(fields=())]
 )
 def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
-    assert _aggregate(op_name).resolve(element) is None
+    assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
+
+
+# --- get_result_type: elements only count takes -----------------------------------
+
+
+@pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg", "any", "all"])
+def test_scalar_aggregates_reject_lists_and_optional_elements(op_name: str) -> None:
+    element = BoolType() if op_name in ("any", "all") else IntType()
+    a_list = NqlType(element, (Axis(table_alignment(), optional=False),), optional=False)
+    assert "takes a list of scalar elements" in str(_result(op_name, a_list))
+    assert _result(op_name, _one(element, optional=True)) == (
+        f"aggregate '{op_name}' takes a list of elements that are not optional"
+    )
 
 
 # --- apply: count -------------------------------------------------------------

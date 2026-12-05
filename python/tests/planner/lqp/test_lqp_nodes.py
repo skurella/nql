@@ -7,7 +7,7 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
-from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
+from nql.types import BoolType, FieldDef, FloatType, IntType, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from tests.catalogs import table_alignment
 
@@ -338,10 +338,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "AggregateNode output",
     ),
+    "aggregate_output_element_differs_from_its_function": (
+        lambda: lqp.AggregateNode(NqlType(FloatType(), optional=False), _sum(), ints(a)),
+        "is not what sum gives",
+    ),
     # `sum` folds the first axis only, so its elements here are lists.
     "aggregate_kernel_rejects_list_elements": (
         lambda: lqp.AggregateNode(NqlType(IntType(), optional=False), _sum(), ints(a, b)),
-        "does not accept list elements",
+        "takes a list of scalar elements",
     ),
 }
 
