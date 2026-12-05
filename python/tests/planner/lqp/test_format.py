@@ -3,8 +3,9 @@
 import pytest
 
 from nql.planner.lqp.format import TypeFormatter
-from nql.types import FieldDef, IntType, NqlType, StructType
+from nql.types import FieldDef, NqlType, StructType
 from nql.types.cardinality import Axis
+from nql.types.default_catalog import INT
 from tests.catalogs import table_alignment
 
 
@@ -23,11 +24,11 @@ def test_optional_levels_are_marked(
     axes: tuple[bool, ...], element_optional: bool, text: str
 ) -> None:
     cardinality = tuple(Axis(table_alignment(), optional=optional) for optional in axes)
-    nql_type = NqlType(IntType(), cardinality, optional=element_optional)
+    nql_type = NqlType(INT, cardinality, optional=element_optional)
     assert TypeFormatter().format(nql_type) == text
 
 
 def test_struct_fields_mark_their_own_optional_levels() -> None:
-    field = NqlType(IntType(), (Axis(table_alignment(), optional=True),), optional=True)
+    field = NqlType(INT, (Axis(table_alignment(), optional=True),), optional=True)
     struct = NqlType(StructType(fields=(FieldDef("a", field),)), optional=True)
     assert TypeFormatter().format(struct) == "{a: int? @ (A?,)}?"

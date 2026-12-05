@@ -12,64 +12,69 @@ from nql.functions.declarations import (
     ListFunction,
 )
 from nql.functions.kernels import BinaryOp, UnaryOp, per_element
-from nql.types import BoolType, ElementType, FloatType, IntType, NqlType, TextType
+from nql.types import BOOL, ElementType, NqlType, default_catalog
 from nql.values import Value, error_among
 
 
 def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if isinstance(left_element_type, IntType) and isinstance(right_element_type, IntType):
-        return IntType()
-    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
-        right_element_type, (IntType, FloatType)
+    if left_element_type == default_catalog.INT and right_element_type == default_catalog.INT:
+        return default_catalog.INT
+    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
+        default_catalog.INT,
+        default_catalog.FLOAT,
     ):
-        return FloatType()
+        return default_catalog.FLOAT
     return None
 
 
 def _float_division(
     left_element_type: ElementType, right_element_type: ElementType
 ) -> ElementType | None:
-    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
-        right_element_type, (IntType, FloatType)
+    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
+        default_catalog.INT,
+        default_catalog.FLOAT,
     ):
-        return FloatType()
+        return default_catalog.FLOAT
     return None
 
 
 def _ints(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if isinstance(left_element_type, IntType) and isinstance(right_element_type, IntType):
-        return IntType()
+    if left_element_type == default_catalog.INT and right_element_type == default_catalog.INT:
+        return default_catalog.INT
     return None
 
 
 def _numeric_comparison(
     left_element_type: ElementType, right_element_type: ElementType
 ) -> ElementType | None:
-    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
-        right_element_type, (IntType, FloatType)
+    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
+        default_catalog.INT,
+        default_catalog.FLOAT,
     ):
-        return BoolType()
+        return BOOL
     return None
 
 
 def _equality(
     left_element_type: ElementType, right_element_type: ElementType
 ) -> ElementType | None:
-    scalar_types = (IntType, FloatType, TextType, BoolType)
-    if isinstance(left_element_type, scalar_types) and isinstance(
-        right_element_type, type(left_element_type)
+    if (
+        left_element_type
+        in (default_catalog.INT, default_catalog.FLOAT, default_catalog.TEXT, BOOL)
+        and right_element_type == left_element_type
     ):
-        return BoolType()
-    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
-        right_element_type, (IntType, FloatType)
+        return BOOL
+    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
+        default_catalog.INT,
+        default_catalog.FLOAT,
     ):
-        return BoolType()
+        return BOOL
     return None
 
 
 def _bool(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if isinstance(left_element_type, BoolType) and isinstance(right_element_type, BoolType):
-        return BoolType()
+    if left_element_type == BOOL and right_element_type == BOOL:
+        return BOOL
     return None
 
 
@@ -92,11 +97,11 @@ def _apply_mod(a: Value, b: Value) -> Value:
 
 
 def _neg(element_type: ElementType) -> ElementType | None:
-    return element_type if isinstance(element_type, (IntType, FloatType)) else None
+    return element_type if element_type in (default_catalog.INT, default_catalog.FLOAT) else None
 
 
 def _not(element_type: ElementType) -> ElementType | None:
-    return element_type if isinstance(element_type, BoolType) else None
+    return element_type if element_type == BOOL else None
 
 
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
@@ -148,7 +153,7 @@ UNARY_OPS: dict[str, UnaryOp] = {
 
 def _count_type(_element: NqlType) -> NqlType:
     """`count` counts any elements, lists and null ones included."""
-    return NqlType(IntType(), optional=False)
+    return NqlType(default_catalog.INT, optional=False)
 
 
 def _scalar_aggregate_type(
@@ -176,7 +181,7 @@ def _scalar_aggregate_type(
 
 def _numeric_element(element_type: ElementType) -> ElementType | None:
     match element_type:
-        case IntType() | FloatType():
+        case default_catalog.INT | default_catalog.FLOAT:
             return element_type
         case _:
             return None
@@ -184,18 +189,14 @@ def _numeric_element(element_type: ElementType) -> ElementType | None:
 
 def _float_element(element_type: ElementType) -> ElementType | None:
     match element_type:
-        case IntType() | FloatType():
-            return FloatType()
+        case default_catalog.INT | default_catalog.FLOAT:
+            return default_catalog.FLOAT
         case _:
             return None
 
 
 def _bool_element(element_type: ElementType) -> ElementType | None:
-    match element_type:
-        case BoolType():
-            return BoolType()
-        case _:
-            return None
+    return BOOL if element_type == BOOL else None
 
 
 def _apply_count(values: list[Value]) -> Value:

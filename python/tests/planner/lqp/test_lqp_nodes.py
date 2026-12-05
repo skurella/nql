@@ -7,8 +7,9 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
-from nql.types import BoolType, FieldDef, FloatType, IntType, NqlType, StructType
+from nql.types import BOOL, FieldDef, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from nql.types.default_catalog import FLOAT, INT
 from tests.catalogs import table_alignment
 
 
@@ -24,13 +25,13 @@ b = Axis(table_alignment(), optional=False)
 
 def ints(*cardinality: Axis) -> lqp.ScanNode:
     return lqp.ScanNode(
-        output_type=NqlType(IntType(), cardinality=cardinality, optional=False), key="ints"
+        output_type=NqlType(INT, cardinality=cardinality, optional=False), key="ints"
     )
 
 
 def bools(*cardinality: Axis) -> lqp.ScanNode:
     return lqp.ScanNode(
-        output_type=NqlType(BoolType(), cardinality=cardinality, optional=False), key="bools"
+        output_type=NqlType(BOOL, cardinality=cardinality, optional=False), key="bools"
     )
 
 
@@ -40,7 +41,7 @@ def rows(*cardinality: Axis) -> lqp.ScanNode:
 
 def row_type(cardinality: Cardinality) -> NqlType:
     return NqlType(
-        StructType(fields=(FieldDef("x", NqlType(IntType(), optional=False)),)),
+        StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),)),
         cardinality=cardinality,
         optional=False,
     )
@@ -76,7 +77,7 @@ def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
             (
                 "x",
                 lqp.FieldAccessNode(
-                    NqlType(IntType(), cardinality=cardinality, optional=False), source, "x"
+                    NqlType(INT, cardinality=cardinality, optional=False), source, "x"
                 ),
             ),
         ),
@@ -87,28 +88,26 @@ def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
 VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_operands_differ": (
         lambda: lqp.BinaryExprNode(
-            NqlType(IntType(), cardinality=(a,), optional=False), BINARY_OPS["+"], ints(a), ints()
+            NqlType(INT, cardinality=(a,), optional=False), BINARY_OPS["+"], ints(a), ints()
         ),
         "BinaryExprNode left",
     ),
     "binary_operands_at_different_alignments": (
         lambda: lqp.BinaryExprNode(
-            NqlType(IntType(), cardinality=(a,), optional=False), BINARY_OPS["+"], ints(a), ints(b)
+            NqlType(INT, cardinality=(a,), optional=False), BINARY_OPS["+"], ints(a), ints(b)
         ),
         "BinaryExprNode left",
     ),
     "binary_output_differs": (
-        lambda: lqp.BinaryExprNode(
-            NqlType(IntType(), optional=False), BINARY_OPS["+"], ints(a), ints(a)
-        ),
+        lambda: lqp.BinaryExprNode(NqlType(INT, optional=False), BINARY_OPS["+"], ints(a), ints(a)),
         "BinaryExprNode left",
     ),
     "unary_output_differs": (
-        lambda: lqp.UnaryExprNode(NqlType(IntType(), optional=False), UNARY_OPS["-"], ints(a)),
+        lambda: lqp.UnaryExprNode(NqlType(INT, optional=False), UNARY_OPS["-"], ints(a)),
         "UnaryExprNode operand",
     ),
     "field_access_drops_producer_level": (
-        lambda: lqp.FieldAccessNode(NqlType(IntType(), optional=False), rows(a), "x"),
+        lambda: lqp.FieldAccessNode(NqlType(INT, optional=False), rows(a), "x"),
         "FieldAccessNode output",
     ),
     "projection_table_without_input": (
@@ -215,7 +214,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "flatten_changes_element": (
         lambda: lqp.FlattenNode(
-            NqlType(IntType(), (Axis(table_alignment(), optional=False),), optional=False),
+            NqlType(INT, (Axis(table_alignment(), optional=False),), optional=False),
             rows(a, b),
         ),
         "differs from input element",
@@ -257,7 +256,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             NqlType(
                 StructType(
                     fields=(
-                        FieldDef("x", NqlType(IntType(), optional=False)),
+                        FieldDef("x", NqlType(INT, optional=False)),
                         FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
                     )
                 ),
@@ -274,7 +273,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             NqlType(
                 StructType(
                     fields=(
-                        FieldDef("key", NqlType(IntType(), optional=False)),
+                        FieldDef("key", NqlType(INT, optional=False)),
                         FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
                     )
                 ),
@@ -309,9 +308,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
                         FieldDef(
                             "value",
                             NqlType(
-                                StructType(
-                                    fields=(FieldDef("y", NqlType(IntType(), optional=False)),)
-                                ),
+                                StructType(fields=(FieldDef("y", NqlType(INT, optional=False)),)),
                                 (Axis(table_alignment(), optional=False),),
                                 optional=False,
                             ),
@@ -327,24 +324,22 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "has fields its input does not",
     ),
     "aggregate_keeps_operand_cardinality": (
-        lambda: lqp.AggregateNode(
-            NqlType(IntType(), cardinality=(a,), optional=False), _sum(), ints(a)
-        ),
+        lambda: lqp.AggregateNode(NqlType(INT, cardinality=(a,), optional=False), _sum(), ints(a)),
         "AggregateNode output",
     ),
     "aggregate_output_not_operand_prefix": (
         lambda: lqp.AggregateNode(
-            NqlType(IntType(), cardinality=(b,), optional=False), _sum(), ints(a, a)
+            NqlType(INT, cardinality=(b,), optional=False), _sum(), ints(a, a)
         ),
         "AggregateNode output",
     ),
     "aggregate_output_element_differs_from_its_function": (
-        lambda: lqp.AggregateNode(NqlType(FloatType(), optional=False), _sum(), ints(a)),
+        lambda: lqp.AggregateNode(NqlType(FLOAT, optional=False), _sum(), ints(a)),
         "is not what sum gives",
     ),
     # `sum` folds the first axis only, so its elements here are lists.
     "aggregate_kernel_rejects_list_elements": (
-        lambda: lqp.AggregateNode(NqlType(IntType(), optional=False), _sum(), ints(a, b)),
+        lambda: lqp.AggregateNode(NqlType(INT, optional=False), _sum(), ints(a, b)),
         "takes a list of scalar elements",
     ),
 }

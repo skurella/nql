@@ -6,17 +6,9 @@ from dataclasses import dataclass
 from functools import cache
 
 from nql.catalog import SchemaCatalog
-from nql.types import (
-    BoolType,
-    ElementType,
-    FieldDef,
-    FloatType,
-    IntType,
-    NqlType,
-    StructType,
-    TextType,
-)
+from nql.types import BOOL, ElementType, FieldDef, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, CatalogEntry
+from nql.types.default_catalog import FLOAT, INT, TEXT
 
 __test__ = False
 
@@ -62,14 +54,14 @@ def build_university_catalog() -> SchemaCatalog:
     alignments = university_alignments()
     catalog = SchemaCatalog()
 
-    catalog.register("department", NqlType(TextType(), optional=False), "Electronic Engineering")
+    catalog.register("department", NqlType(TEXT, optional=False), "Electronic Engineering")
     catalog.register(
         "term",
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("name", NqlType(TextType(), optional=False)),
-                    FieldDef("weeks", NqlType(IntType(), optional=False)),
+                    FieldDef("name", NqlType(TEXT, optional=False)),
+                    FieldDef("weeks", NqlType(INT, optional=False)),
                 )
             ),
             optional=False,
@@ -81,8 +73,8 @@ def build_university_catalog() -> SchemaCatalog:
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("pass_mark", NqlType(IntType(), optional=False)),
-                    FieldDef("distinction_mark", NqlType(IntType(), optional=False)),
+                    FieldDef("pass_mark", NqlType(INT, optional=False)),
+                    FieldDef("distinction_mark", NqlType(INT, optional=False)),
                 )
             ),
             optional=False,
@@ -95,8 +87,8 @@ def build_university_catalog() -> SchemaCatalog:
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("name", NqlType(TextType(), optional=False)),
-                    FieldDef("cohort", NqlType(IntType(), optional=False)),
+                    FieldDef("name", NqlType(TEXT, optional=False)),
+                    FieldDef("cohort", NqlType(INT, optional=False)),
                 )
             ),
             cardinality=(Axis(alignments.students, optional=False),),
@@ -114,8 +106,8 @@ def build_university_catalog() -> SchemaCatalog:
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("name", NqlType(TextType(), optional=False)),
-                    FieldDef("title", NqlType(TextType(), optional=False)),
+                    FieldDef("name", NqlType(TEXT, optional=False)),
+                    FieldDef("title", NqlType(TEXT, optional=False)),
                 )
             ),
             cardinality=(Axis(alignments.staff, optional=False),),
@@ -131,8 +123,8 @@ def build_university_catalog() -> SchemaCatalog:
     lecture_type = NqlType(
         StructType(
             fields=(
-                FieldDef("week", NqlType(IntType(), optional=False)),
-                FieldDef("title", NqlType(TextType(), optional=False)),
+                FieldDef("week", NqlType(INT, optional=False)),
+                FieldDef("title", NqlType(TEXT, optional=False)),
             )
         ),
         cardinality=(Axis(alignments.lectures, optional=False),),
@@ -141,8 +133,8 @@ def build_university_catalog() -> SchemaCatalog:
     lab_type = NqlType(
         StructType(
             fields=(
-                FieldDef("week", NqlType(IntType(), optional=False)),
-                FieldDef("room", NqlType(TextType(), optional=False)),
+                FieldDef("week", NqlType(INT, optional=False)),
+                FieldDef("room", NqlType(TEXT, optional=False)),
             )
         ),
         cardinality=(Axis(alignments.labs, optional=False),),
@@ -153,8 +145,8 @@ def build_university_catalog() -> SchemaCatalog:
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("title", NqlType(TextType(), optional=False)),
-                    FieldDef("staff_name", NqlType(TextType(), optional=False)),
+                    FieldDef("title", NqlType(TEXT, optional=False)),
+                    FieldDef("staff_name", NqlType(TEXT, optional=False)),
                     FieldDef("lectures", lecture_type),
                     FieldDef("labs", lab_type),
                 )
@@ -210,9 +202,9 @@ def build_university_catalog() -> SchemaCatalog:
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("student_name", NqlType(TextType(), optional=False)),
-                    FieldDef("course_title", NqlType(TextType(), optional=False)),
-                    FieldDef("grade", NqlType(IntType(), optional=False)),
+                    FieldDef("student_name", NqlType(TEXT, optional=False)),
+                    FieldDef("course_title", NqlType(TEXT, optional=False)),
+                    FieldDef("grade", NqlType(INT, optional=False)),
                 )
             ),
             cardinality=(Axis(alignments.results, optional=False),),
@@ -231,8 +223,8 @@ def build_university_catalog() -> SchemaCatalog:
     module_type = NqlType(
         StructType(
             fields=(
-                FieldDef("code", NqlType(TextType(), optional=False)),
-                FieldDef("credits", NqlType(IntType(), optional=False)),
+                FieldDef("code", NqlType(TEXT, optional=False)),
+                FieldDef("credits", NqlType(INT, optional=False)),
             )
         ),
         cardinality=(Axis(alignments.modules, optional=False),),
@@ -241,7 +233,7 @@ def build_university_catalog() -> SchemaCatalog:
     year_type = NqlType(
         StructType(
             fields=(
-                FieldDef("year", NqlType(IntType(), optional=False)),
+                FieldDef("year", NqlType(INT, optional=False)),
                 FieldDef("modules", module_type),
             )
         ),
@@ -253,7 +245,7 @@ def build_university_catalog() -> SchemaCatalog:
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("name", NqlType(TextType(), optional=False)),
+                    FieldDef("name", NqlType(TEXT, optional=False)),
                     FieldDef("years", year_type),
                 )
             ),
@@ -316,18 +308,18 @@ def build_optional_catalog() -> SchemaCatalog:
     """Optional values and nulls, for the queries on optional types
     (docs/types.md). Built once; every caller shares it."""
     catalog = SchemaCatalog()
-    int_ = _single(IntType(), optional=False)
-    optional_int = _single(IntType(), optional=True)
-    text = _single(TextType(), optional=False)
+    int_ = _single(INT, optional=False)
+    optional_int = _single(INT, optional=True)
+    text = _single(TEXT, optional=False)
 
     # Single values.
     catalog.register("mark", optional_int, None)
     catalog.register("five", optional_int, 5)
-    catalog.register("price", _single(FloatType(), optional=True), 9.5)
-    catalog.register("flag", _single(BoolType(), optional=True), None)
+    catalog.register("price", _single(FLOAT, optional=True), 9.5)
+    catalog.register("flag", _single(BOOL, optional=True), None)
     catalog.register("r", _single(_struct(f=int_), optional=True), None)
     catalog.register("r5", _single(_struct(f=int_), optional=True), {"f": 5})
-    s_struct = _struct(g=optional_int, marks=_list(IntType(), False, element_optional=False))
+    s_struct = _struct(g=optional_int, marks=_list(INT, False, element_optional=False))
     catalog.register("s", _single(s_struct, optional=True), {"g": None, "marks": [1, 2]})
     catalog.register("s_null", _single(s_struct, optional=True), None)
 
@@ -336,26 +328,24 @@ def build_optional_catalog() -> SchemaCatalog:
         "rows", _list(_struct(f=int_), False, element_optional=True), [{"f": 5}, None, {"f": -1}]
     )
     # `marks = [6, null, 8]`, a list of optional ints.
-    catalog.register("marks", _list(IntType(), False, element_optional=True), [6, None, 8])
-    catalog.register("xs", _list(IntType(), False, element_optional=False), [1, 2, 3])
+    catalog.register("marks", _list(INT, False, element_optional=True), [6, None, 8])
+    catalog.register("xs", _list(INT, False, element_optional=False), [1, 2, 3])
     # Optional lists.
-    catalog.register("ys", _list(IntType(), True, element_optional=False), None)
-    catalog.register("zs", _list(IntType(), True, element_optional=False), [1, 2])
-    catalog.register("empty_zs", _list(IntType(), True, element_optional=False), [])
-    catalog.register("grid", _list(IntType(), True, False, element_optional=False), [[1], [2, 3]])
+    catalog.register("ys", _list(INT, True, element_optional=False), None)
+    catalog.register("zs", _list(INT, True, element_optional=False), [1, 2])
+    catalog.register("empty_zs", _list(INT, True, element_optional=False), [])
+    catalog.register("grid", _list(INT, True, False, element_optional=False), [[1], [2, 3]])
     catalog.register("opt_rows", _list(_struct(k=int_), True, element_optional=False), [{"k": 1}])
     # Lists of optional lists.
-    catalog.register(
-        "nested", _list(IntType(), False, True, element_optional=False), [[1, 2], None, []]
-    )
+    catalog.register("nested", _list(INT, False, True, element_optional=False), [[1, 2], None, []])
     catalog.register(
         "deep",
-        _list(IntType(), False, False, True, element_optional=False),
+        _list(INT, False, False, True, element_optional=False),
         [[[1], None], [None, [2, 3]], []],
     )
 
     # `transcript: {marks: list(int?)}?` and a list of such transcripts.
-    transcript_struct = _struct(marks=_list(IntType(), False, element_optional=True))
+    transcript_struct = _struct(marks=_list(INT, False, element_optional=True))
     catalog.register("transcript", _single(transcript_struct, optional=True), None)
     catalog.register(
         "transcripts",
@@ -374,7 +364,7 @@ def build_optional_catalog() -> SchemaCatalog:
                 name=text,
                 age=optional_int,
                 address=address,
-                scores=_list(IntType(), True, element_optional=False),
+                scores=_list(INT, True, element_optional=False),
             ),
             False,
             element_optional=False,
@@ -398,10 +388,10 @@ def build_casts_catalog() -> SchemaCatalog:
     (docs/2026-12-05 type catalog and casts.md). Built once; every caller
     shares it."""
     catalog = SchemaCatalog()
-    int_ = _single(IntType(), optional=False)
-    optional_int = _single(IntType(), optional=True)
-    float_ = _single(FloatType(), optional=False)
-    text = _single(TextType(), optional=False)
+    int_ = _single(INT, optional=False)
+    optional_int = _single(INT, optional=True)
+    float_ = _single(FLOAT, optional=False)
+    text = _single(TEXT, optional=False)
 
     catalog.register(
         "rows",
@@ -418,25 +408,23 @@ def build_casts_catalog() -> SchemaCatalog:
     )
     # Above 2^53: no float holds it exactly.
     catalog.register("big", int_, 9007199254740993)
-    catalog.register("zs", _list(IntType(), True, element_optional=True, entry="casts"), [1, None])
-    catalog.register("zn", _list(IntType(), True, element_optional=True, entry="casts"), None)
-    catalog.register("ys", _list(IntType(), True, element_optional=False, entry="casts"), [1, 2])
+    catalog.register("zs", _list(INT, True, element_optional=True, entry="casts"), [1, None])
+    catalog.register("zn", _list(INT, True, element_optional=True, entry="casts"), None)
+    catalog.register("ys", _list(INT, True, element_optional=False, entry="casts"), [1, 2])
     catalog.register(
-        "xss", _list(IntType(), False, False, element_optional=False, entry="casts"), [[1, 2], [3]]
+        "xss", _list(INT, False, False, element_optional=False, entry="casts"), [[1, 2], [3]]
     )
     catalog.register(
         "posts",
         _list(
-            _struct(
-                title=text, tags=_list(TextType(), False, element_optional=False, entry="casts")
-            ),
+            _struct(title=text, tags=_list(TEXT, False, element_optional=False, entry="casts")),
             False,
             element_optional=False,
             entry="casts",
         ),
         [{"title": "p1", "tags": ["x", "y"]}, {"title": "p2", "tags": ["y"]}],
     )
-    c = _single(_struct(c=_single(FloatType(), optional=True)), optional=True)
+    c = _single(_struct(c=_single(FLOAT, optional=True)), optional=True)
     b = _single(_struct(b=c), optional=True)
     catalog.register(
         "visits",

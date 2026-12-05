@@ -138,16 +138,16 @@ FIELD_NAMES = ["a", "b", "x", "c", "n", "title", "value", "week", "name"]
 
 def catalog_types() -> dict[str, Type]:
     """The university catalog's entries, as generator types."""
-    from nql.types import IntType, NqlType, StructType, TextType
+    from nql.types import NqlType, StructType, default_catalog
 
     def convert(nql_type: NqlType) -> Type:
         element = nql_type.element
         match element:
             case StructType(fields=fields):
                 converted: Type = Struct(tuple((f.name, convert(f.field_type)) for f in fields))
-            case IntType():
+            case default_catalog.INT:
                 converted = ANY_INT
-            case TextType():
+            case default_catalog.TEXT:
                 converted = Scalar("text")
             case _:
                 converted = Scalar("other")
@@ -975,8 +975,8 @@ def compare(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Differential query testing.")
-    commands = parser.add_subparsers(dest="command", required=True)
+    argument_parser = argparse.ArgumentParser(description="Differential query testing.")
+    commands = argument_parser.add_subparsers(dest="command", required=True)
     compare_command = commands.add_parser(
         "compare", help="compare a base revision with this checkout"
     )
@@ -998,7 +998,7 @@ def main() -> None:
     run_command = commands.add_parser("run", help="run queries in this checkout")
     run_command.add_argument("queries", type=Path)
     run_command.add_argument("out", type=Path)
-    args = parser.parse_args()
+    args = argument_parser.parse_args()
 
     # `run` reads the code of the checkout it runs in; the others read this one.
     sys.path.insert(0, str(Path.cwd() if args.command == "run" else PYTHON_DIR))

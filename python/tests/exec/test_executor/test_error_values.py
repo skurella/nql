@@ -7,7 +7,8 @@ from nql.functions.kernels import UnaryOp
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import IntType, NqlType
+from nql.types import NqlType
+from nql.types.default_catalog import INT
 from nql.values import Value
 from tests.catalogs import build_optional_catalog
 
@@ -19,7 +20,7 @@ def _raise(_value: Value) -> Value:
 def test_kernel_that_raises_is_an_assertion_failure() -> None:
     """A kernel must give an error value; one that raises ExecutionError
     instead would raise even where the result does not need its value."""
-    int_type = NqlType(IntType(), (), optional=False)
+    int_type = NqlType(INT, (), optional=False)
     operand = lqp.LiteralNode(int_type, 1)
     raising = UnaryOp("raise", lambda element: element, _raise)
     node = lqp.UnaryExprNode(int_type, raising, operand)

@@ -8,8 +8,9 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
-from nql.types import BoolType, FieldDef, FloatType, IntType, NqlType, StructType
+from nql.types import BOOL, FieldDef, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, Minted
+from nql.types.default_catalog import FLOAT, INT
 from tests.catalogs import table_alignment
 
 a = table_alignment()
@@ -31,19 +32,19 @@ def _sum() -> AggregateFunction:
 
 
 def ints(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=NqlType(IntType(), axes, optional=optional), key="ints")
+    return lqp.ScanNode(output_type=NqlType(INT, axes, optional=optional), key="ints")
 
 
 def floats(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=NqlType(FloatType(), axes, optional=optional), key="floats")
+    return lqp.ScanNode(output_type=NqlType(FLOAT, axes, optional=optional), key="floats")
 
 
 def bools(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=NqlType(BoolType(), axes, optional=optional), key="bools")
+    return lqp.ScanNode(output_type=NqlType(BOOL, axes, optional=optional), key="bools")
 
 
 def _row(*axes: Axis, optional: bool = False) -> NqlType:
-    x = FieldDef("x", NqlType(IntType(), (), optional=False))
+    x = FieldDef("x", NqlType(INT, (), optional=False))
     return NqlType(StructType(fields=(x,)), axes, optional=optional)
 
 
@@ -52,7 +53,7 @@ def rows(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
 
 
 def _int(*axes: Axis, optional: bool = False) -> NqlType:
-    return NqlType(IntType(), axes, optional=optional)
+    return NqlType(INT, axes, optional=optional)
 
 
 VIOLATIONS: dict[str, Callable[[], object]] = {
@@ -105,7 +106,7 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(), ints(_axis(a), optional=True), ints(), to_float=False
     ),
     "coalesce_float_without_to_float": lambda: lqp.CoalesceNode(
-        NqlType(FloatType(), (), optional=False),
+        NqlType(FLOAT, (), optional=False),
         ints(optional=True),
         floats(),
         to_float=False,
@@ -121,13 +122,13 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(), ints(optional=True), depth=3
     ),
     "has_value_operand_not_optional": lambda: lqp.HasValueNode(
-        NqlType(BoolType(), (), optional=False), ints()
+        NqlType(BOOL, (), optional=False), ints()
     ),
     "has_value_output_optional": lambda: lqp.HasValueNode(
-        NqlType(BoolType(), (), optional=True), ints(optional=True)
+        NqlType(BOOL, (), optional=True), ints(optional=True)
     ),
     "has_value_output_off_context": lambda: lqp.HasValueNode(
-        NqlType(BoolType(), (_axis(b),), optional=False), ints(_axis(a), optional=True)
+        NqlType(BOOL, (_axis(b),), optional=False), ints(_axis(a), optional=True)
     ),
     "assert_present_operand_not_optional": lambda: lqp.AssertPresentNode(_int(), ints(), depth=0),
     "assert_present_keeps_optional": lambda: lqp.AssertPresentNode(

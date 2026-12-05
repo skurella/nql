@@ -21,14 +21,12 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import (
-    BoolType,
+    BOOL,
     ElementType,
     FieldDef,
-    FloatType,
-    IntType,
     NqlType,
     StructType,
-    TextType,
+    default_catalog,
     effective_field_type,
     is_optional_at,
     present_at,
@@ -37,6 +35,7 @@ from nql.types import (
     struct_element,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.catalog import TypeCatalog
 
 
 class Builder:
@@ -71,11 +70,24 @@ class Builder:
     described in the design doc. Static-shortcut and CSE passes belong
     in later passes (none implemented yet).
 
+    The type catalog gives literals their types. Only literals read it so
+    far: operators, aggregates, `??` and `count` still name the default
+    type catalog's constants, so another type catalog's literals would fit
+    no operator.
+
     A Builder builds one query once: construct a fresh Builder per query."""
 
-    def __init__(self, catalog: SchemaCatalog, functions: FunctionCatalog | None = None) -> None:
+    def __init__(
+        self,
+        catalog: SchemaCatalog,
+        functions: FunctionCatalog | None = None,
+        type_catalog: TypeCatalog | None = None,
+    ) -> None:
         self._catalog = catalog
         self._functions = functions if functions is not None else builtin_functions()
+        self._type_catalog = (
+            type_catalog if type_catalog is not None else default_catalog.TYPE_CATALOG
+        )
         # LQP for every AST node visited so far, keyed by `id(node)`, and for
         # a given function argument (`group`'s `by:`) its projection.
         self._built: dict[int, lqp.LQPNode] = {}
@@ -169,20 +181,12 @@ class Builder:
     def _visit_literal(self, node: ast.Literal, scope: Scope) -> lqp.LQPNode:
         """A literal is one value, lifted to the context `K` with zip depth 0:
         the same value in every row."""
-        match node.value:
-            case bool():
-                element_type = BoolType()
-            case int():
-                element_type = IntType()
-            case float():
-                element_type = FloatType()
-            case str():
-                element_type = TextType()
-            case _ as unreachable:
-                raise AnnotationError(f"unexpected literal type: {type(unreachable)}", node.span)
-        literal = lqp.LiteralNode(
-            output_type=NqlType(element_type, optional=False), value=node.value
-        )
+        match node.form:
+            case "bool":
+                output_type, value = NqlType(BOOL, optional=False), node.value
+            case "int" | "float" | "text" as form:
+                output_type, value = self._type_catalog.literal(form, node.value)
+        literal = lqp.LiteralNode(output_type=output_type, value=value)
         self._spans.setdefault(literal, node.span)
         return self._lift_to_context(literal, 0, scope.context, node.span)
 
@@ -367,8 +371,11 @@ class Builder:
 
         # The element: the same on both sides, or float where one is int and the other float.
         match value_type.element, fallback_type.element:
-            case (IntType(), FloatType()) | (FloatType(), IntType()):
-                element: ElementType = FloatType()
+            case (default_catalog.INT, default_catalog.FLOAT) | (
+                default_catalog.FLOAT,
+                default_catalog.INT,
+            ):
+                element: ElementType = default_catalog.FLOAT
                 to_float = True
             case value_element, fallback_element if same_element(value_element, fallback_element):
                 element = value_element
@@ -619,7 +626,7 @@ class Builder:
                 "filter predicate has incompatible cardinality: it's a list for each element",
                 node.expr.span,
             )
-        if not isinstance(predicate_type.element, BoolType):
+        if predicate_type.element != BOOL:
             raise AnnotationError("filter predicate must be bool", node.expr.span)
         if predicate_type.optional:
             raise AnnotationError("filter predicate must be bool, not bool?", node.expr.span)

@@ -69,19 +69,21 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     def int_literal(self, children: list[Token]) -> Literal:
         tok = children[0]
-        return Literal(span=self._to_span(tok), value=int(tok))
+        return Literal(span=self._to_span(tok), value=int(tok), form="int")
 
     def float_literal(self, children: list[Token]) -> Literal:
         tok = children[0]
-        return Literal(span=self._to_span(tok), value=float(tok))
+        return Literal(span=self._to_span(tok), value=float(tok), form="float")
 
     def text_literal(self, children: list[Token]) -> Literal:
         tok = children[0]
-        return Literal(span=self._to_span(tok), value=cast(str, _ast.literal_eval(str(tok))))
+        return Literal(
+            span=self._to_span(tok), value=cast(str, _ast.literal_eval(str(tok))), form="text"
+        )
 
     def bool_literal(self, children: list[Token]) -> Literal:
         tok = children[0]
-        return Literal(span=self._to_span(tok), value=str(tok) == "true")
+        return Literal(span=self._to_span(tok), value=str(tok) == "true", form="bool")
 
     @classmethod
     def _reject_it(cls, name_tok: Token, what: str) -> None:

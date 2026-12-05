@@ -26,8 +26,7 @@ Today the int/float mix is special-cased in several places on `main`:
   accepts, and one implementation for both, where Python converts a mixed
   pair without the plan showing it;
 - `??` records a `to_float` flag on its `CoalesceNode`, and the executor
-  converts an int itself;
-- a literal's Python type decides its NQL type.
+  converts an int itself.
 
 The goal is to replace these with one mechanism:
 

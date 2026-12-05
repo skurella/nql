@@ -1515,7 +1515,7 @@ CAST_QUERIES = Queries(
         "-zs",
         "-zn",
         "-ys",
-        # Literal forms, whose types a later type catalog declares.
+        # Literal forms, whose types the type catalog declares.
         "1e3",
         "1.5e-3",
         ".5",

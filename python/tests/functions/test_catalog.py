@@ -4,7 +4,8 @@ from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import AggregateFunction
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import IntType, NqlType
+from nql.types import NqlType, default_catalog
+from nql.types.default_catalog import INT
 from nql.values import Value
 from tests.catalogs import build_university_catalog
 
@@ -19,8 +20,9 @@ def _apply_product(values: list[Value]) -> Value:
 
 def _product_type(element: NqlType) -> NqlType | str:
     match element:
-        case NqlType(element=IntType(), cardinality=(), optional=False):
-            return NqlType(IntType(), optional=False)
+        # dotted name: a bare INT here would capture, not compare
+        case NqlType(element=default_catalog.INT, cardinality=(), optional=False):
+            return NqlType(INT, optional=False)
         case _:
             return "aggregate 'product' takes ints"
 

@@ -18,16 +18,8 @@ class TypeFormatter:
         optional list, `int @ (A, B?)` a list of optional lists."""
         cardinality = self._format_cardinality(nql_type.cardinality)
         match nql_type.element:
-            case types.IntType():
-                base = "int"
-            case types.FloatType():
-                base = "float"
-            case types.TextType():
-                base = "text"
-            case types.BoolType():
-                base = "bool"
-            case types.TimestampType():
-                base = "timestamp"
+            case types.PrimitiveType(name=name):
+                base = name
             case types.StructType(fields=fields):
                 inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
                 base = "{" + ", ".join(inner) + "}"

@@ -4,7 +4,7 @@ from typing import NotRequired, TypedDict, assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.planner.lqp.format import TypeFormatter
-from nql.types import BoolType, FloatType, IntType, NqlType, StructType, TextType, TimestampType
+from nql.types import NqlType, PrimitiveType, StructType
 
 
 class SchemaDisplayAxis(TypedDict):
@@ -55,16 +55,8 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
         case StructType(fields=fields):
             node["type"] = "struct"
             node["fields"] = [describe_type(f.name, f.field_type, type_formatter) for f in fields]
-        case IntType():
-            node["type"] = "int"
-        case TextType():
-            node["type"] = "text"
-        case FloatType():
-            node["type"] = "float"
-        case BoolType():
-            node["type"] = "bool"
-        case TimestampType():
-            node["type"] = "timestamp"
+        case PrimitiveType(name=type_name):
+            node["type"] = type_name
         case _:
             assert_never(nql_type.element)
     return node

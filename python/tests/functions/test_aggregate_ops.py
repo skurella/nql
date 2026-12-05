@@ -2,24 +2,16 @@ import pytest
 
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
-from nql.types import (
-    BoolType,
-    ElementType,
-    FloatType,
-    IntType,
-    NqlType,
-    StructType,
-    TextType,
-    TimestampType,
-)
+from nql.types import BOOL, ElementType, NqlType, StructType
 from nql.types.cardinality import Axis
+from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
 from nql.values import ErrorValue
 from tests.catalogs import table_alignment
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
-    TextType(),
-    BoolType(),
-    TimestampType(),
+    TEXT,
+    BOOL,
+    TIMESTAMP,
     StructType(fields=()),
 ]
 
@@ -43,9 +35,9 @@ def _result(op_name: str, element: NqlType) -> NqlType | str:
 # --- get_result_type: count -------------------------------------------------------
 
 
-@pytest.mark.parametrize("element", [IntType(), FloatType(), *NON_NUMERIC_ELEMENTS])
+@pytest.mark.parametrize("element", [INT, FLOAT, *NON_NUMERIC_ELEMENTS])
 def test_count_gives_int_for_any_element(element: ElementType) -> None:
-    int_type = NqlType(IntType(), optional=False)
+    int_type = NqlType(INT, optional=False)
     assert _result("count", _one(element)) == int_type
     assert _result("count", _one(element, optional=True)) == int_type
     assert (
@@ -60,14 +52,14 @@ def test_count_gives_int_for_any_element(element: ElementType) -> None:
 
 
 def test_sum_preserves_the_numeric_kind() -> None:
-    assert _result("sum", _one(IntType())) == NqlType(IntType(), optional=False)
-    assert _result("sum", _one(FloatType())) == NqlType(FloatType(), optional=False)
+    assert _result("sum", _one(INT)) == NqlType(INT, optional=False)
+    assert _result("sum", _one(FLOAT)) == NqlType(FLOAT, optional=False)
 
 
 @pytest.mark.parametrize("op_name", ["min", "max"])
 def test_min_max_preserve_the_numeric_kind_and_are_optional(op_name: str) -> None:
-    assert _result(op_name, _one(IntType())) == NqlType(IntType(), optional=True)
-    assert _result(op_name, _one(FloatType())) == NqlType(FloatType(), optional=True)
+    assert _result(op_name, _one(INT)) == NqlType(INT, optional=True)
+    assert _result(op_name, _one(FLOAT)) == NqlType(FLOAT, optional=True)
 
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg"])
@@ -79,9 +71,9 @@ def test_numeric_aggregates_reject_non_numeric(op_name: str, element: ElementTyp
 # --- get_result_type: avg ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("element", [IntType(), FloatType()])
+@pytest.mark.parametrize("element", [INT, FLOAT])
 def test_avg_gives_an_optional_float(element: ElementType) -> None:
-    assert _result("avg", _one(element)) == NqlType(FloatType(), optional=True)
+    assert _result("avg", _one(element)) == NqlType(FLOAT, optional=True)
 
 
 # --- get_result_type: any / all ---------------------------------------------------
@@ -89,13 +81,11 @@ def test_avg_gives_an_optional_float(element: ElementType) -> None:
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
 def test_any_all_give_bool(op_name: str) -> None:
-    assert _result(op_name, _one(BoolType())) == NqlType(BoolType(), optional=False)
+    assert _result(op_name, _one(BOOL)) == NqlType(BOOL, optional=False)
 
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
-@pytest.mark.parametrize(
-    "element", [IntType(), FloatType(), TextType(), TimestampType(), StructType(fields=())]
-)
+@pytest.mark.parametrize("element", [INT, FLOAT, TEXT, TIMESTAMP, StructType(fields=())])
 def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
     assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
 
@@ -105,7 +95,7 @@ def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg", "any", "all"])
 def test_scalar_aggregates_reject_lists_and_optional_elements(op_name: str) -> None:
-    element = BoolType() if op_name in ("any", "all") else IntType()
+    element = BOOL if op_name in ("any", "all") else INT
     a_list = NqlType(element, (Axis(table_alignment(), optional=False),), optional=False)
     assert "takes a list of scalar elements" in str(_result(op_name, a_list))
     assert _result(op_name, _one(element, optional=True)) == (
