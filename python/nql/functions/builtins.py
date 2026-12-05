@@ -11,7 +11,7 @@ from nql.functions.declarations import (
     ListFunction,
 )
 from nql.functions.kernels import BinaryOp, UnaryOp, per_element
-from nql.types import BoolType, ElementType, FloatType, IntType, TextType
+from nql.types import BoolType, ElementType, FloatType, IntType, NqlType, TextType
 from nql.values import Value, error_among
 
 
@@ -145,26 +145,80 @@ UNARY_OPS: dict[str, UnaryOp] = {
 }
 
 
-def _count_resolve(_element_type: ElementType) -> ElementType:
-    return IntType()
+def _count_type(_element: NqlType) -> NqlType:
+    """`count` counts any elements, lists and null ones included."""
+    return NqlType(IntType(), optional=False)
 
 
-def _sum_min_max_resolve(element_type: ElementType) -> ElementType | None:
-    if isinstance(element_type, IntType):
-        return IntType()
-    if isinstance(element_type, FloatType):
-        return FloatType()
-    return None
+def _scalar_aggregate_type(
+    name: str,
+    element: NqlType,
+    resolve: Callable[[ElementType], ElementType | None],
+    *,
+    optional_result: bool,
+) -> NqlType | str:
+    """The result type of an aggregate that takes scalar elements that are
+    not optional: `resolve` types one element, and the result may be null
+    when `optional_result` says so (`min` of an empty list)."""
+    result_element = resolve(element.element)
+    if result_element is None:
+        return f"aggregate '{name}' not supported for this type"
+    if element.cardinality:
+        return (
+            f"aggregate '{name}' takes scalar elements, but each element here"
+            f" is a list; flatten first: {name}(flatten(...))"
+        )
+    if element.optional:
+        return f"aggregate '{name}' takes elements that are not optional"
+    return NqlType(result_element, optional=optional_result)
 
 
-def _avg_resolve(element_type: ElementType) -> ElementType | None:
-    if isinstance(element_type, (IntType, FloatType)):
-        return FloatType()
-    return None
+def _numeric_element(element_type: ElementType) -> ElementType | None:
+    match element_type:
+        case IntType() | FloatType():
+            return element_type
+        case _:
+            return None
 
 
-def _bool_resolve(element_type: ElementType) -> ElementType | None:
-    return BoolType() if isinstance(element_type, BoolType) else None
+def _float_element(element_type: ElementType) -> ElementType | None:
+    match element_type:
+        case IntType() | FloatType():
+            return FloatType()
+        case _:
+            return None
+
+
+def _bool_element(element_type: ElementType) -> ElementType | None:
+    match element_type:
+        case BoolType():
+            return BoolType()
+        case _:
+            return None
+
+
+def _sum_type(element: NqlType) -> NqlType | str:
+    return _scalar_aggregate_type("sum", element, _numeric_element, optional_result=False)
+
+
+def _min_type(element: NqlType) -> NqlType | str:
+    return _scalar_aggregate_type("min", element, _numeric_element, optional_result=True)
+
+
+def _max_type(element: NqlType) -> NqlType | str:
+    return _scalar_aggregate_type("max", element, _numeric_element, optional_result=True)
+
+
+def _avg_type(element: NqlType) -> NqlType | str:
+    return _scalar_aggregate_type("avg", element, _float_element, optional_result=True)
+
+
+def _any_type(element: NqlType) -> NqlType | str:
+    return _scalar_aggregate_type("any", element, _bool_element, optional_result=False)
+
+
+def _all_type(element: NqlType) -> NqlType | str:
+    return _scalar_aggregate_type("all", element, _bool_element, optional_result=False)
 
 
 def _apply_count(values: list[Value]) -> Value:
@@ -226,69 +280,13 @@ def _apply_all(values: list[Value]) -> Value:
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
-    "count": AggregateFunction(
-        "count",
-        _count_resolve,
-        _apply_count,
-        accepts_lists=True,
-        accepts_optional_elements=True,
-        optional_result=False,
-        takes_error_elements=True,
-    ),
-    "sum": AggregateFunction(
-        "sum",
-        _sum_min_max_resolve,
-        _apply_sum,
-        accepts_lists=False,
-        accepts_optional_elements=False,
-        optional_result=False,
-        takes_error_elements=False,
-    ),
-    "min": AggregateFunction(
-        "min",
-        _sum_min_max_resolve,
-        _apply_min,
-        accepts_lists=False,
-        accepts_optional_elements=False,
-        optional_result=True,
-        takes_error_elements=False,
-    ),
-    "max": AggregateFunction(
-        "max",
-        _sum_min_max_resolve,
-        _apply_max,
-        accepts_lists=False,
-        accepts_optional_elements=False,
-        optional_result=True,
-        takes_error_elements=False,
-    ),
-    "avg": AggregateFunction(
-        "avg",
-        _avg_resolve,
-        _apply_avg,
-        accepts_lists=False,
-        accepts_optional_elements=False,
-        optional_result=True,
-        takes_error_elements=False,
-    ),
-    "any": AggregateFunction(
-        "any",
-        _bool_resolve,
-        _apply_any,
-        accepts_lists=False,
-        accepts_optional_elements=False,
-        optional_result=False,
-        takes_error_elements=True,
-    ),
-    "all": AggregateFunction(
-        "all",
-        _bool_resolve,
-        _apply_all,
-        accepts_lists=False,
-        accepts_optional_elements=False,
-        optional_result=False,
-        takes_error_elements=True,
-    ),
+    "count": AggregateFunction("count", _count_type, _apply_count, takes_error_elements=True),
+    "sum": AggregateFunction("sum", _sum_type, _apply_sum, takes_error_elements=False),
+    "min": AggregateFunction("min", _min_type, _apply_min, takes_error_elements=False),
+    "max": AggregateFunction("max", _max_type, _apply_max, takes_error_elements=False),
+    "avg": AggregateFunction("avg", _avg_type, _apply_avg, takes_error_elements=False),
+    "any": AggregateFunction("any", _any_type, _apply_any, takes_error_elements=True),
+    "all": AggregateFunction("all", _all_type, _apply_all, takes_error_elements=True),
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
     "has_value": HasValueFunction("has_value"),
