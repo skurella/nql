@@ -23,6 +23,12 @@
 # name: test_node_rejects_inconsistent_optional_flags[binary_drops_optional]
   'BinaryExprNode output is not optional exactly where an operand is'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[cast_optional_element_to_a_present_one]
+  'CastNode output is not optional exactly where its operand is'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[cast_present_element_to_an_optional_one]
+  'CastNode output is not optional exactly where its operand is'
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[coalesce_cardinality_differs]
   'CoalesceNode value, fallback and output differ in cardinality'
 # ---
@@ -32,11 +38,8 @@
 # name: test_node_rejects_inconsistent_optional_flags[coalesce_element_differs]
   "CoalesceNode output element differs from its value's and fallback's"
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[coalesce_float_without_to_float]
-  'CoalesceNode converts an int without to_float'
-# ---
-# name: test_node_rejects_inconsistent_optional_flags[coalesce_to_float_with_nothing_to_convert]
-  'CoalesceNode has to_float with nothing to convert'
+# name: test_node_rejects_inconsistent_optional_flags[coalesce_sides_differ]
+  "CoalesceNode output element differs from its value's and fallback's"
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[coalesce_value_not_optional]
   'CoalesceNode value is not optional'

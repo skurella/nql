@@ -18,7 +18,7 @@
     %3 = binary_expr // %1 %2 : int
     %4 = binary_expr + %0 %3 : int?
     %5 = literal 3 : int
-    %6 = coalesce %4 %5 to_float False : int
+    %6 = coalesce %4 %5 : int
   execution error:
     division by zero
   '''
@@ -41,7 +41,7 @@
     %1 = field_access %0 "age" : int? @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = coalesce %1 %3 to_float False : int @ (A,)
+    %4 = coalesce %1 %3 : int @ (A,)
   result:
     [
       36,
@@ -275,7 +275,7 @@
     %0 = literal 3 : int
     %1 = scan 'five' : int?
     %2 = literal 0 : int
-    %3 = coalesce %1 %2 to_float False : int
+    %3 = coalesce %1 %2 : int
     %4 = binary_expr < %0 %3 : bool
   result:
     true
@@ -464,7 +464,8 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = binary_expr - %1 %4 : int @ (A,)
     %6 = binary_expr // %2 %5 : int @ (A,)
-    %7 = aggregate avg %6 : float?
+    %7 = cast %6 to float : float @ (A,)
+    %8 = aggregate avg %7 : float?
   execution error:
     division by zero
   '''
@@ -911,7 +912,7 @@
     %1 = literal 0 : int
     %2 = literal 2 : int
     %3 = binary_expr * %1 %2 : int
-    %4 = coalesce %0 %3 to_float False : int
+    %4 = coalesce %0 %3 : int
   result:
     5
   '''
@@ -929,7 +930,7 @@
   plan:
     %0 = scan 'five' : int?
     %1 = literal 0 : int
-    %2 = coalesce %0 %1 to_float False : int
+    %2 = coalesce %0 %1 : int
     %3 = literal 5 : int
     %4 = binary_expr = %2 %3 : bool
   result:
@@ -949,7 +950,7 @@
   plan:
     %0 = scan 'five' : int?
     %1 = literal 0 : int
-    %2 = coalesce %0 %1 to_float False : int
+    %2 = coalesce %0 %1 : int
     %3 = literal 3 : int
     %4 = binary_expr > %2 %3 : bool
   result:
@@ -973,7 +974,7 @@
   plan:
     %0 = scan 'five' : int?
     %1 = literal 0 : int
-    %2 = coalesce %0 %1 to_float False : int
+    %2 = coalesce %0 %1 : int
     %3 = literal 1 : int
     %4 = binary_expr + %2 %3 : int
   result:
@@ -991,7 +992,7 @@
   plan:
     %0 = scan 'five' : int?
     %1 = literal 0 : int
-    %2 = coalesce %0 %1 to_float False : int
+    %2 = coalesce %0 %1 : int
   result:
     5
   '''
@@ -1011,7 +1012,7 @@
     %1 = literal 1 : int
     %2 = literal 0 : int
     %3 = binary_expr // %1 %2 : int
-    %4 = coalesce %0 %3 to_float False : int
+    %4 = coalesce %0 %3 : int
   result:
     5
   '''
@@ -1026,8 +1027,9 @@
   type: float?
   plan:
     %0 = scan 'five' : int?
-    %1 = scan 'price' : float?
-    %2 = coalesce %0 %1 to_float True : float?
+    %1 = cast %0 to float? : float?
+    %2 = scan 'price' : float?
+    %3 = coalesce %1 %2 : float?
   result:
     5.0
   '''
@@ -1127,7 +1129,7 @@
     %2 = literal 2 : int
     %3 = binary_expr = %1 %2 : bool
     %4 = unary_expr not %3 : bool
-    %5 = coalesce %0 %4 to_float False : bool
+    %5 = coalesce %0 %4 : bool
   result:
     true
   '''
@@ -1145,7 +1147,7 @@
     %0 = scan 'flag' : bool?
     %1 = literal True : bool
     %2 = unary_expr not %1 : bool
-    %3 = coalesce %0 %2 to_float False : bool
+    %3 = coalesce %0 %2 : bool
   result:
     false
   '''
@@ -1163,7 +1165,7 @@
   plan:
     %0 = scan 'flag' : bool?
     %1 = literal False : bool
-    %2 = coalesce %0 %1 to_float False : bool
+    %2 = coalesce %0 %1 : bool
     %3 = literal True : bool
     %4 = binary_expr or %2 %3 : bool
   result:
@@ -1193,7 +1195,7 @@
   plan:
     %0 = scan 'flag' : bool?
     %1 = literal True : bool
-    %2 = coalesce %0 %1 to_float False : bool
+    %2 = coalesce %0 %1 : bool
     %3 = literal False : bool
     %4 = binary_expr and %2 %3 : bool
   result:
@@ -1631,7 +1633,7 @@
     %1 = field_access %0 "age" : int? @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = coalesce %1 %3 to_float False : int @ (A,)
+    %4 = coalesce %1 %3 : int @ (A,)
     %5 = projection from %0 {a: %4} : {a: int} @ (A,)
     %6 = group %0 by %5 : {key: {a: int}, value: {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
     %7 = field_access %6 "key" : {a: int} @ (C,)
@@ -2525,7 +2527,7 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = literal 0 : int
-    %2 = coalesce %0 %1 to_float False : int
+    %2 = coalesce %0 %1 : int
   result:
     0
   '''
@@ -2545,7 +2547,7 @@
     %1 = literal 1 : int
     %2 = literal 0 : int
     %3 = binary_expr // %1 %2 : int
-    %4 = coalesce %0 %3 to_float False : int
+    %4 = coalesce %0 %3 : int
   execution error:
     division by zero
   '''
@@ -2560,8 +2562,9 @@
   type: float
   plan:
     %0 = scan 'mark' : int?
-    %1 = literal 1.5 : float
-    %2 = coalesce %0 %1 to_float True : float
+    %1 = cast %0 to float? : float?
+    %2 = literal 1.5 : float
+    %3 = coalesce %1 %2 : float
   result:
     1.5
   '''
@@ -2581,11 +2584,11 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = scan 'five' : int?
-    %2 = coalesce %0 %1 to_float False : int?
+    %2 = coalesce %0 %1 : int?
     %3 = literal 0 : int
     %4 = literal 1 : int
     %5 = binary_expr + %3 %4 : int
-    %6 = coalesce %2 %5 to_float False : int
+    %6 = coalesce %2 %5 : int
   result:
     5
   '''
@@ -2603,9 +2606,9 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = scan 'five' : int?
-    %2 = coalesce %0 %1 to_float False : int?
+    %2 = coalesce %0 %1 : int?
     %3 = literal 0 : int
-    %4 = coalesce %2 %3 to_float False : int
+    %4 = coalesce %2 %3 : int
   result:
     5
   '''
@@ -2625,11 +2628,11 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = scan 'five' : int?
-    %2 = coalesce %0 %1 to_float False : int?
+    %2 = coalesce %0 %1 : int?
     %3 = literal 1 : int
     %4 = literal 0 : int
     %5 = binary_expr // %3 %4 : int
-    %6 = coalesce %2 %5 to_float False : int
+    %6 = coalesce %2 %5 : int
   result:
     5
   '''
@@ -2645,7 +2648,7 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = scan 'five' : int?
-    %2 = coalesce %0 %1 to_float False : int?
+    %2 = coalesce %0 %1 : int?
   result:
     5
   '''
@@ -2726,7 +2729,7 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = literal 0 : int
-    %2 = coalesce %0 %1 to_float False : int
+    %2 = coalesce %0 %1 : int
   result:
     0
   '''
@@ -2885,10 +2888,10 @@
     %3 = binary_expr * %0 %2 : int? @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = coalesce %0 %5 to_float False : int @ (A,)
+    %6 = coalesce %0 %5 : int @ (A,)
     %7 = literal 0 : int
     %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
-    %9 = coalesce %0 %8 to_float False : int @ (A,)
+    %9 = coalesce %0 %8 : int @ (A,)
     %10 = binary_expr // %6 %9 : int @ (A,)
     %11 = binary_expr + %3 %10 : int? @ (A,)
   execution error:
@@ -2918,13 +2921,13 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %3 = coalesce %0 %2 : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = binary_expr = %3 %5 : bool @ (A,)
     %7 = literal 0 : int
     %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
-    %9 = coalesce %0 %8 to_float False : int @ (A,)
+    %9 = coalesce %0 %8 : int @ (A,)
     %10 = literal 7 : int
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
     %12 = binary_expr > %9 %11 : bool @ (A,)
@@ -2954,7 +2957,7 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %3 = coalesce %0 %2 : int @ (A,)
     %4 = literal 5 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = binary_expr > %3 %5 : bool @ (A,)
@@ -2981,7 +2984,7 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %3 = coalesce %0 %2 : int @ (A,)
   result:
     [
       6,
@@ -3005,7 +3008,7 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'mark' : int?
     %2 = lift %1 to %0 zip_depth 0 : int? @ (A,)
-    %3 = coalesce %0 %2 to_float False : int? @ (A,)
+    %3 = coalesce %0 %2 : int? @ (A,)
   result:
     [
       6,
@@ -3092,7 +3095,7 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %3 = coalesce %0 %2 : int @ (A,)
     %4 = literal 5 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = binary_expr > %3 %5 : bool @ (A,)
@@ -3193,7 +3196,7 @@
     %3 = filter %0 by %2 : int @ (B,)
     %4 = aggregate max %3 : int?
     %5 = literal 0 : int
-    %6 = coalesce %4 %5 to_float False : int
+    %6 = coalesce %4 %5 : int
   result:
     0
   '''
@@ -3321,7 +3324,7 @@
   plan:
     %0 = scan 'flag' : bool?
     %1 = literal False : bool
-    %2 = coalesce %0 %1 to_float False : bool
+    %2 = coalesce %0 %1 : bool
     %3 = unary_expr not %2 : bool
   result:
     true
@@ -3383,7 +3386,7 @@
     %1 = field_access %0 "age" : int? @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = coalesce %1 %3 to_float False : int @ (A,)
+    %4 = coalesce %1 %3 : int @ (A,)
   result:
     [
       36,
@@ -3413,7 +3416,7 @@
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = binary_expr // %3 %5 : int @ (A,)
-    %7 = coalesce %1 %6 to_float False : int @ (A,)
+    %7 = coalesce %1 %6 : int @ (A,)
   execution error:
     division by zero
   '''
@@ -3693,7 +3696,7 @@
     %2 = lift %0 to %1 zip_depth 0 : int? @ (B, A)
     %3 = field_access %1 "age" : int? @ (B,)
     %4 = lift %3 to %2 zip_depth 1 : int? @ (B, A)
-    %5 = coalesce %2 %4 to_float False : int? @ (B, A)
+    %5 = coalesce %2 %4 : int? @ (B, A)
   result:
     [
       [
@@ -4120,7 +4123,8 @@
   plan:
     %0 = scan 'price' : float?
     %1 = literal 2 : int
-    %2 = binary_expr * %0 %1 : float?
+    %2 = cast %1 to float : float
+    %3 = binary_expr * %0 %2 : float?
   result:
     19.0
   '''
@@ -4136,7 +4140,8 @@
   plan:
     %0 = scan 'price' : float?
     %1 = literal 1 : int
-    %2 = coalesce %0 %1 to_float True : float
+    %2 = cast %1 to float : float
+    %3 = coalesce %0 %2 : float
   result:
     9.5
   '''
@@ -4303,7 +4308,7 @@
     %1 = field_access %0 "f" : int? @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = coalesce %1 %3 to_float False : int @ (A,)
+    %4 = coalesce %1 %3 : int @ (A,)
   result:
     [
       5,
@@ -4347,7 +4352,7 @@
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = scan 'r' : {f: int}?
     %2 = lift %1 to %0 zip_depth 0 : {f: int}? @ (A,)
-    %3 = coalesce %0 %2 to_float False : {f: int}? @ (A,)
+    %3 = coalesce %0 %2 : {f: int}? @ (A,)
   result:
     [
       {
@@ -4380,7 +4385,7 @@
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
     %3 = projection from %0 {f: %2} : {f: int} @ (A,)
-    %4 = coalesce %0 %3 to_float False : {f: int} @ (A,)
+    %4 = coalesce %0 %3 : {f: int} @ (A,)
     %5 = field_access %4 "f" : int @ (A,)
   result:
     [
@@ -4504,7 +4509,7 @@
     %1 = field_access %0 "f" : int? @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = coalesce %1 %3 to_float False : int @ (A,)
+    %4 = coalesce %1 %3 : int @ (A,)
     %5 = literal 0 : int
     %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
     %7 = binary_expr > %4 %6 : bool @ (A,)
@@ -4641,7 +4646,7 @@
   plan:
     %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
     %1 = scan 's' : {g: int?, marks: int @ (A,)}?
-    %2 = coalesce %0 %1 to_float False : {g: int?, marks: int @ (A,)}?
+    %2 = coalesce %0 %1 : {g: int?, marks: int @ (A,)}?
   result:
     {
       "g": null,
@@ -4715,7 +4720,7 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %3 = coalesce %0 %2 : int @ (A,)
     %4 = literal 8 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = binary_expr = %3 %5 : bool @ (A,)
@@ -4745,7 +4750,7 @@
     %3 = filter %0 by %2 : int? @ (B,)
     %4 = aggregate single %3 : int?
     %5 = literal 3 : int
-    %6 = coalesce %4 %5 to_float False : int
+    %6 = coalesce %4 %5 : int
   result:
     3
   '''
@@ -5074,7 +5079,7 @@
     %7 = aggregate max %6 : int? @ (A,)
     %8 = literal 0 : int
     %9 = lift %8 to %1 zip_depth 0 : int @ (A,)
-    %10 = coalesce %7 %9 to_float False : int @ (A,)
+    %10 = coalesce %7 %9 : int @ (A,)
     %11 = aggregate sum %10 : int
   result:
     0
@@ -5672,7 +5677,7 @@
     %7 = aggregate max %6 : int? @ (A,)
     %8 = literal 0 : int
     %9 = lift %8 to %0 zip_depth 0 : int @ (A,)
-    %10 = coalesce %7 %9 to_float False : int @ (A,)
+    %10 = coalesce %7 %9 : int @ (A,)
     %11 = binary_expr > %0 %10 : bool @ (A,)
   result:
     [
@@ -5697,7 +5702,7 @@
     %0 = scan 'mark' : int?
     %1 = scan 'xs' : int @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
-    %3 = coalesce %2 %1 to_float False : int @ (A,)
+    %3 = coalesce %2 %1 : int @ (A,)
   result:
     [
       1,

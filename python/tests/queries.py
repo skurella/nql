@@ -1535,8 +1535,8 @@ CAST_QUERIES = Queries(
     [
         # Ints and floats mixed: what implicit and explicit casts change or
         # must keep.
-        # An int above 2^53 compared with a float: the int is rounded first
-        # once the cast is implicit.
+        # An int above 2^53 compared with a float: the int is rounded to a
+        # float first.
         "big = 9007199254740992.0",
         "big != 9007199254740992.0",
         "big < 9007199254740992.0",
@@ -1558,6 +1558,10 @@ CAST_QUERIES = Queries(
         "rows.(weight * 2)",
         "rows.weight * 2",
         "rows.(bonus ?? weight)",
+        # `single` gives one element, which is cast like any other value.
+        "single(rows[mark = 7].mark) + 0.5",
+        "avg(single(xss[count(it) = 1]))",
+        "single(rows[mark = 7].bonus) ?? 1.5",
         # The cast and the lifts around it: a list cast before a literal is
         # lifted onto it, either side; a literal lifted to its row then lifted
         # again by the operator; an outer name lifted to its row; a nested
@@ -1587,7 +1591,7 @@ CAST_QUERIES = Queries(
         "rows.(mark = 7.0)",
         "rows.(weight != 0.5)",
         "rows.(-weight)",
-        # Rejected today, and still rejected once casts are implicit.
+        # Rejected: no implicit conversion makes these fit.
         "rows.(weight // 2)",
         "rows.(mark // 2.0)",
         "{a: 1} = {a: 1.0}",
@@ -1601,6 +1605,10 @@ CAST_QUERIES = Queries(
         "min(rows.weight)",
         "max(rows.mark)",
         "sum(rows[false].mark)",
+        # The sum of no floats is the float `0.0`.
+        "sum(rows[false].weight)",
+        "rows.(sum(rows[false].weight))",
+        "sum(rows[false].weight) = 0",
         "avg(rows[false].mark)",
         "xss.(avg(it))",
         "count(rows) * 0.5",

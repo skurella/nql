@@ -1746,7 +1746,7 @@
     %2 = field_access %0 "bonus" : int? @ (A,)
     %3 = literal 0 : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = coalesce %2 %4 to_float False : int @ (A,)
+    %5 = coalesce %2 %4 : int @ (A,)
     %6 = list_literal [%1, %5] depth 1 : int @ (A, B)
   result:
     [
@@ -1956,7 +1956,7 @@
     %2 = field_access %0 "bonus" : int? @ (A,)
     %3 = literal 0 : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = coalesce %2 %4 to_float False : int @ (A,)
+    %5 = coalesce %2 %4 : int @ (A,)
     %6 = list_literal [%1, %5] depth 1 : int @ (A, B)
     %7 = aggregate max %6 : int? @ (A,)
   result:

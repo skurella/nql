@@ -13,13 +13,15 @@ from nql.functions.kernels import (
     UnaryApply,
     UnaryOp,
 )
-from nql.functions.signatures import Signature, bind_signatures, matching_signature
+from nql.functions.signatures import Signature, bind_signatures
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
-from nql.types.default_catalog import FLOAT, INT
+from nql.types.catalog import Conversion
+from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType, relative_field_type
 from tests.catalogs import table_alignment
+from tests.declared_signatures import declared_signature
 
 
 def _over(
@@ -31,7 +33,7 @@ def _over(
     assert isinstance(function, AggregateFunction)
     cardinality = operand.output_type.cardinality
     element = relative_field_type(operand.output_type, cardinality[: depth + 1])
-    match function.signature_for(element):
+    match function.signature_for(element, TYPE_CATALOG):
         case AggregateSignature() as signature:
             return signature, operand
         case str(message):
@@ -42,7 +44,7 @@ def _single_for(element: NqlType) -> AggregateSignature:
     """`single`'s signature for `element`."""
     function = LIST_FUNCTIONS["single"]
     assert isinstance(function, AggregateFunction)
-    match function.signature_for(element):
+    match function.signature_for(element, TYPE_CATALOG):
         case AggregateSignature() as signature:
             return signature
         case str(message):
@@ -74,16 +76,23 @@ def _sum() -> AggregateFunction:
     return function
 
 
+def _int_to_float() -> Conversion:
+    """The default type catalog's conversion from int to float."""
+    conversion = TYPE_CATALOG.conversion(INT, FLOAT)
+    assert conversion is not None
+    return conversion
+
+
 def _binary_signature(
     name: str, left: ElementType, right: ElementType
 ) -> Signature[BinaryOp, BinaryApply]:
-    signature = matching_signature(BINARY_OPS[name].signatures, (left, right))
+    signature = declared_signature(BINARY_OPS[name].signatures, (left, right))
     assert signature is not None
     return signature
 
 
 def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, UnaryApply]:
-    signature = matching_signature(UNARY_OPS[name].signatures, (operand,))
+    signature = declared_signature(UNARY_OPS[name].signatures, (operand,))
     assert signature is not None
     return signature
 
@@ -98,7 +107,7 @@ def _undeclared_signature[Declarer: BinaryOp | UnaryOp, Apply](
 
 def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
     """`function`'s signature for an element of type `element`."""
-    match function.signature_for(NqlType(element, optional=False)):
+    match function.signature_for(NqlType(element, optional=False), TYPE_CATALOG):
         case AggregateSignature() as signature:
             return signature
         case str(message):
@@ -658,6 +667,22 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             )
         )(literal_axis()),
         "does not mint a fresh alignment",
+    ),
+    "cast_changes_the_cardinality": (
+        lambda: lqp.CastNode(NqlType(FLOAT, (b,), optional=False), ints(a), _int_to_float(), False),
+        "differs from operand",
+    ),
+    "cast_output_element_is_not_the_conversions_target": (
+        lambda: lqp.CastNode(NqlType(INT, (a,), optional=False), ints(a), _int_to_float(), False),
+        "does not give its output",
+    ),
+    "cast_conversion_does_not_take_its_operand": (
+        lambda: lqp.CastNode(NqlType(FLOAT, (a,), optional=False), rows(a), _int_to_float(), False),
+        "does not take its operand",
+    ),
+    "cast_if_before_explicit_casts": (
+        lambda: lqp.CastNode(NqlType(FLOAT, (a,), optional=True), ints(a), _int_to_float(), True),
+        "cast_if comes with explicit casts",
     ),
 }
 
