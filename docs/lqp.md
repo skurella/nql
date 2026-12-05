@@ -476,11 +476,11 @@ the name:
   `FieldAccessNode`; a later sibling ref to the field gets that LQP, so
   it shares the access node.
 - *Star* (`{x: 1}.{*}`) binds each name to the `FieldAccessNode` of
-  that field against the input, because the value being passed through
-  is not a sibling expression but a field of the projection's input. A
+  that field against the bound value, because the value being passed
+  through is not a sibling expression but a field of the element. A
   sibling ref to such a name (e.g. `y` in `{x: 1}.{*, y: x + 1}`) gets
-  back that same node — interned per `(input frame, field)` so the
-  `*` field and any sibling refs to it share one access node.
+  back that same node. A read of the field by name made before the `*`
+  goes through the input frame and is another node.
 
 So a `FieldAccess` appears whenever the consumer is *destructuring*
 a complex-typed producer it sees as an opaque value — including

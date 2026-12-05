@@ -339,9 +339,10 @@ class Generator:
         if kind == 1:
             return self.scalar(env, depth), ANY_INT
         # A struct literal: it binds nothing, so its fields see the names
-        # around it, `it` included.
+        # around it, `it` included, and `*` may expand the fields of `it`.
         if kind == 8:
-            return f"{{{self.fields(env, depth - 1, {})}}}", Struct(())
+            bound_fields = element_fields(env["it"]) if "it" in env else {}
+            return f"{{{self.fields(env, depth - 1, bound_fields)}}}", Struct(())
         # The rest step over a source: preferably a list, now and then one
         # that itself ends with a step, so the second step continues it.
         found = (

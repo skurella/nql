@@ -9,7 +9,7 @@
         struct @5:8
           star @6:7
   annotation error:
-    '*' needs a struct input to expand
+    '*' needs a struct to expand
   
     1 | (42).{*}
       |       ^
@@ -1089,7 +1089,7 @@
           struct @16:19
             star @17:18
   annotation error:
-    '*' needs a struct input to expand
+    '*' needs a struct to expand
   
     1 | students.cohort.{*}
       |                  ^

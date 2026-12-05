@@ -34,9 +34,9 @@ class NamedField(Node):
 
 @dataclass(eq=False)
 class Star(Node):
-    """The `*` field of a struct. It expands to every field of the struct's
-    input that the struct has not already emitted (skip-already-seen); a
-    struct literal has no input, so there it expands nothing."""
+    """The `*` field of a struct. It expands to every field of the
+    innermost bound value, what `it` or the binder names, that the struct
+    has not already emitted (skip-already-seen)."""
 
     pass
 
