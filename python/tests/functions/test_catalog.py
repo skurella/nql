@@ -1,10 +1,10 @@
 from nql.exec.executor import Executor
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.catalog import FunctionCatalog
-from nql.functions.declarations import AggregateFunction
+from nql.functions.declarations import ScalarAggregateFunction
+from nql.functions.kernels import Signature
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import NqlType, default_catalog
 from nql.types.default_catalog import INT
 from nql.values import Value
 from tests.catalogs import build_university_catalog
@@ -18,21 +18,13 @@ def _apply_product(values: list[Value]) -> Value:
     return product
 
 
-def _product_type(element: NqlType) -> NqlType | str:
-    match element:
-        case NqlType(element=default_catalog.INT, cardinality=(), optional=False):
-            return NqlType(INT, optional=False)
-        case _:
-            return "aggregate 'product' takes ints"
-
-
 def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
     """The executor uses the declaration the builder resolved, so a catalog
     passed to the builder is all a query needs."""
-    product = AggregateFunction(
+    product = ScalarAggregateFunction(
         "product",
-        _product_type,
-        _apply_product,
+        signatures=(Signature((INT,), INT, _apply_product),),
+        optional_result=False,
         takes_error_elements=False,
     )
     functions = FunctionCatalog({**LIST_FUNCTIONS, "product": product}, BINARY_OPS, UNARY_OPS)

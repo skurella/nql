@@ -2,6 +2,7 @@ from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, UnsupportedError
+from nql.functions import kernels
 from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
@@ -294,8 +295,10 @@ class Builder:
         left_type = left.output_type
         right_type = right.output_type
         operator = self._functions.binary_operator(node.op)
-        element_type = operator.resolve(left_type.element, right_type.element)
-        if element_type is None:
+        signature = kernels.matching_signature(
+            operator.signatures, (left_type.element, right_type.element)
+        )
+        if signature is None:
             raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
         depth = len(scope.context.cardinality)
         assert same_cardinality(left_type.cardinality[:depth], scope.context.cardinality)
@@ -317,11 +320,12 @@ class Builder:
             # A null operand gives null. The lifted operands share their axes,
             # so only the element can differ.
             output_type=NqlType(
-                element_type,
+                signature.result,
                 cardinality,
                 optional=lifted_left.output_type.optional or lifted_right.output_type.optional,
             ),
             op=operator,
+            signature=signature,
             left=lifted_left,
             right=lifted_right,
         )
@@ -330,14 +334,15 @@ class Builder:
         operand = self.visit(node.operand, scope)
         operand_type = operand.output_type
         operator = self._functions.unary_operator(node.op)
-        element_type = operator.resolve(operand_type.element)
-        if element_type is None:
+        signature = kernels.matching_signature(operator.signatures, (operand_type.element,))
+        if signature is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
             output_type=NqlType(
-                element_type, operand_type.cardinality, optional=operand_type.optional
+                signature.result, operand_type.cardinality, optional=operand_type.optional
             ),
             op=operator,
+            signature=signature,
             operand=operand,
         )
 
