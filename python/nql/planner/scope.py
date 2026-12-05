@@ -94,8 +94,7 @@ class BoundNameFrame:
     bound value, `input_lqp`, and contributes no other names
     (docs/scope.md). A projection, a value projection, a filter and a
     function argument push one over their element, above its input frame;
-    a pipe `x | e` pushes one over `x` as a whole for `e`; a struct literal
-    pushes one over `{}`."""
+    a pipe `x | e` pushes one over `x` as a whole for `e`."""
 
     input_lqp: lqp.LQPNode
     bound_name: str = ast.IT

@@ -390,11 +390,31 @@
                   named_field "a" @24:36
                     call "count" @27:36
                       name_ref "it" @33:35
-  annotation error:
-    aggregate 'count' operand has nothing to fold beneath the enclosing context
-  
-    1 | courses.{x: lectures | {a: count(it)}}
-      |                            ^^^^^^^^^
+  type: {x: {a: int}} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+    %3 = projection from %0 {a: %2} : {a: int} @ (A,)
+    %4 = projection from %0 {x: %3} : {x: {a: int}} @ (A,)
+  result:
+    [
+      {
+        "x": {
+          "a": 3
+        }
+      },
+      {
+        "x": {
+          "a": 3
+        }
+      },
+      {
+        "x": {
+          "a": 3
+        }
+      }
+    ]
   '''
 # ---
 # name: test_it[courses.{x: lectures.week[it > 1]}]
@@ -660,10 +680,10 @@
                   name_ref "it" @22:24
                   field_access "title" @22:30
   annotation error:
-    no field 'title'
+    a struct literal takes no binder
   
     1 | courses.{x: {it => t: it.title}}
-      |                       ^^^^^^^^
+      |              ^^
   '''
 # ---
 # name: test_it[degrees[count(years[count(it.modules) > 0]) > 1].{name}]
@@ -855,11 +875,18 @@
               path @34:42
                 name_ref "it" @34:36
                 field_access "grade" @34:42
-  annotation error:
-    aggregate 'count' operand has nothing to fold beneath the enclosing context
-  
-    1 | results | {n: count(it), top: max(it.grade)}
-      |               ^^^^^^^^^
+  type: {n: int, top: int}
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = aggregate count %0 : int
+    %2 = field_access %0 "grade" : int @ (A,)
+    %3 = aggregate max %2 : int
+    %4 = projection {n: %1, top: %3} : {n: int, top: int}
+  result:
+    {
+      "n": 4,
+      "top": 94
+    }
   '''
 # ---
 # name: test_it[students | {a: it.name}]
@@ -875,11 +902,19 @@
             path @15:22
               name_ref "it" @15:17
               field_access "name" @15:22
-  annotation error:
-    no field 'name'
-  
-    1 | students | {a: it.name}
-      |                ^^^^^^^
+  type: {a: text @ (A,)}
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = projection {a: %1} : {a: text @ (A,)}
+  result:
+    {
+      "a": [
+        "Ada",
+        "Grace",
+        "Katherine"
+      ]
+    }
   '''
 # ---
 # name: test_it[students.(cohort[it > 2023])]
@@ -1298,11 +1333,42 @@
                 path @24:31
                   name_ref "it" @24:26
                   field_access "name" @24:31
-  annotation error:
-    no field 'name'
-  
-    1 | students.{r: {s: it, n: it.name}}
-      |                         ^^^^^^^
+  type: {r: {s: {name: text, cohort: int}, n: text}} @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = projection from %0 {s: %0, n: %1} : {s: {name: text, cohort: int}, n: text} @ (A,)
+    %3 = projection from %0 {r: %2} : {r: {s: {name: text, cohort: int}, n: text}} @ (A,)
+  result:
+    [
+      {
+        "r": {
+          "n": "Ada",
+          "s": {
+            "cohort": 2024,
+            "name": "Ada"
+          }
+        }
+      },
+      {
+        "r": {
+          "n": "Grace",
+          "s": {
+            "cohort": 2023,
+            "name": "Grace"
+          }
+        }
+      },
+      {
+        "r": {
+          "n": "Katherine",
+          "s": {
+            "cohort": 2024,
+            "name": "Katherine"
+          }
+        }
+      }
+    ]
   '''
 # ---
 # name: test_it[students.{st => r: {s: st, n: st.name}}]
@@ -1458,11 +1524,21 @@
                 name_ref "it" @36:38
                 field_access "weeks" @36:44
               literal 2 @47:48
-  annotation error:
-    no field 'name'
-  
-    1 | term | {a: it.name, w: it.weeks, d: it.weeks * 2}
-      |            ^^^^^^^
+  type: {a: text, w: int, d: int}
+  plan:
+    %0 = scan 'term' : {name: text, weeks: int}
+    %1 = field_access %0 "name" : text
+    %2 = field_access %0 "weeks" : int
+    %3 = field_access %0 "weeks" : int
+    %4 = literal 2 : int
+    %5 = binary_expr * %3 %4 : int
+    %6 = projection {a: %1, w: %2, d: %5} : {a: text, w: int, d: int}
+  result:
+    {
+      "a": "Spring 2026",
+      "d": 24,
+      "w": 12
+    }
   '''
 # ---
 # name: test_it[term.{t: it, w: it.weeks}]
@@ -1501,14 +1577,11 @@
     struct @0:7
       named_field "a" @1:6
         name_ref "it" @4:6
-  type: {a: {}}
-  plan:
-    %0 = projection {} : {}
-    %1 = projection {a: %0} : {a: {}}
-  result:
-    {
-      "a": {}
-    }
+  annotation error:
+    name 'it' not in scope
+  
+    1 | {a: it}
+      |     ^^
   '''
 # ---
 # name: test_it[{a: students.(it), b: it}]
@@ -1523,29 +1596,11 @@
             name_ref "it" @14:16
       named_field "b" @19:24
         name_ref "it" @22:24
-  type: {a: {name: text, cohort: int} @ (A,), b: {}}
-  plan:
-    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %1 = projection {} : {}
-    %2 = projection {a: %0, b: %1} : {a: {name: text, cohort: int} @ (A,), b: {}}
-  result:
-    {
-      "a": [
-        {
-          "cohort": 2024,
-          "name": "Ada"
-        },
-        {
-          "cohort": 2023,
-          "name": "Grace"
-        },
-        {
-          "cohort": 2024,
-          "name": "Katherine"
-        }
-      ],
-      "b": {}
-    }
+  annotation error:
+    name 'it' not in scope
+  
+    1 | {a: students.(it), b: it}
+      |                       ^^
   '''
 # ---
 # name: test_it[{a: students.{s: it}, b: it}]
@@ -1562,36 +1617,11 @@
                 name_ref "it" @17:19
       named_field "b" @22:27
         name_ref "it" @25:27
-  type: {a: {s: {name: text, cohort: int}} @ (A,), b: {}}
-  plan:
-    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %1 = projection from %0 {s: %0} : {s: {name: text, cohort: int}} @ (A,)
-    %2 = projection {} : {}
-    %3 = projection {a: %1, b: %2} : {a: {s: {name: text, cohort: int}} @ (A,), b: {}}
-  result:
-    {
-      "a": [
-        {
-          "s": {
-            "cohort": 2024,
-            "name": "Ada"
-          }
-        },
-        {
-          "s": {
-            "cohort": 2023,
-            "name": "Grace"
-          }
-        },
-        {
-          "s": {
-            "cohort": 2024,
-            "name": "Katherine"
-          }
-        }
-      ],
-      "b": {}
-    }
+  annotation error:
+    name 'it' not in scope
+  
+    1 | {a: students.{s: it}, b: it}
+      |                          ^^
   '''
 # ---
 # name: test_it[{g => a: (g | it).x}]
@@ -1609,10 +1639,10 @@
               name_ref "it" @14:16
           field_access "x" @9:19
   annotation error:
-    no field 'x'
+    a struct literal takes no binder
   
     1 | {g => a: (g | it).x}
-      |          ^^^^^^^^^^
+      |  ^
   '''
 # ---
 # name: test_it[{item: 1, its: 2}.{item, its}]

@@ -73,8 +73,8 @@ named_arg: IDENT ":" expression
 // A struct: a struct literal, a projection's struct or a function
 // argument.
 struct: "{" [binder] fields "}"
-// The fields of a struct. `*` parses anywhere; a struct literal's input
-// is `{}`, so `*` there expands nothing.
+// The fields of a struct. `*` parses anywhere; a struct literal has no
+// input, so `*` there expands nothing.
 fields: (field ("," field)* ","?)?
 ?field: star | named_field
 // A keyless field (without `name:`) parses as any expression; the parser

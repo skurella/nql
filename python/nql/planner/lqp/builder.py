@@ -373,16 +373,12 @@ class Builder:
         )
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
-        """A struct literal is a struct applied alone: once per row of its
-        context K (`()` outside any), to `{}`. Its bound name, `it` without a
-        binder, names the `{}`, and `*` expands nothing."""
-        # `{}`, once per row of the context: what the literal `{}` builds.
-        unit, _ = self._visit_struct([], scope, None)
-        self._record_binder(node.binder, unit)
-        bound_name_frame = BoundNameFrame(unit, bound_name=bound_name(node.binder))
-        projection, _ = self._visit_struct(node.fields, scope.push(bound_name_frame), None)
-        # `{}` spans its first read; unread, it is not in the plan.
-        self._spans.setdefault(unit, node.span)
+        """A struct literal is one struct per row of its context K (`()`
+        outside any). It binds nothing: `it` and every other name in it
+        resolve as around it, and `*` expands nothing."""
+        if node.binder is not None:
+            raise AnnotationError("a struct literal takes no binder", node.binder.span)
+        projection, _ = self._visit_struct(node.fields, scope, None)
         return projection
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
@@ -701,9 +697,8 @@ class Builder:
         what the struct is applied to: for a projection, an input frame for
         the element and a `BoundNameFrame` binding it; for a function
         argument, input frames and a `BoundNameFrame`; for a struct literal,
-        a `BoundNameFrame` over `{}` (docs/scope.md). `*` expands the fields
-        of `input_frame`; without one, a struct literal's input is `{}`, and
-        `*` expands nothing.
+        nothing (docs/scope.md). `*` expands the fields of `input_frame`;
+        without one, it expands nothing.
 
         Fields are stored relative to the context by dropping its axes: in
         context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
