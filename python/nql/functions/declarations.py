@@ -21,7 +21,6 @@ from nql.types import (
     StructType,
     effective_field_type,
     is_optional_at,
-    is_optional_from,
     relative_field_type,
     struct_element,
 )
@@ -209,7 +208,9 @@ class AggregateFunction(ListFunction, Aggregate):
         # Of an optional list, the result is null where the list is.
         def fold(present: lqp.LQPNode) -> lqp.LQPNode:
             return lqp.AggregateNode(
-                output_type=NqlType(result_type.element, cardinality, optional=result_type.optional),
+                output_type=NqlType(
+                    result_type.element, cardinality, optional=result_type.optional
+                ),
                 function=self,
                 operand=present,
             )

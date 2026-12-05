@@ -305,7 +305,7 @@
             name_ref "it" @11:13
             literal 0 @16:17
   annotation error:
-    aggregate 'any' takes elements that are not optional
+    aggregate 'any' takes a list of elements that are not optional
   
     1 | any(marks.(it > 0))
       | ^^^^^^^^^^^^^^^^^^^
@@ -407,6 +407,19 @@
     %10 = aggregate any %9 : bool
   result:
     true
+  '''
+# ---
+# name: test_optional[any(zs)]
+  '''
+  query: any(zs)
+  ast:
+    call "any" @0:7
+      name_ref "zs" @4:6
+  annotation error:
+    aggregate 'any' not supported for this type
+  
+    1 | any(zs)
+      | ^^^^^^^
   '''
 # ---
 # name: test_optional[any(zs.(it > 1))]
@@ -1995,7 +2008,7 @@
             call "sum" @36:44
               name_ref "age" @40:43
   annotation error:
-    aggregate 'sum' takes elements that are not optional
+    aggregate 'sum' takes a list of elements that are not optional
   
     1 | group(people, by: {name}, into: {s: sum(age)})
       |                                     ^^^^^^^^
@@ -3389,7 +3402,7 @@
     call "min" @0:10
       name_ref "marks" @4:9
   annotation error:
-    aggregate 'min' takes elements that are not optional
+    aggregate 'min' takes a list of elements that are not optional
   
     1 | min(marks)
       | ^^^^^^^^^^
@@ -4211,6 +4224,24 @@
     ]
   '''
 # ---
+# name: test_optional[people.{s: any(scores)}]
+  '''
+  query: people.{s: any(scores)}
+  ast:
+    dot @0:23
+      name_ref "people" @0:6
+      struct_projection @0:23
+        struct @7:23
+          named_field "s" @8:22
+            call "any" @11:22
+              name_ref "scores" @15:21
+  annotation error:
+    aggregate 'any' not supported for this type
+  
+    1 | people.{s: any(scores)}
+      |            ^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional[people[has_value(age) and age! > 30].name]
   '''
   query: people[has_value(age) and age! > 30].name
@@ -4786,6 +4817,19 @@
     null
   '''
 # ---
+# name: test_optional[sum(grid)]
+  '''
+  query: sum(grid)
+  ast:
+    call "sum" @0:9
+      name_ref "grid" @4:8
+  annotation error:
+    aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+  
+    1 | sum(grid)
+      | ^^^^^^^^^
+  '''
+# ---
 # name: test_optional[sum(marks)]
   '''
   query: sum(marks)
@@ -4793,10 +4837,23 @@
     call "sum" @0:10
       name_ref "marks" @4:9
   annotation error:
-    aggregate 'sum' takes elements that are not optional
+    aggregate 'sum' takes a list of elements that are not optional
   
     1 | sum(marks)
       | ^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[sum(opt_rows)]
+  '''
+  query: sum(opt_rows)
+  ast:
+    call "sum" @0:13
+      name_ref "opt_rows" @4:12
+  annotation error:
+    aggregate 'sum' not supported for this type
+  
+    1 | sum(opt_rows)
+      | ^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional[sum(people.age)]
@@ -4808,7 +4865,7 @@
         name_ref "people" @4:10
         field_access "age" @4:14
   annotation error:
-    aggregate 'sum' takes elements that are not optional
+    aggregate 'sum' takes a list of elements that are not optional
   
     1 | sum(people.age)
       | ^^^^^^^^^^^^^^^
@@ -4890,7 +4947,7 @@
                 name_ref "it" @15:17
                 literal 5 @20:21
   annotation error:
-    aggregate 'sum' takes elements that are not optional
+    aggregate 'sum' takes a list of elements that are not optional
   
     1 | sum(xs.(max(xs[it > 5])))
       | ^^^^^^^^^^^^^^^^^^^^^^^^^
