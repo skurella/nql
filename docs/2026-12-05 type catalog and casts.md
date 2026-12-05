@@ -52,9 +52,8 @@ and loses nothing: `int -> float` loses precision above 2^53.
 
 ## Sample data
 
-Every example uses these values. They are not in the test catalogs yet;
-the first pull request of the roadmap adds them as a test catalog of their
-own.
+Every example uses these values. They are the casts catalog of
+`python/tests/catalogs.py`.
 
 ```
 rows   : list(struct{name: text, mark: int, weight: float, bonus: int?, code: text})
