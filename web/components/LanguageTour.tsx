@@ -92,10 +92,11 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       A type ending in <code>?</code> is optional: <code>phone</code> is <code>text?</code>, so a
       customer may have no phone. Operators other than <code>and</code> and <code>or</code> give no
-      value where an operand has none, and <code>min</code>, <code>max</code> and <code>avg</code> of
-      an empty list give no value. <code>x ?? y</code> takes <code>y</code> where <code>x</code> has
-      no value, <code>has_value(x)</code> tests whether it has one, and <code>x!</code> asserts that
-      it does.
+      value where an operand has none, and so does a step (<code>.f</code>, <code>.{"{…}"}</code>,{" "}
+      <code>.(…)</code> or a filter) on a value that has none. <code>min</code>, <code>max</code> and{" "}
+      <code>avg</code> of an empty list give no value. <code>x ?? y</code> takes <code>y</code> where{" "}
+      <code>x</code> has no value, <code>has_value(x)</code> tests whether it has one, and{" "}
+      <code>x!</code> asserts that it does.
     </p>
   ),
   together: (
