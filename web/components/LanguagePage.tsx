@@ -69,13 +69,6 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Optional values">
-                <p className="prose">
-                  <code>min</code>, <code>max</code> and <code>avg</code> of an empty list give
-                  null.
-                </p>
-              </FeatureBlock>
-
               <FeatureBlock name="Union">
                 <p className="prose">
                   <code>union(a, b)</code> combines tables, keeping duplicates. Pass{" "}

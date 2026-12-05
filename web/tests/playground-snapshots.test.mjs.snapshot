@@ -26049,12 +26049,12 @@ query "min(ys)"
 plan
   %0 = scan 'ys' : int @ (A?,)
   %1 = assume_present %0 depth 0 : int @ (A,)
-  %2 = aggregate min %1 : int
+  %2 = aggregate min %1 : int?
   %3 = restore_null %2 mask %0 depth 0 : int?
 graph root %3
   %0 scan "ys"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
   %1 assume_present  : int @ (A,)  alignments (A)  span 4-6  tree int@(A) other depth=0
-  %2 aggregate "min"  : int  span 0-7  tree int
+  %2 aggregate "min"  : int?  span 0-7  tree int?
   %3 restore_null  : int?  span 0-7  tree int? other depth=0
   %0 -> %1 input
   %1 -> %2 operand
@@ -26070,12 +26070,12 @@ query "max(zs)"
 plan
   %0 = scan 'zs' : int @ (A?,)
   %1 = assume_present %0 depth 0 : int @ (A,)
-  %2 = aggregate max %1 : int
+  %2 = aggregate max %1 : int?
   %3 = restore_null %2 mask %0 depth 0 : int?
 graph root %3
   %0 scan "zs"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
   %1 assume_present  : int @ (A,)  alignments (A)  span 4-6  tree int@(A) other depth=0
-  %2 aggregate "max"  : int  span 0-7  tree int
+  %2 aggregate "max"  : int?  span 0-7  tree int?
   %3 restore_null  : int?  span 0-7  tree int? other depth=0
   %0 -> %1 input
   %1 -> %2 operand
@@ -26091,12 +26091,12 @@ query "avg(ys)"
 plan
   %0 = scan 'ys' : int @ (A?,)
   %1 = assume_present %0 depth 0 : int @ (A,)
-  %2 = aggregate avg %1 : float
+  %2 = aggregate avg %1 : float?
   %3 = restore_null %2 mask %0 depth 0 : float?
 graph root %3
   %0 scan "ys"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
   %1 assume_present  : int @ (A,)  alignments (A)  span 4-6  tree int@(A) other depth=0
-  %2 aggregate "avg"  : float  span 0-7  tree float
+  %2 aggregate "avg"  : float?  span 0-7  tree float?
   %3 restore_null  : float?  span 0-7  tree float? other depth=0
   %0 -> %1 input
   %1 -> %2 operand
@@ -26141,7 +26141,25 @@ hover
   6-16 struct?{marks: int?@(A)}
 
 query "people.(min(scores))"
-error execution at (none): "min of an empty input"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = assume_present %1 depth 1 : int @ (A, B)
+  %3 = aggregate min %2 : int? @ (A,)
+  %4 = restore_null %3 mask %1 depth 1 : int? @ (A,)
+graph root %4
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 12-18  tree int@(A, B?)
+  %2 assume_present  : int @ (A, B)  alignments (A, B)  span 12-18  tree int@(A, B) other depth=1
+  %3 aggregate "min"  : int? @ (A,)  alignments (A)  span 8-19  tree int?@(A)
+  %4 restore_null  : int? @ (A,)  alignments (A)  span 8-19  tree int?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 mask
+result type int?@(A)
+result [3,null,null]
 hover
   0-20 int?@(A)
   0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}

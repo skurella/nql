@@ -8,12 +8,6 @@
       ]
     },
     {
-      "name": "Optional values",
-      "examples": [
-        { "query": "max(customers[false].id)", "comment": "null: there is no customer" }
-      ]
-    },
-    {
       "name": "Union",
       "examples": [
         { "query": "union(orders_2024, orders_2025)", "comment": "all rows including duplicates" },
