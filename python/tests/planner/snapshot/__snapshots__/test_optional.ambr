@@ -690,15 +690,11 @@
           field_access "address" @0:16
           field_access "city" @0:21
       literal 'none' @25:31
-  type: text
-  plan:
-    %0 = scan 'customer' : {address: {city: text}?}?
-    %1 = field_access %0 "address" : {city: text}?
-    %2 = field_access %1 "city" : text?
-    %3 = literal 'none' : text
-    %4 = coalesce %2 %3 to_float False : text
-  result:
-    "none"
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | customer.address.city ?? "none"
+      | ^^^^^^^^
   '''
 # ---
 # name: test_optional[customer.address.city]
@@ -710,13 +706,11 @@
       dot @0:21
         field_access "address" @0:16
         field_access "city" @0:21
-  type: text?
-  plan:
-    %0 = scan 'customer' : {address: {city: text}?}?
-    %1 = field_access %0 "address" : {city: text}?
-    %2 = field_access %1 "city" : text?
-  result:
-    null
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | customer.address.city
+      | ^^^^^^^^
   '''
 # ---
 # name: test_optional[empty_zs + 1]
@@ -2058,13 +2052,11 @@
       dot @10:26
         name_ref "transcript" @10:20
         field_access "marks" @10:26
-  type: bool
-  plan:
-    %0 = scan 'transcript' : {marks: int? @ (A,)}?
-    %1 = field_access %0 "marks" : int? @ (A?,)
-    %2 = has_value %1 : bool
-  result:
-    false
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | has_value(transcript.marks)
+      |           ^^^^^^^^^^
   '''
 # ---
 # name: test_optional[has_value(ys) and ys!.(it > 0)]
@@ -2699,7 +2691,7 @@
             name_ref "it" @12:14
             literal 0 @18:19
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | marks.(it).(it ?? 0)
       | ^^^^^^^^^^
@@ -2828,7 +2820,7 @@
         call "has_value" @8:21
           name_ref "it" @18:20
   unsupported:
-    projections and filters on a list of optional lists are not supported yet
+    steps on a list of optional lists are not supported yet
   
     1 | nested.(has_value(it))
       | ^^^^^^
@@ -2843,7 +2835,7 @@
       value_projection @0:11
         name_ref "it" @8:10
   unsupported:
-    projections and filters on a list of optional lists are not supported yet
+    steps on a list of optional lists are not supported yet
   
     1 | nested.(it)
       | ^^^^^^
@@ -3301,7 +3293,7 @@
           value_projection @8:19
             name_ref "it" @16:18
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | people.(scores.(it))
       |         ^^^^^^
@@ -3316,17 +3308,11 @@
       dot @0:19
         field_access "address" @0:14
         field_access "city" @0:19
-  type: text? @ (A,)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "address" : {city: text}? @ (A,)
-    %2 = field_access %1 "city" : text? @ (A,)
-  result:
-    [
-      "London",
-      null,
-      "Paris"
-    ]
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | people.address.city
+      | ^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional[people.address.{city}]
@@ -3342,7 +3328,7 @@
             named_field "city" @16:20
               name_ref "city" @16:20
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | people.address.{city}
       | ^^^^^^^^^^^^^^
@@ -3361,7 +3347,7 @@
             name_ref "it" @12:14
             literal 0 @18:19
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | people.age.(it ?? 0)
       | ^^^^^^^^^^
@@ -3406,7 +3392,7 @@
           name_ref "it" @14:16
           literal 3 @19:20
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | people.scores[it > 3]
       | ^^^^^^^^^^^^^
@@ -3609,7 +3595,7 @@
       value_projection @0:5
         name_ref "f" @3:4
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | r.(f)
       | ^
@@ -3624,14 +3610,11 @@
         name_ref "r" @0:1
         field_access "f" @0:3
       literal 0 @7:8
-  type: int
-  plan:
-    %0 = scan 'r' : {f: int}?
-    %1 = field_access %0 "f" : int?
-    %2 = literal 0 : int
-    %3 = coalesce %1 %2 to_float False : int
-  result:
-    0
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | r.f ?? 0
+      | ^
   '''
 # ---
 # name: test_optional[r.f]
@@ -3641,12 +3624,11 @@
     dot @0:3
       name_ref "r" @0:1
       field_access "f" @0:3
-  type: int?
-  plan:
-    %0 = scan 'r' : {f: int}?
-    %1 = field_access %0 "f" : int?
-  result:
-    null
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | r.f
+      | ^
   '''
 # ---
 # name: test_optional[r.{f}]
@@ -3660,7 +3642,7 @@
           named_field "f" @3:4
             name_ref "f" @3:4
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | r.{f}
       | ^
@@ -3722,12 +3704,11 @@
     dot @0:4
       name_ref "r5" @0:2
       field_access "f" @0:4
-  type: int?
-  plan:
-    %0 = scan 'r5' : {f: int}?
-    %1 = field_access %0 "f" : int?
-  result:
-    5
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | r5.f
+      | ^^
   '''
 # ---
 # name: test_optional[rows.(1)]
@@ -4087,12 +4068,11 @@
     dot @0:3
       name_ref "s" @0:1
       field_access "g" @0:3
-  type: int?
-  plan:
-    %0 = scan 's' : {g: int?, marks: int @ (A,)}?
-    %1 = field_access %0 "g" : int?
-  result:
-    null
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | s.g
+      | ^
   '''
 # ---
 # name: test_optional[s_null ?? s]
@@ -4142,12 +4122,11 @@
     dot @0:8
       name_ref "s_null" @0:6
       field_access "g" @0:8
-  type: int?
-  plan:
-    %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-    %1 = field_access %0 "g" : int?
-  result:
-    null
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | s_null.g
+      | ^^^^^^
   '''
 # ---
 # name: test_optional[s_null.marks]
@@ -4157,12 +4136,11 @@
     dot @0:12
       name_ref "s_null" @0:6
       field_access "marks" @0:12
-  type: int @ (A?,)
-  plan:
-    %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-    %1 = field_access %0 "marks" : int @ (A?,)
-  result:
-    null
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | s_null.marks
+      | ^^^^^^
   '''
 # ---
 # name: test_optional[sum(marks)]
@@ -4227,12 +4205,11 @@
     dot @0:16
       name_ref "transcript" @0:10
       field_access "marks" @0:16
-  type: int? @ (A?,)
-  plan:
-    %0 = scan 'transcript' : {marks: int? @ (A,)}?
-    %1 = field_access %0 "marks" : int? @ (A?,)
-  result:
-    null
+  unsupported:
+    steps on an optional value are not supported yet
+  
+    1 | transcript.marks
+      | ^^^^^^^^^^
   '''
 # ---
 # name: test_optional[transcripts.marks.{a: it}]
@@ -4248,7 +4225,7 @@
             named_field "a" @19:24
               name_ref "it" @22:24
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | transcripts.marks.{a: it}
       | ^^^^^^^^^^^^^^^^^
@@ -5123,7 +5100,7 @@
           name_ref "it" @4:6
           literal 1 @9:10
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | ys.(it + 1)
       | ^^
@@ -5139,7 +5116,7 @@
         name_ref "it" @3:5
         literal 1 @8:9
   unsupported:
-    projections and filters on an optional value are not supported yet
+    steps on an optional value are not supported yet
   
     1 | ys[it > 1]
       | ^^

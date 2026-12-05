@@ -1141,14 +1141,10 @@ OPTIONAL_QUERIES = Queries(
         "zs + 1",
         "mark + zs",
         "xs.(mark)",
-        # Field access skips null.
-        "customer.address.city",
-        "r5.f",
-        "s_null.g",
-        "transcript.marks",
+        # Field access on a list reads each element's field, null where the
+        # element is null.
         "rows.f",
         "transcripts.marks",
-        "people.address.city",
         "people.scores",
         # On a list that is not optional, projections and filters bind each
         # element as it is.
@@ -1182,10 +1178,6 @@ OPTIONAL_QUERIES = Queries(
         "people.scores + five",
         # The pipe binds the whole value, null included.
         "mark | it + 1",
-        # A field of an optional struct is optional; `T??` is `T?`.
-        "r.f",
-        "s.g",
-        "s_null.marks",
         # A filter keeps the elements as they are.
         "marks[true]",
         # flatten keeps the elements as they are.
@@ -1204,7 +1196,6 @@ OPTIONAL_QUERIES = Queries(
         "rows.(it ?? {f: 0}).f",
         "people.(age ?? 0)",
         "(people.age).(it ?? 0)",
-        'customer.address.city ?? "none"',
         "flag ?? false or true",
         # has_value tests one value or one list per row; it does not lift.
         "has_value(mark)",
@@ -1228,8 +1219,6 @@ OPTIONAL_QUERIES = Queries(
         "rows.(f ?? 0)",
         "rows[(f ?? 0) > 0]",
         "rows[has_value(it)]",
-        "r.f ?? 0",
-        "has_value(transcript.marks)",
         "marks[has_value(it)].(it!)",
         # Values from an enclosing context, optional fallbacks, pipes, group.
         "xs.(mark ?? it)",
@@ -1368,7 +1357,7 @@ OPTIONAL_QUERIES = Queries(
         "count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))",
         # An error on the left of `??` counts.
         "(mark + 1 // 0) ?? 3",
-        # Optional values in projections, filters, aggregates, group and flatten
+        # Optional values in steps, aggregates, group and flatten
         # that are not supported yet.
         "count(zs)",
         "group(rows)",
@@ -1380,7 +1369,18 @@ OPTIONAL_QUERIES = Queries(
         "zs ?? rows",
         "zs ?? marks",
         "zs ?? grid",
-        # Projections and filters on an optional value.
+        # Steps on an optional value, field access included.
+        "customer.address.city",
+        "r5.f",
+        "s_null.g",
+        "transcript.marks",
+        "people.address.city",
+        "r.f",
+        "s.g",
+        "s_null.marks",
+        'customer.address.city ?? "none"',
+        "r.f ?? 0",
+        "has_value(transcript.marks)",
         "r.(f)",
         "r.{f}",
         "ys.(it + 1)",

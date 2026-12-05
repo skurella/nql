@@ -190,13 +190,8 @@ class Builder:
         body_context = self._step_context(
             source, context_depth + 1 if is_list else context_depth, node.source.span
         )
-        # A struct projection or a value projection binds the elements, and
-        # needs an input it supports; field access skips null instead.
-        match ast.first_step(node.body):
-            case ast.StructProjection() | ast.ValueProjection():
-                self._check_step_input(source, scope.context, node.source.span)
-            case ast.FieldAccess():
-                pass
+        # The step written with the dot needs a source it supports.
+        self._check_step_input(source, scope.context, node.source.span)
         return self.visit(node.body, scope.enter(body_context, BoundNameFrame(source)))
 
     def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
@@ -222,9 +217,9 @@ class Builder:
     @staticmethod
     def _dot_source(scope: Scope) -> lqp.LQPNode:
         """The source of the dot whose body is being built in `scope`, which
-        the step the body starts with (`ast.first_step`) is applied to: in
-        `x.a`, the value of `x`. `_visit_dot` binds it to `it` in the frame
-        it pushes last, and nothing is pushed between a dot and that step."""
+        the step written with that dot is applied to: in `x.a[p].b`, the
+        value of `x` for `.a`. `_visit_dot` binds it to `it` in the frame it
+        pushes last, and nothing is pushed between a dot and its step."""
         _, frame = scope.records[-1]
         match frame:
             case BoundNameFrame(input_lqp=source, bound_name=ast.IT):
@@ -657,24 +652,20 @@ class Builder:
 
     @staticmethod
     def _check_step_input(input_lqp: lqp.LQPNode, context: Context, span: Span) -> None:
-        """The input of a struct projection, value projection or filter, built
-        in `context`, is one these support yet: no axis of `context` is
+        """The input of a step, a dot's source or a filter's operand, built in
+        `context`, is one steps support yet: no axis of `context` is
         optional, the input is not optional there (the list along the next
         axis, or the value when there is none), and no list inside its
         immediate elements is optional. Skipping null, and binding `it` to
         each optional inner list (docs/types.md), are not supported yet. A
-        list that is not optional may have optional elements; the projection
-        or filter binds each as it is."""
+        list that is not optional may have optional elements; the step binds
+        each as it is."""
         input_type = input_lqp.output_type
         depth = len(context.cardinality)
         if any(axis.optional for axis in context.cardinality) or is_optional_at(input_type, depth):
-            raise UnsupportedError(
-                "projections and filters on an optional value are not supported yet", span
-            )
+            raise UnsupportedError("steps on an optional value are not supported yet", span)
         if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
-            raise UnsupportedError(
-                "projections and filters on a list of optional lists are not supported yet", span
-            )
+            raise UnsupportedError("steps on a list of optional lists are not supported yet", span)
 
     @staticmethod
     def _element_scope(

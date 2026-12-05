@@ -20189,66 +20189,6 @@ hover
   0-2 int@(A)
   4-8 int?@(A)
 
-query "customer.address.city"
-plan
-  %0 = scan 'customer' : {address: {city: text}?}?
-  %1 = field_access %0 "address" : {city: text}?
-  %2 = field_access %1 "city" : text?
-graph root %2
-  %0 scan "customer"  : {address: {city: text}?}?  span 0-8  tree struct?{address: struct?{city: text}}
-  %1 field_access "address"  : {city: text}?  span 0-16  tree struct?{city: text}
-  %2 field_access "city"  : text?  span 0-21  tree text?
-  %0 -> %1 producer
-  %1 -> %2 producer
-result type text?
-result null
-hover
-  0-21 text?
-  0-16 struct?{city: text}
-  0-8 struct?{address: struct?{city: text}}
-
-query "r5.f"
-plan
-  %0 = scan 'r5' : {f: int}?
-  %1 = field_access %0 "f" : int?
-graph root %1
-  %0 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
-  %1 field_access "f"  : int?  span 0-4  tree int?
-  %0 -> %1 producer
-result type int?
-result 5
-hover
-  0-4 int?
-  0-2 struct?{f: int}
-
-query "s_null.g"
-plan
-  %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-  %1 = field_access %0 "g" : int?
-graph root %1
-  %0 scan "s_null"  : {g: int?, marks: int @ (A,)}?  span 0-6  tree struct?{g: int?, marks: int@(A)}
-  %1 field_access "g"  : int?  span 0-8  tree int?
-  %0 -> %1 producer
-result type int?
-result null
-hover
-  0-8 int?
-  0-6 struct?{g: int?, marks: int@(A)}
-
-query "transcript.marks"
-plan
-  %0 = scan 'transcript' : {marks: int? @ (A,)}?
-  %1 = field_access %0 "marks" : int? @ (A?,)
-graph root %1
-  %0 scan "transcript"  : {marks: int? @ (A,)}?  span 0-10  tree struct?{marks: int?@(A)}
-  %1 field_access "marks"  : int? @ (A?,)  alignments (A)  span 0-16  tree int?@(A?)
-  %0 -> %1 producer
-result type int?@(A?)
-result null
-hover
-  0-16 int?@(A?)
-  0-10 struct?{marks: int?@(A)}
-
 query "rows.f"
 plan
   %0 = scan 'rows' : {f: int}? @ (A,)
@@ -20276,24 +20216,6 @@ result [null,[],[null,8]]
 hover
   0-17 int?@(A, B?)
   0-11 struct?@(A){marks: int?@(B)}
-
-query "people.address.city"
-plan
-  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-  %1 = field_access %0 "address" : {city: text}? @ (A,)
-  %2 = field_access %1 "city" : text? @ (A,)
-graph root %2
-  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
-  %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 0-14  tree struct?@(A){city: text}
-  %2 field_access "city"  : text? @ (A,)  alignments (A)  span 0-19  tree text?@(A)
-  %0 -> %1 producer
-  %1 -> %2 producer
-result type text?@(A)
-result ["London",null,"Paris"]
-hover
-  0-19 text?@(A)
-  0-14 struct?@(A){city: text}
-  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
 
 query "people.scores"
 plan
@@ -21117,48 +21039,6 @@ hover
   7-9 int?
   12-13 int
 
-query "r.f"
-plan
-  %0 = scan 'r' : {f: int}?
-  %1 = field_access %0 "f" : int?
-graph root %1
-  %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 field_access "f"  : int?  span 0-3  tree int?
-  %0 -> %1 producer
-result type int?
-result null
-hover
-  0-3 int?
-  0-1 struct?{f: int}
-
-query "s.g"
-plan
-  %0 = scan 's' : {g: int?, marks: int @ (A,)}?
-  %1 = field_access %0 "g" : int?
-graph root %1
-  %0 scan "s"  : {g: int?, marks: int @ (A,)}?  span 0-1  tree struct?{g: int?, marks: int@(A)}
-  %1 field_access "g"  : int?  span 0-3  tree int?
-  %0 -> %1 producer
-result type int?
-result null
-hover
-  0-3 int?
-  0-1 struct?{g: int?, marks: int@(A)}
-
-query "s_null.marks"
-plan
-  %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-  %1 = field_access %0 "marks" : int @ (A?,)
-graph root %1
-  %0 scan "s_null"  : {g: int?, marks: int @ (A,)}?  span 0-6  tree struct?{g: int?, marks: int@(A)}
-  %1 field_access "marks"  : int @ (A?,)  alignments (A)  span 0-12  tree int@(A?)
-  %0 -> %1 producer
-result type int@(A?)
-result null
-hover
-  0-12 int@(A?)
-  0-6 struct?{g: int?, marks: int@(A)}
-
 query "marks[true]"
 plan
   %0 = scan 'marks' : int? @ (A,)
@@ -21469,32 +21349,6 @@ hover
   14-21 int@(A)
   14-16 int?@(A)
   20-21 int@(A)
-
-query "customer.address.city ?? \\"none\\""
-plan
-  %0 = scan 'customer' : {address: {city: text}?}?
-  %1 = field_access %0 "address" : {city: text}?
-  %2 = field_access %1 "city" : text?
-  %3 = literal 'none' : text
-  %4 = coalesce %2 %3 to_float False : text
-graph root %4
-  %0 scan "customer"  : {address: {city: text}?}?  span 0-8  tree struct?{address: struct?{city: text}}
-  %1 field_access "address"  : {city: text}?  span 0-16  tree struct?{city: text}
-  %2 field_access "city"  : text?  span 0-21  tree text?
-  %3 literal "\\"none\\""  : text  span 25-31  tree text
-  %4 coalesce  : text  span 0-31  tree text other to_float=false
-  %0 -> %1 producer
-  %1 -> %2 producer
-  %2 -> %4 value
-  %3 -> %4 fallback
-result type text
-result "none"
-hover
-  0-31 text
-  0-21 text?
-  0-16 struct?{city: text}
-  0-8 struct?{address: struct?{city: text}}
-  25-31 text
 
 query "flag ?? false or true"
 plan
@@ -21872,46 +21726,6 @@ hover
   0-4 struct?@(B){f: int}
   5-18 bool@(B)
   15-17 struct?@(B){f: int}
-
-query "r.f ?? 0"
-plan
-  %0 = scan 'r' : {f: int}?
-  %1 = field_access %0 "f" : int?
-  %2 = literal 0 : int
-  %3 = coalesce %1 %2 to_float False : int
-graph root %3
-  %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 field_access "f"  : int?  span 0-3  tree int?
-  %2 literal "0"  : int  span 7-8  tree int
-  %3 coalesce  : int  span 0-8  tree int other to_float=false
-  %0 -> %1 producer
-  %1 -> %3 value
-  %2 -> %3 fallback
-result type int
-result 0
-hover
-  0-8 int
-  0-3 int?
-  0-1 struct?{f: int}
-  7-8 int
-
-query "has_value(transcript.marks)"
-plan
-  %0 = scan 'transcript' : {marks: int? @ (A,)}?
-  %1 = field_access %0 "marks" : int? @ (A?,)
-  %2 = has_value %1 : bool
-graph root %2
-  %0 scan "transcript"  : {marks: int? @ (A,)}?  span 10-20  tree struct?{marks: int?@(A)}
-  %1 field_access "marks"  : int? @ (A?,)  alignments (A)  span 10-26  tree int?@(A?)
-  %2 has_value  : bool  span 0-27  tree bool
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type bool
-result false
-hover
-  0-27 bool
-  10-26 int?@(A?)
-  10-20 struct?{marks: int?@(A)}
 
 query "marks[has_value(it)].(it!)"
 plan
@@ -24940,85 +24754,162 @@ error annotation at 0-10: "'??' on lists is not supported yet"
 check error: the run's error
 hover (none)
 
+query "customer.address.city"
+error annotation at 0-8: "steps on an optional value are not supported yet"
+  1 | customer.address.city
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "r5.f"
+error annotation at 0-2: "steps on an optional value are not supported yet"
+  1 | r5.f
+    | ^^
+check error: the run's error
+hover (none)
+
+query "s_null.g"
+error annotation at 0-6: "steps on an optional value are not supported yet"
+  1 | s_null.g
+    | ^^^^^^
+check error: the run's error
+hover (none)
+
+query "transcript.marks"
+error annotation at 0-10: "steps on an optional value are not supported yet"
+  1 | transcript.marks
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "people.address.city"
+error annotation at 0-14: "steps on an optional value are not supported yet"
+  1 | people.address.city
+    | ^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "r.f"
+error annotation at 0-1: "steps on an optional value are not supported yet"
+  1 | r.f
+    | ^
+check error: the run's error
+hover (none)
+
+query "s.g"
+error annotation at 0-1: "steps on an optional value are not supported yet"
+  1 | s.g
+    | ^
+check error: the run's error
+hover (none)
+
+query "s_null.marks"
+error annotation at 0-6: "steps on an optional value are not supported yet"
+  1 | s_null.marks
+    | ^^^^^^
+check error: the run's error
+hover (none)
+
+query "customer.address.city ?? \\"none\\""
+error annotation at 0-8: "steps on an optional value are not supported yet"
+  1 | customer.address.city ?? "none"
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "r.f ?? 0"
+error annotation at 0-1: "steps on an optional value are not supported yet"
+  1 | r.f ?? 0
+    | ^
+check error: the run's error
+hover (none)
+
+query "has_value(transcript.marks)"
+error annotation at 10-20: "steps on an optional value are not supported yet"
+  1 | has_value(transcript.marks)
+    |           ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
 query "r.(f)"
-error annotation at 0-1: "projections and filters on an optional value are not supported yet"
+error annotation at 0-1: "steps on an optional value are not supported yet"
   1 | r.(f)
     | ^
 check error: the run's error
 hover (none)
 
 query "r.{f}"
-error annotation at 0-1: "projections and filters on an optional value are not supported yet"
+error annotation at 0-1: "steps on an optional value are not supported yet"
   1 | r.{f}
     | ^
 check error: the run's error
 hover (none)
 
 query "ys.(it + 1)"
-error annotation at 0-2: "projections and filters on an optional value are not supported yet"
+error annotation at 0-2: "steps on an optional value are not supported yet"
   1 | ys.(it + 1)
     | ^^
 check error: the run's error
 hover (none)
 
 query "ys[it > 1]"
-error annotation at 0-2: "projections and filters on an optional value are not supported yet"
+error annotation at 0-2: "steps on an optional value are not supported yet"
   1 | ys[it > 1]
     | ^^
 check error: the run's error
 hover (none)
 
 query "people.(scores.(it))"
-error annotation at 8-14: "projections and filters on an optional value are not supported yet"
+error annotation at 8-14: "steps on an optional value are not supported yet"
   1 | people.(scores.(it))
     |         ^^^^^^
 check error: the run's error
 hover (none)
 
 query "people.scores[it > 3]"
-error annotation at 0-13: "projections and filters on an optional value are not supported yet"
+error annotation at 0-13: "steps on an optional value are not supported yet"
   1 | people.scores[it > 3]
     | ^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "transcripts.marks.{a: it}"
-error annotation at 0-17: "projections and filters on an optional value are not supported yet"
+error annotation at 0-17: "steps on an optional value are not supported yet"
   1 | transcripts.marks.{a: it}
     | ^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "people.address.{city}"
-error annotation at 0-14: "projections and filters on an optional value are not supported yet"
+error annotation at 0-14: "steps on an optional value are not supported yet"
   1 | people.address.{city}
     | ^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "people.age.(it ?? 0)"
-error annotation at 0-10: "projections and filters on an optional value are not supported yet"
+error annotation at 0-10: "steps on an optional value are not supported yet"
   1 | people.age.(it ?? 0)
     | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "marks.(it).(it ?? 0)"
-error annotation at 0-10: "projections and filters on an optional value are not supported yet"
+error annotation at 0-10: "steps on an optional value are not supported yet"
   1 | marks.(it).(it ?? 0)
     | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "nested.(it)"
-error annotation at 0-6: "projections and filters on a list of optional lists are not supported yet"
+error annotation at 0-6: "steps on a list of optional lists are not supported yet"
   1 | nested.(it)
     | ^^^^^^
 check error: the run's error
 hover (none)
 
 query "nested.(has_value(it))"
-error annotation at 0-6: "projections and filters on a list of optional lists are not supported yet"
+error annotation at 0-6: "steps on a list of optional lists are not supported yet"
   1 | nested.(has_value(it))
     | ^^^^^^
 check error: the run's error

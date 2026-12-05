@@ -63,9 +63,9 @@ class Dot(Node):
     `source` (docs/scope.md). Dots group to the right, so `x.a.b` is
     `Dot(x, Dot(a, b))`, and a bracket binds tighter, so `x.a[p]` is
     `Dot(x, Bracket(a, p))`. A body starts with the step applied to each
-    element (`first_step`): a `FieldAccess`, `StructProjection` or
-    `ValueProjection`. A parenthesized source is a single expression:
-    `(x.a).b` is `Dot(Dot(x, a), b)`.
+    element: a `FieldAccess`, `StructProjection` or `ValueProjection`. A
+    parenthesized source is a single expression: `(x.a).b` is
+    `Dot(Dot(x, a), b)`.
 
     Every node of a body spans from the start of the outermost dot it is
     under to its own end: in `x.a.b`, `a` spans `x.a`."""
@@ -217,38 +217,6 @@ Expression = (
     | Coalesce
     | AssertPresent
 )
-
-
-def first_step(body: Expression) -> FieldAccess | StructProjection | ValueProjection:
-    """The step at the left end of `body`, the body of a dot `Dot(source,
-    body)`: the one step that reads the elements of `source`. It is a field
-    access, struct projection or value projection; the rest of the body, the
-    brackets and dots around it, applies to what that step gives.
-
-    Dots and brackets group to the right, so the first step is found by
-    going down through the source of each inner dot and the operand of each
-    bracket. For `x.a[p].b`, the body of the dot after `x`
-    is `Dot(Bracket(a, p), b)`, and its first step is `.a`: `.a` reads each
-    element of `x`, the bracket filters what `.a` gives, and `.b` applies
-    to each element of that. More examples, each for the dot after `x`:
-
-    - `x.a` and `x.a.b`: `.a`;
-    - `x.{c}.b` and `x.{c}[p]`: `.{c}`;
-    - `x.(e).b` and `x.(e)[p][q]`: `.(e)`;
-    - `x[p].a`: `.a`, since `x[p]` is the dot's source;
-    - `(x.a).b`: `.b`, since `(x.a)` is the dot's source.
-
-    The LQP builder asks for it to tell a step that binds the elements, a
-    struct or value projection, from a field access."""
-    match body:
-        case Dot(source=source):
-            return first_step(source)
-        case Bracket(operand=operand):
-            return first_step(operand)
-        case FieldAccess() | StructProjection() | ValueProjection():
-            return body
-        case _:
-            raise AssertionError(f"a dot's body starts with a step, not {body!r}")
 
 
 def implied_name(expr: Expression) -> str | None:

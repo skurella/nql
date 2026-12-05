@@ -27,6 +27,19 @@ def _dots(node: object) -> Iterator[ast.Dot]:
                 yield from _dots(child)
 
 
+def _own_step(body: ast.Expression) -> ast.Expression:
+    """The step written with the dot whose body is `body`: dots and brackets
+    group to the right, so it is under the source of each inner dot and the
+    operand of each bracket."""
+    match body:
+        case ast.Dot(source=source):
+            return _own_step(source)
+        case ast.Bracket(operand=operand):
+            return _own_step(operand)
+        case _:
+            return body
+
+
 @pytest.mark.parametrize(
     "query",
     [
@@ -50,11 +63,11 @@ def test_a_dots_field_access_reads_its_source(query: str) -> None:
     node = Parser().parse(query)
     builder = Builder(build_university_catalog())
     builder.build(node)
-    # The dots whose body starts with a field access.
+    # The dots written with a field access.
     steps = [
         (dot, step)
         for dot in _dots(node)
-        if isinstance(step := ast.first_step(dot.body), ast.FieldAccess)
+        if isinstance(step := _own_step(dot.body), ast.FieldAccess)
     ]
     assert steps
     for dot, step in steps:
