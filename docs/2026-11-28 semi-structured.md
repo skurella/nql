@@ -106,9 +106,9 @@ fresh alignment.
 |---|---|---|---|
 | `doc.user.name` | `null` | `["Ann", "Bob", null, "Cy"]`, one value of type `dynamic?` | `["Ann", "Bob", null, "Cy"]` of type `list(dynamic?)` |
 | `(doc::list(dynamic)).(it.user.name)` | `["Ann", "Bob", null, "Cy"]` of type `list(dynamic?)` | same | same |
-| `events.(it.tags.(it::text))` | raises on row 1 | `[["new", "vip"], "vip", null, []]` of type `list(dynamic?)` | same values, but no type says "text in some rows, a list of text in others" |
-| `events.(it.tags.(it::text) = "vip")` | raises on row 1 | annotation error: the left side is `dynamic?` | `[[false, true], true, null, []]`: `=` is pointwise in some rows only |
-| `events.(it.tags.(it::text = "vip"))` | raises on row 1 | `[[false, true], true, null, []]` of type `list(dynamic?)` | same values, no type for them |
+| `events.(it.tags.(it!::text))` | raises on row 1 | `[["new", "vip"], "vip", null, []]` of type `list(dynamic?)` | same values, but no type says "text in some rows, a list of text in others" |
+| `events.(it.tags.(it!::text) = "vip")` | raises on row 1 | annotation error: the left side is `dynamic?` | `[[false, true], true, null, []]`: `=` is pointwise in some rows only |
+| `events.(it.tags.(it!::text = "vip"))` | raises on row 1 | `[[false, true], true, null, []]` of type `list(dynamic?)` | same values, no type for them |
 
 Why letting the data decide is inconsistent, not only costly: an
 `NqlType` gives one cardinality per node, and these rules read it to
@@ -173,63 +173,45 @@ surfaces at the cast, where the query chooses between raising and null.
 | `events.(it.tags.label)` | `[[null, null], null, null, []]` | raises on row 2 |
 | `events.(it.user.name)` | `["Ann", "Bob", null, "Cy"]` | same: row 3's null is skipped |
 
-### What a cast does with null and with a value that does not fit (Assumed)
+### Casting a dynamic value
 
-| Option | `x::T` | `x::T?` |
-|---|---|---|
-| **A cast asserts** | null raises; a value that does not fit raises | null gives null; does not fit raises |
-| The current spec ([query-language.md](query-language.md#casts-and-optional-types)) | annotation error for an optional `x`; write `x!::T` or `x::T?` | as above |
-| An optional target absorbs failure | as "asserts" | null gives null; does not fit gives null |
+Casts between ordinary types, casts from optional values and the syntax
+of `::` and `::?` are specified in
+[the type catalog doc](2026-12-05%20type%20catalog%20and%20casts.md). What
+follows is only what is specific to `dynamic`.
 
-**Assumed: a cast asserts**, together with a separate **cast if**
-operator, whose syntax is still open:
+**A dynamic value converts from its natural type** (Decided: an explicit
+cast converts). A JSON number counts as `int` when it has no fraction and
+as `float` otherwise, a string as `text`, a JSON boolean as `bool`; the
+type catalog's conversion from that type then applies, so `"12.5"::float`
+is `12.5`. An array converts to `list(T)` when every element converts to
+`T`; a single value is not wrapped. An object converts to `struct{…}` by
+field name: extra fields are ignored, a missing field is null, so it must
+be optional, and the whole value fails when one field fails. Anything
+converts to `dynamic`. None of these conversions is implicit.
 
-```
-x::T    -- null → raise;  doesn't fit → raise
-x::?T   -- null → null;   doesn't fit → null;  type T?
-```
-
-So a cast from an optional value to a type that is not optional is a
-run-time check, like `!`, not an annotation error; `x!::T` means `x::T`.
-This direction also concerns typed values. It belongs to the type
-catalog session, which owns casts between ordinary types and from
-optional values; this design covers only what casting a dynamic value
-means.
+**A dynamic field read is optional**, so a cast that drops the `?` needs
+`!`:
 
 | Query | Result |
 |---|---|
-| `events.(it.id::int)` | `[1, 2, 3, 4]` of type `list(int)` |
-| `events.(it.user.age::int)` | raises on row 2: the age is missing |
+| `events.(it.id::int)` | annotation error: `it.id` is `dynamic?`; write `it.id!::int` |
+| `events.(it.id!::int)` | `[1, 2, 3, 4]` of type `list(int)` |
+| `events.(it.user.age!::int)` | raises on row 2: the age is missing |
 | `events.(it.user.age::?int)` | `[34, null, null, 41]` of type `list(int?)` |
 | `events.(it.amount::?float)` | `[10.0, 12.5, null, null]` of type `list(float?)` |
-| `events[has_value(it.amount::?float)].(it.id::int)` | `[1, 2]` |
+| `events[has_value(it.amount::?float)].(it.id!::int)` | `[1, 2]` |
 
-Mixing absent and malformed is the cost of `::?`: in
-`it.amount::?float ?? 0.0`, row 2's `"12.5"` would convert but row 4's
-`[3, 4]` and row 3's null both give `0.0`. A cast to a struct is all or
-nothing: one field that does not fit makes the whole value fail.
+`::?` mixes absent and malformed: in `it.amount::?float ?? 0.0`, row 2's
+`"12.5"` converts, but row 4's `[3, 4]` and row 3's null both give `0.0`.
 
-### Does a cast convert (Decided)
-
-| Option | Rule |
-|---|---|
-| Check the kind only | A number fits `int` (no fraction) or `float`, a string `text`, a JSON boolean `bool`, an array `list(T)` when every element fits, an object `struct{…}` when every declared field fits (missing fields must be optional; extra fields are ignored). `"12.5"::float` does not fit. |
-| **One cast table that converts** | View the dynamic value at its natural type (number, text, bool, list or struct) and apply the static cast from that type. |
-
-**Decided: an explicit cast converts**, and `x::?T` converts wherever
-`x::T` would. `"12.5"::float` is `12.5`.
-
-A cast names the type of the whole value (the owner's decision 7 in the
-type catalog session, #151): on a list, the target is a list type with the
-same list levels and the same `?`s. For `events : list(dynamic)`, write
-`events::list(struct{id: int})`; `events::struct{id: int}` is an
-annotation error. On one dynamic value, the target states every list level
-there is: `doc::list(int)` makes the array a list. To clean a column row by
-row, cast inside a projection: `events.(amount::?float)` is
-`[10.0, 12.5, null, null]`, while `events.amount::?list(float?)` is null as
-a whole, because one row (`[3, 4]`) does not convert. Which conversions exist (for
-example `12.5::int`, `10::text`) is **Open**, a question for the static
-cast table, decided once for typed and dynamic values.
+**A cast names the whole value's type**, so on one dynamic value the
+target states every list level there is: `doc::list(int)` makes the array
+a list. For `events : list(dynamic)`, write
+`events::list(struct{id: int})`. To clean a column row by row, cast inside
+a projection: `events.(amount::?float)` is `[10.0, 12.5, null, null]`,
+while `events.amount::?list(float?)` is null as a whole, because one row
+(`[3, 4]`) does not convert.
 
 ### Name resolution (Decided, with a detail Punted)
 
@@ -250,10 +232,10 @@ built.
 
 | Query | No names | Every name | Element as fallback |
 |---|---|---|---|
-| `events.(id::int)` | annotation error | `[1, 2, 3, 4]` | `[1, 2, 3, 4]` |
+| `events.(id!::int)` | annotation error | `[1, 2, 3, 4]` | `[1, 2, 3, 4]` |
 | `events.(idd::?int)` (a typo) | annotation error | `[null, null, null, null]` | `[null, null, null, null]` |
-| `{cutoff: 2, late: events[it.id::int > cutoff]}` | `late` holds rows 3 and 4 | annotation error: `cutoff` is `dynamic?` | as "no names" |
-| `{id: 0, rows: events.(id::int)}` | `{id: 0, rows: [0, 0, 0, 0]}` | `{id: 0, rows: [1, 2, 3, 4]}` | `{id: 0, rows: [0, 0, 0, 0]}` |
+| `{cutoff: 2, late: events[it.id!::int > cutoff]}` | `late` holds rows 3 and 4 | annotation error: `cutoff` is `dynamic?` | as "no names" |
+| `{id: 0, rows: events.(id!::int)}` | `{id: 0, rows: [0, 0, 0, 0]}` | `{id: 0, rows: [1, 2, 3, 4]}` | `{id: 0, rows: [0, 0, 0, 0]}` |
 | `events::list(struct{id: int, user: dynamic?}).{id, name: user.name::?text}` | `[{id: 1, name: "Ann"}, {id: 2, name: "Bob"}, {id: 3, name: null}, {id: 4, name: "Cy"}]` | same | same |
 
 The order of the fallback against other frames is **Punted**. Two
@@ -268,25 +250,26 @@ orders are on the table:
   defined) win; then the dynamic element; then the other enclosing frames
   and the catalog as the fallback. Siblings win under both orders; they
   differ for a name from an outer frame, such as `cutoff` in
-  `{cutoff: 2, report: {late: events[it.id::int > cutoff]}}`. Read
+  `{cutoff: 2, report: {late: events[it.id!::int > cutoff]}}`. Read
   statically, this order lets the element claim every name that is not a
   sibling, so `cutoff` is `it.cutoff : dynamic?` and the comparison is an
   annotation error. Read at run time, "the element's field if it has one,
   else the enclosing name" needs a node that chooses per row, whose type
   is `dynamic?` because one branch is dynamic, so the query would need
-  `cutoff::int`. Cost: a new choosing node in the LQP and the executor,
+  `cutoff!::int`. Cost: a new choosing node in the LQP and the executor,
   a type rule for it, and enclosing values that lose their static type
   inside every dynamic step.
 
 ## Other open questions
 
-- **Cast syntax**: the spelling of "cast if" (`::?T` is a placeholder),
-  the type syntax after `::`, and the precedence of `::`.
 - **A field that is a scalar in some rows and a list in others**: the
   decided steps handle both shapes, but a cast to `list(T)` still fails
-  on a scalar. Options: a `kind(d)` function, wrapping a scalar into a
+  on a scalar. Options: a `kind(d)` function together with the list
+  literals the type catalog doc decides (`[x]`), wrapping a scalar into a
   one-element list (SQL/JSON's lax mode), or tagged unions (punted in the
   [language evolution spec](2026-11-10%20language%20evolution.md)).
+- **`!` on a dynamic path**: `d.items.v!` tests only the one value the
+  path gives, not each `v` inside it (recorded in the type catalog doc).
 - **Catalog**: how a schemaless entry is declared. `dynamic` may appear
   at any position in a catalog type: `list(dynamic)` for a file of
   records, `list(struct{id: int, payload: dynamic})` for a partly known
@@ -313,23 +296,11 @@ checked by a test.
 
 ### Assumptions the prototype made (for confirmation)
 
-1. **Cast syntax.** `x::T` and `x::?T` bind like a step, as `!` does:
-   `it.id::int + 1` is `(it.id::int) + 1`, and `x::struct{a: int}.a`
-   reads the cast's field. Targets: `int`, `float`, `text`, `bool`,
-   `timestamp`, `dynamic`, `list(T)`, `struct{name: T, ...}`, each
-   optional with `?`. "Cast if" is called `cast_if` in code and plan.
-2. **Conversion table.** A dynamic value converts from its natural type.
-   `int` and `float` convert to each other, `float` to `int` only without
-   a fraction. Text that is an ASCII number converts to `int` or `float`,
-   with surrounding spaces ignored; `"true"` and `"false"` convert to
-   `bool`. A number or a bool converts to text, spelled as in JSON. Text
-   in ISO 8601 converts to `timestamp`, kept as text. Anything converts
-   to `dynamic`. A struct target ignores extra fields, reads a missing
-   field as null, and fails as a whole when one field fails. A list
-   target needs an array; a single value is not wrapped. A typed struct
-   casts by the same rule as an object: fields by name, extra ones
-   ignored, missing ones optional. A number too large to convert does
-   not convert.
+1. **Casts.** The prototype predates the type catalog doc: its cast
+   applies to each element, and a cast from an optional value asserts
+   instead of needing `!`. It will follow that doc when rebased; its
+   conversions are the ones under "Casting a dynamic value" above.
+2. (Merged into the type catalog doc's conversion table.)
 3. **A step after a dynamic field read applies inside it.** `d.f.(e)` is
    built as `d.($l => $l.f.(e))`, where `$l` is each value in `d` that
    is not an array, through every array level, and the result keeps the
@@ -341,7 +312,7 @@ checked by a test.
    `it.t.(e)`. A path of field reads alone reads through arrays as
    decided. Without this, `doc.amount.(e)` walked the outer array, and a
    typed and a dynamic path disagreed after the cast. A cast or `!` ends
-   the path, as on a typed path: `doc.amount::dynamic.(e)` walks the
+   the path, as on a typed path: `doc.amount!::dynamic.(e)` walks the
    outer array. In the playground's type spans, the parts of such a path
    before its end show the axes of the leaves, which the query does not
    write; how to show them is a question for the display.
@@ -359,12 +330,12 @@ checked by a test.
    element of `x`, as a list of `{key: text, value: dynamic?}`; null for
    anything that is not an object. It is how an object used as a map is
    read. Its type is `list(struct{key: text, value: dynamic?})?`.
-7. **A keyless field takes a cast's operand's name**: `{id::int}` is
-   `{id: id::int}`.
+7. **A keyless field takes a cast's operand's name**: `{id!::int}` is
+   `{id: id!::int}`.
 8. **`nq` declares the document's outermost shape**, as a catalog
    declares an entry: a JSON array, or a `--jsonl` file, is
    `list(dynamic)` (elements optional when one is null), so `count(it)`
-   and `it.{id::int}` need no cast; anything else is one dynamic value,
+   and `it.{id!::int}` need no cast; anything else is one dynamic value,
    whose fields are bare names. The document is named `it` and `doc`,
    since inside a struct literal `it` names `{}`. `--arg` and
    `--argjson` bind catalog names to dynamic values, which win over a
@@ -389,7 +360,7 @@ checked by a test.
   appears in three of the four example files (`tags`, `labels`,
   `items`).
 - **Casting is mostly at the boundary.** The natural style is to project
-  the fields needed with casts (`it.{author: user.login::text, ...}`) and
+  the fields needed with casts (`it.{author: user.login!::text, ...}`) and
   then use typed NQL, `group` included. `group` cannot take dynamic
   elements.
 - **Filters on a cast if need a default.** A predicate must be `bool`, so
@@ -410,8 +381,8 @@ checked by a test.
 - **Parentheses around a bare name are lost.** The parser drops them, so
   `(t).(e)` is `t.(e)`, distributed, while `(it.t).(e)` is not. It shows
   only when the dynamic element is itself an array.
-- **`??` evaluates its fallback in every row** on the stack the
-  prototype is built on, so `name::?text ?? it::text` raises where `it`
-  is not text; the fallback needs `::?` too until error propagation for
-  `??` lands.
+- **`??` evaluated its fallback in every row** on the stack the
+  prototype is built on, so `name::?text ?? it!::text` raised where `it`
+  is not text. On `main`, #144 (errors are values) drops the fallback's
+  error where the value is present.
 
