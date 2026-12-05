@@ -84,7 +84,8 @@ class Builder:
         # reads) the source they stand for.
         self._spans = _NodeSpans()
         # The read of each field of each producer built so far: one node per
-        # producer and field (`_field_access`).
+        # producer and field (`_field_access`). An early optimization, for
+        # more concise unoptimized plans; correctness does not need it.
         self._field_accesses: dict[tuple[lqp.LQPNode, str], lqp.FieldAccessNode] = {}
         # The nodes a function passed to `apply_argument` as `to` and `it`.
         # The builder gives a function's nodes the call's span only after its
