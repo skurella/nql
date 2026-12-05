@@ -8,7 +8,7 @@ from enum import Enum
 from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
-from nql.functions.kernels import Aggregate, element_type
+from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
 from nql.types import (
@@ -17,6 +17,7 @@ from nql.types import (
     NqlType,
     StructType,
     effective_field_type,
+    folded_element_type,
     is_optional_at,
     is_optional_from,
     struct_element,
@@ -180,19 +181,18 @@ class AggregateFunction(ListFunction, Aggregate):
             )
 
         # The function types its result from one element.
-        match self.result_type(element_type(operand_type, len(cardinality))):
-            case str(message):
-                raise AnnotationError(message, call.span)
+        match self.result_type(folded_element_type(operand_type, len(cardinality))):
             case NqlType() as result_type:
+                assert not result_type.cardinality, f"aggregate '{self.name}' gives a list"
                 return lqp.AggregateNode(
                     output_type=NqlType(
-                        result_type.element,
-                        (*cardinality, *result_type.cardinality),
-                        optional=result_type.optional,
+                        result_type.element, cardinality, optional=result_type.optional
                     ),
                     function=self,
                     operand=operand,
                 )
+            case str(message):
+                raise AnnotationError(message, call.span)
 
 
 @dataclass(frozen=True)

@@ -26986,6 +26986,34 @@ error annotation at 0-9: "aggregate 'count' of an optional list is not supported
 check error: the run's error
 hover (none)
 
+query "any(zs)"
+error annotation at 0-7: "aggregate 'any' of an optional list is not supported yet"
+  1 | any(zs)
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(grid)"
+error annotation at 0-9: "aggregate 'sum' of an optional list is not supported yet"
+  1 | sum(grid)
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sum(opt_rows)"
+error annotation at 0-13: "aggregate 'sum' of an optional list is not supported yet"
+  1 | sum(opt_rows)
+    | ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "people.{s: any(scores)}"
+error annotation at 11-22: "aggregate 'any' of an optional list is not supported yet"
+  1 | people.{s: any(scores)}
+    |            ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
 query "group(rows)"
 error annotation at 0-11: "group of an optional list or optional elements is not supported yet"
   1 | group(rows)

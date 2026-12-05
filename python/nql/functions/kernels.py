@@ -91,13 +91,3 @@ class Aggregate:
     result_type: Callable[[NqlType], NqlType | str]
     apply: Callable[[list[Value]], Value]
     takes_error_elements: bool = field(kw_only=True)
-
-
-def element_type(operand_type: NqlType, context_depth: int) -> NqlType:
-    """The type of one element of the list `operand_type` holds along axis
-    `context_depth`: its element, with the axes after that one."""
-    return NqlType(
-        operand_type.element,
-        operand_type.cardinality[context_depth + 1 :],
-        optional=operand_type.optional,
-    )

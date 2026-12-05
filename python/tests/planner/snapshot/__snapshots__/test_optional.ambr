@@ -409,6 +409,19 @@
     true
   '''
 # ---
+# name: test_optional[any(zs)]
+  '''
+  query: any(zs)
+  ast:
+    call "any" @0:7
+      name_ref "zs" @4:6
+  unsupported:
+    aggregate 'any' of an optional list is not supported yet
+  
+    1 | any(zs)
+      | ^^^^^^^
+  '''
+# ---
 # name: test_optional[avg(xs.(1 // (it - 2)))]
   '''
   query: avg(xs.(1 // (it - 2)))
@@ -3598,6 +3611,24 @@
     ]
   '''
 # ---
+# name: test_optional[people.{s: any(scores)}]
+  '''
+  query: people.{s: any(scores)}
+  ast:
+    dot @0:23
+      name_ref "people" @0:6
+      struct_projection @0:23
+        struct @7:23
+          named_field "s" @8:22
+            call "any" @11:22
+              name_ref "scores" @15:21
+  unsupported:
+    aggregate 'any' of an optional list is not supported yet
+  
+    1 | people.{s: any(scores)}
+      |            ^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional[people[has_value(age) and age! > 30].name]
   '''
   query: people[has_value(age) and age! > 30].name
@@ -4250,6 +4281,19 @@
       | ^^^^^^
   '''
 # ---
+# name: test_optional[sum(grid)]
+  '''
+  query: sum(grid)
+  ast:
+    call "sum" @0:9
+      name_ref "grid" @4:8
+  unsupported:
+    aggregate 'sum' of an optional list is not supported yet
+  
+    1 | sum(grid)
+      | ^^^^^^^^^
+  '''
+# ---
 # name: test_optional[sum(marks)]
   '''
   query: sum(marks)
@@ -4261,6 +4305,19 @@
   
     1 | sum(marks)
       | ^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[sum(opt_rows)]
+  '''
+  query: sum(opt_rows)
+  ast:
+    call "sum" @0:13
+      name_ref "opt_rows" @4:12
+  unsupported:
+    aggregate 'sum' of an optional list is not supported yet
+  
+    1 | sum(opt_rows)
+      | ^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional[sum(people.age)]

@@ -150,27 +150,32 @@ def _count_type(_element: NqlType) -> NqlType:
     return NqlType(IntType(), optional=False)
 
 
-def _scalar_aggregate_type(
+def _scalar_aggregate(
     name: str,
-    element: NqlType,
     resolve: Callable[[ElementType], ElementType | None],
+    apply: Callable[[list[Value]], Value],
     *,
     optional_result: bool,
-) -> NqlType | str:
-    """The result type of an aggregate that takes scalar elements that are
-    not optional: `resolve` types one element, and the result may be null
-    when `optional_result` says so (`min` of an empty list)."""
-    result_element = resolve(element.element)
-    if result_element is None:
-        return f"aggregate '{name}' not supported for this type"
-    if element.cardinality:
-        return (
-            f"aggregate '{name}' takes scalar elements, but each element here"
-            f" is a list; flatten first: {name}(flatten(...))"
-        )
-    if element.optional:
-        return f"aggregate '{name}' takes elements that are not optional"
-    return NqlType(result_element, optional=optional_result)
+    takes_error_elements: bool,
+) -> AggregateFunction:
+    """An aggregate that takes scalar elements that are not optional:
+    `resolve` types one element, and the result may be null when
+    `optional_result` says so (`min` of an empty list)."""
+
+    def result_type(element: NqlType) -> NqlType | str:
+        result_element = resolve(element.element)
+        if result_element is None:
+            return f"aggregate '{name}' not supported for this type"
+        if element.cardinality:
+            return (
+                f"aggregate '{name}' takes scalar elements, but each element here"
+                f" is a list; flatten first: {name}(flatten(...))"
+            )
+        if element.optional:
+            return f"aggregate '{name}' takes elements that are not optional"
+        return NqlType(result_element, optional=optional_result)
+
+    return AggregateFunction(name, result_type, apply, takes_error_elements=takes_error_elements)
 
 
 def _numeric_element(element_type: ElementType) -> ElementType | None:
@@ -195,30 +200,6 @@ def _bool_element(element_type: ElementType) -> ElementType | None:
             return BoolType()
         case _:
             return None
-
-
-def _sum_type(element: NqlType) -> NqlType | str:
-    return _scalar_aggregate_type("sum", element, _numeric_element, optional_result=False)
-
-
-def _min_type(element: NqlType) -> NqlType | str:
-    return _scalar_aggregate_type("min", element, _numeric_element, optional_result=True)
-
-
-def _max_type(element: NqlType) -> NqlType | str:
-    return _scalar_aggregate_type("max", element, _numeric_element, optional_result=True)
-
-
-def _avg_type(element: NqlType) -> NqlType | str:
-    return _scalar_aggregate_type("avg", element, _float_element, optional_result=True)
-
-
-def _any_type(element: NqlType) -> NqlType | str:
-    return _scalar_aggregate_type("any", element, _bool_element, optional_result=False)
-
-
-def _all_type(element: NqlType) -> NqlType | str:
-    return _scalar_aggregate_type("all", element, _bool_element, optional_result=False)
 
 
 def _apply_count(values: list[Value]) -> Value:
@@ -281,12 +262,24 @@ def _apply_all(values: list[Value]) -> Value:
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
     "count": AggregateFunction("count", _count_type, _apply_count, takes_error_elements=True),
-    "sum": AggregateFunction("sum", _sum_type, _apply_sum, takes_error_elements=False),
-    "min": AggregateFunction("min", _min_type, _apply_min, takes_error_elements=False),
-    "max": AggregateFunction("max", _max_type, _apply_max, takes_error_elements=False),
-    "avg": AggregateFunction("avg", _avg_type, _apply_avg, takes_error_elements=False),
-    "any": AggregateFunction("any", _any_type, _apply_any, takes_error_elements=True),
-    "all": AggregateFunction("all", _all_type, _apply_all, takes_error_elements=True),
+    "sum": _scalar_aggregate(
+        "sum", _numeric_element, _apply_sum, optional_result=False, takes_error_elements=False
+    ),
+    "min": _scalar_aggregate(
+        "min", _numeric_element, _apply_min, optional_result=True, takes_error_elements=False
+    ),
+    "max": _scalar_aggregate(
+        "max", _numeric_element, _apply_max, optional_result=True, takes_error_elements=False
+    ),
+    "avg": _scalar_aggregate(
+        "avg", _float_element, _apply_avg, optional_result=True, takes_error_elements=False
+    ),
+    "any": _scalar_aggregate(
+        "any", _bool_element, _apply_any, optional_result=False, takes_error_elements=True
+    ),
+    "all": _scalar_aggregate(
+        "all", _bool_element, _apply_all, optional_result=False, takes_error_elements=True
+    ),
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
     "has_value": HasValueFunction("has_value"),

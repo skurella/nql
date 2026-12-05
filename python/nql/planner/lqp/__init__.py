@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp, element_type
+from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import (
     BoolType,
     FloatType,
@@ -10,6 +10,7 @@ from nql.types import (
     NqlType,
     StructType,
     effective_field_type,
+    folded_element_type,
     is_optional_at,
     is_optional_from,
     present_at,
@@ -406,12 +407,10 @@ class AggregateNode(AbstractLQPNode):
         operand_type = self.operand.output_type
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
         # The function types the output from one element.
-        match self.function.result_type(element_type(operand_type, depth)):
+        match self.function.result_type(folded_element_type(operand_type, depth)):
             case NqlType() as result_type:
                 output_per_row = NqlType(
-                    self.output_type.element,
-                    output_cardinality[depth:],
-                    optional=self.output_type.optional,
+                    self.output_type.element, optional=self.output_type.optional
                 )
                 assert same_type(output_per_row, result_type), (
                     f"AggregateNode output {self.output_type} is not what"
