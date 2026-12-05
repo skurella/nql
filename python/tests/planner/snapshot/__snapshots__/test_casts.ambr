@@ -263,11 +263,11 @@
       dot @4:13
         name_ref "rows" @4:8
         field_access "mark" @4:13
-  type: float
+  type: float?
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = aggregate avg %1 : float
+    %2 = aggregate avg %1 : float?
   result:
     7.5
   '''
@@ -280,11 +280,11 @@
       dot @4:15
         name_ref "rows" @4:8
         field_access "weight" @4:15
-  type: float
+  type: float?
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "weight" : float @ (A,)
-    %2 = aggregate avg %1 : float
+    %2 = aggregate avg %1 : float?
   result:
     1.0
   '''
@@ -299,16 +299,16 @@
           name_ref "rows" @4:8
           literal False @9:14
         field_access "mark" @4:20
-  type: float
+  type: float?
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = literal False : bool
     %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
     %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
     %4 = field_access %3 "mark" : int @ (B,)
-    %5 = aggregate avg %4 : float
-  execution error:
-    avg of an empty input
+    %5 = aggregate avg %4 : float?
+  result:
+    null
   '''
 # ---
 # name: test_casts[big != 9007199254740992.0]
@@ -698,11 +698,11 @@
       dot @4:13
         name_ref "rows" @4:8
         field_access "mark" @4:13
-  type: int
+  type: int?
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
-    %2 = aggregate max %1 : int
+    %2 = aggregate max %1 : int?
   result:
     8
   '''
@@ -715,11 +715,11 @@
       dot @4:15
         name_ref "rows" @4:8
         field_access "weight" @4:15
-  type: float
+  type: float?
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "weight" : float @ (A,)
-    %2 = aggregate min %1 : float
+    %2 = aggregate min %1 : float?
   result:
     0.5
   '''
@@ -1700,10 +1700,10 @@
       value_projection @0:13
         call "avg" @5:12
           name_ref "it" @9:11
-  type: float @ (A,)
+  type: float? @ (A,)
   plan:
     %0 = scan 'xss' : int @ (A, B)
-    %1 = aggregate avg %0 : float @ (A,)
+    %1 = aggregate avg %0 : float? @ (A,)
   result:
     [
       1.5,

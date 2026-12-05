@@ -625,9 +625,9 @@ class NumericGenerator:
         return text
 
     def aggregate(self, lists: dict[str, str]) -> tuple[str, str]:
-        """An aggregate of one of `lists`, typed as on main, where none is
-        optional: `min`, `max` and `avg` of an empty list fail when run.
-        Only `count` takes optional elements, so a list of them nearly
+        """An aggregate of one of `lists`, typed as on main: `count` and
+        `sum` are not optional; `min`, `max` and `avg` are, null on an empty
+        list. Only `count` takes optional elements, so a list of them nearly
         always gets it."""
         source, element = self.random.choice(list(lists.items()))
         if element.endswith("?") and self.random.random() < 0.9:
@@ -637,10 +637,12 @@ class NumericGenerator:
         match function:
             case "count":
                 result = "int"
-            case "avg":
-                result = "float"
-            case _:
+            case "sum":
                 result = element
+            case "avg":
+                result = "float?"
+            case _:
+                result = element.rstrip("?") + "?"
         return f"{function}({source})", result
 
     def operator(self, left: str, right: str) -> str:
