@@ -6748,6 +6748,46 @@ hover
   25-29 struct@(A){}
   28-29 struct@(A){}
 
+query "courses[false].{g => x: {a: g.title}}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+  %3 = filter %0 by %2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  %4 = field_access %3 "title" : text @ (D,)
+  %5 = projection from %3 {a: %4} : {a: text} @ (D,)
+  %6 = projection from %3 {x: %5} : {x: {a: text}} @ (D,)
+graph root %6
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 literal "false"  : bool  span 8-13  tree bool
+  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 8-13  tree bool@(A)
+  %3 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)  alignments (D)  span 7-14  tree struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %4 field_access "title"  : text @ (D,)  alignments (D)  span 28-35  tree text@(D)
+  %5 projection  : {a: text} @ (D,)  alignments (D)  span 24-36  tree struct@(D){a: text}
+  %6 projection  : {x: {a: text}} @ (D,)  alignments (D)  span 14-37  tree struct@(D){x: struct{a: text}}
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %3 -> %5 input shape=true
+  %4 -> %5 a
+  %3 -> %6 input shape=true
+  %5 -> %6 x
+result type struct@(D){x: struct{a: text}}
+result []
+hover
+  0-37 struct@(A){x: struct{a: text}}
+  0-14 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  0-7 struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  8-13 bool@(D)
+  16-17 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  21-36 struct@(A){a: text}
+  24-36 struct@(A){a: text}
+  25-35 text@(A)
+  28-35 text@(A)
+  28-29 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+
 query "courses.{x: {g => y: {h => a: g, b: h}}}"
 plan
   %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -6890,6 +6930,33 @@ hover
   9-10 int
   12-16 int
   15-16 int
+
+query "courses.{g => g: 1, h: g}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = literal 1 : int
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+  %3 = projection from %0 {g: %2, h: %2} : {g: int, h: int} @ (A,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 literal "1"  : int  span 17-18  tree int
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 17-18  tree int@(A)
+  %3 projection  : {g: int, h: int} @ (A,)  alignments (A)  span 7-25  tree struct@(A){g: int, h: int}
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input shape=true
+  %2 -> %3 g
+  %2 -> %3 h
+result type struct@(A){g: int, h: int}
+result [{"g":1,"h":1},{"g":1,"h":1},{"g":1,"h":1}]
+hover
+  0-25 struct@(A){g: int, h: int}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  9-10 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  14-18 int@(A)
+  17-18 int@(A)
+  20-24 int@(A)
+  23-24 int@(A)
 
 query "courses.{c => x: {c => a: c}}"
 plan
@@ -7052,10 +7119,24 @@ error annotation at 16-17: "name 'g' not in scope"
 check error: the run's error
 hover (none)
 
+query "courses.{g => a: 1}.{b: g}"
+error annotation at 24-25: "name 'g' not in scope"
+  1 | courses.{g => a: 1}.{b: g}
+    |                         ^
+check error: the run's error
+hover (none)
+
 query "{g => a: 1, a: 2}"
 error annotation at 12-16: "duplicate field 'a'"
   1 | {g => a: 1, a: 2}
     |             ^^^^
+check error: the run's error
+hover (none)
+
+query "courses.{g => a: 1, a: 2}"
+error annotation at 20-24: "duplicate field 'a'"
+  1 | courses.{g => a: 1, a: 2}
+    |                     ^^^^
 check error: the run's error
 hover (none)
 
@@ -18271,6 +18352,13 @@ query "students | {a: it.name}"
 error annotation at 15-22: "no field 'name'"
   1 | students | {a: it.name}
     |                ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "results | {n: count(it), top: max(it.grade)}"
+error annotation at 14-23: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | results | {n: count(it), top: max(it.grade)}
+    |               ^^^^^^^^^
 check error: the run's error
 hover (none)
 
@@ -30912,6 +31000,33 @@ hover
   0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
   9-15 struct@(A){}
   12-15 struct@(A){}
+
+query "results.({*})"
+plan
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = projection from %0 {} : {} @ (A,)
+graph root %1
+  %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 0-7  tree struct@(A){student_name: text, course_title: text, grade: int}
+  %1 projection  : {} @ (A,)  alignments (A)  span 9-12  tree struct@(A){}
+  %0 -> %1 input shape=true
+result type struct@(A){}
+result [{},{},{},{}]
+hover
+  0-13 struct@(A){}
+  0-7 struct@(A){student_name: text, course_title: text, grade: int}
+  9-12 struct@(A){}
+
+query "results | {*}"
+plan
+  %0 = projection {} : {}
+graph root %0
+  %0 projection  : {}  span 10-13  tree struct{}
+result type struct{}
+result {}
+hover
+  0-13 struct{}
+  0-7 struct@(A){student_name: text, course_title: text, grade: int}
+  10-13 struct{}
 
 query "group(results, by: {k: {*}})"
 plan

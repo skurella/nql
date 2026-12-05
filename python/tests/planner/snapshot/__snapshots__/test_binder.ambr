@@ -2287,6 +2287,84 @@
     ]
   '''
 # ---
+# name: test_binder[courses.{g => a: 1, a: 2}]
+  '''
+  query: courses.{g => a: 1, a: 2}
+  ast:
+    path @0:25
+      name_ref "courses" @0:7
+      struct_projection @0:25
+        struct @8:25
+          binder "g" @9:10
+          named_field "a" @14:18
+            literal 1 @17:18
+          named_field "a" @20:24
+            literal 2 @23:24
+  annotation error:
+    duplicate field 'a'
+  
+    1 | courses.{g => a: 1, a: 2}
+      |                     ^^^^
+  '''
+# ---
+# name: test_binder[courses.{g => a: 1}.{b: g}]
+  '''
+  query: courses.{g => a: 1}.{b: g}
+  ast:
+    path @0:26
+      name_ref "courses" @0:7
+      struct_projection @0:19
+        struct @8:19
+          binder "g" @9:10
+          named_field "a" @14:18
+            literal 1 @17:18
+      struct_projection @0:26
+        struct @20:26
+          named_field "b" @21:25
+            name_ref "g" @24:25
+  annotation error:
+    name 'g' not in scope
+  
+    1 | courses.{g => a: 1}.{b: g}
+      |                         ^
+  '''
+# ---
+# name: test_binder[courses.{g => g: 1, h: g}]
+  '''
+  query: courses.{g => g: 1, h: g}
+  ast:
+    path @0:25
+      name_ref "courses" @0:7
+      struct_projection @0:25
+        struct @8:25
+          binder "g" @9:10
+          named_field "g" @14:18
+            literal 1 @17:18
+          named_field "h" @20:24
+            name_ref "g" @23:24
+  type: {g: int, h: int} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = literal 1 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = projection from %0 {g: %2, h: %2} : {g: int, h: int} @ (A,)
+  result:
+    [
+      {
+        "g": 1,
+        "h": 1
+      },
+      {
+        "g": 1,
+        "h": 1
+      },
+      {
+        "g": 1,
+        "h": 1
+      }
+    ]
+  '''
+# ---
 # name: test_binder[courses.{it => *, n: count(it.lectures)}]
   '''
   query: courses.{it => *, n: count(it.lectures)}
@@ -2814,6 +2892,36 @@
   
     1 | courses[c => {g => a: it.title}.a = "x"]
       |                       ^^
+  '''
+# ---
+# name: test_binder[courses[false].{g => x: {a: g.title}}]
+  '''
+  query: courses[false].{g => x: {a: g.title}}
+  ast:
+    path @0:37
+      name_ref "courses" @0:7
+      bracket @0:14
+        literal False @8:13
+      struct_projection @0:37
+        struct @15:37
+          binder "g" @16:17
+          named_field "x" @21:36
+            struct @24:36
+              named_field "a" @25:35
+                path @28:35
+                  name_ref "g" @28:29
+                  field_access "title" @28:35
+  type: {x: {a: text}} @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+    %4 = field_access %3 "title" : text @ (D,)
+    %5 = projection from %3 {a: %4} : {a: text} @ (D,)
+    %6 = projection from %3 {x: %5} : {x: {a: text}} @ (D,)
+  result:
+    []
   '''
 # ---
 # name: test_binder[courses[false].{x: {g => a: g}}]

@@ -838,6 +838,30 @@
       | ^^
   '''
 # ---
+# name: test_it[results | {n: count(it), top: max(it.grade)}]
+  '''
+  query: results | {n: count(it), top: max(it.grade)}
+  ast:
+    pipe @0:44
+      input:
+        name_ref "results" @0:7
+      body:
+        struct @10:44
+          named_field "n" @11:23
+            call "count" @14:23
+              name_ref "it" @20:22
+          named_field "top" @25:43
+            call "max" @30:43
+              path @34:42
+                name_ref "it" @34:36
+                field_access "grade" @34:42
+  annotation error:
+    aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+    1 | results | {n: count(it), top: max(it.grade)}
+      |               ^^^^^^^^^
+  '''
+# ---
 # name: test_it[students | {a: it.name}]
   '''
   query: students | {a: it.name}
