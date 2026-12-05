@@ -532,7 +532,7 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K` ([scope.md](scope.md)). Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
 | GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A`. Over a nested list, flatten first: `group(flatten(courses.lectures), by: {week})` groups all lectures, and `group(courses.lectures, by: {week})` is a type error. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `K ++ (A,) ++ R -> K` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty. Only `count` accepts list elements: `count(courses.lectures)` counts courses, `sum(courses.lectures.week)` is a type error, and `sum(flatten(courses.lectures.week))` totals every lecture. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(students.cohort))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`/`max`/`avg` over empty inputs currently raise at execution until optional result types exist. |
+| Aggregate | `K ++ (A,) ++ R -> K` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty. Only `count` accepts list elements: `count(courses.lectures)` counts courses, `sum(courses.lectures.week)` is a type error, and `sum(flatten(courses.lectures.week))` totals every lecture. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(students.cohort))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`, `max` and `avg` over empty inputs return null. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `sort` | preserves stack | Ordered flag on the innermost alignment. |
@@ -559,7 +559,7 @@ aggregate over a path that starts at the row (`count(lectures)` inside
 `courses.{...}`) means the same thing whatever outer prefix the query
 adds. In the same way, inside `courses.{...}`, `count(courses.lectures)`
 counts all courses in every row, and
-`students[cohort = max(students.cohort)]` keeps the students of the
+`students[cohort = max(students.cohort)!]` keeps the students of the
 latest cohort.
 Compare this with `LiftNode`, which extends cardinality, and with
 `FilterNode` and `ProjectionNode`, which preserve depth (a projection

@@ -997,13 +997,13 @@
               dot @34:42
                 name_ref "it" @34:36
                 field_access "grade" @34:42
-  type: {n: int, top: int}
+  type: {n: int, top: int?}
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
     %1 = aggregate count %0 : int
     %2 = field_access %0 "grade" : int @ (A,)
-    %3 = aggregate max %2 : int
-    %4 = projection {n: %1, top: %3} : {n: int, top: int}
+    %3 = aggregate max %2 : int?
+    %4 = projection {n: %1, top: %3} : {n: int, top: int?}
   result:
     {
       "n": 4,

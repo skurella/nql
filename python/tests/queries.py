@@ -404,6 +404,13 @@ AGGREGATE_QUERIES = Queries(
         "courses.{avg_week: sum(lectures.week) / count(lectures)}",
         "count(students[false])",
         "sum(students[false].cohort)",
+        # `min`, `max` and `avg` of an empty list give null.
+        "min(students[false].cohort)",
+        "max(students[false].cohort)",
+        "avg(students[false].cohort)",
+        "degrees.{name, low: min(flatten(years.modules.credits))}",
+        "degrees.{name, high: max(flatten(years.modules.credits))}",
+        "degrees.{name, mean: avg(flatten(years.modules.credits))}",
         # An aggregate folds the first axis past its context: over a nested list
         # `count` counts the outer list, and `flatten` aggregates every module.
         "count(degrees.years.modules)",
@@ -438,8 +445,9 @@ AGGREGATE_QUERIES = Queries(
         "degrees.{x: count(years[count(modules) > 1])}",
         "degrees[count(years[count(modules) > 0]) > 1].{name}",
         # ...and inside a projection or filter over itself.
+        "students[cohort = max(students.cohort)!].{name}",
         "students[cohort = max(students.cohort)].{name}",
-        "students[cohort = max(students[true].cohort)].{name}",
+        "students[cohort = max(students[true].cohort)!].{name}",
         "students[any(students.cohort > 2000)]",
         "courses.{n: count(courses)}",
         "courses[true].{n: count(flatten(courses.lectures))}",
@@ -1022,7 +1030,7 @@ BINDER_QUERIES = Queries(
         "group(results, by: {student_name}, into: {g => n: count(g)})",
         "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
         "group(results, by: {student_name}, "
-        "into: {g => top: g[grade = max(g.grade)].course_title})",
+        "into: {g => top: g[grade = max(g.grade)!].course_title})",
         "group(results, by: {student_name}, into: {g => *})",
         "group(results, by: {student_name}, into: {g => g})",
         "group(results, by: {student_name}, into: {g => n: count(g), grade})",
@@ -1357,6 +1365,15 @@ OPTIONAL_QUERIES = Queries(
         "count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))",
         # An error on the left of `??` counts.
         "(mark + 1 // 0) ?? 3",
+        # `min`, `max` and `avg` give null for an empty list.
+        "max(xs[false])",
+        "max(xs[false]) ?? 0",
+        "has_value(max(xs[false]))",
+        "max(xs[false])!",
+        "max(xs[false]) + 1",
+        "xs.(it + max(xs[false]))",
+        "sum(xs.(max(xs[it > 5])))",
+        "sum(xs.(max(xs[it > 5]) ?? 0))",
         # Optional values in steps, aggregates, group and flatten
         # that are not supported yet.
         "count(zs)",

@@ -5010,7 +5010,7 @@
                         dot @83:92
                           name_ref "all" @83:86
                           field_access "grade" @83:92
-  type: {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+  type: {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
     %1 = field_access %0 "student_name" : text @ (A,)
@@ -5022,13 +5022,13 @@
     %7 = field_access %6 "grade" : int @ (B, C)
     %8 = lift %6 to %6 zip_depth 1 : {course_title: text, grade: int} @ (B, C, C)
     %9 = field_access %8 "grade" : int @ (B, C, C)
-    %10 = aggregate avg %9 : float @ (B, C)
-    %11 = binary_expr - %7 %10 : float @ (B, C)
-    %12 = projection from %6 {g: %7, d: %11} : {g: int, d: float} @ (B, C)
-    %13 = projection from %4 {all: %6, x: %12} : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+    %10 = aggregate avg %9 : float? @ (B, C)
+    %11 = binary_expr - %7 %10 : float? @ (B, C)
+    %12 = projection from %6 {g: %7, d: %11} : {g: int, d: float?} @ (B, C)
+    %13 = projection from %4 {all: %6, x: %12} : {all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)
     %14 = field_access %13 "all" : {course_title: text, grade: int} @ (B, C)
-    %15 = field_access %13 "x" : {g: int, d: float} @ (B, C)
-    %16 = projection from %3 {student_name: %5, all: %14, x: %15} : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float} @ (C,)} @ (B,)
+    %15 = field_access %13 "x" : {g: int, d: float?} @ (B, C)
+    %16 = projection from %3 {student_name: %5, all: %14, x: %15} : {student_name: text, all: {course_title: text, grade: int} @ (C,), x: {g: int, d: float?} @ (C,)} @ (B,)
   result:
     [
       {
@@ -5620,7 +5620,7 @@
                 binary_expr >= @74:85
                   name_ref "grade" @74:79
                   literal 90 @83:85
-  type: {student_name: text, top: int, n: int} @ (B,)
+  type: {student_name: text, top: int?, n: int} @ (B,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
     %1 = field_access %0 "student_name" : text @ (A,)
@@ -5630,16 +5630,16 @@
     %5 = field_access %4 "student_name" : text @ (B,)
     %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
     %7 = field_access %6 "grade" : int @ (B, C)
-    %8 = aggregate max %7 : int @ (B,)
+    %8 = aggregate max %7 : int? @ (B,)
     %9 = literal 90 : int
     %10 = lift %9 to %6 zip_depth 0 : int @ (B, C)
     %11 = binary_expr >= %7 %10 : bool @ (B, C)
     %12 = filter %6 by %11 : {course_title: text, grade: int} @ (B, D)
     %13 = aggregate count %12 : int @ (B,)
-    %14 = projection from %4 {top: %8, n: %13} : {top: int, n: int} @ (B,)
-    %15 = field_access %14 "top" : int @ (B,)
+    %14 = projection from %4 {top: %8, n: %13} : {top: int?, n: int} @ (B,)
+    %15 = field_access %14 "top" : int? @ (B,)
     %16 = field_access %14 "n" : int @ (B,)
-    %17 = projection from %3 {student_name: %5, top: %15, n: %16} : {student_name: text, top: int, n: int} @ (B,)
+    %17 = projection from %3 {student_name: %5, top: %15, n: %16} : {student_name: text, top: int?, n: int} @ (B,)
   result:
     [
       {

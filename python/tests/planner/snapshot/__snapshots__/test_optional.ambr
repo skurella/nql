@@ -422,7 +422,7 @@
             binary_expr - @14:20
               name_ref "it" @14:16
               literal 2 @19:20
-  type: float
+  type: float?
   plan:
     %0 = literal 1 : int
     %1 = scan 'xs' : int @ (A,)
@@ -431,7 +431,7 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = binary_expr - %1 %4 : int @ (A,)
     %6 = binary_expr // %2 %5 : int @ (A,)
-    %7 = aggregate avg %6 : float
+    %7 = aggregate avg %6 : float?
   execution error:
     division by zero
   '''
@@ -2044,6 +2044,27 @@
       | ^^^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_optional[has_value(max(xs[false]))]
+  '''
+  query: has_value(max(xs[false]))
+  ast:
+    call "has_value" @0:25
+      call "max" @10:24
+        bracket @14:23
+          name_ref "xs" @14:16
+          literal False @17:22
+  type: bool
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : int @ (B,)
+    %4 = aggregate max %3 : int?
+    %5 = has_value %4 : bool
+  result:
+    false
+  '''
+# ---
 # name: test_optional[has_value(transcript.marks)]
   '''
   query: has_value(transcript.marks)
@@ -2756,7 +2777,7 @@
             binary_expr - @14:20
               name_ref "it" @14:16
               literal 2 @19:20
-  type: int
+  type: int?
   plan:
     %0 = literal 1 : int
     %1 = scan 'xs' : int @ (A,)
@@ -2765,9 +2786,95 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = binary_expr - %1 %4 : int @ (A,)
     %6 = binary_expr // %2 %5 : int @ (A,)
-    %7 = aggregate max %6 : int
+    %7 = aggregate max %6 : int?
   execution error:
     division by zero
+  '''
+# ---
+# name: test_optional[max(xs[false]) + 1]
+  '''
+  query: max(xs[false]) + 1
+  ast:
+    binary_expr + @0:18
+      call "max" @0:14
+        bracket @4:13
+          name_ref "xs" @4:6
+          literal False @7:12
+      literal 1 @17:18
+  type: int?
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : int @ (B,)
+    %4 = aggregate max %3 : int?
+    %5 = literal 1 : int
+    %6 = binary_expr + %4 %5 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional[max(xs[false]) ?? 0]
+  '''
+  query: max(xs[false]) ?? 0
+  ast:
+    coalesce @0:19
+      call "max" @0:14
+        bracket @4:13
+          name_ref "xs" @4:6
+          literal False @7:12
+      literal 0 @18:19
+  type: int
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : int @ (B,)
+    %4 = aggregate max %3 : int?
+    %5 = literal 0 : int
+    %6 = coalesce %4 %5 to_float False : int
+  result:
+    0
+  '''
+# ---
+# name: test_optional[max(xs[false])!]
+  '''
+  query: max(xs[false])!
+  ast:
+    assert_present @0:15
+      call "max" @0:14
+        bracket @4:13
+          name_ref "xs" @4:6
+          literal False @7:12
+  type: int
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : int @ (B,)
+    %4 = aggregate max %3 : int?
+    %5 = assert_present %4 depth 0 : int
+  execution error:
+    '!' found null
+  '''
+# ---
+# name: test_optional[max(xs[false])]
+  '''
+  query: max(xs[false])
+  ast:
+    call "max" @0:14
+      bracket @4:13
+        name_ref "xs" @4:6
+        literal False @7:12
+  type: int?
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : int @ (B,)
+    %4 = aggregate max %3 : int?
+  result:
+    null
   '''
 # ---
 # name: test_optional[min(marks)]
@@ -2796,7 +2903,7 @@
             binary_expr - @14:20
               name_ref "it" @14:16
               literal 2 @19:20
-  type: int
+  type: int?
   plan:
     %0 = literal 1 : int
     %1 = scan 'xs' : int @ (A,)
@@ -2805,7 +2912,7 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = binary_expr - %1 %4 : int @ (A,)
     %6 = binary_expr // %2 %5 : int @ (A,)
-    %7 = aggregate min %6 : int
+    %7 = aggregate min %6 : int?
   execution error:
     division by zero
   '''
@@ -4198,6 +4305,61 @@
     division by zero
   '''
 # ---
+# name: test_optional[sum(xs.(max(xs[it > 5]) ?? 0))]
+  '''
+  query: sum(xs.(max(xs[it > 5]) ?? 0))
+  ast:
+    call "sum" @0:30
+      dot @4:29
+        name_ref "xs" @4:6
+        value_projection @4:29
+          coalesce @8:28
+            call "max" @8:23
+              bracket @12:22
+                name_ref "xs" @12:14
+                binary_expr > @15:21
+                  name_ref "it" @15:17
+                  literal 5 @20:21
+            literal 0 @27:28
+  type: int
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A, A)
+    %3 = literal 5 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, A)
+    %5 = binary_expr > %2 %4 : bool @ (A, A)
+    %6 = filter %2 by %5 : int @ (A, B)
+    %7 = aggregate max %6 : int? @ (A,)
+    %8 = literal 0 : int
+    %9 = lift %8 to %1 zip_depth 0 : int @ (A,)
+    %10 = coalesce %7 %9 to_float False : int @ (A,)
+    %11 = aggregate sum %10 : int
+  result:
+    0
+  '''
+# ---
+# name: test_optional[sum(xs.(max(xs[it > 5])))]
+  '''
+  query: sum(xs.(max(xs[it > 5])))
+  ast:
+    call "sum" @0:25
+      dot @4:24
+        name_ref "xs" @4:6
+        value_projection @4:24
+          call "max" @8:23
+            bracket @12:22
+              name_ref "xs" @12:14
+              binary_expr > @15:21
+                name_ref "it" @15:17
+                literal 5 @20:21
+  annotation error:
+    aggregate 'sum' takes elements that are not optional
+  
+    1 | sum(xs.(max(xs[it > 5])))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional[transcript.marks]
   '''
   query: transcript.marks
@@ -4591,6 +4753,37 @@
       false,
       false,
       true
+    ]
+  '''
+# ---
+# name: test_optional[xs.(it + max(xs[false]))]
+  '''
+  query: xs.(it + max(xs[false]))
+  ast:
+    dot @0:24
+      name_ref "xs" @0:2
+      value_projection @0:24
+        binary_expr + @4:23
+          name_ref "it" @4:6
+          call "max" @9:23
+            bracket @13:22
+              name_ref "xs" @13:15
+              literal False @16:21
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A, A)
+    %3 = literal False : bool
+    %4 = lift %3 to %2 zip_depth 0 : bool @ (A, A)
+    %5 = filter %2 by %4 : int @ (A, B)
+    %6 = aggregate max %5 : int? @ (A,)
+    %7 = binary_expr + %0 %6 : int? @ (A,)
+  result:
+    [
+      null,
+      null,
+      null
     ]
   '''
 # ---
