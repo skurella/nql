@@ -55,7 +55,7 @@ class Builder:
       LQP.
     - The dot-access syntax (`.foo`) always lowers to a FieldAccessNode.
     - There is one FieldAccessNode per producer and field, however the
-      query reads the field (`_shared_field_access`).
+      query reads the field (`_field_access`).
     - A name reference or literal whose value is at a shorter context than
       its own is wrapped in a LiftNode over the context's input; a binary
       operator lifts an operand that is one value per row to the other
@@ -84,7 +84,7 @@ class Builder:
         # reads) the source they stand for.
         self._spans = _NodeSpans()
         # The read of each field of each producer built so far: one node per
-        # producer and field (`_shared_field_access`).
+        # producer and field (`_field_access`).
         self._field_accesses: dict[tuple[lqp.LQPNode, str], lqp.FieldAccessNode] = {}
         # The nodes a function passed to `apply_argument` as `to` and `it`.
         # The builder gives a function's nodes the call's span only after its
@@ -122,7 +122,7 @@ class Builder:
             case ast.Bracket():
                 result = self._visit_bracket(node, scope)
             case ast.FieldAccess():
-                result = self._field_access(node, self._dot_source(scope))
+                result = self._visit_field_access(node, self._dot_source(scope))
             case ast.StructProjection(struct=struct):
                 source = self._dot_source(scope)
                 result = self._struct_projection(struct, source, scope)
@@ -253,7 +253,7 @@ class Builder:
         self._spans.setdefault(donor, span)
         return Context(donor)
 
-    def _field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
+    def _visit_field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` applied to `obj`."""
         obj_type = obj.output_type
         if not isinstance(obj_type.element, StructType):
@@ -261,9 +261,9 @@ class Builder:
         obj_struct = obj_type.element
         if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
-        return self._shared_field_access(obj, node.name)
+        return self._field_access(obj, node.name)
 
-    def _shared_field_access(self, producer: lqp.LQPNode, field_name: str) -> lqp.FieldAccessNode:
+    def _field_access(self, producer: lqp.LQPNode, field_name: str) -> lqp.FieldAccessNode:
         """The read of field `field_name` of `producer`'s element: one node per
         producer and field, however the query reads it (a name, `it.f`,
         `.f`, `*`)."""
@@ -431,7 +431,7 @@ class Builder:
         resolution, resolution_context = resolved
         match resolution:
             case InputField(producer=producer, field_name=field_name):
-                stored = self._shared_field_access(producer, field_name)
+                stored = self._field_access(producer, field_name)
             case _:
                 stored = resolution
         zip_depth = len(resolution_context)
@@ -760,7 +760,7 @@ class Builder:
                     for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
-                        access = self._shared_field_access(bound_frame.input_lqp, field_def.name)
+                        access = self._field_access(bound_frame.input_lqp, field_def.name)
                         self._spans.setdefault(access, field.span)
                         add(field_def.name, access, field.span)
                 case ast.NamedField(name=name, expr=expr):
