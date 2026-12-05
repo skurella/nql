@@ -11,7 +11,7 @@ TIMESTAMP = PrimitiveType("timestamp")
 
 TYPE_CATALOG = TypeCatalog(
     primitives=(INT, FLOAT, TEXT, TIMESTAMP),
-    integer_literal=INT,
+    int_literal=INT,
     float_literal=FLOAT,
-    text_literal=TEXT,
+    string_literal=TEXT,
 )

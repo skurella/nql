@@ -183,16 +183,10 @@ class Builder:
         the same value in every row."""
         match node.form:
             case "bool":
-                element_type = BOOL
-            case "integer":
-                element_type = self._type_catalog.integer_literal
-            case "float":
-                element_type = self._type_catalog.float_literal
-            case "text":
-                element_type = self._type_catalog.text_literal
-        literal = lqp.LiteralNode(
-            output_type=NqlType(element_type, optional=False), value=node.value
-        )
+                element_type, value = BOOL, node.value
+            case "int" | "float" | "string" as form:
+                element_type, value = self._type_catalog.literal(form, node.value)
+        literal = lqp.LiteralNode(output_type=NqlType(element_type, optional=False), value=value)
         self._spans.setdefault(literal, node.span)
         return self._lift_to_context(literal, 0, scope.context, node.span)
 

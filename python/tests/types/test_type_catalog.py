@@ -1,7 +1,7 @@
 import pytest
 
 from nql.types import PrimitiveType
-from nql.types.catalog import TypeCatalog
+from nql.types.catalog import CatalogLiteralForm, LiteralValue, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, TYPE_CATALOG
 
 
@@ -16,7 +16,7 @@ def test_the_default_type_catalog_declares_the_four_primitives() -> None:
 
 def catalog(*primitives: PrimitiveType) -> TypeCatalog:
     return TypeCatalog(
-        primitives=primitives, integer_literal=INT, float_literal=FLOAT, text_literal=TEXT
+        primitives=primitives, int_literal=INT, float_literal=FLOAT, string_literal=TEXT
     )
 
 
@@ -34,3 +34,13 @@ def test_the_language_s_names_are_reserved(name: str) -> None:
 def test_a_literal_type_is_declared() -> None:
     with pytest.raises(AssertionError, match="literal type text is not declared"):
         catalog(INT, FLOAT)
+
+
+@pytest.mark.parametrize(
+    ("form", "value", "primitive"),
+    [("int", 3, INT), ("float", 3.0, FLOAT), ("string", "three", TEXT)],
+)
+def test_a_literal_takes_its_form_s_type_and_keeps_its_value(
+    form: CatalogLiteralForm, value: LiteralValue, primitive: PrimitiveType
+) -> None:
+    assert TYPE_CATALOG.literal(form, value) == (primitive, value)

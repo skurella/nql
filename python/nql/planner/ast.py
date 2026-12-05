@@ -18,13 +18,13 @@ class Node:
 
 
 # How a literal is written: `3`, `3.0`, `"three"` or `true`. The type
-# catalog gives each form but `bool` its type.
-type LiteralForm = typing.Literal["integer", "float", "text", "bool"]
+# catalog gives each form but `bool` its type and value.
+type LiteralForm = typing.Literal["int", "float", "string", "bool"]
 
 
 @dataclass(eq=False)
 class Literal(Node):
-    """A scalar literal — integer, float, text, or bool."""
+    """A scalar literal — int, float, string, or bool."""
 
     value: int | float | str | bool
     form: LiteralForm
