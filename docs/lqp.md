@@ -343,9 +343,9 @@ How this falls out of scope.md plus build-time memoization:
   When the builder visits this `NameRef` it walks the scope and
   finds `a` in the projection's `input_frame`, which holds the
   already-built `Struct`. It lowers the name to a
-  `FieldAccessNode(struct, "a")` with that LQP as producer. The input
-  frame keeps the access nodes it has made, so it interns one access
-  node per `(input frame, field)`.
+  `FieldAccessNode(struct, "a")` with that LQP as producer. The
+  builder makes one access node per producer and field, however the
+  query reads the field (a name, `it.a`, `.a`, `*`).
 - Visiting `b: a` also enters `b` into the projection's
   `output_frame`, bound to the LQP just built for it: that
   `FieldAccessNode(struct, "a")`.
@@ -354,7 +354,7 @@ How this falls out of scope.md plus build-time memoization:
   *same* `FieldAccessNode(struct, "a")`.
   That's why `BinExpr.left` and `Proj.b:` point at one shared
   node in the diagram: shared by construction, via the frames holding
-  LQP nodes plus the input frame's interned access nodes.
+  LQP nodes plus the builder's one access node per producer and field.
 - `Lit(2)` is consumed whole (no destructuring), so
   `BinExpr.right` references it directly without a wrapper.
 
@@ -479,8 +479,8 @@ the name:
   that field against the bound value, because the value being passed
   through is not a sibling expression but a field of the element. A
   sibling ref to such a name (e.g. `y` in `{x: 1}.{*, y: x + 1}`) gets
-  back that same node. A read of the field by name made before the `*`
-  goes through the input frame and is another node.
+  back that same node, as does a read of the field by name made before
+  the `*`: there is one access node per producer and field.
 
 So a `FieldAccess` appears whenever the consumer is *destructuring*
 a complex-typed producer it sees as an opaque value — including

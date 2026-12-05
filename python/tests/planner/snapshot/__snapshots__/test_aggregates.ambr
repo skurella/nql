@@ -1426,15 +1426,13 @@
     %8 = lift %7 to %5 zip_depth 1 : int @ (A, D)
     %9 = binary_expr > %5 %8 : bool @ (A, D)
     %10 = aggregate any %9 : bool @ (A,)
-    %11 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
-    %12 = field_access %11 "credits" : int @ (A, B, C)
-    %13 = flatten %12 : int @ (A, E)
-    %14 = literal 15 : int
-    %15 = lift %14 to %0 zip_depth 0 : int @ (A,)
-    %16 = lift %15 to %13 zip_depth 1 : int @ (A, E)
-    %17 = binary_expr > %13 %16 : bool @ (A, E)
-    %18 = aggregate all %17 : bool @ (A,)
-    %19 = projection from %0 {name: %1, a: %10, b: %18} : {name: text, a: bool, b: bool} @ (A,)
+    %11 = flatten %4 : int @ (A, E)
+    %12 = literal 15 : int
+    %13 = lift %12 to %0 zip_depth 0 : int @ (A,)
+    %14 = lift %13 to %11 zip_depth 1 : int @ (A, E)
+    %15 = binary_expr > %11 %14 : bool @ (A, E)
+    %16 = aggregate all %15 : bool @ (A,)
+    %17 = projection from %0 {name: %1, a: %10, b: %16} : {name: text, a: bool, b: bool} @ (A,)
   result:
     [
       {

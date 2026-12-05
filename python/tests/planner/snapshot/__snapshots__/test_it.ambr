@@ -1635,10 +1635,9 @@
     %0 = scan 'term' : {name: text, weeks: int}
     %1 = field_access %0 "name" : text
     %2 = field_access %0 "weeks" : int
-    %3 = field_access %0 "weeks" : int
-    %4 = literal 2 : int
-    %5 = binary_expr * %3 %4 : int
-    %6 = projection {a: %1, w: %2, d: %5} : {a: text, w: int, d: int}
+    %3 = literal 2 : int
+    %4 = binary_expr * %2 %3 : int
+    %5 = projection {a: %1, w: %2, d: %4} : {a: text, w: int, d: int}
   result:
     {
       "a": "Spring 2026",

@@ -10,6 +10,7 @@ from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
     Context,
+    InputField,
     InputFrame,
     OutputFrame,
     Scope,
@@ -33,6 +34,7 @@ from nql.types import (
     present_at,
     relative_field_type,
     same_element,
+    struct_element,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
@@ -50,8 +52,10 @@ class Builder:
       edges into the bound node's already-built LQP.
     - Name references that cross the input frame of a projection, value
       projection or filter lower to a FieldAccessNode wrapping that input's
-      LQP, one per frame and field.
+      LQP.
     - The dot-access syntax (`.foo`) always lowers to a FieldAccessNode.
+    - There is one FieldAccessNode per producer and field, however the
+      query reads the field (`_shared_field_access`).
     - A name reference or literal whose value is at a shorter context than
       its own is wrapped in a LiftNode over the context's input; a binary
       operator lifts an operand that is one value per row to the other
@@ -78,6 +82,9 @@ class Builder:
         # Source span for each LQP node: the first AST node that produced
         # it, or for nodes the builder adds itself (lifts, group keys, `*`
         # reads) the source they stand for.
+        # The read of each field of each producer built so far: one node per
+        # producer and field (`_shared_field_access`).
+        self._field_accesses: dict[tuple[lqp.LQPNode, str], lqp.FieldAccessNode] = {}
         self._spans = _NodeSpans()
         # The nodes a function passed to `apply_argument` as `to` and `it`.
         # The builder gives a function's nodes the call's span only after its
@@ -254,11 +261,23 @@ class Builder:
         obj_struct = obj_type.element
         if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
-        return lqp.FieldAccessNode(
-            output_type=effective_field_type(obj_struct.get_field(node.name).field_type, obj_type),
-            producer=obj,
-            field_name=node.name,
-        )
+        return self._shared_field_access(obj, node.name)
+
+    def _shared_field_access(self, producer: lqp.LQPNode, field_name: str) -> lqp.FieldAccessNode:
+        """The read of field `field_name` of `producer`'s element: one node per
+        producer and field, however the query reads it (a name, `it.f`,
+        `.f`, `*`)."""
+        key = (producer, field_name)
+        if key not in self._field_accesses:
+            producer_struct = struct_element(producer.output_type)
+            self._field_accesses[key] = lqp.FieldAccessNode(
+                output_type=effective_field_type(
+                    producer_struct.get_field(field_name).field_type, producer.output_type
+                ),
+                producer=producer,
+                field_name=field_name,
+            )
+        return self._field_accesses[key]
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> lqp.LQPNode:
         """Both operands start with the context `K`. At least one must be at
@@ -409,7 +428,12 @@ class Builder:
                     pass
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         # The value where it is stored, lifted to the current context.
-        stored, resolution_context = resolved
+        resolution, resolution_context = resolved
+        match resolution:
+            case InputField(producer=producer, field_name=field_name):
+                stored = self._shared_field_access(producer, field_name)
+            case _:
+                stored = resolution
         zip_depth = len(resolution_context)
         assert zip_depth <= len(scope.context.cardinality)
         assert zip_depth <= len(stored.output_type.cardinality)
@@ -736,11 +760,7 @@ class Builder:
                     for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
-                        access = lqp.FieldAccessNode(
-                            output_type=effective_field_type(field_def.field_type, star_type),
-                            producer=bound_frame.input_lqp,
-                            field_name=field_def.name,
-                        )
+                        access = self._shared_field_access(bound_frame.input_lqp, field_def.name)
                         self._spans.setdefault(access, field.span)
                         add(field_def.name, access, field.span)
                 case ast.NamedField(name=name, expr=expr):
