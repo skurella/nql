@@ -182,31 +182,22 @@ For a call of an operator or aggregate, the builder compares the argument
 element types, with `?` removed, to the signatures:
 
 ```
-if a signature's parameter types are exactly the argument types: take it
-otherwise the signatures that apply are those where each argument has the
-    parameter's type or a conversion to it declared implicit
-exactly one applies -> insert an implicit cast on each argument that differs
-none applies        -> annotation error, as today
-several apply       -> annotation error: cast an operand (decision 10)
+fits = the signatures each argument meets as is,
+       or by one conversion declared implicit
+keep those that need the fewest conversions in total
+one  -> insert an implicit cast on each argument that differs
+none -> annotation error, as today
+several -> annotation error: cast an operand (decision 10)
 ```
+
+An exact match needs no conversion, so it wins: `1 + 2` takes
+`(int, int)`, not `(float, float)`. A chain of implicit conversions is not
+followed; a type catalog that wants `int8` to reach `float` through `int`
+declares `int8 -> float` itself, so the plan holds one cast.
 
 `x ?? fallback` uses the same idea: if one side's element type converts to
 the other's by a conversion declared implicit, the builder casts that side;
 otherwise the two element types must be equal, as on `main`.
-
-Rules that complete it:
-
-1. An implicit cast goes only on an operand whose element is a primitive,
-   never inside a struct.
-2. At most one implicit conversion per operand.
-3. An implicit cast gives null for a null element, and a null list gives
-   null: on `bonus : int?` it produces `float?`.
-4. A binary operator still lifts the operand that is one value per row of
-   the enclosing context `K` to the other. When that operand is the one to
-   cast, it is cast before the operator lifts it, so it is converted once
-   per row of `K`. A literal inside a projection is first lifted to its
-   context when it is built, as today, so there its cast follows that lift
-   (decision 2).
 
 ## Decisions
 
@@ -229,7 +220,12 @@ Rules that complete it:
 2. **An implicit cast shows as an ordinary cast node (Decided,
    implementation)**, in the LQP text, the plan graph and the playground.
    It carries no flag saying it was inserted, and takes its operand's
-   source span. `rows.(weight * 2)`, where the literal is lifted to its
+   source span. A binary operator still lifts the operand that is one value
+   per row of the enclosing context `K` to the other; when that operand is
+   the one to cast, it is cast before the operator lifts it, so it is
+   converted once per row of `K`. A literal inside a projection is first
+   lifted to its context when it is built, as today, so there its cast
+   follows that lift. `rows.(weight * 2)`, where the literal is lifted to its
    context first:
 
    ```
@@ -404,8 +400,9 @@ Rules that complete it:
      `[[7, 2], [8, 0]]`.
    - Its order is the written order.
 
-10. **Several signatures that apply give an annotation error (Decided,
-    language).** This cannot happen with today's types. With a later
+10. **A tie between signatures is an annotation error (Decided,
+    language)**: several fit with the same fewest conversions (decision
+    11). This cannot happen with today's types. With a later
     `decimal` and both `int -> float` and `int -> decimal` implicit,
     `avg(rows.mark)` would match `avg` on `list(float)` and on
     `list(decimal)`; the query then casts its argument. `1 + 1.5`, with
@@ -413,6 +410,14 @@ Rules that complete it:
     applies. Rejected: a preference the type catalog declares, as Postgres
     prefers `double precision`; it can still be added later without
     changing a query that works.
+
+11. **A signature is chosen by fewest conversions (Decided, language).**
+    As in "Choosing a signature": one implicit conversion at most per
+    argument, no chains, and an exact match wins because it needs none.
+    Rejected: an exact match first, then any signature that fits (the same
+    results for the default type catalog, but two rules); and following
+    chains of implicit conversions (a chain of casts in the plan, and a
+    result that can depend on which chain is taken).
 
 ## Open questions
 
@@ -482,8 +487,8 @@ type catalog and `CastNode`.
 - **Casts to `struct{…}`, and conversions to and from `dynamic`.** The
   semi-structured work adds them to the same type catalog and `CastNode`.
 - **An implicit cast of a dynamic argument**, such as the semi-structured
-  notes' deferred `count(doc)` meaning `count(doc::list(dynamic))`. It would
-  need an exception to rule 1 of "Choosing a signature".
+  notes' deferred `count(doc)` meaning `count(doc::list(dynamic))`. No
+  conversion from `dynamic` is declared implicit.
 - **List literals**, decided in decision 9.
 - **New types** such as `date` or `decimal`.
 - **Ints beyond the range of a float**, an edge case left for later.
