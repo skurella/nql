@@ -460,15 +460,6 @@ Pipeline: **parse → build LQP → execute.**
 - `nql/functions/` — operator, aggregate and function declarations, and the `FunctionCatalog` the LQP builder resolves calls and operators through; the executor applies the declaration an LQP node holds.
 - `nql/tooling/` — exports facts about a query and schema for the playground and other tools (plan graph, type spans, schema type trees). Not part of the pipeline, which never imports it.
 
-### Scope model (load-bearing — see `docs/scope.md`)
-
-- **Scope is a stack of frames; it flows down only.** `visit` returns the node's LQP; it never returns scope.
-- A struct literal extends scope with one growing frame only: it binds nothing, so `it` inside it is that of what encloses it. A projection extends with **three** frames: an `input_frame` derived purely from the input LQP's struct fields, a bound-name frame binding `it` (or the binder's name) to the element, and a growing `output_frame`.
-- Forward references inside a struct fail by construction: a frame contains only entries already built, and siblings see each other via in-place mutation of a shared frame reference.
-- `Star` resolves only against the struct's input (structural lookup): a projection's `input_frame`, the group's elements in `into:`, and nothing in a struct literal; the `by:` struct of `group(x, by: {…})` is scoped like a projection's struct over the grouped element. A shorthand field `{x}` is parsed as `{x: x}`, so it walks the full scope like any other `NamedField`'s expression / `NameRef`.
-
-The executor never resolves names: every reference is already an edge in the LQP.
-
 ### Out of scope today
 
 `ordered_table`, sorting and slices, and richer `*` semantics beyond skip-already-seen are described in `docs/query-language.md` but **not implemented**.
