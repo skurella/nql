@@ -124,12 +124,7 @@ struct constructors, projections, scans, filters and lifts
   `report` projection uses `customers` as its input edge so it can
   assemble one report per customer. Every child already starts with the
   projection's cardinality: a name or literal is lifted where it is read
-  (below). A struct literal's bound name (`it`, or its binder's name)
-  lowers to an empty `ProjectionNode` over the same parent, none
-  outside every projection, value projection, filter and `group`
-  argument, and is in the plan only when read: `projection {} : {}`
-  outside them, `projection from %0 {} : {} @ (A,)` inside a projection
-  over `%0`. This isn't a
+  (below). This isn't a
   retreat from "no row-context marker"; the executor still dispatches on
   `output_type.cardinality`, not on the edge's presence.
 

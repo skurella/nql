@@ -78,16 +78,17 @@ These apply to building the LQP.
   list passed to each child holds a reference to the same frame.
 - A struct `{…}` is applied to an input. A projection `x.{…}`
   applies it to each element of `x`; a function argument (`group`'s
-  `by:` and `into:`) is applied to what the function chooses; a struct
-  literal is a struct applied alone, once per row of `K`, to `{}`. A struct
-  extends scope with three frames: an *input frame* (derived from the
-  result of visiting the input expression), a bound-name frame (below)
-  and a growing *output frame*. Applied alone, a struct has no input
-  frame, and its bound-name frame binds `{}`. All are visible inside field expressions via walk-frame. A shorthand
+  `by:` and `into:`) is applied to what the function chooses. Applied to
+  an input, a struct extends scope with three frames: an *input frame*
+  (derived from the result of visiting the input expression), a
+  bound-name frame (below) and a growing *output frame*. A struct
+  literal is applied to nothing: once per row of `K`, it extends scope
+  with its output frame only, so `it` and every other name in it resolve
+  as around it, and it takes no binder. All frames are visible inside field expressions via walk-frame. A shorthand
   field `a.{x}` is short for `a.{x: x}`, so its name resolves by the
   same walk as any other name. Only `*` is structural — it reads the
-  input frame's fields directly, and applied alone it expands `{}`'s,
-  none. The input need not be a struct: a non-struct input frame
+  input frame's fields directly, and in a struct literal it expands
+  nothing. The input need not be a struct: a non-struct input frame
   contributes no names, and `*` over it is an annotation error.
 - A filter extends scope only for its predicate. It requires an input
   longer than the enclosing context `K` (a list in each row) and a
@@ -103,20 +104,19 @@ These apply to building the LQP.
   is a list of lists.
 - A bound-name frame binds a **bound name** to its bound value. A
   projection, a value projection, a filter and a `group` argument push
-  one above their input frame, and a pipe and a struct literal push one
-  alone. The bound
+  one above their input frame, and a pipe pushes one alone. The bound
   value is: inside a projection's struct (a `group` `by:` struct included) or a
   value projection, the current element of the input (the whole input
   when it is not a list); inside a filter predicate, the element being
   tested; inside a pipe's body as below; inside a `group` `into:` struct,
   the group's elements (below). It is bound whether or not the
-  element is a struct (`students.cohort[it >= 2024]`); inside a struct
-  literal, it is `{}`, so an outer value is read through a binder
-  (`students | s => {a: s.name}`). The bound name
+  element is a struct (`students.cohort[it >= 2024]`), and a struct
+  literal inside reads it too (`students | {n: count(it)}`). The bound name
   is `it`, or `c` when a **binder** `c =>` is written at the start of a
-  struct or a value projection's body, a filter predicate or a
-  pipe's body (`courses.{c => …}`, `group(x, by: {…}, into: {g => …})`,
-  `{c => …}`, `courses.(c => …)`, `results[r => …]`, `x | xs => …`).
+  projection's or function argument's struct, a value projection's body,
+  a filter predicate or a pipe's body (`courses.{c => …}`,
+  `group(x, by: {…}, into: {g => …})`, `courses.(c => …)`,
+  `results[r => …]`, `x | xs => …`).
   A binder still lets the element's fields resolve by name.
   - A bound name is looked up in its frame, before the element's
     fields. A binder's name is found from a nested step too, like any name
@@ -129,8 +129,8 @@ These apply to building the LQP.
     `courses.(c => it.title)` it is an annotation error, while an inner
     step without a binder binds it again
     (`courses.(c => lectures.{w: it.week})`). Using it outside any
-    struct, value projection, filter predicate or pipe body is an
-    annotation error.
+    projection, function argument, value projection, filter predicate or
+    pipe body is an annotation error.
   - Without a binder, an outer element is reached through a sibling:
     `courses.{c: it, x: lectures.{t: c.title}}`.
 - A pipe `x | e` visits `x` in the current scope, then evaluates `e` once

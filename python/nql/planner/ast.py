@@ -36,7 +36,7 @@ class NamedField(Node):
 class Star(Node):
     """The `*` field of a struct. It expands to every field of the struct's
     input that the struct has not already emitted (skip-already-seen); a
-    struct literal's input is `{}`, so there it expands nothing."""
+    struct literal has no input, so there it expands nothing."""
 
     pass
 
@@ -49,8 +49,9 @@ class Struct(Node):
     """A struct `{[binder =>] fields}`: a struct literal such as
     `{name: "Alice", age: 42}`, the struct of a projection `x.{...}`, or a
     function argument such as `group`'s `by:`. Fields are ordered and each
-    may reference earlier siblings by name. A binder names the struct's
-    input (docs/scope.md)."""
+    may reference earlier siblings by name. A binder names the input of a
+    projection's or function argument's struct; a struct literal has no
+    input and takes none (docs/scope.md)."""
 
     fields: list[Field]
     binder: Binder | None = None

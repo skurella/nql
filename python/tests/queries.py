@@ -63,10 +63,12 @@ VALUE_CONSTRUCTION_QUERIES = Queries(
         "{min: 1, max: 2, avg: min + max}",
         "{minimum: 1, y: minimum}",
         "{any: true, all: any}",
-        # A struct literal's input is `{}`: `*` expands nothing.
+        # `*` in a struct literal.
         "{*}",
         "{a: 1, *}",
         "courses.{x: {*}}",
+        "results.({*})",
+        "results | {*}",
         "group(results, by: {k: {*}})",
         "group(results, by: {student_name}, into: {x: {*}})",
     ],
@@ -685,19 +687,19 @@ IT_QUERIES = Queries(
         "students.{a: it}.{b: it}",
         "courses.{x: lectures[it.week > 1]}",
         "degrees[count(years[count(it.modules) > 0]) > 1].{name}",
-        # A struct literal binds `it` to its input, `{}`; a binder names the
-        # outer value.
+        # `it` in a struct literal, and a binder that names the outer value.
         "{a: it}",
         "{a: students.{s: it}, b: it}",
         "{a: students.(it), b: it}",
         "students.{st => r: {s: st, n: st.name}}",
         # Identifiers that merely start with `it` are ordinary names.
         "{item: 1, its: 2}.{item, its}",
-        # `it` needs an enclosing projection, filter, pipe or struct literal.
+        # `it` with nothing around it.
         "it",
-        # In a struct literal, `it` is `{}`, not an outer value.
+        # `it` in a struct literal inside a projection or a pipe.
         "students.{r: {s: it, n: it.name}}",
         "students | {a: it.name}",
+        "results | {n: count(it), top: max(it.grade)}",
         "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
         "courses.{x: lectures | {a: count(it)}}",
         "courses.{x: {it => t: it.title}}",
@@ -1025,8 +1027,7 @@ BINDER_QUERIES = Queries(
         "group(results, by: {r => *})",
         "group(results, by: {r => k: r.grade}, into: {r => n: count(r)})",
         "courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))",
-        # A struct literal's input is `{}`, once per row of the context: a
-        # binder names it, and `*` expands nothing.
+        # A binder on a struct literal, and `*` in it.
         "{g => x: g}",
         "{g => }",
         "courses.{x: {g => a: g, t: title}}",
@@ -1039,15 +1040,17 @@ BINDER_QUERIES = Queries(
         "courses.(c => {g => e: g, t: c.title})",
         "{g => *, a: g}",
         "{g => *, *}",
-        # A struct literal's binder read from a deeper step, in empty context
-        # rows, and nested.
+        # A binder on a struct literal, read from a deeper step, in empty
+        # context rows, and nested.
         "courses.{x: {g => l: lectures.{e: g, week}}}",
         "courses[false].{x: {g => a: g}}",
+        "courses[false].{g => x: {a: g.title}}",
         "courses.{x: {g => y: {h => a: g, b: h}}}",
         "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), "
         "t: c.title})}",
         # A field or an inner binder hides a binder's name.
         "{g => g: 1, h: g}",
+        "courses.{g => g: 1, h: g}",
         "courses.{c => x: {c => a: c}}",
         # `it` written directly in a named binder's body names nothing.
         "courses.(c => it.title)",
@@ -1063,19 +1066,21 @@ BINDER_QUERIES = Queries(
         # `it` in a function argument under a binder.
         "group(results, by: {student_name}, into: {g => n: count(it)})",
         "group(results, by: {r => k: it.grade})",
-        # A struct literal's binder takes the place of `it`.
+        # `it` under a binder on a struct literal.
         "{g => a: it}",
         "results | {g => n: count(it)}",
         "courses.{x: {g => t: it.title}}",
         'courses[c => {g => a: it.title}.a = "x"]',
         "group(results, by: {student_name}, into: {x: {h => n: count(it)}})",
-        # Under an outer binder, `it` in a struct literal without one is `{}`.
+        # `it` in a struct literal under an outer binder.
         "group(results, by: {student_name}, into: {g => x: {n: count(it)}})",
         # A binder's name does not leak out of its struct.
         "group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}",
         "{g => a: 1}.{b: g}",
+        "courses.{g => a: 1}.{b: g}",
         # Duplicates under binders.
         "{g => a: 1, a: 2}",
+        "courses.{g => a: 1, a: 2}",
         "group(results, by: {student_name}, into: {g => *, grade: 1})",
     ],
 )
