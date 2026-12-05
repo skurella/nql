@@ -57,7 +57,7 @@
       input:
         name_ref "courses" @0:7
       body:
-        path @16:36
+        dot @16:36
           name_ref "students" @16:24
           value_projection @16:36
             call "count" @26:35
@@ -80,12 +80,12 @@
   '''
   query: courses.(c => count(c.lectures))
   ast:
-    path @0:32
+    dot @0:32
       name_ref "courses" @0:7
       value_projection @0:32
         binder "c" @9:10
         call "count" @14:31
-          path @20:30
+          dot @20:30
             name_ref "c" @20:21
             field_access "lectures" @20:30
   type: int @ (A,)
@@ -105,7 +105,7 @@
   '''
   query: courses.(c => count(lectures))
   ast:
-    path @0:30
+    dot @0:30
       name_ref "courses" @0:7
       value_projection @0:30
         binder "c" @9:10
@@ -128,11 +128,11 @@
   '''
   query: courses.(c => group(lectures, by: {week}).{week, n: count(value)})
   ast:
-    path @0:66
+    dot @0:66
       name_ref "courses" @0:7
       value_projection @0:66
         binder "c" @9:10
-        path @14:65
+        dot @14:65
           call "group" @14:41
             name_ref "lectures" @20:28
             named_arg "by" @30:40
@@ -212,11 +212,11 @@
   '''
   query: courses.(c => group(lectures, by: {week}).{week, t: c.title})
   ast:
-    path @0:61
+    dot @0:61
       name_ref "courses" @0:7
       value_projection @0:61
         binder "c" @9:10
-        path @14:60
+        dot @14:60
           call "group" @14:41
             name_ref "lectures" @20:28
             named_arg "by" @30:40
@@ -228,7 +228,7 @@
               named_field "week" @43:47
                 name_ref "week" @43:47
               named_field "t" @49:59
-                path @52:59
+                dot @52:59
                   name_ref "c" @52:53
                   field_access "title" @52:59
   type: {week: int, t: text} @ (A, D)
@@ -297,7 +297,7 @@
   '''
   query: courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))
   ast:
-    path @0:80
+    dot @0:80
       name_ref "courses" @0:7
       value_projection @0:80
         binder "c" @9:10
@@ -311,7 +311,7 @@
             struct @48:78
               binder "g" @49:50
               named_field "t" @54:64
-                path @57:64
+                dot @57:64
                   name_ref "c" @57:58
                   field_access "title" @57:64
               named_field "n" @66:77
@@ -394,11 +394,11 @@
   '''
   query: courses.(c => it.title)
   ast:
-    path @0:23
+    dot @0:23
       name_ref "courses" @0:7
       value_projection @0:23
         binder "c" @9:10
-        path @14:22
+        dot @14:22
           name_ref "it" @14:16
           field_access "title" @14:22
   annotation error:
@@ -412,7 +412,7 @@
   '''
   query: courses.(c => lectures | ls => c.title)
   ast:
-    path @0:39
+    dot @0:39
       name_ref "courses" @0:7
       value_projection @0:39
         binder "c" @9:10
@@ -421,7 +421,7 @@
           input:
             name_ref "lectures" @14:22
           body:
-            path @31:38
+            dot @31:38
               name_ref "c" @31:32
               field_access "title" @31:38
   type: text @ (A,)
@@ -440,15 +440,15 @@
   '''
   query: courses.(c => lectures.(c => c.week))
   ast:
-    path @0:37
+    dot @0:37
       name_ref "courses" @0:7
       value_projection @0:37
         binder "c" @9:10
-        path @14:36
+        dot @14:36
           name_ref "lectures" @14:22
           value_projection @14:36
             binder "c" @24:25
-            path @29:35
+            dot @29:35
               name_ref "c" @29:30
               field_access "week" @29:35
   type: int @ (A, B)
@@ -480,29 +480,29 @@
   '''
   query: courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))
   ast:
-    path @0:88
+    dot @0:88
       name_ref "courses" @0:7
       value_projection @0:88
         binder "c" @9:10
-        path @14:87
+        dot @14:87
           name_ref "lectures" @14:22
           value_projection @14:87
             binder "l" @24:25
-            path @29:86
+            dot @29:86
               name_ref "labs" @29:33
               value_projection @29:86
                 binder "b" @35:36
                 struct @40:85
                   named_field "course" @41:56
-                    path @49:56
+                    dot @49:56
                       name_ref "c" @49:50
                       field_access "title" @49:56
                   named_field "week" @58:70
-                    path @64:70
+                    dot @64:70
                       name_ref "l" @64:65
                       field_access "week" @64:70
                   named_field "room" @72:84
-                    path @78:84
+                    dot @78:84
                       name_ref "b" @78:79
                       field_access "room" @78:84
   type: {course: text, week: int, room: text} @ (A, B, C)
@@ -640,18 +640,18 @@
   '''
   query: courses.(c => lectures.{title, staff_name: c.staff_name})
   ast:
-    path @0:57
+    dot @0:57
       name_ref "courses" @0:7
       value_projection @0:57
         binder "c" @9:10
-        path @14:56
+        dot @14:56
           name_ref "lectures" @14:22
           struct_projection @14:56
             struct @23:56
               named_field "title" @24:29
                 name_ref "title" @24:29
               named_field "staff_name" @31:55
-                path @43:55
+                dot @43:55
                   name_ref "c" @43:44
                   field_access "staff_name" @43:55
   type: {title: text, staff_name: text} @ (A, B)
@@ -713,11 +713,11 @@
   '''
   query: courses.(c => lectures.{title, staff_name})
   ast:
-    path @0:43
+    dot @0:43
       name_ref "courses" @0:7
       value_projection @0:43
         binder "c" @9:10
-        path @14:42
+        dot @14:42
           name_ref "lectures" @14:22
           struct_projection @14:42
             struct @23:42
@@ -784,20 +784,20 @@
   '''
   query: courses.(c => lectures.{w: it.week, t: c.title})
   ast:
-    path @0:48
+    dot @0:48
       name_ref "courses" @0:7
       value_projection @0:48
         binder "c" @9:10
-        path @14:47
+        dot @14:47
           name_ref "lectures" @14:22
           struct_projection @14:47
             struct @23:47
               named_field "w" @24:34
-                path @27:34
+                dot @27:34
                   name_ref "it" @27:29
                   field_access "week" @27:34
               named_field "t" @36:46
-                path @39:46
+                dot @39:46
                   name_ref "c" @39:40
                   field_access "title" @39:46
   type: {w: int, t: text} @ (A, B)
@@ -859,16 +859,16 @@
   '''
   query: courses.(c => lectures.{w: it.week})
   ast:
-    path @0:36
+    dot @0:36
       name_ref "courses" @0:7
       value_projection @0:36
         binder "c" @9:10
-        path @14:35
+        dot @14:35
           name_ref "lectures" @14:22
           struct_projection @14:35
             struct @23:35
               named_field "w" @24:34
-                path @27:34
+                dot @27:34
                   name_ref "it" @27:29
                   field_access "week" @27:34
   type: {w: int} @ (A, B)
@@ -919,15 +919,15 @@
   '''
   query: courses.(c => lectures[it.week > 1].title)
   ast:
-    path @0:42
+    dot @0:42
       name_ref "courses" @0:7
       value_projection @0:42
         binder "c" @9:10
-        path @14:41
-          name_ref "lectures" @14:22
+        dot @14:41
           bracket @14:35
+            name_ref "lectures" @14:22
             binary_expr > @23:34
-              path @23:30
+              dot @23:30
                 name_ref "it" @23:25
                 field_access "week" @23:30
               literal 1 @33:34
@@ -963,19 +963,18 @@
   '''
   query: courses.(c => lectures[l => it.week > 1])
   ast:
-    path @0:41
+    dot @0:41
       name_ref "courses" @0:7
       value_projection @0:41
         binder "c" @9:10
-        path @14:40
+        bracket @14:40
           name_ref "lectures" @14:22
-          bracket @14:40
-            binder "l" @23:24
-            binary_expr > @28:39
-              path @28:35
-                name_ref "it" @28:30
-                field_access "week" @28:35
-              literal 1 @38:39
+          binder "l" @23:24
+          binary_expr > @28:39
+            dot @28:35
+              name_ref "it" @28:30
+              field_access "week" @28:35
+            literal 1 @38:39
   annotation error:
     'it' is not bound here: the binder 'l' takes its place
   
@@ -987,13 +986,14 @@
   '''
   query: courses.(c => title).(c)
   ast:
-    path @0:24
+    dot @0:24
       name_ref "courses" @0:7
-      value_projection @0:20
-        binder "c" @9:10
-        name_ref "title" @14:19
-      value_projection @0:24
-        name_ref "c" @22:23
+      dot @0:24
+        value_projection @0:20
+          binder "c" @9:10
+          name_ref "title" @14:19
+        value_projection @0:24
+          name_ref "c" @22:23
   annotation error:
     name 'c' not in scope
   
@@ -1005,7 +1005,7 @@
   '''
   query: courses.(c => {c: 1, d: c})
   ast:
-    path @0:27
+    dot @0:27
       name_ref "courses" @0:7
       value_projection @0:27
         binder "c" @9:10
@@ -1041,7 +1041,7 @@
   '''
   query: courses.(c => {g => e: g, t: c.title})
   ast:
-    path @0:38
+    dot @0:38
       name_ref "courses" @0:7
       value_projection @0:38
         binder "c" @9:10
@@ -1050,7 +1050,7 @@
           named_field "e" @20:24
             name_ref "g" @23:24
           named_field "t" @26:36
-            path @29:36
+            dot @29:36
               name_ref "c" @29:30
               field_access "title" @29:36
   annotation error:
@@ -1064,12 +1064,12 @@
   '''
   query: courses.(it => count(it.lectures))
   ast:
-    path @0:34
+    dot @0:34
       name_ref "courses" @0:7
       value_projection @0:34
         binder "it" @9:11
         call "count" @15:33
-          path @21:32
+          dot @21:32
             name_ref "it" @21:23
             field_access "lectures" @21:32
   type: int @ (A,)
@@ -1089,16 +1089,16 @@
   '''
   query: courses.(it => lectures.{w: it.week})
   ast:
-    path @0:37
+    dot @0:37
       name_ref "courses" @0:7
       value_projection @0:37
         binder "it" @9:11
-        path @15:36
+        dot @15:36
           name_ref "lectures" @15:23
           struct_projection @15:36
             struct @24:36
               named_field "w" @25:35
-                path @28:35
+                dot @28:35
                   name_ref "it" @28:30
                   field_access "week" @28:35
   type: {w: int} @ (A, B)
@@ -1149,7 +1149,7 @@
   '''
   query: courses.(lectures | ls => count(ls))
   ast:
-    path @0:36
+    dot @0:36
       name_ref "courses" @0:7
       value_projection @0:36
         pipe @9:35
@@ -1176,7 +1176,7 @@
   '''
   query: courses.(lectures | ls => labs.(count(ls)))
   ast:
-    path @0:43
+    dot @0:43
       name_ref "courses" @0:7
       value_projection @0:43
         pipe @9:42
@@ -1184,7 +1184,7 @@
           input:
             name_ref "lectures" @9:17
           body:
-            path @26:42
+            dot @26:42
               name_ref "labs" @26:30
               value_projection @26:42
                 call "count" @32:41
@@ -1217,7 +1217,7 @@
   '''
   query: courses.(lectures | ls => {c: it, n: count(ls)})
   ast:
-    path @0:48
+    dot @0:48
       name_ref "courses" @0:7
       value_projection @0:48
         pipe @9:47
@@ -1242,11 +1242,11 @@
   '''
   query: courses.(staff_name => lectures.{t: staff_name})
   ast:
-    path @0:48
+    dot @0:48
       name_ref "courses" @0:7
       value_projection @0:48
         binder "staff_name" @9:19
-        path @23:47
+        dot @23:47
           name_ref "lectures" @23:31
           struct_projection @23:47
             struct @32:47
@@ -1543,11 +1543,11 @@
   '''
   query: courses.(title => lectures.{t: title})
   ast:
-    path @0:38
+    dot @0:38
       name_ref "courses" @0:7
       value_projection @0:38
         binder "title" @9:14
-        path @18:37
+        dot @18:37
           name_ref "lectures" @18:26
           struct_projection @18:37
             struct @27:37
@@ -1601,11 +1601,11 @@
   '''
   query: courses.(title => title.staff_name)
   ast:
-    path @0:35
+    dot @0:35
       name_ref "courses" @0:7
       value_projection @0:35
         binder "title" @9:14
-        path @18:34
+        dot @18:34
           name_ref "title" @18:23
           field_access "staff_name" @18:34
   type: text @ (A,)
@@ -1624,16 +1624,17 @@
   '''
   query: courses.lectures.(l => l.week * 2)
   ast:
-    path @0:34
+    dot @0:34
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      value_projection @0:34
-        binder "l" @18:19
-        binary_expr * @23:33
-          path @23:29
-            name_ref "l" @23:24
-            field_access "week" @23:29
-          literal 2 @32:33
+      dot @0:34
+        field_access "lectures" @0:16
+        value_projection @0:34
+          binder "l" @18:19
+          binary_expr * @23:33
+            dot @23:29
+              name_ref "l" @23:24
+              field_access "week" @23:29
+            literal 2 @32:33
   type: int @ (A, B)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -1666,18 +1667,19 @@
   '''
   query: courses.lectures.{x: {g => e: g, w: week}}
   ast:
-    path @0:42
+    dot @0:42
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      struct_projection @0:42
-        struct @17:42
-          named_field "x" @18:41
-            struct @21:41
-              binder "g" @22:23
-              named_field "e" @27:31
-                name_ref "g" @30:31
-              named_field "w" @33:40
-                name_ref "week" @36:40
+      dot @0:42
+        field_access "lectures" @0:16
+        struct_projection @0:42
+          struct @17:42
+            named_field "x" @18:41
+              struct @21:41
+                binder "g" @22:23
+                named_field "e" @27:31
+                  name_ref "g" @30:31
+                named_field "w" @33:40
+                  name_ref "week" @36:40
   annotation error:
     a struct literal takes no binder
   
@@ -1689,13 +1691,13 @@
   '''
   query: courses.lectures[l => it.week > 1]
   ast:
-    path @0:34
+    dot @0:34
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
       bracket @0:34
+        field_access "lectures" @0:16
         binder "l" @17:18
         binary_expr > @22:33
-          path @22:29
+          dot @22:29
             name_ref "it" @22:24
             field_access "week" @22:29
           literal 1 @32:33
@@ -1710,17 +1712,18 @@
   '''
   query: courses.lectures[l => l.week > 1].title
   ast:
-    path @0:39
+    dot @0:39
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      bracket @0:33
-        binder "l" @17:18
-        binary_expr > @22:32
-          path @22:28
-            name_ref "l" @22:23
-            field_access "week" @22:28
-          literal 1 @31:32
-      field_access "title" @0:39
+      dot @0:39
+        bracket @0:33
+          field_access "lectures" @0:16
+          binder "l" @17:18
+          binary_expr > @22:32
+            dot @22:28
+              name_ref "l" @22:23
+              field_access "week" @22:28
+            literal 1 @31:32
+        field_access "title" @0:39
   type: text @ (A, D)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -1752,7 +1755,7 @@
   '''
   query: courses.{c => *, n: count(c.lectures)}
   ast:
-    path @0:38
+    dot @0:38
       name_ref "courses" @0:7
       struct_projection @0:38
         struct @8:38
@@ -1760,7 +1763,7 @@
           star @14:15
           named_field "n" @17:37
             call "count" @20:37
-              path @26:36
+              dot @26:36
                 name_ref "c" @26:27
                 field_access "lectures" @26:36
   type: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
@@ -1869,13 +1872,13 @@
   '''
   query: courses.{c => t: it.title}
   ast:
-    path @0:26
+    dot @0:26
       name_ref "courses" @0:7
       struct_projection @0:26
         struct @8:26
           binder "c" @9:10
           named_field "t" @14:25
-            path @17:25
+            dot @17:25
               name_ref "it" @17:19
               field_access "title" @17:25
   annotation error:
@@ -1889,7 +1892,7 @@
   '''
   query: courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}
   ast:
-    path @0:64
+    dot @0:64
       name_ref "courses" @0:7
       struct_projection @0:64
         struct @8:64
@@ -1898,17 +1901,18 @@
             name_ref "title" @14:19
           named_field "n" @21:41
             call "count" @24:41
-              path @30:40
+              dot @30:40
                 name_ref "c" @30:31
                 field_access "lectures" @30:40
           named_field "l" @43:63
-            path @46:63
+            dot @46:63
               name_ref "c" @46:47
-              field_access "lectures" @46:56
-              struct_projection @46:63
-                struct @57:63
-                  named_field "week" @58:62
-                    name_ref "week" @58:62
+              dot @46:63
+                field_access "lectures" @46:56
+                struct_projection @46:63
+                  struct @57:63
+                    named_field "week" @58:62
+                      name_ref "week" @58:62
   type: {title: text, n: int, l: {week: int} @ (B,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -1973,7 +1977,7 @@
   '''
   query: courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}
   ast:
-    path @0:93
+    dot @0:93
       name_ref "courses" @0:7
       struct_projection @0:93
         struct @8:93
@@ -1985,7 +1989,7 @@
                 struct @37:53
                   binder "l" @38:39
                   named_field "k" @43:52
-                    path @46:52
+                    dot @46:52
                       name_ref "l" @46:47
                       field_access "week" @46:52
               named_arg "into" @55:91
@@ -1995,7 +1999,7 @@
                     call "count" @70:78
                       name_ref "g" @76:77
                   named_field "t" @80:90
-                    path @83:90
+                    dot @83:90
                       name_ref "c" @83:84
                       field_access "title" @83:90
   type: {w: {k: int, n: int, t: text} @ (D,)} @ (A,)
@@ -2082,18 +2086,18 @@
   '''
   query: courses.{c => x: lectures.{t: c.title}}
   ast:
-    path @0:39
+    dot @0:39
       name_ref "courses" @0:7
       struct_projection @0:39
         struct @8:39
           binder "c" @9:10
           named_field "x" @14:38
-            path @17:38
+            dot @17:38
               name_ref "lectures" @17:25
               struct_projection @17:38
                 struct @26:38
                   named_field "t" @27:37
-                    path @30:37
+                    dot @30:37
                       name_ref "c" @30:31
                       field_access "title" @30:37
   type: {x: {t: text} @ (B,)} @ (A,)
@@ -2152,7 +2156,7 @@
   '''
   query: courses.{c => x: {c => a: c}}
   ast:
-    path @0:29
+    dot @0:29
       name_ref "courses" @0:7
       struct_projection @0:29
         struct @8:29
@@ -2173,7 +2177,7 @@
   '''
   query: courses.{g => a: 1, a: 2}
   ast:
-    path @0:25
+    dot @0:25
       name_ref "courses" @0:7
       struct_projection @0:25
         struct @8:25
@@ -2193,17 +2197,18 @@
   '''
   query: courses.{g => a: 1}.{b: g}
   ast:
-    path @0:26
+    dot @0:26
       name_ref "courses" @0:7
-      struct_projection @0:19
-        struct @8:19
-          binder "g" @9:10
-          named_field "a" @14:18
-            literal 1 @17:18
-      struct_projection @0:26
-        struct @20:26
-          named_field "b" @21:25
-            name_ref "g" @24:25
+      dot @0:26
+        struct_projection @0:19
+          struct @8:19
+            binder "g" @9:10
+            named_field "a" @14:18
+              literal 1 @17:18
+        struct_projection @0:26
+          struct @20:26
+            named_field "b" @21:25
+              name_ref "g" @24:25
   annotation error:
     name 'g' not in scope
   
@@ -2215,7 +2220,7 @@
   '''
   query: courses.{g => g: 1, h: g}
   ast:
-    path @0:25
+    dot @0:25
       name_ref "courses" @0:7
       struct_projection @0:25
         struct @8:25
@@ -2251,7 +2256,7 @@
   '''
   query: courses.{it => *, n: count(it.lectures)}
   ast:
-    path @0:40
+    dot @0:40
       name_ref "courses" @0:7
       struct_projection @0:40
         struct @8:40
@@ -2259,7 +2264,7 @@
           star @15:16
           named_field "n" @18:39
             call "count" @21:39
-              path @27:38
+              dot @27:38
                 name_ref "it" @27:29
                 field_access "lectures" @27:38
   type: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,), n: int} @ (A,)
@@ -2368,7 +2373,7 @@
   '''
   query: courses.{title => *, n: count(lectures)}
   ast:
-    path @0:40
+    dot @0:40
       name_ref "courses" @0:7
       struct_projection @0:40
         struct @8:40
@@ -2482,16 +2487,16 @@
   '''
   query: courses.{x: lectures.(l => it.week)}
   ast:
-    path @0:36
+    dot @0:36
       name_ref "courses" @0:7
       struct_projection @0:36
         struct @8:36
           named_field "x" @9:35
-            path @12:35
+            dot @12:35
               name_ref "lectures" @12:20
               value_projection @12:35
                 binder "l" @22:23
-                path @27:34
+                dot @27:34
                   name_ref "it" @27:29
                   field_access "week" @27:34
   annotation error:
@@ -2505,7 +2510,7 @@
   '''
   query: courses.{x: {g => a: g, t: title}}
   ast:
-    path @0:34
+    dot @0:34
       name_ref "courses" @0:7
       struct_projection @0:34
         struct @8:34
@@ -2527,7 +2532,7 @@
   '''
   query: courses.{x: {g => l: lectures.{e: g, week}}}
   ast:
-    path @0:44
+    dot @0:44
       name_ref "courses" @0:7
       struct_projection @0:44
         struct @8:44
@@ -2535,7 +2540,7 @@
             struct @12:43
               binder "g" @13:14
               named_field "l" @18:42
-                path @21:42
+                dot @21:42
                   name_ref "lectures" @21:29
                   struct_projection @21:42
                     struct @30:42
@@ -2554,7 +2559,7 @@
   '''
   query: courses.{x: {g => t: it.title}}
   ast:
-    path @0:31
+    dot @0:31
       name_ref "courses" @0:7
       struct_projection @0:31
         struct @8:31
@@ -2562,7 +2567,7 @@
             struct @12:30
               binder "g" @13:14
               named_field "t" @18:29
-                path @21:29
+                dot @21:29
                   name_ref "it" @21:23
                   field_access "title" @21:29
   annotation error:
@@ -2576,7 +2581,7 @@
   '''
   query: courses.{x: {g => y: {h => a: g, b: h}}}
   ast:
-    path @0:40
+    dot @0:40
       name_ref "courses" @0:7
       struct_projection @0:40
         struct @8:40
@@ -2601,7 +2606,7 @@
   '''
   query: courses.{x: {it => e: it}}
   ast:
-    path @0:26
+    dot @0:26
       name_ref "courses" @0:7
       struct_projection @0:26
         struct @8:26
@@ -2621,20 +2626,19 @@
   '''
   query: courses[c => {g => a: it.title}.a = "x"]
   ast:
-    path @0:40
+    bracket @0:40
       name_ref "courses" @0:7
-      bracket @0:40
-        binder "c" @8:9
-        binary_expr = @13:39
-          path @13:33
-            struct @13:31
-              binder "g" @14:15
-              named_field "a" @19:30
-                path @22:30
-                  name_ref "it" @22:24
-                  field_access "title" @22:30
-            field_access "a" @13:33
-          literal 'x' @36:39
+      binder "c" @8:9
+      binary_expr = @13:39
+        dot @13:33
+          struct @13:31
+            binder "g" @14:15
+            named_field "a" @19:30
+              dot @22:30
+                name_ref "it" @22:24
+                field_access "title" @22:30
+          field_access "a" @13:33
+        literal 'x' @36:39
   annotation error:
     a struct literal takes no binder
   
@@ -2646,9 +2650,9 @@
   '''
   query: courses[false].{g => x: {a: g.title}}
   ast:
-    path @0:37
-      name_ref "courses" @0:7
+    dot @0:37
       bracket @0:14
+        name_ref "courses" @0:7
         literal False @8:13
       struct_projection @0:37
         struct @15:37
@@ -2656,7 +2660,7 @@
           named_field "x" @21:36
             struct @24:36
               named_field "a" @25:35
-                path @28:35
+                dot @28:35
                   name_ref "g" @28:29
                   field_access "title" @28:35
   type: {x: {a: text}} @ (D,)
@@ -2676,9 +2680,9 @@
   '''
   query: courses[false].{x: {g => a: g}}
   ast:
-    path @0:31
-      name_ref "courses" @0:7
+    dot @0:31
       bracket @0:14
+        name_ref "courses" @0:7
         literal False @8:13
       struct_projection @0:31
         struct @15:31
@@ -2815,7 +2819,7 @@
         struct @19:40
           binder "r" @20:21
           named_field "grade" @25:39
-            path @32:39
+            dot @32:39
               name_ref "r" @32:33
               field_access "grade" @32:39
   type: {grade: int, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
@@ -2879,7 +2883,7 @@
         struct @19:37
           binder "r" @20:21
           named_field "k" @25:36
-            path @28:36
+            dot @28:36
               name_ref "it" @28:30
               field_access "grade" @28:36
   annotation error:
@@ -2899,7 +2903,7 @@
         struct @19:36
           binder "r" @20:21
           named_field "k" @25:35
-            path @28:35
+            dot @28:35
               name_ref "r" @28:29
               field_access "grade" @28:35
   type: {k: int, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
@@ -2967,7 +2971,7 @@
         struct @19:36
           binder "r" @20:21
           named_field "k" @25:35
-            path @28:35
+            dot @28:35
               name_ref "r" @28:29
               field_access "grade" @28:35
       named_arg "into" @38:62
@@ -3304,7 +3308,7 @@
   '''
   query: group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}
   ast:
-    path @0:67
+    dot @0:67
       call "group" @0:60
         name_ref "results" @6:13
         named_arg "by" @15:33
@@ -3411,13 +3415,13 @@
         struct @41:89
           binder "g" @42:43
           named_field "top" @47:88
-            path @52:88
-              name_ref "g" @52:53
+            dot @52:88
               bracket @52:75
+                name_ref "g" @52:53
                 binary_expr = @54:74
                   name_ref "grade" @54:59
                   call "max" @62:74
-                    path @66:73
+                    dot @66:73
                       name_ref "g" @66:67
                       field_access "grade" @66:73
               field_access "course_title" @52:88
@@ -3477,7 +3481,7 @@
         struct @41:78
           binder "g" @42:43
           named_field "x" @47:77
-            path @50:77
+            dot @50:77
               name_ref "g" @50:51
               struct_projection @50:77
                 struct @52:77
@@ -3485,7 +3489,7 @@
                     binary_expr - @56:76
                       name_ref "grade" @56:61
                       call "avg" @64:76
-                        path @68:75
+                        dot @68:75
                           name_ref "g" @68:69
                           field_access "grade" @68:75
   type: {student_name: text, x: {d: float} @ (C,)} @ (B,)
@@ -3927,7 +3931,7 @@
   '''
   query: results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})
   ast:
-    path @0:73
+    dot @0:73
       name_ref "results" @0:7
       value_projection @0:73
         binder "r" @9:10
@@ -3937,17 +3941,16 @@
           named_field "rank" @23:71
             binary_expr + @29:71
               call "count" @29:67
-                path @35:66
+                bracket @35:66
                   name_ref "results" @35:42
-                  bracket @35:66
-                    binder "o" @43:44
-                    binary_expr > @48:65
-                      path @48:55
-                        name_ref "o" @48:49
-                        field_access "grade" @48:55
-                      path @58:65
-                        name_ref "r" @58:59
-                        field_access "grade" @58:65
+                  binder "o" @43:44
+                  binary_expr > @48:65
+                    dot @48:55
+                      name_ref "o" @48:49
+                      field_access "grade" @48:55
+                    dot @58:65
+                      name_ref "r" @58:59
+                      field_access "grade" @58:65
               literal 1 @70:71
   type: {row: {student_name: text, course_title: text, grade: int}, rank: int} @ (A,)
   plan:
@@ -4005,15 +4008,14 @@
   '''
   query: results[it => it.grade > 90]
   ast:
-    path @0:28
+    bracket @0:28
       name_ref "results" @0:7
-      bracket @0:28
-        binder "it" @8:10
-        binary_expr > @14:27
-          path @14:22
-            name_ref "it" @14:16
-            field_access "grade" @14:22
-          literal 90 @25:27
+      binder "it" @8:10
+      binary_expr > @14:27
+        dot @14:22
+          name_ref "it" @14:16
+          field_access "grade" @14:22
+        literal 90 @25:27
   type: {student_name: text, course_title: text, grade: int} @ (B,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -4041,9 +4043,9 @@
   '''
   query: results[r => grade > 90].student_name
   ast:
-    path @0:37
-      name_ref "results" @0:7
+    dot @0:37
       bracket @0:24
+        name_ref "results" @0:7
         binder "r" @8:9
         binary_expr > @13:23
           name_ref "grade" @13:18
@@ -4069,20 +4071,19 @@
   '''
   query: results[r => grade > 90][r => r.grade > 93]
   ast:
-    path @0:43
-      name_ref "results" @0:7
+    bracket @0:43
       bracket @0:24
+        name_ref "results" @0:7
         binder "r" @8:9
         binary_expr > @13:23
           name_ref "grade" @13:18
           literal 90 @21:23
-      bracket @0:43
-        binder "r" @25:26
-        binary_expr > @30:42
-          path @30:37
-            name_ref "r" @30:31
-            field_access "grade" @30:37
-          literal 93 @40:42
+      binder "r" @25:26
+      binary_expr > @30:42
+        dot @30:37
+          name_ref "r" @30:31
+          field_access "grade" @30:37
+        literal 93 @40:42
   type: {student_name: text, course_title: text, grade: int} @ (C,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -4110,15 +4111,14 @@
   '''
   query: results[r => it.grade > 90]
   ast:
-    path @0:27
+    bracket @0:27
       name_ref "results" @0:7
-      bracket @0:27
-        binder "r" @8:9
-        binary_expr > @13:26
-          path @13:21
-            name_ref "it" @13:15
-            field_access "grade" @13:21
-          literal 90 @24:26
+      binder "r" @8:9
+      binary_expr > @13:26
+        dot @13:21
+          name_ref "it" @13:15
+          field_access "grade" @13:21
+        literal 90 @24:26
   annotation error:
     'it' is not bound here: the binder 'r' takes its place
   
@@ -4130,15 +4130,14 @@
   '''
   query: results[r => r.grade > 90]
   ast:
-    path @0:26
+    bracket @0:26
       name_ref "results" @0:7
-      bracket @0:26
-        binder "r" @8:9
-        binary_expr > @13:25
-          path @13:20
-            name_ref "r" @13:14
-            field_access "grade" @13:20
-          literal 90 @23:25
+      binder "r" @8:9
+      binary_expr > @13:25
+        dot @13:20
+          name_ref "r" @13:14
+          field_access "grade" @13:20
+        literal 90 @23:25
   type: {student_name: text, course_title: text, grade: int} @ (B,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -4166,7 +4165,7 @@
   '''
   query: students.(s => {name, best: results[r => r.student_name = s.name].grade})
   ast:
-    path @0:73
+    dot @0:73
       name_ref "students" @0:8
       value_projection @0:73
         binder "s" @10:11
@@ -4174,15 +4173,15 @@
           named_field "name" @16:20
             name_ref "name" @16:20
           named_field "best" @22:71
-            path @28:71
-              name_ref "results" @28:35
+            dot @28:71
               bracket @28:65
+                name_ref "results" @28:35
                 binder "r" @36:37
                 binary_expr = @41:64
-                  path @41:55
+                  dot @41:55
                     name_ref "r" @41:42
                     field_access "student_name" @41:55
-                  path @58:64
+                  dot @58:64
                     name_ref "s" @58:59
                     field_access "name" @58:64
               field_access "grade" @28:71
@@ -4275,7 +4274,7 @@
   '''
   query: {g => a: 1}.{b: g}
   ast:
-    path @0:18
+    dot @0:18
       struct @0:11
         binder "g" @1:2
         named_field "a" @6:10

@@ -160,18 +160,22 @@ FILTER_QUERIES = Queries(
         "students[not (cohort < 2024)]",
         "students[cohort >= 2024].{name, next_cohort: cohort + 1}",
         'students[cohort >= 2024][name = "Ada"]',
-        "students.{n: name, c: cohort}[c >= 2024]",
+        # A filter after a projection filters what the projection gave: put the
+        # projection in parentheses to filter its rows.
+        "(students.{n: name, c: cohort})[c >= 2024]",
         "{filtered: students[cohort >= 2024]}",
         # A field named like a function, followed by a filter.
         "courses.{count: lectures}.count[week > 1]",
-        "degrees.{name, count: count(flatten(years.modules))}[count > 2]",
+        "(degrees.{name, count: count(flatten(years.modules))})[count > 2]",
         "students[cohort % 2 = 0].{name}",
         # A filter keeps the name of what it filters.
         "courses.{title, lectures[week > 1]}",
         "courses.{title, lectures[week > 1].{title}}",
         "{students[cohort >= 2024]}",
         # The predicate is one bool per element: the element is `it`.
-        "students.cohort[it >= 2024]",
+        "(students.cohort)[it >= 2024]",
+        # After a step that gives a list per element, a filter filters that list.
+        "courses.(lectures.week)[it > 1]",
     ],
 )
 
@@ -667,12 +671,12 @@ IT_QUERIES = Queries(
         "courses.{x: title.{t: staff_name, u: it}}",
         # A filter: the element being tested.
         "students[it.cohort >= 2024]",
-        "students.cohort[it >= 2024]",
-        "students.cohort[it >= 2024][it > 0].{c: it}",
+        "(students.cohort)[it >= 2024]",
+        "(students.cohort)[it >= 2024][it > 0].{c: it}",
         "students[it.cohort >= 2024].{s: it}",
-        "students.{b: cohort > 2023}.b[it]",
-        "courses.lectures.week[it > 1]",
-        "courses.{x: lectures.week[it > 1]}",
+        "(students.{b: cohort > 2023}.b)[it]",
+        "courses.(lectures.week)[it > 1]",
+        "courses.{x: (lectures.week)[it > 1]}",
         "courses.{x: lectures[week > 1].{w: it}}",
         # Over a group result: the group row.
         "group(students, by: {cohort}).{g: it, n: count(it.value)}",
@@ -711,11 +715,17 @@ IT_QUERIES = Queries(
         "students.cohort.{*}",
         "(42).{*}",
         "students.cohort.{c: cohort}",
-        # A filter still needs a non-singleton input.
+        # A filter still needs a list.
         "(42)[it > 1]",
-        # In a body evaluated per element there is no list to filter; in the
-        # path `students.cohort[it > 2023]` the bracket filters the cohorts.
+        # In a body evaluated per element there is no list to filter, and a
+        # filter after a step filters what that step gave for each element:
+        # write `(students.cohort)[it > 2023]` to filter the cohorts.
         "students.(cohort[it > 2023])",
+        "students.cohort[it > 2023]",
+        "students.(cohort)[it > 2023]",
+        "students.{n: name, c: cohort}[c >= 2024]",
+        "courses.lectures.week[it > 1]",
+        "students.cohort[it >= 2024][it > 0]",
     ],
 )
 
@@ -925,7 +935,7 @@ VALUE_PROJECTION_QUERIES = Queries(
         # Followed by a field access, a projection, a filter or another value projection.
         "courses.({t: title}).t",
         "students.(it).{name}",
-        "students.(cohort)[it > 2023]",
+        "(students.(cohort))[it > 2023]",
         "students.(cohort).(it + 1)",
         # An operator between two lists is applied inside one of them.
         "students.(cohort + cohort)",
@@ -1131,14 +1141,10 @@ OPTIONAL_QUERIES = Queries(
         "zs + 1",
         "mark + zs",
         "xs.(mark)",
-        # Field access skips null.
-        "customer.address.city",
-        "r5.f",
-        "s_null.g",
-        "transcript.marks",
+        # Field access on a list reads each element's field, null where the
+        # element is null.
         "rows.f",
         "transcripts.marks",
-        "people.address.city",
         "people.scores",
         # On a list that is not optional, projections and filters bind each
         # element as it is.
@@ -1172,10 +1178,6 @@ OPTIONAL_QUERIES = Queries(
         "people.scores + five",
         # The pipe binds the whole value, null included.
         "mark | it + 1",
-        # A field of an optional struct is optional; `T??` is `T?`.
-        "r.f",
-        "s.g",
-        "s_null.marks",
         # A filter keeps the elements as they are.
         "marks[true]",
         # flatten keeps the elements as they are.
@@ -1193,7 +1195,7 @@ OPTIONAL_QUERIES = Queries(
         "marks.(it ?? 0)",
         "rows.(it ?? {f: 0}).f",
         "people.(age ?? 0)",
-        'customer.address.city ?? "none"',
+        "(people.age).(it ?? 0)",
         "flag ?? false or true",
         # has_value tests one value or one list per row; it does not lift.
         "has_value(mark)",
@@ -1217,8 +1219,6 @@ OPTIONAL_QUERIES = Queries(
         "rows.(f ?? 0)",
         "rows[(f ?? 0) > 0]",
         "rows[has_value(it)]",
-        "r.f ?? 0",
-        "has_value(transcript.marks)",
         "marks[has_value(it)].(it!)",
         # Values from an enclosing context, optional fallbacks, pipes, group.
         "xs.(mark ?? it)",
@@ -1313,14 +1313,14 @@ OPTIONAL_QUERIES = Queries(
         "people.(has_value(scores) and any(scores!.(it > 3)))",
         "has_value(zs) and zs!.(it > 0)",
         # An error the result does not hold is not raised.
-        "xs.(1 // (it - 2))[false]",
+        "(xs.(1 // (it - 2)))[false]",
         "xs.(1 // (it - 2)).(5)",
         "xs.{a: 1 // 0}.{b: 1}",
         "{a: 1 // 0, b: 2}.b",
         "people.{name, s: scores!}.name",
         "group(xs.{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})",
         "{n: count(xs), s: xs.(1 // (it - 2))}",
-        "xs.(1 // (it - 2))[it > 0]",
+        "(xs.(1 // (it - 2)))[it > 0]",
         "rows.(it!).f",
         # A step on a list that fails as a whole fails: its rows are unknown.
         "people.(scores!).(5)",
@@ -1357,7 +1357,7 @@ OPTIONAL_QUERIES = Queries(
         "count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))",
         # An error on the left of `??` counts.
         "(mark + 1 // 0) ?? 3",
-        # Optional values in projections, filters, aggregates, group and flatten
+        # Optional values in steps, aggregates, group and flatten
         # that are not supported yet.
         "count(zs)",
         "group(rows)",
@@ -1369,17 +1369,34 @@ OPTIONAL_QUERIES = Queries(
         "zs ?? rows",
         "zs ?? marks",
         "zs ?? grid",
-        # Projections and filters on an optional value.
+        # Steps on an optional value, field access included.
+        "customer.address.city",
+        "r5.f",
+        "s_null.g",
+        "transcript.marks",
+        "people.address.city",
+        "r.f",
+        "s.g",
+        "s_null.marks",
+        'customer.address.city ?? "none"',
+        "r.f ?? 0",
+        "has_value(transcript.marks)",
         "r.(f)",
         "r.{f}",
         "ys.(it + 1)",
         "ys[it > 1]",
         "people.(scores.(it))",
+        # Steps group to the right, so a step after one that gives an
+        # optional value per element is applied to that optional value:
+        # `people.age.(e)` is `people.(age.(e))`.
+        "people.scores[it > 3]",
+        "transcripts.marks.{a: it}",
+        "people.address.{city}",
+        "people.age.(it ?? 0)",
+        "marks.(it).(it ?? 0)",
         # Projections and filters on a list of optional lists will bind each
         # optional inner list.
-        "people.scores[it > 3]",
         "nested.(it)",
-        "transcripts.marks.{a: it}",
         "nested.(has_value(it))",
     ],
 )
@@ -1447,12 +1464,12 @@ ERROR_QUERIES = Queries(
         "courses.lectures.week + courses.title",
         "students.cohort = students.cohort",
         "students.cohort > 2023 and students.cohort < 2025",
-        "students.cohort[cohort >= 2024]",
+        "(students.cohort)[cohort >= 2024]",
         # A table named inside its own filter is the whole table, a list per
-        # element: write `students.cohort[it >= 2024]`.
-        "students.cohort[students.cohort >= 2024]",
+        # element: write `(students.cohort)[it >= 2024]`.
+        "(students.cohort)[students.cohort >= 2024]",
         'courses.lectures[courses.staff_name = "Mead"]',
-        "students.cohort[value >= 2024]",
+        "(students.cohort)[value >= 2024]",
         "students[results.grade > 90]",
         # An operator between two lists is an error, whatever their cardinalities.
         "students.{c: cohort}.c + students.cohort",

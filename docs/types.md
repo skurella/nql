@@ -90,8 +90,8 @@ cardinality of `group`, `flatten` and the other operators is in
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
 on `.` and the pipe on optional values, on the precedence of `??`, and on error propagation.
-Not implemented yet: projections and filters on an optional value or on
-a list of optional lists; aggregates, `group` and `flatten` of an optional
+Not implemented yet: steps on an optional value or on a list of optional
+lists, field access included; aggregates, `group` and `flatten` of an optional
 list; `??` on lists; and `group` over a list with
 optional elements.
 
@@ -213,7 +213,7 @@ early, as long as an error from elsewhere does not propagate.
 | `mark ?? 1 // 0` for a present `mark` | `mark` |
 | `1 // 0 = 1 and false` | `false` |
 | `{a: 1 // 0, b: 2}.b` | `2` |
-| `xs.(1 // (it - 2))[false]` for `xs = [1, 2, 3]` | `[]` |
+| `(xs.(1 // (it - 2)))[false]` for `xs = [1, 2, 3]` | `[]` |
 | `mark + 1 // 0` for a null `mark` | raises |
 | `ys + 1 // 0` for a null `ys` | null |
 | `has_value(ys) and ys!.(it > 0)` for a null `ys` | raises |

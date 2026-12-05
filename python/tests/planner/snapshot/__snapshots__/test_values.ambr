@@ -63,7 +63,7 @@
   '''
   query: courses.{x: {*}}
   ast:
-    path @0:16
+    dot @0:16
       name_ref "courses" @0:7
       struct_projection @0:16
         struct @8:16
@@ -229,7 +229,7 @@
   '''
   query: results.({*})
   ast:
-    path @0:13
+    dot @0:13
       name_ref "results" @0:7
       value_projection @0:13
         struct @9:12
@@ -632,18 +632,19 @@
   ast:
     struct @0:28
       named_field "term" @1:27
-        path @1:27
+        dot @1:27
           name_ref "term" @1:5
-          struct_projection @1:19
-            struct @6:19
-              named_field "name" @7:11
-                name_ref "name" @7:11
-              named_field "weeks" @13:18
-                name_ref "weeks" @13:18
-          struct_projection @1:27
-            struct @20:27
-              named_field "weeks" @21:26
-                name_ref "weeks" @21:26
+          dot @1:27
+            struct_projection @1:19
+              struct @6:19
+                named_field "name" @7:11
+                  name_ref "name" @7:11
+                named_field "weeks" @13:18
+                  name_ref "weeks" @13:18
+            struct_projection @1:27
+              struct @20:27
+                named_field "weeks" @21:26
+                  name_ref "weeks" @21:26
   type: {term: {weeks: int}}
   plan:
     %0 = scan 'term' : {name: text, weeks: int}
@@ -667,7 +668,7 @@
   ast:
     struct @0:20
       named_field "term" @1:19
-        path @1:19
+        dot @1:19
           name_ref "term" @1:5
           struct_projection @1:19
             struct @6:19
@@ -697,14 +698,14 @@
   ast:
     struct @0:27
       named_field "term" @1:12
-        path @1:12
+        dot @1:12
           name_ref "term" @1:5
           struct_projection @1:12
             struct @6:12
               named_field "name" @7:11
                 name_ref "name" @7:11
       named_field "n" @14:26
-        path @17:26
+        dot @17:26
           name_ref "term" @17:21
           field_access "name" @17:26
   type: {term: {name: text}, n: text}

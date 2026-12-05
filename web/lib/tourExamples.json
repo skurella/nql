@@ -35,7 +35,7 @@
           "query": "customers[any(orders.status = \"pending\")].name"
         },
         {
-          "query": "customers.orders.items.price[it > 50]"
+          "query": "customers.orders.items[price > 50]"
         }
       ]
     },

@@ -3,7 +3,7 @@
   '''
   query: courses.{title, staff_name}
   ast:
-    path @0:27
+    dot @0:27
       name_ref "courses" @0:7
       struct_projection @0:27
         struct @8:27
@@ -38,7 +38,7 @@
   '''
   query: grading.pass_mark
   ast:
-    path @0:17
+    dot @0:17
       name_ref "grading" @0:7
       field_access "pass_mark" @0:17
   type: int
@@ -53,7 +53,7 @@
   '''
   query: results.{student_name, course_title, grade}
   ast:
-    path @0:43
+    dot @0:43
       name_ref "results" @0:7
       struct_projection @0:43
         struct @8:43
@@ -99,7 +99,7 @@
   '''
   query: staff.{name, title}
   ast:
-    path @0:19
+    dot @0:19
       name_ref "staff" @0:5
       struct_projection @0:19
         struct @6:19
@@ -134,7 +134,7 @@
   '''
   query: students.cohort
   ast:
-    path @0:15
+    dot @0:15
       name_ref "students" @0:8
       field_access "cohort" @0:15
   type: int @ (A,)
@@ -153,7 +153,7 @@
   '''
   query: students.name
   ast:
-    path @0:13
+    dot @0:13
       name_ref "students" @0:8
       field_access "name" @0:13
   type: text @ (A,)
@@ -172,7 +172,7 @@
   '''
   query: students.{*}
   ast:
-    path @0:12
+    dot @0:12
       name_ref "students" @0:8
       struct_projection @0:12
         struct @9:12
@@ -204,7 +204,7 @@
   '''
   query: students.{count: cohort, *}
   ast:
-    path @0:27
+    dot @0:27
       name_ref "students" @0:8
       struct_projection @0:27
         struct @9:27
@@ -241,16 +241,17 @@
   '''
   query: students.{count: cohort}.{count}
   ast:
-    path @0:32
+    dot @0:32
       name_ref "students" @0:8
-      struct_projection @0:24
-        struct @9:24
-          named_field "count" @10:23
-            name_ref "cohort" @17:23
-      struct_projection @0:32
-        struct @25:32
-          named_field "count" @26:31
-            name_ref "count" @26:31
+      dot @0:32
+        struct_projection @0:24
+          struct @9:24
+            named_field "count" @10:23
+              name_ref "cohort" @17:23
+        struct_projection @0:32
+          struct @25:32
+            named_field "count" @26:31
+              name_ref "count" @26:31
   type: {count: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -276,7 +277,7 @@
   '''
   query: students.{name, cohort}
   ast:
-    path @0:23
+    dot @0:23
       name_ref "students" @0:8
       struct_projection @0:23
         struct @9:23
@@ -311,13 +312,14 @@
   '''
   query: students.{name}.name
   ast:
-    path @0:20
+    dot @0:20
       name_ref "students" @0:8
-      struct_projection @0:15
-        struct @9:15
-          named_field "name" @10:14
-            name_ref "name" @10:14
-      field_access "name" @0:20
+      dot @0:20
+        struct_projection @0:15
+          struct @9:15
+            named_field "name" @10:14
+              name_ref "name" @10:14
+        field_access "name" @0:20
   type: text @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -336,7 +338,7 @@
   '''
   query: students.{next_cohort: cohort + 1}
   ast:
-    path @0:34
+    dot @0:34
       name_ref "students" @0:8
       struct_projection @0:34
         struct @9:34
@@ -370,7 +372,7 @@
   '''
   query: students.{student: name, cohort_copy: cohort}
   ast:
-    path @0:45
+    dot @0:45
       name_ref "students" @0:8
       struct_projection @0:45
         struct @9:45
@@ -405,7 +407,7 @@
   '''
   query: students.{student: name}
   ast:
-    path @0:24
+    dot @0:24
       name_ref "students" @0:8
       struct_projection @0:24
         struct @9:24
@@ -434,12 +436,12 @@
   '''
   query: students.{term.{name}}
   ast:
-    path @0:22
+    dot @0:22
       name_ref "students" @0:8
       struct_projection @0:22
         struct @9:22
           named_field "term" @10:21
-            path @10:21
+            dot @10:21
               name_ref "term" @10:14
               struct_projection @10:21
                 struct @15:21
@@ -477,16 +479,17 @@
   '''
   query: students.{x: cohort}.{y: x}
   ast:
-    path @0:27
+    dot @0:27
       name_ref "students" @0:8
-      struct_projection @0:20
-        struct @9:20
-          named_field "x" @10:19
-            name_ref "cohort" @13:19
-      struct_projection @0:27
-        struct @21:27
-          named_field "y" @22:26
-            name_ref "x" @25:26
+      dot @0:27
+        struct_projection @0:20
+          struct @9:20
+            named_field "x" @10:19
+              name_ref "cohort" @13:19
+        struct_projection @0:27
+          struct @21:27
+            named_field "y" @22:26
+              name_ref "x" @25:26
   type: {y: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -512,7 +515,7 @@
   '''
   query: students.{}
   ast:
-    path @0:11
+    dot @0:11
       name_ref "students" @0:8
       struct_projection @0:11
         struct @9:11
@@ -557,7 +560,7 @@
   '''
   query: term.name
   ast:
-    path @0:9
+    dot @0:9
       name_ref "term" @0:4
       field_access "name" @0:9
   type: text
@@ -572,7 +575,7 @@
   '''
   query: {a: 1, b: 2}.{a, b}
   ast:
-    path @0:19
+    dot @0:19
       struct @0:12
         named_field "a" @1:5
           literal 1 @4:5
@@ -603,7 +606,7 @@
   '''
   query: {a: 1}.{b: a, c: b + 2}
   ast:
-    path @0:23
+    dot @0:23
       struct @0:6
         named_field "a" @1:5
           literal 1 @4:5
@@ -634,7 +637,7 @@
   '''
   query: {a: {b: 1}}.{a.{b}, c: a.b + 1}
   ast:
-    path @0:31
+    dot @0:31
       struct @0:11
         named_field "a" @1:10
           struct @4:10
@@ -643,7 +646,7 @@
       struct_projection @0:31
         struct @12:31
           named_field "a" @13:18
-            path @13:18
+            dot @13:18
               name_ref "a" @13:14
               struct_projection @13:18
                 struct @15:18
@@ -651,7 +654,7 @@
                     name_ref "b" @16:17
           named_field "c" @20:30
             binary_expr + @23:30
-              path @23:26
+              dot @23:26
                 name_ref "a" @23:24
                 field_access "b" @23:26
               literal 1 @29:30
@@ -680,14 +683,15 @@
   '''
   query: {a: {b: 99}}.a.b
   ast:
-    path @0:16
+    dot @0:16
       struct @0:12
         named_field "a" @1:11
           struct @4:11
             named_field "b" @5:10
               literal 99 @8:10
-      field_access "a" @0:14
-      field_access "b" @0:16
+      dot @0:16
+        field_access "a" @0:14
+        field_access "b" @0:16
   type: int
   plan:
     %0 = literal 99 : int
@@ -703,7 +707,7 @@
   '''
   query: {a: {x: 1, y: 2}}.{a.{x, y}}
   ast:
-    path @0:28
+    dot @0:28
       struct @0:17
         named_field "a" @1:16
           struct @4:16
@@ -714,7 +718,7 @@
       struct_projection @0:28
         struct @18:28
           named_field "a" @19:27
-            path @19:27
+            dot @19:27
               name_ref "a" @19:20
               struct_projection @19:27
                 struct @21:27
@@ -746,7 +750,7 @@
   '''
   query: {a: {x: 1}}.{(a).{x}}
   ast:
-    path @0:21
+    dot @0:21
       struct @0:11
         named_field "a" @1:10
           struct @4:10
@@ -755,7 +759,7 @@
       struct_projection @0:21
         struct @12:21
           named_field "a" @13:20
-            path @13:20
+            dot @13:20
               name_ref "a" @14:15
               struct_projection @13:20
                 struct @17:20
@@ -782,7 +786,7 @@
   '''
   query: {count: 1}.count
   ast:
-    path @0:16
+    dot @0:16
       struct @0:10
         named_field "count" @1:9
           literal 1 @8:9
@@ -800,7 +804,7 @@
   '''
   query: {count: 1}.{count: count}
   ast:
-    path @0:25
+    dot @0:25
       struct @0:10
         named_field "count" @1:9
           literal 1 @8:9
@@ -824,7 +828,7 @@
   '''
   query: {count: 1}.{count}
   ast:
-    path @0:18
+    dot @0:18
       struct @0:10
         named_field "count" @1:9
           literal 1 @8:9
@@ -848,7 +852,7 @@
   '''
   query: {count: 1}.{n: count + 1}
   ast:
-    path @0:25
+    dot @0:25
       struct @0:10
         named_field "count" @1:9
           literal 1 @8:9
@@ -876,7 +880,7 @@
   '''
   query: {counter: 1}.{x: counter}
   ast:
-    path @0:25
+    dot @0:25
       struct @0:12
         named_field "counter" @1:11
           literal 1 @10:11
@@ -900,7 +904,7 @@
   '''
   query: {group: 1}.{n: group}
   ast:
-    path @0:21
+    dot @0:21
       struct @0:10
         named_field "group" @1:9
           literal 1 @8:9
@@ -924,7 +928,7 @@
   '''
   query: {name: "Alice"}.name
   ast:
-    path @0:20
+    dot @0:20
       struct @0:15
         named_field "name" @1:14
           literal 'Alice' @7:14
@@ -942,7 +946,7 @@
   '''
   query: {students: 1}.{students}
   ast:
-    path @0:24
+    dot @0:24
       struct @0:13
         named_field "students" @1:12
           literal 1 @11:12
@@ -966,7 +970,7 @@
   '''
   query: {x: 1, y: 2}.{*}
   ast:
-    path @0:16
+    dot @0:16
       struct @0:12
         named_field "x" @1:5
           literal 1 @4:5
@@ -994,24 +998,25 @@
   '''
   query: {x: 1, y: 2}.{a: x + y}.{b: a * 2}
   ast:
-    path @0:34
+    dot @0:34
       struct @0:12
         named_field "x" @1:5
           literal 1 @4:5
         named_field "y" @7:11
           literal 2 @10:11
-      struct_projection @0:23
-        struct @13:23
-          named_field "a" @14:22
-            binary_expr + @17:22
-              name_ref "x" @17:18
-              name_ref "y" @21:22
-      struct_projection @0:34
-        struct @24:34
-          named_field "b" @25:33
-            binary_expr * @28:33
-              name_ref "a" @28:29
-              literal 2 @32:33
+      dot @0:34
+        struct_projection @0:23
+          struct @13:23
+            named_field "a" @14:22
+              binary_expr + @17:22
+                name_ref "x" @17:18
+                name_ref "y" @21:22
+        struct_projection @0:34
+          struct @24:34
+            named_field "b" @25:33
+              binary_expr * @28:33
+                name_ref "a" @28:29
+                literal 2 @32:33
   type: {b: int}
   plan:
     %0 = literal 1 : int
@@ -1035,7 +1040,7 @@
   '''
   query: {x: 1, y: 2}.{x: 99, *}
   ast:
-    path @0:23
+    dot @0:23
       struct @0:12
         named_field "x" @1:5
           literal 1 @4:5
@@ -1065,7 +1070,7 @@
   '''
   query: {x: 1, y: 2}.{x}
   ast:
-    path @0:16
+    dot @0:16
       struct @0:12
         named_field "x" @1:5
           literal 1 @4:5
@@ -1092,7 +1097,7 @@
   '''
   query: {x: 1, y: 2}.{y, *}
   ast:
-    path @0:19
+    dot @0:19
       struct @0:12
         named_field "x" @1:5
           literal 1 @4:5
@@ -1122,7 +1127,7 @@
   '''
   query: {x: 1, y: x + 1}.y
   ast:
-    path @0:18
+    dot @0:18
       struct @0:16
         named_field "x" @1:5
           literal 1 @4:5
@@ -1146,7 +1151,7 @@
   '''
   query: {x: 1}.x
   ast:
-    path @0:8
+    dot @0:8
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -1164,7 +1169,7 @@
   '''
   query: {x: 1}.{*, y: x + 1}
   ast:
-    path @0:20
+    dot @0:20
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -1194,7 +1199,7 @@
   '''
   query: {x: 1}.{a: 2, b: a * x}
   ast:
-    path @0:23
+    dot @0:23
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -1225,7 +1230,7 @@
   '''
   query: {x: 1}.{x, y: x + 1}
   ast:
-    path @0:20
+    dot @0:20
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -1256,7 +1261,7 @@
   '''
   query: {x: 1}.{x: x}
   ast:
-    path @0:13
+    dot @0:13
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -1280,7 +1285,7 @@
   '''
   query: {x: 1}.{x}
   ast:
-    path @0:10
+    dot @0:10
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -1304,7 +1309,7 @@
   '''
   query: {x: 1}.{}
   ast:
-    path @0:9
+    dot @0:9
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -1321,7 +1326,7 @@
   '''
   query: {x: 2}.{z: x * 3}
   ast:
-    path @0:17
+    dot @0:17
       struct @0:6
         named_field "x" @1:5
           literal 2 @4:5

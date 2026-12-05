@@ -550,8 +550,8 @@ race.{
 A comparison takes two operands. Write `low < x and x < high` to test both bounds.
 Path steps group from the right: in `x.a.b` the step `a.b` is applied to
 each element of `x`, though a later step does not see an earlier step's
-names, and a bracket filters the list the path is walking
-([scope.md](scope.md)).
+names. A bracket groups the same way: `x.a[p]` filters what `a` gives for
+each element of `x` ([scope.md](scope.md)).
 Other binary operators at the same precedence, `??` included, group from the left, so
 `a - b - c` means `(a - b) - c`. The pipe binds last, so
 `orders | count(it) + 1` means `orders | (count(it) + 1)`.
@@ -657,10 +657,10 @@ product[price < 10]
 product[price * 0.9 < 10].{name, price}
 ```
 
-A filter applied after a projection sees the projected fields — `.{}` and `[]` are separate chained operations, so names defined in `.{}` are in scope for the subsequent `[]`:
+A filter after a step applies to what that step gives for each element, so to filter a projection's rows, put the projection in parentheses. The filter then sees the projected fields:
 
 ```
-product.{discounted: price * 0.9}[discounted < 10]
+(product.{discounted: price * 0.9})[discounted < 10]
 ```
 
 ---

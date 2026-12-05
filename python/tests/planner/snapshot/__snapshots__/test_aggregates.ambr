@@ -5,7 +5,7 @@
   ast:
     call "all" @0:28
       binary_expr >= @4:27
-        path @4:19
+        dot @4:19
           name_ref "students" @4:12
           field_access "cohort" @4:19
         literal 2023 @23:27
@@ -27,7 +27,7 @@
   ast:
     call "all" @0:28
       binary_expr >= @4:27
-        path @4:19
+        dot @4:19
           name_ref "students" @4:12
           field_access "cohort" @4:19
         literal 2024 @23:27
@@ -49,9 +49,9 @@
   ast:
     call "all" @0:31
       binary_expr > @4:30
-        path @4:26
-          name_ref "students" @4:12
+        dot @4:26
           bracket @4:19
+            name_ref "students" @4:12
             literal False @13:18
           field_access "cohort" @4:26
         literal 0 @29:30
@@ -77,11 +77,13 @@
     call "any" @0:48
       binary_expr > @4:47
         call "flatten" @4:42
-          path @12:41
+          dot @12:41
             name_ref "degrees" @12:19
-            field_access "years" @12:25
-            field_access "modules" @12:33
-            field_access "credits" @12:41
+            dot @12:41
+              field_access "years" @12:25
+              dot @12:41
+                field_access "modules" @12:33
+                field_access "credits" @12:41
         literal 20 @45:47
   type: bool
   plan:
@@ -104,7 +106,7 @@
   ast:
     call "any" @0:27
       binary_expr > @4:26
-        path @4:19
+        dot @4:19
           name_ref "students" @4:12
           field_access "cohort" @4:19
         literal 2024 @22:26
@@ -126,7 +128,7 @@
   ast:
     call "any" @0:28
       binary_expr >= @4:27
-        path @4:19
+        dot @4:19
           name_ref "students" @4:12
           field_access "cohort" @4:19
         literal 2024 @23:27
@@ -148,9 +150,9 @@
   ast:
     call "any" @0:31
       binary_expr > @4:30
-        path @4:26
-          name_ref "students" @4:12
+        dot @4:26
           bracket @4:19
+            name_ref "students" @4:12
             literal False @13:18
           field_access "cohort" @4:26
         literal 0 @29:30
@@ -175,11 +177,13 @@
   ast:
     call "avg" @0:43
       call "flatten" @4:42
-        path @12:41
+        dot @12:41
           name_ref "degrees" @12:19
-          field_access "years" @12:25
-          field_access "modules" @12:33
-          field_access "credits" @12:41
+          dot @12:41
+            field_access "years" @12:25
+            dot @12:41
+              field_access "modules" @12:33
+              field_access "credits" @12:41
   type: float
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -198,7 +202,7 @@
   ast:
     call "avg" @0:26
       binary_expr * @4:25
-        path @4:19
+        dot @4:19
           name_ref "students" @4:12
           field_access "cohort" @4:19
         literal 1.0 @22:25
@@ -219,7 +223,7 @@
   query: avg(students.cohort)
   ast:
     call "avg" @0:20
-      path @4:19
+      dot @4:19
         name_ref "students" @4:12
         field_access "cohort" @4:19
   type: float
@@ -250,7 +254,7 @@
   query: count(courses.lectures)
   ast:
     call "count" @0:23
-      path @6:22
+      dot @6:22
         name_ref "courses" @6:13
         field_access "lectures" @6:22
   type: int
@@ -267,10 +271,11 @@
   query: count(degrees.years.modules)
   ast:
     call "count" @0:28
-      path @6:27
+      dot @6:27
         name_ref "degrees" @6:13
-        field_access "years" @6:19
-        field_access "modules" @6:27
+        dot @6:27
+          field_access "years" @6:19
+          field_access "modules" @6:27
   type: int
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -287,7 +292,7 @@
   ast:
     call "count" @0:32
       call "flatten" @6:31
-        path @14:30
+        dot @14:30
           name_ref "courses" @14:21
           field_access "lectures" @14:30
   type: int
@@ -306,10 +311,11 @@
   ast:
     call "count" @0:37
       call "flatten" @6:36
-        path @14:35
+        dot @14:35
           name_ref "degrees" @14:21
-          field_access "years" @14:27
-          field_access "modules" @14:35
+          dot @14:35
+            field_access "years" @14:27
+            field_access "modules" @14:35
   type: int
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -340,7 +346,7 @@
   query: count(students.cohort)
   ast:
     call "count" @0:22
-      path @6:21
+      dot @6:21
         name_ref "students" @6:14
         field_access "cohort" @6:21
   type: int
@@ -357,7 +363,7 @@
   query: count(students.name)
   ast:
     call "count" @0:20
-      path @6:19
+      dot @6:19
         name_ref "students" @6:14
         field_access "name" @6:19
   type: int
@@ -374,13 +380,14 @@
   query: count(students.{count: cohort}.count)
   ast:
     call "count" @0:37
-      path @6:36
+      dot @6:36
         name_ref "students" @6:14
-        struct_projection @6:30
-          struct @15:30
-            named_field "count" @16:29
-              name_ref "cohort" @23:29
-        field_access "count" @6:36
+        dot @6:36
+          struct_projection @6:30
+            struct @15:30
+              named_field "count" @16:29
+                name_ref "cohort" @23:29
+          field_access "count" @6:36
   type: int
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -397,10 +404,9 @@
   query: count(students[false])
   ast:
     call "count" @0:22
-      path @6:21
+      bracket @6:21
         name_ref "students" @6:14
-        bracket @6:21
-          literal False @15:20
+        literal False @15:20
   type: int
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -416,18 +422,19 @@
   '''
   query: courses.lectures.{week, n: count(courses.labs)}
   ast:
-    path @0:47
+    dot @0:47
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      struct_projection @0:47
-        struct @17:47
-          named_field "week" @18:22
-            name_ref "week" @18:22
-          named_field "n" @24:46
-            call "count" @27:46
-              path @33:45
-                name_ref "courses" @33:40
-                field_access "labs" @33:45
+      dot @0:47
+        field_access "lectures" @0:16
+        struct_projection @0:47
+          struct @17:47
+            named_field "week" @18:22
+              name_ref "week" @18:22
+            named_field "n" @24:46
+              call "count" @27:46
+                dot @33:45
+                  name_ref "courses" @33:40
+                  field_access "labs" @33:45
   type: {week: int, n: int} @ (A, B)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -489,19 +496,20 @@
   '''
   query: courses.lectures.{week, n: count(flatten(courses.labs))}
   ast:
-    path @0:56
+    dot @0:56
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      struct_projection @0:56
-        struct @17:56
-          named_field "week" @18:22
-            name_ref "week" @18:22
-          named_field "n" @24:55
-            call "count" @27:55
-              call "flatten" @33:54
-                path @41:53
-                  name_ref "courses" @41:48
-                  field_access "labs" @41:53
+      dot @0:56
+        field_access "lectures" @0:16
+        struct_projection @0:56
+          struct @17:56
+            named_field "week" @18:22
+              name_ref "week" @18:22
+            named_field "n" @24:55
+              call "count" @27:55
+                call "flatten" @33:54
+                  dot @41:53
+                    name_ref "courses" @41:48
+                    field_access "labs" @41:53
   type: {week: int, n: int} @ (A, B)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -564,14 +572,14 @@
   '''
   query: courses.{avg_week: sum(lectures.week) / count(lectures)}
   ast:
-    path @0:56
+    dot @0:56
       name_ref "courses" @0:7
       struct_projection @0:56
         struct @8:56
           named_field "avg_week" @9:55
             binary_expr / @19:55
               call "sum" @19:37
-                path @23:36
+                dot @23:36
                   name_ref "lectures" @23:31
                   field_access "week" @23:36
               call "count" @40:55
@@ -603,7 +611,7 @@
   '''
   query: courses.{count: count(lectures), n: count}
   ast:
-    path @0:42
+    dot @0:42
       name_ref "courses" @0:7
       struct_projection @0:42
         struct @8:42
@@ -639,7 +647,7 @@
   '''
   query: courses.{count: count(lectures)}
   ast:
-    path @0:32
+    dot @0:32
       name_ref "courses" @0:7
       struct_projection @0:32
         struct @8:32
@@ -670,17 +678,18 @@
   '''
   query: courses.{count: lectures}.{n: count(count)}
   ast:
-    path @0:43
+    dot @0:43
       name_ref "courses" @0:7
-      struct_projection @0:25
-        struct @8:25
-          named_field "count" @9:24
-            name_ref "lectures" @16:24
-      struct_projection @0:43
-        struct @26:43
-          named_field "n" @27:42
-            call "count" @30:42
-              name_ref "count" @36:41
+      dot @0:43
+        struct_projection @0:25
+          struct @8:25
+            named_field "count" @9:24
+              name_ref "lectures" @16:24
+        struct_projection @0:43
+          struct @26:43
+            named_field "n" @27:42
+              call "count" @30:42
+                name_ref "count" @36:41
   type: {n: int} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -707,12 +716,12 @@
   '''
   query: courses.{g: group(lectures, by: {week}).{week, n: count(value)}}
   ast:
-    path @0:64
+    dot @0:64
       name_ref "courses" @0:7
       struct_projection @0:64
         struct @8:64
           named_field "g" @9:63
-            path @12:63
+            dot @12:63
               call "group" @12:39
                 name_ref "lectures" @18:26
                 named_arg "by" @28:38
@@ -799,7 +808,7 @@
   '''
   query: courses.{lecture_count: count(lectures)}
   ast:
-    path @0:40
+    dot @0:40
       name_ref "courses" @0:7
       struct_projection @0:40
         struct @8:40
@@ -830,7 +839,7 @@
   '''
   query: courses.{n: count(courses)}
   ast:
-    path @0:27
+    dot @0:27
       name_ref "courses" @0:7
       struct_projection @0:27
         struct @8:27
@@ -862,7 +871,7 @@
   '''
   query: courses.{title, n: count(students)}
   ast:
-    path @0:35
+    dot @0:35
       name_ref "courses" @0:7
       struct_projection @0:35
         struct @8:35
@@ -900,13 +909,13 @@
   '''
   query: courses.{total_weeks: sum(lectures.week)}
   ast:
-    path @0:41
+    dot @0:41
       name_ref "courses" @0:7
       struct_projection @0:41
         struct @8:41
           named_field "total_weeks" @9:40
             call "sum" @22:40
-              path @26:39
+              dot @26:39
                 name_ref "lectures" @26:34
                 field_access "week" @26:39
   type: {total_weeks: int} @ (A,)
@@ -934,7 +943,7 @@
   '''
   query: courses.{x: {n: count(lectures)}}
   ast:
-    path @0:33
+    dot @0:33
       name_ref "courses" @0:7
       struct_projection @0:33
         struct @8:33
@@ -974,7 +983,7 @@
   '''
   query: courses.{x: {n: count(students)}}
   ast:
-    path @0:33
+    dot @0:33
       name_ref "courses" @0:7
       struct_projection @0:33
         struct @8:33
@@ -1015,9 +1024,9 @@
   '''
   query: courses[count(lectures) > 2].{title}
   ast:
-    path @0:36
-      name_ref "courses" @0:7
+    dot @0:36
       bracket @0:28
+        name_ref "courses" @0:7
         binary_expr > @8:27
           call "count" @8:23
             name_ref "lectures" @14:22
@@ -1055,13 +1064,12 @@
   '''
   query: courses[count(lectures) > 2]
   ast:
-    path @0:28
+    bracket @0:28
       name_ref "courses" @0:7
-      bracket @0:28
-        binary_expr > @8:27
-          call "count" @8:23
-            name_ref "lectures" @14:22
-          literal 2 @26:27
+      binary_expr > @8:27
+        call "count" @8:23
+          name_ref "lectures" @14:22
+        literal 2 @26:27
   type: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -1164,9 +1172,9 @@
   '''
   query: courses[count(students) > 2].{title}
   ast:
-    path @0:36
-      name_ref "courses" @0:7
+    dot @0:36
       bracket @0:28
+        name_ref "courses" @0:7
         binary_expr > @8:27
           call "count" @8:23
             name_ref "students" @14:22
@@ -1205,16 +1213,16 @@
   '''
   query: courses[true].{n: count(flatten(courses.lectures))}
   ast:
-    path @0:51
-      name_ref "courses" @0:7
+    dot @0:51
       bracket @0:13
+        name_ref "courses" @0:7
         literal True @8:12
       struct_projection @0:51
         struct @14:51
           named_field "n" @15:50
             call "count" @18:50
               call "flatten" @24:49
-                path @32:48
+                dot @32:48
                   name_ref "courses" @32:39
                   field_access "lectures" @32:48
   type: {n: int} @ (D,)
@@ -1247,18 +1255,19 @@
   '''
   query: degrees.years.{year, credits: sum(modules.credits)}
   ast:
-    path @0:51
+    dot @0:51
       name_ref "degrees" @0:7
-      field_access "years" @0:13
-      struct_projection @0:51
-        struct @14:51
-          named_field "year" @15:19
-            name_ref "year" @15:19
-          named_field "credits" @21:50
-            call "sum" @30:50
-              path @34:49
-                name_ref "modules" @34:41
-                field_access "credits" @34:49
+      dot @0:51
+        field_access "years" @0:13
+        struct_projection @0:51
+          struct @14:51
+            named_field "year" @15:19
+              name_ref "year" @15:19
+            named_field "credits" @21:50
+              call "sum" @30:50
+                dot @34:49
+                  name_ref "modules" @34:41
+                  field_access "credits" @34:49
   type: {year: int, credits: int} @ (A, B)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -1298,7 +1307,7 @@
   '''
   query: degrees.{credits_plus_one: sum(flatten(years.modules.credits)) + 1}
   ast:
-    path @0:67
+    dot @0:67
       name_ref "degrees" @0:7
       struct_projection @0:67
         struct @8:67
@@ -1306,10 +1315,11 @@
             binary_expr + @27:66
               call "sum" @27:62
                 call "flatten" @31:61
-                  path @39:60
+                  dot @39:60
                     name_ref "years" @39:44
-                    field_access "modules" @39:52
-                    field_access "credits" @39:60
+                    dot @39:60
+                      field_access "modules" @39:52
+                      field_access "credits" @39:60
               literal 1 @65:66
   type: {credits_plus_one: int} @ (A,)
   plan:
@@ -1341,14 +1351,14 @@
   '''
   query: degrees.{module_count: count(flatten(years.modules))}
   ast:
-    path @0:53
+    dot @0:53
       name_ref "degrees" @0:7
       struct_projection @0:53
         struct @8:53
           named_field "module_count" @9:52
             call "count" @23:52
               call "flatten" @29:51
-                path @37:50
+                dot @37:50
                   name_ref "years" @37:42
                   field_access "modules" @37:50
   type: {module_count: int} @ (A,)
@@ -1377,7 +1387,7 @@
   '''
   query: degrees.{name, a: any(flatten(years.modules.credits) > 15), b: all(flatten(years.modules.credits) > 15)}
   ast:
-    path @0:104
+    dot @0:104
       name_ref "degrees" @0:7
       struct_projection @0:104
         struct @8:104
@@ -1387,19 +1397,21 @@
             call "any" @18:58
               binary_expr > @22:57
                 call "flatten" @22:52
-                  path @30:51
+                  dot @30:51
                     name_ref "years" @30:35
-                    field_access "modules" @30:43
-                    field_access "credits" @30:51
+                    dot @30:51
+                      field_access "modules" @30:43
+                      field_access "credits" @30:51
                 literal 15 @55:57
           named_field "b" @60:103
             call "all" @63:103
               binary_expr > @67:102
                 call "flatten" @67:97
-                  path @75:96
+                  dot @75:96
                     name_ref "years" @75:80
-                    field_access "modules" @75:88
-                    field_access "credits" @75:96
+                    dot @75:96
+                      field_access "modules" @75:88
+                      field_access "credits" @75:96
                 literal 15 @100:102
   type: {name: text, a: bool, b: bool} @ (A,)
   plan:
@@ -1447,7 +1459,7 @@
   '''
   query: degrees.{name, credits: sum(flatten(years.modules.credits))}
   ast:
-    path @0:60
+    dot @0:60
       name_ref "degrees" @0:7
       struct_projection @0:60
         struct @8:60
@@ -1456,10 +1468,11 @@
           named_field "credits" @15:59
             call "sum" @24:59
               call "flatten" @28:58
-                path @36:57
+                dot @36:57
                   name_ref "years" @36:41
-                  field_access "modules" @36:49
-                  field_access "credits" @36:57
+                  dot @36:57
+                    field_access "modules" @36:49
+                    field_access "credits" @36:57
   type: {name: text, credits: int} @ (A,)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -1491,19 +1504,18 @@
   '''
   query: degrees.{x: count(years[count(modules) > 1])}
   ast:
-    path @0:45
+    dot @0:45
       name_ref "degrees" @0:7
       struct_projection @0:45
         struct @8:45
           named_field "x" @9:44
             call "count" @12:44
-              path @18:43
+              bracket @18:43
                 name_ref "years" @18:23
-                bracket @18:43
-                  binary_expr > @24:42
-                    call "count" @24:38
-                      name_ref "modules" @30:37
-                    literal 1 @41:42
+                binary_expr > @24:42
+                  call "count" @24:38
+                    name_ref "modules" @30:37
+                  literal 1 @41:42
   type: {x: int} @ (A,)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -1534,13 +1546,13 @@
   '''
   query: degrees.{year_count: count(years.modules)}
   ast:
-    path @0:42
+    dot @0:42
       name_ref "degrees" @0:7
       struct_projection @0:42
         struct @8:42
           named_field "year_count" @9:41
             call "count" @21:41
-              path @27:40
+              dot @27:40
                 name_ref "years" @27:32
                 field_access "modules" @27:40
   type: {year_count: int} @ (A,)
@@ -1568,16 +1580,17 @@
   '''
   query: degrees[all(flatten(years.modules.credits) > 15)].{name}
   ast:
-    path @0:56
-      name_ref "degrees" @0:7
+    dot @0:56
       bracket @0:49
+        name_ref "degrees" @0:7
         call "all" @8:48
           binary_expr > @12:47
             call "flatten" @12:42
-              path @20:41
+              dot @20:41
                 name_ref "years" @20:25
-                field_access "modules" @20:33
-                field_access "credits" @20:41
+                dot @20:41
+                  field_access "modules" @20:33
+                  field_access "credits" @20:41
             literal 15 @45:47
       struct_projection @0:56
         struct @50:56
@@ -1610,16 +1623,17 @@
   '''
   query: degrees[all(flatten(years.modules.credits) >= 15)].{name}
   ast:
-    path @0:57
-      name_ref "degrees" @0:7
+    dot @0:57
       bracket @0:50
+        name_ref "degrees" @0:7
         call "all" @8:49
           binary_expr >= @12:48
             call "flatten" @12:42
-              path @20:41
+              dot @20:41
                 name_ref "years" @20:25
-                field_access "modules" @20:33
-                field_access "credits" @20:41
+                dot @20:41
+                  field_access "modules" @20:33
+                  field_access "credits" @20:41
             literal 15 @46:48
       struct_projection @0:57
         struct @51:57
@@ -1658,16 +1672,17 @@
   '''
   query: degrees[any(flatten(years.modules.credits) > 20)].{name}
   ast:
-    path @0:56
-      name_ref "degrees" @0:7
+    dot @0:56
       bracket @0:49
+        name_ref "degrees" @0:7
         call "any" @8:48
           binary_expr > @12:47
             call "flatten" @12:42
-              path @20:41
+              dot @20:41
                 name_ref "years" @20:25
-                field_access "modules" @20:33
-                field_access "credits" @20:41
+                dot @20:41
+                  field_access "modules" @20:33
+                  field_access "credits" @20:41
             literal 20 @45:47
       struct_projection @0:56
         struct @50:56
@@ -1700,13 +1715,13 @@
   '''
   query: degrees[count(flatten(years.modules)) > 0].{name}
   ast:
-    path @0:49
-      name_ref "degrees" @0:7
+    dot @0:49
       bracket @0:42
+        name_ref "degrees" @0:7
         binary_expr > @8:41
           call "count" @8:37
             call "flatten" @14:36
-              path @22:35
+              dot @22:35
                 name_ref "years" @22:27
                 field_access "modules" @22:35
           literal 0 @40:41
@@ -1742,18 +1757,17 @@
   '''
   query: degrees[count(years[count(modules) > 0]) > 1].{name}
   ast:
-    path @0:52
-      name_ref "degrees" @0:7
+    dot @0:52
       bracket @0:45
+        name_ref "degrees" @0:7
         binary_expr > @8:44
           call "count" @8:40
-            path @14:39
+            bracket @14:39
               name_ref "years" @14:19
-              bracket @14:39
-                binary_expr > @20:38
-                  call "count" @20:34
-                    name_ref "modules" @26:33
-                  literal 0 @37:38
+              binary_expr > @20:38
+                call "count" @20:34
+                  name_ref "modules" @26:33
+                literal 0 @37:38
           literal 1 @43:44
       struct_projection @0:52
         struct @46:52
@@ -1788,16 +1802,17 @@
   '''
   query: degrees[sum(flatten(years.modules.credits)) > 50].{name}
   ast:
-    path @0:56
-      name_ref "degrees" @0:7
+    dot @0:56
       bracket @0:49
+        name_ref "degrees" @0:7
         binary_expr > @8:48
           call "sum" @8:43
             call "flatten" @12:42
-              path @20:41
+              dot @20:41
                 name_ref "years" @20:25
-                field_access "modules" @20:33
-                field_access "credits" @20:41
+                dot @20:41
+                  field_access "modules" @20:33
+                  field_access "credits" @20:41
           literal 50 @46:48
       struct_projection @0:56
         struct @50:56
@@ -1829,23 +1844,24 @@
   '''
   query: degrees[{y: years}.{n: count(flatten(y.modules))}.n > 2].{name}
   ast:
-    path @0:63
-      name_ref "degrees" @0:7
+    dot @0:63
       bracket @0:56
+        name_ref "degrees" @0:7
         binary_expr > @8:55
-          path @8:51
+          dot @8:51
             struct @8:18
               named_field "y" @9:17
                 name_ref "years" @12:17
-            struct_projection @8:49
-              struct @19:49
-                named_field "n" @20:48
-                  call "count" @23:48
-                    call "flatten" @29:47
-                      path @37:46
-                        name_ref "y" @37:38
-                        field_access "modules" @37:46
-            field_access "n" @8:51
+            dot @8:51
+              struct_projection @8:49
+                struct @19:49
+                  named_field "n" @20:48
+                    call "count" @23:48
+                      call "flatten" @29:47
+                        dot @37:46
+                          name_ref "y" @37:38
+                          field_access "modules" @37:46
+              field_access "n" @8:51
           literal 2 @54:55
       struct_projection @0:63
         struct @57:63
@@ -1882,11 +1898,13 @@
   ast:
     call "max" @0:43
       call "flatten" @4:42
-        path @12:41
+        dot @12:41
           name_ref "degrees" @12:19
-          field_access "years" @12:25
-          field_access "modules" @12:33
-          field_access "credits" @12:41
+          dot @12:41
+            field_access "years" @12:25
+            dot @12:41
+              field_access "modules" @12:33
+              field_access "credits" @12:41
   type: int
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -1904,7 +1922,7 @@
   query: max(students.cohort)
   ast:
     call "max" @0:20
-      path @4:19
+      dot @4:19
         name_ref "students" @4:12
         field_access "cohort" @4:19
   type: int
@@ -1921,7 +1939,7 @@
   query: min(students.cohort)
   ast:
     call "min" @0:20
-      path @4:19
+      dot @4:19
         name_ref "students" @4:12
         field_access "cohort" @4:19
   type: int
@@ -1937,15 +1955,14 @@
   '''
   query: students[any(students.cohort > 2000)]
   ast:
-    path @0:37
+    bracket @0:37
       name_ref "students" @0:8
-      bracket @0:37
-        call "any" @9:36
-          binary_expr > @13:35
-            path @13:28
-              name_ref "students" @13:21
-              field_access "cohort" @13:28
-            literal 2000 @31:35
+      call "any" @9:36
+        binary_expr > @13:35
+          dot @13:28
+            name_ref "students" @13:21
+            field_access "cohort" @13:28
+          literal 2000 @31:35
   type: {name: text, cohort: int} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1979,13 +1996,13 @@
   '''
   query: students[cohort = max(students.cohort)].{name}
   ast:
-    path @0:46
-      name_ref "students" @0:8
+    dot @0:46
       bracket @0:39
+        name_ref "students" @0:8
         binary_expr = @9:38
           name_ref "cohort" @9:15
           call "max" @18:38
-            path @22:37
+            dot @22:37
               name_ref "students" @22:30
               field_access "cohort" @22:37
       struct_projection @0:46
@@ -2019,15 +2036,15 @@
   '''
   query: students[cohort = max(students[true].cohort)].{name}
   ast:
-    path @0:52
-      name_ref "students" @0:8
+    dot @0:52
       bracket @0:45
+        name_ref "students" @0:8
         binary_expr = @9:44
           name_ref "cohort" @9:15
           call "max" @18:44
-            path @22:43
-              name_ref "students" @22:30
+            dot @22:43
               bracket @22:36
+                name_ref "students" @22:30
                 literal True @31:35
               field_access "cohort" @22:43
       struct_projection @0:52
@@ -2066,10 +2083,11 @@
   ast:
     call "sum" @0:35
       call "flatten" @4:34
-        path @12:33
+        dot @12:33
           name_ref "courses" @12:19
-          field_access "lectures" @12:28
-          field_access "week" @12:33
+          dot @12:33
+            field_access "lectures" @12:28
+            field_access "week" @12:33
   type: int
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -2087,11 +2105,13 @@
   ast:
     call "sum" @0:43
       call "flatten" @4:42
-        path @12:41
+        dot @12:41
           name_ref "degrees" @12:19
-          field_access "years" @12:25
-          field_access "modules" @12:33
-          field_access "credits" @12:41
+          dot @12:41
+            field_access "years" @12:25
+            dot @12:41
+              field_access "modules" @12:33
+              field_access "credits" @12:41
   type: int
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -2110,7 +2130,7 @@
   ast:
     binary_expr / @0:38
       call "sum" @0:20
-        path @4:19
+        dot @4:19
           name_ref "students" @4:12
           field_access "cohort" @4:19
       call "count" @23:38
@@ -2132,7 +2152,7 @@
   query: sum(students.cohort)
   ast:
     call "sum" @0:20
-      path @4:19
+      dot @4:19
         name_ref "students" @4:12
         field_access "cohort" @4:19
   type: int
@@ -2149,9 +2169,9 @@
   query: sum(students[false].cohort)
   ast:
     call "sum" @0:27
-      path @4:26
-        name_ref "students" @4:12
+      dot @4:26
         bracket @4:19
+          name_ref "students" @4:12
           literal False @13:18
         field_access "cohort" @4:26
   type: int
@@ -2170,7 +2190,7 @@
   '''
   query: {c: courses}.{n: count(c.lectures)}
   ast:
-    path @0:35
+    dot @0:35
       struct @0:12
         named_field "c" @1:11
           name_ref "courses" @4:11
@@ -2178,7 +2198,7 @@
         struct @13:35
           named_field "n" @14:34
             call "count" @17:34
-              path @23:33
+              dot @23:33
                 name_ref "c" @23:24
                 field_access "lectures" @23:33
   type: {n: int}
@@ -2199,7 +2219,7 @@
   '''
   query: {sum: 1}.{total: sum(students.cohort) + sum}
   ast:
-    path @0:44
+    dot @0:44
       struct @0:8
         named_field "sum" @1:7
           literal 1 @6:7
@@ -2208,7 +2228,7 @@
           named_field "total" @10:43
             binary_expr + @17:43
               call "sum" @17:37
-                path @21:36
+                dot @21:36
                   name_ref "students" @21:29
                   field_access "cohort" @21:36
               name_ref "sum" @40:43
@@ -2236,11 +2256,13 @@
       named_field "total" @1:51
         call "sum" @8:51
           call "flatten" @12:50
-            path @20:49
+            dot @20:49
               name_ref "degrees" @20:27
-              field_access "years" @20:33
-              field_access "modules" @20:41
-              field_access "credits" @20:49
+              dot @20:49
+                field_access "years" @20:33
+                dot @20:49
+                  field_access "modules" @20:41
+                  field_access "credits" @20:49
   type: {total: int}
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)

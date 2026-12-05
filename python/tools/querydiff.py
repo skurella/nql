@@ -196,8 +196,8 @@ def element_fields(element: Type) -> dict[str, Type]:
     return {n: list_levels(element, ft) for n, ft in fields_of(element).items()}
 
 
-# A source a step can follow: its text, its type, and the depth the step
-# is evaluated at, as the builder's path loop counts it but relative to the
+# A source a step can follow: its text, its type, and the depth of the
+# context a step after it is built in (a dot's body), relative to the
 # enclosing context: 1 for a step on the immediate elements of a list.
 type Source = tuple[str, Type, int]
 
@@ -279,9 +279,9 @@ class Generator:
                 source, t, step_depth = found
                 if kind == 0:
                     return f"count({source})"
-                if kind == 1:
-                    binder, inner = self.bind(env, strip(t, step_depth))
-                    return f"count({source}[{binder}{self.predicate(inner, depth - 1)}])"
+                if kind == 1 and (filtered := self.filter(env, source, t, step_depth, depth)):
+                    text, _ = filtered
+                    return f"count({text})"
                 binder_text, name, _ = self.pipe_binder(env, t)
                 return f"({source} | {binder_text}count({name}))"
         # An int field, maybe plus one.
@@ -363,10 +363,11 @@ class Generator:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
             return f"{source}.({binder}{text})", wrap(step_depth, value_type)
-        # A filter.
-        if kind == 4 and step_depth > 0:
-            binder, inner = self.bind(env, element)
-            return f"{source}[{binder}{self.predicate(inner, depth - 1)}]", t
+        # A filter: of the list the source's last step gives per element,
+        # or of the source as a whole.
+        if kind == 4 and (filtered := self.filter(env, source, t, step_depth, depth)):
+            text, _ = filtered
+            return text, t
         # A pipe.
         if kind == 5:
             binder_text, _, inner = self.pipe_binder(env, t)
@@ -381,6 +382,27 @@ class Generator:
         ):
             return self.group(env, source, t, depth, into=kind == 7)
         return source, t
+
+    def filter(
+        self, env: dict[str, Type], source: str, t: Type, step_depth: int, depth: int
+    ) -> tuple[str, int] | None:
+        """A filter over `source`, of type `t`, and the depth of the context
+        a step after it is built in, or None when there is no list to
+        filter. A bracket applies to what is immediately on its left: after
+        a step that gives a list per element it filters each of those lists;
+        otherwise it filters the source as a whole, which then needs
+        parentheses unless it is a name."""
+        element = strip(t, step_depth)
+        if isinstance(element, List):
+            binder, inner = self.bind(env, element.element)
+            predicate = self.predicate(inner, depth - 1)
+            return f"{source}[{binder}{predicate}]", next_depth(t, step_depth)
+        if not isinstance(t, List):
+            return None
+        binder, inner = self.bind(env, t.element)
+        predicate = self.predicate(inner, depth - 1)
+        whole = source if source.isidentifier() else f"({source})"
+        return f"{whole}[{binder}{predicate}]", first_depth(t)
 
     def chained_source(self, env: dict[str, Type], depth: int) -> Source | None:
         """A list that ends with a step written without parentheses: a value
@@ -400,8 +422,11 @@ class Generator:
             result = wrap(step_depth, value_type)
             return f"{source}.({binder}{text})", result, next_depth(result, step_depth)
         if kind == 1:
-            binder, inner = self.bind(env, element)
-            return f"{source}[{binder}{self.predicate(inner, depth - 1)}]", t, step_depth
+            filtered = self.filter(env, source, t, step_depth, depth)
+            if filtered is None:
+                return None
+            text, next_step_depth = filtered
+            return text, t, next_step_depth
         if kind == 2:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
