@@ -10,7 +10,7 @@
     {
       "name": "Optional values",
       "examples": [
-        { "query": "count(transcript.marks)", "comment": "null if transcript is null" }
+        { "query": "max(customers[false].id)", "comment": "null: there is no customer" }
       ]
     },
     {

@@ -6985,1894 +6985,6 @@ hover (none)
 
 `;
 
-exports[`python/tests/queries.py > CAST_QUERIES 1`] = `
-
-query "big = 9007199254740992.0"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 9007199254740992.0 : float
-  %2 = binary_expr = %0 %1 : bool
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "9007199254740992.0"  : float  span 6-24  tree float
-  %2 binary_expr "="  : bool  span 0-24  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result false
-hover
-  0-24 bool
-  0-3 int
-  6-24 float
-
-query "big != 9007199254740992.0"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 9007199254740992.0 : float
-  %2 = binary_expr != %0 %1 : bool
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "9007199254740992.0"  : float  span 7-25  tree float
-  %2 binary_expr "!="  : bool  span 0-25  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result true
-hover
-  0-25 bool
-  0-3 int
-  7-25 float
-
-query "big < 9007199254740992.0"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 9007199254740992.0 : float
-  %2 = binary_expr < %0 %1 : bool
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "9007199254740992.0"  : float  span 6-24  tree float
-  %2 binary_expr "<"  : bool  span 0-24  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result false
-hover
-  0-24 bool
-  0-3 int
-  6-24 float
-
-query "big <= 9007199254740992.0"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 9007199254740992.0 : float
-  %2 = binary_expr <= %0 %1 : bool
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "9007199254740992.0"  : float  span 7-25  tree float
-  %2 binary_expr "<="  : bool  span 0-25  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result false
-hover
-  0-25 bool
-  0-3 int
-  7-25 float
-
-query "big > 9007199254740992.0"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 9007199254740992.0 : float
-  %2 = binary_expr > %0 %1 : bool
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "9007199254740992.0"  : float  span 6-24  tree float
-  %2 binary_expr ">"  : bool  span 0-24  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result true
-hover
-  0-24 bool
-  0-3 int
-  6-24 float
-
-query "big >= 9007199254740992.0"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 9007199254740992.0 : float
-  %2 = binary_expr >= %0 %1 : bool
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "9007199254740992.0"  : float  span 7-25  tree float
-  %2 binary_expr ">="  : bool  span 0-25  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result true
-hover
-  0-25 bool
-  0-3 int
-  7-25 float
-
-query "9007199254740993 = 9007199254740992.0"
-plan
-  %0 = literal 9007199254740993 : int
-  %1 = literal 9007199254740992.0 : float
-  %2 = binary_expr = %0 %1 : bool
-graph root %2
-  %0 literal "9007199254740993"  : int  span 0-16  tree int
-  %1 literal "9007199254740992.0"  : float  span 19-37  tree float
-  %2 binary_expr "="  : bool  span 0-37  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result false
-hover
-  0-37 bool
-  0-16 int
-  19-37 float
-
-query "rows[big > 9007199254740992.0]"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = scan 'big' : int
-  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-  %3 = literal 9007199254740992.0 : float
-  %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-  %5 = binary_expr > %2 %4 : bool @ (A,)
-  %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
-graph root %6
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 scan "big"  : int  span 5-8  tree int
-  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 5-8  tree int@(A)
-  %3 literal "9007199254740992.0"  : float  span 11-29  tree float
-  %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 11-29  tree float@(A)
-  %5 binary_expr ">"  : bool @ (A,)  alignments (A)  span 5-29  tree bool@(A)
-  %6 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-30  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 -> %2 producer
-  %0 -> %2 donor shape=true
-  %3 -> %4 producer
-  %0 -> %4 donor shape=true
-  %2 -> %5 left
-  %4 -> %5 right
-  %0 -> %6 input
-  %5 -> %6 predicate
-result type struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-result [{"name":"Ann","mark":7,"weight":0.5,"bonus":2,"code":"12"},{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]
-hover
-  0-30 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  5-29 bool@(B)
-  5-8 int@(B)
-  11-29 float@(B)
-
-query "big + 0.5"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 0.5 : float
-  %2 = binary_expr + %0 %1 : float
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "0.5"  : float  span 6-9  tree float
-  %2 binary_expr "+"  : float  span 0-9  tree float
-  %0 -> %2 left
-  %1 -> %2 right
-result type float
-result 9007199254740992
-hover
-  0-9 float
-  0-3 int
-  6-9 float
-
-query "big * 1.0"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 1.0 : float
-  %2 = binary_expr * %0 %1 : float
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "1.0"  : float  span 6-9  tree float
-  %2 binary_expr "*"  : float  span 0-9  tree float
-  %0 -> %2 left
-  %1 -> %2 right
-result type float
-result 9007199254740992
-hover
-  0-9 float
-  0-3 int
-  6-9 float
-
-query "big / 3"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 3 : int
-  %2 = binary_expr / %0 %1 : float
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "3"  : int  span 6-7  tree int
-  %2 binary_expr "/"  : float  span 0-7  tree float
-  %0 -> %2 left
-  %1 -> %2 right
-result type float
-result 3002399751580331
-hover
-  0-7 float
-  0-3 int
-  6-7 int
-
-query "big // 2"
-plan
-  %0 = scan 'big' : int
-  %1 = literal 2 : int
-  %2 = binary_expr // %0 %1 : int
-graph root %2
-  %0 scan "big"  : int  span 0-3  tree int
-  %1 literal "2"  : int  span 7-8  tree int
-  %2 binary_expr "//"  : int  span 0-8  tree int
-  %0 -> %2 left
-  %1 -> %2 right
-result type int
-result 4503599627370496
-hover
-  0-8 int
-  0-3 int
-  7-8 int
-
-query "rows.(mark + big)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = scan 'big' : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = binary_expr + %1 %3 : int @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 scan "big"  : int  span 13-16  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 13-16  tree int@(A)
-  %4 binary_expr "+"  : int @ (A,)  alignments (A)  span 6-16  tree int@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type int@(A)
-result [9007199254741000,9007199254741001]
-hover
-  0-17 int@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-16 int@(A)
-  6-10 int@(A)
-  13-16 int@(A)
-
-query "rows.(weight * 2)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = literal 2 : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = binary_expr * %1 %3 : float @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 6-12  tree float@(A)
-  %2 literal "2"  : int  span 15-16  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 15-16  tree int@(A)
-  %4 binary_expr "*"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type float@(A)
-result [1,3]
-hover
-  0-17 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-16 float@(A)
-  6-12 float@(A)
-  15-16 int@(A)
-
-query "rows.weight * 2"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = literal 2 : int
-  %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-  %4 = binary_expr * %1 %3 : float @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 0-11  tree float@(A)
-  %2 literal "2"  : int  span 14-15  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 14-15  tree int@(A)
-  %4 binary_expr "*"  : float @ (A,)  alignments (A)  span 0-15  tree float@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %1 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type float@(A)
-result [1,3]
-hover
-  0-15 float@(A)
-  0-11 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  14-15 int
-
-query "rows.(bonus ?? weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "bonus" : int? @ (A,)
-  %2 = field_access %0 "weight" : float @ (A,)
-  %3 = coalesce %1 %2 to_float True : float @ (A,)
-graph root %3
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 field_access "weight"  : float @ (A,)  alignments (A)  span 15-21  tree float@(A)
-  %3 coalesce  : float @ (A,)  alignments (A)  span 6-21  tree float@(A) other to_float=true
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %1 -> %3 value
-  %2 -> %3 fallback
-result type float@(A)
-result [2,1.5]
-hover
-  0-22 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-21 float@(A)
-  6-11 int?@(A)
-  15-21 float@(A)
-
-query "1 + 1.5"
-plan
-  %0 = literal 1 : int
-  %1 = literal 1.5 : float
-  %2 = binary_expr + %0 %1 : float
-graph root %2
-  %0 literal "1"  : int  span 0-1  tree int
-  %1 literal "1.5"  : float  span 4-7  tree float
-  %2 binary_expr "+"  : float  span 0-7  tree float
-  %0 -> %2 left
-  %1 -> %2 right
-result type float
-result 2.5
-hover
-  0-7 float
-  0-1 int
-  4-7 float
-
-query "7 / 2"
-plan
-  %0 = literal 7 : int
-  %1 = literal 2 : int
-  %2 = binary_expr / %0 %1 : float
-graph root %2
-  %0 literal "7"  : int  span 0-1  tree int
-  %1 literal "2"  : int  span 4-5  tree int
-  %2 binary_expr "/"  : float  span 0-5  tree float
-  %0 -> %2 left
-  %1 -> %2 right
-result type float
-result 3.5
-hover
-  0-5 float
-  0-1 int
-  4-5 int
-
-query "1 = 1.0"
-plan
-  %0 = literal 1 : int
-  %1 = literal 1.0 : float
-  %2 = binary_expr = %0 %1 : bool
-graph root %2
-  %0 literal "1"  : int  span 0-1  tree int
-  %1 literal "1.0"  : float  span 4-7  tree float
-  %2 binary_expr "="  : bool  span 0-7  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result true
-hover
-  0-7 bool
-  0-1 int
-  4-7 float
-
-query "2.0 = 2"
-plan
-  %0 = literal 2.0 : float
-  %1 = literal 2 : int
-  %2 = binary_expr = %0 %1 : bool
-graph root %2
-  %0 literal "2.0"  : float  span 0-3  tree float
-  %1 literal "2"  : int  span 6-7  tree int
-  %2 binary_expr "="  : bool  span 0-7  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result true
-hover
-  0-7 bool
-  0-3 float
-  6-7 int
-
-query "rows.(mark + weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = field_access %0 "weight" : float @ (A,)
-  %3 = binary_expr + %1 %2 : float @ (A,)
-graph root %3
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 field_access "weight"  : float @ (A,)  alignments (A)  span 13-19  tree float@(A)
-  %3 binary_expr "+"  : float @ (A,)  alignments (A)  span 6-19  tree float@(A)
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %1 -> %3 left
-  %2 -> %3 right
-result type float@(A)
-result [7.5,9.5]
-hover
-  0-20 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-19 float@(A)
-  6-10 int@(A)
-  13-19 float@(A)
-
-query "rows.(mark - 0.5)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = literal 0.5 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = binary_expr - %1 %3 : float @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 literal "0.5"  : float  span 13-16  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 13-16  tree float@(A)
-  %4 binary_expr "-"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type float@(A)
-result [6.5,7.5]
-hover
-  0-17 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-16 float@(A)
-  6-10 int@(A)
-  13-16 float@(A)
-
-query "rows.(mark / 2)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = literal 2 : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = binary_expr / %1 %3 : float @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 literal "2"  : int  span 13-14  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 13-14  tree int@(A)
-  %4 binary_expr "/"  : float @ (A,)  alignments (A)  span 6-14  tree float@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type float@(A)
-result [3.5,4]
-hover
-  0-15 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-14 float@(A)
-  6-10 int@(A)
-  13-14 int@(A)
-
-query "rows.(mark // 2)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = literal 2 : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = binary_expr // %1 %3 : int @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 literal "2"  : int  span 14-15  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 14-15  tree int@(A)
-  %4 binary_expr "//"  : int @ (A,)  alignments (A)  span 6-15  tree int@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type int@(A)
-result [3,4]
-hover
-  0-16 int@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-15 int@(A)
-  6-10 int@(A)
-  14-15 int@(A)
-
-query "rows.(mark % 3)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = literal 3 : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = binary_expr % %1 %3 : int @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 literal "3"  : int  span 13-14  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 13-14  tree int@(A)
-  %4 binary_expr "%"  : int @ (A,)  alignments (A)  span 6-14  tree int@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type int@(A)
-result [1,2]
-hover
-  0-15 int@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-14 int@(A)
-  6-10 int@(A)
-  13-14 int@(A)
-
-query "rows.(weight % 1)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = literal 1 : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = binary_expr % %1 %3 : float @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 6-12  tree float@(A)
-  %2 literal "1"  : int  span 15-16  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 15-16  tree int@(A)
-  %4 binary_expr "%"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type float@(A)
-result [0.5,0.5]
-hover
-  0-17 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-16 float@(A)
-  6-12 float@(A)
-  15-16 int@(A)
-
-query "rows.(mark < weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = field_access %0 "weight" : float @ (A,)
-  %3 = binary_expr < %1 %2 : bool @ (A,)
-graph root %3
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 field_access "weight"  : float @ (A,)  alignments (A)  span 13-19  tree float@(A)
-  %3 binary_expr "<"  : bool @ (A,)  alignments (A)  span 6-19  tree bool@(A)
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %1 -> %3 left
-  %2 -> %3 right
-result type bool@(A)
-result [false,false]
-hover
-  0-20 bool@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-19 bool@(A)
-  6-10 int@(A)
-  13-19 float@(A)
-
-query "rows.(mark = weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = field_access %0 "weight" : float @ (A,)
-  %3 = binary_expr = %1 %2 : bool @ (A,)
-graph root %3
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 field_access "weight"  : float @ (A,)  alignments (A)  span 13-19  tree float@(A)
-  %3 binary_expr "="  : bool @ (A,)  alignments (A)  span 6-19  tree bool@(A)
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %1 -> %3 left
-  %2 -> %3 right
-result type bool@(A)
-result [false,false]
-hover
-  0-20 bool@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-19 bool@(A)
-  6-10 int@(A)
-  13-19 float@(A)
-
-query "rows.(mark = 7.0)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = literal 7.0 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = binary_expr = %1 %3 : bool @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 literal "7.0"  : float  span 13-16  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 13-16  tree float@(A)
-  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 6-16  tree bool@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type bool@(A)
-result [true,false]
-hover
-  0-17 bool@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-16 bool@(A)
-  6-10 int@(A)
-  13-16 float@(A)
-
-query "rows.(weight != 0.5)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = literal 0.5 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = binary_expr != %1 %3 : bool @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 6-12  tree float@(A)
-  %2 literal "0.5"  : float  span 16-19  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 16-19  tree float@(A)
-  %4 binary_expr "!="  : bool @ (A,)  alignments (A)  span 6-19  tree bool@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type bool@(A)
-result [false,true]
-hover
-  0-20 bool@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-19 bool@(A)
-  6-12 float@(A)
-  16-19 float@(A)
-
-query "rows.(-weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = unary_expr - %1 : float @ (A,)
-graph root %2
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 7-13  tree float@(A)
-  %2 unary_expr "-"  : float @ (A,)  alignments (A)  span 6-13  tree float@(A)
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type float@(A)
-result [-0.5,-1.5]
-hover
-  0-14 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-13 float@(A)
-  7-13 float@(A)
-
-query "rows.(weight // 2)"
-error annotation at 6-17: "operator '//' not supported for these types"
-  1 | rows.(weight // 2)
-    |       ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "rows.(mark // 2.0)"
-error annotation at 6-17: "operator '//' not supported for these types"
-  1 | rows.(mark // 2.0)
-    |       ^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "{a: 1} = {a: 1.0}"
-error annotation at 0-17: "operator '=' not supported for these types"
-  1 | {a: 1} = {a: 1.0}
-    | ^^^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "rows.(bonus ?? code)"
-error annotation at 15-19: "'??' fallback must have the type of the value on its left"
-  1 | rows.(bonus ?? code)
-    |                ^^^^
-check error: the run's error
-hover (none)
-
-query "visits.(it.a ?? 0)"
-error annotation at 16-17: "'??' fallback must have the type of the value on its left"
-  1 | visits.(it.a ?? 0)
-    |                 ^
-check error: the run's error
-hover (none)
-
-query "sum(rows.mark)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = aggregate sum %1 : int
-graph root %2
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 4-13  tree int@(A)
-  %2 aggregate "sum"  : int  span 0-14  tree int
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type int
-result 15
-hover
-  0-14 int
-  4-13 int@(A)
-  4-8 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "sum(rows.weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = aggregate sum %1 : float
-graph root %2
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 4-15  tree float@(A)
-  %2 aggregate "sum"  : float  span 0-16  tree float
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type float
-result 2
-hover
-  0-16 float
-  4-15 float@(A)
-  4-8 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "avg(rows.mark)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = aggregate avg %1 : float?
-graph root %2
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 4-13  tree int@(A)
-  %2 aggregate "avg"  : float?  span 0-14  tree float?
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type float?
-result 7.5
-hover
-  0-14 float?
-  4-13 int@(A)
-  4-8 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "avg(rows.weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = aggregate avg %1 : float?
-graph root %2
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 4-15  tree float@(A)
-  %2 aggregate "avg"  : float?  span 0-16  tree float?
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type float?
-result 1
-hover
-  0-16 float?
-  4-15 float@(A)
-  4-8 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "min(rows.weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = aggregate min %1 : float?
-graph root %2
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 4-15  tree float@(A)
-  %2 aggregate "min"  : float?  span 0-16  tree float?
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type float?
-result 0.5
-hover
-  0-16 float?
-  4-15 float@(A)
-  4-8 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "max(rows.mark)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = aggregate max %1 : int?
-graph root %2
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 4-13  tree int@(A)
-  %2 aggregate "max"  : int?  span 0-14  tree int?
-  %0 -> %1 producer
-  %1 -> %2 operand
-result type int?
-result 8
-hover
-  0-14 int?
-  4-13 int@(A)
-  4-8 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "sum(rows[false].mark)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = literal False : bool
-  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
-  %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
-  %4 = field_access %3 "mark" : int @ (B,)
-  %5 = aggregate sum %4 : int
-graph root %5
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 literal "false"  : bool  span 9-14  tree bool
-  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 9-14  tree bool@(A)
-  %3 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 8-15  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %4 field_access "mark"  : int @ (B,)  alignments (B)  span 4-20  tree int@(B)
-  %5 aggregate "sum"  : int  span 0-21  tree int
-  %1 -> %2 producer
-  %0 -> %2 donor shape=true
-  %0 -> %3 input
-  %2 -> %3 predicate
-  %3 -> %4 producer
-  %4 -> %5 operand
-result type int
-result 0
-hover
-  0-21 int
-  4-20 int@(A)
-  4-15 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  4-8 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  9-14 bool@(B)
-
-query "avg(rows[false].mark)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = literal False : bool
-  %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
-  %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
-  %4 = field_access %3 "mark" : int @ (B,)
-  %5 = aggregate avg %4 : float?
-graph root %5
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 literal "false"  : bool  span 9-14  tree bool
-  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 9-14  tree bool@(A)
-  %3 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 8-15  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %4 field_access "mark"  : int @ (B,)  alignments (B)  span 4-20  tree int@(B)
-  %5 aggregate "avg"  : float?  span 0-21  tree float?
-  %1 -> %2 producer
-  %0 -> %2 donor shape=true
-  %0 -> %3 input
-  %2 -> %3 predicate
-  %3 -> %4 producer
-  %4 -> %5 operand
-result type float?
-result null
-hover
-  0-21 float?
-  4-20 int@(A)
-  4-15 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  4-8 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  9-14 bool@(B)
-
-query "xss.(avg(it))"
-plan
-  %0 = scan 'xss' : int @ (A, B)
-  %1 = aggregate avg %0 : float? @ (A,)
-graph root %1
-  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
-  %1 aggregate "avg"  : float? @ (A,)  alignments (A)  span 5-12  tree float?@(A)
-  %0 -> %1 operand
-result type float?@(A)
-result [1.5,3]
-hover
-  0-13 float?@(A)
-  0-3 int@(A, B)
-  5-12 float?@(A)
-  9-11 int@(A, B)
-
-query "count(rows) * 0.5"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = aggregate count %0 : int
-  %2 = literal 0.5 : float
-  %3 = binary_expr * %1 %2 : float
-graph root %3
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 aggregate "count"  : int  span 0-11  tree int
-  %2 literal "0.5"  : float  span 14-17  tree float
-  %3 binary_expr "*"  : float  span 0-17  tree float
-  %0 -> %1 operand
-  %1 -> %3 left
-  %2 -> %3 right
-result type float
-result 1
-hover
-  0-17 float
-  0-11 int
-  6-10 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  14-17 float
-
-query "sum(rows.weight) / count(rows)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = aggregate sum %1 : float
-  %3 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %4 = aggregate count %3 : int
-  %5 = binary_expr / %2 %4 : float
-graph root %5
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 4-15  tree float@(A)
-  %2 aggregate "sum"  : float  span 0-16  tree float
-  %3 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 25-29  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %4 aggregate "count"  : int  span 19-30  tree int
-  %5 binary_expr "/"  : float  span 0-30  tree float
-  %0 -> %1 producer
-  %1 -> %2 operand
-  %3 -> %4 operand
-  %2 -> %5 left
-  %4 -> %5 right
-result type float
-result 1
-hover
-  0-30 float
-  0-16 float
-  4-15 float@(A)
-  4-8 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  19-30 int
-  25-29 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "rows | sum(it.weight) + count(it)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = aggregate sum %1 : float
-  %3 = aggregate count %0 : int
-  %4 = binary_expr + %2 %3 : float
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 11-20  tree float@(A)
-  %2 aggregate "sum"  : float  span 7-21  tree float
-  %3 aggregate "count"  : int  span 24-33  tree int
-  %4 binary_expr "+"  : float  span 7-33  tree float
-  %0 -> %1 producer
-  %1 -> %2 operand
-  %0 -> %3 operand
-  %2 -> %4 left
-  %3 -> %4 right
-result type float
-result 4
-hover
-  0-33 float
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  7-33 float
-  7-21 float
-  11-20 float@(A)
-  11-13 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  24-33 int
-  30-32 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "rows.(mark * sum(rows.weight))"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %3 = lift %2 to %0 zip_depth 0 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, A)
-  %4 = field_access %3 "weight" : float @ (A, A)
-  %5 = aggregate sum %4 : float @ (A,)
-  %6 = binary_expr * %1 %5 : float @ (A,)
-graph root %6
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 17-21  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %3 lift  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, A)  alignments (A, A)  zip_depth 0  span 17-21  tree struct@(A, A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %4 field_access "weight"  : float @ (A, A)  alignments (A, A)  span 17-28  tree float@(A, A)
-  %5 aggregate "sum"  : float @ (A,)  alignments (A)  span 13-29  tree float@(A)
-  %6 binary_expr "*"  : float @ (A,)  alignments (A)  span 6-29  tree float@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %3 -> %4 producer
-  %4 -> %5 operand
-  %1 -> %6 left
-  %5 -> %6 right
-result type float@(A)
-result [14,16]
-hover
-  0-30 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-29 float@(A)
-  6-10 int@(A)
-  13-29 float@(A)
-  17-28 float@(A, A)
-  17-21 struct@(A, A){name: text, mark: int, weight: float, bonus: int?, code: text}
-
-query "rows.(bonus ?? 0)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "bonus" : int? @ (A,)
-  %2 = literal 0 : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = coalesce %1 %3 to_float False : int @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 literal "0"  : int  span 15-16  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 15-16  tree int@(A)
-  %4 coalesce  : int @ (A,)  alignments (A)  span 6-16  tree int@(A) other to_float=false
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 value
-  %3 -> %4 fallback
-result type int@(A)
-result [2,0]
-hover
-  0-17 int@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-16 int@(A)
-  6-11 int?@(A)
-  15-16 int@(A)
-
-query "rows.(bonus ?? 0.5)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "bonus" : int? @ (A,)
-  %2 = literal 0.5 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = coalesce %1 %3 to_float True : float @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 literal "0.5"  : float  span 15-18  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 15-18  tree float@(A)
-  %4 coalesce  : float @ (A,)  alignments (A)  span 6-18  tree float@(A) other to_float=true
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 value
-  %3 -> %4 fallback
-result type float@(A)
-result [2,0.5]
-hover
-  0-19 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-18 float@(A)
-  6-11 int?@(A)
-  15-18 float@(A)
-
-query "rows.((bonus * 1.0) ?? 1)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "bonus" : int? @ (A,)
-  %2 = literal 1.0 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = binary_expr * %1 %3 : float? @ (A,)
-  %5 = literal 1 : int
-  %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
-  %7 = coalesce %4 %6 to_float True : float @ (A,)
-graph root %7
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 7-12  tree int?@(A)
-  %2 literal "1.0"  : float  span 15-18  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 15-18  tree float@(A)
-  %4 binary_expr "*"  : float? @ (A,)  alignments (A)  span 7-18  tree float?@(A)
-  %5 literal "1"  : int  span 23-24  tree int
-  %6 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-24  tree int@(A)
-  %7 coalesce  : float @ (A,)  alignments (A)  span 6-24  tree float@(A) other to_float=true
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-  %5 -> %6 producer
-  %0 -> %6 donor shape=true
-  %4 -> %7 value
-  %6 -> %7 fallback
-result type float@(A)
-result [2,1]
-hover
-  0-25 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-24 float@(A)
-  7-18 float?@(A)
-  7-12 int?@(A)
-  15-18 float@(A)
-  23-24 int@(A)
-
-query "rows.((bonus * 1.0) ?? big)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "bonus" : int? @ (A,)
-  %2 = literal 1.0 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = binary_expr * %1 %3 : float? @ (A,)
-  %5 = scan 'big' : int
-  %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
-  %7 = coalesce %4 %6 to_float True : float @ (A,)
-graph root %7
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 7-12  tree int?@(A)
-  %2 literal "1.0"  : float  span 15-18  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 15-18  tree float@(A)
-  %4 binary_expr "*"  : float? @ (A,)  alignments (A)  span 7-18  tree float?@(A)
-  %5 scan "big"  : int  span 23-26  tree int
-  %6 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-26  tree int@(A)
-  %7 coalesce  : float @ (A,)  alignments (A)  span 6-26  tree float@(A) other to_float=true
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-  %5 -> %6 producer
-  %0 -> %6 donor shape=true
-  %4 -> %7 value
-  %6 -> %7 fallback
-result type float@(A)
-result [2,9007199254740992]
-hover
-  0-27 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-26 float@(A)
-  7-18 float?@(A)
-  7-12 int?@(A)
-  15-18 float@(A)
-  23-26 int@(A)
-
-query "rows.(bonus + 0.5)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "bonus" : int? @ (A,)
-  %2 = literal 0.5 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = binary_expr + %1 %3 : float? @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 literal "0.5"  : float  span 14-17  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 14-17  tree float@(A)
-  %4 binary_expr "+"  : float? @ (A,)  alignments (A)  span 6-17  tree float?@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type float?@(A)
-result [2.5,null]
-hover
-  0-18 float?@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-17 float?@(A)
-  6-11 int?@(A)
-  14-17 float@(A)
-
-query "rows.(bonus * weight)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "bonus" : int? @ (A,)
-  %2 = field_access %0 "weight" : float @ (A,)
-  %3 = binary_expr * %1 %2 : float? @ (A,)
-graph root %3
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 field_access "weight"  : float @ (A,)  alignments (A)  span 14-20  tree float@(A)
-  %3 binary_expr "*"  : float? @ (A,)  alignments (A)  span 6-20  tree float?@(A)
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %1 -> %3 left
-  %2 -> %3 right
-result type float?@(A)
-result [1,null]
-hover
-  0-21 float?@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-20 float?@(A)
-  6-11 int?@(A)
-  14-20 float@(A)
-
-query "rows.(bonus! * 0.5)"
-error execution at (none): "'!' found null"
-hover
-  0-19 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-18 float@(A)
-  6-12 int@(A)
-  6-11 int?@(A)
-  15-18 float@(A)
-
-query "rows[weight > 1]"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = literal 1 : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = binary_expr > %1 %3 : bool @ (A,)
-  %5 = filter %0 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
-graph root %5
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 5-11  tree float@(A)
-  %2 literal "1"  : int  span 14-15  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 14-15  tree int@(A)
-  %4 binary_expr ">"  : bool @ (A,)  alignments (A)  span 5-15  tree bool@(A)
-  %5 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-16  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-  %0 -> %5 input
-  %4 -> %5 predicate
-result type struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-result [{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]
-hover
-  0-16 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  5-15 bool@(B)
-  5-11 float@(B)
-  14-15 int@(B)
-
-query "rows[mark > 7.5]"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = literal 7.5 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = binary_expr > %1 %3 : bool @ (A,)
-  %5 = filter %0 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
-graph root %5
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
-  %2 literal "7.5"  : float  span 12-15  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 12-15  tree float@(A)
-  %4 binary_expr ">"  : bool @ (A,)  alignments (A)  span 5-15  tree bool@(A)
-  %5 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-16  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-  %0 -> %5 input
-  %4 -> %5 predicate
-result type struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-result [{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]
-hover
-  0-16 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  5-15 bool@(B)
-  5-9 int@(B)
-  12-15 float@(B)
-
-query "rows[mark < weight * 10]"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = field_access %0 "weight" : float @ (A,)
-  %3 = literal 10 : int
-  %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-  %5 = binary_expr * %2 %4 : float @ (A,)
-  %6 = binary_expr < %1 %5 : bool @ (A,)
-  %7 = filter %0 by %6 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
-graph root %7
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
-  %2 field_access "weight"  : float @ (A,)  alignments (A)  span 12-18  tree float@(A)
-  %3 literal "10"  : int  span 21-23  tree int
-  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 21-23  tree int@(A)
-  %5 binary_expr "*"  : float @ (A,)  alignments (A)  span 12-23  tree float@(A)
-  %6 binary_expr "<"  : bool @ (A,)  alignments (A)  span 5-23  tree bool@(A)
-  %7 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-24  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %3 -> %4 producer
-  %0 -> %4 donor shape=true
-  %2 -> %5 left
-  %4 -> %5 right
-  %1 -> %6 left
-  %5 -> %6 right
-  %0 -> %7 input
-  %6 -> %7 predicate
-result type struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-result [{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]
-hover
-  0-24 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  5-23 bool@(B)
-  5-9 int@(B)
-  12-23 float@(B)
-  12-18 float@(B)
-  21-23 int@(B)
-
-query "xss.(it[it > 1.5])"
-plan
-  %0 = scan 'xss' : int @ (A, B)
-  %1 = literal 1.5 : float
-  %2 = lift %1 to %0 zip_depth 0 : float @ (A, B)
-  %3 = binary_expr > %0 %2 : bool @ (A, B)
-  %4 = filter %0 by %3 : int @ (A, C)
-graph root %4
-  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
-  %1 literal "1.5"  : float  span 13-16  tree float
-  %2 lift  : float @ (A, B)  alignments (A, B)  zip_depth 0  span 13-16  tree float@(A, B)
-  %3 binary_expr ">"  : bool @ (A, B)  alignments (A, B)  span 8-16  tree bool@(A, B)
-  %4 filter  : int @ (A, C)  alignments (A, C)  span 7-17  tree int@(A, C)
-  %1 -> %2 producer
-  %0 -> %2 donor shape=true
-  %0 -> %3 left
-  %2 -> %3 right
-  %0 -> %4 input
-  %3 -> %4 predicate
-result type int@(A, C)
-result [[2],[3]]
-hover
-  0-18 int@(A, B)
-  0-3 int@(A, C)
-  5-17 int@(A, B)
-  5-7 int@(A, C)
-  8-16 bool@(A, C)
-  8-10 int@(A, C)
-  13-16 float@(A, C)
-
-query "group(rows, by: {weight})"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = projection from %0 {weight: %1} : {weight: float} @ (A,)
-  %3 = group %0 by %2 : {key: {weight: float}, value: {name: text, mark: int, bonus: int?, code: text} @ (C,)} @ (B,)
-  %4 = field_access %3 "key" : {weight: float} @ (B,)
-  %5 = field_access %4 "weight" : float @ (B,)
-  %6 = field_access %3 "value" : {name: text, mark: int, bonus: int?, code: text} @ (B, C)
-  %7 = projection from %3 {weight: %5, value: %6} : {weight: float, value: {name: text, mark: int, bonus: int?, code: text} @ (C,)} @ (B,)
-graph root %7
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 17-23  tree float@(A)
-  %2 projection  : {weight: float} @ (A,)  alignments (A)  span 16-24  tree struct@(A){weight: float}
-  %3 group  : {key: {weight: float}, value: {name: text, mark: int, bonus: int?, code: text} @ (C,)} @ (B,)  alignments (B)  span 0-25  tree struct@(B){key: struct{weight: float}, value: struct@(C){name: text, mark: int, bonus: int?, code: text}}
-  %4 field_access "key"  : {weight: float} @ (B,)  alignments (B)  span 0-25  tree struct@(B){weight: float}
-  %5 field_access "weight"  : float @ (B,)  alignments (B)  span 17-23  tree float@(B)
-  %6 field_access "value"  : {name: text, mark: int, bonus: int?, code: text} @ (B, C)  alignments (B, C)  span 0-25  tree struct@(B, C){name: text, mark: int, bonus: int?, code: text}
-  %7 projection  : {weight: float, value: {name: text, mark: int, bonus: int?, code: text} @ (C,)} @ (B,)  alignments (B)  span 0-25  tree struct@(B){weight: float, value: struct@(C){name: text, mark: int, bonus: int?, code: text}}
-  %0 -> %1 producer
-  %0 -> %2 input shape=true
-  %1 -> %2 weight
-  %0 -> %3 input
-  %2 -> %3 key
-  %3 -> %4 producer
-  %4 -> %5 producer
-  %3 -> %6 producer
-  %3 -> %7 input shape=true
-  %5 -> %7 weight
-  %6 -> %7 value
-result type struct@(B){weight: float, value: struct@(C){name: text, mark: int, bonus: int?, code: text}}
-result [{"weight":0.5,"value":[{"name":"Ann","mark":7,"bonus":2,"code":"12"}]},{"weight":1.5,"value":[{"name":"Bob","mark":8,"bonus":null,"code":"x"}]}]
-hover
-  0-25 struct@(A){weight: float, value: struct@(B){name: text, mark: int, bonus: int?, code: text}}
-  6-10 struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
-  12-24 struct@(C){weight: float}
-  16-24 struct@(C){weight: float}
-  17-23 float@(C)
-
-query "group(rows, by: {k: mark * 1.0})"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "mark" : int @ (A,)
-  %2 = literal 1.0 : float
-  %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-  %4 = binary_expr * %1 %3 : float @ (A,)
-  %5 = projection from %0 {k: %4} : {k: float} @ (A,)
-  %6 = group %0 by %5 : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
-  %7 = field_access %6 "key" : {k: float} @ (B,)
-  %8 = field_access %7 "k" : float @ (B,)
-  %9 = field_access %6 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
-  %10 = projection from %6 {k: %8, value: %9} : {k: float, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
-graph root %10
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 20-24  tree int@(A)
-  %2 literal "1.0"  : float  span 27-30  tree float
-  %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 27-30  tree float@(A)
-  %4 binary_expr "*"  : float @ (A,)  alignments (A)  span 20-30  tree float@(A)
-  %5 projection  : {k: float} @ (A,)  alignments (A)  span 16-31  tree struct@(A){k: float}
-  %6 group  : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)  alignments (B)  span 0-32  tree struct@(B){key: struct{k: float}, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
-  %7 field_access "key"  : {k: float} @ (B,)  alignments (B)  span 0-32  tree struct@(B){k: float}
-  %8 field_access "k"  : float @ (B,)  alignments (B)  span 17-30  tree float@(B)
-  %9 field_access "value"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)  alignments (B, C)  span 0-32  tree struct@(B, C){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %10 projection  : {k: float, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)  alignments (B)  span 0-32  tree struct@(B){k: float, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-  %0 -> %5 input shape=true
-  %4 -> %5 k
-  %0 -> %6 input
-  %5 -> %6 key
-  %6 -> %7 producer
-  %7 -> %8 producer
-  %6 -> %9 producer
-  %6 -> %10 input shape=true
-  %8 -> %10 k
-  %9 -> %10 value
-result type struct@(B){k: float, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
-result [{"k":7,"value":[{"name":"Ann","mark":7,"weight":0.5,"bonus":2,"code":"12"}]},{"k":8,"value":[{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]}]
-hover
-  0-32 struct@(A){k: float, value: struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}}
-  6-10 struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
-  12-31 struct@(C){k: float}
-  16-31 struct@(C){k: float}
-  17-30 float@(C)
-  20-30 float@(C)
-  20-24 int@(C)
-  27-30 float@(C)
-
-query "group(rows, by: {k: bonus ?? weight})"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "bonus" : int? @ (A,)
-  %2 = field_access %0 "weight" : float @ (A,)
-  %3 = coalesce %1 %2 to_float True : float @ (A,)
-  %4 = projection from %0 {k: %3} : {k: float} @ (A,)
-  %5 = group %0 by %4 : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
-  %6 = field_access %5 "key" : {k: float} @ (B,)
-  %7 = field_access %6 "k" : float @ (B,)
-  %8 = field_access %5 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
-  %9 = projection from %5 {k: %7, value: %8} : {k: float, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
-graph root %9
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 20-25  tree int?@(A)
-  %2 field_access "weight"  : float @ (A,)  alignments (A)  span 29-35  tree float@(A)
-  %3 coalesce  : float @ (A,)  alignments (A)  span 20-35  tree float@(A) other to_float=true
-  %4 projection  : {k: float} @ (A,)  alignments (A)  span 16-36  tree struct@(A){k: float}
-  %5 group  : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)  alignments (B)  span 0-37  tree struct@(B){key: struct{k: float}, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
-  %6 field_access "key"  : {k: float} @ (B,)  alignments (B)  span 0-37  tree struct@(B){k: float}
-  %7 field_access "k"  : float @ (B,)  alignments (B)  span 17-35  tree float@(B)
-  %8 field_access "value"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)  alignments (B, C)  span 0-37  tree struct@(B, C){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %9 projection  : {k: float, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)  alignments (B)  span 0-37  tree struct@(B){k: float, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %1 -> %3 value
-  %2 -> %3 fallback
-  %0 -> %4 input shape=true
-  %3 -> %4 k
-  %0 -> %5 input
-  %4 -> %5 key
-  %5 -> %6 producer
-  %6 -> %7 producer
-  %5 -> %8 producer
-  %5 -> %9 input shape=true
-  %7 -> %9 k
-  %8 -> %9 value
-result type struct@(B){k: float, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
-result [{"k":2,"value":[{"name":"Ann","mark":7,"weight":0.5,"bonus":2,"code":"12"}]},{"k":1.5,"value":[{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]}]
-hover
-  0-37 struct@(A){k: float, value: struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}}
-  6-10 struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
-  12-36 struct@(C){k: float}
-  16-36 struct@(C){k: float}
-  17-35 float@(C)
-  20-35 float@(C)
-  20-25 int?@(C)
-  29-35 float@(C)
-
-query "group(rows, by: {code}, into: {s: sum(weight) + count(it)})"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "code" : text @ (A,)
-  %2 = projection from %0 {code: %1} : {code: text} @ (A,)
-  %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
-  %4 = field_access %3 "key" : {code: text} @ (B,)
-  %5 = field_access %4 "code" : text @ (B,)
-  %6 = field_access %3 "value" : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)
-  %7 = field_access %6 "weight" : float @ (B, C)
-  %8 = aggregate sum %7 : float @ (B,)
-  %9 = aggregate count %6 : int @ (B,)
-  %10 = binary_expr + %8 %9 : float @ (B,)
-  %11 = projection from %4 {s: %10} : {s: float} @ (B,)
-  %12 = field_access %11 "s" : float @ (B,)
-  %13 = projection from %3 {code: %5, s: %12} : {code: text, s: float} @ (B,)
-graph root %13
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "code"  : text @ (A,)  alignments (A)  span 17-21  tree text@(A)
-  %2 projection  : {code: text} @ (A,)  alignments (A)  span 16-22  tree struct@(A){code: text}
-  %3 group  : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)  alignments (B)  span 0-59  tree struct@(B){key: struct{code: text}, value: struct@(C){name: text, mark: int, weight: float, bonus: int?}}
-  %4 field_access "key"  : {code: text} @ (B,)  alignments (B)  span 0-59  tree struct@(B){code: text}
-  %5 field_access "code"  : text @ (B,)  alignments (B)  span 17-21  tree text@(B)
-  %6 field_access "value"  : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)  alignments (B, C)  span 54-56  tree struct@(B, C){name: text, mark: int, weight: float, bonus: int?}
-  %7 field_access "weight"  : float @ (B, C)  alignments (B, C)  span 38-44  tree float@(B, C)
-  %8 aggregate "sum"  : float @ (B,)  alignments (B)  span 34-45  tree float@(B)
-  %9 aggregate "count"  : int @ (B,)  alignments (B)  span 48-57  tree int@(B)
-  %10 binary_expr "+"  : float @ (B,)  alignments (B)  span 34-57  tree float@(B)
-  %11 projection  : {s: float} @ (B,)  alignments (B)  span 30-58  tree struct@(B){s: float}
-  %12 field_access "s"  : float @ (B,)  alignments (B)  span 31-57  tree float@(B)
-  %13 projection  : {code: text, s: float} @ (B,)  alignments (B)  span 0-59  tree struct@(B){code: text, s: float}
-  %0 -> %1 producer
-  %0 -> %2 input shape=true
-  %1 -> %2 code
-  %0 -> %3 input
-  %2 -> %3 key
-  %3 -> %4 producer
-  %4 -> %5 producer
-  %3 -> %6 producer
-  %6 -> %7 producer
-  %7 -> %8 operand
-  %6 -> %9 operand
-  %8 -> %10 left
-  %9 -> %10 right
-  %4 -> %11 input shape=true
-  %10 -> %11 s
-  %11 -> %12 producer
-  %3 -> %13 input shape=true
-  %5 -> %13 code
-  %12 -> %13 s
-result type struct@(B){code: text, s: float}
-result [{"code":"12","s":1.5},{"code":"x","s":2.5}]
-hover
-  0-59 struct@(A){code: text, s: float}
-  6-10 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
-  12-22 struct@(B){code: text}
-  16-22 struct@(B){code: text}
-  17-21 text@(B)
-  24-58 struct@(A){s: float}
-  30-58 struct@(A){s: float}
-  31-57 float@(A)
-  34-57 float@(A)
-  34-45 float@(A)
-  38-44 float@(A, C)
-  48-57 int@(A)
-  54-56 struct@(A, C){name: text, mark: int, weight: float, bonus: int?}
-
-query "{a: 1, b: a * 0.5}"
-plan
-  %0 = literal 1 : int
-  %1 = literal 0.5 : float
-  %2 = binary_expr * %0 %1 : float
-  %3 = projection {a: %0, b: %2} : {a: int, b: float}
-graph root %3
-  %0 literal "1"  : int  span 4-5  tree int
-  %1 literal "0.5"  : float  span 14-17  tree float
-  %2 binary_expr "*"  : float  span 10-17  tree float
-  %3 projection  : {a: int, b: float}  span 0-18  tree struct{a: int, b: float}
-  %0 -> %2 left
-  %1 -> %2 right
-  %0 -> %3 a
-  %2 -> %3 b
-result type struct{a: int, b: float}
-result {"a":1,"b":0.5}
-hover
-  0-18 struct{a: int, b: float}
-  1-5 int
-  4-5 int
-  7-17 float
-  10-17 float
-  10-11 int
-  14-17 float
-
-query "rows.{name, w: weight + mark}"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "name" : text @ (A,)
-  %2 = field_access %0 "weight" : float @ (A,)
-  %3 = field_access %0 "mark" : int @ (A,)
-  %4 = binary_expr + %2 %3 : float @ (A,)
-  %5 = projection from %0 {name: %1, w: %4} : {name: text, w: float} @ (A,)
-graph root %5
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 6-10  tree text@(A)
-  %2 field_access "weight"  : float @ (A,)  alignments (A)  span 15-21  tree float@(A)
-  %3 field_access "mark"  : int @ (A,)  alignments (A)  span 24-28  tree int@(A)
-  %4 binary_expr "+"  : float @ (A,)  alignments (A)  span 15-28  tree float@(A)
-  %5 projection  : {name: text, w: float} @ (A,)  alignments (A)  span 4-29  tree struct@(A){name: text, w: float}
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %0 -> %3 producer
-  %2 -> %4 left
-  %3 -> %4 right
-  %0 -> %5 input shape=true
-  %1 -> %5 name
-  %4 -> %5 w
-result type struct@(A){name: text, w: float}
-result [{"name":"Ann","w":7.5},{"name":"Bob","w":9.5}]
-hover
-  0-29 struct@(A){name: text, w: float}
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-10 text@(A)
-  12-28 float@(A)
-  15-28 float@(A)
-  15-21 float@(A)
-  24-28 int@(A)
-
-query "rows.(r => r.weight * 2)"
-plan
-  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-  %1 = field_access %0 "weight" : float @ (A,)
-  %2 = literal 2 : int
-  %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-  %4 = binary_expr * %1 %3 : float @ (A,)
-graph root %4
-  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 11-19  tree float@(A)
-  %2 literal "2"  : int  span 22-23  tree int
-  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-23  tree int@(A)
-  %4 binary_expr "*"  : float @ (A,)  alignments (A)  span 11-23  tree float@(A)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-result type float@(A)
-result [1,3]
-hover
-  0-24 float@(A)
-  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  6-7 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  11-23 float@(A)
-  11-19 float@(A)
-  11-12 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
-  22-23 int@(A)
-
-query "xss.(it.(it * 0.5))"
-plan
-  %0 = scan 'xss' : int @ (A, B)
-  %1 = literal 0.5 : float
-  %2 = lift %1 to %0 zip_depth 0 : float @ (A, B)
-  %3 = binary_expr * %0 %2 : float @ (A, B)
-graph root %3
-  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
-  %1 literal "0.5"  : float  span 14-17  tree float
-  %2 lift  : float @ (A, B)  alignments (A, B)  zip_depth 0  span 14-17  tree float@(A, B)
-  %3 binary_expr "*"  : float @ (A, B)  alignments (A, B)  span 9-17  tree float@(A, B)
-  %1 -> %2 producer
-  %0 -> %2 donor shape=true
-  %0 -> %3 left
-  %2 -> %3 right
-result type float@(A, B)
-result [[0.5,1],[1.5]]
-hover
-  0-19 float@(A, B)
-  0-3 int@(A, B)
-  5-18 float@(A, B)
-  5-7 int@(A, B)
-  9-17 float@(A, B)
-  9-11 int@(A, B)
-  14-17 float@(A, B)
-
-query "-xss"
-plan
-  %0 = scan 'xss' : int @ (A, B)
-  %1 = unary_expr - %0 : int @ (A, B)
-graph root %1
-  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 1-4  tree int@(A, B)
-  %1 unary_expr "-"  : int @ (A, B)  alignments (A, B)  span 0-4  tree int@(A, B)
-  %0 -> %1 operand
-result type int@(A, B)
-result [[-1,-2],[-3]]
-hover
-  0-4 int@(A, B)
-  1-4 int@(A, B)
-
-query "-zs"
-plan
-  %0 = scan 'zs' : int? @ (A?,)
-  %1 = unary_expr - %0 : int? @ (A?,)
-graph root %1
-  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 1-3  tree int?@(A?)
-  %1 unary_expr "-"  : int? @ (A?,)  alignments (A)  span 0-3  tree int?@(A?)
-  %0 -> %1 operand
-result type int?@(A?)
-result [-1,null]
-hover
-  0-3 int?@(A?)
-  1-3 int?@(A?)
-
-query "-zn"
-plan
-  %0 = scan 'zn' : int? @ (A?,)
-  %1 = unary_expr - %0 : int? @ (A?,)
-graph root %1
-  %0 scan "zn"  : int? @ (A?,)  alignments (A)  span 1-3  tree int?@(A?)
-  %1 unary_expr "-"  : int? @ (A?,)  alignments (A)  span 0-3  tree int?@(A?)
-  %0 -> %1 operand
-result type int?@(A?)
-result null
-hover
-  0-3 int?@(A?)
-  1-3 int?@(A?)
-
-query "-ys"
-plan
-  %0 = scan 'ys' : int @ (A?,)
-  %1 = unary_expr - %0 : int @ (A?,)
-graph root %1
-  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 1-3  tree int@(A?)
-  %1 unary_expr "-"  : int @ (A?,)  alignments (A)  span 0-3  tree int@(A?)
-  %0 -> %1 operand
-result type int@(A?)
-result [-1,-2]
-hover
-  0-3 int@(A?)
-  1-3 int@(A?)
-
-query "1e3"
-plan
-  %0 = literal 1000.0 : float
-graph root %0
-  %0 literal "1000.0"  : float  span 0-3  tree float
-result type float
-result 1000
-hover
-  0-3 float
-
-query "1.5e-3"
-plan
-  %0 = literal 0.0015 : float
-graph root %0
-  %0 literal "0.0015"  : float  span 0-6  tree float
-result type float
-result 0.0015
-hover
-  0-6 float
-
-query ".5"
-plan
-  %0 = literal 0.5 : float
-graph root %0
-  %0 literal "0.5"  : float  span 0-2  tree float
-result type float
-result 0.5
-hover
-  0-2 float
-
-query "5."
-plan
-  %0 = literal 5.0 : float
-graph root %0
-  %0 literal "5.0"  : float  span 0-2  tree float
-result type float
-result 5
-hover
-  0-2 float
-
-query "007"
-plan
-  %0 = literal 7 : int
-graph root %0
-  %0 literal "7"  : int  span 0-3  tree int
-result type int
-result 7
-hover
-  0-3 int
-
-query "-0.0"
-plan
-  %0 = literal 0.0 : float
-  %1 = unary_expr - %0 : float
-graph root %1
-  %0 literal "0.0"  : float  span 1-4  tree float
-  %1 unary_expr "-"  : float  span 0-4  tree float
-  %0 -> %1 operand
-result type float
-result 0
-hover
-  0-4 float
-  1-4 float
-
-query "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 + 0.5"
-error execution at (none): "operand or result too large for a float"
-hover
-  0-407 float
-  0-401 int
-  404-407 float
-
-query "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 < 0.5"
-plan
-  %0 = literal 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 : int
-  %1 = literal 0.5 : float
-  %2 = binary_expr < %0 %1 : bool
-graph root %2
-  %0 literal "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"  : int  span 0-401  tree int
-  %1 literal "0.5"  : float  span 404-407  tree float
-  %2 binary_expr "<"  : bool  span 0-407  tree bool
-  %0 -> %2 left
-  %1 -> %2 right
-result type bool
-result false
-hover
-  0-407 bool
-  0-401 int
-  404-407 float
-
-query "visits.(it.a.b.c ?? 0)"
-plan
-  %0 = scan 'visits' : {id: int, a: {b: {c: float?}?}?} @ (A,)
-  %1 = field_access %0 "a" : {b: {c: float?}?}? @ (A,)
-  %2 = assume_present %1 depth 1 : {b: {c: float?}?} @ (A,)
-  %3 = field_access %2 "b" : {c: float?}? @ (A,)
-  %4 = assume_present %3 depth 1 : {c: float?} @ (A,)
-  %5 = field_access %4 "c" : float? @ (A,)
-  %6 = restore_null %5 mask %3 depth 1 : float? @ (A,)
-  %7 = restore_null %6 mask %1 depth 1 : float? @ (A,)
-  %8 = literal 0 : int
-  %9 = lift %8 to %0 zip_depth 0 : int @ (A,)
-  %10 = coalesce %7 %9 to_float True : float @ (A,)
-graph root %10
-  %0 scan "visits"  : {id: int, a: {b: {c: float?}?}?} @ (A,)  alignments (A)  span 0-6  tree struct@(A){id: int, a: struct?{b: struct?{c: float?}}}
-  %1 field_access "a"  : {b: {c: float?}?}? @ (A,)  alignments (A)  span 8-12  tree struct?@(A){b: struct?{c: float?}}
-  %2 assume_present  : {b: {c: float?}?} @ (A,)  alignments (A)  span 8-12  tree struct@(A){b: struct?{c: float?}} other depth=1
-  %3 field_access "b"  : {c: float?}? @ (A,)  alignments (A)  span 8-14  tree struct?@(A){c: float?}
-  %4 assume_present  : {c: float?} @ (A,)  alignments (A)  span 8-14  tree struct@(A){c: float?} other depth=1
-  %5 field_access "c"  : float? @ (A,)  alignments (A)  span 8-16  tree float?@(A)
-  %6 restore_null  : float? @ (A,)  alignments (A)  span 8-16  tree float?@(A) other depth=1
-  %7 restore_null  : float? @ (A,)  alignments (A)  span 8-16  tree float?@(A) other depth=1
-  %8 literal "0"  : int  span 20-21  tree int
-  %9 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 20-21  tree int@(A)
-  %10 coalesce  : float @ (A,)  alignments (A)  span 8-21  tree float@(A) other to_float=true
-  %0 -> %1 producer
-  %1 -> %2 input
-  %2 -> %3 producer
-  %3 -> %4 input
-  %4 -> %5 producer
-  %5 -> %6 value
-  %3 -> %6 mask
-  %6 -> %7 value
-  %1 -> %7 mask
-  %8 -> %9 producer
-  %0 -> %9 donor shape=true
-  %7 -> %10 value
-  %9 -> %10 fallback
-result type float@(A)
-result [1.5,0,0,0]
-hover
-  0-22 float@(A)
-  0-6 struct@(A){id: int, a: struct?{b: struct?{c: float?}}}
-  8-21 float@(A)
-  8-16 float?@(A)
-  8-14 struct?@(A){c: float?}
-  8-12 struct?@(A){b: struct?{c: float?}}
-  8-10 struct@(A){id: int, a: struct?{b: struct?{c: float?}}}
-  20-21 int@(A)
-
-query "visits.(it.a.b.c!)"
-error execution at (none): "'!' found null"
-hover
-  0-18 float@(A)
-  0-6 struct@(A){id: int, a: struct?{b: struct?{c: float?}}}
-  8-17 float@(A)
-  8-16 float?@(A)
-  8-14 struct?@(A){c: float?}
-  8-12 struct?@(A){b: struct?{c: float?}}
-  8-10 struct@(A){id: int, a: struct?{b: struct?{c: float?}}}
-
-query "zs ?? ys"
-error annotation at 0-8: "'??' on lists is not supported yet"
-  1 | zs ?? ys
-    | ^^^^^^^^
-check error: the run's error
-hover (none)
-
-`;
-
 exports[`python/tests/queries.py > ERROR_QUERIES 1`] = `
 
 query "{x: 1, x: 2}"
@@ -9800,28 +7912,28 @@ check error: the run's error
 hover (none)
 
 query "sum(courses.lectures.week)"
-error annotation at 0-26: "aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+error annotation at 0-26: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
   1 | sum(courses.lectures.week)
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "degrees.{c: sum(years.modules.credits)}"
-error annotation at 12-38: "aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+error annotation at 12-38: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
   1 | degrees.{c: sum(years.modules.credits)}
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "any(degrees.years.modules.credits > 20)"
-error annotation at 0-39: "aggregate 'any' takes a list of scalar elements, but each element here is a list; flatten first: any(flatten(...))"
+error annotation at 0-39: "aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))"
   1 | any(degrees.years.modules.credits > 20)
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "group(courses, by: {staff_name}, into: {t: sum(lectures.week)})"
-error annotation at 43-61: "aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
+error annotation at 43-61: "aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))"
   1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
     |                                            ^^^^^^^^^^^^^^^^^^
 check error: the run's error
@@ -24220,35 +22332,35 @@ check error: the run's error
 hover (none)
 
 query "sum(marks)"
-error annotation at 0-10: "aggregate 'sum' takes a list of elements that are not optional"
+error annotation at 0-10: "aggregate 'sum' takes elements that are not optional"
   1 | sum(marks)
     | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "min(marks)"
-error annotation at 0-10: "aggregate 'min' takes a list of elements that are not optional"
+error annotation at 0-10: "aggregate 'min' takes elements that are not optional"
   1 | min(marks)
     | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "sum(people.age)"
-error annotation at 0-15: "aggregate 'sum' takes a list of elements that are not optional"
+error annotation at 0-15: "aggregate 'sum' takes elements that are not optional"
   1 | sum(people.age)
     | ^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "any(marks.(it > 0))"
-error annotation at 0-19: "aggregate 'any' takes a list of elements that are not optional"
+error annotation at 0-19: "aggregate 'any' takes elements that are not optional"
   1 | any(marks.(it > 0))
     | ^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "group(people, by: {name}, into: {s: sum(age)})"
-error annotation at 36-44: "aggregate 'sum' takes a list of elements that are not optional"
+error annotation at 36-44: "aggregate 'sum' takes elements that are not optional"
   1 | group(people, by: {name}, into: {s: sum(age)})
     |                                     ^^^^^^^^
 check error: the run's error
@@ -26964,7 +25076,7 @@ hover
   16-21 bool@(A, A)
 
 query "sum(xs.(max(xs[it > 5])))"
-error annotation at 0-25: "aggregate 'sum' takes a list of elements that are not optional"
+error annotation at 0-25: "aggregate 'sum' takes elements that are not optional"
   1 | sum(xs.(max(xs[it > 5])))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
@@ -27034,7 +25146,7 @@ plan
   %3 = restore_null %2 mask %0 depth 0 : int?
 graph root %3
   %0 scan "zs"  : int @ (A?,)  alignments (A)  span 6-8  tree int@(A?)
-  %1 assume_present  : int @ (A,)  alignments (A)  span 0-9  tree int@(A) other depth=0
+  %1 assume_present  : int @ (A,)  alignments (A)  span 6-8  tree int@(A) other depth=0
   %2 aggregate "count"  : int  span 0-9  tree int
   %3 restore_null  : int?  span 0-9  tree int? other depth=0
   %0 -> %1 input
@@ -27055,7 +25167,7 @@ plan
   %3 = restore_null %2 mask %0 depth 0 : int?
 graph root %3
   %0 scan "ys"  : int @ (A?,)  alignments (A)  span 6-8  tree int@(A?)
-  %1 assume_present  : int @ (A,)  alignments (A)  span 0-9  tree int@(A) other depth=0
+  %1 assume_present  : int @ (A,)  alignments (A)  span 6-8  tree int@(A) other depth=0
   %2 aggregate "count"  : int  span 0-9  tree int
   %3 restore_null  : int?  span 0-9  tree int? other depth=0
   %0 -> %1 input
@@ -27076,7 +25188,7 @@ plan
   %3 = restore_null %2 mask %0 depth 0 : int?
 graph root %3
   %0 scan "empty_zs"  : int @ (A?,)  alignments (A)  span 6-14  tree int@(A?)
-  %1 assume_present  : int @ (A,)  alignments (A)  span 0-15  tree int@(A) other depth=0
+  %1 assume_present  : int @ (A,)  alignments (A)  span 6-14  tree int@(A) other depth=0
   %2 aggregate "count"  : int  span 0-15  tree int
   %3 restore_null  : int?  span 0-15  tree int? other depth=0
   %0 -> %1 input
@@ -27097,7 +25209,7 @@ plan
   %3 = restore_null %2 mask %0 depth 0 : int?
 graph root %3
   %0 scan "zs"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
-  %1 assume_present  : int @ (A,)  alignments (A)  span 0-7  tree int@(A) other depth=0
+  %1 assume_present  : int @ (A,)  alignments (A)  span 4-6  tree int@(A) other depth=0
   %2 aggregate "sum"  : int  span 0-7  tree int
   %3 restore_null  : int?  span 0-7  tree int? other depth=0
   %0 -> %1 input
@@ -27118,7 +25230,7 @@ plan
   %3 = restore_null %2 mask %0 depth 0 : int?
 graph root %3
   %0 scan "ys"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
-  %1 assume_present  : int @ (A,)  alignments (A)  span 0-7  tree int@(A) other depth=0
+  %1 assume_present  : int @ (A,)  alignments (A)  span 4-6  tree int@(A) other depth=0
   %2 aggregate "sum"  : int  span 0-7  tree int
   %3 restore_null  : int?  span 0-7  tree int? other depth=0
   %0 -> %1 input
@@ -27149,7 +25261,7 @@ graph root %8
   %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 13-14  tree int@(A)
   %4 binary_expr ">"  : bool @ (A,)  alignments (A)  span 8-14  tree bool@(A)
   %5 restore_null  : bool @ (A?,)  alignments (A)  span 4-15  tree bool@(A?) other depth=0
-  %6 assume_present  : bool @ (A,)  alignments (A)  span 0-16  tree bool@(A) other depth=0
+  %6 assume_present  : bool @ (A,)  alignments (A)  span 4-15  tree bool@(A) other depth=0
   %7 aggregate "any"  : bool  span 0-16  tree bool
   %8 restore_null  : bool?  span 0-16  tree bool? other depth=0
   %0 -> %1 input
@@ -27181,7 +25293,7 @@ plan
   %3 = restore_null %2 mask %0 depth 0 : int?
 graph root %3
   %0 scan "grid"  : int @ (A?, B)  alignments (A, B)  span 6-10  tree int@(A?, B)
-  %1 assume_present  : int @ (A, B)  alignments (A, B)  span 0-11  tree int@(A, B) other depth=0
+  %1 assume_present  : int @ (A, B)  alignments (A, B)  span 6-10  tree int@(A, B) other depth=0
   %2 aggregate "count"  : int  span 0-11  tree int
   %3 restore_null  : int?  span 0-11  tree int? other depth=0
   %0 -> %1 input
@@ -27204,7 +25316,7 @@ plan
 graph root %4
   %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
   %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 14-20  tree int@(A, B?)
-  %2 assume_present  : int @ (A, B)  alignments (A, B)  span 8-21  tree int@(A, B) other depth=1
+  %2 assume_present  : int @ (A, B)  alignments (A, B)  span 14-20  tree int@(A, B) other depth=1
   %3 aggregate "count"  : int @ (A,)  alignments (A)  span 8-21  tree int@(A)
   %4 restore_null  : int? @ (A,)  alignments (A)  span 8-21  tree int?@(A) other depth=1
   %0 -> %1 producer
@@ -27233,7 +25345,7 @@ graph root %6
   %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
   %1 field_access "name"  : text @ (A,)  alignments (A)  span 8-12  tree text@(A)
   %2 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 25-31  tree int@(A, B?)
-  %3 assume_present  : int @ (A, B)  alignments (A, B)  span 21-32  tree int@(A, B) other depth=1
+  %3 assume_present  : int @ (A, B)  alignments (A, B)  span 25-31  tree int@(A, B) other depth=1
   %4 aggregate "sum"  : int @ (A,)  alignments (A)  span 21-32  tree int@(A)
   %5 restore_null  : int? @ (A,)  alignments (A)  span 21-32  tree int?@(A) other depth=1
   %6 projection  : {name: text, total: int?} @ (A,)  alignments (A)  span 6-33  tree struct@(A){name: text, total: int?}
@@ -27269,7 +25381,7 @@ plan
 graph root %7
   %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
   %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 12-18  tree int@(A, B?)
-  %2 assume_present  : int @ (A, B)  alignments (A, B)  span 8-19  tree int@(A, B) other depth=1
+  %2 assume_present  : int @ (A, B)  alignments (A, B)  span 12-18  tree int@(A, B) other depth=1
   %3 aggregate "sum"  : int @ (A,)  alignments (A)  span 8-19  tree int@(A)
   %4 restore_null  : int? @ (A,)  alignments (A)  span 8-19  tree int?@(A) other depth=1
   %5 literal "0"  : int  span 23-24  tree int
@@ -27328,7 +25440,7 @@ plan
   %3 = restore_null %2 mask %0 depth 0 : int @ (C?,)
 graph root %3
   %0 scan "grid"  : int @ (A?, B)  alignments (A, B)  span 8-12  tree int@(A?, B)
-  %1 assume_present  : int @ (A, B)  alignments (A, B)  span 0-13  tree int@(A, B) other depth=0
+  %1 assume_present  : int @ (A, B)  alignments (A, B)  span 8-12  tree int@(A, B) other depth=0
   %2 flatten  : int @ (C,)  alignments (C)  span 0-13  tree int@(C)
   %3 restore_null  : int @ (C?,)  alignments (C)  span 0-13  tree int@(C?) other depth=0
   %0 -> %1 input
@@ -27353,7 +25465,7 @@ graph root %5
   %0 scan "grid"  : int @ (A?, B)  alignments (A, B)  span 12-16  tree int@(A?, B)
   %1 scan "xs"  : int @ (C,)  alignments (C)  span 0-2  tree int@(C)
   %2 lift  : int @ (C, A?, B)  alignments (C, A, B)  zip_depth 0  span 12-16  tree int@(C, A?, B)
-  %3 assume_present  : int @ (C, A, B)  alignments (C, A, B)  span 4-17  tree int@(C, A, B) other depth=1
+  %3 assume_present  : int @ (C, A, B)  alignments (C, A, B)  span 12-16  tree int@(C, A, B) other depth=1
   %4 flatten  : int @ (C, D)  alignments (C, D)  span 4-17  tree int@(C, D)
   %5 restore_null  : int @ (C, D?)  alignments (C, D)  span 4-17  tree int@(C, D?) other depth=1
   %0 -> %2 producer
@@ -27384,7 +25496,7 @@ plan
   %9 = restore_null %8 mask %0 depth 0 : {k: int, value: {} @ (C,)} @ (B?,)
 graph root %9
   %0 scan "opt_rows"  : {k: int} @ (A?,)  alignments (A)  span 6-14  tree struct@(A?){k: int}
-  %1 assume_present  : {k: int} @ (A,)  alignments (A)  span 0-15  tree struct@(A){k: int} other depth=0
+  %1 assume_present  : {k: int} @ (A,)  alignments (A)  span 6-14  tree struct@(A){k: int} other depth=0
   %2 field_access "k"  : int @ (A,)  alignments (A)  span 0-15  tree int@(A)
   %3 projection  : {k: int} @ (A,)  alignments (A)  span 0-15  tree struct@(A){k: int}
   %4 group  : {key: {k: int}, value: {} @ (C,)} @ (B,)  alignments (B)  span 0-15  tree struct@(B){key: struct{k: int}, value: struct@(C){}}
@@ -27430,7 +25542,7 @@ plan
   %12 = restore_null %11 mask %0 depth 0 : {k: int, n: int} @ (B?,)
 graph root %12
   %0 scan "opt_rows"  : {k: int} @ (A?,)  alignments (A)  span 6-14  tree struct@(A?){k: int}
-  %1 assume_present  : {k: int} @ (A,)  alignments (A)  span 0-46  tree struct@(A){k: int} other depth=0
+  %1 assume_present  : {k: int} @ (A,)  alignments (A)  span 6-14  tree struct@(A){k: int} other depth=0
   %2 field_access "k"  : int @ (A,)  alignments (A)  span 21-22  tree int@(A)
   %3 projection  : {k: int} @ (A,)  alignments (A)  span 20-23  tree struct@(A){k: int}
   %4 group  : {key: {k: int}, value: {} @ (C,)} @ (B,)  alignments (B)  span 0-46  tree struct@(B){key: struct{k: int}, value: struct@(C){}}
@@ -27494,7 +25606,7 @@ graph root %12
   %1 assume_present  : int @ (A,)  alignments (A)  span 6-8  tree int@(A) other depth=0
   %2 projection  : {v: int} @ (A,)  alignments (A)  span 8-16  tree struct@(A){v: int}
   %3 restore_null  : {v: int} @ (A?,)  alignments (A)  span 6-16  tree struct@(A?){v: int} other depth=0
-  %4 assume_present  : {v: int} @ (A,)  alignments (A)  span 0-26  tree struct@(A){v: int} other depth=0
+  %4 assume_present  : {v: int} @ (A,)  alignments (A)  span 6-16  tree struct@(A){v: int} other depth=0
   %5 field_access "v"  : int @ (A,)  alignments (A)  span 23-24  tree int@(A)
   %6 projection  : {v: int} @ (A,)  alignments (A)  span 22-25  tree struct@(A){v: int}
   %7 group  : {key: {v: int}, value: {} @ (C,)} @ (B,)  alignments (B)  span 0-26  tree struct@(B){key: struct{v: int}, value: struct@(C){}}
@@ -27560,7 +25672,7 @@ graph root %18
   %1 assume_present  : int @ (A,)  alignments (A)  span 6-8  tree int@(A) other depth=0
   %2 projection  : {v: int} @ (A,)  alignments (A)  span 8-16  tree struct@(A){v: int}
   %3 restore_null  : {v: int} @ (A?,)  alignments (A)  span 6-16  tree struct@(A?){v: int} other depth=0
-  %4 assume_present  : {v: int} @ (A,)  alignments (A)  span 0-48  tree struct@(A){v: int} other depth=0
+  %4 assume_present  : {v: int} @ (A,)  alignments (A)  span 6-16  tree struct@(A){v: int} other depth=0
   %5 field_access "v"  : int @ (A,)  alignments (A)  span 23-24  tree int@(A)
   %6 projection  : {v: int} @ (A,)  alignments (A)  span 22-25  tree struct@(A){v: int}
   %7 group  : {key: {v: int}, value: {} @ (C,)} @ (B,)  alignments (B)  span 0-48  tree struct@(B){key: struct{v: int}, value: struct@(C){}}
@@ -27645,7 +25757,7 @@ graph root %16
   %2 assume_present  : int @ (A, B)  alignments (A, B)  span 14-20  tree int@(A, B) other depth=1
   %3 projection  : {v: int} @ (A, B)  alignments (A, B)  span 20-28  tree struct@(A, B){v: int}
   %4 restore_null  : {v: int} @ (A, B?)  alignments (A, B)  span 14-28  tree struct@(A, B?){v: int} other depth=1
-  %5 assume_present  : {v: int} @ (A, B)  alignments (A, B)  span 8-60  tree struct@(A, B){v: int} other depth=1
+  %5 assume_present  : {v: int} @ (A, B)  alignments (A, B)  span 14-28  tree struct@(A, B){v: int} other depth=1
   %6 field_access "v"  : int @ (A, B)  alignments (A, B)  span 35-36  tree int@(A, B)
   %7 projection  : {v: int} @ (A, B)  alignments (A, B)  span 34-37  tree struct@(A, B){v: int}
   %8 group  : {key: {v: int}, value: {} @ (D,)} @ (A, C)  alignments (A, C)  span 8-60  tree struct@(A, C){key: struct{v: int}, value: struct@(D){}}
@@ -27709,7 +25821,7 @@ plan
   %4 = has_value %3 : bool
 graph root %4
   %0 scan "ys"  : int @ (A?,)  alignments (A)  span 16-18  tree int@(A?)
-  %1 assume_present  : int @ (A,)  alignments (A)  span 10-19  tree int@(A) other depth=0
+  %1 assume_present  : int @ (A,)  alignments (A)  span 16-18  tree int@(A) other depth=0
   %2 aggregate "count"  : int  span 10-19  tree int
   %3 restore_null  : int?  span 10-19  tree int? other depth=0
   %4 has_value  : bool  span 0-20  tree bool
@@ -27743,7 +25855,7 @@ graph root %8
   %3 assume_present  : int @ (B, C)  alignments (B, C)  span 16-22  tree int@(B, C) other depth=1
   %4 lift  : int @ (B, C, A)  alignments (B, C, A)  zip_depth 0  span 24-26  tree int@(B, C, A)
   %5 restore_null  : int @ (B, C?, A)  alignments (B, C, A)  span 16-27  tree int@(B, C?, A) other depth=1
-  %6 assume_present  : int @ (B, C, A)  alignments (B, C, A)  span 8-28  tree int@(B, C, A) other depth=1
+  %6 assume_present  : int @ (B, C, A)  alignments (B, C, A)  span 16-27  tree int@(B, C, A) other depth=1
   %7 flatten  : int @ (B, D)  alignments (B, D)  span 8-28  tree int@(B, D)
   %8 restore_null  : int @ (B, D?)  alignments (B, D)  span 8-28  tree int@(B, D?) other depth=1
   %1 -> %2 producer
@@ -27795,7 +25907,7 @@ graph root %21
   %1 assume_present  : int @ (A,)  alignments (A)  span 6-8  tree int@(A) other depth=0
   %2 projection  : {v: int} @ (A,)  alignments (A)  span 8-16  tree struct@(A){v: int}
   %3 restore_null  : {v: int} @ (A?,)  alignments (A)  span 6-16  tree struct@(A?){v: int} other depth=0
-  %4 assume_present  : {v: int} @ (A,)  alignments (A)  span 0-66  tree struct@(A){v: int} other depth=0
+  %4 assume_present  : {v: int} @ (A,)  alignments (A)  span 6-16  tree struct@(A){v: int} other depth=0
   %5 field_access "v"  : int @ (A,)  alignments (A)  span 26-27  tree int@(A)
   %6 literal "2"  : int  span 30-31  tree int
   %7 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 30-31  tree int@(A)
@@ -27878,7 +25990,7 @@ plan
   %5 = restore_null %3 mask %4 depth 0 : int?
 graph root %5
   %0 scan "ys"  : int @ (A?,)  alignments (A)  span 9-11  tree int@(A?)
-  %1 assume_present  : int @ (A,)  alignments (A)  span 3-12  tree int@(A) other depth=0
+  %1 assume_present  : int @ (A,)  alignments (A)  span 9-11  tree int@(A) other depth=0
   %2 aggregate "count"  : int  span 3-12  tree int
   %3 restore_null  : int?  span 3-12  tree int? other depth=0
   %4 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
@@ -27912,7 +26024,7 @@ graph root %7
   %1 scan "zs"  : int @ (B?,)  alignments (B)  span 0-2  tree int@(B?)
   %2 assume_present  : int @ (B,)  alignments (B)  span 0-2  tree int@(B) other depth=0
   %3 lift  : int @ (B, A?)  alignments (B, A)  zip_depth 0  span 10-12  tree int@(B, A?)
-  %4 assume_present  : int @ (B, A)  alignments (B, A)  span 4-13  tree int@(B, A) other depth=1
+  %4 assume_present  : int @ (B, A)  alignments (B, A)  span 10-12  tree int@(B, A) other depth=1
   %5 aggregate "count"  : int @ (B,)  alignments (B)  span 4-13  tree int@(B)
   %6 restore_null  : int? @ (B,)  alignments (B)  span 4-13  tree int?@(B) other depth=1
   %7 restore_null  : int? @ (B?,)  alignments (B)  span 0-14  tree int?@(B?) other depth=0
@@ -27933,33 +26045,381 @@ hover
   4-13 int?@(A)
   10-12 int@(A, B?)
 
-query "any(zs)"
-error annotation at 0-7: "aggregate 'any' of an optional list is not supported yet"
-  1 | any(zs)
-    | ^^^^^^^
-check error: the run's error
-hover (none)
+query "min(ys)"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = assume_present %0 depth 0 : int @ (A,)
+  %2 = aggregate min %1 : int
+  %3 = restore_null %2 mask %0 depth 0 : int?
+graph root %3
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
+  %1 assume_present  : int @ (A,)  alignments (A)  span 4-6  tree int@(A) other depth=0
+  %2 aggregate "min"  : int  span 0-7  tree int
+  %3 restore_null  : int?  span 0-7  tree int? other depth=0
+  %0 -> %1 input
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 mask
+result type int?
+result null
+hover
+  0-7 int?
+  4-6 int@(A?)
 
-query "sum(grid)"
-error annotation at 0-9: "aggregate 'sum' of an optional list is not supported yet"
-  1 | sum(grid)
-    | ^^^^^^^^^
-check error: the run's error
-hover (none)
+query "max(zs)"
+plan
+  %0 = scan 'zs' : int @ (A?,)
+  %1 = assume_present %0 depth 0 : int @ (A,)
+  %2 = aggregate max %1 : int
+  %3 = restore_null %2 mask %0 depth 0 : int?
+graph root %3
+  %0 scan "zs"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
+  %1 assume_present  : int @ (A,)  alignments (A)  span 4-6  tree int@(A) other depth=0
+  %2 aggregate "max"  : int  span 0-7  tree int
+  %3 restore_null  : int?  span 0-7  tree int? other depth=0
+  %0 -> %1 input
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 mask
+result type int?
+result 2
+hover
+  0-7 int?
+  4-6 int@(A?)
 
-query "sum(opt_rows)"
-error annotation at 0-13: "aggregate 'sum' of an optional list is not supported yet"
-  1 | sum(opt_rows)
-    | ^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
+query "avg(ys)"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = assume_present %0 depth 0 : int @ (A,)
+  %2 = aggregate avg %1 : float
+  %3 = restore_null %2 mask %0 depth 0 : float?
+graph root %3
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
+  %1 assume_present  : int @ (A,)  alignments (A)  span 4-6  tree int@(A) other depth=0
+  %2 aggregate "avg"  : float  span 0-7  tree float
+  %3 restore_null  : float?  span 0-7  tree float? other depth=0
+  %0 -> %1 input
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 mask
+result type float?
+result null
+hover
+  0-7 float?
+  4-6 int@(A?)
 
-query "people.{s: any(scores)}"
-error annotation at 11-22: "aggregate 'any' of an optional list is not supported yet"
-  1 | people.{s: any(scores)}
-    |            ^^^^^^^^^^^
-check error: the run's error
-hover (none)
+query "count(transcript.marks)"
+plan
+  %0 = scan 'transcript' : {marks: int? @ (A,)}?
+  %1 = assume_present %0 depth 0 : {marks: int? @ (A,)}
+  %2 = field_access %1 "marks" : int? @ (A,)
+  %3 = restore_null %2 mask %0 depth 0 : int? @ (A?,)
+  %4 = assume_present %3 depth 0 : int? @ (A,)
+  %5 = aggregate count %4 : int
+  %6 = restore_null %5 mask %3 depth 0 : int?
+graph root %6
+  %0 scan "transcript"  : {marks: int? @ (A,)}?  span 6-16  tree struct?{marks: int?@(A)}
+  %1 assume_present  : {marks: int? @ (A,)}  span 6-16  tree struct{marks: int?@(A)} other depth=0
+  %2 field_access "marks"  : int? @ (A,)  alignments (A)  span 6-22  tree int?@(A)
+  %3 restore_null  : int? @ (A?,)  alignments (A)  span 6-22  tree int?@(A?) other depth=0
+  %4 assume_present  : int? @ (A,)  alignments (A)  span 6-22  tree int?@(A) other depth=0
+  %5 aggregate "count"  : int  span 0-23  tree int
+  %6 restore_null  : int?  span 0-23  tree int? other depth=0
+  %0 -> %1 input
+  %1 -> %2 producer
+  %2 -> %3 value
+  %0 -> %3 mask
+  %3 -> %4 input
+  %4 -> %5 operand
+  %5 -> %6 value
+  %3 -> %6 mask
+result type int?
+result null
+hover
+  0-23 int?
+  6-22 int?@(A?)
+  6-16 struct?{marks: int?@(A)}
+
+query "people.(min(scores))"
+error execution at (none): "min of an empty input"
+hover
+  0-20 int?@(A)
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  8-19 int?@(A)
+  12-18 int@(A, B?)
+
+query "flatten(ys.(nested))"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = scan 'ys' : int @ (C?,)
+  %2 = assume_present %1 depth 0 : int @ (C,)
+  %3 = lift %0 to %2 zip_depth 0 : int @ (C, A, B?)
+  %4 = restore_null %3 mask %1 depth 0 : int @ (C?, A, B?)
+  %5 = assume_present %4 depth 0 : int @ (C, A, B?)
+  %6 = flatten %5 : int @ (D,)
+  %7 = restore_null %6 mask %4 depth 0 : int @ (D?,)
+graph root %7
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 12-18  tree int@(A, B?)
+  %1 scan "ys"  : int @ (C?,)  alignments (C)  span 8-10  tree int@(C?)
+  %2 assume_present  : int @ (C,)  alignments (C)  span 8-10  tree int@(C) other depth=0
+  %3 lift  : int @ (C, A, B?)  alignments (C, A, B)  zip_depth 0  span 12-18  tree int@(C, A, B?)
+  %4 restore_null  : int @ (C?, A, B?)  alignments (C, A, B)  span 8-19  tree int@(C?, A, B?) other depth=0
+  %5 assume_present  : int @ (C, A, B?)  alignments (C, A, B)  span 8-19  tree int@(C, A, B?) other depth=0
+  %6 flatten  : int @ (D,)  alignments (D)  span 0-20  tree int@(D)
+  %7 restore_null  : int @ (D?,)  alignments (D)  span 0-20  tree int@(D?) other depth=0
+  %1 -> %2 input
+  %0 -> %3 producer
+  %2 -> %3 donor shape=true
+  %3 -> %4 value
+  %1 -> %4 mask
+  %4 -> %5 input
+  %5 -> %6 input
+  %6 -> %7 value
+  %4 -> %7 mask
+result type int@(D?)
+result null
+hover
+  0-20 int@(A?)
+  8-19 int@(B?, C, D?)
+  8-10 int@(B?)
+  12-18 int@(B, C, D?)
+
+query "flatten(zs.(nested))"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = scan 'zs' : int @ (C?,)
+  %2 = assume_present %1 depth 0 : int @ (C,)
+  %3 = lift %0 to %2 zip_depth 0 : int @ (C, A, B?)
+  %4 = restore_null %3 mask %1 depth 0 : int @ (C?, A, B?)
+  %5 = assume_present %4 depth 0 : int @ (C, A, B?)
+  %6 = flatten %5 : int @ (D,)
+  %7 = restore_null %6 mask %4 depth 0 : int @ (D?,)
+graph root %7
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 12-18  tree int@(A, B?)
+  %1 scan "zs"  : int @ (C?,)  alignments (C)  span 8-10  tree int@(C?)
+  %2 assume_present  : int @ (C,)  alignments (C)  span 8-10  tree int@(C) other depth=0
+  %3 lift  : int @ (C, A, B?)  alignments (C, A, B)  zip_depth 0  span 12-18  tree int@(C, A, B?)
+  %4 restore_null  : int @ (C?, A, B?)  alignments (C, A, B)  span 8-19  tree int@(C?, A, B?) other depth=0
+  %5 assume_present  : int @ (C, A, B?)  alignments (C, A, B)  span 8-19  tree int@(C, A, B?) other depth=0
+  %6 flatten  : int @ (D,)  alignments (D)  span 0-20  tree int@(D)
+  %7 restore_null  : int @ (D?,)  alignments (D)  span 0-20  tree int@(D?) other depth=0
+  %1 -> %2 input
+  %0 -> %3 producer
+  %2 -> %3 donor shape=true
+  %3 -> %4 value
+  %1 -> %4 mask
+  %4 -> %5 input
+  %5 -> %6 input
+  %6 -> %7 value
+  %4 -> %7 mask
+result type int@(D?)
+result [1,2,1,2]
+hover
+  0-20 int@(A?)
+  8-19 int@(B?, C, D?)
+  8-10 int@(B?)
+  12-18 int@(B, C, D?)
+
+query "group(opt_rows, by: {z: count(zs)})"
+plan
+  %0 = scan 'opt_rows' : {k: int} @ (A?,)
+  %1 = assume_present %0 depth 0 : {k: int} @ (A,)
+  %2 = scan 'zs' : int @ (B?,)
+  %3 = lift %2 to %1 zip_depth 0 : int @ (A, B?)
+  %4 = assume_present %3 depth 1 : int @ (A, B)
+  %5 = aggregate count %4 : int @ (A,)
+  %6 = restore_null %5 mask %3 depth 1 : int? @ (A,)
+  %7 = projection from %1 {z: %6} : {z: int?} @ (A,)
+  %8 = group %1 by %7 : {key: {z: int?}, value: {k: int} @ (D,)} @ (C,)
+  %9 = field_access %8 "key" : {z: int?} @ (C,)
+  %10 = field_access %9 "z" : int? @ (C,)
+  %11 = field_access %8 "value" : {k: int} @ (C, D)
+  %12 = projection from %8 {z: %10, value: %11} : {z: int?, value: {k: int} @ (D,)} @ (C,)
+  %13 = restore_null %12 mask %0 depth 0 : {z: int?, value: {k: int} @ (D,)} @ (C?,)
+graph root %13
+  %0 scan "opt_rows"  : {k: int} @ (A?,)  alignments (A)  span 6-14  tree struct@(A?){k: int}
+  %1 assume_present  : {k: int} @ (A,)  alignments (A)  span 6-14  tree struct@(A){k: int} other depth=0
+  %2 scan "zs"  : int @ (B?,)  alignments (B)  span 30-32  tree int@(B?)
+  %3 lift  : int @ (A, B?)  alignments (A, B)  zip_depth 0  span 30-32  tree int@(A, B?)
+  %4 assume_present  : int @ (A, B)  alignments (A, B)  span 30-32  tree int@(A, B) other depth=1
+  %5 aggregate "count"  : int @ (A,)  alignments (A)  span 24-33  tree int@(A)
+  %6 restore_null  : int? @ (A,)  alignments (A)  span 24-33  tree int?@(A) other depth=1
+  %7 projection  : {z: int?} @ (A,)  alignments (A)  span 20-34  tree struct@(A){z: int?}
+  %8 group  : {key: {z: int?}, value: {k: int} @ (D,)} @ (C,)  alignments (C)  span 0-35  tree struct@(C){key: struct{z: int?}, value: struct@(D){k: int}}
+  %9 field_access "key"  : {z: int?} @ (C,)  alignments (C)  span 0-35  tree struct@(C){z: int?}
+  %10 field_access "z"  : int? @ (C,)  alignments (C)  span 21-33  tree int?@(C)
+  %11 field_access "value"  : {k: int} @ (C, D)  alignments (C, D)  span 0-35  tree struct@(C, D){k: int}
+  %12 projection  : {z: int?, value: {k: int} @ (D,)} @ (C,)  alignments (C)  span 0-35  tree struct@(C){z: int?, value: struct@(D){k: int}}
+  %13 restore_null  : {z: int?, value: {k: int} @ (D,)} @ (C?,)  alignments (C)  span 0-35  tree struct@(C?){z: int?, value: struct@(D){k: int}} other depth=0
+  %0 -> %1 input
+  %2 -> %3 producer
+  %1 -> %3 donor shape=true
+  %3 -> %4 input
+  %4 -> %5 operand
+  %5 -> %6 value
+  %3 -> %6 mask
+  %1 -> %7 input shape=true
+  %6 -> %7 z
+  %1 -> %8 input
+  %7 -> %8 key
+  %8 -> %9 producer
+  %9 -> %10 producer
+  %8 -> %11 producer
+  %8 -> %12 input shape=true
+  %10 -> %12 z
+  %11 -> %12 value
+  %12 -> %13 value
+  %0 -> %13 mask
+result type struct@(C?){z: int?, value: struct@(D){k: int}}
+result [{"z":2,"value":[{"k":1}]}]
+hover
+  0-35 struct@(A?){z: int?, value: struct@(B){k: int}}
+  6-14 struct@(C?){k: int}
+  16-34 struct@(C){z: int?}
+  20-34 struct@(C){z: int?}
+  21-33 int?@(C)
+  24-33 int?@(C)
+  30-32 int@(C, D?)
+
+query "group(opt_rows, by: {e => k: e.k})"
+plan
+  %0 = scan 'opt_rows' : {k: int} @ (A?,)
+  %1 = assume_present %0 depth 0 : {k: int} @ (A,)
+  %2 = field_access %1 "k" : int @ (A,)
+  %3 = projection from %1 {k: %2} : {k: int} @ (A,)
+  %4 = group %1 by %3 : {key: {k: int}, value: {} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {k: int} @ (B,)
+  %6 = field_access %5 "k" : int @ (B,)
+  %7 = field_access %4 "value" : {} @ (B, C)
+  %8 = projection from %4 {k: %6, value: %7} : {k: int, value: {} @ (C,)} @ (B,)
+  %9 = restore_null %8 mask %0 depth 0 : {k: int, value: {} @ (C,)} @ (B?,)
+graph root %9
+  %0 scan "opt_rows"  : {k: int} @ (A?,)  alignments (A)  span 6-14  tree struct@(A?){k: int}
+  %1 assume_present  : {k: int} @ (A,)  alignments (A)  span 6-14  tree struct@(A){k: int} other depth=0
+  %2 field_access "k"  : int @ (A,)  alignments (A)  span 29-32  tree int@(A)
+  %3 projection  : {k: int} @ (A,)  alignments (A)  span 20-33  tree struct@(A){k: int}
+  %4 group  : {key: {k: int}, value: {} @ (C,)} @ (B,)  alignments (B)  span 0-34  tree struct@(B){key: struct{k: int}, value: struct@(C){}}
+  %5 field_access "key"  : {k: int} @ (B,)  alignments (B)  span 0-34  tree struct@(B){k: int}
+  %6 field_access "k"  : int @ (B,)  alignments (B)  span 26-32  tree int@(B)
+  %7 field_access "value"  : {} @ (B, C)  alignments (B, C)  span 0-34  tree struct@(B, C){}
+  %8 projection  : {k: int, value: {} @ (C,)} @ (B,)  alignments (B)  span 0-34  tree struct@(B){k: int, value: struct@(C){}}
+  %9 restore_null  : {k: int, value: {} @ (C,)} @ (B?,)  alignments (B)  span 0-34  tree struct@(B?){k: int, value: struct@(C){}} other depth=0
+  %0 -> %1 input
+  %1 -> %2 producer
+  %1 -> %3 input shape=true
+  %2 -> %3 k
+  %1 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+  %5 -> %6 producer
+  %4 -> %7 producer
+  %4 -> %8 input shape=true
+  %6 -> %8 k
+  %7 -> %8 value
+  %8 -> %9 value
+  %0 -> %9 mask
+result type struct@(B?){k: int, value: struct@(C){}}
+result [{"k":1,"value":[{}]}]
+hover
+  0-34 struct@(A?){k: int, value: struct@(B){}}
+  6-14 struct@(C?){k: int}
+  16-33 struct@(C){k: int}
+  20-33 struct@(C){k: int}
+  21-22 struct@(C){k: int}
+  26-32 int@(C)
+  29-32 int@(C)
+  29-30 struct@(C){k: int}
+
+query "group(ys.{v: it}, by: {w: 1 // 0})"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = assume_present %0 depth 0 : int @ (A,)
+  %2 = projection from %1 {v: %1} : {v: int} @ (A,)
+  %3 = restore_null %2 mask %0 depth 0 : {v: int} @ (A?,)
+  %4 = assume_present %3 depth 0 : {v: int} @ (A,)
+  %5 = literal 1 : int
+  %6 = lift %5 to %4 zip_depth 0 : int @ (A,)
+  %7 = literal 0 : int
+  %8 = lift %7 to %4 zip_depth 0 : int @ (A,)
+  %9 = binary_expr // %6 %8 : int @ (A,)
+  %10 = projection from %4 {w: %9} : {w: int} @ (A,)
+  %11 = group %4 by %10 : {key: {w: int}, value: {v: int} @ (C,)} @ (B,)
+  %12 = field_access %11 "key" : {w: int} @ (B,)
+  %13 = field_access %12 "w" : int @ (B,)
+  %14 = field_access %11 "value" : {v: int} @ (B, C)
+  %15 = projection from %11 {w: %13, value: %14} : {w: int, value: {v: int} @ (C,)} @ (B,)
+  %16 = restore_null %15 mask %3 depth 0 : {w: int, value: {v: int} @ (C,)} @ (B?,)
+graph root %16
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 6-8  tree int@(A?)
+  %1 assume_present  : int @ (A,)  alignments (A)  span 6-8  tree int@(A) other depth=0
+  %2 projection  : {v: int} @ (A,)  alignments (A)  span 8-16  tree struct@(A){v: int}
+  %3 restore_null  : {v: int} @ (A?,)  alignments (A)  span 6-16  tree struct@(A?){v: int} other depth=0
+  %4 assume_present  : {v: int} @ (A,)  alignments (A)  span 6-16  tree struct@(A){v: int} other depth=0
+  %5 literal "1"  : int  span 26-27  tree int
+  %6 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 26-27  tree int@(A)
+  %7 literal "0"  : int  span 31-32  tree int
+  %8 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 31-32  tree int@(A)
+  %9 binary_expr "//"  : int @ (A,)  alignments (A)  span 26-32  tree int@(A)
+  %10 projection  : {w: int} @ (A,)  alignments (A)  span 22-33  tree struct@(A){w: int}
+  %11 group  : {key: {w: int}, value: {v: int} @ (C,)} @ (B,)  alignments (B)  span 0-34  tree struct@(B){key: struct{w: int}, value: struct@(C){v: int}}
+  %12 field_access "key"  : {w: int} @ (B,)  alignments (B)  span 0-34  tree struct@(B){w: int}
+  %13 field_access "w"  : int @ (B,)  alignments (B)  span 23-32  tree int@(B)
+  %14 field_access "value"  : {v: int} @ (B, C)  alignments (B, C)  span 0-34  tree struct@(B, C){v: int}
+  %15 projection  : {w: int, value: {v: int} @ (C,)} @ (B,)  alignments (B)  span 0-34  tree struct@(B){w: int, value: struct@(C){v: int}}
+  %16 restore_null  : {w: int, value: {v: int} @ (C,)} @ (B?,)  alignments (B)  span 0-34  tree struct@(B?){w: int, value: struct@(C){v: int}} other depth=0
+  %0 -> %1 input
+  %1 -> %2 input shape=true
+  %1 -> %2 v
+  %2 -> %3 value
+  %0 -> %3 mask
+  %3 -> %4 input
+  %5 -> %6 producer
+  %4 -> %6 donor shape=true
+  %7 -> %8 producer
+  %4 -> %8 donor shape=true
+  %6 -> %9 left
+  %8 -> %9 right
+  %4 -> %10 input shape=true
+  %9 -> %10 w
+  %4 -> %11 input
+  %10 -> %11 key
+  %11 -> %12 producer
+  %12 -> %13 producer
+  %11 -> %14 producer
+  %11 -> %15 input shape=true
+  %13 -> %15 w
+  %14 -> %15 value
+  %15 -> %16 value
+  %3 -> %16 mask
+result type struct@(B?){w: int, value: struct@(C){v: int}}
+result null
+hover
+  0-34 struct@(A?){w: int, value: struct@(B){v: int}}
+  6-16 struct@(C?){v: int}
+  6-8 int@(C?)
+  10-15 int@(C)
+  13-15 int@(C)
+  18-33 struct@(C){w: int}
+  22-33 struct@(C){w: int}
+  23-32 int@(C)
+  26-32 int@(C)
+  26-27 int@(C)
+  31-32 int@(C)
+
+query "group(zs.{v: it}, by: {w: 1 // 0})"
+error execution at (none): "division by zero"
+hover
+  0-34 struct@(A?){w: int, value: struct@(B){v: int}}
+  6-16 struct@(C?){v: int}
+  6-8 int@(C?)
+  10-15 int@(C)
+  13-15 int@(C)
+  18-33 struct@(C){w: int}
+  22-33 struct@(C){w: int}
+  23-32 int@(C)
+  26-32 int@(C)
+  26-27 int@(C)
+  31-32 int@(C)
 
 query "group(rows)"
 error annotation at 0-11: "group of a list with optional elements is not supported yet"

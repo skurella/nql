@@ -3,8 +3,10 @@ typed and builds its LQP node. The LQP builder types a call through them;
 what a node holds for the executor is in `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import partial
 from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
@@ -94,6 +96,10 @@ class Call(ABC):
         """The LQP of a `VALUE` argument."""
 
     @abstractmethod
+    def argument_span(self, name: str) -> Span:
+        """The span of the argument the call gives for `name`."""
+
+    @abstractmethod
     def apply_argument(
         self,
         name: str,
@@ -119,6 +125,21 @@ class Call(ABC):
     def function_span(self, name: str, field: str) -> Span:
         """The span of the field of the `FUNCTION` argument `name`, already
         applied, that produced its output field `field`."""
+
+
+def _skipping_null(
+    call: Call, name: str, input_lqp: lqp.LQPNode, build: Callable[[lqp.LQPNode], lqp.LQPNode]
+) -> lqp.LQPNode:
+    """`build` applied to the argument `input_lqp` given for `name`, skipping
+    null where it is null at the call's context K (`skipping_null`). The
+    present argument spans the argument's text, as a dot's source does."""
+
+    def build_present(present: lqp.LQPNode) -> lqp.LQPNode:
+        if present is not input_lqp:
+            call.set_span(present, call.argument_span(name))
+        return build(present)
+
+    return skipping_null(input_lqp, len(call.context), build_present)
 
 
 @dataclass(frozen=True)
@@ -193,7 +214,7 @@ class AggregateFunction(ListFunction, Aggregate):
                 operand=present,
             )
 
-        return skipping_null(operand, len(cardinality), fold)
+        return _skipping_null(call, "operand", operand, fold)
 
 
 @dataclass(frozen=True)
@@ -250,10 +271,7 @@ class GroupFunction(ListFunction):
             )
 
         # Of an optional list, the result is null where the list is.
-        def group(present: lqp.LQPNode) -> lqp.LQPNode:
-            return self._group(call, present)
-
-        return skipping_null(input_lqp, len(call.context), group)
+        return _skipping_null(call, "input", input_lqp, partial(self._group, call))
 
     def _group(self, call: Call, input_lqp: lqp.LQPNode) -> lqp.LQPNode:
         """`group` of `input_lqp`, a list per row of the enclosing context K
@@ -413,11 +431,11 @@ class FlattenFunction(ListFunction):
                 call.span,
             )
 
-        # Of an optional list, the result is null where the list is; a null
-        # inner list adds no elements.
+        # Of an optional list, the result is null where the list is.
         def concatenate(present: lqp.LQPNode) -> lqp.LQPNode:
             return lqp.FlattenNode(
-                # Concatenating keeps the elements as they are.
+                # Concatenating keeps the elements as they are; a null inner
+                # list adds none.
                 output_type=NqlType(
                     input_type.element,
                     (*context, Axis(Alignment(Minted.ROWS), optional=False)),
@@ -426,7 +444,7 @@ class FlattenFunction(ListFunction):
                 input=present,
             )
 
-        return skipping_null(input_lqp, len(context), concatenate)
+        return _skipping_null(call, "input", input_lqp, concatenate)
 
 
 @dataclass(frozen=True)
