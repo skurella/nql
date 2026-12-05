@@ -6,7 +6,7 @@ from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.functions.kernels import Aggregate, attempt
 from nql.planner import lqp
-from nql.types import NqlType, struct_element
+from nql.types import NqlType, is_optional_at, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
@@ -84,10 +84,17 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     def keep_matching(elements: Value, keeps: Value) -> Value:
         if (error := error_among([elements, keeps])) is not None:
             return error
+        if elements is None:
+            # A null list, in a row a step on an optional value skips.
+            return None
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
         if (error := error_among(keeps)) is not None:
             return error
+        if any(keep is None for keep in keeps):
+            # A predicate over a null lifted in, in a row a step on an
+            # optional value skips.
+            return None
         assert all(type(keep) is bool for keep in keeps)
         return [element for element, keep in zip(elements, keeps, strict=True) if keep]
 
@@ -115,6 +122,9 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     def group_rows(rows: Value, row_keys: Value) -> Value:
         if (error := error_among([rows, row_keys])) is not None:
             return error
+        if rows is None:
+            # A null list, in a row a step on an optional value skips.
+            return None
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
         if (error := first_error(row_keys)) is not None:
@@ -123,11 +133,16 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
         for row, row_key in zip(rows, row_keys, strict=True):
             assert isinstance(row_key, dict)
             value_row: Value
-            if isinstance(row, ErrorValue):
-                value_row = row
-            else:
-                assert isinstance(row, dict)
-                value_row = {name: field for name, field in row.items() if name not in dropped}
+            match row:
+                case ErrorValue():
+                    value_row = row
+                case None:
+                    # A null in a row a step on an optional value skips.
+                    value_row = row
+                case dict():
+                    value_row = {name: field for name, field in row.items() if name not in dropped}
+                case _:
+                    raise AssertionError(f"a group row {row!r}")
             groups.setdefault(_frozen(row_key), (row_key, []))[1].append(value_row)
         return [{"key": group_key, "value": members} for group_key, members in groups.values()]
 
@@ -150,9 +165,16 @@ def _concatenate_axes(value: Value, depth: int) -> Value:
     Empty and null nested lists contribute no elements; a nested list that
     is an error value makes the whole result that error."""
     assert depth >= 1
-    if isinstance(value, ErrorValue):
-        return value
-    assert isinstance(value, list)
+    match value:
+        case ErrorValue():
+            return value
+        case None:
+            # A null list, in a row a step on an optional value skips.
+            return value
+        case list():
+            pass
+        case _:
+            raise AssertionError(f"flatten of {value!r}")
     if depth == 1:
         return value
     elements: list[Value] = []
@@ -177,20 +199,36 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(value: Value, function: Aggregate, result_depth: int) -> Value:
+def _aggregate(
+    value: Value, function: Aggregate, result_depth: int, *, optional_elements: bool
+) -> Value:
     """Once per row of the aggregate's result cardinality, its first
     `result_depth` axes, reduces the list there with `function`: its
     elements are the values on the operand's next axis, lists when the
     operand has more axes. A list that is an error value gives that error;
     so does an element that is one, unless the function takes error
-    elements. A function that raises gives an error value."""
+    elements. A function that raises gives an error value.
+    `optional_elements` says whether the operand's type lets its elements
+    be null."""
 
     def fold(operand_row: Value) -> Value:
-        if isinstance(operand_row, ErrorValue):
-            return operand_row
-        assert isinstance(operand_row, list)
+        match operand_row:
+            case ErrorValue():
+                return operand_row
+            case None:
+                # A null list, in a row a step on an optional value skips.
+                return operand_row
+            case list():
+                pass
+            case _:
+                raise AssertionError(f"an aggregate of {operand_row!r}")
         if not function.takes_error_elements and (error := error_among(operand_row)) is not None:
             return error
+        # A null element where the type says present was lifted in, in a
+        # row a step on an optional value skips.
+        skipped_row = not optional_elements and any(item is None for item in operand_row)
+        if skipped_row:
+            return None
         return attempt(lambda: function.apply(operand_row))
 
     return _apply_per_row(result_depth, fold, value)
@@ -210,6 +248,27 @@ def _has_value(value: Value) -> Value:
     if isinstance(value, ErrorValue):
         return value
     return value is not None
+
+
+def _restore_null(value: Value, mask: Value, depth: int) -> Value:
+    """`value` made null in each row of its first `depth` axes where `mask`
+    is null (lqp.RestoreNullNode): what `value` holds there, error values
+    included, is dropped. An error value in `mask` gives that error."""
+    match mask:
+        case None | ErrorValue():
+            return mask
+        case _:
+            pass
+    if depth == 0:
+        return value
+    if isinstance(value, ErrorValue):
+        return value
+    assert isinstance(mask, list)
+    assert isinstance(value, list)
+    return [
+        _restore_null(value_row, mask_row, depth - 1)
+        for value_row, mask_row in zip(value, mask, strict=True)
+    ]
 
 
 def _assert_present(value: Value) -> Value:
@@ -301,7 +360,17 @@ class Executor:
                 return operator.apply(self._value(operand))
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self._value(operand)
-                return _aggregate(operand_value, function, len(node.output_type.cardinality))
+                result_depth = len(node.output_type.cardinality)
+                optional_elements = is_optional_at(operand.output_type, result_depth + 1)
+                return _aggregate(
+                    operand_value, function, result_depth, optional_elements=optional_elements
+                )
+            case lqp.AssumePresentNode(input=input_node):
+                # Only the type changes: a null value stays null, and the
+                # RestoreNullNode over the body makes its rows null again.
+                return self._value(input_node)
+            case lqp.RestoreNullNode(value=value, mask=mask, depth=depth):
+                return _restore_null(self._value(value), self._value(mask), depth)
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 return _apply_per_row(
                     len(node.output_type.cardinality),

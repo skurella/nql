@@ -135,7 +135,11 @@ class Scope:
         """This scope with `frames` pushed in a new context: what is built
         under them is built once per row of `context`. A projection, a value
         projection, a filter and a function argument enter their element's
-        frames."""
+        frames. A context's rows are present: a step on an optional value
+        enters the value typed present."""
+        assert all(not axis.optional for axis in context.cardinality), (
+            "a context has an optional axis"
+        )
         for frame in frames:
             match frame:
                 case InputFrame(input_lqp=input_lqp):

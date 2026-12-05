@@ -692,40 +692,6 @@
       | ^^^^^^^^^
   '''
 # ---
-# name: test_optional[customer.address.city ?? "none"]
-  '''
-  query: customer.address.city ?? "none"
-  ast:
-    coalesce @0:31
-      dot @0:21
-        name_ref "customer" @0:8
-        dot @0:21
-          field_access "address" @0:16
-          field_access "city" @0:21
-      literal 'none' @25:31
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | customer.address.city ?? "none"
-      | ^^^^^^^^
-  '''
-# ---
-# name: test_optional[customer.address.city]
-  '''
-  query: customer.address.city
-  ast:
-    dot @0:21
-      name_ref "customer" @0:8
-      dot @0:21
-        field_access "address" @0:16
-        field_access "city" @0:21
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | customer.address.city
-      | ^^^^^^^^
-  '''
-# ---
 # name: test_optional[empty_zs + 1]
   '''
   query: empty_zs + 1
@@ -2078,21 +2044,6 @@
     false
   '''
 # ---
-# name: test_optional[has_value(transcript.marks)]
-  '''
-  query: has_value(transcript.marks)
-  ast:
-    call "has_value" @0:27
-      dot @10:26
-        name_ref "transcript" @10:20
-        field_access "marks" @10:26
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | has_value(transcript.marks)
-      |           ^^^^^^^^^^
-  '''
-# ---
 # name: test_optional[has_value(ys) and ys!.(it > 0)]
   '''
   query: has_value(ys) and ys!.(it > 0)
@@ -2711,26 +2662,6 @@
     '!' found null
   '''
 # ---
-# name: test_optional[marks.(it).(it ?? 0)]
-  '''
-  query: marks.(it).(it ?? 0)
-  ast:
-    dot @0:20
-      name_ref "marks" @0:5
-      dot @0:20
-        value_projection @0:10
-          name_ref "it" @7:9
-        value_projection @0:20
-          coalesce @12:19
-            name_ref "it" @12:14
-            literal 0 @18:19
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | marks.(it).(it ?? 0)
-      | ^^^^^^^^^^
-  '''
-# ---
 # name: test_optional[marks[has_value(it)].(it!)]
   '''
   query: marks[has_value(it)].(it!)
@@ -2928,37 +2859,6 @@
     %7 = aggregate min %6 : int?
   execution error:
     division by zero
-  '''
-# ---
-# name: test_optional[nested.(has_value(it))]
-  '''
-  query: nested.(has_value(it))
-  ast:
-    dot @0:22
-      name_ref "nested" @0:6
-      value_projection @0:22
-        call "has_value" @8:21
-          name_ref "it" @18:20
-  unsupported:
-    steps on a list of optional lists are not supported yet
-  
-    1 | nested.(has_value(it))
-      | ^^^^^^
-  '''
-# ---
-# name: test_optional[nested.(it)]
-  '''
-  query: nested.(it)
-  ast:
-    dot @0:11
-      name_ref "nested" @0:6
-      value_projection @0:11
-        name_ref "it" @8:10
-  unsupported:
-    steps on a list of optional lists are not supported yet
-  
-    1 | nested.(it)
-      | ^^^^^^
   '''
 # ---
 # name: test_optional[not flag]
@@ -3401,78 +3301,6 @@
     '!' found null
   '''
 # ---
-# name: test_optional[people.(scores.(it))]
-  '''
-  query: people.(scores.(it))
-  ast:
-    dot @0:20
-      name_ref "people" @0:6
-      value_projection @0:20
-        dot @8:19
-          name_ref "scores" @8:14
-          value_projection @8:19
-            name_ref "it" @16:18
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | people.(scores.(it))
-      |         ^^^^^^
-  '''
-# ---
-# name: test_optional[people.address.city]
-  '''
-  query: people.address.city
-  ast:
-    dot @0:19
-      name_ref "people" @0:6
-      dot @0:19
-        field_access "address" @0:14
-        field_access "city" @0:19
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | people.address.city
-      | ^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_optional[people.address.{city}]
-  '''
-  query: people.address.{city}
-  ast:
-    dot @0:21
-      name_ref "people" @0:6
-      dot @0:21
-        field_access "address" @0:14
-        struct_projection @0:21
-          struct @15:21
-            named_field "city" @16:20
-              name_ref "city" @16:20
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | people.address.{city}
-      | ^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_optional[people.age.(it ?? 0)]
-  '''
-  query: people.age.(it ?? 0)
-  ast:
-    dot @0:20
-      name_ref "people" @0:6
-      dot @0:20
-        field_access "age" @0:10
-        value_projection @0:20
-          coalesce @12:19
-            name_ref "it" @12:14
-            literal 0 @18:19
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | people.age.(it ?? 0)
-      | ^^^^^^^^^^
-  '''
-# ---
 # name: test_optional[people.scores + five]
   '''
   query: people.scores + five
@@ -3498,24 +3326,6 @@
       null,
       []
     ]
-  '''
-# ---
-# name: test_optional[people.scores[it > 3]]
-  '''
-  query: people.scores[it > 3]
-  ast:
-    dot @0:21
-      name_ref "people" @0:6
-      bracket @0:21
-        field_access "scores" @0:13
-        binary_expr > @14:20
-          name_ref "it" @14:16
-          literal 3 @19:20
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | people.scores[it > 3]
-      | ^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional[people.scores]
@@ -3724,68 +3534,6 @@
     9.5
   '''
 # ---
-# name: test_optional[r.(f)]
-  '''
-  query: r.(f)
-  ast:
-    dot @0:5
-      name_ref "r" @0:1
-      value_projection @0:5
-        name_ref "f" @3:4
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | r.(f)
-      | ^
-  '''
-# ---
-# name: test_optional[r.f ?? 0]
-  '''
-  query: r.f ?? 0
-  ast:
-    coalesce @0:8
-      dot @0:3
-        name_ref "r" @0:1
-        field_access "f" @0:3
-      literal 0 @7:8
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | r.f ?? 0
-      | ^
-  '''
-# ---
-# name: test_optional[r.f]
-  '''
-  query: r.f
-  ast:
-    dot @0:3
-      name_ref "r" @0:1
-      field_access "f" @0:3
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | r.f
-      | ^
-  '''
-# ---
-# name: test_optional[r.{f}]
-  '''
-  query: r.{f}
-  ast:
-    dot @0:5
-      name_ref "r" @0:1
-      struct_projection @0:5
-        struct @2:5
-          named_field "f" @3:4
-            name_ref "f" @3:4
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | r.{f}
-      | ^
-  '''
-# ---
 # name: test_optional[r5 ?? {f: 1.5}]
   '''
   query: r5 ?? {f: 1.5}
@@ -3833,20 +3581,6 @@
     %2 = field_access %1 "f" : int
   result:
     5
-  '''
-# ---
-# name: test_optional[r5.f]
-  '''
-  query: r5.f
-  ast:
-    dot @0:4
-      name_ref "r5" @0:2
-      field_access "f" @0:4
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | r5.f
-      | ^^
   '''
 # ---
 # name: test_optional[rows.(1)]
@@ -4199,20 +3933,6 @@
     ]
   '''
 # ---
-# name: test_optional[s.g]
-  '''
-  query: s.g
-  ast:
-    dot @0:3
-      name_ref "s" @0:1
-      field_access "g" @0:3
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | s.g
-      | ^
-  '''
-# ---
 # name: test_optional[s_null ?? s]
   '''
   query: s_null ?? s
@@ -4251,34 +3971,6 @@
   
     1 | s_null ?? {g: mark, marks: xs}
       |           ^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_optional[s_null.g]
-  '''
-  query: s_null.g
-  ast:
-    dot @0:8
-      name_ref "s_null" @0:6
-      field_access "g" @0:8
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | s_null.g
-      | ^^^^^^
-  '''
-# ---
-# name: test_optional[s_null.marks]
-  '''
-  query: s_null.marks
-  ast:
-    dot @0:12
-      name_ref "s_null" @0:6
-      field_access "marks" @0:12
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | s_null.marks
-      | ^^^^^^
   '''
 # ---
 # name: test_optional[sum(grid)]
@@ -4415,39 +4107,6 @@
   
     1 | sum(xs.(max(xs[it > 5])))
       | ^^^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_optional[transcript.marks]
-  '''
-  query: transcript.marks
-  ast:
-    dot @0:16
-      name_ref "transcript" @0:10
-      field_access "marks" @0:16
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | transcript.marks
-      | ^^^^^^^^^^
-  '''
-# ---
-# name: test_optional[transcripts.marks.{a: it}]
-  '''
-  query: transcripts.marks.{a: it}
-  ast:
-    dot @0:25
-      name_ref "transcripts" @0:11
-      dot @0:25
-        field_access "marks" @0:17
-        struct_projection @0:25
-          struct @18:25
-            named_field "a" @19:24
-              name_ref "it" @22:24
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | transcripts.marks.{a: it}
-      | ^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional[transcripts.marks]
@@ -5337,39 +4996,6 @@
     %1 = assert_present %0 depth 0 : int @ (A,)
   execution error:
     '!' found null
-  '''
-# ---
-# name: test_optional[ys.(it + 1)]
-  '''
-  query: ys.(it + 1)
-  ast:
-    dot @0:11
-      name_ref "ys" @0:2
-      value_projection @0:11
-        binary_expr + @4:10
-          name_ref "it" @4:6
-          literal 1 @9:10
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | ys.(it + 1)
-      | ^^
-  '''
-# ---
-# name: test_optional[ys[it > 1]]
-  '''
-  query: ys[it > 1]
-  ast:
-    bracket @0:10
-      name_ref "ys" @0:2
-      binary_expr > @3:9
-        name_ref "it" @3:5
-        literal 1 @8:9
-  unsupported:
-    steps on an optional value are not supported yet
-  
-    1 | ys[it > 1]
-      | ^^
   '''
 # ---
 # name: test_optional[zs + 1]

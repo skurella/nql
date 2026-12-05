@@ -7,6 +7,7 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.type_spans import typed_spans
+from tests.catalogs import build_optional_catalog
 
 TYPE_SPAN_QUERIES = [
     "{a: 1, b: a + 1}",
@@ -28,8 +29,7 @@ TYPE_SPAN_QUERIES = [
 ]
 
 
-@pytest.mark.parametrize("source", TYPE_SPAN_QUERIES)
-def test_typed_spans(source: str, parser: Parser, catalog: SchemaCatalog, snapshot: Any) -> None:
+def _typed_span_lines(source: str, parser: Parser, catalog: SchemaCatalog) -> str:
     node = parser.parse(source)
     builder = Builder(catalog)
     builder.build(node)
@@ -38,7 +38,28 @@ def test_typed_spans(source: str, parser: Parser, catalog: SchemaCatalog, snapsh
         f"{span!r} {source[span.start : span.end]}: {formatter.format(nql_type)}"
         for span, nql_type in typed_spans(node, builder)
     ]
-    assert "\n".join(lines) + "\n" == snapshot
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("source", TYPE_SPAN_QUERIES)
+def test_typed_spans(source: str, parser: Parser, catalog: SchemaCatalog, snapshot: Any) -> None:
+    assert _typed_span_lines(source, parser, catalog) == snapshot
+
+
+# A dot over an optional value has its own entry, its value null where its
+# source is; a step inside it that spans the same text gives way to it.
+OPTIONAL_TYPE_SPAN_QUERIES = [
+    "r.f",
+    "customer.address.city",
+    "ys[it > 1]",
+    "r5.(q => q.f + 1)",
+    "s.marks.(it + 1)",
+]
+
+
+@pytest.mark.parametrize("source", OPTIONAL_TYPE_SPAN_QUERIES)
+def test_typed_spans_over_optional_values(source: str, parser: Parser, snapshot: Any) -> None:
+    assert _typed_span_lines(source, parser, build_optional_catalog()) == snapshot
 
 
 def test_typed_spans_share_alignment_names_with_plan(

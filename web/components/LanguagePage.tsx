@@ -71,7 +71,8 @@ export default function LanguagePage() {
 
               <FeatureBlock name="Optional values">
                 <p className="prose">
-                  A projection or filter of a null value gives null.
+                  An aggregate, <code>group</code> or <code>flatten</code> of a null list gives
+                  null.
                 </p>
               </FeatureBlock>
 

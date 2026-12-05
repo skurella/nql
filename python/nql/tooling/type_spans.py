@@ -11,20 +11,27 @@ from nql.types import NqlType
 def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlType]]:
     """Every expression node of a built AST with its source span and
     inferred type, in source order, outer spans before the spans inside
-    them: in `x.a.b`, `x.a.b`, `x.a`, `x`. A dot has no entry of its own:
-    its last step spans the same text with the same type. A named field
+    them: in `x.a.b`, `x.a.b`, `x.a`, `x`. A dot spans the same text as
+    the node its body ends with, and its entry is the dot's: the value of
+    the whole, made null where its source is. The nodes of its body each
+    have their type inside the dot, per present element. A named field
     (`name: value`) and a named argument (`by: {...}`) also get an entry,
     spanning name and value, with the value's type. A keyless field spans
-    only its value, which already has an entry, and a `*` field has none. A binder's name (`c` in
-    `x.(c => ...)`) gets the type of the value it binds, the type `it` would
-    have there."""
+    only its value, which already has an entry, and a `*` field has none. A
+    binder's name (`c` in `x.(c => ...)`) gets the type of the value it
+    binds, the type `it` would have there."""
     entries: list[tuple[Span, NqlType]] = []
 
     def walk_binder(binder: ast.Binder | None) -> None:
         if binder is not None:
             entries.append((binder.span, builder.type_of(binder)))
 
-    def walk(node: ast.Expression | ast.Field | ast.NamedArgument) -> None:
+    def walk(
+        node: ast.Expression | ast.Field | ast.NamedArgument, dot_span: Span | None = None
+    ) -> None:
+        """Add the entries of `node` and the nodes inside it. `dot_span` is
+        the span of the dot whose body `node` is, when `node` is that
+        body: a body node spanning the same text gives way to the dot."""
         match node:
             case ast.NamedField(expr=expr) | ast.NamedArgument(expr=expr):
                 if node.span != expr.span:
@@ -34,12 +41,15 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
             case ast.Star():
                 return
             case ast.Dot(source=source, body=body):
+                if node.span != dot_span:
+                    entries.append((node.span, builder.type_of(node)))
                 walk(source)
-                walk(body)
+                walk(body, node.span)
                 return
             case _:
                 pass
-        entries.append((node.span, builder.type_of(node)))
+        if node.span != dot_span:
+            entries.append((node.span, builder.type_of(node)))
         match node:
             case ast.Literal() | ast.NameRef() | ast.FieldAccess():
                 pass

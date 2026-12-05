@@ -1,0 +1,2979 @@
+# serializer version: 1
+# name: test_optional_steps[(nested.(it)).(it)]
+  '''
+  query: (nested.(it)).(it)
+  ast:
+    dot @0:18
+      dot @1:12
+        name_ref "nested" @1:7
+        value_projection @1:12
+          name_ref "it" @9:11
+      value_projection @0:18
+        name_ref "it" @15:17
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[customer.(address.(city))]
+  '''
+  query: customer.(address.(city))
+  ast:
+    dot @0:25
+      name_ref "customer" @0:8
+      value_projection @0:25
+        dot @10:24
+          name_ref "address" @10:17
+          value_projection @10:24
+            name_ref "city" @19:23
+  type: text?
+  plan:
+    %0 = scan 'customer' : {address: {city: text}?}?
+    %1 = assume_present %0 depth 0 : {address: {city: text}?}
+    %2 = field_access %1 "address" : {city: text}?
+    %3 = assume_present %2 depth 0 : {city: text}
+    %4 = field_access %3 "city" : text
+    %5 = restore_null %4 mask %2 depth 0 : text?
+    %6 = restore_null %5 mask %0 depth 0 : text?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[customer.address.city ?? "none"]
+  '''
+  query: customer.address.city ?? "none"
+  ast:
+    coalesce @0:31
+      dot @0:21
+        name_ref "customer" @0:8
+        dot @0:21
+          field_access "address" @0:16
+          field_access "city" @0:21
+      literal 'none' @25:31
+  type: text
+  plan:
+    %0 = scan 'customer' : {address: {city: text}?}?
+    %1 = assume_present %0 depth 0 : {address: {city: text}?}
+    %2 = field_access %1 "address" : {city: text}?
+    %3 = assume_present %2 depth 0 : {city: text}
+    %4 = field_access %3 "city" : text
+    %5 = restore_null %4 mask %2 depth 0 : text?
+    %6 = restore_null %5 mask %0 depth 0 : text?
+    %7 = literal 'none' : text
+    %8 = coalesce %6 %7 to_float False : text
+  result:
+    "none"
+  '''
+# ---
+# name: test_optional_steps[customer.address.city]
+  '''
+  query: customer.address.city
+  ast:
+    dot @0:21
+      name_ref "customer" @0:8
+      dot @0:21
+        field_access "address" @0:16
+        field_access "city" @0:21
+  type: text?
+  plan:
+    %0 = scan 'customer' : {address: {city: text}?}?
+    %1 = assume_present %0 depth 0 : {address: {city: text}?}
+    %2 = field_access %1 "address" : {city: text}?
+    %3 = assume_present %2 depth 0 : {city: text}
+    %4 = field_access %3 "city" : text
+    %5 = restore_null %4 mask %2 depth 0 : text?
+    %6 = restore_null %5 mask %0 depth 0 : text?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[deep.(it).(it).(it + 1)]
+  '''
+  query: deep.(it).(it).(it + 1)
+  ast:
+    dot @0:23
+      name_ref "deep" @0:4
+      dot @0:23
+        value_projection @0:9
+          name_ref "it" @6:8
+        dot @0:23
+          value_projection @0:14
+            name_ref "it" @11:13
+          value_projection @0:23
+            binary_expr + @16:22
+              name_ref "it" @16:18
+              literal 1 @21:22
+  type: int @ (A, B, C?)
+  plan:
+    %0 = scan 'deep' : int @ (A, B, C?)
+    %1 = assume_present %0 depth 2 : int @ (A, B, C)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A, B, C)
+    %4 = binary_expr + %1 %3 : int @ (A, B, C)
+    %5 = restore_null %4 mask %0 depth 2 : int @ (A, B, C?)
+  result:
+    [
+      [
+        [
+          2
+        ],
+        null
+      ],
+      [
+        null,
+        [
+          3,
+          4
+        ]
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[deep.(it.(it))]
+  '''
+  query: deep.(it.(it))
+  ast:
+    dot @0:14
+      name_ref "deep" @0:4
+      value_projection @0:14
+        dot @6:13
+          name_ref "it" @6:8
+          value_projection @6:13
+            name_ref "it" @10:12
+  type: int @ (A, B, C?)
+  plan:
+    %0 = scan 'deep' : int @ (A, B, C?)
+  result:
+    [
+      [
+        [
+          1
+        ],
+        null
+      ],
+      [
+        null,
+        [
+          2,
+          3
+        ]
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[empty_zs.(it + 1)]
+  '''
+  query: empty_zs.(it + 1)
+  ast:
+    dot @0:17
+      name_ref "empty_zs" @0:8
+      value_projection @0:17
+        binary_expr + @10:16
+          name_ref "it" @10:12
+          literal 1 @15:16
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'empty_zs' : int @ (A?,)
+    %1 = assume_present %0 depth 0 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr + %1 %3 : int @ (A,)
+    %5 = restore_null %4 mask %0 depth 0 : int @ (A?,)
+  result:
+    []
+  '''
+# ---
+# name: test_optional_steps[grid.(it).(it + 1)]
+  '''
+  query: grid.(it).(it + 1)
+  ast:
+    dot @0:18
+      name_ref "grid" @0:4
+      dot @0:18
+        value_projection @0:9
+          name_ref "it" @6:8
+        value_projection @0:18
+          binary_expr + @11:17
+            name_ref "it" @11:13
+            literal 1 @16:17
+  type: int @ (A?, B)
+  plan:
+    %0 = scan 'grid' : int @ (A?, B)
+    %1 = assume_present %0 depth 0 : int @ (A, B)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A, B)
+    %4 = binary_expr + %1 %3 : int @ (A, B)
+    %5 = restore_null %4 mask %0 depth 0 : int @ (A?, B)
+  result:
+    [
+      [
+        2
+      ],
+      [
+        3,
+        4
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_steps[has_value(transcript.marks)]
+  '''
+  query: has_value(transcript.marks)
+  ast:
+    call "has_value" @0:27
+      dot @10:26
+        name_ref "transcript" @10:20
+        field_access "marks" @10:26
+  type: bool
+  plan:
+    %0 = scan 'transcript' : {marks: int? @ (A,)}?
+    %1 = assume_present %0 depth 0 : {marks: int? @ (A,)}
+    %2 = field_access %1 "marks" : int? @ (A,)
+    %3 = restore_null %2 mask %0 depth 0 : int? @ (A?,)
+    %4 = has_value %3 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_optional_steps[marks.(it).(it ?? 0)]
+  '''
+  query: marks.(it).(it ?? 0)
+  ast:
+    dot @0:20
+      name_ref "marks" @0:5
+      dot @0:20
+        value_projection @0:10
+          name_ref "it" @7:9
+        value_projection @0:20
+          coalesce @12:19
+            name_ref "it" @12:14
+            literal 0 @18:19
+  annotation error:
+    '??' needs an optional value on its left
+  
+    1 | marks.(it).(it ?? 0)
+      |             ^^
+  '''
+# ---
+# name: test_optional_steps[marks.(it.(it + 1))]
+  '''
+  query: marks.(it.(it + 1))
+  ast:
+    dot @0:19
+      name_ref "marks" @0:5
+      value_projection @0:19
+        dot @7:18
+          name_ref "it" @7:9
+          value_projection @7:18
+            binary_expr + @11:17
+              name_ref "it" @11:13
+              literal 1 @16:17
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = assume_present %0 depth 1 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr + %1 %3 : int @ (A,)
+    %5 = restore_null %4 mask %0 depth 1 : int? @ (A,)
+  result:
+    [
+      7,
+      null,
+      9
+    ]
+  '''
+# ---
+# name: test_optional_steps[nested | it.(it).(it + 1)]
+  '''
+  query: nested | it.(it).(it + 1)
+  ast:
+    pipe @0:25
+      input:
+        name_ref "nested" @0:6
+      body:
+        dot @9:25
+          name_ref "it" @9:11
+          dot @9:25
+            value_projection @9:16
+              name_ref "it" @13:15
+            value_projection @9:25
+              binary_expr + @18:24
+                name_ref "it" @18:20
+                literal 1 @23:24
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = assume_present %0 depth 1 : int @ (A, B)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A, B)
+    %4 = binary_expr + %1 %3 : int @ (A, B)
+    %5 = restore_null %4 mask %0 depth 1 : int @ (A, B?)
+  result:
+    [
+      [
+        2,
+        3
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[nested.(has_value(it))]
+  '''
+  query: nested.(has_value(it))
+  ast:
+    dot @0:22
+      name_ref "nested" @0:6
+      value_projection @0:22
+        call "has_value" @8:21
+          name_ref "it" @18:20
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = has_value %0 : bool @ (A,)
+  result:
+    [
+      true,
+      false,
+      true
+    ]
+  '''
+# ---
+# name: test_optional_steps[nested.(it).(it + 1)]
+  '''
+  query: nested.(it).(it + 1)
+  ast:
+    dot @0:20
+      name_ref "nested" @0:6
+      dot @0:20
+        value_projection @0:11
+          name_ref "it" @8:10
+        value_projection @0:20
+          binary_expr + @13:19
+            name_ref "it" @13:15
+            literal 1 @18:19
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = assume_present %0 depth 1 : int @ (A, B)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A, B)
+    %4 = binary_expr + %1 %3 : int @ (A, B)
+    %5 = restore_null %4 mask %0 depth 1 : int @ (A, B?)
+  result:
+    [
+      [
+        2,
+        3
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[nested.(it)]
+  '''
+  query: nested.(it)
+  ast:
+    dot @0:11
+      name_ref "nested" @0:6
+      value_projection @0:11
+        name_ref "it" @8:10
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[nested.{n: it}]
+  '''
+  query: nested.{n: it}
+  ast:
+    dot @0:14
+      name_ref "nested" @0:6
+      struct_projection @0:14
+        struct @7:14
+          named_field "n" @8:13
+            name_ref "it" @11:13
+  type: {n: int @ (B?,)} @ (A,)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = projection from %1 {n: %0} : {n: int @ (B?,)} @ (A,)
+  result:
+    [
+      {
+        "n": [
+          1,
+          2
+        ]
+      },
+      {
+        "n": null
+      },
+      {
+        "n": []
+      }
+    ]
+  '''
+# ---
+# name: test_optional_steps[nested[has_value(it)]]
+  '''
+  query: nested[has_value(it)]
+  ast:
+    bracket @0:21
+      name_ref "nested" @0:6
+      call "has_value" @7:20
+        name_ref "it" @17:19
+  type: int @ (C, B?)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = has_value %0 : bool @ (A,)
+    %2 = filter %0 by %1 : int @ (C, B?)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[opt_rows.{k}]
+  '''
+  query: opt_rows.{k}
+  ast:
+    dot @0:12
+      name_ref "opt_rows" @0:8
+      struct_projection @0:12
+        struct @9:12
+          named_field "k" @10:11
+            name_ref "k" @10:11
+  type: {k: int} @ (A?,)
+  plan:
+    %0 = scan 'opt_rows' : {k: int} @ (A?,)
+    %1 = assume_present %0 depth 0 : {k: int} @ (A,)
+    %2 = field_access %1 "k" : int @ (A,)
+    %3 = projection from %1 {k: %2} : {k: int} @ (A,)
+    %4 = restore_null %3 mask %0 depth 0 : {k: int} @ (A?,)
+  result:
+    [
+      {
+        "k": 1
+      }
+    ]
+  '''
+# ---
+# name: test_optional_steps[opt_rows[k > 0].k]
+  '''
+  query: opt_rows[k > 0].k
+  ast:
+    dot @0:17
+      bracket @0:15
+        name_ref "opt_rows" @0:8
+        binary_expr > @9:14
+          name_ref "k" @9:10
+          literal 0 @13:14
+      field_access "k" @0:17
+  type: int @ (B?,)
+  plan:
+    %0 = scan 'opt_rows' : {k: int} @ (A?,)
+    %1 = assume_present %0 depth 0 : {k: int} @ (A,)
+    %2 = field_access %1 "k" : int @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %2 %4 : bool @ (A,)
+    %6 = filter %1 by %5 : {k: int} @ (B,)
+    %7 = restore_null %6 mask %0 depth 0 : {k: int} @ (B?,)
+    %8 = assume_present %7 depth 0 : {k: int} @ (B,)
+    %9 = field_access %8 "k" : int @ (B,)
+    %10 = restore_null %9 mask %7 depth 0 : int @ (B?,)
+  result:
+    [
+      1
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.(address.(city))]
+  '''
+  query: people.(address.(city))
+  ast:
+    dot @0:23
+      name_ref "people" @0:6
+      value_projection @0:23
+        dot @8:22
+          name_ref "address" @8:15
+          value_projection @8:22
+            name_ref "city" @17:21
+  type: text? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = assume_present %1 depth 1 : {city: text} @ (A,)
+    %3 = field_access %2 "city" : text @ (A,)
+    %4 = restore_null %3 mask %1 depth 1 : text? @ (A,)
+  result:
+    [
+      "London",
+      null,
+      "Paris"
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.(address.(flatten(xs.(xs.(city)))))]
+  '''
+  query: people.(address.(flatten(xs.(xs.(city)))))
+  ast:
+    dot @0:42
+      name_ref "people" @0:6
+      value_projection @0:42
+        dot @8:41
+          name_ref "address" @8:15
+          value_projection @8:41
+            call "flatten" @17:40
+              dot @25:39
+                name_ref "xs" @25:27
+                value_projection @25:39
+                  dot @29:38
+                    name_ref "xs" @29:31
+                    value_projection @29:38
+                      name_ref "city" @33:37
+  type: text @ (A, D?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = assume_present %1 depth 1 : {city: text} @ (A,)
+    %3 = field_access %2 "city" : text @ (A,)
+    %4 = scan 'xs' : int @ (C,)
+    %5 = scan 'xs' : int @ (C,)
+    %6 = lift %5 to %2 zip_depth 0 : int @ (A, C)
+    %7 = lift %4 to %6 zip_depth 0 : int @ (A, C, C)
+    %8 = lift %3 to %7 zip_depth 1 : text @ (A, C, C)
+    %9 = flatten %8 : text @ (A, D)
+    %10 = restore_null %9 mask %1 depth 1 : text @ (A, D?)
+  result:
+    [
+      [
+        "London",
+        "London",
+        "London",
+        "London",
+        "London",
+        "London",
+        "London",
+        "London",
+        "London"
+      ],
+      null,
+      [
+        "Paris",
+        "Paris",
+        "Paris",
+        "Paris",
+        "Paris",
+        "Paris",
+        "Paris",
+        "Paris",
+        "Paris"
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.(address.(group(xs.{a: it}, by: {a}, into: {n: count(it), c: city})))]
+  '''
+  query: people.(address.(group(xs.{a: it}, by: {a}, into: {n: count(it), c: city})))
+  ast:
+    dot @0:76
+      name_ref "people" @0:6
+      value_projection @0:76
+        dot @8:75
+          name_ref "address" @8:15
+          value_projection @8:75
+            call "group" @17:74
+              dot @23:33
+                name_ref "xs" @23:25
+                struct_projection @23:33
+                  struct @26:33
+                    named_field "a" @27:32
+                      name_ref "it" @30:32
+              named_arg "by" @35:42
+                struct @39:42
+                  named_field "a" @40:41
+                    name_ref "a" @40:41
+              named_arg "into" @44:73
+                struct @50:73
+                  named_field "n" @51:63
+                    call "count" @54:63
+                      name_ref "it" @60:62
+                  named_field "c" @65:72
+                    name_ref "city" @68:72
+  type: {a: int, n: int, c: text} @ (B, D?)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
+    %2 = field_access %1 "address" : {city: text}? @ (B,)
+    %3 = assume_present %2 depth 1 : {city: text} @ (B,)
+    %4 = lift %0 to %3 zip_depth 0 : int @ (B, A)
+    %5 = projection from %4 {a: %4} : {a: int} @ (B, A)
+    %6 = field_access %5 "a" : int @ (B, A)
+    %7 = projection from %5 {a: %6} : {a: int} @ (B, A)
+    %8 = group %5 by %7 : {key: {a: int}, value: {} @ (E,)} @ (B, D)
+    %9 = field_access %8 "key" : {a: int} @ (B, D)
+    %10 = field_access %9 "a" : int @ (B, D)
+    %11 = field_access %8 "value" : {} @ (B, D, E)
+    %12 = aggregate count %11 : int @ (B, D)
+    %13 = field_access %3 "city" : text @ (B,)
+    %14 = lift %13 to %9 zip_depth 1 : text @ (B, D)
+    %15 = projection from %9 {n: %12, c: %14} : {n: int, c: text} @ (B, D)
+    %16 = field_access %15 "n" : int @ (B, D)
+    %17 = field_access %15 "c" : text @ (B, D)
+    %18 = projection from %8 {a: %10, n: %16, c: %17} : {a: int, n: int, c: text} @ (B, D)
+    %19 = restore_null %18 mask %2 depth 1 : {a: int, n: int, c: text} @ (B, D?)
+  result:
+    [
+      [
+        {
+          "a": 1,
+          "c": "London",
+          "n": 1
+        },
+        {
+          "a": 2,
+          "c": "London",
+          "n": 1
+        },
+        {
+          "a": 3,
+          "c": "London",
+          "n": 1
+        }
+      ],
+      null,
+      [
+        {
+          "a": 1,
+          "c": "Paris",
+          "n": 1
+        },
+        {
+          "a": 2,
+          "c": "Paris",
+          "n": 1
+        },
+        {
+          "a": 3,
+          "c": "Paris",
+          "n": 1
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.(address.{c: city, n: name})]
+  '''
+  query: people.(address.{c: city, n: name})
+  ast:
+    dot @0:35
+      name_ref "people" @0:6
+      value_projection @0:35
+        dot @8:34
+          name_ref "address" @8:15
+          struct_projection @8:34
+            struct @16:34
+              named_field "c" @17:24
+                name_ref "city" @20:24
+              named_field "n" @26:33
+                name_ref "name" @29:33
+  type: {c: text, n: text}? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = assume_present %1 depth 1 : {city: text} @ (A,)
+    %3 = field_access %2 "city" : text @ (A,)
+    %4 = field_access %0 "name" : text @ (A,)
+    %5 = projection from %2 {c: %3, n: %4} : {c: text, n: text} @ (A,)
+    %6 = restore_null %5 mask %1 depth 1 : {c: text, n: text}? @ (A,)
+  result:
+    [
+      {
+        "c": "London",
+        "n": "Ada"
+      },
+      null,
+      {
+        "c": "Paris",
+        "n": "Cy"
+      }
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.(scores.(five! + it))]
+  '''
+  query: people.(scores.(five! + it))
+  ast:
+    dot @0:28
+      name_ref "people" @0:6
+      value_projection @0:28
+        dot @8:27
+          name_ref "scores" @8:14
+          value_projection @8:27
+            binary_expr + @16:26
+              assert_present @16:21
+                name_ref "five" @16:20
+              name_ref "it" @24:26
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'five' : int?
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %2 = field_access %1 "scores" : int @ (A, B?)
+    %3 = assume_present %2 depth 1 : int @ (A, B)
+    %4 = lift %0 to %3 zip_depth 0 : int? @ (A, B)
+    %5 = assert_present %4 depth 2 : int @ (A, B)
+    %6 = binary_expr + %5 %3 : int @ (A, B)
+    %7 = restore_null %6 mask %2 depth 1 : int @ (A, B?)
+  result:
+    [
+      [
+        8,
+        9
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.(scores.(it * 2))]
+  '''
+  query: people.(scores.(it * 2))
+  ast:
+    dot @0:24
+      name_ref "people" @0:6
+      value_projection @0:24
+        dot @8:23
+          name_ref "scores" @8:14
+          value_projection @8:23
+            binary_expr * @16:22
+              name_ref "it" @16:18
+              literal 2 @21:22
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = assume_present %1 depth 1 : int @ (A, B)
+    %3 = literal 2 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr * %2 %4 : int @ (A, B)
+    %6 = restore_null %5 mask %1 depth 1 : int @ (A, B?)
+  result:
+    [
+      [
+        6,
+        8
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.(scores.(it))]
+  '''
+  query: people.(scores.(it))
+  ast:
+    dot @0:20
+      name_ref "people" @0:6
+      value_projection @0:20
+        dot @8:19
+          name_ref "scores" @8:14
+          value_projection @8:19
+            name_ref "it" @16:18
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = assume_present %1 depth 1 : int @ (A, B)
+    %3 = restore_null %2 mask %1 depth 1 : int @ (A, B?)
+  result:
+    [
+      [
+        3,
+        4
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.(scores[it > 3])]
+  '''
+  query: people.(scores[it > 3])
+  ast:
+    dot @0:23
+      name_ref "people" @0:6
+      value_projection @0:23
+        bracket @8:22
+          name_ref "scores" @8:14
+          binary_expr > @15:21
+            name_ref "it" @15:17
+            literal 3 @20:21
+  type: int @ (A, C?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = assume_present %1 depth 1 : int @ (A, B)
+    %3 = literal 3 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %6 = filter %2 by %5 : int @ (A, C)
+    %7 = restore_null %6 mask %1 depth 1 : int @ (A, C?)
+  result:
+    [
+      [
+        4
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.address.city]
+  '''
+  query: people.address.city
+  ast:
+    dot @0:19
+      name_ref "people" @0:6
+      dot @0:19
+        field_access "address" @0:14
+        field_access "city" @0:19
+  type: text? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = assume_present %1 depth 1 : {city: text} @ (A,)
+    %3 = field_access %2 "city" : text @ (A,)
+    %4 = restore_null %3 mask %1 depth 1 : text? @ (A,)
+  result:
+    [
+      "London",
+      null,
+      "Paris"
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.address.{city}]
+  '''
+  query: people.address.{city}
+  ast:
+    dot @0:21
+      name_ref "people" @0:6
+      dot @0:21
+        field_access "address" @0:14
+        struct_projection @0:21
+          struct @15:21
+            named_field "city" @16:20
+              name_ref "city" @16:20
+  type: {city: text}? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = assume_present %1 depth 1 : {city: text} @ (A,)
+    %3 = field_access %2 "city" : text @ (A,)
+    %4 = projection from %2 {city: %3} : {city: text} @ (A,)
+    %5 = restore_null %4 mask %1 depth 1 : {city: text}? @ (A,)
+  result:
+    [
+      {
+        "city": "London"
+      },
+      null,
+      {
+        "city": "Paris"
+      }
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.age.(it ?? 0)]
+  '''
+  query: people.age.(it ?? 0)
+  ast:
+    dot @0:20
+      name_ref "people" @0:6
+      dot @0:20
+        field_access "age" @0:10
+        value_projection @0:20
+          coalesce @12:19
+            name_ref "it" @12:14
+            literal 0 @18:19
+  annotation error:
+    '??' needs an optional value on its left
+  
+    1 | people.age.(it ?? 0)
+      |             ^^
+  '''
+# ---
+# name: test_optional_steps[people.scores.(it * 2)]
+  '''
+  query: people.scores.(it * 2)
+  ast:
+    dot @0:22
+      name_ref "people" @0:6
+      dot @0:22
+        field_access "scores" @0:13
+        value_projection @0:22
+          binary_expr * @15:21
+            name_ref "it" @15:17
+            literal 2 @20:21
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = assume_present %1 depth 1 : int @ (A, B)
+    %3 = literal 2 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr * %2 %4 : int @ (A, B)
+    %6 = restore_null %5 mask %1 depth 1 : int @ (A, B?)
+  result:
+    [
+      [
+        6,
+        8
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.scores.{s: it}]
+  '''
+  query: people.scores.{s: it}
+  ast:
+    dot @0:21
+      name_ref "people" @0:6
+      dot @0:21
+        field_access "scores" @0:13
+        struct_projection @0:21
+          struct @14:21
+            named_field "s" @15:20
+              name_ref "it" @18:20
+  type: {s: int} @ (A, B?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = assume_present %1 depth 1 : int @ (A, B)
+    %3 = projection from %2 {s: %2} : {s: int} @ (A, B)
+    %4 = restore_null %3 mask %1 depth 1 : {s: int} @ (A, B?)
+  result:
+    [
+      [
+        {
+          "s": 3
+        },
+        {
+          "s": 4
+        }
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.scores[false].(1 // 0)]
+  '''
+  query: people.scores[false].(1 // 0)
+  ast:
+    dot @0:29
+      name_ref "people" @0:6
+      dot @0:29
+        bracket @0:20
+          field_access "scores" @0:13
+          literal False @14:19
+        value_projection @0:29
+          binary_expr // @22:28
+            literal 1 @22:23
+            literal 0 @27:28
+  type: int @ (A, C?)
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %2 = field_access %1 "scores" : int @ (A, B?)
+    %3 = assume_present %2 depth 1 : int @ (A, B)
+    %4 = literal False : bool
+    %5 = lift %4 to %3 zip_depth 0 : bool @ (A, B)
+    %6 = filter %3 by %5 : int @ (A, C)
+    %7 = restore_null %6 mask %2 depth 1 : int @ (A, C?)
+    %8 = assume_present %7 depth 1 : int @ (A, C)
+    %9 = lift %0 to %8 zip_depth 0 : int @ (A, C)
+    %10 = literal 0 : int
+    %11 = lift %10 to %8 zip_depth 0 : int @ (A, C)
+    %12 = binary_expr // %9 %11 : int @ (A, C)
+    %13 = restore_null %12 mask %7 depth 1 : int @ (A, C?)
+  result:
+    [
+      [],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.scores[it > 3].(it * 2)]
+  '''
+  query: people.scores[it > 3].(it * 2)
+  ast:
+    dot @0:30
+      name_ref "people" @0:6
+      dot @0:30
+        bracket @0:21
+          field_access "scores" @0:13
+          binary_expr > @14:20
+            name_ref "it" @14:16
+            literal 3 @19:20
+        value_projection @0:30
+          binary_expr * @23:29
+            name_ref "it" @23:25
+            literal 2 @28:29
+  type: int @ (A, C?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = assume_present %1 depth 1 : int @ (A, B)
+    %3 = literal 3 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %6 = filter %2 by %5 : int @ (A, C)
+    %7 = restore_null %6 mask %1 depth 1 : int @ (A, C?)
+    %8 = assume_present %7 depth 1 : int @ (A, C)
+    %9 = literal 2 : int
+    %10 = lift %9 to %8 zip_depth 0 : int @ (A, C)
+    %11 = binary_expr * %8 %10 : int @ (A, C)
+    %12 = restore_null %11 mask %7 depth 1 : int @ (A, C?)
+  result:
+    [
+      [
+        8
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.scores[it > 3]]
+  '''
+  query: people.scores[it > 3]
+  ast:
+    dot @0:21
+      name_ref "people" @0:6
+      bracket @0:21
+        field_access "scores" @0:13
+        binary_expr > @14:20
+          name_ref "it" @14:16
+          literal 3 @19:20
+  type: int @ (A, C?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = assume_present %1 depth 1 : int @ (A, B)
+    %3 = literal 3 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %6 = filter %2 by %5 : int @ (A, C)
+    %7 = restore_null %6 mask %1 depth 1 : int @ (A, C?)
+  result:
+    [
+      [
+        4
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.{name, top: scores[it > 3]}]
+  '''
+  query: people.{name, top: scores[it > 3]}
+  ast:
+    dot @0:34
+      name_ref "people" @0:6
+      struct_projection @0:34
+        struct @7:34
+          named_field "name" @8:12
+            name_ref "name" @8:12
+          named_field "top" @14:33
+            bracket @19:33
+              name_ref "scores" @19:25
+              binary_expr > @26:32
+                name_ref "it" @26:28
+                literal 3 @31:32
+  type: {name: text, top: int @ (C?,)} @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "scores" : int @ (A, B?)
+    %3 = assume_present %2 depth 1 : int @ (A, B)
+    %4 = literal 3 : int
+    %5 = lift %4 to %3 zip_depth 0 : int @ (A, B)
+    %6 = binary_expr > %3 %5 : bool @ (A, B)
+    %7 = filter %3 by %6 : int @ (A, C)
+    %8 = restore_null %7 mask %2 depth 1 : int @ (A, C?)
+    %9 = projection from %0 {name: %1, top: %8} : {name: text, top: int @ (C?,)} @ (A,)
+  result:
+    [
+      {
+        "name": "Ada",
+        "top": [
+          4
+        ]
+      },
+      {
+        "name": "Bo",
+        "top": null
+      },
+      {
+        "name": "Cy",
+        "top": []
+      }
+    ]
+  '''
+# ---
+# name: test_optional_steps[people.{s: scores[it > 3], n: scores.(it + 1)}]
+  '''
+  query: people.{s: scores[it > 3], n: scores.(it + 1)}
+  ast:
+    dot @0:46
+      name_ref "people" @0:6
+      struct_projection @0:46
+        struct @7:46
+          named_field "s" @8:25
+            bracket @11:25
+              name_ref "scores" @11:17
+              binary_expr > @18:24
+                name_ref "it" @18:20
+                literal 3 @23:24
+          named_field "n" @27:45
+            dot @30:45
+              name_ref "scores" @30:36
+              value_projection @30:45
+                binary_expr + @38:44
+                  name_ref "it" @38:40
+                  literal 1 @43:44
+  type: {s: int @ (C?,), n: int @ (B?,)} @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = assume_present %1 depth 1 : int @ (A, B)
+    %3 = literal 3 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %6 = filter %2 by %5 : int @ (A, C)
+    %7 = restore_null %6 mask %1 depth 1 : int @ (A, C?)
+    %8 = assume_present %1 depth 1 : int @ (A, B)
+    %9 = literal 1 : int
+    %10 = lift %9 to %8 zip_depth 0 : int @ (A, B)
+    %11 = binary_expr + %8 %10 : int @ (A, B)
+    %12 = restore_null %11 mask %1 depth 1 : int @ (A, B?)
+    %13 = projection from %0 {s: %7, n: %12} : {s: int @ (C?,), n: int @ (B?,)} @ (A,)
+  result:
+    [
+      {
+        "n": [
+          4,
+          5
+        ],
+        "s": [
+          4
+        ]
+      },
+      {
+        "n": null,
+        "s": null
+      },
+      {
+        "n": [],
+        "s": []
+      }
+    ]
+  '''
+# ---
+# name: test_optional_steps[r.(all(xs.(it > f)))]
+  '''
+  query: r.(all(xs.(it > f)))
+  ast:
+    dot @0:20
+      name_ref "r" @0:1
+      value_projection @0:20
+        call "all" @3:19
+          dot @7:18
+            name_ref "xs" @7:9
+            value_projection @7:18
+              binary_expr > @11:17
+                name_ref "it" @11:13
+                name_ref "f" @16:17
+  type: bool?
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = field_access %2 "f" : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %0 %4 : bool @ (A,)
+    %6 = aggregate all %5 : bool
+    %7 = restore_null %6 mask %1 depth 0 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(any(xs.(it > f)))]
+  '''
+  query: r.(any(xs.(it > f)))
+  ast:
+    dot @0:20
+      name_ref "r" @0:1
+      value_projection @0:20
+        call "any" @3:19
+          dot @7:18
+            name_ref "xs" @7:9
+            value_projection @7:18
+              binary_expr > @11:17
+                name_ref "it" @11:13
+                name_ref "f" @16:17
+  type: bool?
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = field_access %2 "f" : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %0 %4 : bool @ (A,)
+    %6 = aggregate any %5 : bool
+    %7 = restore_null %6 mask %1 depth 0 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(avg(xs.(it + f)))]
+  '''
+  query: r.(avg(xs.(it + f)))
+  ast:
+    dot @0:20
+      name_ref "r" @0:1
+      value_projection @0:20
+        call "avg" @3:19
+          dot @7:18
+            name_ref "xs" @7:9
+            value_projection @7:18
+              binary_expr + @11:17
+                name_ref "it" @11:13
+                name_ref "f" @16:17
+  type: float?
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = field_access %2 "f" : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr + %0 %4 : int @ (A,)
+    %6 = aggregate avg %5 : float?
+    %7 = restore_null %6 mask %1 depth 0 : float?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(f ?? 0)]
+  '''
+  query: r.(f ?? 0)
+  ast:
+    dot @0:10
+      name_ref "r" @0:1
+      value_projection @0:10
+        coalesce @3:9
+          name_ref "f" @3:4
+          literal 0 @8:9
+  annotation error:
+    '??' needs an optional value on its left
+  
+    1 | r.(f ?? 0)
+      |    ^
+  '''
+# ---
+# name: test_optional_steps[r.(f)]
+  '''
+  query: r.(f)
+  ast:
+    dot @0:5
+      name_ref "r" @0:1
+      value_projection @0:5
+        name_ref "f" @3:4
+  type: int?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = restore_null %2 mask %0 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(flatten(xs.(xs.(f))))]
+  '''
+  query: r.(flatten(xs.(xs.(f))))
+  ast:
+    dot @0:24
+      name_ref "r" @0:1
+      value_projection @0:24
+        call "flatten" @3:23
+          dot @11:22
+            name_ref "xs" @11:13
+            value_projection @11:22
+              dot @15:21
+                name_ref "xs" @15:17
+                value_projection @15:21
+                  name_ref "f" @19:20
+  type: int @ (B?,)
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = scan 'xs' : int @ (A,)
+    %4 = scan 'xs' : int @ (A,)
+    %5 = lift %3 to %4 zip_depth 0 : int @ (A, A)
+    %6 = lift %2 to %5 zip_depth 0 : int @ (A, A)
+    %7 = flatten %6 : int @ (B,)
+    %8 = restore_null %7 mask %0 depth 0 : int @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(group(xs.{a: it, b: f}, by: {a}))]
+  '''
+  query: r.(group(xs.{a: it, b: f}, by: {a}))
+  ast:
+    dot @0:36
+      name_ref "r" @0:1
+      value_projection @0:36
+        call "group" @3:35
+          dot @9:25
+            name_ref "xs" @9:11
+            struct_projection @9:25
+              struct @12:25
+                named_field "a" @13:18
+                  name_ref "it" @16:18
+                named_field "b" @20:24
+                  name_ref "f" @23:24
+          named_arg "by" @27:34
+            struct @31:34
+              named_field "a" @32:33
+                name_ref "a" @32:33
+  type: {a: int, value: {b: int} @ (C,)} @ (B?,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = field_access %2 "f" : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = projection from %0 {a: %0, b: %4} : {a: int, b: int} @ (A,)
+    %6 = field_access %5 "a" : int @ (A,)
+    %7 = projection from %5 {a: %6} : {a: int} @ (A,)
+    %8 = group %5 by %7 : {key: {a: int}, value: {b: int} @ (C,)} @ (B,)
+    %9 = field_access %8 "key" : {a: int} @ (B,)
+    %10 = field_access %9 "a" : int @ (B,)
+    %11 = field_access %8 "value" : {b: int} @ (B, C)
+    %12 = projection from %8 {a: %10, value: %11} : {a: int, value: {b: int} @ (C,)} @ (B,)
+    %13 = restore_null %12 mask %1 depth 0 : {a: int, value: {b: int} @ (C,)} @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(group(xs.{a: it}, by: {k: f}))]
+  '''
+  query: r.(group(xs.{a: it}, by: {k: f}))
+  ast:
+    dot @0:33
+      name_ref "r" @0:1
+      value_projection @0:33
+        call "group" @3:32
+          dot @9:19
+            name_ref "xs" @9:11
+            struct_projection @9:19
+              struct @12:19
+                named_field "a" @13:18
+                  name_ref "it" @16:18
+          named_arg "by" @21:31
+            struct @25:31
+              named_field "k" @26:30
+                name_ref "f" @29:30
+  type: {k: int, value: {a: int} @ (C,)} @ (B?,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = projection from %0 {a: %0} : {a: int} @ (A,)
+    %2 = scan 'r' : {f: int}?
+    %3 = assume_present %2 depth 0 : {f: int}
+    %4 = field_access %3 "f" : int
+    %5 = lift %4 to %1 zip_depth 0 : int @ (A,)
+    %6 = projection from %1 {k: %5} : {k: int} @ (A,)
+    %7 = group %1 by %6 : {key: {k: int}, value: {a: int} @ (C,)} @ (B,)
+    %8 = field_access %7 "key" : {k: int} @ (B,)
+    %9 = field_access %8 "k" : int @ (B,)
+    %10 = field_access %7 "value" : {a: int} @ (B, C)
+    %11 = projection from %7 {k: %9, value: %10} : {k: int, value: {a: int} @ (C,)} @ (B,)
+    %12 = restore_null %11 mask %2 depth 0 : {k: int, value: {a: int} @ (C,)} @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(has_value(mark))]
+  '''
+  query: r.(has_value(mark))
+  ast:
+    dot @0:19
+      name_ref "r" @0:1
+      value_projection @0:19
+        call "has_value" @3:18
+          name_ref "mark" @13:17
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = has_value %0 : bool
+    %2 = scan 'r' : {f: int}?
+    %3 = restore_null %1 mask %2 depth 0 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(it!)]
+  '''
+  query: r.(it!)
+  ast:
+    dot @0:7
+      name_ref "r" @0:1
+      value_projection @0:7
+        assert_present @3:6
+          name_ref "it" @3:5
+  annotation error:
+    '!' needs an optional value
+  
+    1 | r.(it!)
+      |    ^^
+  '''
+# ---
+# name: test_optional_steps[r.(mark ?? 0)]
+  '''
+  query: r.(mark ?? 0)
+  ast:
+    dot @0:13
+      name_ref "r" @0:1
+      value_projection @0:13
+        coalesce @3:12
+          name_ref "mark" @3:7
+          literal 0 @11:12
+  type: int?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 0 : int
+    %2 = coalesce %0 %1 to_float False : int
+    %3 = scan 'r' : {f: int}?
+    %4 = restore_null %2 mask %3 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(max(xs.(it + f)))]
+  '''
+  query: r.(max(xs.(it + f)))
+  ast:
+    dot @0:20
+      name_ref "r" @0:1
+      value_projection @0:20
+        call "max" @3:19
+          dot @7:18
+            name_ref "xs" @7:9
+            value_projection @7:18
+              binary_expr + @11:17
+                name_ref "it" @11:13
+                name_ref "f" @16:17
+  type: int?
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = field_access %2 "f" : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr + %0 %4 : int @ (A,)
+    %6 = aggregate max %5 : int?
+    %7 = restore_null %6 mask %1 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(max(xs[false].(f)))]
+  '''
+  query: r.(max(xs[false].(f)))
+  ast:
+    dot @0:22
+      name_ref "r" @0:1
+      value_projection @0:22
+        call "max" @3:21
+          dot @7:20
+            bracket @7:16
+              name_ref "xs" @7:9
+              literal False @10:15
+            value_projection @7:20
+              name_ref "f" @18:19
+  type: int?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = scan 'xs' : int @ (A,)
+    %4 = literal False : bool
+    %5 = lift %4 to %3 zip_depth 0 : bool @ (A,)
+    %6 = filter %3 by %5 : int @ (B,)
+    %7 = lift %2 to %6 zip_depth 0 : int @ (B,)
+    %8 = aggregate max %7 : int?
+    %9 = restore_null %8 mask %0 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(q => group(xs.(q), by: {f}))]
+  '''
+  query: r.(q => group(xs.(q), by: {f}))
+  ast:
+    dot @0:31
+      name_ref "r" @0:1
+      value_projection @0:31
+        binder "q" @3:4
+        call "group" @8:30
+          dot @14:20
+            name_ref "xs" @14:16
+            value_projection @14:20
+              name_ref "q" @18:19
+          named_arg "by" @22:29
+            struct @26:29
+              named_field "f" @27:28
+                name_ref "f" @27:28
+  type: {f: int, value: {} @ (C,)} @ (B?,)
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = scan 'xs' : int @ (A,)
+    %3 = lift %1 to %2 zip_depth 0 : {f: int} @ (A,)
+    %4 = field_access %3 "f" : int @ (A,)
+    %5 = projection from %3 {f: %4} : {f: int} @ (A,)
+    %6 = group %3 by %5 : {key: {f: int}, value: {} @ (C,)} @ (B,)
+    %7 = field_access %6 "key" : {f: int} @ (B,)
+    %8 = field_access %7 "f" : int @ (B,)
+    %9 = field_access %6 "value" : {} @ (B, C)
+    %10 = projection from %6 {f: %8, value: %9} : {f: int, value: {} @ (C,)} @ (B,)
+    %11 = restore_null %10 mask %0 depth 0 : {f: int, value: {} @ (C,)} @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(q => group(xs.{a: it, b: q.f}, by: {a}, into: {n: count(it), s: sum(b)}))]
+  '''
+  query: r.(q => group(xs.{a: it, b: q.f}, by: {a}, into: {n: count(it), s: sum(b)}))
+  ast:
+    dot @0:76
+      name_ref "r" @0:1
+      value_projection @0:76
+        binder "q" @3:4
+        call "group" @8:75
+          dot @14:32
+            name_ref "xs" @14:16
+            struct_projection @14:32
+              struct @17:32
+                named_field "a" @18:23
+                  name_ref "it" @21:23
+                named_field "b" @25:31
+                  dot @28:31
+                    name_ref "q" @28:29
+                    field_access "f" @28:31
+          named_arg "by" @34:41
+            struct @38:41
+              named_field "a" @39:40
+                name_ref "a" @39:40
+          named_arg "into" @43:74
+            struct @49:74
+              named_field "n" @50:62
+                call "count" @53:62
+                  name_ref "it" @59:61
+              named_field "s" @64:73
+                call "sum" @67:73
+                  name_ref "b" @71:72
+  type: {a: int, n: int, s: int} @ (B?,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = lift %2 to %0 zip_depth 0 : {f: int} @ (A,)
+    %4 = field_access %3 "f" : int @ (A,)
+    %5 = projection from %0 {a: %0, b: %4} : {a: int, b: int} @ (A,)
+    %6 = field_access %5 "a" : int @ (A,)
+    %7 = projection from %5 {a: %6} : {a: int} @ (A,)
+    %8 = group %5 by %7 : {key: {a: int}, value: {b: int} @ (C,)} @ (B,)
+    %9 = field_access %8 "key" : {a: int} @ (B,)
+    %10 = field_access %9 "a" : int @ (B,)
+    %11 = field_access %8 "value" : {b: int} @ (B, C)
+    %12 = aggregate count %11 : int @ (B,)
+    %13 = field_access %11 "b" : int @ (B, C)
+    %14 = aggregate sum %13 : int @ (B,)
+    %15 = projection from %9 {n: %12, s: %14} : {n: int, s: int} @ (B,)
+    %16 = field_access %15 "n" : int @ (B,)
+    %17 = field_access %15 "s" : int @ (B,)
+    %18 = projection from %8 {a: %10, n: %16, s: %17} : {a: int, n: int, s: int} @ (B,)
+    %19 = restore_null %18 mask %1 depth 0 : {a: int, n: int, s: int} @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(q => xs.(q) | group(it, by: {z: 1}))]
+  '''
+  query: r.(q => xs.(q) | group(it, by: {z: 1}))
+  ast:
+    dot @0:39
+      name_ref "r" @0:1
+      value_projection @0:39
+        binder "q" @3:4
+        pipe @8:38
+          input:
+            dot @8:14
+              name_ref "xs" @8:10
+              value_projection @8:14
+                name_ref "q" @12:13
+          body:
+            call "group" @17:38
+              name_ref "it" @23:25
+              named_arg "by" @27:37
+                struct @31:37
+                  named_field "z" @32:36
+                    literal 1 @35:36
+  type: {z: int, value: {f: int} @ (C,)} @ (B?,)
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = scan 'xs' : int @ (A,)
+    %3 = lift %1 to %2 zip_depth 0 : {f: int} @ (A,)
+    %4 = literal 1 : int
+    %5 = lift %4 to %3 zip_depth 0 : int @ (A,)
+    %6 = projection from %3 {z: %5} : {z: int} @ (A,)
+    %7 = group %3 by %6 : {key: {z: int}, value: {f: int} @ (C,)} @ (B,)
+    %8 = field_access %7 "key" : {z: int} @ (B,)
+    %9 = field_access %8 "z" : int @ (B,)
+    %10 = field_access %7 "value" : {f: int} @ (B, C)
+    %11 = projection from %7 {z: %9, value: %10} : {z: int, value: {f: int} @ (C,)} @ (B,)
+    %12 = restore_null %11 mask %0 depth 0 : {z: int, value: {f: int} @ (C,)} @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(sum(xs.(it + f)))]
+  '''
+  query: r.(sum(xs.(it + f)))
+  ast:
+    dot @0:20
+      name_ref "r" @0:1
+      value_projection @0:20
+        call "sum" @3:19
+          dot @7:18
+            name_ref "xs" @7:9
+            value_projection @7:18
+              binary_expr + @11:17
+                name_ref "it" @11:13
+                name_ref "f" @16:17
+  type: int?
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = field_access %2 "f" : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr + %0 %4 : int @ (A,)
+    %6 = aggregate sum %5 : int
+    %7 = restore_null %6 mask %1 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(xs)]
+  '''
+  query: r.(xs)
+  ast:
+    dot @0:6
+      name_ref "r" @0:1
+      value_projection @0:6
+        name_ref "xs" @3:5
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = restore_null %0 mask %1 depth 0 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(xs[false].(f) | max(it))]
+  '''
+  query: r.(xs[false].(f) | max(it))
+  ast:
+    dot @0:27
+      name_ref "r" @0:1
+      value_projection @0:27
+        pipe @3:26
+          input:
+            dot @3:16
+              bracket @3:12
+                name_ref "xs" @3:5
+                literal False @6:11
+              value_projection @3:16
+                name_ref "f" @14:15
+          body:
+            call "max" @19:26
+              name_ref "it" @23:25
+  type: int?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = scan 'xs' : int @ (A,)
+    %4 = literal False : bool
+    %5 = lift %4 to %3 zip_depth 0 : bool @ (A,)
+    %6 = filter %3 by %5 : int @ (B,)
+    %7 = lift %2 to %6 zip_depth 0 : int @ (B,)
+    %8 = aggregate max %7 : int?
+    %9 = restore_null %8 mask %0 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.(xs[it > f])]
+  '''
+  query: r.(xs[it > f])
+  ast:
+    dot @0:14
+      name_ref "r" @0:1
+      value_projection @0:14
+        bracket @3:13
+          name_ref "xs" @3:5
+          binary_expr > @6:12
+            name_ref "it" @6:8
+            name_ref "f" @11:12
+  type: int @ (B?,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = field_access %2 "f" : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %0 %4 : bool @ (A,)
+    %6 = filter %0 by %5 : int @ (B,)
+    %7 = restore_null %6 mask %1 depth 0 : int @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.f ?? 0]
+  '''
+  query: r.f ?? 0
+  ast:
+    coalesce @0:8
+      dot @0:3
+        name_ref "r" @0:1
+        field_access "f" @0:3
+      literal 0 @7:8
+  type: int
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = restore_null %2 mask %0 depth 0 : int?
+    %4 = literal 0 : int
+    %5 = coalesce %3 %4 to_float False : int
+  result:
+    0
+  '''
+# ---
+# name: test_optional_steps[r.f]
+  '''
+  query: r.f
+  ast:
+    dot @0:3
+      name_ref "r" @0:1
+      field_access "f" @0:3
+  type: int?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = restore_null %2 mask %0 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.{f, t: xs[it > f]}]
+  '''
+  query: r.{f, t: xs[it > f]}
+  ast:
+    dot @0:20
+      name_ref "r" @0:1
+      struct_projection @0:20
+        struct @2:20
+          named_field "f" @3:4
+            name_ref "f" @3:4
+          named_field "t" @6:19
+            bracket @9:19
+              name_ref "xs" @9:11
+              binary_expr > @12:18
+                name_ref "it" @12:14
+                name_ref "f" @17:18
+  type: {f: int, t: int @ (B,)}?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = scan 'xs' : int @ (A,)
+    %4 = lift %2 to %3 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %3 %4 : bool @ (A,)
+    %6 = filter %3 by %5 : int @ (B,)
+    %7 = projection {f: %2, t: %6} : {f: int, t: int @ (B,)}
+    %8 = restore_null %7 mask %0 depth 0 : {f: int, t: int @ (B,)}?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r.{f}]
+  '''
+  query: r.{f}
+  ast:
+    dot @0:5
+      name_ref "r" @0:1
+      struct_projection @0:5
+        struct @2:5
+          named_field "f" @3:4
+            name_ref "f" @3:4
+  type: {f: int}?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = projection {f: %2} : {f: int}
+    %4 = restore_null %3 mask %0 depth 0 : {f: int}?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[r5.(f)]
+  '''
+  query: r5.(f)
+  ast:
+    dot @0:6
+      name_ref "r5" @0:2
+      value_projection @0:6
+        name_ref "f" @4:5
+  type: int?
+  plan:
+    %0 = scan 'r5' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = restore_null %2 mask %0 depth 0 : int?
+  result:
+    5
+  '''
+# ---
+# name: test_optional_steps[r5.(xs.(it + f))]
+  '''
+  query: r5.(xs.(it + f))
+  ast:
+    dot @0:16
+      name_ref "r5" @0:2
+      value_projection @0:16
+        dot @4:15
+          name_ref "xs" @4:6
+          value_projection @4:15
+            binary_expr + @8:14
+              name_ref "it" @8:10
+              name_ref "f" @13:14
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'r5' : {f: int}?
+    %2 = assume_present %1 depth 0 : {f: int}
+    %3 = field_access %2 "f" : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr + %0 %4 : int @ (A,)
+    %6 = restore_null %5 mask %1 depth 0 : int @ (A?,)
+  result:
+    [
+      6,
+      7,
+      8
+    ]
+  '''
+# ---
+# name: test_optional_steps[r5.f]
+  '''
+  query: r5.f
+  ast:
+    dot @0:4
+      name_ref "r5" @0:2
+      field_access "f" @0:4
+  type: int?
+  plan:
+    %0 = scan 'r5' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = restore_null %2 mask %0 depth 0 : int?
+  result:
+    5
+  '''
+# ---
+# name: test_optional_steps[r5.{f, g: f + 1}]
+  '''
+  query: r5.{f, g: f + 1}
+  ast:
+    dot @0:16
+      name_ref "r5" @0:2
+      struct_projection @0:16
+        struct @3:16
+          named_field "f" @4:5
+            name_ref "f" @4:5
+          named_field "g" @7:15
+            binary_expr + @10:15
+              name_ref "f" @10:11
+              literal 1 @14:15
+  type: {f: int, g: int}?
+  plan:
+    %0 = scan 'r5' : {f: int}?
+    %1 = assume_present %0 depth 0 : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = literal 1 : int
+    %4 = binary_expr + %2 %3 : int
+    %5 = projection {f: %2, g: %4} : {f: int, g: int}
+    %6 = restore_null %5 mask %0 depth 0 : {f: int, g: int}?
+  result:
+    {
+      "f": 5,
+      "g": 6
+    }
+  '''
+# ---
+# name: test_optional_steps[rows.(it.(f))]
+  '''
+  query: rows.(it.(f))
+  ast:
+    dot @0:13
+      name_ref "rows" @0:4
+      value_projection @0:13
+        dot @6:12
+          name_ref "it" @6:8
+          value_projection @6:12
+            name_ref "f" @10:11
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = assume_present %0 depth 1 : {f: int} @ (A,)
+    %2 = field_access %1 "f" : int @ (A,)
+    %3 = restore_null %2 mask %0 depth 1 : int? @ (A,)
+  result:
+    [
+      5,
+      null,
+      -1
+    ]
+  '''
+# ---
+# name: test_optional_steps[rows.(it.(sum(xs.(it + f))))]
+  '''
+  query: rows.(it.(sum(xs.(it + f))))
+  ast:
+    dot @0:28
+      name_ref "rows" @0:4
+      value_projection @0:28
+        dot @6:27
+          name_ref "it" @6:8
+          value_projection @6:27
+            call "sum" @10:26
+              dot @14:25
+                name_ref "xs" @14:16
+                value_projection @14:25
+                  binary_expr + @18:24
+                    name_ref "it" @18:20
+                    name_ref "f" @23:24
+  type: int? @ (B,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'rows' : {f: int}? @ (B,)
+    %2 = assume_present %1 depth 1 : {f: int} @ (B,)
+    %3 = lift %0 to %2 zip_depth 0 : int @ (B, A)
+    %4 = field_access %2 "f" : int @ (B,)
+    %5 = lift %4 to %3 zip_depth 1 : int @ (B, A)
+    %6 = binary_expr + %3 %5 : int @ (B, A)
+    %7 = aggregate sum %6 : int @ (B,)
+    %8 = restore_null %7 mask %1 depth 1 : int? @ (B,)
+  result:
+    [
+      21,
+      null,
+      3
+    ]
+  '''
+# ---
+# name: test_optional_steps[rows.(it.(xs[it > f]))]
+  '''
+  query: rows.(it.(xs[it > f]))
+  ast:
+    dot @0:22
+      name_ref "rows" @0:4
+      value_projection @0:22
+        dot @6:21
+          name_ref "it" @6:8
+          value_projection @6:21
+            bracket @10:20
+              name_ref "xs" @10:12
+              binary_expr > @13:19
+                name_ref "it" @13:15
+                name_ref "f" @18:19
+  type: int @ (B, C?)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'rows' : {f: int}? @ (B,)
+    %2 = assume_present %1 depth 1 : {f: int} @ (B,)
+    %3 = lift %0 to %2 zip_depth 0 : int @ (B, A)
+    %4 = field_access %2 "f" : int @ (B,)
+    %5 = lift %4 to %3 zip_depth 1 : int @ (B, A)
+    %6 = binary_expr > %3 %5 : bool @ (B, A)
+    %7 = filter %3 by %6 : int @ (B, C)
+    %8 = restore_null %7 mask %1 depth 1 : int @ (B, C?)
+  result:
+    [
+      [],
+      null,
+      [
+        1,
+        2,
+        3
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_steps[s.(marks)]
+  '''
+  query: s.(marks)
+  ast:
+    dot @0:9
+      name_ref "s" @0:1
+      value_projection @0:9
+        name_ref "marks" @3:8
+  type: int @ (A?,)
+  plan:
+    %0 = scan 's' : {g: int?, marks: int @ (A,)}?
+    %1 = assume_present %0 depth 0 : {g: int?, marks: int @ (A,)}
+    %2 = field_access %1 "marks" : int @ (A,)
+    %3 = restore_null %2 mask %0 depth 0 : int @ (A?,)
+  result:
+    [
+      1,
+      2
+    ]
+  '''
+# ---
+# name: test_optional_steps[s.g]
+  '''
+  query: s.g
+  ast:
+    dot @0:3
+      name_ref "s" @0:1
+      field_access "g" @0:3
+  type: int?
+  plan:
+    %0 = scan 's' : {g: int?, marks: int @ (A,)}?
+    %1 = assume_present %0 depth 0 : {g: int?, marks: int @ (A,)}
+    %2 = field_access %1 "g" : int?
+    %3 = restore_null %2 mask %0 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[s_null.(has_value(g))]
+  '''
+  query: s_null.(has_value(g))
+  ast:
+    dot @0:21
+      name_ref "s_null" @0:6
+      value_projection @0:21
+        call "has_value" @8:20
+          name_ref "g" @18:19
+  type: bool?
+  plan:
+    %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
+    %1 = assume_present %0 depth 0 : {g: int?, marks: int @ (A,)}
+    %2 = field_access %1 "g" : int?
+    %3 = has_value %2 : bool
+    %4 = restore_null %3 mask %0 depth 0 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[s_null.(marks.(g ?? it))]
+  '''
+  query: s_null.(marks.(g ?? it))
+  ast:
+    dot @0:24
+      name_ref "s_null" @0:6
+      value_projection @0:24
+        dot @8:23
+          name_ref "marks" @8:13
+          value_projection @8:23
+            coalesce @15:22
+              name_ref "g" @15:16
+              name_ref "it" @20:22
+  type: int @ (A?,)
+  plan:
+    %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
+    %1 = assume_present %0 depth 0 : {g: int?, marks: int @ (A,)}
+    %2 = field_access %1 "g" : int?
+    %3 = field_access %1 "marks" : int @ (A,)
+    %4 = lift %2 to %3 zip_depth 0 : int? @ (A,)
+    %5 = coalesce %4 %3 to_float False : int @ (A,)
+    %6 = restore_null %5 mask %0 depth 0 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[s_null.(marks[it > 1])]
+  '''
+  query: s_null.(marks[it > 1])
+  ast:
+    dot @0:22
+      name_ref "s_null" @0:6
+      value_projection @0:22
+        bracket @8:21
+          name_ref "marks" @8:13
+          binary_expr > @14:20
+            name_ref "it" @14:16
+            literal 1 @19:20
+  type: int @ (B?,)
+  plan:
+    %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
+    %1 = assume_present %0 depth 0 : {g: int?, marks: int @ (A,)}
+    %2 = field_access %1 "marks" : int @ (A,)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %2 %4 : bool @ (A,)
+    %6 = filter %2 by %5 : int @ (B,)
+    %7 = restore_null %6 mask %0 depth 0 : int @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[s_null.g]
+  '''
+  query: s_null.g
+  ast:
+    dot @0:8
+      name_ref "s_null" @0:6
+      field_access "g" @0:8
+  type: int?
+  plan:
+    %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
+    %1 = assume_present %0 depth 0 : {g: int?, marks: int @ (A,)}
+    %2 = field_access %1 "g" : int?
+    %3 = restore_null %2 mask %0 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[s_null.marks]
+  '''
+  query: s_null.marks
+  ast:
+    dot @0:12
+      name_ref "s_null" @0:6
+      field_access "marks" @0:12
+  type: int @ (A?,)
+  plan:
+    %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
+    %1 = assume_present %0 depth 0 : {g: int?, marks: int @ (A,)}
+    %2 = field_access %1 "marks" : int @ (A,)
+    %3 = restore_null %2 mask %0 depth 0 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[transcript.(marks.(it ?? 0))]
+  '''
+  query: transcript.(marks.(it ?? 0))
+  ast:
+    dot @0:28
+      name_ref "transcript" @0:10
+      value_projection @0:28
+        dot @12:27
+          name_ref "marks" @12:17
+          value_projection @12:27
+            coalesce @19:26
+              name_ref "it" @19:21
+              literal 0 @25:26
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'transcript' : {marks: int? @ (A,)}?
+    %1 = assume_present %0 depth 0 : {marks: int? @ (A,)}
+    %2 = field_access %1 "marks" : int? @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A,)
+    %5 = coalesce %2 %4 to_float False : int @ (A,)
+    %6 = restore_null %5 mask %0 depth 0 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[transcript.marks]
+  '''
+  query: transcript.marks
+  ast:
+    dot @0:16
+      name_ref "transcript" @0:10
+      field_access "marks" @0:16
+  type: int? @ (A?,)
+  plan:
+    %0 = scan 'transcript' : {marks: int? @ (A,)}?
+    %1 = assume_present %0 depth 0 : {marks: int? @ (A,)}
+    %2 = field_access %1 "marks" : int? @ (A,)
+    %3 = restore_null %2 mask %0 depth 0 : int? @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[transcript.{a: count(marks), *}.(marks)]
+  '''
+  query: transcript.{a: count(marks), *}.(marks)
+  ast:
+    dot @0:39
+      name_ref "transcript" @0:10
+      dot @0:39
+        struct_projection @0:31
+          struct @11:31
+            named_field "a" @12:27
+              call "count" @15:27
+                name_ref "marks" @21:26
+            star @29:30
+        value_projection @0:39
+          name_ref "marks" @33:38
+  type: int? @ (A?,)
+  plan:
+    %0 = scan 'transcript' : {marks: int? @ (A,)}?
+    %1 = assume_present %0 depth 0 : {marks: int? @ (A,)}
+    %2 = field_access %1 "marks" : int? @ (A,)
+    %3 = aggregate count %2 : int
+    %4 = projection {a: %3, marks: %2} : {a: int, marks: int? @ (A,)}
+    %5 = field_access %4 "marks" : int? @ (A,)
+    %6 = restore_null %5 mask %0 depth 0 : int? @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[transcripts.(it.(marks))]
+  '''
+  query: transcripts.(it.(marks))
+  ast:
+    dot @0:24
+      name_ref "transcripts" @0:11
+      value_projection @0:24
+        dot @13:23
+          name_ref "it" @13:15
+          value_projection @13:23
+            name_ref "marks" @17:22
+  type: int? @ (A, B?)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = assume_present %0 depth 1 : {marks: int? @ (B,)} @ (A,)
+    %2 = field_access %1 "marks" : int? @ (A, B)
+    %3 = restore_null %2 mask %0 depth 1 : int? @ (A, B?)
+  result:
+    [
+      null,
+      [],
+      [
+        null,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_steps[transcripts.marks.(it ?? 0)]
+  '''
+  query: transcripts.marks.(it ?? 0)
+  ast:
+    dot @0:27
+      name_ref "transcripts" @0:11
+      dot @0:27
+        field_access "marks" @0:17
+        value_projection @0:27
+          coalesce @19:26
+            name_ref "it" @19:21
+            literal 0 @25:26
+  type: int @ (A, B?)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %2 = assume_present %1 depth 1 : int? @ (A, B)
+    %3 = literal 0 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
+    %5 = coalesce %2 %4 to_float False : int @ (A, B)
+    %6 = restore_null %5 mask %1 depth 1 : int @ (A, B?)
+  result:
+    [
+      null,
+      [],
+      [
+        0,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_steps[transcripts.marks.{a: it}]
+  '''
+  query: transcripts.marks.{a: it}
+  ast:
+    dot @0:25
+      name_ref "transcripts" @0:11
+      dot @0:25
+        field_access "marks" @0:17
+        struct_projection @0:25
+          struct @18:25
+            named_field "a" @19:24
+              name_ref "it" @22:24
+  type: {a: int?} @ (A, B?)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %2 = assume_present %1 depth 1 : int? @ (A, B)
+    %3 = projection from %2 {a: %2} : {a: int?} @ (A, B)
+    %4 = restore_null %3 mask %1 depth 1 : {a: int?} @ (A, B?)
+  result:
+    [
+      null,
+      [],
+      [
+        {
+          "a": null
+        },
+        {
+          "a": 8
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_steps[xs.(people.scores.(it))]
+  '''
+  query: xs.(people.scores.(it))
+  ast:
+    dot @0:23
+      name_ref "xs" @0:2
+      value_projection @0:23
+        dot @4:22
+          name_ref "people" @4:10
+          dot @4:22
+            field_access "scores" @4:17
+            value_projection @4:22
+              name_ref "it" @19:21
+  type: int @ (C, A, B?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = scan 'xs' : int @ (C,)
+    %2 = lift %0 to %1 zip_depth 0 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, A)
+    %3 = field_access %2 "scores" : int @ (C, A, B?)
+    %4 = assume_present %3 depth 2 : int @ (C, A, B)
+    %5 = restore_null %4 mask %3 depth 2 : int @ (C, A, B?)
+  result:
+    [
+      [
+        [
+          3,
+          4
+        ],
+        null,
+        []
+      ],
+      [
+        [
+          3,
+          4
+        ],
+        null,
+        []
+      ],
+      [
+        [
+          3,
+          4
+        ],
+        null,
+        []
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_steps[xs.(r.(1 // 0))]
+  '''
+  query: xs.(r.(1 // 0))
+  ast:
+    dot @0:15
+      name_ref "xs" @0:2
+      value_projection @0:15
+        dot @4:14
+          name_ref "r" @4:5
+          value_projection @4:14
+            binary_expr // @7:13
+              literal 1 @7:8
+              literal 0 @12:13
+  type: int? @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'r' : {f: int}?
+    %2 = scan 'xs' : int @ (A,)
+    %3 = lift %1 to %2 zip_depth 0 : {f: int}? @ (A,)
+    %4 = assume_present %3 depth 1 : {f: int} @ (A,)
+    %5 = lift %0 to %4 zip_depth 0 : int @ (A,)
+    %6 = literal 0 : int
+    %7 = lift %6 to %4 zip_depth 0 : int @ (A,)
+    %8 = binary_expr // %5 %7 : int @ (A,)
+    %9 = restore_null %8 mask %3 depth 1 : int? @ (A,)
+  result:
+    [
+      null,
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional_steps[xs.(r.(f))]
+  '''
+  query: xs.(r.(f))
+  ast:
+    dot @0:10
+      name_ref "xs" @0:2
+      value_projection @0:10
+        dot @4:9
+          name_ref "r" @4:5
+          value_projection @4:9
+            name_ref "f" @7:8
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : {f: int}? @ (A,)
+    %3 = assume_present %2 depth 1 : {f: int} @ (A,)
+    %4 = field_access %3 "f" : int @ (A,)
+    %5 = restore_null %4 mask %2 depth 1 : int? @ (A,)
+  result:
+    [
+      null,
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional_steps[xs.(r.(mark!))]
+  '''
+  query: xs.(r.(mark!))
+  ast:
+    dot @0:14
+      name_ref "xs" @0:2
+      value_projection @0:14
+        dot @4:13
+          name_ref "r" @4:5
+          value_projection @4:13
+            assert_present @7:12
+              name_ref "mark" @7:11
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = scan 'r' : {f: int}?
+    %2 = scan 'xs' : int @ (A,)
+    %3 = lift %1 to %2 zip_depth 0 : {f: int}? @ (A,)
+    %4 = assume_present %3 depth 1 : {f: int} @ (A,)
+    %5 = lift %0 to %4 zip_depth 0 : int? @ (A,)
+    %6 = assert_present %5 depth 1 : int @ (A,)
+    %7 = restore_null %6 mask %3 depth 1 : int? @ (A,)
+  result:
+    [
+      null,
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional_steps[xs.(r.({a: mark!}))]
+  '''
+  query: xs.(r.({a: mark!}))
+  ast:
+    dot @0:19
+      name_ref "xs" @0:2
+      value_projection @0:19
+        dot @4:18
+          name_ref "r" @4:5
+          value_projection @4:18
+            struct @7:17
+              named_field "a" @8:16
+                assert_present @11:16
+                  name_ref "mark" @11:15
+  type: {a: int}? @ (A,)
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : {f: int}? @ (A,)
+    %3 = assume_present %2 depth 1 : {f: int} @ (A,)
+    %4 = scan 'mark' : int?
+    %5 = lift %4 to %3 zip_depth 0 : int? @ (A,)
+    %6 = assert_present %5 depth 1 : int @ (A,)
+    %7 = projection from %3 {a: %6} : {a: int} @ (A,)
+    %8 = restore_null %7 mask %2 depth 1 : {a: int}? @ (A,)
+  result:
+    [
+      null,
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional_steps[xs.(ys.(it + 1))]
+  '''
+  query: xs.(ys.(it + 1))
+  ast:
+    dot @0:16
+      name_ref "xs" @0:2
+      value_projection @0:16
+        dot @4:15
+          name_ref "ys" @4:6
+          value_projection @4:15
+            binary_expr + @8:14
+              name_ref "it" @8:10
+              literal 1 @13:14
+  type: int @ (B, A?)
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = scan 'xs' : int @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (B, A?)
+    %3 = assume_present %2 depth 1 : int @ (B, A)
+    %4 = literal 1 : int
+    %5 = lift %4 to %3 zip_depth 0 : int @ (B, A)
+    %6 = binary_expr + %3 %5 : int @ (B, A)
+    %7 = restore_null %6 mask %2 depth 1 : int @ (B, A?)
+  result:
+    [
+      null,
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional_steps[ys.(five!)]
+  '''
+  query: ys.(five!)
+  ast:
+    dot @0:10
+      name_ref "ys" @0:2
+      value_projection @0:10
+        assert_present @4:9
+          name_ref "five" @4:8
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'five' : int?
+    %1 = scan 'ys' : int @ (A?,)
+    %2 = assume_present %1 depth 0 : int @ (A,)
+    %3 = lift %0 to %2 zip_depth 0 : int? @ (A,)
+    %4 = assert_present %3 depth 1 : int @ (A,)
+    %5 = restore_null %4 mask %1 depth 0 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys.(it + 1)]
+  '''
+  query: ys.(it + 1)
+  ast:
+    dot @0:11
+      name_ref "ys" @0:2
+      value_projection @0:11
+        binary_expr + @4:10
+          name_ref "it" @4:6
+          literal 1 @9:10
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = assume_present %0 depth 0 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr + %1 %3 : int @ (A,)
+    %5 = restore_null %4 mask %0 depth 0 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys.(it!)]
+  '''
+  query: ys.(it!)
+  ast:
+    dot @0:8
+      name_ref "ys" @0:2
+      value_projection @0:8
+        assert_present @4:7
+          name_ref "it" @4:6
+  annotation error:
+    '!' needs an optional value
+  
+    1 | ys.(it!)
+      |     ^^
+  '''
+# ---
+# name: test_optional_steps[ys.(mark!)]
+  '''
+  query: ys.(mark!)
+  ast:
+    dot @0:10
+      name_ref "ys" @0:2
+      value_projection @0:10
+        assert_present @4:9
+          name_ref "mark" @4:8
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = scan 'ys' : int @ (A?,)
+    %2 = assume_present %1 depth 0 : int @ (A,)
+    %3 = lift %0 to %2 zip_depth 0 : int? @ (A,)
+    %4 = assert_present %3 depth 1 : int @ (A,)
+    %5 = restore_null %4 mask %1 depth 0 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys.(nested).(it).(it + 1)]
+  '''
+  query: ys.(nested).(it).(it + 1)
+  ast:
+    dot @0:25
+      name_ref "ys" @0:2
+      dot @0:25
+        value_projection @0:11
+          name_ref "nested" @4:10
+        dot @0:25
+          value_projection @0:16
+            name_ref "it" @13:15
+          value_projection @0:25
+            binary_expr + @18:24
+              name_ref "it" @18:20
+              literal 1 @23:24
+  type: int @ (C?, A, B?)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = scan 'ys' : int @ (C?,)
+    %2 = assume_present %1 depth 0 : int @ (C,)
+    %3 = lift %0 to %2 zip_depth 0 : int @ (C, A, B?)
+    %4 = assume_present %3 depth 2 : int @ (C, A, B)
+    %5 = literal 1 : int
+    %6 = lift %5 to %4 zip_depth 0 : int @ (C, A, B)
+    %7 = binary_expr + %4 %6 : int @ (C, A, B)
+    %8 = restore_null %7 mask %3 depth 2 : int @ (C, A, B?)
+    %9 = restore_null %8 mask %1 depth 0 : int @ (C?, A, B?)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys.(xs).(it + 1)]
+  '''
+  query: ys.(xs).(it + 1)
+  ast:
+    dot @0:16
+      name_ref "ys" @0:2
+      dot @0:16
+        value_projection @0:7
+          name_ref "xs" @4:6
+        value_projection @0:16
+          binary_expr + @9:15
+            name_ref "it" @9:11
+            literal 1 @14:15
+  type: int @ (B?, A)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'ys' : int @ (B?,)
+    %2 = assume_present %1 depth 0 : int @ (B,)
+    %3 = lift %0 to %2 zip_depth 0 : int @ (B, A)
+    %4 = literal 1 : int
+    %5 = lift %4 to %3 zip_depth 0 : int @ (B, A)
+    %6 = binary_expr + %3 %5 : int @ (B, A)
+    %7 = restore_null %6 mask %1 depth 0 : int @ (B?, A)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys.(xs).(mark!)]
+  '''
+  query: ys.(xs).(mark!)
+  ast:
+    dot @0:15
+      name_ref "ys" @0:2
+      dot @0:15
+        value_projection @0:7
+          name_ref "xs" @4:6
+        value_projection @0:15
+          assert_present @9:14
+            name_ref "mark" @9:13
+  type: int @ (B?, A)
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = scan 'xs' : int @ (A,)
+    %2 = scan 'ys' : int @ (B?,)
+    %3 = assume_present %2 depth 0 : int @ (B,)
+    %4 = lift %1 to %3 zip_depth 0 : int @ (B, A)
+    %5 = lift %0 to %4 zip_depth 0 : int? @ (B, A)
+    %6 = assert_present %5 depth 2 : int @ (B, A)
+    %7 = restore_null %6 mask %2 depth 0 : int @ (B?, A)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys.(xs).{a: it}]
+  '''
+  query: ys.(xs).{a: it}
+  ast:
+    dot @0:15
+      name_ref "ys" @0:2
+      dot @0:15
+        value_projection @0:7
+          name_ref "xs" @4:6
+        struct_projection @0:15
+          struct @8:15
+            named_field "a" @9:14
+              name_ref "it" @12:14
+  type: {a: int} @ (B?, A)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'ys' : int @ (B?,)
+    %2 = assume_present %1 depth 0 : int @ (B,)
+    %3 = lift %0 to %2 zip_depth 0 : int @ (B, A)
+    %4 = projection from %3 {a: %3} : {a: int} @ (B, A)
+    %5 = restore_null %4 mask %1 depth 0 : {a: int} @ (B?, A)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys.(xs)[it > 1]]
+  '''
+  query: ys.(xs)[it > 1]
+  ast:
+    dot @0:15
+      name_ref "ys" @0:2
+      bracket @0:15
+        value_projection @0:7
+          name_ref "xs" @4:6
+        binary_expr > @8:14
+          name_ref "it" @8:10
+          literal 1 @13:14
+  type: int @ (B?, C)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'ys' : int @ (B?,)
+    %2 = assume_present %1 depth 0 : int @ (B,)
+    %3 = lift %0 to %2 zip_depth 0 : int @ (B, A)
+    %4 = literal 1 : int
+    %5 = lift %4 to %3 zip_depth 0 : int @ (B, A)
+    %6 = binary_expr > %3 %5 : bool @ (B, A)
+    %7 = filter %3 by %6 : int @ (B, C)
+    %8 = restore_null %7 mask %1 depth 0 : int @ (B?, C)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys[it > 1]]
+  '''
+  query: ys[it > 1]
+  ast:
+    bracket @0:10
+      name_ref "ys" @0:2
+      binary_expr > @3:9
+        name_ref "it" @3:5
+        literal 1 @8:9
+  type: int @ (B?,)
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = assume_present %0 depth 0 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = filter %1 by %4 : int @ (B,)
+    %6 = restore_null %5 mask %0 depth 0 : int @ (B?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_steps[ys[it ?? true]]
+  '''
+  query: ys[it ?? true]
+  ast:
+    bracket @0:14
+      name_ref "ys" @0:2
+      coalesce @3:13
+        name_ref "it" @3:5
+        literal True @9:13
+  annotation error:
+    '??' needs an optional value on its left
+  
+    1 | ys[it ?? true]
+      |    ^^
+  '''
+# ---
+# name: test_optional_steps[zs | it.(it + 1)]
+  '''
+  query: zs | it.(it + 1)
+  ast:
+    pipe @0:16
+      input:
+        name_ref "zs" @0:2
+      body:
+        dot @5:16
+          name_ref "it" @5:7
+          value_projection @5:16
+            binary_expr + @9:15
+              name_ref "it" @9:11
+              literal 1 @14:15
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'zs' : int @ (A?,)
+    %1 = assume_present %0 depth 0 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr + %1 %3 : int @ (A,)
+    %5 = restore_null %4 mask %0 depth 0 : int @ (A?,)
+  result:
+    [
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_optional_steps[zs.(it + 1)]
+  '''
+  query: zs.(it + 1)
+  ast:
+    dot @0:11
+      name_ref "zs" @0:2
+      value_projection @0:11
+        binary_expr + @4:10
+          name_ref "it" @4:6
+          literal 1 @9:10
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'zs' : int @ (A?,)
+    %1 = assume_present %0 depth 0 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr + %1 %3 : int @ (A,)
+    %5 = restore_null %4 mask %0 depth 0 : int @ (A?,)
+  result:
+    [
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_optional_steps[zs.(mark)]
+  '''
+  query: zs.(mark)
+  ast:
+    dot @0:9
+      name_ref "zs" @0:2
+      value_projection @0:9
+        name_ref "mark" @4:8
+  type: int? @ (A?,)
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = scan 'zs' : int @ (A?,)
+    %2 = assume_present %1 depth 0 : int @ (A,)
+    %3 = lift %0 to %2 zip_depth 0 : int? @ (A,)
+    %4 = restore_null %3 mask %1 depth 0 : int? @ (A?,)
+  result:
+    [
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional_steps[zs[it > 1].(it * 10)]
+  '''
+  query: zs[it > 1].(it * 10)
+  ast:
+    dot @0:20
+      bracket @0:10
+        name_ref "zs" @0:2
+        binary_expr > @3:9
+          name_ref "it" @3:5
+          literal 1 @8:9
+      value_projection @0:20
+        binary_expr * @12:19
+          name_ref "it" @12:14
+          literal 10 @17:19
+  type: int @ (B?,)
+  plan:
+    %0 = scan 'zs' : int @ (A?,)
+    %1 = assume_present %0 depth 0 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = filter %1 by %4 : int @ (B,)
+    %6 = restore_null %5 mask %0 depth 0 : int @ (B?,)
+    %7 = assume_present %6 depth 0 : int @ (B,)
+    %8 = literal 10 : int
+    %9 = lift %8 to %7 zip_depth 0 : int @ (B,)
+    %10 = binary_expr * %7 %9 : int @ (B,)
+    %11 = restore_null %10 mask %6 depth 0 : int @ (B?,)
+  result:
+    [
+      20
+    ]
+  '''
+# ---
+# name: test_optional_steps[zs[it > 1]]
+  '''
+  query: zs[it > 1]
+  ast:
+    bracket @0:10
+      name_ref "zs" @0:2
+      binary_expr > @3:9
+        name_ref "it" @3:5
+        literal 1 @8:9
+  type: int @ (B?,)
+  plan:
+    %0 = scan 'zs' : int @ (A?,)
+    %1 = assume_present %0 depth 0 : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = filter %1 by %4 : int @ (B,)
+    %6 = restore_null %5 mask %0 depth 0 : int @ (B?,)
+  result:
+    [
+      2
+    ]
+  '''
+# ---

@@ -1374,8 +1374,8 @@ OPTIONAL_QUERIES = Queries(
         "xs.(it + max(xs[false]))",
         "sum(xs.(max(xs[it > 5])))",
         "sum(xs.(max(xs[it > 5]) ?? 0))",
-        # Optional values in steps, aggregates, group and flatten
-        # that are not supported yet.
+        # Optional values in aggregates, group and flatten that are not
+        # supported yet.
         "count(zs)",
         # An aggregate of an optional list is not supported yet, whatever
         # its elements are.
@@ -1392,7 +1392,110 @@ OPTIONAL_QUERIES = Queries(
         "zs ?? rows",
         "zs ?? marks",
         "zs ?? grid",
-        # Steps on an optional value, field access included.
+    ],
+)
+
+
+OPTIONAL_STEP_QUERIES = Queries(
+    build_optional_catalog,
+    [
+        # A step on an optional value skips null: the body is evaluated
+        # where the value is present, and the result is null where it is
+        # null.
+        "r.(f)",
+        "r5.(f)",
+        "r.{f}",
+        "r5.{f, g: f + 1}",
+        "r.(xs)",
+        "r5.(xs.(it + f))",
+        "s.(marks)",
+        "s_null.(marks[it > 1])",
+        "ys.(it + 1)",
+        "zs.(it + 1)",
+        "empty_zs.(it + 1)",
+        "ys[it > 1]",
+        "zs[it > 1]",
+        "zs[it > 1].(it * 10)",
+        "opt_rows.{k}",
+        "opt_rows[k > 0].k",
+        "people.(scores.(it * 2))",
+        "people.(scores[it > 3])",
+        "people.(scores.(it))",
+        "people.{name, top: scores[it > 3]}",
+        "rows.(it.(f))",
+        "marks.(it.(it + 1))",
+        "people.(address.(city))",
+        "customer.(address.(city))",
+        "transcripts.(it.(marks))",
+        "transcript.(marks.(it ?? 0))",
+        "zs.(mark)",
+        "ys.(five!)",
+        "ys.(mark!)",
+        "people.(scores.(five! + it))",
+        "xs.(ys.(it + 1))",
+        "xs.(r.(f))",
+        "r.(has_value(mark))",
+        "r.(mark ?? 0)",
+        "zs | it.(it + 1)",
+        # In a row where the value is null, what is lifted into the body and
+        # what it computes, errors included, give way to null.
+        # A present list there holds the null lifted in: a filter, an
+        # aggregate or `group` over it gives way to null too.
+        "r.(xs[it > f])",
+        "r.{f, t: xs[it > f]}",
+        "rows.(it.(xs[it > f]))",
+        "r.(sum(xs.(it + f)))",
+        "r.(max(xs.(it + f)))",
+        "r.(avg(xs.(it + f)))",
+        "r.(any(xs.(it > f)))",
+        "r.(all(xs.(it > f)))",
+        "rows.(it.(sum(xs.(it + f))))",
+        "r.(q => group(xs.{a: it, b: q.f}, by: {a}, into: {n: count(it), s: sum(b)}))",
+        "r.(q => group(xs.(q), by: {f}))",
+        "r.(q => xs.(q) | group(it, by: {z: 1}))",
+        "xs.(r.(mark!))",
+        "xs.(r.(1 // 0))",
+        "xs.(r.({a: mark!}))",
+        "r.(group(xs.{a: it, b: f}, by: {a}))",
+        "r.(group(xs.{a: it}, by: {k: f}))",
+        "r.(flatten(xs.(xs.(f))))",
+        "people.(address.(flatten(xs.(xs.(city)))))",
+        "people.(address.(group(xs.{a: it}, by: {a}, into: {n: count(it), c: city})))",
+        "r.(max(xs[false].(f)))",
+        "r.(xs[false].(f) | max(it))",
+        "transcript.{a: count(marks), *}.(marks)",
+        "s_null.(marks.(g ?? it))",
+        "s_null.(has_value(g))",
+        "people.(address.{c: city, n: name})",
+        # A step on a list of optional lists binds each optional inner list; a
+        # step on an inner list skips the null ones.
+        "nested.(it)",
+        "nested.(has_value(it))",
+        "nested[has_value(it)]",
+        "nested.{n: it}",
+        "nested.(it).(it + 1)",
+        "people.scores[it > 3]",
+        "people.scores.(it * 2)",
+        "people.scores.{s: it}",
+        "transcripts.marks.{a: it}",
+        "transcripts.marks.(it ?? 0)",
+        "deep.(it.(it))",
+        "deep.(it).(it).(it + 1)",
+        "xs.(people.scores.(it))",
+        "grid.(it).(it + 1)",
+        # A null list before the walked one stays null.
+        "ys.(xs).(it + 1)",
+        "ys.(xs)[it > 1]",
+        "ys.(xs).{a: it}",
+        "ys.(xs).(mark!)",
+        "ys.(nested).(it).(it + 1)",
+        # A step after a filter, a parenthesized start, a pipe, and siblings.
+        "people.scores[it > 3].(it * 2)",
+        "(nested.(it)).(it)",
+        "nested | it.(it).(it + 1)",
+        "people.scores[false].(1 // 0)",
+        "people.{s: scores[it > 3], n: scores.(it + 1)}",
+        # Field access is a step too.
         "customer.address.city",
         "r5.f",
         "s_null.g",
@@ -1404,23 +1507,17 @@ OPTIONAL_QUERIES = Queries(
         'customer.address.city ?? "none"',
         "r.f ?? 0",
         "has_value(transcript.marks)",
-        "r.(f)",
-        "r.{f}",
-        "ys.(it + 1)",
-        "ys[it > 1]",
-        "people.(scores.(it))",
-        # Steps group to the right, so a step after one that gives an
-        # optional value per element is applied to that optional value:
-        # `people.age.(e)` is `people.(age.(e))`.
-        "people.scores[it > 3]",
-        "transcripts.marks.{a: it}",
         "people.address.{city}",
+        # Steps group to the right: `people.age.(e)` is `people.(age.(e))`,
+        # and `marks.(it).(e)` is `marks.(it.(e))`, so `it` is present there
+        # and `it ?? 0` is an error.
         "people.age.(it ?? 0)",
         "marks.(it).(it ?? 0)",
-        # Projections and filters on a list of optional lists will bind each
-        # optional inner list.
-        "nested.(it)",
-        "nested.(has_value(it))",
+        # A body applies to a present value: its fields keep their own types.
+        "r.(f ?? 0)",
+        "r.(it!)",
+        "ys.(it!)",
+        "ys[it ?? true]",
     ],
 )
 

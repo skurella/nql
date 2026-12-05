@@ -20,6 +20,15 @@
 # name: test_node_rejects_inconsistent_optional_flags[assert_present_operand_not_optional]
   'AssertPresentNode operand is not optional'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[assume_present_depth_past_cardinality]
+  'depth 3 is past NqlType(element=IntType(), cardinality=(), optional=True)'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[assume_present_input_not_optional]
+  'AssumePresentNode input is not optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[assume_present_keeps_optional]
+  'AssumePresentNode output is not its input made present'
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[binary_drops_optional]
   'BinaryExprNode output is not optional exactly where an operand is'
 # ---
@@ -88,6 +97,15 @@
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[projection_output_optional]
   'ProjectionNode output struct is optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[restore_null_mask_not_optional]
+  'RestoreNullNode mask is not optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[restore_null_off_context]
+  'RestoreNullNode value and mask do not share their first depth axes'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[restore_null_output_present]
+  'RestoreNullNode output is not its value made optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[unary_drops_optional]
   "UnaryExprNode output element optional differs from its operand's"

@@ -136,8 +136,11 @@ BINDER_NAMES = ["c", "l", "r", "x", "g", "title", "week", "name", "grade", "valu
 FIELD_NAMES = ["a", "b", "x", "c", "n", "title", "value", "week", "name"]
 
 
-def catalog_types() -> dict[str, Type]:
-    """The university catalog's entries, as generator types."""
+def catalog_types(catalog_name: Catalog) -> dict[str, Type]:
+    """A catalog's entries, as generator types. The generator does not
+    know which values are optional: on the optional catalog it writes
+    `??`, `!` and `has_value` on any scalar, and the builder rejects the
+    ones on a present value."""
     from nql.types import IntType, NqlType, StructType, TextType
 
     def convert(nql_type: NqlType) -> Type:
@@ -155,7 +158,7 @@ def catalog_types() -> dict[str, Type]:
             converted = List(converted)
         return converted
 
-    catalog = build_catalog("university")
+    catalog = build_catalog(catalog_name)
     return {name: convert(catalog.get_type(name)) for name in catalog.names()}
 
 
@@ -229,9 +232,11 @@ class Generator:
     """Random queries over a schema. `env` maps each name in scope to its
     type; `it`, when bound, is in it too."""
 
-    def __init__(self, schema: dict[str, Type], seed: int) -> None:
+    def __init__(self, schema: dict[str, Type], seed: int, *, optional_operators: bool) -> None:
         self.schema = schema
         self.random = random.Random(seed)
+        # Whether to write `??`, `!` and `has_value`.
+        self.optional_operators = optional_operators
 
     def query(self) -> str:
         return self.expression(dict(self.schema), self.random.choice([2, 3, 3, 4, 4, 5]))[0]
@@ -292,6 +297,21 @@ class Generator:
         inner.pop("it", None)
         inner[binder] = piped
         return f"{binder} => ", binder, inner
+
+    def optional_operator(self, env: dict[str, Type], kind: int) -> tuple[str, Type]:
+        """`x ?? fallback`, `x!` or `has_value(x)` over a scalar `x`, or a
+        list of them."""
+        found = self.path(env, lambda t: isinstance(element_of(t), Scalar))
+        if not found:
+            return "1", ANY_INT
+        source, t, _ = found
+        if kind == 9:
+            element = element_of(t)
+            fallback = '"none"' if element == Scalar("text") else "0"
+            return f"({source} ?? {fallback})", t
+        if kind == 10:
+            return f"{source}!", t
+        return f"has_value({source})", Scalar("other")
 
     def scalar(self, env: dict[str, Type], depth: int) -> str:
         kind = self.random.randrange(8)
@@ -358,7 +378,10 @@ class Generator:
         return ", ".join(out)
 
     def expression(self, env: dict[str, Type], depth: int) -> tuple[str, Type]:
-        kind = self.random.randrange(9)
+        kind = self.random.randrange(12 if self.optional_operators else 9)
+        # `??`, `!` and `has_value` on a scalar or a path to one.
+        if kind >= 9 and depth > 0:
+            return self.optional_operator(env, kind)
         # A name or a field path.
         if depth <= 0 or kind == 0:
             found = self.path(env, lambda t: True)
@@ -504,9 +527,9 @@ class Generator:
         return f"group({source}, by: {{{by}}}, into: {{{binder}{into_fields}}})", List(Struct(()))
 
 
-def generated_queries(count: int, seed: int) -> list[str]:
-    generator = Generator(catalog_types(), seed)
-    return distinct(generator.query, count, "university")
+def generated_queries(count: int, seed: int, catalog: Catalog) -> list[str]:
+    generator = Generator(catalog_types(catalog), seed, optional_operators=catalog == "optional")
+    return distinct(generator.query, count, catalog)
 
 
 def distinct(make: Callable[[], str], count: int, catalog: Catalog) -> list[str]:
@@ -802,9 +825,15 @@ def outcome(catalog: Catalog, query: str) -> list[Any]:
     graph = json.dumps(
         lqp_graph(root, source_span=builder.source_span), default=repr, sort_keys=True
     )
-    # Execute; a run-time error is part of an `ok` outcome.
+    # Execute, checking each node's value against its type where the
+    # revision has the tests' checking executor; a run-time error is part
+    # of an `ok` outcome.
+    executor = Executor
+    if importlib.util.find_spec("tests.type_checked_executor") is not None:
+        checked: Any = importlib.import_module("tests.type_checked_executor")
+        executor = checked.TypeCheckedExecutor
     try:
-        value = repr(Executor(schema).execute(root))
+        value = repr(executor(schema).execute(root))
     except ExecutionError as error:
         value = f"run-time error: {error}"
     except NqlError as error:
@@ -907,8 +936,15 @@ def print_report(report: dict[str, Any]) -> None:
 
 
 def all_queries(generated: int, numeric: int, seed: int, casts: bool) -> list[Query]:
-    on_university = sorted(set(corpus_queries()) | set(generated_queries(generated, seed)))
+    """The corpus and `generated` generated queries on the university
+    catalog, the families on the optional and casts catalogs, half as many
+    generated queries on the optional catalog and, with `casts`, `numeric`
+    on the casts catalog."""
+    on_university = sorted(
+        set(corpus_queries()) | set(generated_queries(generated, seed, "university"))
+    )
     queries = on_catalog("university", on_university) + family_queries(casts)
+    queries += on_catalog("optional", generated_queries(generated // 2, seed, "optional"))
     if casts:
         queries += on_catalog("casts", numeric_queries(numeric, seed))
     return list(dict.fromkeys(queries))

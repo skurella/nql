@@ -10,8 +10,7 @@
     {
       "name": "Optional values",
       "examples": [
-        { "query": "address.{city, zip}", "comment": "null if address is null" },
-        { "query": "rows[has_value(mark) and mark! > 0]", "comment": "never raises" }
+        { "query": "count(transcript.marks)", "comment": "null if transcript is null" }
       ]
     },
     {

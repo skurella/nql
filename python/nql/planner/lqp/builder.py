@@ -6,6 +6,7 @@ from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
+from nql.planner.lqp.optional import skipping_null
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
@@ -31,10 +32,10 @@ from nql.types import (
     TextType,
     effective_field_type,
     is_optional_at,
-    present_at,
     relative_field_type,
     same_element,
     struct_element,
+    with_optional_at,
 )
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
@@ -189,39 +190,52 @@ class Builder:
     def _visit_dot(self, node: ast.Dot, scope: Scope) -> lqp.LQPNode:
         """`source.body` (docs/scope.md): `body` is built once per immediate
         element of `source`, one axis past the context `K` when `source` is
-        a list there, or once per row of `K` when it is one value. Its first
-        step applies to that element, which the dot binds to `it`: `.f` is
-        `it.f`. The dot gives no other names, so a step sees only the names
-        of the element it is applied to."""
+        a list there, or once per row of `K` when it is one value. The step
+        written with the dot applies to that element, which the dot binds to
+        `it`: `.f` is `it.f`. The dot gives no other names, so a step sees
+        only the names of the element it is applied to. Where `source` is
+        null in a row of `K`, the dot gives null there."""
         source = self.visit(node.source, scope)
         context_depth = len(scope.context.cardinality)
         is_list = len(source.output_type.cardinality) > context_depth
-        body_context = self._step_context(
-            source, context_depth + 1 if is_list else context_depth, node.source.span
-        )
-        # The step written with the dot needs a source it supports.
-        self._check_step_input(source, scope.context, node.source.span)
-        return self.visit(node.body, scope.enter(body_context, BoundNameFrame(source)))
+        body_depth = context_depth + 1 if is_list else context_depth
+
+        # Where the source, one value or list per row of `K`, is null, the
+        # dot gives null (docs/types.md); the body applies to it present.
+        def build(present: lqp.LQPNode) -> lqp.LQPNode:
+            self._spans.setdefault(present, node.source.span)
+            body_context = self._step_context(present, body_depth, node.source.span)
+            return self.visit(node.body, scope.enter(body_context, BoundNameFrame(present)))
+
+        return skipping_null(source, context_depth, build)
 
     def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
         """`operand[p]` filters `operand`, which must be a list in each row
         of the context `K`: `p` is evaluated once per element, one axis past
         `K`. In a dot's body the operand is what the step on its left gives,
-        so `xs.f[p]` is `xs.(f[p])`."""
+        so `xs.f[p]` is `xs.(f[p])`. Where the list is null in a row of `K`,
+        the filter gives null there."""
         operand = self.visit(node.operand, scope)
         context_depth = len(scope.context.cardinality)
 
-        # The operand must be a list in each row of `K`, of a kind filters
-        # support.
+        # The operand must be a list in each row of `K`.
         if len(operand.output_type.cardinality) <= context_depth:
             raise AnnotationError(
                 "filter requires a list, but what it follows is a single value", node.operand.span
             )
-        self._check_step_input(operand, scope.context, node.operand.span)
 
-        # Build the predicate once per element.
-        predicate_context = self._step_context(operand, context_depth + 1, node.operand.span)
-        return self._filter(node, operand, scope, predicate_context)
+        # Where the list is null, the filter gives null; otherwise it builds
+        # the predicate once per element.
+        def build(present: lqp.LQPNode) -> lqp.LQPNode:
+            self._spans.setdefault(present, node.operand.span)
+            predicate_context = self._step_context(present, context_depth + 1, node.operand.span)
+            filtered = self._filter(node, present, scope, predicate_context)
+            # The filter spans the bracket, as the value made null where the
+            # list is null does.
+            self._spans.setdefault(filtered, self._own_span(node))
+            return filtered
+
+        return skipping_null(operand, context_depth, build)
 
     @staticmethod
     def _dot_source(scope: Scope) -> lqp.LQPNode:
@@ -390,7 +404,7 @@ class Builder:
         if not is_optional_at(operand.output_type, depth):
             raise AnnotationError("'!' needs an optional value", node.operand.span)
         return lqp.AssertPresentNode(
-            output_type=present_at(operand.output_type, depth),
+            output_type=with_optional_at(operand.output_type, depth, optional=False),
             operand=operand,
             depth=depth,
         )
@@ -625,8 +639,7 @@ class Builder:
             raise AnnotationError("filter predicate must be bool, not bool?", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
-            # The filter keeps the elements as they are, and the filtered list
-            # may be null where the input's is.
+            # The filter keeps the elements as they are.
             output_type=NqlType(
                 input_type.element,
                 (
@@ -673,23 +686,6 @@ class Builder:
         self._record_binder(node.binder, input_lqp)
         element_scope = self._element_scope(input_lqp, scope, scope.context, node.binder)
         return self.visit(node.expr, element_scope)
-
-    @staticmethod
-    def _check_step_input(input_lqp: lqp.LQPNode, context: Context, span: Span) -> None:
-        """The input of a step, a dot's source or a filter's operand, built in
-        `context`, is one steps support yet: no axis of `context` is
-        optional, the input is not optional there (the list along the next
-        axis, or the value when there is none), and no list inside its
-        immediate elements is optional. Skipping null, and binding `it` to
-        each optional inner list (docs/types.md), are not supported yet. A
-        list that is not optional may have optional elements; the step binds
-        each as it is."""
-        input_type = input_lqp.output_type
-        depth = len(context.cardinality)
-        if any(axis.optional for axis in context.cardinality) or is_optional_at(input_type, depth):
-            raise UnsupportedError("steps on an optional value are not supported yet", span)
-        if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
-            raise UnsupportedError("steps on a list of optional lists are not supported yet", span)
 
     @staticmethod
     def _element_scope(
