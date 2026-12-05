@@ -338,11 +338,11 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "AggregateNode output",
     ),
-    # `sum` folds the first axis only, so its elements here are lists.
     "aggregate_output_element_differs_from_its_function": (
         lambda: lqp.AggregateNode(NqlType(FloatType(), optional=False), _sum(), ints(a)),
         "is not what sum gives",
     ),
+    # `sum` folds the first axis only, so its elements here are lists.
     "aggregate_kernel_rejects_list_elements": (
         lambda: lqp.AggregateNode(NqlType(IntType(), optional=False), _sum(), ints(a, b)),
         "takes scalar elements",

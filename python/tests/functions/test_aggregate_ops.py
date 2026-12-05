@@ -100,7 +100,7 @@ def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
     assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
 
 
-# --- result_type: elements other aggregates than count reject ------------------
+# --- result_type: elements only count takes -----------------------------------
 
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg", "any", "all"])

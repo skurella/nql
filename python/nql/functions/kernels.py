@@ -78,7 +78,7 @@ class UnaryOp:
 @dataclass(frozen=True)
 class Aggregate:
     """`result_type` types the aggregate: it takes the type of one element
-    of the list it folds (`element_type`) and returns the type of its
+    of the list it folds (`folded_element_type`) and returns the type of its
     result, one per row of the enclosing context, or a message saying why
     the aggregate does not apply. `apply` folds the list of element values
     to one result value. `takes_error_elements` says whether `apply` gets
