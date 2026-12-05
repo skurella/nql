@@ -60,8 +60,8 @@ about which rows a list holds. Alignments come from two places:
 
 An alignment records its *origin*: the catalog entry it belongs to, or
 what an operator minted it as (a filter's or `flatten`'s rows, `group`'s
-groups, `group`'s `value`, a list literal's lists). Each minted alignment is minted by exactly
-one node, found by walking the plan.
+groups, `group`'s `value`, a list literal's lists). Each minted alignment
+is minted by exactly one node, found by walking the plan.
 
 A reference mints nothing, so an alignment may repeat in a cardinality:
 in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
@@ -538,7 +538,7 @@ operators. Not all operators exist yet.
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `sort` | preserves stack | Ordered flag on the innermost alignment. |
 | Flatten | `K ++ C -> K ++ (F,)`, `C` at least two axes | Concatenates every axis in `C` into one list with a fresh alignment F, once per row of `K`: `flatten(degrees.years.modules)` is every module. |
-| List literal `[e1, …]` | elements at `K ++ R` -> `K ++ (L,) ++ R'` | One list per row of `K`. Fresh alignment `L`, and a fresh one for each axis of `R` and inside struct fields, since the elements' own differ. |
+| List literal `[e1, …]` | elements at `K ++ R` -> `K ++ (L,) ++ R'` | One list per row of `K`; `L` and the axes of `R'` are fresh. |
 | Union `T @ (..., A), T @ (..., B)` | both inputs' innermost replaced by a fresh shared alignment C; outer prefixes must match | Mints a fresh innermost alignment from two inputs whose innermost alignments are typically unrelated. The outer prefixes must be alignment-equal; the innermost are not (combining them is union's job). |
 
 `group` doesn't fit a single-row entry in this table — its output is

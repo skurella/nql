@@ -372,7 +372,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "list_literal_element_optional_where_no_element_is": (
         lambda: lqp.ListLiteralNode(NqlType(INT, (literal_axis(),), optional=True), (ints(),), 0),
-        "not its elements' common type",
+        "not its elements' types joined",
     ),
     "list_literal_inner_list_optional_where_no_element_is": (
         lambda: lqp.ListLiteralNode(
@@ -380,7 +380,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             (ints(a),),
             0,
         ),
-        "not its elements' common type",
+        "not its elements' types joined",
     ),
     "list_literal_axis_minted_as_rows": (
         lambda: lqp.ListLiteralNode(NqlType(INT, (fresh(),), optional=False), (ints(),), 0),
@@ -393,6 +393,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             )
         )(literal_axis()),
         "does not mint a fresh alignment",
+    ),
+    "list_literal_mints_one_alignment_for_two_axes": (
+        lambda: (
+            lambda axis: lqp.ListLiteralNode(
+                NqlType(INT, (axis, axis), optional=False), (ints(a),), 0
+            )
+        )(literal_axis()),
+        "one alignment for two axes",
     ),
     "list_literal_keeps_an_alignment_inside_a_struct_field": (
         lambda: (

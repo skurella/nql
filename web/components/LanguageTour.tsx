@@ -38,7 +38,7 @@ const PROSE: Record<string, ReactNode> = {
       <code>x[condition]</code> keeps the elements for which the condition holds. <code>any</code>{" "}
       and <code>all</code> reduce a list of booleans, here one per order. Like any step, a filter
       applies to what the step on its left gives for each element: here, each order&rsquo;s
-      items. Comparing a list literal with a value tests membership.
+      items. <code>any</code> of a list literal compared with a value tests membership.
     </p>
   ),
   "outer-names": (

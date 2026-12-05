@@ -60,6 +60,15 @@ def test_lift_carries_its_zip_depth(catalog: SchemaCatalog) -> None:
     assert all("zip_depth" not in node for node in graph["nodes"] if node["kind"] != "lift")
 
 
+def test_list_literal_carries_its_depth_and_element_positions(catalog: SchemaCatalog) -> None:
+    # One list per student, of its name and a literal lifted to it.
+    _, graph = build('students.([name, "x"])', catalog)
+    (literal,) = [node for node in graph["nodes"] if node["kind"] == "list_literal"]
+    assert literal["depth"] == 1
+    roles = [e["role"] for e in graph["edges"] if e["target"] == literal["id"]]
+    assert roles == ["0", "1"]
+
+
 @pytest.mark.parametrize(
     ("source", "detail"),
     [

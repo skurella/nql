@@ -21,7 +21,7 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import default_catalog
-from nql.types.alignments import common_type
+from nql.types.alignments import join_optional
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.catalog import TypeCatalog
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
@@ -428,15 +428,15 @@ class Builder:
         for element_node, element_type in zip(node.elements[1:], element_types[1:], strict=True):
             if not same_shape(element_type, element_types[0]):
                 raise AnnotationError(
-                    "a list literal's elements must have the same type", element_node.span
+                    "this element's type differs from the first element's", element_node.span
                 )
 
-        # One list per row of `K`, holding their common type.
-        common = common_type(element_types, Minted.LITERAL)
+        # One list per row of `K`, holding their types joined.
+        joined = join_optional(element_types, Minted.LITERAL)
         list_axis = Axis(Alignment(Minted.LITERAL), optional=False)
         return lqp.ListLiteralNode(
             output_type=NqlType(
-                common.element, (*context, list_axis, *common.cardinality), optional=common.optional
+                joined.element, (*context, list_axis, *joined.cardinality), optional=joined.optional
             ),
             elements=tuple(elements),
             depth=len(context),

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import default_catalog
-from nql.types.alignments import alignments_of, common_type
+from nql.types.alignments import alignments_of, join_optional
 from nql.types.cardinality import Minted, has_alignment, same_alignment, same_cardinality
 from nql.types.element import BOOL, StructType
 from nql.types.type import (
@@ -103,7 +103,7 @@ class ListLiteralNode(AbstractLQPNode):
     the list of its elements' values, in the written order. `depth` is the
     length of `K`, and every element starts with `K`. The output is at `K`,
     then the list's own axis, then the elements' axes past `K`. Its type
-    past the list's axis is the elements' common type: optional wherever one
+    past the list's axis is the elements' types joined: optional wherever one
     of them is. The node mints a fresh alignment for every axis past `K`,
     those inside struct fields included, since the elements' own alignments
     differ."""
@@ -131,17 +131,21 @@ class ListLiteralNode(AbstractLQPNode):
             assert same_shape(element_type, element_types[0]), (
                 "ListLiteralNode elements differ in shape"
             )
-        # The list itself is present, and holds the elements' common type.
+        # The list itself is present, and holds the elements' types joined.
         assert not output_cardinality[self.depth].optional, "ListLiteralNode list is optional"
         output_element_type = relative_field_type(
             self.output_type, output_cardinality[: self.depth + 1]
         )
         assert same_type_apart_from_alignments(
-            output_element_type, common_type(element_types, Minted.LITERAL)
-        ), "ListLiteralNode output is not its elements' common type"
-        # Every alignment past `K` is minted here.
+            output_element_type, join_optional(element_types, Minted.LITERAL)
+        ), "ListLiteralNode output is not its elements' types joined"
+        # Every alignment past `K` is minted here, each for one axis.
         minted = [output_cardinality[self.depth].alignment, *alignments_of(output_element_type)]
-        for alignment in minted:
+        for index, alignment in enumerate(minted):
+            for other in minted[index + 1 :]:
+                assert not same_alignment(alignment, other), (
+                    "ListLiteralNode mints one alignment for two axes"
+                )
             assert alignment.origin is Minted.LITERAL, (
                 "ListLiteralNode axis is not minted as literal"
             )

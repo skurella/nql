@@ -9,11 +9,11 @@ from nql.types.element import ElementType, FieldDef, StructType
 from nql.types.type import NqlType, struct_element
 
 
-def common_type(types: Sequence[NqlType], origin: Minted) -> NqlType:
-    """The common type of `types`, which have the same shape: optional
-    wherever one of them is (each list level, the element and each struct
-    field's), with a fresh alignment minted as `origin` for every axis,
-    those of struct fields included."""
+def join_optional(types: Sequence[NqlType], origin: Minted) -> NqlType:
+    """`types`, which have the same shape, joined: optional wherever one of
+    them is (each list level, the element and each struct field's), with a
+    fresh alignment minted as `origin` for every axis, those of struct
+    fields included."""
     first = types[0]
     cardinality = tuple(
         Axis(Alignment(origin), optional=any(t.cardinality[level].optional for t in types))
@@ -26,7 +26,7 @@ def common_type(types: Sequence[NqlType], origin: Minted) -> NqlType:
                 fields=tuple(
                     FieldDef(
                         field_def.name,
-                        common_type(
+                        join_optional(
                             [struct_element(t).fields[index].field_type for t in types], origin
                         ),
                     )

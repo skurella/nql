@@ -425,13 +425,12 @@ class Generator:
         first, element_type = self.expression(env, depth - 1)
         elements = [first]
         for _ in range(self.random.randrange(3)):
-            found = self.path(env, lambda t: t == element_type)
             choice = self.random.random()
             if choice < 0.05:
                 elements.append('"x"')
             elif element_type == ANY_INT and choice < 0.4:
                 elements.append(self.random.choice(["0", "1", "7", "1 // 0"]))
-            elif found and choice < 0.7:
+            elif choice < 0.7 and (found := self.path(env, lambda t: t == element_type)):
                 elements.append(found[0])
             else:
                 elements.append(first)
@@ -441,7 +440,8 @@ class Generator:
             binder, inner = self.bind(env, element_type)
             value, value_type = self.expression(inner, depth - 1)
             return f"{text}.({binder}{value})", List(value_type)
-        if step < 0.35 and (filtered := self.filter(env, text, t, 1, depth)):
+        # A literal is a whole expression: a bracket after it filters its elements.
+        if step < 0.35 and (filtered := self.filter(env, text, t, 0, depth)):
             return filtered[0], t
         return text, t
 
