@@ -6,7 +6,7 @@ from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.functions.kernels import Aggregate, attempt
 from nql.planner import lqp
-from nql.types import NqlType, is_optional_from, struct_element
+from nql.types import NqlType, is_optional_at, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
@@ -361,7 +361,7 @@ class Executor:
             case lqp.AggregateNode(function=function, operand=operand):
                 operand_value = self._value(operand)
                 result_depth = len(node.output_type.cardinality)
-                optional_elements = is_optional_from(operand.output_type, result_depth + 1)
+                optional_elements = is_optional_at(operand.output_type, result_depth + 1)
                 return _aggregate(
                     operand_value, function, result_depth, optional_elements=optional_elements
                 )
