@@ -23445,57 +23445,34 @@ query "flag ?? false or true"
 plan
   %0 = scan 'flag' : bool?
   %1 = literal False : bool
-  %2 = literal True : bool
-  %3 = binary_expr or %1 %2 : bool
-  %4 = coalesce %0 %3 to_float False : bool
+  %2 = coalesce %0 %1 to_float False : bool
+  %3 = literal True : bool
+  %4 = binary_expr or %2 %3 : bool
 graph root %4
   %0 scan "flag"  : bool?  span 0-4  tree bool?
   %1 literal "false"  : bool  span 8-13  tree bool
-  %2 literal "true"  : bool  span 17-21  tree bool
-  %3 binary_expr "or"  : bool  span 8-21  tree bool
-  %4 coalesce  : bool  span 0-21  tree bool other to_float=false
-  %1 -> %3 left
-  %2 -> %3 right
-  %0 -> %4 value
-  %3 -> %4 fallback
+  %2 coalesce  : bool  span 0-13  tree bool other to_float=false
+  %3 literal "true"  : bool  span 17-21  tree bool
+  %4 binary_expr "or"  : bool  span 0-21  tree bool
+  %0 -> %2 value
+  %1 -> %2 fallback
+  %2 -> %4 left
+  %3 -> %4 right
 result type bool
 result true
 hover
   0-21 bool
+  0-13 bool
   0-4 bool?
-  8-21 bool
   8-13 bool
   17-21 bool
 
 query "flag ?? not 1 = 2"
-plan
-  %0 = scan 'flag' : bool?
-  %1 = literal 1 : int
-  %2 = literal 2 : int
-  %3 = binary_expr = %1 %2 : bool
-  %4 = unary_expr not %3 : bool
-  %5 = coalesce %0 %4 to_float False : bool
-graph root %5
-  %0 scan "flag"  : bool?  span 0-4  tree bool?
-  %1 literal "1"  : int  span 12-13  tree int
-  %2 literal "2"  : int  span 16-17  tree int
-  %3 binary_expr "="  : bool  span 12-17  tree bool
-  %4 unary_expr "not"  : bool  span 8-17  tree bool
-  %5 coalesce  : bool  span 0-17  tree bool other to_float=false
-  %1 -> %3 left
-  %2 -> %3 right
-  %3 -> %4 operand
-  %0 -> %5 value
-  %4 -> %5 fallback
-result type bool
-result true
-hover
-  0-17 bool
-  0-4 bool?
-  8-17 bool
-  12-17 bool
-  12-13 int
-  16-17 int
+error parse at 8-11: "unexpected token 'not' at line 1, column 9"
+  1 | flag ?? not 1 = 2
+    |         ^^^
+check error: the run's error
+hover (none)
 
 query "flag ?? (not 1 = 2)"
 plan
@@ -23528,99 +23505,328 @@ hover
   17-18 int
 
 query "five ?? 0 > 3"
-error annotation at 8-13: "'??' fallback must have the type of the value on its left"
-  1 | five ?? 0 > 3
-    |         ^^^^^
-check error: the run's error
-hover (none)
+plan
+  %0 = scan 'five' : int?
+  %1 = literal 0 : int
+  %2 = coalesce %0 %1 to_float False : int
+  %3 = literal 3 : int
+  %4 = binary_expr > %2 %3 : bool
+graph root %4
+  %0 scan "five"  : int?  span 0-4  tree int?
+  %1 literal "0"  : int  span 8-9  tree int
+  %2 coalesce  : int  span 0-9  tree int other to_float=false
+  %3 literal "3"  : int  span 12-13  tree int
+  %4 binary_expr ">"  : bool  span 0-13  tree bool
+  %0 -> %2 value
+  %1 -> %2 fallback
+  %2 -> %4 left
+  %3 -> %4 right
+result type bool
+result true
+hover
+  0-13 bool
+  0-9 int
+  0-4 int?
+  8-9 int
+  12-13 int
 
 query "five ?? 0 = 5"
-error annotation at 8-13: "'??' fallback must have the type of the value on its left"
-  1 | five ?? 0 = 5
-    |         ^^^^^
-check error: the run's error
-hover (none)
+plan
+  %0 = scan 'five' : int?
+  %1 = literal 0 : int
+  %2 = coalesce %0 %1 to_float False : int
+  %3 = literal 5 : int
+  %4 = binary_expr = %2 %3 : bool
+graph root %4
+  %0 scan "five"  : int?  span 0-4  tree int?
+  %1 literal "0"  : int  span 8-9  tree int
+  %2 coalesce  : int  span 0-9  tree int other to_float=false
+  %3 literal "5"  : int  span 12-13  tree int
+  %4 binary_expr "="  : bool  span 0-13  tree bool
+  %0 -> %2 value
+  %1 -> %2 fallback
+  %2 -> %4 left
+  %3 -> %4 right
+result type bool
+result true
+hover
+  0-13 bool
+  0-9 int
+  0-4 int?
+  8-9 int
+  12-13 int
 
 query "3 < five ?? 0"
-error annotation at 12-13: "'??' fallback must have the type of the value on its left"
-  1 | 3 < five ?? 0
-    |             ^
-check error: the run's error
-hover (none)
+plan
+  %0 = literal 3 : int
+  %1 = scan 'five' : int?
+  %2 = literal 0 : int
+  %3 = coalesce %1 %2 to_float False : int
+  %4 = binary_expr < %0 %3 : bool
+graph root %4
+  %0 literal "3"  : int  span 0-1  tree int
+  %1 scan "five"  : int?  span 4-8  tree int?
+  %2 literal "0"  : int  span 12-13  tree int
+  %3 coalesce  : int  span 4-13  tree int other to_float=false
+  %4 binary_expr "<"  : bool  span 0-13  tree bool
+  %1 -> %3 value
+  %2 -> %3 fallback
+  %0 -> %4 left
+  %3 -> %4 right
+result type bool
+result true
+hover
+  0-13 bool
+  0-1 int
+  4-13 int
+  4-8 int?
+  12-13 int
 
 query "marks.(it ?? 0 > 5)"
-error annotation at 13-18: "'??' fallback must have the type of the value on its left"
-  1 | marks.(it ?? 0 > 5)
-    |              ^^^^^
-check error: the run's error
-hover (none)
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = literal 0 : int
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+  %3 = coalesce %0 %2 to_float False : int @ (A,)
+  %4 = literal 5 : int
+  %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+  %6 = binary_expr > %3 %5 : bool @ (A,)
+graph root %6
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
+  %1 literal "0"  : int  span 13-14  tree int
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 13-14  tree int@(A)
+  %3 coalesce  : int @ (A,)  alignments (A)  span 7-14  tree int@(A) other to_float=false
+  %4 literal "5"  : int  span 17-18  tree int
+  %5 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 17-18  tree int@(A)
+  %6 binary_expr ">"  : bool @ (A,)  alignments (A)  span 7-18  tree bool@(A)
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 value
+  %2 -> %3 fallback
+  %4 -> %5 producer
+  %0 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+result type bool@(A)
+result [true,false,true]
+hover
+  0-19 bool@(A)
+  0-5 int?@(A)
+  7-18 bool@(A)
+  7-14 int@(A)
+  7-9 int?@(A)
+  13-14 int@(A)
+  17-18 int@(A)
 
 query "marks[it ?? 0 > 5]"
-error annotation at 12-17: "'??' fallback must have the type of the value on its left"
-  1 | marks[it ?? 0 > 5]
-    |             ^^^^^
-check error: the run's error
-hover (none)
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = literal 0 : int
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+  %3 = coalesce %0 %2 to_float False : int @ (A,)
+  %4 = literal 5 : int
+  %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+  %6 = binary_expr > %3 %5 : bool @ (A,)
+  %7 = filter %0 by %6 : int? @ (B,)
+graph root %7
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
+  %1 literal "0"  : int  span 12-13  tree int
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 12-13  tree int@(A)
+  %3 coalesce  : int @ (A,)  alignments (A)  span 6-13  tree int@(A) other to_float=false
+  %4 literal "5"  : int  span 16-17  tree int
+  %5 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A)
+  %6 binary_expr ">"  : bool @ (A,)  alignments (A)  span 6-17  tree bool@(A)
+  %7 filter  : int? @ (B,)  alignments (B)  span 5-18  tree int?@(B)
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 value
+  %2 -> %3 fallback
+  %4 -> %5 producer
+  %0 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %0 -> %7 input
+  %6 -> %7 predicate
+result type int?@(B)
+result [6,8]
+hover
+  0-18 int?@(A)
+  0-5 int?@(B)
+  6-17 bool@(B)
+  6-13 int@(B)
+  6-8 int?@(B)
+  12-13 int@(B)
+  16-17 int@(B)
 
 query "marks.(it ?? 0 = 0 or it ?? 0 > 7)"
-error annotation at 13-24: "operator 'or' not supported for these types"
-  1 | marks.(it ?? 0 = 0 or it ?? 0 > 7)
-    |              ^^^^^^^^^^^
-check error: the run's error
-hover (none)
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = literal 0 : int
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+  %3 = coalesce %0 %2 to_float False : int @ (A,)
+  %4 = literal 0 : int
+  %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+  %6 = binary_expr = %3 %5 : bool @ (A,)
+  %7 = literal 0 : int
+  %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
+  %9 = coalesce %0 %8 to_float False : int @ (A,)
+  %10 = literal 7 : int
+  %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
+  %12 = binary_expr > %9 %11 : bool @ (A,)
+  %13 = binary_expr or %6 %12 : bool @ (A,)
+graph root %13
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
+  %1 literal "0"  : int  span 13-14  tree int
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 13-14  tree int@(A)
+  %3 coalesce  : int @ (A,)  alignments (A)  span 7-14  tree int@(A) other to_float=false
+  %4 literal "0"  : int  span 17-18  tree int
+  %5 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 17-18  tree int@(A)
+  %6 binary_expr "="  : bool @ (A,)  alignments (A)  span 7-18  tree bool@(A)
+  %7 literal "0"  : int  span 28-29  tree int
+  %8 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 28-29  tree int@(A)
+  %9 coalesce  : int @ (A,)  alignments (A)  span 22-29  tree int@(A) other to_float=false
+  %10 literal "7"  : int  span 32-33  tree int
+  %11 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 32-33  tree int@(A)
+  %12 binary_expr ">"  : bool @ (A,)  alignments (A)  span 22-33  tree bool@(A)
+  %13 binary_expr "or"  : bool @ (A,)  alignments (A)  span 7-33  tree bool@(A)
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 value
+  %2 -> %3 fallback
+  %4 -> %5 producer
+  %0 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %7 -> %8 producer
+  %0 -> %8 donor shape=true
+  %0 -> %9 value
+  %8 -> %9 fallback
+  %10 -> %11 producer
+  %0 -> %11 donor shape=true
+  %9 -> %12 left
+  %11 -> %12 right
+  %6 -> %13 left
+  %12 -> %13 right
+result type bool@(A)
+result [false,true,true]
+hover
+  0-34 bool@(A)
+  0-5 int?@(A)
+  7-33 bool@(A)
+  7-18 bool@(A)
+  7-14 int@(A)
+  7-9 int?@(A)
+  13-14 int@(A)
+  17-18 int@(A)
+  22-33 bool@(A)
+  22-29 int@(A)
+  22-24 int?@(A)
+  28-29 int@(A)
+  32-33 int@(A)
 
 query "xs.(it > max(xs[it > 5]) ?? 0)"
-error annotation at 28-29: "'??' fallback must have the type of the value on its left"
-  1 | xs.(it > max(xs[it > 5]) ?? 0)
-    |                             ^
-check error: the run's error
-hover (none)
+plan
+  %0 = scan 'xs' : int @ (A,)
+  %1 = scan 'xs' : int @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A, A)
+  %3 = literal 5 : int
+  %4 = lift %3 to %2 zip_depth 0 : int @ (A, A)
+  %5 = binary_expr > %2 %4 : bool @ (A, A)
+  %6 = filter %2 by %5 : int @ (A, B)
+  %7 = aggregate max %6 : int? @ (A,)
+  %8 = literal 0 : int
+  %9 = lift %8 to %0 zip_depth 0 : int @ (A,)
+  %10 = coalesce %7 %9 to_float False : int @ (A,)
+  %11 = binary_expr > %0 %10 : bool @ (A,)
+graph root %11
+  %0 scan "xs"  : int @ (A,)  alignments (A)  span 0-2  tree int@(A)
+  %1 scan "xs"  : int @ (A,)  alignments (A)  span 13-15  tree int@(A)
+  %2 lift  : int @ (A, A)  alignments (A, A)  zip_depth 0  span 13-15  tree int@(A, A)
+  %3 literal "5"  : int  span 21-22  tree int
+  %4 lift  : int @ (A, A)  alignments (A, A)  zip_depth 0  span 21-22  tree int@(A, A)
+  %5 binary_expr ">"  : bool @ (A, A)  alignments (A, A)  span 16-22  tree bool@(A, A)
+  %6 filter  : int @ (A, B)  alignments (A, B)  span 15-23  tree int@(A, B)
+  %7 aggregate "max"  : int? @ (A,)  alignments (A)  span 9-24  tree int?@(A)
+  %8 literal "0"  : int  span 28-29  tree int
+  %9 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 28-29  tree int@(A)
+  %10 coalesce  : int @ (A,)  alignments (A)  span 9-29  tree int@(A) other to_float=false
+  %11 binary_expr ">"  : bool @ (A,)  alignments (A)  span 4-29  tree bool@(A)
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %3 -> %4 producer
+  %2 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 input
+  %5 -> %6 predicate
+  %6 -> %7 operand
+  %8 -> %9 producer
+  %0 -> %9 donor shape=true
+  %7 -> %10 value
+  %9 -> %10 fallback
+  %0 -> %11 left
+  %10 -> %11 right
+result type bool@(A)
+result [true,true,true]
+hover
+  0-30 bool@(A)
+  0-2 int@(A)
+  4-29 bool@(A)
+  4-6 int@(A)
+  9-29 int@(A)
+  9-24 int?@(A)
+  13-23 int@(A, B)
+  13-15 int@(A, A)
+  16-22 bool@(A, A)
+  16-18 int@(A, A)
+  21-22 int@(A, A)
+  28-29 int@(A)
 
 query "flag ?? true and false"
 plan
   %0 = scan 'flag' : bool?
   %1 = literal True : bool
-  %2 = literal False : bool
-  %3 = binary_expr and %1 %2 : bool
-  %4 = coalesce %0 %3 to_float False : bool
+  %2 = coalesce %0 %1 to_float False : bool
+  %3 = literal False : bool
+  %4 = binary_expr and %2 %3 : bool
 graph root %4
   %0 scan "flag"  : bool?  span 0-4  tree bool?
   %1 literal "true"  : bool  span 8-12  tree bool
-  %2 literal "false"  : bool  span 17-22  tree bool
-  %3 binary_expr "and"  : bool  span 8-22  tree bool
-  %4 coalesce  : bool  span 0-22  tree bool other to_float=false
-  %1 -> %3 left
-  %2 -> %3 right
-  %0 -> %4 value
-  %3 -> %4 fallback
+  %2 coalesce  : bool  span 0-12  tree bool other to_float=false
+  %3 literal "false"  : bool  span 17-22  tree bool
+  %4 binary_expr "and"  : bool  span 0-22  tree bool
+  %0 -> %2 value
+  %1 -> %2 fallback
+  %2 -> %4 left
+  %3 -> %4 right
 result type bool
 result false
 hover
   0-22 bool
+  0-12 bool
   0-4 bool?
-  8-22 bool
   8-12 bool
   17-22 bool
 
 query "not flag ?? false"
 plan
   %0 = scan 'flag' : bool?
-  %1 = unary_expr not %0 : bool?
-  %2 = literal False : bool
-  %3 = coalesce %1 %2 to_float False : bool
+  %1 = literal False : bool
+  %2 = coalesce %0 %1 to_float False : bool
+  %3 = unary_expr not %2 : bool
 graph root %3
   %0 scan "flag"  : bool?  span 4-8  tree bool?
-  %1 unary_expr "not"  : bool?  span 0-8  tree bool?
-  %2 literal "false"  : bool  span 12-17  tree bool
-  %3 coalesce  : bool  span 0-17  tree bool other to_float=false
-  %0 -> %1 operand
-  %1 -> %3 value
-  %2 -> %3 fallback
+  %1 literal "false"  : bool  span 12-17  tree bool
+  %2 coalesce  : bool  span 4-17  tree bool other to_float=false
+  %3 unary_expr "not"  : bool  span 0-17  tree bool
+  %0 -> %2 value
+  %1 -> %2 fallback
+  %2 -> %3 operand
 result type bool
-result false
+result true
 hover
   0-17 bool
-  0-8 bool?
+  4-17 bool
   4-8 bool?
   12-17 bool
 

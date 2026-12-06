@@ -2194,11 +2194,11 @@
 # ---
 # name: test_parse_optional_operators[a > b ?? c]
   '''
-  coalesce @0:10
-    binary_expr > @0:5
-      name_ref "a" @0:1
+  binary_expr > @0:10
+    name_ref "a" @0:1
+    coalesce @4:10
       name_ref "b" @4:5
-    name_ref "c" @9:10
+      name_ref "c" @9:10
   
   '''
 # ---
@@ -2214,11 +2214,11 @@
 # ---
 # name: test_parse_optional_operators[a ?? b > c]
   '''
-  coalesce @0:10
-    name_ref "a" @0:1
-    binary_expr > @5:10
+  binary_expr > @0:10
+    coalesce @0:6
+      name_ref "a" @0:1
       name_ref "b" @5:6
-      name_ref "c" @9:10
+    name_ref "c" @9:10
   
   '''
 # ---
@@ -2234,21 +2234,21 @@
 # ---
 # name: test_parse_optional_operators[a ?? b or c]
   '''
-  coalesce @0:11
-    name_ref "a" @0:1
-    binary_expr or @5:11
+  binary_expr or @0:11
+    coalesce @0:6
+      name_ref "a" @0:1
       name_ref "b" @5:6
-      name_ref "c" @10:11
+    name_ref "c" @10:11
   
   '''
 # ---
 # name: test_parse_optional_operators[a or b ?? c]
   '''
-  coalesce @0:11
-    binary_expr or @0:6
-      name_ref "a" @0:1
+  binary_expr or @0:11
+    name_ref "a" @0:1
+    coalesce @5:11
       name_ref "b" @5:6
-    name_ref "c" @10:11
+      name_ref "c" @10:11
   
   '''
 # ---
@@ -2288,10 +2288,10 @@
 # ---
 # name: test_parse_optional_operators[not a ?? b]
   '''
-  coalesce @0:10
-    unary_expr not @0:5
+  unary_expr not @0:10
+    coalesce @4:10
       name_ref "a" @4:5
-    name_ref "b" @9:10
+      name_ref "b" @9:10
   
   '''
 # ---

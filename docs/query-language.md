@@ -541,11 +541,11 @@ race.{
 | 2 | Unary `-` |
 | 3 | `*`, `/`, `//`, `%` |
 | 4 | `+`, `-` |
-| 5 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
-| 6 | `not` |
-| 7 | `and` |
-| 8 | `or` |
-| 9 | `??` |
+| 5 | `??` |
+| 6 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
+| 7 | `not` |
+| 8 | `and` |
+| 9 | `or` |
 | 10 | Pipe `\|` |
 
 A comparison takes two operands. Write `low < x and x < high` to test both bounds.

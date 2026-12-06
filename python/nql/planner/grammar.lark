@@ -6,12 +6,8 @@
 
 // `x | e`: the loosest binary operator. A binder (`x | xs => e`) names
 // the left side for one stage: its body ends at the next `|`.
-?pipe_expr: pipe_expr "|" [binder] coalesce_expr -> pipe
-          | coalesce_expr
-
-// `x ?? fallback`: x where it is present, otherwise the fallback.
-?coalesce_expr: coalesce_expr "??" or_expr -> coalesce
-              | or_expr
+?pipe_expr: pipe_expr "|" [binder] or_expr -> pipe
+          | or_expr
 
 ?or_expr: or_expr OR and_expr -> or_expr
         | and_expr
@@ -23,8 +19,14 @@
 ?not_expr: NOT not_expr -> not_expr
          | comparison
 
-?comparison: sum COMPARE sum -> comparison_expr
-           | sum
+?comparison: coalesce_expr COMPARE coalesce_expr -> comparison_expr
+           | coalesce_expr
+
+// `x ?? fallback`: x where it is present, otherwise the fallback. It binds
+// looser than arithmetic and tighter than comparison: `x ?? 0 > 5` is
+// `(x ?? 0) > 5`, and `x ?? 0 + 1` is `x ?? (0 + 1)`.
+?coalesce_expr: coalesce_expr "??" sum -> coalesce
+              | sum
 
 ?sum: sum "+" term -> add
     | sum "-" term -> sub

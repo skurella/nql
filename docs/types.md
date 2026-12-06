@@ -234,8 +234,8 @@ present list, including the empty one. A null mark inside a present list does
 not make the list null.
 
 [Operator precedence](query-language.md#operator-precedence) places `??`
-between `or` and the pipe, so `mark > (avg(marks) ?? 0)` needs its
-parentheses. `!` is a postfix operator with the precedence of a step;
+between arithmetic and comparison, so `mark > avg(marks) ?? 0` is
+`mark > (avg(marks) ?? 0)`. `!` is a postfix operator with the precedence of a step;
 `mark!=0` is `mark != 0`.
 
 An optional value comes from a field declared optional, from a step on an
