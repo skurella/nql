@@ -254,9 +254,11 @@ These apply to every agent that prepares a PR:
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
   than adding a "this works today" caveat beside it. Each spec doc
   keeps to its own facts: `docs/types.md` states typing, and syntax
-  and evaluation belong in `docs/query-language.md`. Before editing a
-  dated design doc, ask the owner whether to: it records a direction,
-  and the owner decides whether a PR's progress belongs in it.
+  and evaluation belong in `docs/query-language.md`. A dated design
+  doc is a temporary direction doc: code and tests never refer to it,
+  and a change it covers but the long-term docs don't updates the
+  long-term docs. Before editing a dated design doc, ask the owner
+  whether to.
 
 ## Orchestrated multi-PR work
 
