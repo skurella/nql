@@ -5,8 +5,8 @@ from typing import assert_never
 from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types.cardinality import Alignment, Cardinality
-from nql.types.element import PrimitiveType, StructType
-from nql.types.type import NqlType
+from nql.types.element import PrimitiveType
+from nql.types.type import NqlType, Place, WalkedElement, walk_types
 
 
 class TypeFormatter:
@@ -17,16 +17,22 @@ class TypeFormatter:
         """`element @ (A, B)`. An optional element is `element?`, and a list
         that may be null marks its axis's alignment: `int @ (A?,)` is an
         optional list, `int @ (A, B?)` a list of optional lists."""
-        cardinality = self._format_cardinality(nql_type.cardinality)
-        match nql_type.element:
-            case PrimitiveType(name=name):
-                base = name
-            case StructType(fields=fields):
-                inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
-                base = "{" + ", ".join(inner) + "}"
-        if nql_type.optional:
-            base += "?"
-        return base + cardinality
+
+        # Names the alignments outermost first, before the fields'.
+        def enter(place: Place) -> None:
+            self.alignment_names(place.type.cardinality)
+
+        def leave(place: Place, element: WalkedElement[str]) -> str:
+            match element:
+                case PrimitiveType(name=name):
+                    base = name
+                case fields:
+                    base = "{" + ", ".join(f"{name}: {text}" for name, text in fields) + "}"
+            if place.type.optional:
+                base += "?"
+            return base + self._format_cardinality(place.type.cardinality)
+
+        return walk_types((nql_type,), leave, enter=enter)
 
     def _format_cardinality(self, cardinality: Cardinality) -> str:
         if not cardinality:

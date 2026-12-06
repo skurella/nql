@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 from nql.types.cardinality import Alignment
-from nql.types.element import StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, Place, walk_types
 
 
 def alignments_of(nql_type: NqlType) -> list[Alignment]:
     """Every alignment in `nql_type`: its axes', then those of its struct
     fields' types, recursively."""
-    alignments = [axis.alignment for axis in nql_type.cardinality]
-    match nql_type.element:
-        case StructType(fields=fields):
-            for field_def in fields:
-                alignments.extend(alignments_of(field_def.field_type))
-        case _:
-            pass
+    alignments: list[Alignment] = []
+
+    def enter(place: Place) -> None:
+        alignments.extend(axis.alignment for axis in place.type.cardinality)
+
+    walk_types((nql_type,), lambda _place, _element: None, enter=enter)
     return alignments
