@@ -1,8 +1,9 @@
 import pytest
 
 from nql.errors import ExecutionError
-from nql.functions.builtins import LIST_FUNCTIONS
+from nql.functions import default_catalog, language
 from nql.functions.declarations import AggregateFunction, ScalarAggregateFunction
+from nql.functions.default_catalog import FUNCTION_CATALOG
 from nql.functions.kernels import AggregateSignature
 from nql.functions.signatures import Signature
 from nql.types.cardinality import Axis
@@ -22,8 +23,8 @@ NON_NUMERIC_ELEMENTS: list[ElementType] = [
 
 
 def _aggregate(name: str) -> AggregateFunction:
-    """The built-in aggregate called `name`."""
-    function = LIST_FUNCTIONS[name]
+    """The default function catalog's aggregate called `name`."""
+    function = FUNCTION_CATALOG.function(name)
     assert isinstance(function, AggregateFunction)
     return function
 
@@ -345,6 +346,9 @@ def test_any_all_apply_rejects_non_bool_at_runtime(op_name: str) -> None:
 
 
 # --- registry shape -----------------------------------------------------------
+
+# The list functions the default function catalog holds.
+LIST_FUNCTIONS = {**language.LIST_FUNCTIONS, **default_catalog.LIST_FUNCTIONS}
 
 
 def test_registry_has_all_ops() -> None:

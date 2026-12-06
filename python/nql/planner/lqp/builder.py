@@ -2,8 +2,9 @@ from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, UnsupportedError
+from nql.functions import default_catalog as default_function_catalog
 from nql.functions import signatures
-from nql.functions.catalog import FunctionCatalog, builtin_functions
+from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
@@ -73,9 +74,9 @@ class Builder:
     declared implicit are the casts the builder inserts: where the signature
     chosen for an operator or aggregate takes another element type than an
     argument has, and on the side of `??` whose element converts to the
-    other's (`_implicit_cast`). The built-in signatures and `count` name the
-    default type catalog's constants, so another type catalog's literals
-    would fit no operator.
+    other's (`_implicit_cast`). The default function catalog's signatures
+    and `count` name the default type catalog's constants, so another type
+    catalog's literals would fit no operator.
 
     A Builder builds one query once: construct a fresh Builder per query."""
 
@@ -86,7 +87,9 @@ class Builder:
         type_catalog: TypeCatalog | None = None,
     ) -> None:
         self._catalog = catalog
-        self._functions = functions if functions is not None else builtin_functions()
+        self._functions = (
+            functions if functions is not None else default_function_catalog.FUNCTION_CATALOG
+        )
         self._type_catalog = (
             type_catalog if type_catalog is not None else default_catalog.TYPE_CATALOG
         )

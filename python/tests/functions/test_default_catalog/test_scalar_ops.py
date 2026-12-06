@@ -1,6 +1,6 @@
 import pytest
 
-from nql.functions.builtins import BINARY_OPS, UNARY_OPS
+from nql.functions.default_catalog import FUNCTION_CATALOG
 from nql.functions.kernels import BinaryApply, BinaryOp, UnaryApply, UnaryOp
 from nql.functions.signatures import (
     NoSignature,
@@ -43,13 +43,13 @@ def _chosen(
 
 
 def _binary_apply(name: str, left: ElementType, right: ElementType) -> BinaryApply:
-    signature = declared_signature(BINARY_OPS[name].signatures, (left, right))
+    signature = declared_signature(FUNCTION_CATALOG.binary_operator(name).signatures, (left, right))
     assert signature is not None
     return signature.apply
 
 
 def _unary_apply(name: str, operand: ElementType) -> UnaryApply:
-    signature = declared_signature(UNARY_OPS[name].signatures, (operand,))
+    signature = declared_signature(FUNCTION_CATALOG.unary_operator(name).signatures, (operand,))
     assert signature is not None
     return signature.apply
 
@@ -59,38 +59,39 @@ def _unary_apply(name: str, operand: ElementType) -> UnaryApply:
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "%"])
 def test_arithmetic_resolves_numeric_element_types(op_name: str) -> None:
-    op = BINARY_OPS[op_name]
+    op = FUNCTION_CATALOG.binary_operator(op_name)
     assert _result(op, INT, INT) == INT
     assert _result(op, FLOAT, FLOAT) == FLOAT
 
 
 def test_division_always_resolves_to_float() -> None:
-    op = BINARY_OPS["/"]
+    op = FUNCTION_CATALOG.binary_operator("/")
     assert _result(op, INT, INT) == FLOAT
     assert _result(op, FLOAT, FLOAT) == FLOAT
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
 def test_no_operator_declares_an_int_float_mix(op_name: str) -> None:
-    op = BINARY_OPS[op_name]
+    op = FUNCTION_CATALOG.binary_operator(op_name)
     assert _result(op, INT, FLOAT) is None
     assert _result(op, FLOAT, INT) is None
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
 def test_an_int_beside_a_float_is_converted(op_name: str) -> None:
-    op = BINARY_OPS[op_name]
+    op = FUNCTION_CATALOG.binary_operator(op_name)
     assert _chosen(op, INT, FLOAT) == ((FLOAT, FLOAT), ("float", None))
     assert _chosen(op, FLOAT, INT) == ((FLOAT, FLOAT), (None, "float"))
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
 def test_two_ints_take_the_int_signature(op_name: str) -> None:
-    assert _chosen(BINARY_OPS[op_name], INT, INT) == ((INT, INT), (None, None))
+    op = FUNCTION_CATALOG.binary_operator(op_name)
+    assert _chosen(op, INT, INT) == ((INT, INT), (None, None))
 
 
 def test_floor_division_resolves_only_ints() -> None:
-    op = BINARY_OPS["//"]
+    op = FUNCTION_CATALOG.binary_operator("//")
     assert _result(op, INT, INT) == INT
     assert _result(op, INT, FLOAT) is None
     assert _result(op, FLOAT, INT) is None
@@ -101,19 +102,19 @@ def test_floor_division_resolves_only_ints() -> None:
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "//", "%", "<", "<=", ">", ">="])
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
 def test_arithmetic_and_ordering_reject_non_numeric(op_name: str, element: ElementType) -> None:
-    assert _result(BINARY_OPS[op_name], element, INT) is None
-    assert _result(BINARY_OPS[op_name], INT, element) is None
+    assert _result(FUNCTION_CATALOG.binary_operator(op_name), element, INT) is None
+    assert _result(FUNCTION_CATALOG.binary_operator(op_name), INT, element) is None
 
 
 @pytest.mark.parametrize("op_name", ["<", "<=", ">", ">="])
 def test_ordering_resolves_to_bool(op_name: str) -> None:
-    assert _result(BINARY_OPS[op_name], INT, INT) == BOOL
-    assert _result(BINARY_OPS[op_name], FLOAT, FLOAT) == BOOL
+    assert _result(FUNCTION_CATALOG.binary_operator(op_name), INT, INT) == BOOL
+    assert _result(FUNCTION_CATALOG.binary_operator(op_name), FLOAT, FLOAT) == BOOL
 
 
 @pytest.mark.parametrize("op_name", ["=", "!="])
 def test_equality_resolves_same_scalar_kind(op_name: str) -> None:
-    op = BINARY_OPS[op_name]
+    op = FUNCTION_CATALOG.binary_operator(op_name)
     assert _result(op, TEXT, TEXT) == BOOL
     assert _result(op, BOOL, BOOL) == BOOL
     assert _result(op, INT, INT) == BOOL
@@ -125,7 +126,7 @@ def test_equality_resolves_same_scalar_kind(op_name: str) -> None:
 
 @pytest.mark.parametrize("op_name", ["and", "or"])
 def test_and_or_resolve_only_bools(op_name: str) -> None:
-    op = BINARY_OPS[op_name]
+    op = FUNCTION_CATALOG.binary_operator(op_name)
     assert _result(op, BOOL, BOOL) == BOOL
     assert _result(op, BOOL, INT) is None
 
@@ -134,18 +135,18 @@ def test_and_or_resolve_only_bools(op_name: str) -> None:
 
 
 def test_negation_preserves_numeric_scalar_kind() -> None:
-    op = UNARY_OPS["-"]
+    op = FUNCTION_CATALOG.unary_operator("-")
     assert _result(op, INT) == INT
     assert _result(op, FLOAT) == FLOAT
 
 
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
 def test_negation_rejects_non_numeric(element: ElementType) -> None:
-    assert _result(UNARY_OPS["-"], element) is None
+    assert _result(FUNCTION_CATALOG.unary_operator("-"), element) is None
 
 
 def test_not_resolves_only_bool() -> None:
-    op = UNARY_OPS["not"]
+    op = FUNCTION_CATALOG.unary_operator("not")
     assert _result(op, BOOL) == BOOL
     assert _result(op, INT) is None
 
