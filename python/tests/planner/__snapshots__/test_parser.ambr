@@ -90,11 +90,11 @@
 # ---
 # name: test_parse_aggregate[not count(customers) > 0]
   '''
-  binary_expr > @0:24
-    unary_expr not @0:20
+  unary_expr not @0:24
+    binary_expr > @4:24
       call "count" @4:20
         name_ref "customers" @10:19
-    literal 0 @23:24
+      literal 0 @23:24
   
   '''
 # ---
@@ -627,6 +627,32 @@
     binary_expr = @5:10
       literal 1 @5:6
       literal 1 @9:10
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not a = b]
+  '''
+  unary_expr not @0:9
+    binary_expr = @4:9
+      name_ref "a" @4:5
+      name_ref "b" @8:9
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not a and b]
+  '''
+  binary_expr and @0:11
+    unary_expr not @0:5
+      name_ref "a" @4:5
+    name_ref "b" @10:11
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not not a]
+  '''
+  unary_expr not @0:9
+    unary_expr not @4:9
+      name_ref "a" @8:9
   
   '''
 # ---
@@ -2166,6 +2192,36 @@
   
   '''
 # ---
+# name: test_parse_optional_operators[a > b ?? c]
+  '''
+  binary_expr > @0:10
+    name_ref "a" @0:1
+    coalesce @4:10
+      name_ref "b" @4:5
+      name_ref "c" @9:10
+  
+  '''
+# ---
+# name: test_parse_optional_operators[a ?? b + c]
+  '''
+  coalesce @0:10
+    name_ref "a" @0:1
+    binary_expr + @5:10
+      name_ref "b" @5:6
+      name_ref "c" @9:10
+  
+  '''
+# ---
+# name: test_parse_optional_operators[a ?? b > c]
+  '''
+  binary_expr > @0:10
+    coalesce @0:6
+      name_ref "a" @0:1
+      name_ref "b" @5:6
+    name_ref "c" @9:10
+  
+  '''
+# ---
 # name: test_parse_optional_operators[a ?? b ?? c]
   '''
   coalesce @0:11
@@ -2176,13 +2232,23 @@
   
   '''
 # ---
-# name: test_parse_optional_operators[a or b ?? c]
+# name: test_parse_optional_operators[a ?? b or c]
   '''
-  coalesce @0:11
-    binary_expr or @0:6
+  binary_expr or @0:11
+    coalesce @0:6
       name_ref "a" @0:1
       name_ref "b" @5:6
     name_ref "c" @10:11
+  
+  '''
+# ---
+# name: test_parse_optional_operators[a or b ?? c]
+  '''
+  binary_expr or @0:11
+    name_ref "a" @0:1
+    coalesce @5:11
+      name_ref "b" @5:6
+      name_ref "c" @10:11
   
   '''
 # ---
@@ -2217,6 +2283,15 @@
   binary_expr != @0:7
     name_ref "five" @0:4
     literal 5 @6:7
+  
+  '''
+# ---
+# name: test_parse_optional_operators[not a ?? b]
+  '''
+  unary_expr not @0:10
+    coalesce @4:10
+      name_ref "a" @4:5
+      name_ref "b" @9:10
   
   '''
 # ---

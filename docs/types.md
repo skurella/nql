@@ -56,10 +56,6 @@ must be at `K`; it is lifted to the other. Two operands longer than `K` are an
 annotation error: `students.cohort + 1` is valid and
 `students.cohort + students.cohort` is not.
 
-Because prefix `not` binds more tightly than comparison (see
-[operator precedence](query-language.md#operator-precedence)), `not a = b`
-parses as `(not a) = b`.
-
 ### Postfix steps and the pipe
 
 | Construct | Typing rule |
@@ -238,8 +234,8 @@ present list, including the empty one. A null mark inside a present list does
 not make the list null.
 
 [Operator precedence](query-language.md#operator-precedence) places `??`
-between `or` and the pipe, so `mark > (avg(marks) ?? 0)` needs its
-parentheses. `!` is a postfix operator with the precedence of a step;
+between arithmetic and comparison, so `mark > avg(marks) ?? 0` is
+`mark > (avg(marks) ?? 0)`. `!` is a postfix operator with the precedence of a step;
 `mark!=0` is `mark != 0`.
 
 An optional value comes from a field declared optional, from a step on an

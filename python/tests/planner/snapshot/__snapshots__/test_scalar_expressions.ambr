@@ -247,6 +247,16 @@
     0.5
   '''
 # ---
+# name: test_scalar_expressions[-not true]
+  '''
+  query: -not true
+  parse error:
+    unexpected token 'true' at line 1, column 6
+  
+    1 | -not true
+      |      ^^^^
+  '''
+# ---
 # name: test_scalar_expressions[1 != 2]
   '''
   query: 1 != 2
@@ -313,6 +323,16 @@
     %4 = binary_expr + %0 %3 : int
   result:
     4
+  '''
+# ---
+# name: test_scalar_expressions[1 + not true]
+  '''
+  query: 1 + not true
+  parse error:
+    unexpected token 'true' at line 1, column 9
+  
+    1 | 1 + not true
+      |         ^^^^
   '''
 # ---
 # name: test_scalar_expressions[1 - 2]
@@ -911,6 +931,80 @@
     false
   '''
 # ---
+# name: test_scalar_expressions[not 1 = 1 and false]
+  '''
+  query: not 1 = 1 and false
+  ast:
+    binary_expr and @0:19
+      unary_expr not @0:9
+        binary_expr = @4:9
+          literal 1 @4:5
+          literal 1 @8:9
+      literal False @14:19
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = binary_expr = %0 %1 : bool
+    %3 = unary_expr not %2 : bool
+    %4 = literal False : bool
+    %5 = binary_expr and %3 %4 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_scalar_expressions[not 1 = 2]
+  '''
+  query: not 1 = 2
+  ast:
+    unary_expr not @0:9
+      binary_expr = @4:9
+        literal 1 @4:5
+        literal 2 @8:9
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = binary_expr = %0 %1 : bool
+    %3 = unary_expr not %2 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions[not not true]
+  '''
+  query: not not true
+  ast:
+    unary_expr not @0:12
+      unary_expr not @4:12
+        literal True @8:12
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = unary_expr not %0 : bool
+    %2 = unary_expr not %1 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions[not true or true]
+  '''
+  query: not true or true
+  ast:
+    binary_expr or @0:16
+      unary_expr not @0:8
+        literal True @4:8
+      literal True @12:16
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = unary_expr not %0 : bool
+    %2 = literal True : bool
+    %3 = binary_expr or %1 %2 : bool
+  result:
+    true
+  '''
+# ---
 # name: test_scalar_expressions[not true]
   '''
   query: not true
@@ -1132,6 +1226,16 @@
     false
   '''
 # ---
+# name: test_scalar_expressions[true = not false]
+  '''
+  query: true = not false
+  parse error:
+    unexpected token 'false' at line 1, column 12
+  
+    1 | true = not false
+      |            ^^^^^
+  '''
+# ---
 # name: test_scalar_expressions[true and false]
   '''
   query: true and false
@@ -1162,6 +1266,22 @@
     %2 = binary_expr or %0 %1 : bool
   result:
     true
+  '''
+# ---
+# name: test_scalar_expressions[{x: 1}.not]
+  '''
+  query: {x: 1}.not
+  ast:
+    dot @0:10
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      field_access "not" @0:10
+  annotation error:
+    no field 'not'
+  
+    1 | {x: 1}.not
+      | ^^^^^^^^^^
   '''
 # ---
 # name: test_scalar_expressions[{x: 3}.x * 2]

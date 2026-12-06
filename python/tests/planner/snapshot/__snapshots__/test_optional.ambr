@@ -261,6 +261,26 @@
       | ^
   '''
 # ---
+# name: test_optional[3 < five ?? 0]
+  '''
+  query: 3 < five ?? 0
+  ast:
+    binary_expr < @0:13
+      literal 3 @0:1
+      coalesce @4:13
+        name_ref "five" @4:8
+        literal 0 @12:13
+  type: bool
+  plan:
+    %0 = literal 3 : int
+    %1 = scan 'five' : int?
+    %2 = literal 0 : int
+    %3 = coalesce %1 %2 to_float False : int
+    %4 = binary_expr < %0 %3 : bool
+  result:
+    true
+  '''
+# ---
 # name: test_optional[all(xs.(1 // (it - 2) > 5))]
   '''
   query: all(xs.(1 // (it - 2) > 5))
@@ -876,6 +896,90 @@
     true
   '''
 # ---
+# name: test_optional[five ?? 0 * 2]
+  '''
+  query: five ?? 0 * 2
+  ast:
+    coalesce @0:13
+      name_ref "five" @0:4
+      binary_expr * @8:13
+        literal 0 @8:9
+        literal 2 @12:13
+  type: int
+  plan:
+    %0 = scan 'five' : int?
+    %1 = literal 0 : int
+    %2 = literal 2 : int
+    %3 = binary_expr * %1 %2 : int
+    %4 = coalesce %0 %3 to_float False : int
+  result:
+    5
+  '''
+# ---
+# name: test_optional[five ?? 0 = 5]
+  '''
+  query: five ?? 0 = 5
+  ast:
+    binary_expr = @0:13
+      coalesce @0:9
+        name_ref "five" @0:4
+        literal 0 @8:9
+      literal 5 @12:13
+  type: bool
+  plan:
+    %0 = scan 'five' : int?
+    %1 = literal 0 : int
+    %2 = coalesce %0 %1 to_float False : int
+    %3 = literal 5 : int
+    %4 = binary_expr = %2 %3 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_optional[five ?? 0 > 3]
+  '''
+  query: five ?? 0 > 3
+  ast:
+    binary_expr > @0:13
+      coalesce @0:9
+        name_ref "five" @0:4
+        literal 0 @8:9
+      literal 3 @12:13
+  type: bool
+  plan:
+    %0 = scan 'five' : int?
+    %1 = literal 0 : int
+    %2 = coalesce %0 %1 to_float False : int
+    %3 = literal 3 : int
+    %4 = binary_expr > %2 %3 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_optional[five ?? 0 | it + 1]
+  '''
+  query: five ?? 0 | it + 1
+  ast:
+    pipe @0:18
+      input:
+        coalesce @0:9
+          name_ref "five" @0:4
+          literal 0 @8:9
+      body:
+        binary_expr + @12:18
+          name_ref "it" @12:14
+          literal 1 @17:18
+  type: int
+  plan:
+    %0 = scan 'five' : int?
+    %1 = literal 0 : int
+    %2 = coalesce %0 %1 to_float False : int
+    %3 = literal 1 : int
+    %4 = binary_expr + %2 %3 : int
+  result:
+    6
+  '''
+# ---
 # name: test_optional[five ?? 0]
   '''
   query: five ?? 0
@@ -1006,24 +1110,94 @@
     null
   '''
 # ---
+# name: test_optional[flag ?? (not 1 = 2)]
+  '''
+  query: flag ?? (not 1 = 2)
+  ast:
+    coalesce @0:19
+      name_ref "flag" @0:4
+      unary_expr not @9:18
+        binary_expr = @13:18
+          literal 1 @13:14
+          literal 2 @17:18
+  type: bool
+  plan:
+    %0 = scan 'flag' : bool?
+    %1 = literal 1 : int
+    %2 = literal 2 : int
+    %3 = binary_expr = %1 %2 : bool
+    %4 = unary_expr not %3 : bool
+    %5 = coalesce %0 %4 to_float False : bool
+  result:
+    true
+  '''
+# ---
+# name: test_optional[flag ?? (not true)]
+  '''
+  query: flag ?? (not true)
+  ast:
+    coalesce @0:18
+      name_ref "flag" @0:4
+      unary_expr not @9:17
+        literal True @13:17
+  type: bool
+  plan:
+    %0 = scan 'flag' : bool?
+    %1 = literal True : bool
+    %2 = unary_expr not %1 : bool
+    %3 = coalesce %0 %2 to_float False : bool
+  result:
+    false
+  '''
+# ---
 # name: test_optional[flag ?? false or true]
   '''
   query: flag ?? false or true
   ast:
-    coalesce @0:21
-      name_ref "flag" @0:4
-      binary_expr or @8:21
+    binary_expr or @0:21
+      coalesce @0:13
+        name_ref "flag" @0:4
         literal False @8:13
-        literal True @17:21
+      literal True @17:21
   type: bool
   plan:
     %0 = scan 'flag' : bool?
     %1 = literal False : bool
-    %2 = literal True : bool
-    %3 = binary_expr or %1 %2 : bool
-    %4 = coalesce %0 %3 to_float False : bool
+    %2 = coalesce %0 %1 to_float False : bool
+    %3 = literal True : bool
+    %4 = binary_expr or %2 %3 : bool
   result:
     true
+  '''
+# ---
+# name: test_optional[flag ?? not 1 = 2]
+  '''
+  query: flag ?? not 1 = 2
+  parse error:
+    unexpected token '1' at line 1, column 13
+  
+    1 | flag ?? not 1 = 2
+      |             ^
+  '''
+# ---
+# name: test_optional[flag ?? true and false]
+  '''
+  query: flag ?? true and false
+  ast:
+    binary_expr and @0:22
+      coalesce @0:12
+        name_ref "flag" @0:4
+        literal True @8:12
+      literal False @17:22
+  type: bool
+  plan:
+    %0 = scan 'flag' : bool?
+    %1 = literal True : bool
+    %2 = coalesce %0 %1 to_float False : bool
+    %3 = literal False : bool
+    %4 = binary_expr and %2 %3 : bool
+  result:
+    false
   '''
 # ---
 # name: test_optional[flag and 1 // 0 = 1]
@@ -2341,6 +2515,30 @@
     1.5
   '''
 # ---
+# name: test_optional[mark ?? five ?? 0 + 1]
+  '''
+  query: mark ?? five ?? 0 + 1
+  ast:
+    coalesce @0:21
+      coalesce @0:12
+        name_ref "mark" @0:4
+        name_ref "five" @8:12
+      binary_expr + @16:21
+        literal 0 @16:17
+        literal 1 @20:21
+  type: int
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = scan 'five' : int?
+    %2 = coalesce %0 %1 to_float False : int?
+    %3 = literal 0 : int
+    %4 = literal 1 : int
+    %5 = binary_expr + %3 %4 : int
+    %6 = coalesce %2 %5 to_float False : int
+  result:
+    5
+  '''
+# ---
 # name: test_optional[mark ?? five ?? 0]
   '''
   query: mark ?? five ?? 0
@@ -2646,6 +2844,77 @@
     division by zero
   '''
 # ---
+# name: test_optional[marks.(it ?? 0 = 0 or it ?? 0 > 7)]
+  '''
+  query: marks.(it ?? 0 = 0 or it ?? 0 > 7)
+  ast:
+    dot @0:34
+      name_ref "marks" @0:5
+      value_projection @0:34
+        binary_expr or @7:33
+          binary_expr = @7:18
+            coalesce @7:14
+              name_ref "it" @7:9
+              literal 0 @13:14
+            literal 0 @17:18
+          binary_expr > @22:33
+            coalesce @22:29
+              name_ref "it" @22:24
+              literal 0 @28:29
+            literal 7 @32:33
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = literal 0 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %4 = literal 0 : int
+    %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+    %6 = binary_expr = %3 %5 : bool @ (A,)
+    %7 = literal 0 : int
+    %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
+    %9 = coalesce %0 %8 to_float False : int @ (A,)
+    %10 = literal 7 : int
+    %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
+    %12 = binary_expr > %9 %11 : bool @ (A,)
+    %13 = binary_expr or %6 %12 : bool @ (A,)
+  result:
+    [
+      false,
+      true,
+      true
+    ]
+  '''
+# ---
+# name: test_optional[marks.(it ?? 0 > 5)]
+  '''
+  query: marks.(it ?? 0 > 5)
+  ast:
+    dot @0:19
+      name_ref "marks" @0:5
+      value_projection @0:19
+        binary_expr > @7:18
+          coalesce @7:14
+            name_ref "it" @7:9
+            literal 0 @13:14
+          literal 5 @17:18
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = literal 0 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %4 = literal 5 : int
+    %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+    %6 = binary_expr > %3 %5 : bool @ (A,)
+  result:
+    [
+      true,
+      false,
+      true
+    ]
+  '''
+# ---
 # name: test_optional[marks.(it ?? 0)]
   '''
   query: marks.(it ?? 0)
@@ -2749,6 +3018,34 @@
     %1 = has_value %0 : bool @ (A,)
     %2 = filter %0 by %1 : int? @ (B,)
     %3 = assert_present %2 depth 1 : int @ (B,)
+  result:
+    [
+      6,
+      8
+    ]
+  '''
+# ---
+# name: test_optional[marks[it ?? 0 > 5]]
+  '''
+  query: marks[it ?? 0 > 5]
+  ast:
+    bracket @0:18
+      name_ref "marks" @0:5
+      binary_expr > @6:17
+        coalesce @6:13
+          name_ref "it" @6:8
+          literal 0 @12:13
+        literal 5 @16:17
+  type: int? @ (B,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = literal 0 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %4 = literal 5 : int
+    %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+    %6 = binary_expr > %3 %5 : bool @ (A,)
+    %7 = filter %0 by %6 : int? @ (B,)
   result:
     [
       6,
@@ -2959,6 +3256,24 @@
   
     1 | nested.(it)
       | ^^^^^^
+  '''
+# ---
+# name: test_optional[not flag ?? false]
+  '''
+  query: not flag ?? false
+  ast:
+    unary_expr not @0:17
+      coalesce @4:17
+        name_ref "flag" @4:8
+        literal False @12:17
+  type: bool
+  plan:
+    %0 = scan 'flag' : bool?
+    %1 = literal False : bool
+    %2 = coalesce %0 %1 to_float False : bool
+    %3 = unary_expr not %2 : bool
+  result:
+    true
   '''
 # ---
 # name: test_optional[not flag]
@@ -4956,6 +5271,45 @@
       false,
       false,
       false
+    ]
+  '''
+# ---
+# name: test_optional[xs.(it > max(xs[it > 5]) ?? 0)]
+  '''
+  query: xs.(it > max(xs[it > 5]) ?? 0)
+  ast:
+    dot @0:30
+      name_ref "xs" @0:2
+      value_projection @0:30
+        binary_expr > @4:29
+          name_ref "it" @4:6
+          coalesce @9:29
+            call "max" @9:24
+              bracket @13:23
+                name_ref "xs" @13:15
+                binary_expr > @16:22
+                  name_ref "it" @16:18
+                  literal 5 @21:22
+            literal 0 @28:29
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A, A)
+    %3 = literal 5 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A, A)
+    %5 = binary_expr > %2 %4 : bool @ (A, A)
+    %6 = filter %2 by %5 : int @ (A, B)
+    %7 = aggregate max %6 : int? @ (A,)
+    %8 = literal 0 : int
+    %9 = lift %8 to %0 zip_depth 0 : int @ (A,)
+    %10 = coalesce %7 %9 to_float False : int @ (A,)
+    %11 = binary_expr > %0 %10 : bool @ (A,)
+  result:
+    [
+      true,
+      true,
+      true
     ]
   '''
 # ---

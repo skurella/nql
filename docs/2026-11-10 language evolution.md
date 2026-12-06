@@ -69,9 +69,10 @@ which list it indexes.
 
 ### Precedence of `??` (Agreed)
 
-The proposed `??` operator binds less tightly than `or` and more tightly
-than the pipe. Repeated uses of `??` associate to the left. A default
-inside a comparison needs parentheses, as in `total > (avg(xs) ?? 0)`.
+The `??` operator binds less tightly than arithmetic and more tightly
+than comparison, as in Swift and Kotlin. Repeated uses of `??` associate
+to the left. A default inside a comparison needs no parentheses:
+`total > avg(xs) ?? 0` is `total > (avg(xs) ?? 0)`.
 
 ## Functions
 

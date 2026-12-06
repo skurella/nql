@@ -742,6 +742,44 @@
     }
   '''
 # ---
+# name: test_values[{nothing: 1, not_a: 2, notes: 3}.{nothing, not_a, notes}]
+  '''
+  query: {nothing: 1, not_a: 2, notes: 3}.{nothing, not_a, notes}
+  ast:
+    dot @0:56
+      struct @0:32
+        named_field "nothing" @1:11
+          literal 1 @10:11
+        named_field "not_a" @13:21
+          literal 2 @20:21
+        named_field "notes" @23:31
+          literal 3 @30:31
+      struct_projection @0:56
+        struct @33:56
+          named_field "nothing" @34:41
+            name_ref "nothing" @34:41
+          named_field "not_a" @43:48
+            name_ref "not_a" @43:48
+          named_field "notes" @50:55
+            name_ref "notes" @50:55
+  type: {nothing: int, not_a: int, notes: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = literal 3 : int
+    %3 = projection {nothing: %0, not_a: %1, notes: %2} : {nothing: int, not_a: int, notes: int}
+    %4 = field_access %3 "nothing" : int
+    %5 = field_access %3 "not_a" : int
+    %6 = field_access %3 "notes" : int
+    %7 = projection {nothing: %4, not_a: %5, notes: %6} : {nothing: int, not_a: int, notes: int}
+  result:
+    {
+      "not_a": 2,
+      "notes": 3,
+      "nothing": 1
+    }
+  '''
+# ---
 # name: test_values[{outer: {inner: 1}}]
   '''
   query: {outer: {inner: 1}}

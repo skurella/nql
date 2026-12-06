@@ -538,14 +538,15 @@ race.{
 | Precedence (tightest first) | Operators and constructs |
 |---|---|
 | 1 | Path steps, function calls, postfix brackets `[ ]` and `!` |
-| 2 | Unary `-`, `not` |
+| 2 | Unary `-` |
 | 3 | `*`, `/`, `//`, `%` |
 | 4 | `+`, `-` |
-| 5 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
-| 6 | `and` |
-| 7 | `or` |
-| 8 | `??` |
-| 9 | Pipe `\|` |
+| 5 | `??` |
+| 6 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
+| 7 | `not` |
+| 8 | `and` |
+| 9 | `or` |
+| 10 | Pipe `\|` |
 
 A comparison takes two operands. Write `low < x and x < high` to test both bounds.
 Path steps group from the right: in `x.a.b` the step `a.b` is applied to
