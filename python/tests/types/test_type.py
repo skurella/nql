@@ -195,6 +195,14 @@ def test_common_type_is_optional_where_one_is_with_fresh_alignments() -> None:
         assert not has_alignment((*_axes_of(a), *_axes_of(b)), alignment)
 
 
+def test_common_type_of_one_type_mints_fresh_alignments() -> None:
+    a = _ints_in("xs", list_optional=False, element_optional=False)
+    common = common_type([a], Minted.LITERAL)
+    assert common is not None
+    assert same_type(common, a, alignments=False)
+    assert not same_type(common, a)
+
+
 def test_common_type_is_none_for_different_shapes() -> None:
     a = _ints_in("xs", list_optional=False, element_optional=False)
     b = _ints_in("ys", list_optional=False, element_optional=False)

@@ -88,14 +88,19 @@ def common_type(types: Sequence[NqlType], origin: Minted) -> NqlType | None:
     of them is (each list level, the element and each struct field's), with
     a fresh alignment minted as `origin` for every axis, those of struct
     fields included."""
+    # The types must be alike apart from alignments and `?`.
     first = types[0]
     for other in types[1:]:
         if not same_type(first, other, alignments=False, optional=False):
             return None
+
+    # A fresh alignment per axis, optional where a list there may be null.
     cardinality = tuple(
         Axis(Alignment(origin), optional=any(t.cardinality[level].optional for t in types))
         for level in range(len(first.cardinality))
     )
+
+    # The element, and each struct field's common type.
     element: ElementType
     match first.element:
         case StructType(fields=fields):
