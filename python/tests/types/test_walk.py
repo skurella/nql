@@ -1,3 +1,4 @@
+from nql.planner.lqp.format import TypeFormatter
 from nql.types import walk
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
@@ -25,64 +26,39 @@ def _sample_record() -> NqlType:
     return _record(_axis(), xs=_ints(_axis()), info=info)
 
 
-def test_a_walk_enters_each_place_before_its_fields_and_leaves_after() -> None:
+def test_a_walk_enters_each_type_before_its_fields_and_leaves_after() -> None:
+    formatter = TypeFormatter()
     events: list[str] = []
 
-    def leave(place: walk.Place, element: walk.Element[None]) -> None:
-        events.append(f"leave {place.name}")
+    def leave(here: NqlType, fields: dict[str, None]) -> None:
+        events.append(f"leave {formatter.format(here)}")
 
     walk.type(
         _sample_record(),
         leave,
-        enter=lambda place: events.append(f"enter {place.name}"),
-        name="r",
+        enter=lambda here: events.append(f"enter {formatter.format(here)}"),
     )
+    record = "{xs: int @ (B,), info: {n: int}?} @ (A,)"
     assert events == [
-        "enter r",
-        "enter xs",
-        "leave xs",
-        "enter info",
-        "enter n",
-        "leave n",
-        "leave info",
-        "leave r",
+        f"enter {record}",
+        "enter int @ (B,)",
+        "leave int @ (B,)",
+        "enter {n: int}?",
+        "enter int",
+        "leave int",
+        "leave {n: int}?",
+        f"leave {record}",
     ]
 
 
-def test_a_walk_gives_leave_the_primitive_or_the_fields_results_in_order() -> None:
-    def leave(place: walk.Place, element: walk.Element[str]) -> str:
-        match element:
+def test_a_walk_gives_leave_the_fields_results_in_order_and_none_for_a_primitive() -> None:
+    def leave(here: NqlType, fields: dict[str, str]) -> str:
+        match here.element:
             case PrimitiveType(name=name):
+                assert fields == {}
                 return name
-            case walk.Fields() as fields:
-                return "{" + ", ".join(f"{name}: {text}" for name, text in fields) + "}"
+            case StructType():
+                return "{" + ", ".join(f"{name}: {text}" for name, text in fields.items()) + "}"
 
     assert walk.type(_sample_record(), leave) == "{xs: int, info: {n: int}}"
     assert walk.type(_record(), leave) == "{}"
-
-
-def test_a_walk_gives_each_place_its_field_type() -> None:
-    record = _sample_record()
-    types: dict[str, NqlType] = {}
-
-    def leave(place: walk.Place, element: walk.Element[None]) -> None:
-        types[place.name] = place.type
-
-    walk.type(record, leave, name="r")
-    struct = record.element
-    assert isinstance(struct, StructType)
-    info = struct.get_field("info").field_type
-    assert types == {
-        "r": record,
-        "xs": struct.get_field("xs").field_type,
-        "info": info,
-        "n": NqlType(INT, optional=False),
-    }
-    assert types["info"] is info
-
-
-def test_rebuilt_element_is_the_primitive_or_a_struct_of_the_fields() -> None:
-    assert walk.rebuilt_element(INT) == INT
-    xs = _ints(_axis())
-    struct = StructType(fields=(FieldDef("xs", xs),))
-    assert walk.rebuilt_element(walk.Fields((("xs", xs),))) == struct

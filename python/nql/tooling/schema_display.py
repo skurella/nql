@@ -5,7 +5,7 @@ from typing import NotRequired, TypedDict
 from nql.catalog import SchemaCatalog
 from nql.planner.lqp.format import TypeFormatter
 from nql.types import walk
-from nql.types.element import PrimitiveType
+from nql.types.element import PrimitiveType, StructType
 from nql.types.type import NqlType
 
 
@@ -17,18 +17,24 @@ class SchemaDisplayAxis(TypedDict):
     optional: bool
 
 
-class SchemaDisplayNode(TypedDict):
-    """A catalog entry, field or value type as shown to a user. `type` is the
-    base type (`int`, `struct`, ...) and `optional` whether the element may be
-    null; `axes` holds one entry per level of list this node adds over its
-    parent, outermost first (a nested table has one, a list of lists two);
-    `fields` lists a struct's fields."""
+class SchemaDisplayType(TypedDict):
+    """A type as shown to a user. `type` is the base type (`int`, `struct`,
+    ...) and `optional` whether the element may be null; `axes` holds one
+    entry per level of list this type adds over its parent, outermost first
+    (a nested table has one, a list of lists two); `fields` lists a struct's
+    fields."""
 
-    name: str
     type: str
     optional: bool
     axes: list[SchemaDisplayAxis]
     fields: NotRequired[list["SchemaDisplayNode"]]
+
+
+class SchemaDisplayNode(SchemaDisplayType):
+    """A catalog entry, field or value type as shown to a user: its type,
+    under its `name`."""
+
+    name: str
 
 
 def describe_schema(catalog: SchemaCatalog) -> list[SchemaDisplayNode]:
@@ -44,28 +50,24 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
     list over its parent."""
 
     # Names the alignments outermost first, before the fields'.
-    def enter(place: walk.Place) -> None:
-        type_formatter.alignment_names(place.type.cardinality)
+    def enter(here: NqlType) -> None:
+        type_formatter.alignment_names(here.cardinality)
 
-    def leave(place: walk.Place, element: walk.Element[SchemaDisplayNode]) -> SchemaDisplayNode:
-        here = place.type
+    def leave(here: NqlType, fields: dict[str, SchemaDisplayType]) -> SchemaDisplayType:
         names = type_formatter.alignment_names(here.cardinality)
         axes: list[SchemaDisplayAxis] = [
             {"alignment": alignment, "optional": axis.optional}
             for alignment, axis in zip(names, here.cardinality, strict=True)
         ]
-        node: SchemaDisplayNode = {
-            "name": place.name,
-            "type": "",
-            "optional": here.optional,
-            "axes": axes,
-        }
-        match element:
+        match here.element:
             case PrimitiveType(name=type_name):
-                node["type"] = type_name
-            case walk.Fields() as fields:
-                node["type"] = "struct"
-                node["fields"] = [field_node for _, field_node in fields]
-        return node
+                return {"type": type_name, "optional": here.optional, "axes": axes}
+            case StructType():
+                return {
+                    "type": "struct",
+                    "optional": here.optional,
+                    "axes": axes,
+                    "fields": [{"name": name, **described} for name, described in fields.items()],
+                }
 
-    return walk.type(nql_type, leave, enter=enter, name=name)
+    return {"name": name, **walk.type(nql_type, leave, enter=enter)}

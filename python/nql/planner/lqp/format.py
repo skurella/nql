@@ -6,7 +6,7 @@ from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types import walk
 from nql.types.cardinality import Alignment, Cardinality
-from nql.types.element import PrimitiveType
+from nql.types.element import PrimitiveType, StructType
 from nql.types.type import NqlType
 
 
@@ -20,17 +20,17 @@ class TypeFormatter:
         optional list, `int @ (A, B?)` a list of optional lists."""
 
         # Names the alignments outermost first, before the fields'.
-        def enter(place: walk.Place) -> None:
-            self.alignment_names(place.type.cardinality)
+        def enter(here: NqlType) -> None:
+            self.alignment_names(here.cardinality)
 
-        def leave(place: walk.Place, element: walk.Element[str]) -> str:
-            cardinality = self._format_cardinality(place.type.cardinality)
-            match element:
+        def leave(here: NqlType, fields: dict[str, str]) -> str:
+            cardinality = self._format_cardinality(here.cardinality)
+            match here.element:
                 case PrimitiveType(name=name):
                     base = name
-                case walk.Fields() as fields:
-                    base = "{" + ", ".join(f"{name}: {text}" for name, text in fields) + "}"
-            if place.type.optional:
+                case StructType():
+                    base = "{" + ", ".join(f"{name}: {text}" for name, text in fields.items()) + "}"
+            if here.optional:
                 base += "?"
             return base + cardinality
 

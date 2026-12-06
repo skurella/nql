@@ -10,10 +10,9 @@ from nql.types.type import NqlType
 def alignments_of(nql_type: NqlType) -> list[Alignment]:
     """Every alignment in `nql_type`: its axes', then those of its struct
     fields' types, recursively."""
-    alignments: list[Alignment] = []
 
-    def enter(place: walk.Place) -> None:
-        alignments.extend(axis.alignment for axis in place.type.cardinality)
+    def leave(here: NqlType, fields: dict[str, list[Alignment]]) -> list[Alignment]:
+        own = [axis.alignment for axis in here.cardinality]
+        return [*own, *(alignment for found in fields.values() for alignment in found)]
 
-    walk.type(nql_type, lambda _place, _element: None, enter=enter)
-    return alignments
+    return walk.type(nql_type, leave)
