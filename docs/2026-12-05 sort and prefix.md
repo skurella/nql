@@ -302,7 +302,7 @@ and an `into:` field that repeats an element field.
 
 **No existing query changed.** `tools/querydiff.py compare origin/main
 --generated 20000 --seed 1` ran 24,629 queries on `main` at #156. All 63
-difference is a query from the spike's own tests that calls `sort`,
+differences are queries from the spike's own tests that call `sort`,
 `prefix` or `desc`.
 
 **Review.** A Fable review of the earlier version found one bug, now
