@@ -27,14 +27,14 @@ def _result(operator: BinaryOp | UnaryOp, *elements: ElementType) -> PrimitiveTy
     return None if signature is None else signature.result
 
 
-def _binary_apply(symbol: str, left: ElementType, right: ElementType) -> BinaryApply:
-    signature = matching_signature(BINARY_OPS[symbol].signatures, (left, right))
+def _binary_apply(name: str, left: ElementType, right: ElementType) -> BinaryApply:
+    signature = matching_signature(BINARY_OPS[name].signatures, (left, right))
     assert signature is not None
     return signature.apply
 
 
-def _unary_apply(symbol: str, operand: ElementType) -> UnaryApply:
-    signature = matching_signature(UNARY_OPS[symbol].signatures, (operand,))
+def _unary_apply(name: str, operand: ElementType) -> UnaryApply:
+    signature = matching_signature(UNARY_OPS[name].signatures, (operand,))
     assert signature is not None
     return signature.apply
 

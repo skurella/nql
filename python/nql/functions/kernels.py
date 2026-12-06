@@ -1,6 +1,7 @@
-"""What an LQP node holds of an operator or aggregate, and the executor
-applies: its name, the signatures it is declared by, and the signature the
-LQP builder chose for a call, whose implementation computes a value.
+"""Operators and aggregates, declared by their signatures, and what an LQP
+node holds of them: the signature the LQP builder chose for a call, which
+names the operator or aggregate that declares it, and whose implementation
+the executor applies.
 Nothing here depends on the planner, so LQP nodes can hold kernels."""
 
 from __future__ import annotations

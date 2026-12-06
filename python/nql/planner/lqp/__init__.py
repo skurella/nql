@@ -518,24 +518,24 @@ class AggregateNode(AbstractLQPNode):
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
         # The aggregate declares the signature for one element, which types
         # the output.
-        function = self.signature.declared_by
+        aggregate = self.signature.declared_by
         element = relative_field_type(operand_type, operand_cardinality[: depth + 1])
-        match function.signature_for(element):
+        match aggregate.signature_for(element):
             case Signature() as signature:
                 assert signature is self.signature, (
                     f"AggregateNode signature {self.signature.parameters} is not the one"
-                    f" {function.name} declares for {element}: {signature.parameters}"
+                    f" {aggregate.name} declares for {element}: {signature.parameters}"
                 )
-                result_type = function.result_type(signature)
+                result_type = aggregate.result_type(signature)
                 output_per_row = NqlType(
                     self.output_type.element, optional=self.output_type.optional
                 )
                 assert same_type(output_per_row, result_type), (
                     f"AggregateNode output {self.output_type} is not what"
-                    f" {function.name} gives: {result_type}"
+                    f" {aggregate.name} gives: {result_type}"
                 )
             case str(message):
-                raise AssertionError(f"AggregateNode {function.name}: {message}")
+                raise AssertionError(f"AggregateNode {aggregate.name}: {message}")
 
 
 @dataclass(eq=False)
