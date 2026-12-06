@@ -1,12 +1,12 @@
 """The default type catalog, which the test catalogs and the playground use:
-`int`, `float`, `text` and `timestamp`."""
+`int`, `float`, `text` and `timestamp`, and `int -> float` declared implicit."""
 
 from dataclasses import dataclass
 
-from nql.types.catalog import CatalogLiteralForm, TypeCatalog
+from nql.types.catalog import CatalogLiteralForm, Conversion, TypeCatalog
 from nql.types.element import PrimitiveType
 from nql.types.type import NqlType
-from nql.values import Scalar
+from nql.values import Scalar, Value
 
 INT = PrimitiveType("int")
 FLOAT = PrimitiveType("float")
@@ -30,4 +30,16 @@ class DefaultTypeCatalog(TypeCatalog):
         return NqlType(primitive, optional=False), value
 
 
-TYPE_CATALOG = DefaultTypeCatalog(primitives=(INT, FLOAT, TEXT, TIMESTAMP))
+def _int_to_float(value: Value) -> Value:
+    """The nearest float; an int beyond the range of a float raises
+    OverflowError."""
+    assert type(value) is int, f"int -> float of {value!r}"
+    return float(value)
+
+
+TYPE_CATALOG = DefaultTypeCatalog(
+    primitives=(INT, FLOAT, TEXT, TIMESTAMP),
+    # Declared implicit although it loses precision above 2^53 (decision 1
+    # of docs/2026-12-05 type catalog and casts.md).
+    conversions=(Conversion(INT, FLOAT, implicit=True, apply=_int_to_float),),
+)
