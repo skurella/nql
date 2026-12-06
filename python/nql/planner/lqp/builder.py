@@ -324,7 +324,6 @@ class Builder:
                 cardinality,
                 optional=lifted_left.output_type.optional or lifted_right.output_type.optional,
             ),
-            op=operator,
             signature=signature,
             left=lifted_left,
             right=lifted_right,
@@ -341,7 +340,6 @@ class Builder:
             output_type=NqlType(
                 signature.result, operand_type.cardinality, optional=operand_type.optional
             ),
-            op=operator,
             signature=signature,
             operand=operand,
         )

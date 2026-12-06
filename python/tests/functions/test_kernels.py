@@ -1,6 +1,6 @@
 import pytest
 
-from nql.functions.kernels import BinaryOp, Signature, UnaryOp, check_signatures
+from nql.functions.kernels import BinaryOp, Signature, UnaryApply, UnaryOp, check_signatures
 from nql.types.default_catalog import FLOAT, INT
 from nql.values import Value
 
@@ -15,7 +15,8 @@ def _negate(a: Value) -> Value:
 
 def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
     with pytest.raises(AssertionError, match=r"takes 1 parameter\(s\), not 2"):
-        check_signatures("+", (Signature((INT,), INT, _negate),), 2)
+        signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _negate)
+        check_signatures("-", (signature,), 2)
 
 
 def test_a_binary_operator_declaring_a_parameter_list_twice_is_rejected() -> None:
@@ -26,3 +27,16 @@ def test_a_binary_operator_declaring_a_parameter_list_twice_is_rejected() -> Non
 def test_a_unary_operator_declaring_a_parameter_list_twice_is_rejected() -> None:
     with pytest.raises(AssertionError, match="declared twice"):
         UnaryOp("-", (Signature((INT,), INT, _negate), Signature((INT,), FLOAT, _negate)))
+
+
+def test_a_signature_declared_by_two_operators_is_rejected() -> None:
+    signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _negate)
+    UnaryOp("-", (signature,))
+    with pytest.raises(AssertionError, match="already declared by"):
+        UnaryOp("-", (signature,))
+
+
+def test_an_operator_binds_the_signatures_it_declares() -> None:
+    signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _negate)
+    negate = UnaryOp("-", (signature,))
+    assert signature.declared_by is negate

@@ -21,6 +21,7 @@ from nql.functions.declarations import (
     ScalarAggregateFunction,
 )
 from nql.functions.kernels import (
+    Aggregate,
     AggregateApply,
     BinaryApply,
     BinaryOp,
@@ -76,7 +77,7 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
 
 def _int_float_mixes(
     result: PrimitiveType, apply: BinaryApply
-) -> tuple[Signature[BinaryApply], ...]:
+) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
     """(int, float) and (float, int), which implicit casts will replace
     (docs/2026-12-05 type catalog and casts.md): until then, `apply` gets
     the mixed pair and Python converts the int."""
@@ -86,7 +87,7 @@ def _int_float_mixes(
     )
 
 
-def _arithmetic_signatures(apply: BinaryApply) -> tuple[Signature[BinaryApply], ...]:
+def _arithmetic_signatures(apply: BinaryApply) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
     """Two ints give an int, two floats or an int/float mix a float."""
     return (
         Signature((default_catalog.INT, default_catalog.INT), default_catalog.INT, apply),
@@ -95,7 +96,7 @@ def _arithmetic_signatures(apply: BinaryApply) -> tuple[Signature[BinaryApply], 
     )
 
 
-def _comparison_signatures(apply: BinaryApply) -> tuple[Signature[BinaryApply], ...]:
+def _comparison_signatures(apply: BinaryApply) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
     """Two numbers, of the same type or mixed, give a bool."""
     return (
         Signature((default_catalog.INT, default_catalog.INT), BOOL, apply),
@@ -104,7 +105,7 @@ def _comparison_signatures(apply: BinaryApply) -> tuple[Signature[BinaryApply], 
     )
 
 
-def _equality_signatures(apply: BinaryApply) -> tuple[Signature[BinaryApply], ...]:
+def _equality_signatures(apply: BinaryApply) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
     """Two numbers, of the same type or mixed, or two texts or two bools,
     give a bool."""
     return (
@@ -227,7 +228,9 @@ def _apply_all(values: list[Value]) -> Value:
     return _fold_logical(values, deciding=False)
 
 
-def _same_numeric_signatures(apply: AggregateApply) -> tuple[Signature[AggregateApply], ...]:
+def _same_numeric_signatures(
+    apply: AggregateApply,
+) -> tuple[Signature[Aggregate, AggregateApply], ...]:
     """A list of ints gives an int, a list of floats a float."""
     return (
         Signature((default_catalog.INT,), default_catalog.INT, apply),

@@ -311,13 +311,13 @@ class Executor:
                 return signature.apply(self._value(left), self._value(right))
             case lqp.UnaryExprNode(signature=signature, operand=operand):
                 return signature.apply(self._value(operand))
-            case lqp.AggregateNode(function=function, signature=signature, operand=operand):
+            case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
                 return _aggregate(
                     operand_value,
                     signature.apply,
                     len(node.output_type.cardinality),
-                    takes_error_elements=function.takes_error_elements,
+                    takes_error_elements=signature.declared_by.takes_error_elements,
                 )
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 return _apply_per_row(

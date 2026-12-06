@@ -7,10 +7,14 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.functions.kernels import (
+    Aggregate,
     AggregateApply,
     BinaryApply,
+    BinaryOp,
     Signature,
     UnaryApply,
+    UnaryOp,
+    bind_signatures,
     matching_signature,
 )
 from nql.planner import lqp
@@ -27,21 +31,31 @@ def _sum() -> AggregateFunction:
     return function
 
 
-def _binary_signature(symbol: str, left: ElementType, right: ElementType) -> Signature[BinaryApply]:
-    signature = matching_signature(BINARY_OPS[symbol].signatures, (left, right))
+def _binary_signature(
+    name: str, left: ElementType, right: ElementType
+) -> Signature[BinaryOp, BinaryApply]:
+    signature = matching_signature(BINARY_OPS[name].signatures, (left, right))
     assert signature is not None
     return signature
 
 
-def _unary_signature(symbol: str, operand: ElementType) -> Signature[UnaryApply]:
-    signature = matching_signature(UNARY_OPS[symbol].signatures, (operand,))
+def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, UnaryApply]:
+    signature = matching_signature(UNARY_OPS[name].signatures, (operand,))
     assert signature is not None
+    return signature
+
+
+def _undeclared_signature[Declarer: BinaryOp | UnaryOp, Apply](
+    declarer: Declarer, signature: Signature[Declarer, Apply]
+) -> Signature[Declarer, Apply]:
+    """`signature`, bound to `declarer`, which does not declare it."""
+    bind_signatures(declarer, (signature,))
     return signature
 
 
 def _aggregate_signature(
     function: AggregateFunction, element: ElementType
-) -> Signature[AggregateApply]:
+) -> Signature[Aggregate, AggregateApply]:
     """The signature `function` declares for an element of type `element`."""
     match function.signature_for(NqlType(element, optional=False)):
         case Signature() as signature:
@@ -131,7 +145,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_operands_differ": (
         lambda: lqp.BinaryExprNode(
             NqlType(INT, cardinality=(a,), optional=False),
-            BINARY_OPS["+"],
             _binary_signature("+", INT, INT),
             ints(a),
             ints(),
@@ -141,7 +154,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_operands_at_different_alignments": (
         lambda: lqp.BinaryExprNode(
             NqlType(INT, cardinality=(a,), optional=False),
-            BINARY_OPS["+"],
             _binary_signature("+", INT, INT),
             ints(a),
             ints(b),
@@ -151,7 +163,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_output_differs": (
         lambda: lqp.BinaryExprNode(
             NqlType(INT, optional=False),
-            BINARY_OPS["+"],
             _binary_signature("+", INT, INT),
             ints(a),
             ints(a),
@@ -160,7 +171,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "unary_output_differs": (
         lambda: lqp.UnaryExprNode(
-            NqlType(INT, optional=False), UNARY_OPS["-"], _unary_signature("-", INT), ints(a)
+            NqlType(INT, optional=False), _unary_signature("-", INT), ints(a)
         ),
         "UnaryExprNode operand",
     ),
@@ -384,7 +395,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "aggregate_keeps_operand_cardinality": (
         lambda: lqp.AggregateNode(
             NqlType(INT, cardinality=(a,), optional=False),
-            _sum(),
             _aggregate_signature(_sum(), INT),
             ints(a),
         ),
@@ -393,7 +403,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "aggregate_output_not_operand_prefix": (
         lambda: lqp.AggregateNode(
             NqlType(INT, cardinality=(b,), optional=False),
-            _sum(),
             _aggregate_signature(_sum(), INT),
             ints(a, a),
         ),
@@ -401,21 +410,24 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "aggregate_output_element_differs_from_its_function": (
         lambda: lqp.AggregateNode(
-            NqlType(FLOAT, optional=False), _sum(), _aggregate_signature(_sum(), INT), ints(a)
+            NqlType(FLOAT, optional=False), _aggregate_signature(_sum(), INT), ints(a)
         ),
         "is not what sum gives",
     ),
     "aggregate_signature_not_the_one_declared_for_its_elements": (
         lambda: lqp.AggregateNode(
-            NqlType(FLOAT, optional=False), _sum(), _aggregate_signature(_sum(), FLOAT), ints(a)
+            NqlType(FLOAT, optional=False), _aggregate_signature(_sum(), FLOAT), ints(a)
         ),
         "is not the one sum declares",
     ),
-    "binary_signature_of_another_operator": (
+    # Equal to one of `+`'s signatures, but not one of them.
+    "binary_signature_its_operator_does_not_declare": (
         lambda: lqp.BinaryExprNode(
             NqlType(INT, optional=False),
-            BINARY_OPS["+"],
-            _binary_signature("-", INT, INT),
+            _undeclared_signature(
+                BINARY_OPS["+"],
+                Signature((INT, INT), INT, _binary_signature("+", INT, INT).apply),
+            ),
             ints(),
             ints(),
         ),
@@ -424,7 +436,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_signature_does_not_take_its_operands": (
         lambda: lqp.BinaryExprNode(
             NqlType(INT, optional=False),
-            BINARY_OPS["+"],
             _binary_signature("+", INT, INT),
             ints(),
             floats(),
@@ -434,7 +445,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_output_element_is_not_the_signature_result": (
         lambda: lqp.BinaryExprNode(
             NqlType(FLOAT, optional=False),
-            BINARY_OPS["+"],
             _binary_signature("+", INT, INT),
             ints(),
             ints(),
@@ -443,26 +453,30 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "unary_signature_does_not_take_its_operand": (
         lambda: lqp.UnaryExprNode(
-            NqlType(FLOAT, optional=False), UNARY_OPS["-"], _unary_signature("-", FLOAT), ints()
+            NqlType(FLOAT, optional=False), _unary_signature("-", FLOAT), ints()
         ),
         "does not take its operand",
     ),
-    "unary_signature_of_another_operator": (
+    "unary_signature_its_operator_does_not_declare": (
         lambda: lqp.UnaryExprNode(
-            NqlType(BOOL, optional=False), UNARY_OPS["-"], _unary_signature("not", BOOL), bools()
+            NqlType(BOOL, optional=False),
+            _undeclared_signature(
+                UNARY_OPS["not"], Signature((BOOL,), BOOL, _unary_signature("not", BOOL).apply)
+            ),
+            bools(),
         ),
         "is not one of",
     ),
     "unary_output_element_is_not_the_signature_result": (
         lambda: lqp.UnaryExprNode(
-            NqlType(FLOAT, optional=False), UNARY_OPS["-"], _unary_signature("-", INT), ints()
+            NqlType(FLOAT, optional=False), _unary_signature("-", INT), ints()
         ),
         "is not its signature's result",
     ),
     # `sum` folds the first axis only, so its elements here are lists.
     "aggregate_kernel_rejects_list_elements": (
         lambda: lqp.AggregateNode(
-            NqlType(INT, optional=False), _sum(), _aggregate_signature(_sum(), INT), ints(a, b)
+            NqlType(INT, optional=False), _aggregate_signature(_sum(), INT), ints(a, b)
         ),
         "takes a list of scalar elements",
     ),

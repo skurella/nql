@@ -12,6 +12,7 @@ from nql.functions.kernels import (
     Aggregate,
     AggregateApply,
     Signature,
+    bind_signatures,
     check_signatures,
     matching_signature,
 )
@@ -198,7 +199,6 @@ class AggregateFunction(ListFunction, Aggregate):
                     output_type=NqlType(
                         result_type.element, cardinality, optional=result_type.optional
                     ),
-                    function=self,
                     signature=signature,
                     operand=operand,
                 )
@@ -212,12 +212,13 @@ class ScalarAggregateFunction(AggregateFunction):
     elements that are not optional, and each signature declares one element
     type it takes."""
 
-    signatures: tuple[Signature[AggregateApply], ...]
+    signatures: tuple[Signature[Aggregate, AggregateApply], ...]
 
     def __post_init__(self) -> None:
         check_signatures(self.name, self.signatures, 1)
+        bind_signatures(self, self.signatures)
 
-    def signature_for(self, element: NqlType) -> Signature[AggregateApply] | str:
+    def signature_for(self, element: NqlType) -> Signature[Aggregate, AggregateApply] | str:
         signature = matching_signature(self.signatures, (element.element,))
         if signature is None:
             return f"aggregate '{self.name}' not supported for this type"
@@ -238,12 +239,13 @@ class CountFunction(AggregateFunction):
     `signature` has no parameters, and is the signature for every
     element."""
 
-    signature: Signature[AggregateApply]
+    signature: Signature[Aggregate, AggregateApply]
 
     def __post_init__(self) -> None:
         assert self.signature.parameters == (), "count's signature has parameters"
+        bind_signatures(self, (self.signature,))
 
-    def signature_for(self, element: NqlType) -> Signature[AggregateApply] | str:
+    def signature_for(self, element: NqlType) -> Signature[Aggregate, AggregateApply] | str:
         return self.signature
 
 

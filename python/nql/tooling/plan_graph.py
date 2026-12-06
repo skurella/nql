@@ -95,12 +95,12 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "group"
             case lqp.FlattenNode():
                 kind = "flatten"
-            case lqp.BinaryExprNode(op=operator):
-                kind, detail = "binary_expr", operator.symbol
-            case lqp.UnaryExprNode(op=operator):
-                kind, detail = "unary_expr", operator.symbol
-            case lqp.AggregateNode(function=function):
-                kind, detail = "aggregate", function.name
+            case lqp.BinaryExprNode(signature=signature):
+                kind, detail = "binary_expr", signature.declared_by.name
+            case lqp.UnaryExprNode(signature=signature):
+                kind, detail = "unary_expr", signature.declared_by.name
+            case lqp.AggregateNode(signature=signature):
+                kind, detail = "aggregate", signature.declared_by.name
             case lqp.CoalesceNode():
                 kind = "coalesce"
             case lqp.HasValueNode():

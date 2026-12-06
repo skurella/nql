@@ -8,10 +8,13 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.functions.kernels import (
+    Aggregate,
     AggregateApply,
     BinaryApply,
+    BinaryOp,
     Signature,
     UnaryApply,
+    UnaryOp,
     matching_signature,
 )
 from nql.planner import lqp
@@ -39,21 +42,23 @@ def _sum() -> AggregateFunction:
     return _aggregate("sum")
 
 
-def _binary_signature(symbol: str, left: ElementType, right: ElementType) -> Signature[BinaryApply]:
-    signature = matching_signature(BINARY_OPS[symbol].signatures, (left, right))
+def _binary_signature(
+    name: str, left: ElementType, right: ElementType
+) -> Signature[BinaryOp, BinaryApply]:
+    signature = matching_signature(BINARY_OPS[name].signatures, (left, right))
     assert signature is not None
     return signature
 
 
-def _unary_signature(symbol: str, operand: ElementType) -> Signature[UnaryApply]:
-    signature = matching_signature(UNARY_OPS[symbol].signatures, (operand,))
+def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, UnaryApply]:
+    signature = matching_signature(UNARY_OPS[name].signatures, (operand,))
     assert signature is not None
     return signature
 
 
 def _aggregate_signature(
     function: AggregateFunction, element: ElementType
-) -> Signature[AggregateApply]:
+) -> Signature[Aggregate, AggregateApply]:
     """The signature `function` declares for an element of type `element`."""
     match function.signature_for(NqlType(element, optional=False)):
         case Signature() as signature:
@@ -89,10 +94,10 @@ def _int(*axes: Axis, optional: bool = False) -> NqlType:
 
 VIOLATIONS: dict[str, Callable[[], object]] = {
     "unary_drops_optional": lambda: lqp.UnaryExprNode(
-        _int(), UNARY_OPS["-"], _unary_signature("-", INT), ints(optional=True)
+        _int(), _unary_signature("-", INT), ints(optional=True)
     ),
     "binary_drops_optional": lambda: lqp.BinaryExprNode(
-        _int(), BINARY_OPS["+"], _binary_signature("+", INT, INT), ints(optional=True), ints()
+        _int(), _binary_signature("+", INT, INT), ints(optional=True), ints()
     ),
     "field_access_drops_optional": lambda: lqp.FieldAccessNode(_int(), rows(optional=True), "x"),
     "lift_drops_optional": lambda: lqp.LiftNode(
@@ -109,10 +114,10 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(_axis(b)), ints(_axis(a)), bools(_axis(a), optional=True)
     ),
     "aggregate_folds_optional_list": lambda: lqp.AggregateNode(
-        _int(), _sum(), _aggregate_signature(_sum(), INT), ints(_axis(a, optional=True))
+        _int(), _aggregate_signature(_sum(), INT), ints(_axis(a, optional=True))
     ),
     "aggregate_folds_optional_elements": lambda: lqp.AggregateNode(
-        _int(), _sum(), _aggregate_signature(_sum(), INT), ints(_axis(a), optional=True)
+        _int(), _aggregate_signature(_sum(), INT), ints(_axis(a), optional=True)
     ),
     "flatten_of_optional_list": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a, optional=True), _axis(b))
@@ -124,14 +129,13 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(_axis(Alignment(Minted.ROWS), optional=True)), ints(_axis(a), _axis(b))
     ),
     "aggregate_output_optional": lambda: lqp.AggregateNode(
-        _int(optional=True), _sum(), _aggregate_signature(_sum(), INT), ints(_axis(a))
+        _int(optional=True), _aggregate_signature(_sum(), INT), ints(_axis(a))
     ),
     "min_output_present": lambda: lqp.AggregateNode(
-        _int(), _aggregate("min"), _aggregate_signature(_aggregate("min"), INT), ints(_axis(a))
+        _int(), _aggregate_signature(_aggregate("min"), INT), ints(_axis(a))
     ),
     "count_folds_optional_list": lambda: lqp.AggregateNode(
         _int(),
-        _aggregate("count"),
         _aggregate_signature(_aggregate("count"), INT),
         ints(_axis(a, optional=True)),
     ),

@@ -103,12 +103,15 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"group {self.visit(input_node)} by {self.visit(key_node)}"
             case lqp.FlattenNode(input=input_node):
                 expr = f"flatten {self.visit(input_node)}"
-            case lqp.BinaryExprNode(op=operator, left=left, right=right):
-                expr = f"binary_expr {operator.symbol} {self.visit(left)} {self.visit(right)}"
-            case lqp.UnaryExprNode(op=operator, operand=operand):
-                expr = f"unary_expr {operator.symbol} {self.visit(operand)}"
-            case lqp.AggregateNode(function=function, operand=operand):
-                expr = f"aggregate {function.name} {self.visit(operand)}"
+            case lqp.BinaryExprNode(signature=signature, left=left, right=right):
+                expr = (
+                    f"binary_expr {signature.declared_by.name}"
+                    f" {self.visit(left)} {self.visit(right)}"
+                )
+            case lqp.UnaryExprNode(signature=signature, operand=operand):
+                expr = f"unary_expr {signature.declared_by.name} {self.visit(operand)}"
+            case lqp.AggregateNode(signature=signature, operand=operand):
+                expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 expr = f"coalesce {self.visit(value)} {self.visit(fallback)} to_float {to_float}"
             case lqp.HasValueNode(operand=operand):

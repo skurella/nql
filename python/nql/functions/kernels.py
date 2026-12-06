@@ -3,6 +3,8 @@ applies: its name, the signatures it is declared by, and the signature the
 LQP builder chose for a call, whose implementation computes a value.
 Nothing here depends on the planner, so LQP nodes can hold kernels."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -60,21 +62,39 @@ type AggregateApply = Callable[[list[Value]], Value]
 
 
 @dataclass(frozen=True)
-class Signature[Apply]:
+class Signature[Declarer, Apply]:
     """An operator or aggregate declared for one list of parameter element
     types: the element type of each parameter (for an aggregate, of one
     element of the list it folds), the result's element type, and the
     implementation. Whether the result is optional is decided as for any
-    call of it: an operand that is null, `min` of an empty list."""
+    call of it: an operand that is null, `min` of an empty list.
+
+    `declared_by` is the operator or aggregate that declares the signature,
+    which binds it when it is built (`bind_signatures`), so an LQP node
+    holds only the signature. It is left out of comparison, hashing and
+    repr, which would otherwise recurse into the declarer's signatures."""
 
     parameters: tuple[PrimitiveType, ...]
     result: PrimitiveType
     apply: Apply
+    declared_by: Declarer = field(init=False, compare=False, repr=False)
 
 
-def matching_signature[Apply](
-    signatures: tuple[Signature[Apply], ...], arguments: tuple[ElementType, ...]
-) -> Signature[Apply] | None:
+def bind_signatures[Declarer, Apply](
+    declarer: Declarer, signatures: tuple[Signature[Declarer, Apply], ...]
+) -> None:
+    """Binds each of `signatures` to `declarer`, which declares them. A
+    signature is declared by one operator or aggregate only."""
+    for signature in signatures:
+        assert not hasattr(signature, "declared_by"), (
+            f"signature {signature.parameters} is already declared by {signature.declared_by}"
+        )
+        object.__setattr__(signature, "declared_by", declarer)
+
+
+def matching_signature[Declarer, Apply](
+    signatures: tuple[Signature[Declarer, Apply], ...], arguments: tuple[ElementType, ...]
+) -> Signature[Declarer, Apply] | None:
     """The signature declared for exactly these argument element types, or
     None."""
     for signature in signatures:
@@ -83,8 +103,8 @@ def matching_signature[Apply](
     return None
 
 
-def check_signatures[Apply](
-    owner: str, signatures: tuple[Signature[Apply], ...], arity: int
+def check_signatures[Declarer, Apply](
+    owner: str, signatures: tuple[Signature[Declarer, Apply], ...], arity: int
 ) -> None:
     """Each signature has `arity` parameters, and no two have the same."""
     for signature in signatures:
@@ -102,11 +122,12 @@ class BinaryOp:
     element types it applies to. The result cardinality is decided
     separately, by the LQP builder."""
 
-    symbol: str
-    signatures: tuple[Signature[BinaryApply], ...]
+    name: str
+    signatures: tuple[Signature[BinaryOp, BinaryApply], ...]
 
     def __post_init__(self) -> None:
-        check_signatures(self.symbol, self.signatures, 2)
+        check_signatures(self.name, self.signatures, 2)
+        bind_signatures(self, self.signatures)
 
 
 @dataclass(frozen=True)
@@ -115,11 +136,12 @@ class UnaryOp:
     applies to. The result has the operand's cardinality, which the LQP
     builder applies."""
 
-    symbol: str
-    signatures: tuple[Signature[UnaryApply], ...]
+    name: str
+    signatures: tuple[Signature[UnaryOp, UnaryApply], ...]
 
     def __post_init__(self) -> None:
-        check_signatures(self.symbol, self.signatures, 1)
+        check_signatures(self.name, self.signatures, 1)
+        bind_signatures(self, self.signatures)
 
 
 @dataclass(frozen=True)
@@ -138,11 +160,11 @@ class Aggregate(ABC):
     takes_error_elements: bool = field(kw_only=True)
 
     @abstractmethod
-    def signature_for(self, element: NqlType) -> Signature[AggregateApply] | str:
+    def signature_for(self, element: NqlType) -> Signature[Aggregate, AggregateApply] | str:
         """The signature declared for exactly `element`, the type of one
         element of the folded list relative to it, or a message saying why
         there is none."""
 
-    def result_type(self, signature: Signature[AggregateApply]) -> NqlType:
+    def result_type(self, signature: Signature[Aggregate, AggregateApply]) -> NqlType:
         """The type of the result, one per row of the enclosing context."""
         return NqlType(signature.result, optional=self.optional_result)

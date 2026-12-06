@@ -415,20 +415,21 @@ class ScanNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class BinaryExprNode(AbstractLQPNode):
-    """`left op right`, through `signature`, the one of `op`'s signatures
-    the LQP builder chose: the operands' element types are its parameters,
-    and the output's element type is its result."""
+    """`left op right`, through `signature`, the one of the operator's
+    signatures the LQP builder chose (the operator is its `declared_by`):
+    the operands' element types are its parameters, and the output's
+    element type is its result."""
 
-    op: BinaryOp
-    signature: Signature[BinaryApply]
+    signature: Signature[BinaryOp, BinaryApply]
     left: LQPNode
     right: LQPNode
 
     def __post_init__(self) -> None:
         # The signature is one of the operator's, takes the operands'
         # elements and types the output.
-        assert self.signature in self.op.signatures, (
-            f"BinaryExprNode signature {self.signature.parameters} is not one of {self.op.symbol}'s"
+        operator = self.signature.declared_by
+        assert any(signature is self.signature for signature in operator.signatures), (
+            f"BinaryExprNode signature {self.signature.parameters} is not one of {operator.name}'s"
         )
         operand_elements = (self.left.output_type.element, self.right.output_type.element)
         assert operand_elements == self.signature.parameters, (
@@ -457,19 +458,20 @@ class BinaryExprNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class UnaryExprNode(AbstractLQPNode):
-    """`op operand`, through `signature`, the one of `op`'s signatures the
-    LQP builder chose: the operand's element type is its parameter, and the
-    output's element type is its result."""
+    """`op operand`, through `signature`, the one of the operator's
+    signatures the LQP builder chose (the operator is its `declared_by`):
+    the operand's element type is its parameter, and the output's element
+    type is its result."""
 
-    op: UnaryOp
-    signature: Signature[UnaryApply]
+    signature: Signature[UnaryOp, UnaryApply]
     operand: LQPNode
 
     def __post_init__(self) -> None:
         # The signature is one of the operator's, takes the operand's
         # element and types the output.
-        assert self.signature in self.op.signatures, (
-            f"UnaryExprNode signature {self.signature.parameters} is not one of {self.op.symbol}'s"
+        operator = self.signature.declared_by
+        assert any(signature is self.signature for signature in operator.signatures), (
+            f"UnaryExprNode signature {self.signature.parameters} is not one of {operator.name}'s"
         )
         operand_elements = (self.operand.output_type.element,)
         assert operand_elements == self.signature.parameters, (
@@ -495,12 +497,11 @@ class AggregateNode(AbstractLQPNode):
     """Reduces `operand` along its first axis past the aggregate's
     enclosing context `K`. `output_type.cardinality` is `K`, and the
     operand's cardinality starts with `K` and is longer; any axes past the
-    folded one belong to its elements. `signature` is the one the `function`
-    declares for an element (`signature_for`), and gives the output's type
-    per row of `K`."""
+    folded one belong to its elements. `signature` is the one its aggregate
+    (`declared_by`) declares for an element (`signature_for`), and gives the
+    output's type per row of `K`."""
 
-    function: Aggregate
-    signature: Signature[AggregateApply]
+    signature: Signature[Aggregate, AggregateApply]
     operand: LQPNode
 
     def __post_init__(self) -> None:
@@ -515,25 +516,26 @@ class AggregateNode(AbstractLQPNode):
         depth = len(output_cardinality)
         operand_type = self.operand.output_type
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
-        # The function declares the signature for one element, which types
+        # The aggregate declares the signature for one element, which types
         # the output.
+        function = self.signature.declared_by
         element = relative_field_type(operand_type, operand_cardinality[: depth + 1])
-        match self.function.signature_for(element):
+        match function.signature_for(element):
             case Signature() as signature:
-                assert signature == self.signature, (
+                assert signature is self.signature, (
                     f"AggregateNode signature {self.signature.parameters} is not the one"
-                    f" {self.function.name} declares for {element}: {signature.parameters}"
+                    f" {function.name} declares for {element}: {signature.parameters}"
                 )
-                result_type = self.function.result_type(signature)
+                result_type = function.result_type(signature)
                 output_per_row = NqlType(
                     self.output_type.element, optional=self.output_type.optional
                 )
                 assert same_type(output_per_row, result_type), (
                     f"AggregateNode output {self.output_type} is not what"
-                    f" {self.function.name} gives: {result_type}"
+                    f" {function.name} gives: {result_type}"
                 )
             case str(message):
-                raise AssertionError(f"AggregateNode {self.function.name}: {message}")
+                raise AssertionError(f"AggregateNode {function.name}: {message}")
 
 
 @dataclass(eq=False)
