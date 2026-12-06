@@ -1,9 +1,9 @@
-"""One walk over types, for every traversal of a type's parts: import the
-module and call `walk.types`."""
+"""One walk over a type's parts, for every traversal of a type: import the
+module and call `walk.type`."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -15,18 +15,12 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Place:
-    """Where a walk is in the types it walks: `types` holds the type at this
-    place in each, the types the walk started from or one struct field's.
-    `name` is the field's (the walk's `name` at the start)."""
+    """Where a walk is in the type it walks: the `type` there, the walked
+    type or one struct field's, and its `name`, the field's (the walk's
+    `name` at the start)."""
 
-    types: tuple[NqlType, ...]
+    type: NqlType
     name: str
-
-    @property
-    def type(self) -> NqlType:
-        """The type here, in a walk of one type."""
-        assert len(self.types) == 1, "Place.type is for a walk of one type"
-        return self.types[0]
 
 
 @dataclass(frozen=True)
@@ -40,63 +34,32 @@ class Fields[R]:
         return iter(self.results)
 
 
-# What a walk gives `leave` for the elements at a place: the first type's
-# primitive, or the struct fields' results.
+# What a walk gives `leave` for the element at a place: the primitive, or the
+# struct fields' results.
 type Element[R] = PrimitiveType | Fields[R]
 
 
-class ShapesDiffer(Exception):
-    """Types walked together differ in shape: at some place, some elements
-    are structs and some are not, or the structs' field names differ."""
-
-
-def types[R](
-    walked: Sequence[NqlType],
+def type[R](
+    nql_type: NqlType,
     leave: Callable[[Place, Element[R]], R],
     *,
     enter: Callable[[Place], None] = lambda _place: None,
     name: str = "",
 ) -> R:
-    """Walks the `walked` types together, depth first, and gives `leave`'s
-    result at the start. At each place it calls `enter`, walks each struct
-    field's place in order, then calls `leave` with their results, or with
-    the primitive where the elements are not structs. Raises ShapesDiffer
-    where the types differ in shape."""
+    """Walks `nql_type` depth first and gives `leave`'s result at the start.
+    At each place it calls `enter`, walks each struct field's place in
+    order, then calls `leave` with their results, or with the primitive."""
 
     def walk_place(place: Place) -> R:
         enter(place)
-        elements = [t.element for t in place.types]
-        match any(isinstance(element, StructType) for element in elements):
-            case False:
-                # Primitives: the first type's.
-                first = elements[0]
-                assert isinstance(first, PrimitiveType)
-                return leave(place, first)
-            case True:
-                # Every element must be a struct, with the same field names.
-                structs = [element for element in elements if isinstance(element, StructType)]
-                if len(structs) != len(elements):
-                    raise ShapesDiffer
-                names = [f.name for f in structs[0].fields]
-                for struct in structs[1:]:
-                    if [f.name for f in struct.fields] != names:
-                        raise ShapesDiffer
-                # Each field's place, walked in order.
-                results = tuple(
-                    (
-                        field_name,
-                        walk_place(
-                            Place(
-                                tuple(struct.fields[index].field_type for struct in structs),
-                                field_name,
-                            )
-                        ),
-                    )
-                    for index, field_name in enumerate(names)
-                )
+        match place.type.element:
+            case PrimitiveType() as primitive:
+                return leave(place, primitive)
+            case StructType(fields=fields):
+                results = tuple((f.name, walk_place(Place(f.field_type, f.name))) for f in fields)
                 return leave(place, Fields(results))
 
-    return walk_place(Place(tuple(walked), name))
+    return walk_place(Place(nql_type, name))
 
 
 def rebuilt_element(element: Element[NqlType]) -> ElementType:

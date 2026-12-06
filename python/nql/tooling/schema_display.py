@@ -68,4 +68,4 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
                 node["fields"] = [field_node for _, field_node in fields]
         return node
 
-    return walk.types((nql_type,), leave, enter=enter, name=name)
+    return walk.type(nql_type, leave, enter=enter, name=name)

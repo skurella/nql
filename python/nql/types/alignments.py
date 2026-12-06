@@ -15,5 +15,5 @@ def alignments_of(nql_type: NqlType) -> list[Alignment]:
     def enter(place: walk.Place) -> None:
         alignments.extend(axis.alignment for axis in place.type.cardinality)
 
-    walk.types((nql_type,), lambda _place, _element: None, enter=enter)
+    walk.type(nql_type, lambda _place, _element: None, enter=enter)
     return alignments

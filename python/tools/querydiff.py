@@ -157,7 +157,7 @@ def catalog_types() -> dict[str, Type]:
                 converted = List(converted)
             return converted
 
-        return walk.types((nql_type,), leave)
+        return walk.type(nql_type, leave)
 
     catalog = build_catalog("university")
     return {name: convert(catalog.get_type(name)) for name in catalog.names()}

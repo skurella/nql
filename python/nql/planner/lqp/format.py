@@ -24,6 +24,7 @@ class TypeFormatter:
             self.alignment_names(place.type.cardinality)
 
         def leave(place: walk.Place, element: walk.Element[str]) -> str:
+            cardinality = self._format_cardinality(place.type.cardinality)
             match element:
                 case PrimitiveType(name=name):
                     base = name
@@ -31,9 +32,9 @@ class TypeFormatter:
                     base = "{" + ", ".join(f"{name}: {text}" for name, text in fields) + "}"
             if place.type.optional:
                 base += "?"
-            return base + self._format_cardinality(place.type.cardinality)
+            return base + cardinality
 
-        return walk.types((nql_type,), leave, enter=enter)
+        return walk.type(nql_type, leave, enter=enter)
 
     def _format_cardinality(self, cardinality: Cardinality) -> str:
         if not cardinality:
