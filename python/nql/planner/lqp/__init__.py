@@ -4,8 +4,14 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import default_catalog
-from nql.types.alignments import alignments_of
-from nql.types.cardinality import Minted, has_alignment, same_alignment, same_cardinality
+from nql.types.alignments import alignments_of, fresh_renaming, with_renamed_alignments
+from nql.types.cardinality import (
+    Minted,
+    has_alignment,
+    same_alignment,
+    same_axis,
+    same_cardinality,
+)
 from nql.types.element import BOOL, StructType
 from nql.types.type import (
     NqlType,
@@ -446,34 +452,54 @@ class UnaryExprNode(AbstractLQPNode):
 @dataclass(eq=False)
 class AggregateNode(AbstractLQPNode):
     """Reduces `operand` along its first axis past the aggregate's
-    enclosing context `K`. `output_type.cardinality` is `K`, and the
-    operand's cardinality starts with `K` and is longer; any axes past the
-    folded one belong to its elements. The output's type per row of `K` is
-    the one the `function` gives for an element (`get_result_type`)."""
+    enclosing context `K`, once per row of `K`. The operand's cardinality
+    starts with `K` and is longer; any axes past the folded one belong to
+    its elements. The output's cardinality starts with `K` too, and its type
+    per row of `K` is the one the `function` gives for an element
+    (`get_result_type`), up to the fresh alignments that mints: a list,
+    whose axes follow `K`, for `single`."""
 
     function: Aggregate
     operand: LQPNode
 
-    def __post_init__(self) -> None:
-        operand_cardinality = self.operand.output_type.cardinality
+    @property
+    def context_depth(self) -> int:
+        """The length of `K`: the output's and the operand's cardinalities
+        agree up to there. Past it the operand has the folded axis, and the
+        output the result's own axes, if any, which never start with the
+        folded alignment."""
         output_cardinality = self.output_type.cardinality
-        assert len(output_cardinality) < len(operand_cardinality) and same_cardinality(
-            operand_cardinality[: len(output_cardinality)], output_cardinality
-        ), (
-            f"AggregateNode output {output_cardinality} "
-            f"is not a strict prefix of operand {operand_cardinality}"
-        )
-        depth = len(output_cardinality)
+        operand_cardinality = self.operand.output_type.cardinality
+        pairs = zip(output_cardinality, operand_cardinality, strict=False)
+        for depth, (output_axis, operand_axis) in enumerate(pairs):
+            if not same_axis(output_axis, operand_axis):
+                return depth
+        return min(len(output_cardinality), len(operand_cardinality))
+
+    def __post_init__(self) -> None:
         operand_type = self.operand.output_type
+        operand_cardinality = operand_type.cardinality
+        depth = self.context_depth
+        assert depth < len(operand_cardinality), (
+            f"AggregateNode output {self.output_type.cardinality} "
+            f"leaves nothing of operand {operand_cardinality} to fold"
+        )
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
         # The function types the output from one element.
         element = relative_field_type(operand_type, operand_cardinality[: depth + 1])
         match self.function.get_result_type(element):
             case NqlType() as result_type:
-                output_per_row = NqlType(
-                    self.output_type.element, optional=self.output_type.optional
+                # `get_result_type` mints its fresh alignments anew on each
+                # call: the output's stand for them one-to-one.
+                output_per_row = relative_field_type(
+                    self.output_type, self.output_type.cardinality[:depth]
                 )
-                assert same_type(output_per_row, result_type), (
+                renaming = fresh_renaming(result_type, output_per_row, alignments_of(operand_type))
+                assert renaming is not None, (
+                    f"AggregateNode output {self.output_type} is not what"
+                    f" {self.function.name} gives: {result_type}"
+                )
+                assert same_type(with_renamed_alignments(output_per_row, renaming), result_type), (
                     f"AggregateNode output {self.output_type} is not what"
                     f" {self.function.name} gives: {result_type}"
                 )

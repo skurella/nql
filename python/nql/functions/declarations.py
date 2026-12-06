@@ -140,7 +140,8 @@ class ListFunction(ABC):
 @dataclass(frozen=True)
 class AggregateFunction(ListFunction, Aggregate):
     """An aggregate called as a list function: it folds the first axis of
-    its operand past K into one value per row of K. The aggregates differ only
+    its operand past K into one value per row of K, which may be a list
+    (`single`). The aggregates differ only
     in their kernel (`Aggregate`); the planner and executor handle all of
     them with the same code."""
 
@@ -152,14 +153,16 @@ class AggregateFunction(ListFunction, Aggregate):
         innermost enclosing projection, value projection, filter predicate, or
         `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
         it folds the first axis of the operand past K. The function's
-        `get_result_type` types the result from one element: only `count` takes
-        elements that are lists.
+        `get_result_type` types the result from one element: only `count` and
+        `single` take elements that are lists, and only `single` gives a list,
+        whose axes follow K.
 
         - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
         - `courses.{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
         - error: `sum(courses.lectures.week)`, each element is a list of weeks
         - error: `sum(sum(students.cohort))`, the inner sum is already `()`
+        - `single(courses.lectures)`: `(C, L)` → `(L',)`, L' fresh
         """
         # Fold the operand's first axis past the enclosing context.
         operand = call.argument("operand")
@@ -184,10 +187,12 @@ class AggregateFunction(ListFunction, Aggregate):
         )
         match self.get_result_type(element):
             case NqlType() as result_type:
-                assert not result_type.cardinality, f"aggregate '{self.name}' gives a list"
+                # A result that is a list keeps its axes after K.
                 return lqp.AggregateNode(
                     output_type=NqlType(
-                        result_type.element, cardinality, optional=result_type.optional
+                        result_type.element,
+                        (*cardinality, *result_type.cardinality),
+                        optional=result_type.optional,
                     ),
                     function=self,
                     operand=operand,

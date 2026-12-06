@@ -108,5 +108,14 @@ def minted_by(node: lqp.LQPNode) -> list[tuple[Alignment, Minted]]:
                 (node.output_type.cardinality[-1].alignment, Minted.GROUPS),
                 (value_type.cardinality[0].alignment, Minted.VALUE),
             ]
+        case lqp.AggregateNode(operand=operand):
+            # The fresh alignments of its result, each once (`single`'s).
+            operand_alignments = alignments_of(operand.output_type)
+            fresh = [
+                alignment
+                for alignment in dict.fromkeys(alignments_of(node.output_type))
+                if alignment not in operand_alignments
+            ]
+            return [(alignment, Minted.PICKED) for alignment in fresh]
         case _:
             return []

@@ -57,7 +57,9 @@ const PROSE: Record<string, ReactNode> = {
       depends on where the function is invoked: a single
       value for the entire catalog when called at the top level, a value per customer
       inside <code>customers.{"{"}&hellip;{"}"}</code>, and per order
-      inside <code>orders.{"{"}&hellip;{"}"}</code>.
+      inside <code>orders.{"{"}&hellip;{"}"}</code>. <code>single</code> gives the one element
+      of a list, and fails unless there is exactly one: a lookup by key gives the customer, not
+      a list of one customer.
     </p>
   ),
   group: (

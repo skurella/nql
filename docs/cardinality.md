@@ -60,8 +60,9 @@ about which rows a list holds. Alignments come from two places:
 
 An alignment records its *origin*: the catalog entry it belongs to, or
 what an operator minted it as (a filter's or `flatten`'s rows, `group`'s
-groups, `group`'s `value`, a list literal's lists). Each minted alignment
-is minted by exactly one node, found by walking the plan.
+groups, `group`'s `value`, a list literal's lists, the lists of the element
+`single` picked). Each minted alignment is minted by exactly one node,
+found by walking the plan.
 
 A reference mints nothing, so an alignment may repeat in a cardinality:
 in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
@@ -533,7 +534,7 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K` ([scope.md](scope.md)). Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
 | GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A`. Over a nested list, flatten first: `group(flatten(courses.lectures), by: {week})` groups all lectures, and `group(courses.lectures, by: {week})` is a type error. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `K ++ (A,) ++ R -> K` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty. Only `count` accepts list elements: `count(courses.lectures)` counts courses, `sum(courses.lectures.week)` is a type error, and `sum(flatten(courses.lectures.week))` totals every lecture. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(students.cohort))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`, `max` and `avg` over empty inputs return null. |
+| Aggregate | `K ++ (A,) ++ R -> K`; `single`: `-> K ++ R'` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty. `single` gives the one element, so its result is at `K ++ R'`, where the first list on each path into the element gets a fresh alignment: `single(degrees[name = "MSc Communications"].years.year)` is `[]`. Only `count` and `single` accept list elements: `count(courses.lectures)` counts courses, `sum(courses.lectures.week)` is a type error, and `sum(flatten(courses.lectures.week))` totals every lecture. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(students.cohort))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`, `max` and `avg` over empty inputs return null. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `sort` | preserves stack | Ordered flag on the innermost alignment. |

@@ -13,6 +13,9 @@ class Minted(Enum):
     GROUPS = "groups"  # a group's groups
     VALUE = "value"  # one list per group: the group's rows
     LITERAL = "literal"  # the lists a list literal builds
+    # the lists of an element picked out of a list, which keep their rows but
+    # no longer belong to the list's row they came from: `single`'s
+    PICKED = "picked"
 
 
 @dataclass(frozen=True)
@@ -72,3 +75,11 @@ def same_cardinality(
 def has_alignment(cardinality: Cardinality, alignment: Alignment) -> bool:
     """Whether an axis of `cardinality` has `alignment`."""
     return any(same_alignment(axis.alignment, alignment) for axis in cardinality)
+
+
+def fresh_alignment(old: Alignment, minted: Minted, fresh: dict[Alignment, Alignment]) -> Alignment:
+    """The fresh alignment, minted as `minted`, that replaces `old`: the one
+    `fresh` already has for it, or a new one it records."""
+    if old not in fresh:
+        fresh[old] = Alignment(minted)
+    return fresh[old]

@@ -337,9 +337,9 @@ A suffix extends from the current row through the last row.
 
 ---
 
-#### Aggregate `count()` `sum()` `avg()` `min()` `max()` `any()` `all()`
+#### Aggregate `count()` `single()` `sum()` `avg()` `min()` `max()` `any()` `all()`
 
-An aggregate produces one scalar from the immediate elements of its input list.
+An aggregate produces one value from the immediate elements of its input list.
 For example, suppose two courses have two lectures and one lecture respectively:
 
 | Query | Result |
@@ -362,14 +362,29 @@ courses.{ n: count(students) }                  -- the same total student count 
 The argument must be a list. Both `count(5)` and `sum(sum(items.price))`
 are errors. In the latter, the inner sum of one order's prices is a scalar.
 
+`single(x)` is the one element of `x`, whatever it is: a struct, a list, or
+null. Any other number of elements, zero included, is an execution error
+([where it propagates](types.md#error-propagation)). It is the scalar
+subquery: unlike taking the first element, it fails when a match is not
+unique.
+
+```
+courses.{title, staff_title: single(staff[name = staff_name]).title}
+single(degrees[name = "MEng Electronic Engineering"].years.year)  -- [1, 2]
+```
+
+The lists inside the element no longer belong to the row of `x` they came
+from, so `single` gives each a fresh alignment
+([alignment-identity.md](alignment-identity.md)).
+
 To aggregate an expression over the rows of `T`, write it inside a value projection (`sum(T.(price * quantity))`) or name it in a projection first (`sum(T.{v: price * quantity}.v)`).
 
-The order in which values reach an aggregate does not matter for `count`, `sum`, `avg`, `min`, `max`, `any` or `all`.
+The order in which values reach an aggregate does not matter for `count`, `single`, `sum`, `avg`, `min`, `max`, `any` or `all`.
 
 | Input | Output |
 |-------|--------|
-| `table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), one per row it is evaluated in |
-| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), one per row it is evaluated in |
+| `table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), or the element for `single`, one per row it is evaluated in |
+| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), or the element for `single`, one per row it is evaluated in |
 
 ```
 count(T)
@@ -538,7 +553,7 @@ race.{
 | Null check | `has_value(expr)` | `T?` → `bool`; true if present |
 | Order | `sort(T, by: desc(f))` | produces `ordered_table` |
 | Slice | `T[:n]`, `T[n]`, `T[n:m]` | `[n]` → `struct`; non-deterministic on `table` |
-| Aggregate | `count(T)`, `sum(T.f)` etc. | one scalar from the immediate elements of the input list |
+| Aggregate | `count(T)`, `sum(T.f)`, `single(T)` etc. | one value from the immediate elements of the input list |
 | Prefix    | `prefix(x, of: v, into: {…})` | adds fields computed from the prefix to each row |
 | Union     | `T union S`, `T union all S` | same schema required; produces `table`   |
 | Distinct  | `T.distinct(fields)`       | sugar for `group` + drop `value`           |
@@ -735,7 +750,7 @@ order[number = 123].{
 }
 ```
 
-Standard aggregate functions: `count`, `sum`, `avg`, `min`, `max`, `any`, `all`.
+Standard aggregate functions: `count`, `single`, `sum`, `avg`, `min`, `max`, `any`, `all`.
 
 **Aggregate on a filtered relation:**
 

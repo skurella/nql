@@ -14,6 +14,31 @@ from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 
 
+def _single() -> AggregateFunction:
+    function = LIST_FUNCTIONS["single"]
+    assert isinstance(function, AggregateFunction)
+    return function
+
+
+def picked() -> Axis:
+    """An axis with a fresh alignment, minted as a picked element's list."""
+    return Axis(Alignment(Minted.PICKED), optional=False)
+
+
+def two_lists(first: Axis, second: Axis, *cardinality: Axis) -> NqlType:
+    """A struct with two list fields, at `cardinality`."""
+    return NqlType(
+        StructType(
+            fields=(
+                FieldDef("xs", NqlType(INT, (first,), optional=False)),
+                FieldDef("ys", NqlType(INT, (second,), optional=False)),
+            )
+        ),
+        cardinality=cardinality,
+        optional=False,
+    )
+
+
 def _sum() -> AggregateFunction:
     function = LIST_FUNCTIONS["sum"]
     assert isinstance(function, AggregateFunction)
@@ -334,14 +359,58 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "AggregateNode output",
     ),
     "aggregate_output_not_operand_prefix": (
-        lambda: lqp.AggregateNode(
-            NqlType(INT, cardinality=(b,), optional=False), _sum(), ints(a, a)
-        ),
-        "AggregateNode output",
+        lambda: lqp.AggregateNode(NqlType(INT, cardinality=(b,), optional=False), _sum(), ints(a)),
+        "is not what sum gives",
     ),
     "aggregate_output_element_differs_from_its_function": (
         lambda: lqp.AggregateNode(NqlType(FLOAT, optional=False), _sum(), ints(a)),
         "is not what sum gives",
+    ),
+    # `single` gives one element: its lists get fresh alignments, minted as
+    # picked, one-to-one.
+    "single_keeps_the_element_list_alignment": (
+        lambda: lqp.AggregateNode(NqlType(INT, (b,), optional=False), _single(), ints(a, b)),
+        "is not what single gives",
+    ),
+    "single_renames_to_an_alignment_minted_as_rows": (
+        lambda: lqp.AggregateNode(NqlType(INT, (fresh(),), optional=False), _single(), ints(a, b)),
+        "is not what single gives",
+    ),
+    "single_renames_two_lists_to_one": (
+        lambda: (
+            lambda shared: lqp.AggregateNode(
+                two_lists(shared, shared), _single(), lqp.ScanNode(two_lists(a, b, a), key="t")
+            )
+        )(picked()),
+        "is not what single gives",
+    ),
+    "single_renames_one_list_to_two": (
+        lambda: lqp.AggregateNode(
+            two_lists(picked(), picked()), _single(), lqp.ScanNode(two_lists(b, b, a), key="t")
+        ),
+        "is not what single gives",
+    ),
+    "single_output_as_long_as_its_operand": (
+        lambda: lqp.AggregateNode(
+            NqlType(INT, (a, picked(), b), optional=False), _single(), ints(a)
+        ),
+        "leaves nothing of operand",
+    ),
+    "single_keeps_a_picked_alignment_of_its_operand": (
+        lambda: (
+            lambda kept: lqp.AggregateNode(
+                NqlType(INT, (kept,), optional=False), _single(), ints(a, kept)
+            )
+        )(picked()),
+        "is not what single gives",
+    ),
+    "single_changes_whether_a_list_may_be_null": (
+        lambda: lqp.AggregateNode(
+            NqlType(INT, (Axis(Alignment(Minted.PICKED), optional=True),), optional=False),
+            _single(),
+            ints(a, b),
+        ),
+        "is not what single gives",
     ),
     # `sum` folds the first axis only, so its elements here are lists.
     "aggregate_kernel_rejects_list_elements": (
@@ -433,6 +502,21 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
 def test_node_rejects_inconsistent_cardinality(build: Callable[[], object], message: str) -> None:
     with pytest.raises(AssertionError, match=message):
         build()
+
+
+def test_single_renames_lists_that_share_an_alignment_to_one() -> None:
+    shared = picked()
+    node = lqp.AggregateNode(
+        two_lists(shared, shared), _single(), lqp.ScanNode(two_lists(b, b, a), key="t")
+    )
+    assert node.context_depth == 0
+
+
+def test_single_keeps_the_context_and_renames_the_element_list() -> None:
+    node = lqp.AggregateNode(
+        NqlType(INT, (a, picked(), b), optional=False), _single(), ints(a, b, b, b)
+    )
+    assert node.context_depth == 1
 
 
 def test_projection_without_fields_and_filter_take_rows_from_a_prefix() -> None:

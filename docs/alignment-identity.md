@@ -46,11 +46,11 @@ type: {…, w: {o: int @ (B,), i: int @ (B,)} @ (A,)} @ (A,)
 For the outer MSc row and an inner MEng row, `o = []` while `i = [1, 2]`.
 
 **Dropping an axis while keeping the element's nested lists.** This is
-what `single(x)` and row access `xs[i]` do (neither is implemented).
-`single(degrees[name = "MEng…"]).years` and
-`single(degrees[name = "BEng…"]).years` would both be at `(B,)`. Each
+what row access `xs[i]` does (not implemented). Without fresh alignments,
+`(degrees)[0].years` and `(degrees)[1].years` would both be at `(B,)`. Each
 nested list field's first axis loses its owning axis, and which row it
-came from is decided at runtime.
+came from is decided at runtime. `single` drops an axis the same way, and
+mints fresh alignments for it (below).
 
 No other operator breaks the guarantee: comparing the shapes of all nodes
 with equal cardinality, over every query in `python/tests/queries.py`,
@@ -73,8 +73,10 @@ introduced by exactly one node; a test checks this over the query corpus.
 - **A lift that regroups** mints a fresh alignment for the producer's axis
   at `zip_depth`, as its rows:
   `output = donor ++ (fresh,) ++ producer[zip_depth+1:]`.
-- **`single` and row access** mint a fresh alignment for the first axis of
-  each nested list field of the element they return.
+- **`single` and row access** mint a fresh alignment for the first list on
+  each path into the element they return: the element's own first axis
+  when it is a list, otherwise the first axis of each nested list field.
+  Lists that shared an alignment share the fresh one. `single` does this.
 - **Deeper axes need nothing new.** Once an axis is fresh, the axes under
   it can only come from this node.
 

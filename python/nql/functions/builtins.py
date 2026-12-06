@@ -13,6 +13,8 @@ from nql.functions.declarations import (
 )
 from nql.functions.kernels import BinaryOp, UnaryOp, per_element
 from nql.types import default_catalog
+from nql.types.alignments import with_fresh_first_list
+from nql.types.cardinality import Minted
 from nql.types.element import BOOL, ElementType
 from nql.types.type import NqlType
 from nql.values import Value, error_among
@@ -205,6 +207,21 @@ def _apply_count(values: list[Value]) -> Value:
     return len(values)
 
 
+def _single_type(element: NqlType) -> NqlType:
+    """`single` gives its one element, whatever it is, a list included. The
+    element's lists keep their rows but no longer belong to the row of the
+    list they came from, so the first list on each path into it gets a
+    fresh alignment, minted as picked (docs/alignment-identity.md)."""
+    return with_fresh_first_list(element, Minted.PICKED, {})
+
+
+def _apply_single(values: list[Value]) -> Value:
+    """The one element, whatever it is, an error value included."""
+    if len(values) != 1:
+        raise ExecutionError(f"single needs exactly one element, got {len(values)} elements")
+    return values[0]
+
+
 def _apply_sum(values: list[Value]) -> Value:
     total: int | float = 0
     for v in values:
@@ -261,6 +278,7 @@ def _apply_all(values: list[Value]) -> Value:
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
     "count": AggregateFunction("count", _count_type, _apply_count, takes_error_elements=True),
+    "single": AggregateFunction("single", _single_type, _apply_single, takes_error_elements=True),
     "sum": AggregateFunction(
         "sum",
         partial(_scalar_aggregate_type, "sum", resolve=_numeric_element, optional_result=False),

@@ -198,14 +198,15 @@ struct constructors, projections, scans, filters and lifts
   since the elements' own alignments differ (`[[1, 2], [3]]`).
 - **`AggregateNode` folds the first axis past `K`.** It carries a
   single `operand` edge — the value being folded — and a `function`
-  (`count`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
+  (`count`, `single`, `sum`, `min`, `max`, `avg`, `any`, `all`). Output cardinality is the
   aggregate's enclosing context `K`
   (the row cardinality of the innermost projection, value projection,
   filter predicate, or `group` `by:` or `into:` struct,
-  `()` at top level). The operand starts with `K` and must be longer;
+  `()` at top level), followed for `single` by its element's axes. The operand starts with `K` and must be longer;
   the first axis past `K` is folded, and any axes
-  past it belong to the folded elements. `output_type` alone records
-  the target. At top level `count(customers)` reduces `(A,)` to `()`
+  past it belong to the folded elements. `output_type` records
+  the target; for `single`, `K` is where the output first differs from
+  the operand. At top level `count(customers)` reduces `(A,)` to `()`
   and `count(customers.orders)` reduces `(A, B)` to `()`, counting
   customers; `sum(flatten(customers.orders.total))` totals every
   order; inside `customers.{t: sum(orders.total)}` the path
@@ -215,7 +216,10 @@ struct constructors, projections, scans, filters and lifts
   (depth-preserving, alignment-replacing), `ProjectionNode`
   and `UnaryExprNode` (depth-preserving, alignment-preserving; a
   projection without fields may keep only a prefix of its input's axes).
-  `count` accepts any element type, lists included; the others take
+  `single` gives the one element, so its output is `K` followed by the
+  element's axes, the first list on each path into the element with a
+  fresh alignment ([alignment-identity.md](alignment-identity.md)).
+  `count` and `single` accept any element type, lists included; the others take
   scalar elements: `sum`, `min`, `max` preserve the
   numeric scalar kind, `min` and `max` made optional; `avg` returns
   `float?`; `any` and `all` take and return `bool`. Lowering is

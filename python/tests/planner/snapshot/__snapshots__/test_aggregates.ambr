@@ -1,4 +1,27 @@
 # serializer version: 1
+# name: test_aggregates[[single([3]), 4]]
+  '''
+  query: [single([3]), 4]
+  ast:
+    list_literal @0:16
+      call "single" @1:12
+        list_literal @8:11
+          literal 3 @9:10
+      literal 4 @14:15
+  type: int @ (B,)
+  plan:
+    %0 = literal 3 : int
+    %1 = list_literal [%0] depth 0 : int @ (A,)
+    %2 = aggregate single %1 : int
+    %3 = literal 4 : int
+    %4 = list_literal [%2, %3] depth 0 : int @ (B,)
+  result:
+    [
+      3,
+      4
+    ]
+  '''
+# ---
 # name: test_aggregates[all(students.cohort >= 2023)]
   '''
   query: all(students.cohort >= 2023)
@@ -349,6 +372,34 @@
     4
   '''
 # ---
+# name: test_aggregates[count(single(degrees[name = "MEng Electronic Engineering"]).years)]
+  '''
+  query: count(single(degrees[name = "MEng Electronic Engineering"]).years)
+  ast:
+    call "count" @0:66
+      dot @6:65
+        call "single" @6:59
+          bracket @13:58
+            name_ref "degrees" @13:20
+            binary_expr = @21:57
+              name_ref "name" @21:25
+              literal 'MEng Electronic Engineering' @28:57
+        field_access "years" @6:65
+  type: int
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+    %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+    %8 = aggregate count %7 : int
+  result:
+    2
+  '''
+# ---
 # name: test_aggregates[count(students)]
   '''
   query: count(students)
@@ -438,6 +489,117 @@
     %4 = aggregate count %3 : int
   result:
     0
+  '''
+# ---
+# name: test_aggregates[courses.(o => single(courses[title = o.title])).lectures.title]
+  '''
+  query: courses.(o => single(courses[title = o.title])).lectures.title
+  ast:
+    dot @0:62
+      name_ref "courses" @0:7
+      dot @0:62
+        value_projection @0:47
+          binder "o" @9:10
+          call "single" @14:46
+            bracket @21:45
+              name_ref "courses" @21:28
+              binary_expr = @29:44
+                name_ref "title" @29:34
+                dot @37:44
+                  name_ref "o" @37:38
+                  field_access "title" @37:44
+        dot @0:62
+          field_access "lectures" @0:56
+          field_access "title" @0:62
+  type: text @ (A, E)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %3 = field_access %2 "title" : text @ (A, A)
+    %4 = lift %1 to %2 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %5 = field_access %4 "title" : text @ (A, A)
+    %6 = binary_expr = %3 %5 : bool @ (A, A)
+    %7 = filter %2 by %6 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+    %8 = aggregate single %7 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (A,)
+    %9 = field_access %8 "lectures" : {week: int, title: text} @ (A, E)
+    %10 = field_access %9 "title" : text @ (A, E)
+  result:
+    [
+      [
+        "Continuous-Time Signals",
+        "Fourier Series",
+        "Laplace Transforms"
+      ],
+      [
+        "Entropy",
+        "Mutual Information",
+        "Channel Capacity"
+      ],
+      [
+        "CMOS Logic",
+        "Layout",
+        "Timing"
+      ]
+    ]
+  '''
+# ---
+# name: test_aggregates[courses.(single(courses.(courses))).title]
+  '''
+  query: courses.(single(courses.(courses))).title
+  ast:
+    dot @0:41
+      name_ref "courses" @0:7
+      dot @0:41
+        value_projection @0:35
+          call "single" @9:34
+            dot @16:33
+              name_ref "courses" @16:23
+              value_projection @16:33
+                name_ref "courses" @25:32
+        field_access "title" @0:41
+  type: text @ (A, D)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %3 = lift %1 to %2 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %4 = lift %0 to %3 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A, A)
+    %5 = aggregate single %4 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+    %6 = field_access %5 "title" : text @ (A, D)
+  execution error:
+    single needs exactly one element, got 3 elements
+  '''
+# ---
+# name: test_aggregates[courses.(single(staff[title = "Professor"]).name)]
+  '''
+  query: courses.(single(staff[title = "Professor"]).name)
+  ast:
+    dot @0:49
+      name_ref "courses" @0:7
+      value_projection @0:49
+        dot @9:48
+          call "single" @9:43
+            bracket @16:42
+              name_ref "staff" @16:21
+              binary_expr = @22:41
+                name_ref "title" @22:27
+                literal 'Professor' @30:41
+          field_access "name" @9:48
+  type: text @ (B,)
+  plan:
+    %0 = scan 'staff' : {name: text, title: text} @ (A,)
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 : {name: text, title: text} @ (B, A)
+    %3 = field_access %2 "title" : text @ (B, A)
+    %4 = literal 'Professor' : text
+    %5 = lift %4 to %2 zip_depth 0 : text @ (B, A)
+    %6 = binary_expr = %3 %5 : bool @ (B, A)
+    %7 = filter %2 by %6 : {name: text, title: text} @ (B, E)
+    %8 = aggregate single %7 : {name: text, title: text} @ (B,)
+    %9 = field_access %8 "name" : text @ (B,)
+  execution error:
+    single needs exactly one element, got 2 elements
   '''
 # ---
 # name: test_aggregates[courses.lectures.{week, n: count(courses.labs)}]
@@ -927,6 +1089,118 @@
     ]
   '''
 # ---
+# name: test_aggregates[courses.{title, staff_title: single(staff[name = staff_name]).title}]
+  '''
+  query: courses.{title, staff_title: single(staff[name = staff_name]).title}
+  ast:
+    dot @0:68
+      name_ref "courses" @0:7
+      struct_projection @0:68
+        struct @8:68
+          named_field "title" @9:14
+            name_ref "title" @9:14
+          named_field "staff_title" @16:67
+            dot @29:67
+              call "single" @29:61
+                bracket @36:60
+                  name_ref "staff" @36:41
+                  binary_expr = @42:59
+                    name_ref "name" @42:46
+                    name_ref "staff_name" @49:59
+              field_access "title" @29:67
+  type: {title: text, staff_title: text} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = scan 'staff' : {name: text, title: text} @ (D,)
+    %3 = lift %2 to %0 zip_depth 0 : {name: text, title: text} @ (A, D)
+    %4 = field_access %3 "name" : text @ (A, D)
+    %5 = field_access %0 "staff_name" : text @ (A,)
+    %6 = lift %5 to %3 zip_depth 1 : text @ (A, D)
+    %7 = binary_expr = %4 %6 : bool @ (A, D)
+    %8 = filter %3 by %7 : {name: text, title: text} @ (A, E)
+    %9 = aggregate single %8 : {name: text, title: text} @ (A,)
+    %10 = field_access %9 "title" : text @ (A,)
+    %11 = projection from %0 {title: %1, staff_title: %10} : {title: text, staff_title: text} @ (A,)
+  result:
+    [
+      {
+        "staff_title": "Professor",
+        "title": "Signals and Systems"
+      },
+      {
+        "staff_title": "Professor",
+        "title": "Information Theory"
+      },
+      {
+        "staff_title": "Lecturer",
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_aggregates[courses.{title, y: single(degrees[name = "MEng Electronic Engineering"]).years.year}]
+  '''
+  query: courses.{title, y: single(degrees[name = "MEng Electronic Engineering"]).years.year}
+  ast:
+    dot @0:84
+      name_ref "courses" @0:7
+      struct_projection @0:84
+        struct @8:84
+          named_field "title" @9:14
+            name_ref "title" @9:14
+          named_field "y" @16:83
+            dot @19:83
+              call "single" @19:72
+                bracket @26:71
+                  name_ref "degrees" @26:33
+                  binary_expr = @34:70
+                    name_ref "name" @34:38
+                    literal 'MEng Electronic Engineering' @41:70
+              dot @19:83
+                field_access "years" @19:78
+                field_access "year" @19:83
+  type: {title: text, y: int @ (H,)} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (D,)
+    %3 = lift %2 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (A, D)
+    %4 = field_access %3 "name" : text @ (A, D)
+    %5 = literal 'MEng Electronic Engineering' : text
+    %6 = lift %5 to %3 zip_depth 0 : text @ (A, D)
+    %7 = binary_expr = %4 %6 : bool @ (A, D)
+    %8 = filter %3 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (A, G)
+    %9 = aggregate single %8 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (H,)} @ (A,)
+    %10 = field_access %9 "years" : {year: int, modules: {code: text, credits: int} @ (F,)} @ (A, H)
+    %11 = field_access %10 "year" : int @ (A, H)
+    %12 = projection from %0 {title: %1, y: %11} : {title: text, y: int @ (H,)} @ (A,)
+  result:
+    [
+      {
+        "title": "Signals and Systems",
+        "y": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "Information Theory",
+        "y": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "VLSI Design",
+        "y": [
+          1,
+          2
+        ]
+      }
+    ]
+  '''
+# ---
 # name: test_aggregates[courses.{total_weeks: sum(lectures.week)}]
   '''
   query: courses.{total_weeks: sum(lectures.week)}
@@ -1231,6 +1505,46 @@
     ]
   '''
 # ---
+# name: test_aggregates[courses[single(lectures[week = 1]).title = "CMOS Logic"].title]
+  '''
+  query: courses[single(lectures[week = 1]).title = "CMOS Logic"].title
+  ast:
+    dot @0:62
+      bracket @0:56
+        name_ref "courses" @0:7
+        binary_expr = @8:55
+          dot @8:40
+            call "single" @8:34
+              bracket @15:33
+                name_ref "lectures" @15:23
+                binary_expr = @24:32
+                  name_ref "week" @24:28
+                  literal 1 @31:32
+            field_access "title" @8:40
+          literal 'CMOS Logic' @43:55
+      field_access "title" @0:62
+  type: text @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = literal 1 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr = %2 %4 : bool @ (A, B)
+    %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+    %7 = aggregate single %6 : {week: int, title: text} @ (A,)
+    %8 = field_access %7 "title" : text @ (A,)
+    %9 = literal 'CMOS Logic' : text
+    %10 = lift %9 to %0 zip_depth 0 : text @ (A,)
+    %11 = binary_expr = %8 %10 : bool @ (A,)
+    %12 = filter %0 by %11 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)
+    %13 = field_access %12 "title" : text @ (E,)
+  result:
+    [
+      "VLSI Design"
+    ]
+  '''
+# ---
 # name: test_aggregates[courses[true].{n: count(flatten(courses.lectures))}]
   '''
   query: courses[true].{n: count(flatten(courses.lectures))}
@@ -1271,6 +1585,94 @@
         "n": 9
       }
     ]
+  '''
+# ---
+# name: test_aggregates[degrees.(single(name))]
+  '''
+  query: degrees.(single(name))
+  ast:
+    dot @0:22
+      name_ref "degrees" @0:7
+      value_projection @0:22
+        call "single" @9:21
+          name_ref "name" @16:20
+  annotation error:
+    aggregate 'single' operand has nothing to fold beneath the enclosing context
+  
+    1 | degrees.(single(name))
+      |          ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_aggregates[degrees.(single(years))]
+  '''
+  query: degrees.(single(years))
+  ast:
+    dot @0:23
+      name_ref "degrees" @0:7
+      value_projection @0:23
+        call "single" @9:22
+          name_ref "years" @16:21
+  type: {year: int, modules: {code: text, credits: int} @ (D,)} @ (A,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = aggregate single %1 : {year: int, modules: {code: text, credits: int} @ (D,)} @ (A,)
+  execution error:
+    single needs exactly one element, got 2 elements
+  '''
+# ---
+# name: test_aggregates[degrees.(single(years[year = 1].modules)).code]
+  '''
+  query: degrees.(single(years[year = 1].modules)).code
+  ast:
+    dot @0:46
+      name_ref "degrees" @0:7
+      dot @0:46
+        value_projection @0:41
+          call "single" @9:40
+            dot @16:39
+              bracket @16:31
+                name_ref "years" @16:21
+                binary_expr = @22:30
+                  name_ref "year" @22:26
+                  literal 1 @29:30
+              field_access "modules" @16:39
+        field_access "code" @0:46
+  type: text @ (A, E)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "year" : int @ (A, B)
+    %3 = literal 1 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+    %5 = binary_expr = %2 %4 : bool @ (A, B)
+    %6 = filter %1 by %5 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
+    %7 = field_access %6 "modules" : {code: text, credits: int} @ (A, D, C)
+    %8 = aggregate single %7 : {code: text, credits: int} @ (A, E)
+    %9 = field_access %8 "code" : text @ (A, E)
+  execution error:
+    single needs exactly one element, got 0 elements
+  '''
+# ---
+# name: test_aggregates[degrees.years.(single(modules))]
+  '''
+  query: degrees.years.(single(modules))
+  ast:
+    dot @0:31
+      name_ref "degrees" @0:7
+      dot @0:31
+        field_access "years" @0:13
+        value_projection @0:31
+          call "single" @15:30
+            name_ref "modules" @22:29
+  type: {code: text, credits: int} @ (A, B)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = aggregate single %2 : {code: text, credits: int} @ (A, B)
+  execution error:
+    single needs exactly one element, got 2 elements
   '''
 # ---
 # name: test_aggregates[degrees.years.{year, credits: sum(modules.credits)}]
@@ -1320,6 +1722,49 @@
           "credits": 0,
           "year": 2
         }
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_aggregates[degrees.years[count(modules) = 1].(single(modules)).code]
+  '''
+  query: degrees.years[count(modules) = 1].(single(modules)).code
+  ast:
+    dot @0:56
+      name_ref "degrees" @0:7
+      dot @0:56
+        bracket @0:33
+          field_access "years" @0:13
+          binary_expr = @14:32
+            call "count" @14:28
+              name_ref "modules" @20:27
+            literal 1 @31:32
+        dot @0:56
+          value_projection @0:51
+            call "single" @35:50
+              name_ref "modules" @42:49
+          field_access "code" @0:56
+  type: text @ (A, D)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = aggregate count %2 : int @ (A, B)
+    %4 = literal 1 : int
+    %5 = lift %4 to %1 zip_depth 0 : int @ (A, B)
+    %6 = binary_expr = %3 %5 : bool @ (A, B)
+    %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
+    %8 = field_access %7 "modules" : {code: text, credits: int} @ (A, D, C)
+    %9 = aggregate single %8 : {code: text, credits: int} @ (A, D)
+    %10 = field_access %9 "code" : text @ (A, D)
+  result:
+    [
+      [
+        "EE201"
+      ],
+      [
+        "EE103"
       ],
       []
     ]
@@ -1655,6 +2100,37 @@
     ]
   '''
 # ---
+# name: test_aggregates[degrees.{name, y: single(years)}.name]
+  '''
+  query: degrees.{name, y: single(years)}.name
+  ast:
+    dot @0:37
+      name_ref "degrees" @0:7
+      dot @0:37
+        struct_projection @0:32
+          struct @8:32
+            named_field "name" @9:13
+              name_ref "name" @9:13
+            named_field "y" @15:31
+              call "single" @18:31
+                name_ref "years" @25:30
+        field_access "name" @0:37
+  type: text @ (A,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %3 = aggregate single %2 : {year: int, modules: {code: text, credits: int} @ (D,)} @ (A,)
+    %4 = projection from %0 {name: %1, y: %3} : {name: text, y: {year: int, modules: {code: text, credits: int} @ (D,)}} @ (A,)
+    %5 = field_access %4 "name" : text @ (A,)
+  result:
+    [
+      "MEng Electronic Engineering",
+      "BEng Electrical Engineering",
+      "MSc Communications"
+    ]
+  '''
+# ---
 # name: test_aggregates[degrees.{x: count(years[count(modules) > 1])}]
   '''
   query: degrees.{x: count(years[count(modules) > 1])}
@@ -1908,6 +2384,58 @@
     ]
   '''
 # ---
+# name: test_aggregates[degrees[count(years) > 0].(single(years[year = 1].modules)).code]
+  '''
+  query: degrees[count(years) > 0].(single(years[year = 1].modules)).code
+  ast:
+    dot @0:64
+      bracket @0:25
+        name_ref "degrees" @0:7
+        binary_expr > @8:24
+          call "count" @8:20
+            name_ref "years" @14:19
+          literal 0 @23:24
+      dot @0:64
+        value_projection @0:59
+          call "single" @27:58
+            dot @34:57
+              bracket @34:49
+                name_ref "years" @34:39
+                binary_expr = @40:48
+                  name_ref "year" @40:44
+                  literal 1 @47:48
+              field_access "modules" @34:57
+        field_access "code" @0:64
+  type: text @ (D, F)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %2 %4 : bool @ (A,)
+    %6 = filter %0 by %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %8 = field_access %7 "year" : int @ (D, B)
+    %9 = literal 1 : int
+    %10 = lift %9 to %7 zip_depth 0 : int @ (D, B)
+    %11 = binary_expr = %8 %10 : bool @ (D, B)
+    %12 = filter %7 by %11 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)
+    %13 = field_access %12 "modules" : {code: text, credits: int} @ (D, E, C)
+    %14 = aggregate single %13 : {code: text, credits: int} @ (D, F)
+    %15 = field_access %14 "code" : text @ (D, F)
+  result:
+    [
+      [
+        "EE101",
+        "EE102"
+      ],
+      [
+        "EE103"
+      ]
+    ]
+  '''
+# ---
 # name: test_aggregates[degrees[count(years[count(modules) > 0]) > 1].{name}]
   '''
   query: degrees[count(years[count(modules) > 0]) > 1].{name}
@@ -1951,6 +2479,149 @@
         "name": "MEng Electronic Engineering"
       }
     ]
+  '''
+# ---
+# name: test_aggregates[degrees[d => count(single(degrees[name = d.name]).years) > 0].{name}]
+  '''
+  query: degrees[d => count(single(degrees[name = d.name]).years) > 0].{name}
+  ast:
+    dot @0:68
+      bracket @0:61
+        name_ref "degrees" @0:7
+        binder "d" @8:9
+        binary_expr > @13:60
+          call "count" @13:56
+            dot @19:55
+              call "single" @19:49
+                bracket @26:48
+                  name_ref "degrees" @26:33
+                  binary_expr = @34:47
+                    name_ref "name" @34:38
+                    dot @41:47
+                      name_ref "d" @41:42
+                      field_access "name" @41:47
+              field_access "years" @19:55
+          literal 0 @59:60
+      struct_projection @0:68
+        struct @62:68
+          named_field "name" @63:67
+            name_ref "name" @63:67
+  type: {name: text} @ (F,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %2 = lift %1 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+    %3 = field_access %2 "name" : text @ (A, A)
+    %4 = lift %0 to %2 zip_depth 1 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+    %5 = field_access %4 "name" : text @ (A, A)
+    %6 = binary_expr = %3 %5 : bool @ (A, A)
+    %7 = filter %2 by %6 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, D)
+    %8 = aggregate single %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (A,)
+    %9 = field_access %8 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, E)
+    %10 = aggregate count %9 : int @ (A,)
+    %11 = literal 0 : int
+    %12 = lift %11 to %0 zip_depth 0 : int @ (A,)
+    %13 = binary_expr > %10 %12 : bool @ (A,)
+    %14 = filter %0 by %13 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)
+    %15 = field_access %14 "name" : text @ (F,)
+    %16 = projection from %14 {name: %15} : {name: text} @ (F,)
+  result:
+    [
+      {
+        "name": "MEng Electronic Engineering"
+      },
+      {
+        "name": "BEng Electrical Engineering"
+      }
+    ]
+  '''
+# ---
+# name: test_aggregates[degrees[name = "MSc Communications"] | d => single(d).years]
+  '''
+  query: degrees[name = "MSc Communications"] | d => single(d).years
+  ast:
+    pipe @0:59
+      binder "d" @39:40
+      input:
+        bracket @0:36
+          name_ref "degrees" @0:7
+          binary_expr = @8:35
+            name_ref "name" @8:12
+            literal 'MSc Communications' @15:35
+      body:
+        dot @44:59
+          call "single" @44:53
+            name_ref "d" @51:52
+          field_access "years" @44:59
+  type: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MSc Communications' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+    %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+  result:
+    []
+  '''
+# ---
+# name: test_aggregates[degrees[name = "MSc Communications"] | single(it)]
+  '''
+  query: degrees[name = "MSc Communications"] | single(it)
+  ast:
+    pipe @0:49
+      input:
+        bracket @0:36
+          name_ref "degrees" @0:7
+          binary_expr = @8:35
+            name_ref "name" @8:12
+            literal 'MSc Communications' @15:35
+      body:
+        call "single" @39:49
+          name_ref "it" @46:48
+  type: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MSc Communications' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  result:
+    {
+      "name": "MSc Communications",
+      "years": []
+    }
+  '''
+# ---
+# name: test_aggregates[degrees[name = "MSc Communications"].(single(years))]
+  '''
+  query: degrees[name = "MSc Communications"].(single(years))
+  ast:
+    dot @0:52
+      bracket @0:36
+        name_ref "degrees" @0:7
+        binary_expr = @8:35
+          name_ref "name" @8:12
+          literal 'MSc Communications' @15:35
+      value_projection @0:52
+        call "single" @38:51
+          name_ref "years" @45:50
+  type: {year: int, modules: {code: text, credits: int} @ (E,)} @ (D,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MSc Communications' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = aggregate single %6 : {year: int, modules: {code: text, credits: int} @ (E,)} @ (D,)
+  execution error:
+    single needs exactly one element, got 0 elements
   '''
 # ---
 # name: test_aggregates[degrees[sum(flatten(years.modules.credits)) > 50].{name}]
@@ -2045,6 +2716,272 @@
         "name": "MEng Electronic Engineering"
       }
     ]
+  '''
+# ---
+# name: test_aggregates[flatten(degrees.years.{year, n: count(modules), m: single(modules)})[n = 1]]
+  '''
+  query: flatten(degrees.years.{year, n: count(modules), m: single(modules)})[n = 1]
+  ast:
+    bracket @0:75
+      call "flatten" @0:68
+        dot @8:67
+          name_ref "degrees" @8:15
+          dot @8:67
+            field_access "years" @8:21
+            struct_projection @8:67
+              struct @22:67
+                named_field "year" @23:27
+                  name_ref "year" @23:27
+                named_field "n" @29:46
+                  call "count" @32:46
+                    name_ref "modules" @38:45
+                named_field "m" @48:66
+                  call "single" @51:66
+                    name_ref "modules" @58:65
+      binary_expr = @69:74
+        name_ref "n" @69:70
+        literal 1 @73:74
+  type: {year: int, n: int, m: {code: text, credits: int}} @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "year" : int @ (A, B)
+    %3 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %4 = aggregate count %3 : int @ (A, B)
+    %5 = aggregate single %3 : {code: text, credits: int} @ (A, B)
+    %6 = projection from %1 {year: %2, n: %4, m: %5} : {year: int, n: int, m: {code: text, credits: int}} @ (A, B)
+    %7 = flatten %6 : {year: int, n: int, m: {code: text, credits: int}} @ (D,)
+    %8 = field_access %7 "n" : int @ (D,)
+    %9 = literal 1 : int
+    %10 = lift %9 to %7 zip_depth 0 : int @ (D,)
+    %11 = binary_expr = %8 %10 : bool @ (D,)
+    %12 = filter %7 by %11 : {year: int, n: int, m: {code: text, credits: int}} @ (E,)
+  result:
+    [
+      {
+        "m": {
+          "code": "EE201",
+          "credits": 20
+        },
+        "n": 1,
+        "year": 2
+      },
+      {
+        "m": {
+          "code": "EE103",
+          "credits": 15
+        },
+        "n": 1,
+        "year": 1
+      }
+    ]
+  '''
+# ---
+# name: test_aggregates[flatten(single(degrees[name = "MEng Electronic Engineering"].years).modules).code]
+  '''
+  query: flatten(single(degrees[name = "MEng Electronic Engineering"].years).modules).code
+  ast:
+    dot @0:81
+      call "flatten" @0:76
+        dot @8:75
+          call "single" @8:67
+            dot @15:66
+              bracket @15:60
+                name_ref "degrees" @15:22
+                binary_expr = @23:59
+                  name_ref "name" @23:27
+                  literal 'MEng Electronic Engineering' @30:59
+              field_access "years" @15:66
+          field_access "modules" @8:75
+      field_access "code" @0:81
+  type: text @ (F,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = aggregate single %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+    %8 = field_access %7 "modules" : {code: text, credits: int} @ (E, C)
+    %9 = flatten %8 : {code: text, credits: int} @ (F,)
+    %10 = field_access %9 "code" : text @ (F,)
+  result:
+    [
+      "EE101",
+      "EE102",
+      "EE201"
+    ]
+  '''
+# ---
+# name: test_aggregates[group(results, by: {grade}, into: {r: single(it)})]
+  '''
+  query: group(results, by: {grade}, into: {r: single(it)})
+  ast:
+    call "group" @0:50
+      name_ref "results" @6:13
+      named_arg "by" @15:26
+        struct @19:26
+          named_field "grade" @20:25
+            name_ref "grade" @20:25
+      named_arg "into" @28:49
+        struct @34:49
+          named_field "r" @35:48
+            call "single" @38:48
+              name_ref "it" @45:47
+  type: {grade: int, r: {student_name: text, course_title: text}} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "grade" : int @ (A,)
+    %2 = projection from %0 {grade: %1} : {grade: int} @ (A,)
+    %3 = group %0 by %2 : {key: {grade: int}, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {grade: int} @ (B,)
+    %5 = field_access %4 "grade" : int @ (B,)
+    %6 = field_access %3 "value" : {student_name: text, course_title: text} @ (B, C)
+    %7 = aggregate single %6 : {student_name: text, course_title: text} @ (B,)
+    %8 = projection from %4 {r: %7} : {r: {student_name: text, course_title: text}} @ (B,)
+    %9 = field_access %8 "r" : {student_name: text, course_title: text} @ (B,)
+    %10 = projection from %3 {grade: %5, r: %9} : {grade: int, r: {student_name: text, course_title: text}} @ (B,)
+  result:
+    [
+      {
+        "grade": 91,
+        "r": {
+          "course_title": "Signals and Systems",
+          "student_name": "Ada"
+        }
+      },
+      {
+        "grade": 88,
+        "r": {
+          "course_title": "Information Theory",
+          "student_name": "Grace"
+        }
+      },
+      {
+        "grade": 94,
+        "r": {
+          "course_title": "VLSI Design",
+          "student_name": "Katherine"
+        }
+      },
+      {
+        "grade": 89,
+        "r": {
+          "course_title": "Information Theory",
+          "student_name": "Ada"
+        }
+      }
+    ]
+  '''
+# ---
+# name: test_aggregates[group(results, by: {k: single(students[name = student_name].name)})]
+  '''
+  query: group(results, by: {k: single(students[name = student_name].name)})
+  ast:
+    call "group" @0:67
+      name_ref "results" @6:13
+      named_arg "by" @15:66
+        struct @19:66
+          named_field "k" @20:65
+            call "single" @23:65
+              dot @30:64
+                bracket @30:59
+                  name_ref "students" @30:38
+                  binary_expr = @39:58
+                    name_ref "name" @39:43
+                    name_ref "student_name" @46:58
+                field_access "name" @30:64
+  type: {k: text, value: {student_name: text, course_title: text, grade: int} @ (E,)} @ (D,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = scan 'students' : {name: text, cohort: int} @ (B,)
+    %2 = lift %1 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, B)
+    %3 = field_access %2 "name" : text @ (A, B)
+    %4 = field_access %0 "student_name" : text @ (A,)
+    %5 = lift %4 to %2 zip_depth 1 : text @ (A, B)
+    %6 = binary_expr = %3 %5 : bool @ (A, B)
+    %7 = filter %2 by %6 : {name: text, cohort: int} @ (A, C)
+    %8 = field_access %7 "name" : text @ (A, C)
+    %9 = aggregate single %8 : text @ (A,)
+    %10 = projection from %0 {k: %9} : {k: text} @ (A,)
+    %11 = group %0 by %10 : {key: {k: text}, value: {student_name: text, course_title: text, grade: int} @ (E,)} @ (D,)
+    %12 = field_access %11 "key" : {k: text} @ (D,)
+    %13 = field_access %12 "k" : text @ (D,)
+    %14 = field_access %11 "value" : {student_name: text, course_title: text, grade: int} @ (D, E)
+    %15 = projection from %11 {k: %13, value: %14} : {k: text, value: {student_name: text, course_title: text, grade: int} @ (E,)} @ (D,)
+  result:
+    [
+      {
+        "k": "Ada",
+        "value": [
+          {
+            "course_title": "Signals and Systems",
+            "grade": 91,
+            "student_name": "Ada"
+          },
+          {
+            "course_title": "Information Theory",
+            "grade": 89,
+            "student_name": "Ada"
+          }
+        ]
+      },
+      {
+        "k": "Grace",
+        "value": [
+          {
+            "course_title": "Information Theory",
+            "grade": 88,
+            "student_name": "Grace"
+          }
+        ]
+      },
+      {
+        "k": "Katherine",
+        "value": [
+          {
+            "course_title": "VLSI Design",
+            "grade": 94,
+            "student_name": "Katherine"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_aggregates[group(results, by: {student_name}, into: {g: single(grade)})]
+  '''
+  query: group(results, by: {student_name}, into: {g: single(grade)})
+  ast:
+    call "group" @0:60
+      name_ref "results" @6:13
+      named_arg "by" @15:33
+        struct @19:33
+          named_field "student_name" @20:32
+            name_ref "student_name" @20:32
+      named_arg "into" @35:59
+        struct @41:59
+          named_field "g" @42:58
+            call "single" @45:58
+              name_ref "grade" @52:57
+  type: {student_name: text, g: int} @ (B,)
+  plan:
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {student_name: text} @ (B,)
+    %5 = field_access %4 "student_name" : text @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = field_access %6 "grade" : int @ (B, C)
+    %8 = aggregate single %7 : int @ (B,)
+    %9 = projection from %4 {g: %8} : {g: int} @ (B,)
+    %10 = field_access %9 "g" : int @ (B,)
+    %11 = projection from %3 {student_name: %5, g: %10} : {student_name: text, g: int} @ (B,)
+  execution error:
+    single needs exactly one element, got 2 elements
   '''
 # ---
 # name: test_aggregates[max(flatten(degrees.years.modules.credits))]
@@ -2148,6 +3085,578 @@
     %5 = aggregate min %4 : int?
   result:
     null
+  '''
+# ---
+# name: test_aggregates[single(5)]
+  '''
+  query: single(5)
+  ast:
+    call "single" @0:9
+      literal 5 @7:8
+  annotation error:
+    aggregate 'single' operand has nothing to fold beneath the enclosing context
+  
+    1 | single(5)
+      | ^^^^^^^^^
+  '''
+# ---
+# name: test_aggregates[single([1, 2])]
+  '''
+  query: single([1, 2])
+  ast:
+    call "single" @0:14
+      list_literal @7:13
+        literal 1 @8:9
+        literal 2 @11:12
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = aggregate single %2 : int
+  execution error:
+    single needs exactly one element, got 2 elements
+  '''
+# ---
+# name: test_aggregates[single([[1, 2]])]
+  '''
+  query: single([[1, 2]])
+  ast:
+    call "single" @0:16
+      list_literal @7:15
+        list_literal @8:14
+          literal 1 @9:10
+          literal 2 @12:13
+  type: int @ (D,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = list_literal [%2] depth 0 : int @ (B, C)
+    %4 = aggregate single %3 : int @ (D,)
+  result:
+    [
+      1,
+      2
+    ]
+  '''
+# ---
+# name: test_aggregates[single(courses[title = "VLSI Design"]).lectures.title]
+  '''
+  query: single(courses[title = "VLSI Design"]).lectures.title
+  ast:
+    dot @0:53
+      call "single" @0:38
+        bracket @7:37
+          name_ref "courses" @7:14
+          binary_expr = @15:36
+            name_ref "title" @15:20
+            literal 'VLSI Design' @23:36
+      dot @0:53
+        field_access "lectures" @0:47
+        field_access "title" @0:53
+  type: text @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = literal 'VLSI Design' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+    %6 = aggregate single %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}
+    %7 = field_access %6 "lectures" : {week: int, title: text} @ (E,)
+    %8 = field_access %7 "title" : text @ (E,)
+  result:
+    [
+      "CMOS Logic",
+      "Layout",
+      "Timing"
+    ]
+  '''
+# ---
+# name: test_aggregates[single(courses[title = "VLSI Design"])]
+  '''
+  query: single(courses[title = "VLSI Design"])
+  ast:
+    call "single" @0:38
+      bracket @7:37
+        name_ref "courses" @7:14
+        binary_expr = @15:36
+          name_ref "title" @15:20
+          literal 'VLSI Design' @23:36
+  type: {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = literal 'VLSI Design' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+    %6 = aggregate single %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}
+  result:
+    {
+      "labs": [
+        {
+          "room": "Clean Room",
+          "week": 1
+        },
+        {
+          "room": "CAD Lab",
+          "week": 2
+        }
+      ],
+      "lectures": [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ],
+      "staff_name": "Mead",
+      "title": "VLSI Design"
+    }
+  '''
+# ---
+# name: test_aggregates[single(courses[title = "nope"]).{a: 1}]
+  '''
+  query: single(courses[title = "nope"]).{a: 1}
+  ast:
+    dot @0:38
+      call "single" @0:31
+        bracket @7:30
+          name_ref "courses" @7:14
+          binary_expr = @15:29
+            name_ref "title" @15:20
+            literal 'nope' @23:29
+      struct_projection @0:38
+        struct @32:38
+          named_field "a" @33:37
+            literal 1 @36:37
+  type: {a: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {a: %0} : {a: int}
+  result:
+    {
+      "a": 1
+    }
+  '''
+# ---
+# name: test_aggregates[single(degrees[name = "MEng Electronic Engineering"]).years.modules.code]
+  '''
+  query: single(degrees[name = "MEng Electronic Engineering"]).years.modules.code
+  ast:
+    dot @0:72
+      call "single" @0:53
+        bracket @7:52
+          name_ref "degrees" @7:14
+          binary_expr = @15:51
+            name_ref "name" @15:19
+            literal 'MEng Electronic Engineering' @22:51
+      dot @0:72
+        field_access "years" @0:59
+        dot @0:72
+          field_access "modules" @0:67
+          field_access "code" @0:72
+  type: text @ (E, C)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+    %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+    %8 = field_access %7 "modules" : {code: text, credits: int} @ (E, C)
+    %9 = field_access %8 "code" : text @ (E, C)
+  result:
+    [
+      [
+        "EE101",
+        "EE102"
+      ],
+      [
+        "EE201"
+      ]
+    ]
+  '''
+# ---
+# name: test_aggregates[single(degrees[name = "MEng Electronic Engineering"].years.year)]
+  '''
+  query: single(degrees[name = "MEng Electronic Engineering"].years.year)
+  ast:
+    call "single" @0:64
+      dot @7:63
+        bracket @7:52
+          name_ref "degrees" @7:14
+          binary_expr = @15:51
+            name_ref "name" @15:19
+            literal 'MEng Electronic Engineering' @22:51
+        dot @7:63
+          field_access "years" @7:58
+          field_access "year" @7:63
+  type: int @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = field_access %6 "year" : int @ (D, B)
+    %8 = aggregate single %7 : int @ (E,)
+  result:
+    [
+      1,
+      2
+    ]
+  '''
+# ---
+# name: test_aggregates[single(degrees[name = "MEng Electronic Engineering"].{a: years.year, b: years.year})]
+  '''
+  query: single(degrees[name = "MEng Electronic Engineering"].{a: years.year, b: years.year})
+  ast:
+    call "single" @0:84
+      dot @7:83
+        bracket @7:52
+          name_ref "degrees" @7:14
+          binary_expr = @15:51
+            name_ref "name" @15:19
+            literal 'MEng Electronic Engineering' @22:51
+        struct_projection @7:83
+          struct @53:83
+            named_field "a" @54:67
+              dot @57:67
+                name_ref "years" @57:62
+                field_access "year" @57:67
+            named_field "b" @69:82
+              dot @72:82
+                name_ref "years" @72:77
+                field_access "year" @72:82
+  type: {a: int @ (E,), b: int @ (E,)}
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = field_access %6 "year" : int @ (D, B)
+    %8 = projection from %5 {a: %7, b: %7} : {a: int @ (B,), b: int @ (B,)} @ (D,)
+    %9 = aggregate single %8 : {a: int @ (E,), b: int @ (E,)}
+  result:
+    {
+      "a": [
+        1,
+        2
+      ],
+      "b": [
+        1,
+        2
+      ]
+    }
+  '''
+# ---
+# name: test_aggregates[single(degrees[name = "MEng Electronic Engineering"].{info: {y: years}, z: years})]
+  '''
+  query: single(degrees[name = "MEng Electronic Engineering"].{info: {y: years}, z: years})
+  ast:
+    call "single" @0:82
+      dot @7:81
+        bracket @7:52
+          name_ref "degrees" @7:14
+          binary_expr = @15:51
+            name_ref "name" @15:19
+            literal 'MEng Electronic Engineering' @22:51
+        struct_projection @7:81
+          struct @53:81
+            named_field "info" @54:70
+              struct @60:70
+                named_field "y" @61:69
+                  name_ref "years" @64:69
+            named_field "z" @72:80
+              name_ref "years" @75:80
+  type: {info: {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}, z: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = projection from %5 {y: %6} : {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %8 = projection from %5 {info: %7, z: %6} : {info: {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)}, z: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %9 = aggregate single %8 : {info: {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}, z: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  result:
+    {
+      "info": {
+        "y": [
+          {
+            "modules": [
+              {
+                "code": "EE101",
+                "credits": 15
+              },
+              {
+                "code": "EE102",
+                "credits": 30
+              }
+            ],
+            "year": 1
+          },
+          {
+            "modules": [
+              {
+                "code": "EE201",
+                "credits": 20
+              }
+            ],
+            "year": 2
+          }
+        ]
+      },
+      "z": [
+        {
+          "modules": [
+            {
+              "code": "EE101",
+              "credits": 15
+            },
+            {
+              "code": "EE102",
+              "credits": 30
+            }
+          ],
+          "year": 1
+        },
+        {
+          "modules": [
+            {
+              "code": "EE201",
+              "credits": 20
+            }
+          ],
+          "year": 2
+        }
+      ]
+    }
+  '''
+# ---
+# name: test_aggregates[single(degrees[name = "MEng Electronic Engineering"].{y: single(years[year = 1])})]
+  '''
+  query: single(degrees[name = "MEng Electronic Engineering"].{y: single(years[year = 1])})
+  ast:
+    call "single" @0:82
+      dot @7:81
+        bracket @7:52
+          name_ref "degrees" @7:14
+          binary_expr = @15:51
+            name_ref "name" @15:19
+            literal 'MEng Electronic Engineering' @22:51
+        struct_projection @7:81
+          struct @53:81
+            named_field "y" @54:80
+              call "single" @57:80
+                bracket @64:79
+                  name_ref "years" @64:69
+                  binary_expr = @70:78
+                    name_ref "year" @70:74
+                    literal 1 @77:78
+  type: {y: {year: int, modules: {code: text, credits: int} @ (G,)}}
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = field_access %6 "year" : int @ (D, B)
+    %8 = literal 1 : int
+    %9 = lift %8 to %6 zip_depth 0 : int @ (D, B)
+    %10 = binary_expr = %7 %9 : bool @ (D, B)
+    %11 = filter %6 by %10 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)
+    %12 = aggregate single %11 : {year: int, modules: {code: text, credits: int} @ (F,)} @ (D,)
+    %13 = projection from %5 {y: %12} : {y: {year: int, modules: {code: text, credits: int} @ (F,)}} @ (D,)
+    %14 = aggregate single %13 : {y: {year: int, modules: {code: text, credits: int} @ (G,)}}
+  result:
+    {
+      "y": {
+        "modules": [
+          {
+            "code": "EE101",
+            "credits": 15
+          },
+          {
+            "code": "EE102",
+            "credits": 30
+          }
+        ],
+        "year": 1
+      }
+    }
+  '''
+# ---
+# name: test_aggregates[single(degrees[name = "MSc Communications"].years.year)]
+  '''
+  query: single(degrees[name = "MSc Communications"].years.year)
+  ast:
+    call "single" @0:55
+      dot @7:54
+        bracket @7:43
+          name_ref "degrees" @7:14
+          binary_expr = @15:42
+            name_ref "name" @15:19
+            literal 'MSc Communications' @22:42
+        dot @7:54
+          field_access "years" @7:49
+          field_access "year" @7:54
+  type: int @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MSc Communications' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = field_access %6 "year" : int @ (D, B)
+    %8 = aggregate single %7 : int @ (E,)
+  result:
+    []
+  '''
+# ---
+# name: test_aggregates[single(degrees[name = "nope"])]
+  '''
+  query: single(degrees[name = "nope"])
+  ast:
+    call "single" @0:30
+      bracket @7:29
+        name_ref "degrees" @7:14
+        binary_expr = @15:28
+          name_ref "name" @15:19
+          literal 'nope' @22:28
+  type: {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'nope' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  execution error:
+    single needs exactly one element, got 0 elements
+  '''
+# ---
+# name: test_aggregates[single(single(degrees[name = "MEng Electronic Engineering"].years.year))]
+  '''
+  query: single(single(degrees[name = "MEng Electronic Engineering"].years.year))
+  ast:
+    call "single" @0:72
+      call "single" @7:71
+        dot @14:70
+          bracket @14:59
+            name_ref "degrees" @14:21
+            binary_expr = @22:58
+              name_ref "name" @22:26
+              literal 'MEng Electronic Engineering' @29:58
+          dot @14:70
+            field_access "years" @14:65
+            field_access "year" @14:70
+  type: int
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = field_access %6 "year" : int @ (D, B)
+    %8 = aggregate single %7 : int @ (E,)
+    %9 = aggregate single %8 : int
+  execution error:
+    single needs exactly one element, got 2 elements
+  '''
+# ---
+# name: test_aggregates[single(single(degrees[name = "MEng Electronic Engineering"].years[year = 1].year))]
+  '''
+  query: single(single(degrees[name = "MEng Electronic Engineering"].years[year = 1].year))
+  ast:
+    call "single" @0:82
+      call "single" @7:81
+        dot @14:80
+          bracket @14:59
+            name_ref "degrees" @14:21
+            binary_expr = @22:58
+              name_ref "name" @22:26
+              literal 'MEng Electronic Engineering' @29:58
+          dot @14:80
+            bracket @14:75
+              field_access "years" @14:65
+              binary_expr = @66:74
+                name_ref "year" @66:70
+                literal 1 @73:74
+            field_access "year" @14:80
+  type: int
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = field_access %6 "year" : int @ (D, B)
+    %8 = literal 1 : int
+    %9 = lift %8 to %6 zip_depth 0 : int @ (D, B)
+    %10 = binary_expr = %7 %9 : bool @ (D, B)
+    %11 = filter %6 by %10 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)
+    %12 = field_access %11 "year" : int @ (D, E)
+    %13 = aggregate single %12 : int @ (F,)
+    %14 = aggregate single %13 : int
+  result:
+    1
+  '''
+# ---
+# name: test_aggregates[single(single(students))]
+  '''
+  query: single(single(students))
+  ast:
+    call "single" @0:24
+      call "single" @7:23
+        name_ref "students" @14:22
+  annotation error:
+    aggregate 'single' operand has nothing to fold beneath the enclosing context
+  
+    1 | single(single(students))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_aggregates[single(staff)]
+  '''
+  query: single(staff)
+  ast:
+    call "single" @0:13
+      name_ref "staff" @7:12
+  type: {name: text, title: text}
+  plan:
+    %0 = scan 'staff' : {name: text, title: text} @ (A,)
+    %1 = aggregate single %0 : {name: text, title: text}
+  execution error:
+    single needs exactly one element, got 3 elements
   '''
 # ---
 # name: test_aggregates[students[any(students.cohort > 2000)]]
@@ -2351,6 +3860,37 @@
     80
   '''
 # ---
+# name: test_aggregates[sum(single(degrees[name = "MSc Communications"].years.year))]
+  '''
+  query: sum(single(degrees[name = "MSc Communications"].years.year))
+  ast:
+    call "sum" @0:60
+      call "single" @4:59
+        dot @11:58
+          bracket @11:47
+            name_ref "degrees" @11:18
+            binary_expr = @19:46
+              name_ref "name" @19:23
+              literal 'MSc Communications' @26:46
+          dot @11:58
+            field_access "years" @11:53
+            field_access "year" @11:58
+  type: int
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MSc Communications' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+    %7 = field_access %6 "year" : int @ (D, B)
+    %8 = aggregate single %7 : int @ (E,)
+    %9 = aggregate sum %8 : int
+  result:
+    0
+  '''
+# ---
 # name: test_aggregates[sum(students.cohort) / count(students)]
   '''
   query: sum(students.cohort) / count(students)
@@ -2411,6 +3951,99 @@
     %5 = aggregate sum %4 : int
   result:
     0
+  '''
+# ---
+# name: test_aggregates[{a: single(degrees[name = "MEng Electronic Engineering"]).years.year, b: single(degrees[name = "MSc Communications"]).years.year}]
+  '''
+  query: {a: single(degrees[name = "MEng Electronic Engineering"]).years.year, b: single(degrees[name = "MSc Communications"]).years.year}
+  ast:
+    struct @0:129
+      named_field "a" @1:68
+        dot @4:68
+          call "single" @4:57
+            bracket @11:56
+              name_ref "degrees" @11:18
+              binary_expr = @19:55
+                name_ref "name" @19:23
+                literal 'MEng Electronic Engineering' @26:55
+          dot @4:68
+            field_access "years" @4:63
+            field_access "year" @4:68
+      named_field "b" @70:128
+        dot @73:128
+          call "single" @73:117
+            bracket @80:116
+              name_ref "degrees" @80:87
+              binary_expr = @88:115
+                name_ref "name" @88:92
+                literal 'MSc Communications' @95:115
+          dot @73:128
+            field_access "years" @73:123
+            field_access "year" @73:128
+  type: {a: int @ (E,), b: int @ (G,)}
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'MEng Electronic Engineering' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+    %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+    %8 = field_access %7 "year" : int @ (E,)
+    %9 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %10 = field_access %9 "name" : text @ (A,)
+    %11 = literal 'MSc Communications' : text
+    %12 = lift %11 to %9 zip_depth 0 : text @ (A,)
+    %13 = binary_expr = %10 %12 : bool @ (A,)
+    %14 = filter %9 by %13 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)
+    %15 = aggregate single %14 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (G,)}
+    %16 = field_access %15 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (G,)
+    %17 = field_access %16 "year" : int @ (G,)
+    %18 = projection {a: %8, b: %17} : {a: int @ (E,), b: int @ (G,)}
+  result:
+    {
+      "a": [
+        1,
+        2
+      ],
+      "b": []
+    }
+  '''
+# ---
+# name: test_aggregates[{a: single(degrees[name = "nope"]).name, b: 1}.b]
+  '''
+  query: {a: single(degrees[name = "nope"]).name, b: 1}.b
+  ast:
+    dot @0:48
+      struct @0:46
+        named_field "a" @1:39
+          dot @4:39
+            call "single" @4:34
+              bracket @11:33
+                name_ref "degrees" @11:18
+                binary_expr = @19:32
+                  name_ref "name" @19:23
+                  literal 'nope' @26:32
+            field_access "name" @4:39
+        named_field "b" @41:45
+          literal 1 @44:45
+      field_access "b" @0:48
+  type: int
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'nope' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+    %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+    %7 = field_access %6 "name" : text
+    %8 = literal 1 : int
+    %9 = projection {a: %7, b: %8} : {a: text, b: int}
+    %10 = field_access %9 "b" : int
+  result:
+    1
   '''
 # ---
 # name: test_aggregates[{c: courses}.{n: count(c.lectures)}]

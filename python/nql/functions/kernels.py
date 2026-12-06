@@ -81,7 +81,9 @@ class Aggregate:
     """`get_result_type` types the aggregate: it takes the type of one
     element of the list it folds, relative to that list, and returns the type of its
     result, one per row of the enclosing context, or a message saying why
-    the aggregate does not apply. `apply` folds the list of element values
+    the aggregate does not apply. The result may be a list (`single`); any
+    alignment in it that is not in the element is fresh, minted anew on
+    each call. `apply` folds the list of element values
     to one result value. `takes_error_elements` says whether `apply` gets
     elements that are error values and decides itself what they mean, as
     `count`, `any` and `all` do; otherwise an error element makes the
