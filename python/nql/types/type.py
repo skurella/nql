@@ -103,6 +103,12 @@ def is_optional_at(nql_type: NqlType, depth: int) -> bool:
     return nql_type.cardinality[depth].optional
 
 
+def is_optional_from(nql_type: NqlType, depth: int) -> bool:
+    """Whether anything `depth` levels in or deeper may be null: a list along
+    axis `depth` or a later one, or the element."""
+    return nql_type.optional or any(axis.optional for axis in nql_type.cardinality[depth:])
+
+
 def present_at(nql_type: NqlType, depth: int) -> NqlType:
     """`nql_type` with the value `depth` levels in present: the list along
     axis `depth`, or past the last axis the element, is not optional."""
@@ -116,9 +122,3 @@ def present_at(nql_type: NqlType, depth: int) -> NqlType:
         *nql_type.cardinality[depth + 1 :],
     )
     return NqlType(nql_type.element, cardinality, optional=nql_type.optional)
-
-
-def is_optional_from(nql_type: NqlType, depth: int) -> bool:
-    """Whether anything `depth` levels in or deeper may be null: a list along
-    axis `depth` or a later one, or the element."""
-    return nql_type.optional or any(axis.optional for axis in nql_type.cardinality[depth:])
