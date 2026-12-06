@@ -1174,10 +1174,10 @@
   '''
   query: flag ?? not 1 = 2
   parse error:
-    unexpected token 'not' at line 1, column 9
+    unexpected token '1' at line 1, column 13
   
     1 | flag ?? not 1 = 2
-      |         ^^^
+      |             ^
   '''
 # ---
 # name: test_optional[flag ?? true and false]

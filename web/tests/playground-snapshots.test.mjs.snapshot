@@ -23468,9 +23468,9 @@ hover
   17-21 bool
 
 query "flag ?? not 1 = 2"
-error parse at 8-11: "unexpected token 'not' at line 1, column 9"
+error parse at 12-13: "unexpected token '1' at line 1, column 13"
   1 | flag ?? not 1 = 2
-    |         ^^^
+    |             ^
 check error: the run's error
 hover (none)
 
@@ -31001,30 +31001,30 @@ hover
   8-12 bool
 
 query "true = not false"
-error parse at 7-10: "unexpected token 'not' at line 1, column 8"
+error parse at 11-16: "unexpected token 'false' at line 1, column 12"
   1 | true = not false
-    |        ^^^
+    |            ^^^^^
 check error: the run's error
 hover (none)
 
 query "1 + not true"
-error parse at 4-7: "unexpected token 'not' at line 1, column 5"
+error parse at 8-12: "unexpected token 'true' at line 1, column 9"
   1 | 1 + not true
-    |     ^^^
+    |         ^^^^
 check error: the run's error
 hover (none)
 
 query "-not true"
-error parse at 1-4: "unexpected token 'not' at line 1, column 2"
+error parse at 5-9: "unexpected token 'true' at line 1, column 6"
   1 | -not true
-    |  ^^^
+    |      ^^^^
 check error: the run's error
 hover (none)
 
 query "{x: 1}.not"
-error parse at 7-10: "unexpected token 'not' at line 1, column 8"
+error annotation at 0-10: "no field 'not'"
   1 | {x: 1}.not
-    |        ^^^
+    | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 

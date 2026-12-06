@@ -251,10 +251,10 @@
   '''
   query: -not true
   parse error:
-    unexpected token 'not' at line 1, column 2
+    unexpected token 'true' at line 1, column 6
   
     1 | -not true
-      |  ^^^
+      |      ^^^^
   '''
 # ---
 # name: test_scalar_expressions[1 != 2]
@@ -329,10 +329,10 @@
   '''
   query: 1 + not true
   parse error:
-    unexpected token 'not' at line 1, column 5
+    unexpected token 'true' at line 1, column 9
   
     1 | 1 + not true
-      |     ^^^
+      |         ^^^^
   '''
 # ---
 # name: test_scalar_expressions[1 - 2]
@@ -1230,10 +1230,10 @@
   '''
   query: true = not false
   parse error:
-    unexpected token 'not' at line 1, column 8
+    unexpected token 'false' at line 1, column 12
   
     1 | true = not false
-      |        ^^^
+      |            ^^^^^
   '''
 # ---
 # name: test_scalar_expressions[true and false]
@@ -1271,11 +1271,17 @@
 # name: test_scalar_expressions[{x: 1}.not]
   '''
   query: {x: 1}.not
-  parse error:
-    unexpected token 'not' at line 1, column 8
+  ast:
+    dot @0:10
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      field_access "not" @0:10
+  annotation error:
+    no field 'not'
   
     1 | {x: 1}.not
-      |        ^^^
+      | ^^^^^^^^^^
   '''
 # ---
 # name: test_scalar_expressions[{x: 3}.x * 2]
