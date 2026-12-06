@@ -385,9 +385,7 @@ def build_optional_catalog() -> SchemaCatalog:
 @cache
 def build_casts_catalog() -> SchemaCatalog:
     """Ints, floats and optional values mixed, for the queries on implicit and
-    explicit casts: the sample data of the type catalog and casts design
-    (docs/2026-12-05 type catalog and casts.md). Built once; every caller
-    shares it."""
+    explicit casts. Built once; every caller shares it."""
     catalog = SchemaCatalog()
     int_ = _single(INT, optional=False)
     optional_int = _single(INT, optional=True)

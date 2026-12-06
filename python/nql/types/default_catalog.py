@@ -39,7 +39,6 @@ def _int_to_float(value: Value) -> Value:
 
 TYPE_CATALOG = DefaultTypeCatalog(
     primitives=(INT, FLOAT, TEXT, TIMESTAMP),
-    # Declared implicit although it loses precision above 2^53 (decision 1
-    # of docs/2026-12-05 type catalog and casts.md).
+    # Declared implicit although it loses precision above 2^53.
     conversions=(Conversion(INT, FLOAT, implicit=True, apply=_int_to_float),),
 )

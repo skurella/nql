@@ -143,9 +143,8 @@ def choose_signature[Declarer, Apply](
     arguments: tuple[ElementType, ...],
     type_catalog: TypeCatalog,
 ) -> SignatureChoice[Declarer, Apply] | NoSignature:
-    """The signature for a call whose arguments have these element types
-    (docs/2026-12-05 type catalog and casts.md, decision 11). A signature
-    fits when each argument is its parameter's type or converts to it by one
+    """The signature for a call whose arguments have these element types. A
+    signature fits when each argument is its parameter's type or converts to it by one
     conversion declared implicit; chains are not followed. Of those that fit,
     the one needing the fewest conversions in total is chosen, so an exact
     match wins; several with the fewest are a tie."""

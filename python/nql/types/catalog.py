@@ -1,7 +1,6 @@
 """The type catalog: the primitive types other than `bool`, the conversions
-between primitives, and the type and value of each literal form
-(docs/2026-12-05 type catalog and casts.md). The LQP builder reads it beside
-the schema catalog and the function catalog."""
+between primitives, and the type and value of each literal form. The LQP
+builder reads it beside the schema catalog and the function catalog."""
 
 import typing
 from abc import ABC, abstractmethod
