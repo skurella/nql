@@ -237,10 +237,14 @@ def test_parse_boolean_expression(ast_matches_snapshot: Callable[[str], bool], s
 @pytest.mark.parametrize(
     "source",
     [
-        # `??` groups to the left, binds looser than `or` and tighter than
-        # the pipe.
+        # Where `??` falls among the other operators; it groups to the left.
         "a ?? b ?? c",
         "a or b ?? c",
+        "a ?? b or c",
+        "a ?? b > c",
+        "a > b ?? c",
+        "not a ?? b",
+        "a ?? b + c",
         "1 + mark ?? 2",
         "x ?? y | it + 1",
         "x | v => v ?? 0",
