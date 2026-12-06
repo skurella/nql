@@ -3,11 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
-from nql.types import (
-    BOOL,
+from nql.types import default_catalog
+from nql.types.cardinality import Minted, has_alignment, same_cardinality
+from nql.types.element import BOOL, StructType
+from nql.types.type import (
     NqlType,
-    StructType,
-    default_catalog,
     effective_field_type,
     is_optional_at,
     is_optional_from,
@@ -16,7 +16,6 @@ from nql.types import (
     same_element,
     same_type,
 )
-from nql.types.cardinality import Minted, has_alignment, same_cardinality
 
 
 @dataclass(eq=False)

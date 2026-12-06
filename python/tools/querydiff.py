@@ -138,7 +138,9 @@ FIELD_NAMES = ["a", "b", "x", "c", "n", "title", "value", "week", "name"]
 
 def catalog_types() -> dict[str, Type]:
     """The university catalog's entries, as generator types."""
-    from nql.types import NqlType, StructType, default_catalog
+    from nql.types import default_catalog
+    from nql.types.element import StructType
+    from nql.types.type import NqlType
 
     def convert(nql_type: NqlType) -> Type:
         element = nql_type.element

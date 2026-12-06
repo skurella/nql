@@ -6,7 +6,7 @@ from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.functions.kernels import Aggregate, attempt
 from nql.planner import lqp
-from nql.types import NqlType, struct_element
+from nql.types.type import NqlType, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 

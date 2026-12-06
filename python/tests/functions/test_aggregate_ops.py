@@ -2,9 +2,10 @@ import pytest
 
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
-from nql.types import BOOL, ElementType, NqlType, StructType
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
+from nql.types.element import BOOL, ElementType, StructType
+from nql.types.type import NqlType
 from nql.values import ErrorValue
 from tests.catalogs import table_alignment
 

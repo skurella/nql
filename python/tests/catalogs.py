@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from functools import cache
 
 from nql.catalog import SchemaCatalog
-from nql.types import BOOL, ElementType, FieldDef, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, CatalogEntry
 from nql.types.default_catalog import FLOAT, INT, TEXT
+from nql.types.element import BOOL, ElementType, FieldDef, StructType
+from nql.types.type import NqlType
 
 __test__ = False
 

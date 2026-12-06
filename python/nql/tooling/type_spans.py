@@ -5,7 +5,7 @@ from typing import assert_never
 from nql.planner import ast
 from nql.planner.lqp.builder import Builder
 from nql.span import Span
-from nql.types import NqlType
+from nql.types.type import NqlType
 
 
 def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlType]]:

@@ -8,9 +8,9 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
-from nql.types import NqlType
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 
 

@@ -4,9 +4,10 @@ the rows of a step whose elements are themselves lists."""
 from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
-from nql.types import BOOL, FieldDef, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.types.default_catalog import INT
+from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.type import NqlType
 from nql.values import Value
 
 

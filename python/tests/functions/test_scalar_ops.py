@@ -1,8 +1,8 @@
 import pytest
 
 from nql.functions.builtins import BINARY_OPS, UNARY_OPS
-from nql.types import BOOL, ElementType, StructType
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
+from nql.types.element import BOOL, ElementType, StructType
 from nql.values import ErrorValue
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [

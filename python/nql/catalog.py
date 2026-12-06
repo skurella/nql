@@ -1,4 +1,4 @@
-from nql.types import NqlType
+from nql.types.type import NqlType
 from nql.values import Value
 
 

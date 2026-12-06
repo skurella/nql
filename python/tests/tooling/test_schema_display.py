@@ -2,9 +2,10 @@ from typing import Any
 
 from nql.catalog import SchemaCatalog
 from nql.tooling.schema_display import describe_schema
-from nql.types import FieldDef, NqlType, StructType
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import FLOAT, INT, TEXT
+from nql.types.element import FieldDef, StructType
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 
 

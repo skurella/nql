@@ -10,7 +10,6 @@ from nql.catalog import SchemaCatalog
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import BOOL, FieldDef, NqlType, StructType
 from nql.types.cardinality import (
     Alignment,
     Axis,
@@ -20,6 +19,8 @@ from nql.types.cardinality import (
     same_cardinality,
 )
 from nql.types.default_catalog import INT
+from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.type import NqlType
 from tests.catalogs import CatalogAlignments, table_alignment
 from tests.plan_checks import Nodes, minted_by
 

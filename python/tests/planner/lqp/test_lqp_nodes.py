@@ -7,9 +7,10 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.planner import lqp
-from nql.types import BOOL, FieldDef, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.types.default_catalog import FLOAT, INT
+from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 
 

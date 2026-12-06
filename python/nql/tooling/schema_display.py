@@ -4,7 +4,8 @@ from typing import NotRequired, TypedDict, assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.planner.lqp.format import TypeFormatter
-from nql.types import NqlType, PrimitiveType, StructType
+from nql.types.element import PrimitiveType, StructType
+from nql.types.type import NqlType
 
 
 class SchemaDisplayAxis(TypedDict):

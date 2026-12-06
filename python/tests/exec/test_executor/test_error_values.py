@@ -7,8 +7,8 @@ from nql.functions.kernels import UnaryOp
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import NqlType
 from nql.types.default_catalog import INT
+from nql.types.type import NqlType
 from nql.values import Value
 from tests.catalogs import build_optional_catalog
 
