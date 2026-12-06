@@ -2,9 +2,10 @@
 queries against. stage-assets stages it next to the nql package."""
 
 from nql.catalog import SchemaCatalog
-from nql.types import FieldDef, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, CatalogEntry
 from nql.types.default_catalog import FLOAT, INT, TEXT
+from nql.types.element import FieldDef, StructType
+from nql.types.type import NqlType
 from nql.values import Value
 
 # The rows, hand-aligned for reading; ruff leaves them as written.

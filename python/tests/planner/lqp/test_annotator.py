@@ -2,9 +2,10 @@ from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import FieldDef, NqlType, StructType
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT, TEXT
+from nql.types.element import FieldDef, StructType
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 

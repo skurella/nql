@@ -6,7 +6,8 @@ import typing
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from nql.types import BOOL, NqlType, PrimitiveType
+from nql.types.element import BOOL, PrimitiveType
+from nql.types.type import NqlType
 from nql.values import Scalar
 
 # The literal forms whose type and value a type catalog gives: `3`, `3.0` and

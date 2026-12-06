@@ -1,8 +1,9 @@
 import pytest
 
-from nql.types import NqlType, PrimitiveType
 from nql.types.catalog import CatalogLiteralForm, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, TYPE_CATALOG, DefaultTypeCatalog
+from nql.types.element import PrimitiveType
+from nql.types.type import NqlType
 from nql.values import Scalar
 
 

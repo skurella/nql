@@ -4,8 +4,9 @@ from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import AggregateFunction
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import NqlType, default_catalog
+from nql.types import default_catalog
 from nql.types.default_catalog import INT
+from nql.types.type import NqlType
 from nql.values import Value
 from tests.catalogs import build_university_catalog
 

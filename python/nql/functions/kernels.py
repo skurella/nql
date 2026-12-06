@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from typing import cast, overload
 
 from nql.errors import ExecutionError
-from nql.types import ElementType, NqlType
+from nql.types.element import ElementType
+from nql.types.type import NqlType
 from nql.values import ErrorValue, Value, error_among
 
 

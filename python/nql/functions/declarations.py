@@ -11,18 +11,16 @@ from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
-from nql.types import (
-    BOOL,
-    FieldDef,
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.type import (
     NqlType,
-    StructType,
     effective_field_type,
     is_optional_at,
     is_optional_from,
     relative_field_type,
     struct_element,
 )
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 
 
 class Default(Enum):

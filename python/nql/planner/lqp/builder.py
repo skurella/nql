@@ -20,13 +20,12 @@ from nql.planner.scope import (
     resolve,
 )
 from nql.span import Span
-from nql.types import (
-    BOOL,
-    ElementType,
-    FieldDef,
+from nql.types import default_catalog
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.catalog import TypeCatalog
+from nql.types.element import BOOL, ElementType, FieldDef, StructType
+from nql.types.type import (
     NqlType,
-    StructType,
-    default_catalog,
     effective_field_type,
     is_optional_at,
     present_at,
@@ -34,8 +33,6 @@ from nql.types import (
     same_element,
     struct_element,
 )
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
-from nql.types.catalog import TypeCatalog
 
 
 class Builder:

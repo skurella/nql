@@ -2,8 +2,9 @@
 
 from nql.exec.executor import Executor
 from nql.planner import lqp
-from nql.types import BOOL, NqlType, PrimitiveType, StructType, is_optional_at
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
+from nql.types.element import BOOL, PrimitiveType, StructType
+from nql.types.type import NqlType, is_optional_at
 from nql.values import ErrorValue, Value
 
 __test__ = False

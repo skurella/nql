@@ -3,8 +3,9 @@
 
 from dataclasses import dataclass
 
-from nql.types import NqlType, PrimitiveType
 from nql.types.catalog import CatalogLiteralForm, TypeCatalog
+from nql.types.element import PrimitiveType
+from nql.types.type import NqlType
 from nql.values import Scalar
 
 INT = PrimitiveType("int")

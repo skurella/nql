@@ -1,9 +1,9 @@
 from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
-from nql.types import NqlType
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 
 

@@ -12,7 +12,9 @@ from nql.functions.declarations import (
     ListFunction,
 )
 from nql.functions.kernels import BinaryOp, UnaryOp, per_element
-from nql.types import BOOL, ElementType, NqlType, default_catalog
+from nql.types import default_catalog
+from nql.types.element import BOOL, ElementType
+from nql.types.type import NqlType
 from nql.values import Value, error_among
 
 

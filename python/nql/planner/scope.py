@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
-from nql.types import StructType
 from nql.types.cardinality import Cardinality, same_cardinality
+from nql.types.element import StructType
 
 
 @dataclass(frozen=True)

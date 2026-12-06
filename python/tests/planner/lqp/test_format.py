@@ -3,9 +3,10 @@
 import pytest
 
 from nql.planner.lqp.format import TypeFormatter
-from nql.types import FieldDef, NqlType, StructType
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
+from nql.types.element import FieldDef, StructType
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 
 

@@ -1,9 +1,10 @@
 import pytest
 
-from nql.types import (
-    FieldDef,
+from nql.types.cardinality import Axis, Cardinality
+from nql.types.default_catalog import INT, TEXT
+from nql.types.element import FieldDef, StructType
+from nql.types.type import (
     NqlType,
-    StructType,
     effective_field_type,
     is_optional_at,
     is_optional_from,
@@ -11,8 +12,6 @@ from nql.types import (
     same_element,
     same_type,
 )
-from nql.types.cardinality import Axis, Cardinality
-from nql.types.default_catalog import INT, TEXT
 from tests.catalogs import table_alignment
 
 
