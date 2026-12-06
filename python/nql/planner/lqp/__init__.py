@@ -4,11 +4,12 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
 from nql.types import default_catalog
-from nql.types.alignments import alignments_of, join_optional
+from nql.types.alignments import alignments_of
 from nql.types.cardinality import Minted, has_alignment, same_alignment, same_cardinality
 from nql.types.element import BOOL, StructType
 from nql.types.type import (
     NqlType,
+    common_type,
     effective_field_type,
     is_optional_at,
     is_optional_from,
@@ -101,7 +102,7 @@ class ListLiteralNode(AbstractLQPNode):
     the list of its elements' values, in the written order. `depth` is the
     length of `K`, and every element starts with `K`. The output is at `K`,
     then the list's own axis, then the elements' axes past `K`. Its type
-    past the list's axis is the elements' types joined: optional wherever one
+    past the list's axis is the elements' common type: optional wherever one
     of them is. The node mints a fresh alignment for every axis past `K`,
     those inside struct fields included, since the elements' own alignments
     differ."""
@@ -126,19 +127,17 @@ class ListLiteralNode(AbstractLQPNode):
         element_types = [
             relative_field_type(element.output_type, context) for element in self.elements
         ]
-        for element_type in element_types[1:]:
-            assert same_type(element_type, element_types[0], alignments=False, optional=False), (
-                "ListLiteralNode elements differ in shape"
-            )
+        common = common_type(element_types, Minted.LITERAL)
+        assert common is not None, "ListLiteralNode elements have no common type"
 
-        # The list itself is present, and holds the elements' types joined.
+        # The list itself is present, and holds the elements' common type.
         assert not output_cardinality[self.depth].optional, "ListLiteralNode list is optional"
         output_element_type = relative_field_type(
             self.output_type, output_cardinality[: self.depth + 1]
         )
-        assert same_type(
-            output_element_type, join_optional(element_types, Minted.LITERAL), alignments=False
-        ), "ListLiteralNode output is not its elements' types joined"
+        assert same_type(output_element_type, common, alignments=False), (
+            "ListLiteralNode output is not its elements' common type"
+        )
 
         # Every alignment past `K` is minted here, each for one axis.
         minted = [output_cardinality[self.depth].alignment, *alignments_of(output_element_type)]

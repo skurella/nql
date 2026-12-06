@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from nql.types.cardinality import Axis, Cardinality, same_alignment, same_cardinality
-from nql.types.element import ElementType, StructType
+from nql.types.cardinality import (
+    Alignment,
+    Axis,
+    Cardinality,
+    Minted,
+    same_alignment,
+    same_cardinality,
+)
+from nql.types.element import ElementType, FieldDef, StructType
 
 
 @dataclass(frozen=True)
@@ -72,6 +80,35 @@ def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool
             return False
     element_optional_differs = optional and a.optional != b.optional
     return not element_optional_differs
+
+
+def common_type(types: Sequence[NqlType], origin: Minted) -> NqlType | None:
+    """The type all of `types` have, or None if there is none: they must be
+    the same type apart from alignments and `?`. It is optional wherever one
+    of them is (each list level, the element and each struct field's), with
+    a fresh alignment minted as `origin` for every axis, those of struct
+    fields included."""
+    first = types[0]
+    for other in types[1:]:
+        if not same_type(first, other, alignments=False, optional=False):
+            return None
+    cardinality = tuple(
+        Axis(Alignment(origin), optional=any(t.cardinality[level].optional for t in types))
+        for level in range(len(first.cardinality))
+    )
+    element: ElementType
+    match first.element:
+        case StructType(fields=fields):
+            common_fields: list[FieldDef] = []
+            for index, field_def in enumerate(fields):
+                field_types = [struct_element(t).fields[index].field_type for t in types]
+                field_type = common_type(field_types, origin)
+                assert field_type is not None, "fields of the same shape have a common type"
+                common_fields.append(FieldDef(field_def.name, field_type))
+            element = StructType(fields=tuple(common_fields))
+        case primitive:
+            element = primitive
+    return NqlType(element, cardinality, optional=any(t.optional for t in types))
 
 
 def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:

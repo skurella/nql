@@ -21,18 +21,17 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import default_catalog
-from nql.types.alignments import join_optional
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.catalog import TypeCatalog
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import (
     NqlType,
+    common_type,
     effective_field_type,
     is_optional_at,
     present_at,
     relative_field_type,
     same_element,
-    same_type,
     struct_element,
 )
 
@@ -422,21 +421,26 @@ class Builder:
             raise AnnotationError("'[]' has no element type", node.span)
         elements = [self.visit(element, scope) for element in node.elements]
 
-        # The elements' types past `K` have the same shape.
+        # The elements' types past `K` have a common type; when they have
+        # none, the error is at the first element that has none with the
+        # elements before it.
         context = scope.context.cardinality
         element_types = [relative_field_type(element.output_type, context) for element in elements]
-        for element_node, element_type in zip(node.elements[1:], element_types[1:], strict=True):
-            if not same_type(element_type, element_types[0], alignments=False, optional=False):
-                raise AnnotationError(
-                    "this element's type differs from the first element's", element_node.span
-                )
+        common = common_type(element_types, Minted.LITERAL)
+        if common is None:
+            for count in range(2, len(element_types) + 1):
+                if common_type(element_types[:count], Minted.LITERAL) is None:
+                    raise AnnotationError(
+                        "this element's type differs from the earlier elements'",
+                        node.elements[count - 1].span,
+                    )
+            raise AssertionError("elements without a common type have a first such element")
 
-        # One list per row of `K`, holding their types joined.
-        joined = join_optional(element_types, Minted.LITERAL)
+        # One list per row of `K`, holding their common type.
         list_axis = Axis(Alignment(Minted.LITERAL), optional=False)
         return lqp.ListLiteralNode(
             output_type=NqlType(
-                joined.element, (*context, list_axis, *joined.cardinality), optional=joined.optional
+                common.element, (*context, list_axis, *common.cardinality), optional=common.optional
             ),
             elements=tuple(elements),
             depth=len(context),

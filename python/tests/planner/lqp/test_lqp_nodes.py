@@ -362,7 +362,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.ListLiteralNode(
             NqlType(INT, (literal_axis(),), optional=False), (ints(), ints(a)), 0
         ),
-        "differ in shape",
+        "have no common type",
     ),
     "list_literal_optional_list": (
         lambda: lqp.ListLiteralNode(
@@ -372,7 +372,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "list_literal_element_optional_where_no_element_is": (
         lambda: lqp.ListLiteralNode(NqlType(INT, (literal_axis(),), optional=True), (ints(),), 0),
-        "not its elements' types joined",
+        "not its elements' common type",
     ),
     "list_literal_inner_list_optional_where_no_element_is": (
         lambda: lqp.ListLiteralNode(
@@ -380,7 +380,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             (ints(a),),
             0,
         ),
-        "not its elements' types joined",
+        "not its elements' common type",
     ),
     "list_literal_axis_minted_as_rows": (
         lambda: lqp.ListLiteralNode(NqlType(INT, (fresh(),), optional=False), (ints(),), 0),

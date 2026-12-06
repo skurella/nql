@@ -1,41 +1,10 @@
-"""Alignments in a type, and types with fresh alignments."""
+"""The alignments in a type."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
-from nql.types.cardinality import Alignment, Axis, Minted
-from nql.types.element import ElementType, FieldDef, StructType
-from nql.types.type import NqlType, struct_element
-
-
-def join_optional(types: Sequence[NqlType], origin: Minted) -> NqlType:
-    """`types`, which have the same shape, joined: optional wherever one of
-    them is (each list level, the element and each struct field's), with a
-    fresh alignment minted as `origin` for every axis, those of struct
-    fields included."""
-    first = types[0]
-    cardinality = tuple(
-        Axis(Alignment(origin), optional=any(t.cardinality[level].optional for t in types))
-        for level in range(len(first.cardinality))
-    )
-    element: ElementType
-    match first.element:
-        case StructType(fields=fields):
-            element = StructType(
-                fields=tuple(
-                    FieldDef(
-                        field_def.name,
-                        join_optional(
-                            [struct_element(t).fields[index].field_type for t in types], origin
-                        ),
-                    )
-                    for index, field_def in enumerate(fields)
-                )
-            )
-        case primitive:
-            element = primitive
-    return NqlType(element, cardinality, optional=any(t.optional for t in types))
+from nql.types.cardinality import Alignment
+from nql.types.element import StructType
+from nql.types.type import NqlType
 
 
 def alignments_of(nql_type: NqlType) -> list[Alignment]:

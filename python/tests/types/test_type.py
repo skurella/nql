@@ -1,10 +1,12 @@
 import pytest
 
-from nql.types.cardinality import Axis, Cardinality
+from nql.types.alignments import alignments_of
+from nql.types.cardinality import Axis, Cardinality, Minted, has_alignment
 from nql.types.default_catalog import INT, TEXT
 from nql.types.element import FieldDef, StructType
 from nql.types.type import (
     NqlType,
+    common_type,
     effective_field_type,
     is_optional_at,
     is_optional_from,
@@ -178,3 +180,28 @@ def test_same_type_without_alignments_or_optional_compares_names_and_levels() ->
         alignments=False,
         optional=False,
     )
+
+
+def test_common_type_is_optional_where_one_is_with_fresh_alignments() -> None:
+    a = _ints_in("xs", list_optional=False, element_optional=True)
+    b = _ints_in("xs", list_optional=True, element_optional=False)
+    common = common_type([a, b], Minted.LITERAL)
+    assert common is not None
+    assert same_type(
+        common, _ints_in("xs", list_optional=True, element_optional=True), alignments=False
+    )
+    for alignment in alignments_of(common):
+        assert alignment.origin is Minted.LITERAL
+        assert not has_alignment((*_axes_of(a), *_axes_of(b)), alignment)
+
+
+def test_common_type_is_none_for_different_shapes() -> None:
+    a = _ints_in("xs", list_optional=False, element_optional=False)
+    b = _ints_in("ys", list_optional=False, element_optional=False)
+    assert common_type([a, b], Minted.LITERAL) is None
+
+
+def _axes_of(nql_type: NqlType) -> tuple[Axis, ...]:
+    struct = nql_type.element
+    assert isinstance(struct, StructType)
+    return struct.fields[0].field_type.cardinality
