@@ -48,12 +48,25 @@ def same_alignment(a: Alignment, b: Alignment) -> bool:
     return a is b
 
 
-def same_axis(a: Axis, b: Axis) -> bool:
-    return same_alignment(a.alignment, b.alignment) and a.optional == b.optional
+def same_axis(a: Axis, b: Axis, *, alignments: bool = True, optional: bool = True) -> bool:
+    """Whether `a` and `b` are the same axis. Without `alignments`, their
+    alignments may differ; without `optional`, so may whether a list there
+    may be null."""
+    alignment_differs = alignments and not same_alignment(a.alignment, b.alignment)
+    optional_differs = optional and a.optional != b.optional
+    return not (alignment_differs or optional_differs)
 
 
-def same_cardinality(a: Cardinality, b: Cardinality) -> bool:
-    return len(a) == len(b) and all(same_axis(x, y) for x, y in zip(a, b, strict=True))
+def same_cardinality(
+    a: Cardinality, b: Cardinality, *, alignments: bool = True, optional: bool = True
+) -> bool:
+    """Whether `a` and `b` have as many axes, each the same as `same_axis`
+    compares them."""
+    if len(a) != len(b):
+        return False
+    return all(
+        same_axis(x, y, alignments=alignments, optional=optional) for x, y in zip(a, b, strict=True)
+    )
 
 
 def has_alignment(cardinality: Cardinality, alignment: Alignment) -> bool:

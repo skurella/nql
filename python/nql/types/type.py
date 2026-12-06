@@ -10,7 +10,6 @@ from nql.types.cardinality import (
     Axis,
     Cardinality,
     Minted,
-    same_alignment,
     same_cardinality,
 )
 from nql.types.element import ElementType, FieldDef, StructType
@@ -48,16 +47,12 @@ def same_element(
     same field types, compared as `same_type` compares them."""
     match a, b:
         case StructType(fields=a_fields), StructType(fields=b_fields):
-            if len(a_fields) != len(b_fields):
+            if [f.name for f in a_fields] != [f.name for f in b_fields]:
                 return False
-            for a_field, b_field in zip(a_fields, b_fields, strict=True):
-                if a_field.name != b_field.name:
-                    return False
-                if not same_type(
-                    a_field.field_type, b_field.field_type, alignments=alignments, optional=optional
-                ):
-                    return False
-            return True
+            return all(
+                same_type(x.field_type, y.field_type, alignments=alignments, optional=optional)
+                for x, y in zip(a_fields, b_fields, strict=True)
+            )
         case _:
             return a == b
 
@@ -69,15 +64,8 @@ def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool
     element and each struct field are optional."""
     if not same_element(a.element, b.element, alignments=alignments, optional=optional):
         return False
-    if len(a.cardinality) != len(b.cardinality):
+    if not same_cardinality(a.cardinality, b.cardinality, alignments=alignments, optional=optional):
         return False
-    for a_axis, b_axis in zip(a.cardinality, b.cardinality, strict=True):
-        alignment_differs = alignments and not same_alignment(a_axis.alignment, b_axis.alignment)
-        if alignment_differs:
-            return False
-        list_optional_differs = optional and a_axis.optional != b_axis.optional
-        if list_optional_differs:
-            return False
     element_optional_differs = optional and a.optional != b.optional
     return not element_optional_differs
 
