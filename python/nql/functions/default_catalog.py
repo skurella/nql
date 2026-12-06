@@ -193,6 +193,8 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     ),
 }
 
+# What the LQP builder uses when given no function catalog; it holds the
+# language's functions too, since the builder does not add them itself.
 FUNCTION_CATALOG = FunctionCatalog(
     {**language.LIST_FUNCTIONS, **LIST_FUNCTIONS},
     {**language.BINARY_OPS, **BINARY_OPS},

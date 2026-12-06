@@ -1,7 +1,7 @@
 """The language's own functions and operators: `count`, `single`, `group`,
 `flatten` and `has_value`, whose typing is about lists and presence, and
 `and`, `or`, `not`, `any` and `all`, declared only on the language's
-`bool`."""
+`bool`. `count`'s result is the default type catalog's `int`."""
 
 import operator
 from collections.abc import Callable
