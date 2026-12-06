@@ -35,8 +35,8 @@ def lqp_graph(
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
-    A lift also carries its `zip_depth`, an assert_present its `depth` and a
-    coalesce its `to_float`.
+    A lift also carries its `zip_depth`, an assert_present and a list_literal
+    their `depth`, and a coalesce its `to_float`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
@@ -83,6 +83,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "scan", key
             case lqp.ProjectionNode():
                 kind = "projection"
+            case lqp.ListLiteralNode():
+                kind = "list_literal"
             case lqp.FieldAccessNode(field_name=name):
                 kind, detail = "field_access", name
             case lqp.LiftNode():
@@ -116,7 +118,7 @@ class _PlanGraphVisitor(LQPVisitor[int]):
         match node:
             case lqp.LiftNode(zip_depth=zip_depth):
                 entry["zip_depth"] = zip_depth
-            case lqp.AssertPresentNode(depth=depth):
+            case lqp.AssertPresentNode(depth=depth) | lqp.ListLiteralNode(depth=depth):
                 entry["depth"] = depth
             case lqp.CoalesceNode(to_float=to_float):
                 entry["to_float"] = to_float

@@ -26,6 +26,7 @@ from nql.types.catalog import TypeCatalog
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import (
     NqlType,
+    common_type,
     effective_field_type,
     is_optional_at,
     present_at,
@@ -127,6 +128,8 @@ class Builder:
                 result = self._visit_literal(node, scope)
             case ast.Struct():
                 result = self._visit_struct_literal(node, scope)
+            case ast.ListLiteral():
+                result = self._visit_list_literal(node, scope)
             case ast.Dot():
                 result = self._visit_dot(node, scope)
             case ast.Bracket():
@@ -408,6 +411,32 @@ class Builder:
             raise AnnotationError("a struct literal takes no binder", node.binder.span)
         projection, _ = self._visit_struct(node.fields, scope)
         return projection
+
+    def _visit_list_literal(self, node: ast.ListLiteral, scope: Scope) -> lqp.LQPNode:
+        """`[e1, e2, ...]` is one list per row of its context `K`: each element
+        is evaluated in `K`, and the list mints a fresh alignment. The
+        elements have the same type apart from `?`, and the list's element
+        is optional wherever one of them is (docs/types.md)."""
+        if not node.elements:
+            raise AnnotationError("'[]' has no element type", node.span)
+        elements = [self.visit(element, scope) for element in node.elements]
+
+        # The elements' types past `K` have a common type.
+        context = scope.context.cardinality
+        element_types = [relative_field_type(element.output_type, context) for element in elements]
+        common = common_type(element_types, Minted.LITERAL)
+        if common is None:
+            raise AnnotationError("the list literal's elements have different types", node.span)
+
+        # One list per row of `K`, holding their common type.
+        list_axis = Axis(Alignment(Minted.LITERAL), optional=False)
+        return lqp.ListLiteralNode(
+            output_type=NqlType(
+                common.element, (*context, list_axis, *common.cardinality), optional=common.optional
+            ),
+            elements=tuple(elements),
+            depth=len(context),
+        )
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
         """A name is paired with the rows of the context of the frame it

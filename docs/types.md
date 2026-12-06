@@ -19,7 +19,7 @@ rules below are stated per row of the enclosing context `K`.
 | `timestamp` | None. |
 
 Values also come from catalog fields, and operators yield `int`, `float` and
-`bool`. There is no list literal and no `null` literal. Any type can be
+`bool`. There is no `null` literal. Any type can be
 [optional](#optional-values).
 
 A struct type is an ordered sequence of uniquely named fields. A duplicate
@@ -29,6 +29,16 @@ cardinality is relative to the struct. For example,
 `{mark: 8, detail: {passed: true}}` has type
 `struct{mark: int, detail: struct{passed: bool}}`. The empty struct `{}` is
 also a value.
+
+### List literals
+
+The elements of a [list literal](query-language.md#list-literal--) have the
+same type apart from `?`: as many list levels, the same primitive, or structs
+with the same field names in the same order. The list's element is optional
+wherever an element's is: for `mark: int` and `bonus: int?`, `[mark, bonus]`
+has type `list(int?)`. `[1, "a"]` is an annotation error, and so are
+`[1, 2.5]`, until implicit conversions land, and `[]`, which has no element
+type.
 
 ### Operators
 

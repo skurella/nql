@@ -11,7 +11,7 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       Values are integers, floats, text, booleans, structs and lists, and every expression has a
       type known before it runs. A struct literal names its fields; a field can use the fields
-      before it.
+      before it. A list literal holds values of one type, in brackets.
     </p>
   ),
   paths: (
@@ -38,7 +38,7 @@ const PROSE: Record<string, ReactNode> = {
       <code>x[condition]</code> keeps the elements for which the condition holds. <code>any</code>{" "}
       and <code>all</code> reduce a list of booleans, here one per order. Like any step, a filter
       applies to what the step on its left gives for each element: here, each order&rsquo;s
-      items.
+      items. <code>any</code> of a list literal compared with a value tests membership.
     </p>
   ),
   "outer-names": (

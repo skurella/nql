@@ -9,9 +9,10 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import format_lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.tooling.plan_graph import lqp_graph
+from nql.types.alignments import alignments_of
 from nql.types.cardinality import Alignment, CatalogEntry, Minted
 from nql.types.element import StructType
-from nql.types.type import NqlType
+from nql.types.type import relative_field_type
 
 
 def check_plan(source: str, builder: Builder, plan: lqp.LQPNode) -> None:
@@ -93,6 +94,12 @@ def minted_by(node: lqp.LQPNode) -> list[tuple[Alignment, Minted]]:
             return [(node.output_type.cardinality[filtered].alignment, Minted.ROWS)]
         case lqp.FlattenNode():
             return [(node.output_type.cardinality[-1].alignment, Minted.ROWS)]
+        case lqp.ListLiteralNode(depth=depth):
+            # Every axis past the context, those inside struct fields included.
+            past_context = relative_field_type(
+                node.output_type, node.output_type.cardinality[:depth]
+            )
+            return [(alignment, Minted.LITERAL) for alignment in alignments_of(past_context)]
         case lqp.GroupByNode():
             group_struct = node.output_type.element
             assert isinstance(group_struct, StructType)
@@ -103,12 +110,3 @@ def minted_by(node: lqp.LQPNode) -> list[tuple[Alignment, Minted]]:
             ]
         case _:
             return []
-
-
-def alignments_of(nql_type: NqlType) -> list[Alignment]:
-    """Every alignment in `nql_type`, its struct fields' types included."""
-    found = [axis.alignment for axis in nql_type.cardinality]
-    if isinstance(nql_type.element, StructType):
-        for field_def in nql_type.element.fields:
-            found += alignments_of(field_def.field_type)
-    return found

@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from nql.types.cardinality import Axis, Cardinality, same_cardinality
-from nql.types.element import ElementType, StructType
+from nql.types.cardinality import (
+    Alignment,
+    Axis,
+    Cardinality,
+    Minted,
+    same_cardinality,
+)
+from nql.types.element import ElementType, FieldDef, StructType
 
 
 @dataclass(frozen=True)
@@ -33,25 +40,67 @@ def struct_element(t: NqlType) -> StructType:
 # --- Comparing and composing types ----------------------------------------
 
 
-def same_element(a: ElementType, b: ElementType) -> bool:
+def same_element(
+    a: ElementType, b: ElementType, *, alignments: bool = True, optional: bool = True
+) -> bool:
     """Equal scalars, or structs with the same field names in order and the
-    same field types."""
+    same field types, compared as `same_type` compares them."""
     match a, b:
         case StructType(fields=a_fields), StructType(fields=b_fields):
             return len(a_fields) == len(b_fields) and all(
-                x.name == y.name and same_type(x.field_type, y.field_type)
+                x.name == y.name
+                and same_type(x.field_type, y.field_type, alignments=alignments, optional=optional)
                 for x, y in zip(a_fields, b_fields, strict=True)
             )
         case _:
             return a == b
 
 
-def same_type(a: NqlType, b: NqlType) -> bool:
-    return (
-        same_element(a.element, b.element)
-        and same_cardinality(a.cardinality, b.cardinality)
-        and a.optional == b.optional
+def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool = True) -> bool:
+    """Whether `a` and `b` are the same type: as many list levels, and the same
+    element. Without `alignments`, their alignments, struct fields' included,
+    may differ; without `optional`, so may whether each list level, the
+    element and each struct field are optional."""
+    if not same_element(a.element, b.element, alignments=alignments, optional=optional):
+        return False
+    if not same_cardinality(a.cardinality, b.cardinality, alignments=alignments, optional=optional):
+        return False
+    element_optional_differs = optional and a.optional != b.optional
+    return not element_optional_differs
+
+
+def common_type(types: Sequence[NqlType], origin: Minted) -> NqlType | None:
+    """The type all of `types` have, or None if there is none: they must be
+    the same type apart from alignments and `?`. It is optional wherever one
+    of them is (each list level, the element and each struct field's), with
+    a fresh alignment minted as `origin` for every axis, those of struct
+    fields included."""
+    # The types must be alike apart from alignments and `?`.
+    first = types[0]
+    for other in types[1:]:
+        if not same_type(first, other, alignments=False, optional=False):
+            return None
+
+    # A fresh alignment per axis, optional where a list there may be null.
+    cardinality = tuple(
+        Axis(Alignment(origin), optional=any(t.cardinality[level].optional for t in types))
+        for level in range(len(first.cardinality))
     )
+
+    # The element, and each struct field's common type.
+    element: ElementType
+    match first.element:
+        case StructType(fields=fields):
+            common_fields: list[FieldDef] = []
+            for index, field_def in enumerate(fields):
+                field_types = [struct_element(t).fields[index].field_type for t in types]
+                field_type = common_type(field_types, origin)
+                assert field_type is not None, "fields of the same shape have a common type"
+                common_fields.append(FieldDef(field_def.name, field_type))
+            element = StructType(fields=tuple(common_fields))
+        case primitive:
+            element = primitive
+    return NqlType(element, cardinality, optional=any(t.optional for t in types))
 
 
 def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:
