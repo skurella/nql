@@ -28,7 +28,7 @@ class ExecutionError(Exception):
 
 
 def singleton_message(construct: str, context: Cardinality) -> str:
-    """The error of a filter or `group` whose input is not longer than the
+    """The error of a `group` whose input is not longer than the
     enclosing context `context`; inside a row, a value at exactly the context
     is one value per row."""
     message = f"{construct} requires a non-singleton input"

@@ -35,7 +35,7 @@
           "query": "customers[any(orders.status = \"pending\")].name"
         },
         {
-          "query": "customers.orders.items.price[it > 50]"
+          "query": "customers.orders.items[price > 50]"
         }
       ]
     },
@@ -141,6 +141,9 @@
         },
         {
           "query": "flatten(customers.orders.items).{name, net: price - (discount ?? 0.0)}"
+        },
+        {
+          "query": "customers.{\n  name,\n  top_discounted: max(\n    flatten(orders.items)[has_value(discount)].price\n  )\n}"
         }
       ]
     },

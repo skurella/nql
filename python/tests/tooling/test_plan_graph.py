@@ -8,8 +8,9 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
-from nql.types import IntType, NqlType
 from nql.types.cardinality import Axis
+from nql.types.default_catalog import INT
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 
 
@@ -112,9 +113,7 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     formatter = TypeFormatter()
     seed = table_alignment()
     assert (
-        formatter.format(
-            NqlType(IntType(), cardinality=(Axis(seed, optional=False),), optional=False)
-        )
+        formatter.format(NqlType(INT, cardinality=(Axis(seed, optional=False),), optional=False))
         == "int @ (A,)"
     )
     text = format_lqp(root, type_formatter=formatter)

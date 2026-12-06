@@ -8,24 +8,33 @@ change reports a before/after comparison").
 
 The queries are the test corpus (every short string literal under
 `tests/`, run on the university catalog, and the families of `tests/queries.py`
-whose catalog is the optional one, run on it as the tests run them)
-plus queries generated at random, with a fixed seed, over the test
-catalog's schema: projections, value projections, filters, pipes,
-`group` with `by:` and `into:`, struct literals, `*`, and binders, often
-named like a field, at several depths. The generator tracks types, so most
-queries are well typed and reach deep code; a few names are deliberately
-wrong, to exercise errors.
+whose catalog is the optional or the casts one, each run on its catalog as
+the tests run them) plus queries generated at random, with a fixed seed:
+
+- over the university catalog's schema: projections, value projections,
+  filters, pipes, `group` with `by:` and `into:`, struct literals, `*`, and
+  binders, often named like a field, at several depths;
+- over the casts catalog: arithmetic, comparisons, `??`, `!` and aggregates
+  mixing ints, floats and optional ints, at top level and inside
+  projections, filters, `group` keys and `into:`, pipes, struct literals
+  and binders, with literals that include ints above 2^53.
+
+Each generator tracks types, so most queries are well typed and reach deep
+code; a few are deliberately wrong, to exercise errors.
 
 Run from `python/`:
 
     uv run python tools/querydiff.py compare origin/main
-    uv run python tools/querydiff.py compare origin/main --generated 20000 --seed 3
+    uv run python tools/querydiff.py compare origin/main --generated 20000 --numeric 5000 --seed 3
 
-`compare` needs a base with the optional catalog (#122 or later).
-It checks the base revision out in a temporary git worktree, runs
-this script there with that worktree's own environment, runs it here, and
-prints the differences: for each change of outcome kind (`ok`, `error`,
-`parse`, `crash`, `timeout`) a count and some examples. The full report is
+`compare` needs a base with the optional catalog (#122 or later), and,
+unless `--no-casts` leaves out the casts catalog's queries, one with the
+casts catalog. It checks the base revision out in a temporary git worktree,
+runs this script there with that worktree's own environment, runs it here,
+and prints the differences: for each change of outcome kind (`ok`, `error`,
+`parse`, `crash`, `timeout`) a count and some examples; a query that
+succeeds on both is grouped by the parts of its outcome that differ
+(`ok -> ok [plan, value]`). The full report is
 written as JSON. `generate` and `run` are its steps, usable on their own.
 """
 
@@ -70,22 +79,36 @@ def corpus_queries() -> list[str]:
     return sorted(queries)
 
 
-def optional_queries() -> list[str]:
-    """The queries the tests run on the optional catalog: every family of
-    `tests/queries.py` whose catalog is the optional one."""
-    from tests import queries
-    from tests.catalogs import build_optional_catalog
-
-    found: set[str] = set()
-    for family in queries.FAMILIES:
-        if family.catalog is build_optional_catalog:
-            found.update(family.queries)
-    return sorted(found)
-
-
 # The catalog a query runs on, and a query to run: its catalog and its text.
-type Catalog = Literal["university", "optional"]
+type Catalog = Literal["university", "optional", "casts"]
 type Query = tuple[Catalog, str]
+
+
+def family_queries(casts: bool) -> list[Query]:
+    """The queries the tests run on the optional catalog and, with `casts`,
+    on the casts catalog: every family of `tests/queries.py` whose catalog
+    is one of them, each on its own catalog."""
+    from tests import queries
+    from tests.catalogs import (
+        build_casts_catalog,
+        build_optional_catalog,
+        build_university_catalog,
+    )
+
+    # The university catalog's queries come from the corpus.
+    names: dict[Callable[[], Any], Catalog | None] = {
+        build_university_catalog: None,
+        build_optional_catalog: "optional",
+        build_casts_catalog: "casts" if casts else None,
+    }
+    found: set[Query] = set()
+    for family in queries.FAMILIES:
+        assert family.catalog in names, (
+            f"querydiff does not know the catalog of {family.queries[0]!r}"
+        )
+        if (name := names[family.catalog]) is not None:
+            found.update(on_catalog(name, family.queries))
+    return sorted(found)
 
 
 # A type, as the generator sees it: a scalar kind, a struct of fields, or a
@@ -115,16 +138,18 @@ FIELD_NAMES = ["a", "b", "x", "c", "n", "title", "value", "week", "name"]
 
 def catalog_types() -> dict[str, Type]:
     """The university catalog's entries, as generator types."""
-    from nql.types import IntType, NqlType, StructType, TextType
+    from nql.types import default_catalog
+    from nql.types.element import StructType
+    from nql.types.type import NqlType
 
     def convert(nql_type: NqlType) -> Type:
         element = nql_type.element
         match element:
             case StructType(fields=fields):
                 converted: Type = Struct(tuple((f.name, convert(f.field_type)) for f in fields))
-            case IntType():
+            case default_catalog.INT:
                 converted = ANY_INT
-            case TextType():
+            case default_catalog.TEXT:
                 converted = Scalar("text")
             case _:
                 converted = Scalar("other")
@@ -196,8 +221,8 @@ def element_fields(element: Type) -> dict[str, Type]:
     return {n: list_levels(element, ft) for n, ft in fields_of(element).items()}
 
 
-# A source a step can follow: its text, its type, and the depth the step
-# is evaluated at, as the builder's path loop counts it but relative to the
+# A source a step can follow: its text, its type, and the depth of the
+# context a step after it is built in (a dot's body), relative to the
 # enclosing context: 1 for a step on the immediate elements of a list.
 type Source = tuple[str, Type, int]
 
@@ -279,11 +304,16 @@ class Generator:
                 source, t, step_depth = found
                 if kind == 0:
                     return f"count({source})"
-                if kind == 1:
-                    binder, inner = self.bind(env, strip(t, step_depth))
-                    return f"count({source}[{binder}{self.predicate(inner, depth - 1)}])"
+                if kind == 1 and (filtered := self.filter(env, source, t, step_depth, depth)):
+                    text, _ = filtered
+                    return f"count({text})"
                 binder_text, name, _ = self.pipe_binder(env, t)
                 return f"({source} | {binder_text}count({name}))"
+        # The min, max or avg of a list of ints, null when it is empty.
+        if depth > 0 and kind == 3:
+            found = self.path(env, lambda t: t == List(ANY_INT))
+            if found:
+                return f"({self.random.choice(['min', 'max', 'avg'])}({found[0]}) ?? 0)"
         # An int field, maybe plus one.
         found = self.path(env, lambda t: t == ANY_INT)
         if found:
@@ -339,9 +369,10 @@ class Generator:
         if kind == 1:
             return self.scalar(env, depth), ANY_INT
         # A struct literal: it binds nothing, so its fields see the names
-        # around it, `it` included.
+        # around it, `it` included, and `*` may expand the fields of `it`.
         if kind == 8:
-            return f"{{{self.fields(env, depth - 1, {})}}}", Struct(())
+            bound_fields = element_fields(env["it"]) if "it" in env else {}
+            return f"{{{self.fields(env, depth - 1, bound_fields)}}}", Struct(())
         # The rest step over a source: preferably a list, now and then one
         # that itself ends with a step, so the second step continues it.
         found = (
@@ -363,10 +394,11 @@ class Generator:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
             return f"{source}.({binder}{text})", wrap(step_depth, value_type)
-        # A filter.
-        if kind == 4 and step_depth > 0:
-            binder, inner = self.bind(env, element)
-            return f"{source}[{binder}{self.predicate(inner, depth - 1)}]", t
+        # A filter: of the list the source's last step gives per element,
+        # or of the source as a whole.
+        if kind == 4 and (filtered := self.filter(env, source, t, step_depth, depth)):
+            text, _ = filtered
+            return text, t
         # A pipe.
         if kind == 5:
             binder_text, _, inner = self.pipe_binder(env, t)
@@ -381,6 +413,27 @@ class Generator:
         ):
             return self.group(env, source, t, depth, into=kind == 7)
         return source, t
+
+    def filter(
+        self, env: dict[str, Type], source: str, t: Type, step_depth: int, depth: int
+    ) -> tuple[str, int] | None:
+        """A filter over `source`, of type `t`, and the depth of the context
+        a step after it is built in, or None when there is no list to
+        filter. A bracket applies to what is immediately on its left: after
+        a step that gives a list per element it filters each of those lists;
+        otherwise it filters the source as a whole, which then needs
+        parentheses unless it is a name."""
+        element = strip(t, step_depth)
+        if isinstance(element, List):
+            binder, inner = self.bind(env, element.element)
+            predicate = self.predicate(inner, depth - 1)
+            return f"{source}[{binder}{predicate}]", next_depth(t, step_depth)
+        if not isinstance(t, List):
+            return None
+        binder, inner = self.bind(env, t.element)
+        predicate = self.predicate(inner, depth - 1)
+        whole = source if source.isidentifier() else f"({source})"
+        return f"{whole}[{binder}{predicate}]", first_depth(t)
 
     def chained_source(self, env: dict[str, Type], depth: int) -> Source | None:
         """A list that ends with a step written without parentheses: a value
@@ -400,8 +453,11 @@ class Generator:
             result = wrap(step_depth, value_type)
             return f"{source}.({binder}{text})", result, next_depth(result, step_depth)
         if kind == 1:
-            binder, inner = self.bind(env, element)
-            return f"{source}[{binder}{self.predicate(inner, depth - 1)}]", t, step_depth
+            filtered = self.filter(env, source, t, step_depth, depth)
+            if filtered is None:
+                return None
+            text, next_step_depth = filtered
+            return text, t, next_step_depth
         if kind == 2:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
@@ -452,12 +508,191 @@ class Generator:
 
 def generated_queries(count: int, seed: int) -> list[str]:
     generator = Generator(catalog_types(), seed)
+    return distinct(generator.query, count, "university")
+
+
+def distinct(make: Callable[[], str], count: int, catalog: Catalog) -> list[str]:
+    """Up to `count` distinct queries from `make`, which may repeat itself;
+    says so when it gives fewer."""
     queries: set[str] = set()
     for _ in range(count * 20):
         if len(queries) >= count:
             break
-        queries.add(generator.query())
+        queries.add(make())
+    if len(queries) < count:
+        print(f"querydiff: {len(queries)} distinct generated queries on {catalog}, not {count}")
     return sorted(queries)
+
+
+# The numeric generator. A numeric type is "int" or "float", with "?"
+# when it may be null; "bool" is a comparison's.
+NUMERIC_LITERALS = [
+    ("0", "int"),
+    ("1", "int"),
+    ("2", "int"),
+    ("3", "int"),
+    ("9007199254740993", "int"),
+    ("1" + "0" * 400, "int"),  # beyond the range of a float
+    ("0.0", "float"),
+    ("0.5", "float"),
+    ("2.0", "float"),
+    ("2.5", "float"),
+    ("9007199254740992.0", "float"),
+]
+ARITHMETIC = ["+", "-", "*", "/", "//", "%"]
+COMPARISONS = ["=", "!=", "<", "<=", ">", ">="]
+AGGREGATES = ["sum", "avg", "min", "max", "count"]
+# The fields of an element of `rows` in the casts catalog, and the lists of
+# numbers reachable from the top level.
+ROW_FIELDS = {"mark": "int", "weight": "float", "bonus": "int?"}
+TOP_LISTS = {
+    "rows.mark": "int",
+    "rows.weight": "float",
+    "rows.bonus": "int?",
+    "rows[weight > 1].mark": "int",
+    "rows[false].weight": "float",
+}
+
+
+def numeric_result(left: str, op: str, right: str) -> str:
+    """The type `left op right` has on main, or would have if it built:
+    float when either side is or for `/`, optional when either side is."""
+    optional = "?" if left.endswith("?") or right.endswith("?") else ""
+    if op in COMPARISONS:
+        return "bool" + optional
+    floating = "float" in (left.rstrip("?"), right.rstrip("?")) or op == "/"
+    return ("float" if floating else "int") + optional
+
+
+class NumericGenerator:
+    """Random queries over the casts catalog that mix ints, floats and
+    optional values. Its methods take `env`, which maps each name in scope
+    to its numeric type, and `lists`, which maps each list expression in
+    scope to its element type."""
+
+    def __init__(self, seed: int) -> None:
+        self.random = random.Random(seed)
+
+    def query(self) -> str:
+        top = {"big": "int"}
+        kind = self.random.randrange(11)
+        if kind == 0:
+            return self.number(top, dict(TOP_LISTS), 3)[0]
+        if kind == 1:
+            return self.comparison(top, dict(TOP_LISTS), 3)
+        # A step over the rows: each row's fields, `rows` itself still readable.
+        row_env = {**top, **ROW_FIELDS}
+        row_lists = {"rows.weight": "float", "rows.mark": "int"}
+        if kind == 2:
+            return f"rows.({self.number(row_env, row_lists, 3)[0]})"
+        if kind == 3:
+            fields = ", ".join(
+                f"{name}: {self.number(row_env, row_lists, 2)[0]}"
+                for name in ("a", "b")[: self.random.randrange(1, 3)]
+            )
+            return f"rows.{{name, {fields}}}"
+        if kind == 4:
+            return f"rows[{self.comparison(row_env, row_lists, 2)}]"
+        if kind == 5:
+            r_env = {**top, **{f"r.{name}": t for name, t in ROW_FIELDS.items()}}
+            return f"rows.(r => {self.number(r_env, row_lists, 3)[0]})"
+        if kind == 6:
+            return f"group(rows, by: {{k: {self.number(row_env, {}, 2)[0]}}})"
+        if kind == 7:
+            into_lists = {"mark": "int", "weight": "float", "bonus": "int?"}
+            into = self.number(top, into_lists, 3, aggregate=True)[0]
+            return f"group(rows, by: {{code}}, into: {{s: {into}}})"
+        if kind == 8:
+            pipe_lists = {"it.mark": "int", "it.weight": "float", "it.bonus": "int?"}
+            return f"rows | {self.number(top, pipe_lists, 3, aggregate=True)[0]}"
+        if kind == 9:
+            element_env = {**top, "it": "int"}
+            if self.random.random() < 0.5:
+                return f"xss.(it.({self.number(element_env, {}, 2)[0]}))"
+            return f"xss.(it[{self.comparison(element_env, {}, 2)}])"
+        # A struct literal whose second field reads the first.
+        first, first_type = self.number(top, dict(TOP_LISTS), 2)
+        second = self.number({**top, "a": first_type}, dict(TOP_LISTS), 2)[0]
+        return f"{{a: {first}, b: {second}}}"
+
+    def comparison(self, env: dict[str, str], lists: dict[str, str], depth: int) -> str:
+        """A comparison of two numbers, each made not optional first (nearly
+        always), so that a filter gets a `bool`."""
+        sides = [self.present(*self.number(env, lists, depth - 1)) for _ in range(2)]
+        return f"{sides[0]} {self.random.choice(COMPARISONS)} {sides[1]}"
+
+    def present(self, text: str, numeric_type: str) -> str:
+        if numeric_type.endswith("?") and self.random.random() < 0.95:
+            return f"({text} ?? {self.random.choice(NUMERIC_LITERALS)[0]})"
+        return text
+
+    def aggregate(self, lists: dict[str, str]) -> tuple[str, str]:
+        """An aggregate of one of `lists`, typed as on main: `count` and
+        `sum` are not optional; `min`, `max` and `avg` are, null on an empty
+        list. Only `count` takes optional elements, so a list of them nearly
+        always gets it."""
+        source, element = self.random.choice(list(lists.items()))
+        if element.endswith("?") and self.random.random() < 0.9:
+            function = "count"
+        else:
+            function = self.random.choice(AGGREGATES)
+        match function:
+            case "count":
+                result = "int"
+            case "sum":
+                result = element
+            case "avg":
+                result = "float?"
+            case _:
+                result = element.rstrip("?") + "?"
+        return f"{function}({source})", result
+
+    def operator(self, left: str, right: str) -> str:
+        """An arithmetic operator; `//` on a float is rejected, so it comes
+        up only now and then there."""
+        op = self.random.choice(ARITHMETIC)
+        floating = "float" in (left.rstrip("?"), right.rstrip("?"))
+        if op == "//" and floating and self.random.random() < 0.9:
+            op = self.random.choice(["+", "-", "*", "/", "%"])
+        return op
+
+    def number(
+        self, env: dict[str, str], lists: dict[str, str], depth: int, aggregate: bool = False
+    ) -> tuple[str, str]:
+        """A numeric expression and its type. With `aggregate`, it starts
+        with an aggregate of one of `lists`."""
+        kind = 0 if aggregate else self.random.randrange(8)
+        if (kind == 0 or depth <= 0) and lists and (aggregate or self.random.random() < 0.5):
+            text, result = self.aggregate(lists)
+            if aggregate and depth > 0 and self.random.random() < 0.6:
+                other, other_type = self.number(env, lists, depth - 1)
+                op = self.operator(result, other_type)
+                return f"({text} {op} {other})", numeric_result(result, op, other_type)
+            return text, result
+        if depth <= 0 or kind in (0, 1):
+            if env and self.random.random() < 0.6:
+                return self.random.choice(list(env.items()))
+            return self.random.choice(NUMERIC_LITERALS)
+        operand, operand_type = self.number(env, lists, depth - 1)
+        if kind == 2:
+            # Parenthesized: `--` starts a comment.
+            return f"(-{operand})", operand_type
+        if kind == 3:
+            # `??` on an optional left side; now and then on one that is not.
+            fallback, fallback_type = self.number(env, lists, depth - 1)
+            if operand_type.endswith("?") or self.random.random() < 0.1:
+                result = numeric_result(operand_type.rstrip("?"), "+", fallback_type)
+                return f"({operand} ?? {fallback})", result
+            return operand, operand_type
+        if kind == 4 and operand_type.endswith("?"):
+            return f"({operand})!", operand_type.rstrip("?")
+        other, other_type = self.number(env, lists, depth - 1)
+        op = self.operator(operand_type, other_type)
+        return f"({operand} {op} {other})", numeric_result(operand_type, op, other_type)
+
+
+def numeric_queries(count: int, seed: int) -> list[str]:
+    return distinct(NumericGenerator(seed).query, count, "casts")
 
 
 # --- Running ------------------------------------------------------------------
@@ -478,15 +713,18 @@ OK_PARTS = ("kind", "type", "plan", "hovers", "graph", "value")
 
 def check_imports(queries: list[Query]) -> None:
     """Fail clearly when the revision being run lacks a module this script
-    reads (it needs the `nql/planner/lqp` package, #102 or later, and for
-    the optional catalog's queries `tests/optional_catalog.py`, #122)."""
+    reads (it needs the `nql/planner/lqp` package, #102 or later, for the
+    optional catalog's queries `tests/optional_catalog.py`, #122, and for
+    the casts catalog's queries `build_casts_catalog`). A base without the
+    casts catalog is found only when its own run starts."""
     modules = [
         "nql.planner.lqp.builder",
         "nql.planner.lqp.format",
         "nql.tooling.plan_graph",
         "nql.tooling.type_spans",
     ]
-    if importlib.util.find_spec("tests.catalogs") is None:  # before tests/catalogs.py
+    has_catalogs = importlib.util.find_spec("tests.catalogs") is not None
+    if not has_catalogs:  # before tests/catalogs.py
         modules.append("tests.catalog")
         if any(catalog == "optional" for catalog, _ in queries):
             modules.append("tests.optional_catalog")
@@ -495,6 +733,13 @@ def check_imports(queries: list[Query]) -> None:
             importlib.import_module(module)
     except ImportError as error:
         sys.exit(f"querydiff: this revision lacks a module it reads: {error}")
+    on_casts = any(catalog == "casts" for catalog, _ in queries)
+    if on_casts and not (
+        has_catalogs and hasattr(importlib.import_module("tests.catalogs"), "build_casts_catalog")
+    ):
+        sys.exit(
+            "querydiff: this revision has no casts catalog; leave out its queries with --no-casts"
+        )
 
 
 def build_catalog(catalog: Catalog) -> Any:
@@ -506,6 +751,8 @@ def build_catalog(catalog: Catalog) -> Any:
                 return catalogs.build_university_catalog()
             case "optional":
                 return catalogs.build_optional_catalog()
+            case "casts":
+                return catalogs.build_casts_catalog()
     # Revisions before tests/catalogs.py.
     match catalog:
         case "university":
@@ -514,6 +761,8 @@ def build_catalog(catalog: Catalog) -> Any:
         case "optional":
             old = importlib.import_module("tests.optional_catalog")
             return old.build_optional_catalog()
+        case "casts":
+            raise AssertionError("check_imports rejects the casts catalog here")
 
 
 @functools.cache
@@ -608,17 +857,19 @@ def run(queries: list[Query]) -> list[Row]:
 
 
 def compare_outcomes(base: list[Row], head: list[Row], examples: int) -> dict[str, Any]:
-    """Per change of outcome kind (`ok -> error`, `ok -> ok` with a
-    different result, ...), the number of queries and some examples."""
+    """Per change of outcome kind (`ok -> error`, ...), or for two `ok`
+    outcomes per set of parts that differ (`ok -> ok [plan, value]`), the
+    number of queries and some examples."""
     changed: dict[str, list[dict[str, Any]]] = defaultdict(list)
     head_outcomes = {(catalog, query): result for catalog, query, result in head}
     kinds = Counter(result[0] for result in head_outcomes.values())
     for catalog, query, before in base:
         after = head_outcomes[catalog, query]
         if before != after:
-            changed[f"{before[0]} -> {after[0]}"].append(
-                {"catalog": catalog, "query": query, "base": before, "head": after}
-            )
+            key = f"{before[0]} -> {after[0]}"
+            if before[0] == after[0] == "ok":
+                key += f" [{', '.join(differing_parts(before, after))}]"
+            changed[key].append({"catalog": catalog, "query": query, "base": before, "head": after})
     return {
         "queries": len(base),
         "head_outcomes": dict(kinds),
@@ -655,21 +906,30 @@ def print_report(report: dict[str, Any]) -> None:
             print(f"  {item['query']}{on}")
             print(f"    base: {short(item['base'])}")
             print(f"    head: {short(item['head'])}")
-            if item["base"][0] == item["head"][0] == "ok":
-                print(f"    differ: {', '.join(differing_parts(item['base'], item['head']))}")
 
 
-def all_queries(generated: int, seed: int) -> list[Query]:
+def all_queries(generated: int, numeric: int, seed: int, casts: bool) -> list[Query]:
     on_university = sorted(set(corpus_queries()) | set(generated_queries(generated, seed)))
-    return on_catalog("university", on_university) + on_catalog("optional", optional_queries())
+    queries = on_catalog("university", on_university) + family_queries(casts)
+    if casts:
+        queries += on_catalog("casts", numeric_queries(numeric, seed))
+    return list(dict.fromkeys(queries))
 
 
 def on_catalog(catalog: Catalog, queries: list[str]) -> list[Query]:
     return [(catalog, query) for query in queries]
 
 
-def compare(base_revision: str, generated: int, seed: int, examples: int, out: Path) -> None:
-    queries = all_queries(generated, seed)
+def compare(
+    base_revision: str,
+    generated: int,
+    numeric: int,
+    seed: int,
+    casts: bool,
+    examples: int,
+    out: Path,
+) -> None:
+    queries = all_queries(generated, numeric, seed, casts)
     repo = PYTHON_DIR.parent
     # Each run uses its own checkout's environment, never an inherited one.
     env = {
@@ -717,32 +977,47 @@ def compare(base_revision: str, generated: int, seed: int, examples: int, out: P
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Differential query testing.")
-    commands = parser.add_subparsers(dest="command", required=True)
+    argument_parser = argparse.ArgumentParser(description="Differential query testing.")
+    commands = argument_parser.add_subparsers(dest="command", required=True)
     compare_command = commands.add_parser(
         "compare", help="compare a base revision with this checkout"
     )
     compare_command.add_argument("base", help="a git revision, e.g. origin/main")
-    compare_command.add_argument("--generated", type=int, default=5000)
-    compare_command.add_argument("--seed", type=int, default=1)
-    compare_command.add_argument("--examples", type=int, default=5)
-    compare_command.add_argument("--out", type=Path, default=Path("querydiff-report.json"))
     generate_command = commands.add_parser("generate", help="write the queries as JSON")
     generate_command.add_argument("out", type=Path)
-    generate_command.add_argument("--generated", type=int, default=5000)
-    generate_command.add_argument("--seed", type=int, default=1)
+    for command in (compare_command, generate_command):
+        command.add_argument("--generated", type=int, default=5000)
+        command.add_argument("--numeric", type=int, default=2000)
+        command.add_argument("--seed", type=int, default=1)
+        command.add_argument(
+            "--no-casts",
+            dest="casts",
+            action="store_false",
+            help="leave out the casts catalog's queries, for a base without that catalog",
+        )
+    compare_command.add_argument("--examples", type=int, default=5)
+    compare_command.add_argument("--out", type=Path, default=Path("querydiff-report.json"))
     run_command = commands.add_parser("run", help="run queries in this checkout")
     run_command.add_argument("queries", type=Path)
     run_command.add_argument("out", type=Path)
-    args = parser.parse_args()
+    args = argument_parser.parse_args()
 
     # `run` reads the code of the checkout it runs in; the others read this one.
     sys.path.insert(0, str(Path.cwd() if args.command == "run" else PYTHON_DIR))
     match args.command:
         case "compare":
-            compare(args.base, args.generated, args.seed, args.examples, args.out)
+            compare(
+                args.base,
+                args.generated,
+                args.numeric,
+                args.seed,
+                args.casts,
+                args.examples,
+                args.out,
+            )
         case "generate":
-            args.out.write_text(json.dumps(all_queries(args.generated, args.seed)))
+            queries = all_queries(args.generated, args.numeric, args.seed, args.casts)
+            args.out.write_text(json.dumps(queries))
         case "run":
             pairs = json.loads(args.queries.read_text())
             args.out.write_text(json.dumps(run([(catalog, query) for catalog, query in pairs])))

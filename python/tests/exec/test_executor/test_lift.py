@@ -1,8 +1,9 @@
 from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
-from nql.types import IntType, NqlType
 from nql.types.cardinality import Axis
+from nql.types.default_catalog import INT
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 
 
@@ -13,15 +14,15 @@ def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
     s = table_alignment()
     catalog = SchemaCatalog()
     catalog.register(
-        "xs", NqlType(IntType(), cardinality=(Axis(s, optional=False),), optional=False), [1, 2]
+        "xs", NqlType(INT, cardinality=(Axis(s, optional=False),), optional=False), [1, 2]
     )
     xs = lqp.ScanNode(
-        output_type=NqlType(IntType(), cardinality=(Axis(s, optional=False),), optional=False),
+        output_type=NqlType(INT, cardinality=(Axis(s, optional=False),), optional=False),
         key="xs",
     )
     whole_column = lqp.LiftNode(
         output_type=NqlType(
-            IntType(),
+            INT,
             cardinality=(Axis(s, optional=False), Axis(s, optional=False)),
             optional=False,
         ),
@@ -31,7 +32,7 @@ def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
     )
     own_value = lqp.LiftNode(
         output_type=NqlType(
-            IntType(),
+            INT,
             cardinality=(Axis(s, optional=False), Axis(s, optional=False)),
             optional=False,
         ),

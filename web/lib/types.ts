@@ -92,7 +92,8 @@ export interface RunLogResponse {
 /** A catalog entry or field, as described by `nql.tooling.schema_display`. */
 export interface SchemaDisplayNode {
   name: string;
-  type: "struct" | "int" | "float" | "text" | "bool" | "timestamp";
+  /** `"struct"`, the one kind with `fields`, or a primitive's name from the type catalog. */
+  type: string;
   /** Whether the element may be null. */
   optional: boolean;
   /** One entry per level of list this node adds, outermost first. */

@@ -93,12 +93,13 @@ with the axes before it; its alignment alone does not identify its
 lists. `(C, L)` has two axes: courses, then each course's lectures.
 
 The last axis is the innermost. The *enclosing context* `K` of an
-expression is the cardinality of the rows of the nearest projection,
-value projection, filter or `group` argument that encloses it in the
-query, `()` when none does ([scope.md](scope.md)): the rows the
-expression is evaluated for. A single-row slice pops the last axis, an aggregate folds the first
-axis past `K`, and a filter replaces the alignment of the last axis the
-path is walking with a fresh one.
+expression is the cardinality of the rows of the nearest dot's body,
+projection, value projection, filter or `group` argument that encloses
+it in the query, `()` when none does ([scope.md](scope.md)): the rows
+the expression is evaluated for. A single-row slice pops the last axis,
+an aggregate folds the first axis past `K`, and a filter replaces the
+alignment of the first axis past `K`, the one it filters, with a fresh
+one.
 
 The *immediate elements* of a list are the elements on its first axis
 past `K`: for `arr = [[1, 2], [3]]` at the top level, `[1, 2]` and `[3]`,
@@ -529,9 +530,9 @@ operators. Not all operators exist yet.
 | Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest (see "Pairing by Position"). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
-| Filter | `P ++ (A,) ++ R -> P ++ (A',) ++ R` | `P ++ (A,)` are the axes the path is walking ([scope.md](scope.md)). Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
+| Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K` ([scope.md](scope.md)). Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
 | GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A`. Over a nested list, flatten first: `group(flatten(courses.lectures), by: {week})` groups all lectures, and `group(courses.lectures, by: {week})` is a type error. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `K ++ (A,) ++ R -> K` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty. Only `count` accepts list elements: `count(courses.lectures)` counts courses, `sum(courses.lectures.week)` is a type error, and `sum(flatten(courses.lectures.week))` totals every lecture. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(students.cohort))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`/`max`/`avg` over empty inputs currently raise at execution until optional result types exist. |
+| Aggregate | `K ++ (A,) ++ R -> K` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty. Only `count` accepts list elements: `count(courses.lectures)` counts courses, `sum(courses.lectures.week)` is a type error, and `sum(flatten(courses.lectures.week))` totals every lecture. A table read in a row is lifted whole: `courses.{n: count(students)}` gives every course the total student count. Operands with no axis past `K` are type errors: `count(5)`, `sum(sum(students.cohort))`. Empty inputs are still many-shaped: `count(students[false])` and `sum(students[false].cohort)` return `0`, while `min`, `max` and `avg` over empty inputs return null. |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `sort` | preserves stack | Ordered flag on the innermost alignment. |
@@ -558,7 +559,7 @@ aggregate over a path that starts at the row (`count(lectures)` inside
 `courses.{...}`) means the same thing whatever outer prefix the query
 adds. In the same way, inside `courses.{...}`, `count(courses.lectures)`
 counts all courses in every row, and
-`students[cohort = max(students.cohort)]` keeps the students of the
+`students[cohort = max(students.cohort)!]` keeps the students of the
 latest cohort.
 Compare this with `LiftNode`, which extends cardinality, and with
 `FilterNode` and `ProjectionNode`, which preserve depth (a projection
@@ -733,7 +734,7 @@ Walk-through:
     field access on the lifted right_table. `l_id` is lifted at its
     reference to `(A, B)` (`zip_depth` 1), so the equality receives
     exact-cardinality operands and returns `bool @ (A, B)`.
-  - Filter rule replaces the last axis the path is walking: `(A, B) → (A, B')`.
+  - Filter rule replaces the axis it filters, the first past `K`: `(A, B) → (A, B')`.
 - Field: `joined : struct{...} @ (A, B')`. Outer output:
   `struct{joined: struct{...} @ (B',)} @ (A,)`.
 

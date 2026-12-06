@@ -1,6 +1,7 @@
 """The built-in functions and operators."""
 
 from collections.abc import Callable
+from functools import partial
 
 from nql.errors import ExecutionError
 from nql.functions.declarations import (
@@ -11,64 +12,71 @@ from nql.functions.declarations import (
     ListFunction,
 )
 from nql.functions.kernels import BinaryOp, UnaryOp, per_element
-from nql.types import BoolType, ElementType, FloatType, IntType, TextType
+from nql.types import default_catalog
+from nql.types.element import BOOL, ElementType
+from nql.types.type import NqlType
 from nql.values import Value, error_among
 
 
 def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if isinstance(left_element_type, IntType) and isinstance(right_element_type, IntType):
-        return IntType()
-    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
-        right_element_type, (IntType, FloatType)
+    if left_element_type == default_catalog.INT and right_element_type == default_catalog.INT:
+        return default_catalog.INT
+    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
+        default_catalog.INT,
+        default_catalog.FLOAT,
     ):
-        return FloatType()
+        return default_catalog.FLOAT
     return None
 
 
 def _float_division(
     left_element_type: ElementType, right_element_type: ElementType
 ) -> ElementType | None:
-    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
-        right_element_type, (IntType, FloatType)
+    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
+        default_catalog.INT,
+        default_catalog.FLOAT,
     ):
-        return FloatType()
+        return default_catalog.FLOAT
     return None
 
 
 def _ints(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if isinstance(left_element_type, IntType) and isinstance(right_element_type, IntType):
-        return IntType()
+    if left_element_type == default_catalog.INT and right_element_type == default_catalog.INT:
+        return default_catalog.INT
     return None
 
 
 def _numeric_comparison(
     left_element_type: ElementType, right_element_type: ElementType
 ) -> ElementType | None:
-    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
-        right_element_type, (IntType, FloatType)
+    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
+        default_catalog.INT,
+        default_catalog.FLOAT,
     ):
-        return BoolType()
+        return BOOL
     return None
 
 
 def _equality(
     left_element_type: ElementType, right_element_type: ElementType
 ) -> ElementType | None:
-    scalar_types = (IntType, FloatType, TextType, BoolType)
-    if isinstance(left_element_type, scalar_types) and isinstance(
-        right_element_type, type(left_element_type)
+    if (
+        left_element_type
+        in (default_catalog.INT, default_catalog.FLOAT, default_catalog.TEXT, BOOL)
+        and right_element_type == left_element_type
     ):
-        return BoolType()
-    if isinstance(left_element_type, (IntType, FloatType)) and isinstance(
-        right_element_type, (IntType, FloatType)
+        return BOOL
+    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
+        default_catalog.INT,
+        default_catalog.FLOAT,
     ):
-        return BoolType()
+        return BOOL
     return None
 
 
 def _bool(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if isinstance(left_element_type, BoolType) and isinstance(right_element_type, BoolType):
-        return BoolType()
+    if left_element_type == BOOL and right_element_type == BOOL:
+        return BOOL
     return None
 
 
@@ -91,11 +99,11 @@ def _apply_mod(a: Value, b: Value) -> Value:
 
 
 def _neg(element_type: ElementType) -> ElementType | None:
-    return element_type if isinstance(element_type, (IntType, FloatType)) else None
+    return element_type if element_type in (default_catalog.INT, default_catalog.FLOAT) else None
 
 
 def _not(element_type: ElementType) -> ElementType | None:
-    return element_type if isinstance(element_type, BoolType) else None
+    return element_type if element_type == BOOL else None
 
 
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
@@ -145,26 +153,52 @@ UNARY_OPS: dict[str, UnaryOp] = {
 }
 
 
-def _count_resolve(_element_type: ElementType) -> ElementType:
-    return IntType()
+def _count_type(_element: NqlType) -> NqlType:
+    """`count` counts any elements, lists and null ones included."""
+    return NqlType(default_catalog.INT, optional=False)
 
 
-def _sum_min_max_resolve(element_type: ElementType) -> ElementType | None:
-    if isinstance(element_type, IntType):
-        return IntType()
-    if isinstance(element_type, FloatType):
-        return FloatType()
-    return None
+def _scalar_aggregate_type(
+    name: str,
+    element: NqlType,
+    *,
+    resolve: Callable[[ElementType], ElementType | None],
+    optional_result: bool,
+) -> NqlType | str:
+    """The result type of an aggregate that takes a list of scalar elements
+    that are not optional: `resolve` types one element, and the result may be null
+    when `optional_result` says so (`min` of an empty list)."""
+    result_element = resolve(element.element)
+    if result_element is None:
+        return f"aggregate '{name}' not supported for this type"
+    if element.cardinality:
+        return (
+            f"aggregate '{name}' takes a list of scalar elements, but each element here"
+            f" is a list; flatten first: {name}(flatten(...))"
+        )
+    if element.optional:
+        return f"aggregate '{name}' takes a list of elements that are not optional"
+    return NqlType(result_element, optional=optional_result)
 
 
-def _avg_resolve(element_type: ElementType) -> ElementType | None:
-    if isinstance(element_type, (IntType, FloatType)):
-        return FloatType()
-    return None
+def _numeric_element(element_type: ElementType) -> ElementType | None:
+    match element_type:
+        case default_catalog.INT | default_catalog.FLOAT:
+            return element_type
+        case _:
+            return None
 
 
-def _bool_resolve(element_type: ElementType) -> ElementType | None:
-    return BoolType() if isinstance(element_type, BoolType) else None
+def _float_element(element_type: ElementType) -> ElementType | None:
+    match element_type:
+        case default_catalog.INT | default_catalog.FLOAT:
+            return default_catalog.FLOAT
+        case _:
+            return None
+
+
+def _bool_element(element_type: ElementType) -> ElementType | None:
+    return BOOL if element_type == BOOL else None
 
 
 def _apply_count(values: list[Value]) -> Value:
@@ -181,7 +215,7 @@ def _apply_sum(values: list[Value]) -> Value:
 
 def _apply_min(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("min of an empty input")
+        return None
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
     return min(values)  # type: ignore[type-var]
@@ -189,7 +223,7 @@ def _apply_min(values: list[Value]) -> Value:
 
 def _apply_max(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("max of an empty input")
+        return None
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
     return max(values)  # type: ignore[type-var]
@@ -197,7 +231,7 @@ def _apply_max(values: list[Value]) -> Value:
 
 def _apply_avg(values: list[Value]) -> Value:
     if not values:
-        raise ExecutionError("avg of an empty input")
+        return None
     total: float = 0.0
     for v in values:
         assert isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -226,36 +260,41 @@ def _apply_all(values: list[Value]) -> Value:
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
-    "count": AggregateFunction(
-        "count",
-        _count_resolve,
-        _apply_count,
-        accepts_lists=True,
-        accepts_optional_elements=True,
-        takes_error_elements=True,
-    ),
+    "count": AggregateFunction("count", _count_type, _apply_count, takes_error_elements=True),
     "sum": AggregateFunction(
-        "sum", _sum_min_max_resolve, _apply_sum, accepts_optional_elements=False
+        "sum",
+        partial(_scalar_aggregate_type, "sum", resolve=_numeric_element, optional_result=False),
+        _apply_sum,
+        takes_error_elements=False,
     ),
     "min": AggregateFunction(
-        "min", _sum_min_max_resolve, _apply_min, accepts_optional_elements=False
+        "min",
+        partial(_scalar_aggregate_type, "min", resolve=_numeric_element, optional_result=True),
+        _apply_min,
+        takes_error_elements=False,
     ),
     "max": AggregateFunction(
-        "max", _sum_min_max_resolve, _apply_max, accepts_optional_elements=False
+        "max",
+        partial(_scalar_aggregate_type, "max", resolve=_numeric_element, optional_result=True),
+        _apply_max,
+        takes_error_elements=False,
     ),
-    "avg": AggregateFunction("avg", _avg_resolve, _apply_avg, accepts_optional_elements=False),
+    "avg": AggregateFunction(
+        "avg",
+        partial(_scalar_aggregate_type, "avg", resolve=_float_element, optional_result=True),
+        _apply_avg,
+        takes_error_elements=False,
+    ),
     "any": AggregateFunction(
         "any",
-        _bool_resolve,
+        partial(_scalar_aggregate_type, "any", resolve=_bool_element, optional_result=False),
         _apply_any,
-        accepts_optional_elements=False,
         takes_error_elements=True,
     ),
     "all": AggregateFunction(
         "all",
-        _bool_resolve,
+        partial(_scalar_aggregate_type, "all", resolve=_bool_element, optional_result=False),
         _apply_all,
-        accepts_optional_elements=False,
         takes_error_elements=True,
     ),
     "group": GroupFunction("group"),

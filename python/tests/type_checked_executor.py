@@ -1,22 +1,22 @@
 """An executor that checks every node's value against the node's type."""
 
-from typing import assert_never
-
 from nql.exec.executor import Executor
 from nql.planner import lqp
-from nql.types import (
-    BoolType,
-    FloatType,
-    IntType,
-    NqlType,
-    StructType,
-    TextType,
-    TimestampType,
-    is_optional_at,
-)
+from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
+from nql.types.element import BOOL, PrimitiveType, StructType
+from nql.types.type import NqlType, is_optional_at
 from nql.values import ErrorValue, Value
 
 __test__ = False
+
+# The Python class of each primitive's values; a timestamp is ISO text.
+_VALUE_CLASSES: dict[PrimitiveType, type] = {
+    INT: int,
+    FLOAT: float,
+    BOOL: bool,
+    TEXT: str,
+    TIMESTAMP: str,
+}
 
 
 def conforms(value: Value, nql_type: NqlType) -> str | None:
@@ -50,17 +50,10 @@ def _check(value: Value, nql_type: NqlType, level: int) -> str | None:
                 if problem is not None:
                     return f"{field_def.name}: {problem}"
             return None
-        case IntType():
-            ok = type(value) is int
-        case FloatType():
-            ok = type(value) is float
-        case BoolType():
-            ok = type(value) is bool
-        case TextType() | TimestampType():
-            ok = type(value) is str
-        case _:
-            assert_never(nql_type.element)
-    return None if ok else f"{value!r} is not a {type(nql_type.element).__name__}"
+        case PrimitiveType(name=name) as primitive:
+            if type(value) is not _VALUE_CLASSES[primitive]:
+                return f"{value!r} is not a {name}"
+            return None
 
 
 class TypeCheckedExecutor(Executor):

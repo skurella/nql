@@ -4,8 +4,10 @@ the rows of a step whose elements are themselves lists."""
 from nql.catalog import SchemaCatalog
 from nql.exec.executor import Executor
 from nql.planner import lqp
-from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from nql.types.default_catalog import INT
+from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.type import NqlType
 from nql.values import Value
 
 
@@ -16,7 +18,7 @@ def fresh() -> Axis:
 
 a = fresh()
 b = fresh()
-ROW = StructType(fields=(FieldDef("x", NqlType(IntType(), optional=False)),))
+ROW = StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),))
 ROWS: Value = [[{"x": 1}, {"x": 2}], [], [{"x": 3}]]
 KEEPS: Value = [True, False, False]
 
@@ -26,7 +28,7 @@ def rows_type(cardinality: Cardinality) -> NqlType:
 
 
 def bools_type(cardinality: Cardinality) -> NqlType:
-    return NqlType(BoolType(), cardinality, optional=False)
+    return NqlType(BOOL, cardinality, optional=False)
 
 
 def empty_struct(cardinality: Cardinality) -> NqlType:

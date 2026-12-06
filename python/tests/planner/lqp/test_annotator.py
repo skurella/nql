@@ -2,8 +2,10 @@ from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import FieldDef, IntType, NqlType, StructType, TextType
 from nql.types.cardinality import Axis
+from nql.types.default_catalog import INT, TEXT
+from nql.types.element import FieldDef, StructType
+from nql.types.type import NqlType
 from tests.catalogs import table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 
@@ -22,7 +24,7 @@ def test_group_by_rejects_value_key_conflict(
     catalog.register(
         "rows",
         NqlType(
-            StructType(fields=(FieldDef("value", NqlType(IntType(), optional=False)),)),
+            StructType(fields=(FieldDef("value", NqlType(INT, optional=False)),)),
             cardinality=(Axis(table_alignment(), optional=False),),
             optional=False,
         ),
@@ -47,9 +49,11 @@ def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
     node = parser.parse("courses.lectures[week > 1]")
     builder = Builder(catalog)
     result_type = builder.build(node).output_type
-    assert isinstance(node, ast.Path)
-    lectures, bracket = node.steps
+    # `courses.(lectures[week > 1])`
+    assert isinstance(node, ast.Dot)
+    bracket = node.body
     assert isinstance(bracket, ast.Bracket)
+    lectures = bracket.operand
     input_type = builder.type_of(lectures)
     assert result_type.cardinality[0] is input_type.cardinality[0]
     assert result_type.cardinality[1] is not input_type.cardinality[1]
@@ -61,10 +65,13 @@ def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
     node = parser.parse('courses.lectures[week > 1][title = "Layout"]')
     builder = Builder(catalog)
     outer_result = builder.build(node).output_type
-    assert isinstance(node, ast.Path)
-    lectures, inner_filter, outer_filter = node.steps
-    assert isinstance(inner_filter, ast.Bracket)
+    # `courses.(lectures[week > 1][title = "Layout"])`
+    assert isinstance(node, ast.Dot)
+    outer_filter = node.body
     assert isinstance(outer_filter, ast.Bracket)
+    inner_filter = outer_filter.operand
+    assert isinstance(inner_filter, ast.Bracket)
+    lectures = inner_filter.operand
     inner_result = builder.type_of(inner_filter)
     pre_filter = builder.type_of(lectures)
     assert pre_filter.cardinality[0] is inner_result.cardinality[0]
@@ -82,18 +89,18 @@ def test_catalog_name_resolves_to_registered_type(parser: Parser, catalog: Schem
     root = Builder(catalog).build(node)
     assert isinstance(root, lqp.ScanNode)
     assert root.key == "department"
-    assert root.output_type == NqlType(TextType(), optional=False)
+    assert root.output_type == NqlType(TEXT, optional=False)
 
 
 def test_catalog_local_binding_shadows_catalog(parser: Parser, catalog: SchemaCatalog) -> None:
     node = parser.parse('{department: "Local Lab", y: department}.y')
     builder = Builder(catalog)
     builder.build(node)
-    assert builder.type_of(node) == NqlType(TextType(), optional=False)
-    assert isinstance(node, ast.Path)
-    assert isinstance(node.start, ast.Struct)
-    local_department = _struct_field_value(node.start, "department")
-    y_value = _struct_field_value(node.start, "y")
+    assert builder.type_of(node) == NqlType(TEXT, optional=False)
+    assert isinstance(node, ast.Dot)
+    assert isinstance(node.source, ast.Struct)
+    local_department = _struct_field_value(node.source, "department")
+    y_value = _struct_field_value(node.source, "y")
     # `y` is a direct edge to the LQP built for the local `department`.
     assert builder.lqp_of(y_value) is builder.lqp_of(local_department)
 
@@ -106,7 +113,7 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
     lab_alignment = table_alignment()
     record_alignment = table_alignment()
     module_session_type = NqlType(
-        StructType(fields=(FieldDef("number", NqlType(IntType(), optional=False)),)),
+        StructType(fields=(FieldDef("number", NqlType(INT, optional=False)),)),
         cardinality=(Axis(session_alignment, optional=False),),
         optional=False,
     )
@@ -116,7 +123,7 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
         optional=False,
     )
     lab_record_type = NqlType(
-        StructType(fields=(FieldDef("id", NqlType(IntType(), optional=False)),)),
+        StructType(fields=(FieldDef("id", NqlType(INT, optional=False)),)),
         cardinality=(Axis(record_alignment, optional=False),),
         optional=False,
     )

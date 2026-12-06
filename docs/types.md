@@ -56,10 +56,6 @@ must be at `K`; it is lifted to the other. Two operands longer than `K` are an
 annotation error: `students.cohort + 1` is valid and
 `students.cohort + students.cohort` is not.
 
-Because prefix `not` binds more tightly than comparison (see
-[operator precedence](query-language.md#operator-precedence)), `not a = b`
-parses as `(not a) = b`.
-
 ### Postfix steps and the pipe
 
 | Construct | Typing rule |
@@ -81,8 +77,7 @@ annotation error; `arr.(it[it > 1])` is `[[2], [3]]`.
 
 [Aggregates](query-language.md#aggregate-count-sum-avg-min-max-any-all) are
 specified in the language spec. The current implementation differs from it:
-`min`, `max` and `avg` have result types that are not optional and raise an execution error on empty
-input; and `min` and `max` accept only numeric elements. The
+`min` and `max` accept only numeric elements. The
 cardinality of `group`, `flatten` and the other operators is in
 [cardinality.md](cardinality.md#operator-survey).
 
@@ -90,8 +85,8 @@ cardinality of `group`, `flatten` and the other operators is in
 
 The [language evolution spec](2026-11-10%20language%20evolution.md) agrees
 on `.` and the pipe on optional values, on the precedence of `??`, and on error propagation.
-Not implemented yet: projections and filters on an optional value or on
-a list of optional lists; aggregates, `group` and `flatten` of an optional
+Not implemented yet: steps on an optional value or on a list of optional
+lists, field access included; aggregates, `group` and `flatten` of an optional
 list; `??` on lists; and `group` over a list with
 optional elements.
 
@@ -213,7 +208,7 @@ early, as long as an error from elsewhere does not propagate.
 | `mark ?? 1 // 0` for a present `mark` | `mark` |
 | `1 // 0 = 1 and false` | `false` |
 | `{a: 1 // 0, b: 2}.b` | `2` |
-| `xs.(1 // (it - 2))[false]` for `xs = [1, 2, 3]` | `[]` |
+| `(xs.(1 // (it - 2)))[false]` for `xs = [1, 2, 3]` | `[]` |
 | `mark + 1 // 0` for a null `mark` | raises |
 | `ys + 1 // 0` for a null `ys` | null |
 | `has_value(ys) and ys!.(it > 0)` for a null `ys` | raises |
@@ -239,8 +234,8 @@ present list, including the empty one. A null mark inside a present list does
 not make the list null.
 
 [Operator precedence](query-language.md#operator-precedence) places `??`
-between `or` and the pipe, so `mark > (avg(marks) ?? 0)` needs its
-parentheses. `!` is a postfix operator with the precedence of a step;
+between arithmetic and comparison, so `mark > avg(marks) ?? 0` is
+`mark > (avg(marks) ?? 0)`. `!` is a postfix operator with the precedence of a step;
 `mark!=0` is `mark != 0`.
 
 An optional value comes from a field declared optional, from a step on an

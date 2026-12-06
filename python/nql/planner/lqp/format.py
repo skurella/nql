@@ -2,33 +2,26 @@ from __future__ import annotations
 
 from typing import assert_never
 
-from nql import types
 from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types.cardinality import Alignment, Cardinality
+from nql.types.element import PrimitiveType, StructType
+from nql.types.type import NqlType
 
 
 class TypeFormatter:
     def __init__(self) -> None:
         self._alignment_names: dict[Alignment, str] = {}
 
-    def format(self, nql_type: types.NqlType) -> str:
+    def format(self, nql_type: NqlType) -> str:
         """`element @ (A, B)`. An optional element is `element?`, and a list
         that may be null marks its axis's alignment: `int @ (A?,)` is an
         optional list, `int @ (A, B?)` a list of optional lists."""
         cardinality = self._format_cardinality(nql_type.cardinality)
         match nql_type.element:
-            case types.IntType():
-                base = "int"
-            case types.FloatType():
-                base = "float"
-            case types.TextType():
-                base = "text"
-            case types.BoolType():
-                base = "bool"
-            case types.TimestampType():
-                base = "timestamp"
-            case types.StructType(fields=fields):
+            case PrimitiveType(name=name):
+                base = name
+            case StructType(fields=fields):
                 inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
                 base = "{" + ", ".join(inner) + "}"
         if nql_type.optional:

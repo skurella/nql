@@ -219,6 +219,9 @@ def test_parse_comparison_operator(
         "true or false",
         "not true",
         "not (1 = 1)",
+        "not a = b",
+        "not a and b",
+        "not not a",
         "true or false and false",
         "1 < 2 and 3 > 4",
         "1 + 2 < 3 * 4",
@@ -234,10 +237,14 @@ def test_parse_boolean_expression(ast_matches_snapshot: Callable[[str], bool], s
 @pytest.mark.parametrize(
     "source",
     [
-        # `??` groups to the left, binds looser than `or` and tighter than
-        # the pipe.
+        # Where `??` falls among the other operators; it groups to the left.
         "a ?? b ?? c",
         "a or b ?? c",
+        "a ?? b or c",
+        "a ?? b > c",
+        "a > b ?? c",
+        "not a ?? b",
+        "a ?? b + c",
         "1 + mark ?? 2",
         "x ?? y | it + 1",
         "x | v => v ?? 0",

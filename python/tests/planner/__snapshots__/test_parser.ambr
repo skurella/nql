@@ -3,7 +3,7 @@
   '''
   unary_expr - @0:19
     call "sum" @1:19
-      path @5:18
+      dot @5:18
         name_ref "customers" @5:14
         field_access "age" @5:18
   
@@ -33,7 +33,7 @@
 # name: test_parse_aggregate[count(customers.count)]
   '''
   call "count" @0:22
-    path @6:21
+    dot @6:21
       name_ref "customers" @6:15
       field_access "count" @6:21
   
@@ -41,7 +41,7 @@
 # ---
 # name: test_parse_aggregate[customers.{c: count(orders)}]
   '''
-  path @0:28
+  dot @0:28
     name_ref "customers" @0:9
     struct_projection @0:28
       struct @10:28
@@ -53,7 +53,7 @@
 # ---
 # name: test_parse_aggregate[customers.{count: count(orders)}]
   '''
-  path @0:32
+  dot @0:32
     name_ref "customers" @0:9
     struct_projection @0:32
       struct @10:32
@@ -65,13 +65,12 @@
 # ---
 # name: test_parse_aggregate[customers[count(orders) > 5]]
   '''
-  path @0:28
+  bracket @0:28
     name_ref "customers" @0:9
-    bracket @0:28
-      binary_expr > @10:27
-        call "count" @10:23
-          name_ref "orders" @16:22
-        literal 5 @26:27
+    binary_expr > @10:27
+      call "count" @10:23
+        name_ref "orders" @16:22
+      literal 5 @26:27
   
   '''
 # ---
@@ -91,11 +90,11 @@
 # ---
 # name: test_parse_aggregate[not count(customers) > 0]
   '''
-  binary_expr > @0:24
-    unary_expr not @0:20
+  unary_expr not @0:24
+    binary_expr > @4:24
       call "count" @4:20
         name_ref "customers" @10:19
-    literal 0 @23:24
+      literal 0 @23:24
   
   '''
 # ---
@@ -109,7 +108,7 @@
 # name: test_parse_aggregate[sum(customers.age)]
   '''
   call "sum" @0:18
-    path @4:17
+    dot @4:17
       name_ref "customers" @4:13
       field_access "age" @4:17
   
@@ -118,10 +117,11 @@
 # name: test_parse_aggregate[sum(customers.orders.total)]
   '''
   call "sum" @0:27
-    path @4:26
+    dot @4:26
       name_ref "customers" @4:13
-      field_access "orders" @4:20
-      field_access "total" @4:26
+      dot @4:26
+        field_access "orders" @4:20
+        field_access "total" @4:26
   
   '''
 # ---
@@ -129,7 +129,7 @@
   '''
   binary_expr / @0:33
     call "sum" @0:17
-      path @4:16
+      dot @4:16
         name_ref "orders" @4:10
         field_access "total" @4:16
     call "count" @20:33
@@ -141,10 +141,11 @@
   '''
   call "sum" @0:32
     call "sum" @4:31
-      path @8:30
+      dot @8:30
         name_ref "customers" @8:17
-        field_access "orders" @8:24
-        field_access "total" @8:30
+        dot @8:30
+          field_access "orders" @8:24
+          field_access "total" @8:30
   
   '''
 # ---
@@ -314,12 +315,12 @@
 # ---
 # name: test_parse_binder[courses.(c => count(c.lectures))]
   '''
-  path @0:32
+  dot @0:32
     name_ref "courses" @0:7
     value_projection @0:32
       binder "c" @9:10
       call "count" @14:31
-        path @20:30
+        dot @20:30
           name_ref "c" @20:21
           field_access "lectures" @20:30
   
@@ -368,29 +369,27 @@
 # ---
 # name: test_parse_binder[results[r => r.grade > 90]]
   '''
-  path @0:26
+  bracket @0:26
     name_ref "results" @0:7
-    bracket @0:26
-      binder "r" @8:9
-      binary_expr > @13:25
-        path @13:20
-          name_ref "r" @13:14
-          field_access "grade" @13:20
-        literal 90 @23:25
+    binder "r" @8:9
+    binary_expr > @13:25
+      dot @13:20
+        name_ref "r" @13:14
+        field_access "grade" @13:20
+      literal 90 @23:25
   
   '''
 # ---
 # name: test_parse_binder[results[r=>r.grade>=90]]
   '''
-  path @0:23
+  bracket @0:23
     name_ref "results" @0:7
-    bracket @0:23
-      binder "r" @8:9
-      binary_expr >= @11:22
-        path @11:18
-          name_ref "r" @11:12
-          field_access "grade" @11:18
-        literal 90 @20:22
+    binder "r" @8:9
+    binary_expr >= @11:22
+      dot @11:18
+        name_ref "r" @11:12
+        field_access "grade" @11:18
+      literal 90 @20:22
   
   '''
 # ---
@@ -434,7 +433,7 @@
   pipe @0:19
     binder "d" @13:14
     input:
-      path @0:10
+      dot @0:10
         name_ref "x" @0:1
         value_projection @0:10
           binder "c" @3:4
@@ -446,7 +445,7 @@
 # ---
 # name: test_parse_binder[x.(it => it)]
   '''
-  path @0:12
+  dot @0:12
     name_ref "x" @0:1
     value_projection @0:12
       binder "it" @3:5
@@ -456,7 +455,7 @@
 # ---
 # name: test_parse_binder[x.{c => *}]
   '''
-  path @0:10
+  dot @0:10
     name_ref "x" @0:1
     struct_projection @0:10
       struct @2:10
@@ -467,7 +466,7 @@
 # ---
 # name: test_parse_binder[x.{c => a, b: c.b}]
   '''
-  path @0:18
+  dot @0:18
     name_ref "x" @0:1
     struct_projection @0:18
       struct @2:18
@@ -475,7 +474,7 @@
         named_field "a" @8:9
           name_ref "a" @8:9
         named_field "b" @11:17
-          path @14:17
+          dot @14:17
             name_ref "c" @14:15
             field_access "b" @14:17
   
@@ -483,7 +482,7 @@
 # ---
 # name: test_parse_binder[x.{c => }]
   '''
-  path @0:9
+  dot @0:9
     name_ref "x" @0:1
     struct_projection @0:9
       struct @2:9
@@ -493,7 +492,7 @@
 # ---
 # name: test_parse_binder[x.{it => *}]
   '''
-  path @0:11
+  dot @0:11
     name_ref "x" @0:1
     struct_projection @0:11
       struct @2:11
@@ -631,6 +630,32 @@
   
   '''
 # ---
+# name: test_parse_boolean_expression[not a = b]
+  '''
+  unary_expr not @0:9
+    binary_expr = @4:9
+      name_ref "a" @4:5
+      name_ref "b" @8:9
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not a and b]
+  '''
+  binary_expr and @0:11
+    unary_expr not @0:5
+      name_ref "a" @4:5
+    name_ref "b" @10:11
+  
+  '''
+# ---
+# name: test_parse_boolean_expression[not not a]
+  '''
+  unary_expr not @0:9
+    unary_expr not @4:9
+      name_ref "a" @8:9
+  
+  '''
+# ---
 # name: test_parse_boolean_expression[not true]
   '''
   unary_expr not @0:8
@@ -747,7 +772,7 @@
 # ---
 # name: test_parse_comments[-- leading\nstudents.{name}]
   '''
-  path @11:26
+  dot @11:26
     name_ref "students" @11:19
     struct_projection @11:26
       struct @20:26
@@ -1335,53 +1360,54 @@
 # ---
 # name: test_parse_field_access[(x.a)[p]]
   '''
-  path @0:8
-    path @1:4
+  bracket @0:8
+    dot @1:4
       name_ref "x" @1:2
       field_access "a" @1:4
-    bracket @0:8
-      name_ref "p" @6:7
+    name_ref "p" @6:7
   
   '''
 # ---
 # name: test_parse_field_access[-x.a.b]
   '''
   unary_expr - @0:6
-    path @1:6
+    dot @1:6
       name_ref "x" @1:2
-      field_access "a" @1:4
-      field_access "b" @1:6
+      dot @1:6
+        field_access "a" @1:4
+        field_access "b" @1:6
   
   '''
 # ---
 # name: test_parse_field_access[x.(e)[p]]
   '''
-  path @0:8
+  dot @0:8
     name_ref "x" @0:1
-    value_projection @0:5
-      name_ref "e" @3:4
     bracket @0:8
+      value_projection @0:5
+        name_ref "e" @3:4
       name_ref "p" @6:7
   
   '''
 # ---
 # name: test_parse_field_access[x.a.b[p]]
   '''
-  path @0:8
+  dot @0:8
     name_ref "x" @0:1
-    field_access "a" @0:3
-    field_access "b" @0:5
-    bracket @0:8
-      name_ref "p" @6:7
+    dot @0:8
+      field_access "a" @0:3
+      bracket @0:8
+        field_access "b" @0:5
+        name_ref "p" @6:7
   
   '''
 # ---
 # name: test_parse_field_access[x.a[l => l > 1]]
   '''
-  path @0:15
+  dot @0:15
     name_ref "x" @0:1
-    field_access "a" @0:3
     bracket @0:15
+      field_access "a" @0:3
       binder "l" @4:5
       binary_expr > @9:14
         name_ref "l" @9:10
@@ -1391,35 +1417,37 @@
 # ---
 # name: test_parse_field_access[x.a[p].b]
   '''
-  path @0:8
+  dot @0:8
     name_ref "x" @0:1
-    field_access "a" @0:3
-    bracket @0:6
-      name_ref "p" @4:5
-    field_access "b" @0:8
+    dot @0:8
+      bracket @0:6
+        field_access "a" @0:3
+        name_ref "p" @4:5
+      field_access "b" @0:8
   
   '''
 # ---
 # name: test_parse_field_access[x.{a}.{b}]
   '''
-  path @0:9
+  dot @0:9
     name_ref "x" @0:1
-    struct_projection @0:5
-      struct @2:5
-        named_field "a" @3:4
-          name_ref "a" @3:4
-    struct_projection @0:9
-      struct @6:9
-        named_field "b" @7:8
-          name_ref "b" @7:8
+    dot @0:9
+      struct_projection @0:5
+        struct @2:5
+          named_field "a" @3:4
+            name_ref "a" @3:4
+      struct_projection @0:9
+        struct @6:9
+          named_field "b" @7:8
+            name_ref "b" @7:8
   
   '''
 # ---
 # name: test_parse_field_access[x[p].a]
   '''
-  path @0:6
-    name_ref "x" @0:1
+  dot @0:6
     bracket @0:4
+      name_ref "x" @0:1
       name_ref "p" @2:3
     field_access "a" @0:6
   
@@ -1427,20 +1455,21 @@
 # ---
 # name: test_parse_field_access[{a: {b: 2}}.a.b]
   '''
-  path @0:15
+  dot @0:15
     struct @0:11
       named_field "a" @1:10
         struct @4:10
           named_field "b" @5:9
             literal 2 @8:9
-    field_access "a" @0:13
-    field_access "b" @0:15
+    dot @0:15
+      field_access "a" @0:13
+      field_access "b" @0:15
   
   '''
 # ---
 # name: test_parse_field_access[{x: 1}.x0]
   '''
-  path @0:8
+  dot @0:8
     struct @0:6
       named_field "x" @1:5
         literal 1 @4:5
@@ -1450,7 +1479,7 @@
 # ---
 # name: test_parse_field_access[{x: 1}.x1]
   '''
-  path @0:8
+  dot @0:8
     struct @0:6
       named_field "x" @1:5
         literal 1 @4:5
@@ -1460,7 +1489,7 @@
 # ---
 # name: test_parse_field_ref_and_projection[(42).{x}]
   '''
-  path @0:8
+  dot @0:8
     literal 42 @1:3
     struct_projection @0:8
       struct @5:8
@@ -1477,7 +1506,7 @@
 # ---
 # name: test_parse_field_ref_and_projection[students .{name}]
   '''
-  path @0:16
+  dot @0:16
     name_ref "students" @0:8
     struct_projection @0:16
       struct @10:16
@@ -1488,7 +1517,7 @@
 # ---
 # name: test_parse_field_ref_and_projection[students. {name}]
   '''
-  path @0:16
+  dot @0:16
     name_ref "students" @0:8
     struct_projection @0:16
       struct @10:16
@@ -1499,7 +1528,7 @@
 # ---
 # name: test_parse_field_ref_and_projection[students\n  .{name}]
   '''
-  path @0:18
+  dot @0:18
     name_ref "students" @0:8
     struct_projection @0:18
       struct @12:18
@@ -1510,7 +1539,7 @@
 # ---
 # name: test_parse_field_ref_and_projection[{x: 1}.{*}]
   '''
-  path @0:10
+  dot @0:10
     struct @0:6
       named_field "x" @1:5
         literal 1 @4:5
@@ -1522,7 +1551,7 @@
 # ---
 # name: test_parse_field_ref_and_projection[{x: 1}.{x, y: x,}]
   '''
-  path @0:17
+  dot @0:17
     struct @0:6
       named_field "x" @1:5
         literal 1 @4:5
@@ -1537,7 +1566,7 @@
 # ---
 # name: test_parse_field_ref_and_projection[{x: 1}.{x}]
   '''
-  path @0:10
+  dot @0:10
     struct @0:6
       named_field "x" @1:5
         literal 1 @4:5
@@ -1550,7 +1579,7 @@
 # ---
 # name: test_parse_field_ref_and_projection[{x: 1}.{y: x + 1}]
   '''
-  path @0:17
+  dot @0:17
     struct @0:6
       named_field "x" @1:5
         literal 1 @4:5
@@ -1565,10 +1594,10 @@
 # ---
 # name: test_parse_filter[courses.lectures[week > 1]]
   '''
-  path @0:26
+  dot @0:26
     name_ref "courses" @0:7
-    field_access "lectures" @0:16
     bracket @0:26
+      field_access "lectures" @0:16
       binary_expr > @17:25
         name_ref "week" @17:21
         literal 1 @24:25
@@ -1577,9 +1606,9 @@
 # ---
 # name: test_parse_filter[students[cohort >= 2024].name]
   '''
-  path @0:29
-    name_ref "students" @0:8
+  dot @0:29
     bracket @0:24
+      name_ref "students" @0:8
       binary_expr >= @9:23
         name_ref "cohort" @9:15
         literal 2024 @19:23
@@ -1589,9 +1618,9 @@
 # ---
 # name: test_parse_filter[students[cohort >= 2024].{name}]
   '''
-  path @0:31
-    name_ref "students" @0:8
+  dot @0:31
     bracket @0:24
+      name_ref "students" @0:8
       binary_expr >= @9:23
         name_ref "cohort" @9:15
         literal 2024 @19:23
@@ -1604,37 +1633,34 @@
 # ---
 # name: test_parse_filter[students[cohort >= 2024][name = "Ada"]]
   '''
-  path @0:38
-    name_ref "students" @0:8
+  bracket @0:38
     bracket @0:24
+      name_ref "students" @0:8
       binary_expr >= @9:23
         name_ref "cohort" @9:15
         literal 2024 @19:23
-    bracket @0:38
-      binary_expr = @25:37
-        name_ref "name" @25:29
-        literal 'Ada' @32:37
+    binary_expr = @25:37
+      name_ref "name" @25:29
+      literal 'Ada' @32:37
   
   '''
 # ---
 # name: test_parse_filter[students[cohort >= 2024]]
   '''
-  path @0:24
+  bracket @0:24
     name_ref "students" @0:8
-    bracket @0:24
-      binary_expr >= @9:23
-        name_ref "cohort" @9:15
-        literal 2024 @19:23
+    binary_expr >= @9:23
+      name_ref "cohort" @9:15
+      literal 2024 @19:23
   
   '''
 # ---
 # name: test_parse_filter[students[true] + 1]
   '''
   binary_expr + @0:18
-    path @0:14
+    bracket @0:14
       name_ref "students" @0:8
-      bracket @0:14
-        literal True @9:13
+      literal True @9:13
     literal 1 @17:18
   
   '''
@@ -1665,10 +1691,10 @@
 # ---
 # name: test_parse_function_name_as_name[t.count[x > 1]]
   '''
-  path @0:14
+  dot @0:14
     name_ref "t" @0:1
-    field_access "count" @0:7
     bracket @0:14
+      field_access "count" @0:7
       binary_expr > @8:13
         name_ref "x" @8:9
         literal 1 @12:13
@@ -1677,7 +1703,7 @@
 # ---
 # name: test_parse_function_name_as_name[t.{count}]
   '''
-  path @0:9
+  dot @0:9
     name_ref "t" @0:1
     struct_projection @0:9
       struct @2:9
@@ -1688,7 +1714,7 @@
 # ---
 # name: test_parse_function_name_as_name[t.{y: (x)}]
   '''
-  path @0:10
+  dot @0:10
     name_ref "t" @0:1
     struct_projection @0:10
       struct @2:10
@@ -1699,7 +1725,7 @@
 # ---
 # name: test_parse_function_name_as_name[{count: 1}.count]
   '''
-  path @0:16
+  dot @0:16
     struct @0:10
       named_field "count" @1:9
         literal 1 @8:9
@@ -1717,7 +1743,7 @@
 # ---
 # name: test_parse_function_name_as_name[{f: 1}.{y: f\n(1)}]
   '''
-  path @0:17
+  dot @0:17
     struct @0:6
       named_field "f" @1:5
         literal 1 @4:5
@@ -1792,7 +1818,7 @@
 # ---
 # name: test_parse_group_by[group(staff, by: {title}).{title, value}]
   '''
-  path @0:40
+  dot @0:40
     call "group" @0:25
       name_ref "staff" @6:11
       named_arg "by" @13:24
@@ -1923,7 +1949,7 @@
     named_arg "by" @9:20
       struct @13:20
         named_field "a" @14:19
-          path @14:19
+          dot @14:19
             name_ref "a" @14:15
             struct_projection @14:19
               struct @16:19
@@ -1934,12 +1960,12 @@
 # ---
 # name: test_parse_keyless_fields[t.{ a . { b } }]
   '''
-  path @0:15
+  dot @0:15
     name_ref "t" @0:1
     struct_projection @0:15
       struct @2:15
         named_field "a" @4:13
-          path @4:13
+          dot @4:13
             name_ref "a" @4:5
             struct_projection @4:13
               struct @8:13
@@ -1950,12 +1976,12 @@
 # ---
 # name: test_parse_keyless_fields[t.{a.{b}, c: a}]
   '''
-  path @0:15
+  dot @0:15
     name_ref "t" @0:1
     struct_projection @0:15
       struct @2:15
         named_field "a" @3:8
-          path @3:8
+          dot @3:8
             name_ref "a" @3:4
             struct_projection @3:8
               struct @5:8
@@ -1970,7 +1996,7 @@
   '''
   struct @0:9
     named_field "a" @1:8
-      path @1:8
+      dot @1:8
         name_ref "a" @2:3
         struct_projection @1:8
           struct @5:8
@@ -1983,7 +2009,7 @@
   '''
   struct @0:9
     named_field "a" @1:8
-      path @2:7
+      dot @2:7
         name_ref "a" @2:3
         struct_projection @2:7
           struct @4:7
@@ -1996,11 +2022,10 @@
   '''
   struct @0:7
     named_field "a" @1:6
-      path @1:6
+      bracket @1:6
         assert_present @1:3
           name_ref "a" @1:2
-        bracket @1:6
-          name_ref "x" @4:5
+        name_ref "x" @4:5
   
   '''
 # ---
@@ -2017,7 +2042,7 @@
   '''
   struct @0:10
     named_field "a" @1:9
-      path @1:9
+      dot @1:9
         name_ref "a" @1:2
         struct_projection @1:9
           struct @3:9
@@ -2033,7 +2058,7 @@
   struct @0:8
     named_field "a" @1:7
       assert_present @1:7
-        path @1:6
+        dot @1:6
           name_ref "a" @1:2
           struct_projection @1:6
             struct @3:6
@@ -2046,16 +2071,17 @@
   '''
   struct @0:11
     named_field "a" @1:10
-      path @1:10
+      dot @1:10
         name_ref "a" @1:2
-        struct_projection @1:6
-          struct @3:6
-            named_field "x" @4:5
-              name_ref "x" @4:5
-        struct_projection @1:10
-          struct @7:10
-            named_field "y" @8:9
-              name_ref "y" @8:9
+        dot @1:10
+          struct_projection @1:6
+            struct @3:6
+              named_field "x" @4:5
+                name_ref "x" @4:5
+          struct_projection @1:10
+            struct @7:10
+              named_field "y" @8:9
+                name_ref "y" @8:9
   
   '''
 # ---
@@ -2063,13 +2089,13 @@
   '''
   struct @0:10
     named_field "a" @1:9
-      path @1:9
+      dot @1:9
         name_ref "a" @1:2
-        struct_projection @1:6
-          struct @3:6
-            named_field "y" @4:5
-              name_ref "y" @4:5
         bracket @1:9
+          struct_projection @1:6
+            struct @3:6
+              named_field "y" @4:5
+                name_ref "y" @4:5
           name_ref "x" @7:8
   
   '''
@@ -2078,9 +2104,9 @@
   '''
   struct @0:10
     named_field "a" @1:9
-      path @1:9
-        name_ref "a" @1:2
+      dot @1:9
         bracket @1:5
+          name_ref "a" @1:2
           name_ref "x" @3:4
         struct_projection @1:9
           struct @6:9
@@ -2093,10 +2119,9 @@
   '''
   struct @0:6
     named_field "a" @1:5
-      path @1:5
+      bracket @1:5
         name_ref "a" @1:2
-        bracket @1:5
-          name_ref "x" @3:4
+        name_ref "x" @3:4
   
   '''
 # ---
@@ -2167,6 +2192,36 @@
   
   '''
 # ---
+# name: test_parse_optional_operators[a > b ?? c]
+  '''
+  binary_expr > @0:10
+    name_ref "a" @0:1
+    coalesce @4:10
+      name_ref "b" @4:5
+      name_ref "c" @9:10
+  
+  '''
+# ---
+# name: test_parse_optional_operators[a ?? b + c]
+  '''
+  coalesce @0:10
+    name_ref "a" @0:1
+    binary_expr + @5:10
+      name_ref "b" @5:6
+      name_ref "c" @9:10
+  
+  '''
+# ---
+# name: test_parse_optional_operators[a ?? b > c]
+  '''
+  binary_expr > @0:10
+    coalesce @0:6
+      name_ref "a" @0:1
+      name_ref "b" @5:6
+    name_ref "c" @9:10
+  
+  '''
+# ---
 # name: test_parse_optional_operators[a ?? b ?? c]
   '''
   coalesce @0:11
@@ -2177,13 +2232,23 @@
   
   '''
 # ---
-# name: test_parse_optional_operators[a or b ?? c]
+# name: test_parse_optional_operators[a ?? b or c]
   '''
-  coalesce @0:11
-    binary_expr or @0:6
+  binary_expr or @0:11
+    coalesce @0:6
       name_ref "a" @0:1
       name_ref "b" @5:6
     name_ref "c" @10:11
+  
+  '''
+# ---
+# name: test_parse_optional_operators[a or b ?? c]
+  '''
+  binary_expr or @0:11
+    name_ref "a" @0:1
+    coalesce @5:11
+      name_ref "b" @5:6
+      name_ref "c" @10:11
   
   '''
 # ---
@@ -2221,6 +2286,15 @@
   
   '''
 # ---
+# name: test_parse_optional_operators[not a ?? b]
+  '''
+  unary_expr not @0:10
+    coalesce @4:10
+      name_ref "a" @4:5
+      name_ref "b" @9:10
+  
+  '''
+# ---
 # name: test_parse_optional_operators[not x!]
   '''
   unary_expr not @0:6
@@ -2232,7 +2306,7 @@
 # name: test_parse_optional_operators[r5!.f!]
   '''
   assert_present @0:6
-    path @0:5
+    dot @0:5
       assert_present @0:3
         name_ref "r5" @0:2
       field_access "f" @0:5
@@ -2241,7 +2315,7 @@
 # ---
 # name: test_parse_optional_operators[r5!.{f}]
   '''
-  path @0:7
+  dot @0:7
     assert_present @0:3
       name_ref "r5" @0:2
     struct_projection @0:7
@@ -2280,7 +2354,7 @@
 # ---
 # name: test_parse_optional_operators[x!.(e)]
   '''
-  path @0:6
+  dot @0:6
     assert_present @0:2
       name_ref "x" @0:1
     value_projection @0:6
@@ -2291,7 +2365,7 @@
 # name: test_parse_optional_operators[xs.(it)!]
   '''
   assert_present @0:8
-    path @0:7
+    dot @0:7
       name_ref "xs" @0:2
       value_projection @0:7
         name_ref "it" @4:6
@@ -2300,17 +2374,16 @@
 # ---
 # name: test_parse_optional_operators[zs![p]]
   '''
-  path @0:6
+  bracket @0:6
     assert_present @0:3
       name_ref "zs" @0:2
-    bracket @0:6
-      name_ref "p" @4:5
+    name_ref "p" @4:5
   
   '''
 # ---
 # name: test_parse_pipe[(a | it).b]
   '''
-  path @0:10
+  dot @0:10
     pipe @1:7
       input:
         name_ref "a" @1:2
@@ -2425,7 +2498,7 @@
   '''
   pipe @0:15
     input:
-      path @0:3
+      dot @0:3
         name_ref "a" @0:1
         field_access "b" @0:3
     body:
@@ -2462,14 +2535,13 @@
 # ---
 # name: test_parse_pipe[t[a | it]]
   '''
-  path @0:9
+  bracket @0:9
     name_ref "t" @0:1
-    bracket @0:9
-      pipe @2:8
-        input:
-          name_ref "a" @2:3
-        body:
-          name_ref "it" @6:8
+    pipe @2:8
+      input:
+        name_ref "a" @2:3
+      body:
+        name_ref "it" @6:8
   
   '''
 # ---
@@ -2579,7 +2651,7 @@
 # ---
 # name: test_parse_value_projection[(x).(y)]
   '''
-  path @0:7
+  dot @0:7
     name_ref "x" @1:2
     value_projection @0:7
       name_ref "y" @5:6
@@ -2589,7 +2661,7 @@
 # name: test_parse_value_projection[-x.(y)]
   '''
   unary_expr - @0:6
-    path @1:6
+    dot @1:6
       name_ref "x" @1:2
       value_projection @1:6
         name_ref "y" @4:5
@@ -2598,7 +2670,7 @@
 # ---
 # name: test_parse_value_projection[f(x).(y)]
   '''
-  path @0:8
+  dot @0:8
     call "f" @0:4
       name_ref "x" @2:3
     value_projection @0:8
@@ -2608,7 +2680,7 @@
 # ---
 # name: test_parse_value_projection[items.(count * price)]
   '''
-  path @0:21
+  dot @0:21
     name_ref "items" @0:5
     value_projection @0:21
       binary_expr * @7:20
@@ -2619,7 +2691,7 @@
 # ---
 # name: test_parse_value_projection[students.(name)]
   '''
-  path @0:15
+  dot @0:15
     name_ref "students" @0:8
     value_projection @0:15
       name_ref "name" @10:14
@@ -2632,7 +2704,7 @@
     input:
       name_ref "x" @0:1
     body:
-      path @4:9
+      dot @4:9
         name_ref "y" @4:5
         value_projection @4:9
           name_ref "z" @7:8
@@ -2641,22 +2713,23 @@
 # ---
 # name: test_parse_value_projection[x.(a + 1).b]
   '''
-  path @0:11
+  dot @0:11
     name_ref "x" @0:1
-    value_projection @0:9
-      binary_expr + @3:8
-        name_ref "a" @3:4
-        literal 1 @7:8
-    field_access "b" @0:11
+    dot @0:11
+      value_projection @0:9
+        binary_expr + @3:8
+          name_ref "a" @3:4
+          literal 1 @7:8
+      field_access "b" @0:11
   
   '''
 # ---
 # name: test_parse_value_projection[x.(y.(z))]
   '''
-  path @0:9
+  dot @0:9
     name_ref "x" @0:1
     value_projection @0:9
-      path @3:8
+      dot @3:8
         name_ref "y" @3:4
         value_projection @3:8
           name_ref "z" @6:7
@@ -2665,9 +2738,9 @@
 # ---
 # name: test_parse_value_projection[x[p].(e)]
   '''
-  path @0:8
-    name_ref "x" @0:1
+  dot @0:8
     bracket @0:4
+      name_ref "x" @0:1
       name_ref "p" @2:3
     value_projection @0:8
       name_ref "e" @6:7

@@ -247,6 +247,16 @@
     0.5
   '''
 # ---
+# name: test_scalar_expressions[-not true]
+  '''
+  query: -not true
+  parse error:
+    unexpected token 'true' at line 1, column 6
+  
+    1 | -not true
+      |      ^^^^
+  '''
+# ---
 # name: test_scalar_expressions[1 != 2]
   '''
   query: 1 != 2
@@ -313,6 +323,16 @@
     %4 = binary_expr + %0 %3 : int
   result:
     4
+  '''
+# ---
+# name: test_scalar_expressions[1 + not true]
+  '''
+  query: 1 + not true
+  parse error:
+    unexpected token 'true' at line 1, column 9
+  
+    1 | 1 + not true
+      |         ^^^^
   '''
 # ---
 # name: test_scalar_expressions[1 - 2]
@@ -854,10 +874,10 @@
   query: grading.distinction_mark - grading.pass_mark
   ast:
     binary_expr - @0:44
-      path @0:24
+      dot @0:24
         name_ref "grading" @0:7
         field_access "distinction_mark" @0:24
-      path @27:44
+      dot @27:44
         name_ref "grading" @27:34
         field_access "pass_mark" @27:44
   type: int
@@ -876,10 +896,10 @@
   query: grading.pass_mark + grading.distinction_mark
   ast:
     binary_expr + @0:44
-      path @0:17
+      dot @0:17
         name_ref "grading" @0:7
         field_access "pass_mark" @0:17
-      path @20:44
+      dot @20:44
         name_ref "grading" @20:27
         field_access "distinction_mark" @20:44
   type: int
@@ -911,6 +931,80 @@
     false
   '''
 # ---
+# name: test_scalar_expressions[not 1 = 1 and false]
+  '''
+  query: not 1 = 1 and false
+  ast:
+    binary_expr and @0:19
+      unary_expr not @0:9
+        binary_expr = @4:9
+          literal 1 @4:5
+          literal 1 @8:9
+      literal False @14:19
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = binary_expr = %0 %1 : bool
+    %3 = unary_expr not %2 : bool
+    %4 = literal False : bool
+    %5 = binary_expr and %3 %4 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_scalar_expressions[not 1 = 2]
+  '''
+  query: not 1 = 2
+  ast:
+    unary_expr not @0:9
+      binary_expr = @4:9
+        literal 1 @4:5
+        literal 2 @8:9
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = binary_expr = %0 %1 : bool
+    %3 = unary_expr not %2 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions[not not true]
+  '''
+  query: not not true
+  ast:
+    unary_expr not @0:12
+      unary_expr not @4:12
+        literal True @8:12
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = unary_expr not %0 : bool
+    %2 = unary_expr not %1 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions[not true or true]
+  '''
+  query: not true or true
+  ast:
+    binary_expr or @0:16
+      unary_expr not @0:8
+        literal True @4:8
+      literal True @12:16
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = unary_expr not %0 : bool
+    %2 = literal True : bool
+    %3 = binary_expr or %1 %2 : bool
+  result:
+    true
+  '''
+# ---
 # name: test_scalar_expressions[not true]
   '''
   query: not true
@@ -930,7 +1024,7 @@
   query: results.grade > 90
   ast:
     binary_expr > @0:18
-      path @0:13
+      dot @0:13
         name_ref "results" @0:7
         field_access "grade" @0:13
       literal 90 @16:18
@@ -954,7 +1048,7 @@
   '''
   query: results.{adjusted: grade + 5}
   ast:
-    path @0:29
+    dot @0:29
       name_ref "results" @0:7
       struct_projection @0:29
         struct @8:29
@@ -991,7 +1085,7 @@
   '''
   query: results.{grade, q: grade // 10}
   ast:
-    path @0:31
+    dot @0:31
       name_ref "results" @0:7
       struct_projection @0:31
         struct @8:31
@@ -1034,7 +1128,7 @@
   '''
   query: results.{grade, r: grade % 10}
   ast:
-    path @0:30
+    dot @0:30
       name_ref "results" @0:7
       struct_projection @0:30
         struct @8:30
@@ -1078,7 +1172,7 @@
   query: students.cohort >= 2024
   ast:
     binary_expr >= @0:23
-      path @0:15
+      dot @0:15
         name_ref "students" @0:8
         field_access "cohort" @0:15
       literal 2024 @19:23
@@ -1102,7 +1196,7 @@
   query: term.weeks * 2
   ast:
     binary_expr * @0:14
-      path @0:10
+      dot @0:10
         name_ref "term" @0:4
         field_access "weeks" @0:10
       literal 2 @13:14
@@ -1130,6 +1224,16 @@
     %2 = binary_expr = %0 %1 : bool
   result:
     false
+  '''
+# ---
+# name: test_scalar_expressions[true = not false]
+  '''
+  query: true = not false
+  parse error:
+    unexpected token 'false' at line 1, column 12
+  
+    1 | true = not false
+      |            ^^^^^
   '''
 # ---
 # name: test_scalar_expressions[true and false]
@@ -1164,12 +1268,28 @@
     true
   '''
 # ---
+# name: test_scalar_expressions[{x: 1}.not]
+  '''
+  query: {x: 1}.not
+  ast:
+    dot @0:10
+      struct @0:6
+        named_field "x" @1:5
+          literal 1 @4:5
+      field_access "not" @0:10
+  annotation error:
+    no field 'not'
+  
+    1 | {x: 1}.not
+      | ^^^^^^^^^^
+  '''
+# ---
 # name: test_scalar_expressions[{x: 3}.x * 2]
   '''
   query: {x: 3}.x * 2
   ast:
     binary_expr * @0:12
-      path @0:8
+      dot @0:8
         struct @0:6
           named_field "x" @1:5
             literal 3 @4:5

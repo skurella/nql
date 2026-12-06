@@ -9,8 +9,9 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import format_lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.tooling.plan_graph import lqp_graph
-from nql.types import NqlType, StructType
 from nql.types.cardinality import Alignment, CatalogEntry, Minted
+from nql.types.element import StructType
+from nql.types.type import NqlType
 
 
 def check_plan(source: str, builder: Builder, plan: lqp.LQPNode) -> None:

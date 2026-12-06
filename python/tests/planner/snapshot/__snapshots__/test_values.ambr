@@ -63,28 +63,113 @@
   '''
   query: courses.{x: {*}}
   ast:
-    path @0:16
+    dot @0:16
       name_ref "courses" @0:7
       struct_projection @0:16
         struct @8:16
           named_field "x" @9:15
             struct @12:15
               star @13:14
-  type: {x: {}} @ (A,)
+  type: {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
-    %2 = projection from %0 {x: %1} : {x: {}} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "staff_name" : text @ (A,)
+    %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+    %5 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %6 = projection from %0 {x: %5} : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
   result:
     [
       {
-        "x": {}
+        "x": {
+          "labs": [
+            {
+              "room": "Analog Lab",
+              "week": 1
+            },
+            {
+              "room": "Signals Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Continuous-Time Signals",
+              "week": 1
+            },
+            {
+              "title": "Fourier Series",
+              "week": 2
+            },
+            {
+              "title": "Laplace Transforms",
+              "week": 3
+            }
+          ],
+          "staff_name": "Nyquist",
+          "title": "Signals and Systems"
+        }
       },
       {
-        "x": {}
+        "x": {
+          "labs": [
+            {
+              "room": "Comms Lab",
+              "week": 1
+            },
+            {
+              "room": "Networks Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "Entropy",
+              "week": 1
+            },
+            {
+              "title": "Mutual Information",
+              "week": 2
+            },
+            {
+              "title": "Channel Capacity",
+              "week": 3
+            }
+          ],
+          "staff_name": "Shannon",
+          "title": "Information Theory"
+        }
       },
       {
-        "x": {}
+        "x": {
+          "labs": [
+            {
+              "room": "Clean Room",
+              "week": 1
+            },
+            {
+              "room": "CAD Lab",
+              "week": 2
+            }
+          ],
+          "lectures": [
+            {
+              "title": "CMOS Logic",
+              "week": 1
+            },
+            {
+              "title": "Layout",
+              "week": 2
+            },
+            {
+              "title": "Timing",
+              "week": 3
+            }
+          ],
+          "staff_name": "Mead",
+          "title": "VLSI Design"
+        }
       }
     ]
   '''
@@ -124,36 +209,70 @@
           named_field "k" @20:26
             struct @23:26
               star @24:25
-  type: {k: {}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+  type: {k: {student_name: text, course_title: text, grade: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
-    %2 = projection from %0 {k: %1} : {k: {}} @ (A,)
-    %3 = group %0 by %2 : {key: {k: {}}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
-    %4 = field_access %3 "key" : {k: {}} @ (B,)
-    %5 = field_access %4 "k" : {} @ (B,)
-    %6 = field_access %3 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
-    %7 = projection from %3 {k: %5, value: %6} : {k: {}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = field_access %0 "course_title" : text @ (A,)
+    %3 = field_access %0 "grade" : int @ (A,)
+    %4 = projection from %0 {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
+    %5 = projection from %0 {k: %4} : {k: {student_name: text, course_title: text, grade: int}} @ (A,)
+    %6 = group %0 by %5 : {key: {k: {student_name: text, course_title: text, grade: int}}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+    %7 = field_access %6 "key" : {k: {student_name: text, course_title: text, grade: int}} @ (B,)
+    %8 = field_access %7 "k" : {student_name: text, course_title: text, grade: int} @ (B,)
+    %9 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
+    %10 = projection from %6 {k: %8, value: %9} : {k: {student_name: text, course_title: text, grade: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
   result:
     [
       {
-        "k": {},
+        "k": {
+          "course_title": "Signals and Systems",
+          "grade": 91,
+          "student_name": "Ada"
+        },
         "value": [
           {
             "course_title": "Signals and Systems",
             "grade": 91,
             "student_name": "Ada"
-          },
+          }
+        ]
+      },
+      {
+        "k": {
+          "course_title": "Information Theory",
+          "grade": 88,
+          "student_name": "Grace"
+        },
+        "value": [
           {
             "course_title": "Information Theory",
             "grade": 88,
             "student_name": "Grace"
-          },
+          }
+        ]
+      },
+      {
+        "k": {
+          "course_title": "VLSI Design",
+          "grade": 94,
+          "student_name": "Katherine"
+        },
+        "value": [
           {
             "course_title": "VLSI Design",
             "grade": 94,
             "student_name": "Katherine"
-          },
+          }
+        ]
+      },
+      {
+        "k": {
+          "course_title": "Information Theory",
+          "grade": 89,
+          "student_name": "Ada"
+        },
+        "value": [
           {
             "course_title": "Information Theory",
             "grade": 89,
@@ -179,7 +298,7 @@
           named_field "x" @42:48
             struct @45:48
               star @46:47
-  type: {student_name: text, x: {}} @ (B,)
+  type: {student_name: text, x: {course_title: text @ (C,), grade: int @ (C,)}} @ (B,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
     %1 = field_access %0 "student_name" : text @ (A,)
@@ -187,23 +306,49 @@
     %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
     %4 = field_access %3 "key" : {student_name: text} @ (B,)
     %5 = field_access %4 "student_name" : text @ (B,)
-    %6 = projection from %4 {} : {} @ (B,)
-    %7 = projection from %4 {x: %6} : {x: {}} @ (B,)
-    %8 = field_access %7 "x" : {} @ (B,)
-    %9 = projection from %3 {student_name: %5, x: %8} : {student_name: text, x: {}} @ (B,)
+    %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
+    %7 = field_access %6 "course_title" : text @ (B, C)
+    %8 = field_access %6 "grade" : int @ (B, C)
+    %9 = projection from %4 {course_title: %7, grade: %8} : {course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+    %10 = projection from %4 {x: %9} : {x: {course_title: text @ (C,), grade: int @ (C,)}} @ (B,)
+    %11 = field_access %10 "x" : {course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+    %12 = projection from %3 {student_name: %5, x: %11} : {student_name: text, x: {course_title: text @ (C,), grade: int @ (C,)}} @ (B,)
   result:
     [
       {
         "student_name": "Ada",
-        "x": {}
+        "x": {
+          "course_title": [
+            "Signals and Systems",
+            "Information Theory"
+          ],
+          "grade": [
+            91,
+            89
+          ]
+        }
       },
       {
         "student_name": "Grace",
-        "x": {}
+        "x": {
+          "course_title": [
+            "Information Theory"
+          ],
+          "grade": [
+            88
+          ]
+        }
       },
       {
         "student_name": "Katherine",
-        "x": {}
+        "x": {
+          "course_title": [
+            "VLSI Design"
+          ],
+          "grade": [
+            94
+          ]
+        }
       }
     ]
   '''
@@ -218,32 +363,74 @@
       body:
         struct @10:13
           star @11:12
-  type: {}
+  type: {student_name: text @ (A,), course_title: text @ (A,), grade: int @ (A,)}
   plan:
-    %0 = projection {} : {}
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = field_access %0 "course_title" : text @ (A,)
+    %3 = field_access %0 "grade" : int @ (A,)
+    %4 = projection {student_name: %1, course_title: %2, grade: %3} : {student_name: text @ (A,), course_title: text @ (A,), grade: int @ (A,)}
   result:
-    {}
+    {
+      "course_title": [
+        "Signals and Systems",
+        "Information Theory",
+        "VLSI Design",
+        "Information Theory"
+      ],
+      "grade": [
+        91,
+        88,
+        94,
+        89
+      ],
+      "student_name": [
+        "Ada",
+        "Grace",
+        "Katherine",
+        "Ada"
+      ]
+    }
   '''
 # ---
 # name: test_values[results.({*})]
   '''
   query: results.({*})
   ast:
-    path @0:13
+    dot @0:13
       name_ref "results" @0:7
       value_projection @0:13
         struct @9:12
           star @10:11
-  type: {} @ (A,)
+  type: {student_name: text, course_title: text, grade: int} @ (A,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
-    %1 = projection from %0 {} : {} @ (A,)
+    %1 = field_access %0 "student_name" : text @ (A,)
+    %2 = field_access %0 "course_title" : text @ (A,)
+    %3 = field_access %0 "grade" : int @ (A,)
+    %4 = projection from %0 {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
   result:
     [
-      {},
-      {},
-      {},
-      {}
+      {
+        "course_title": "Signals and Systems",
+        "grade": 91,
+        "student_name": "Ada"
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 88,
+        "student_name": "Grace"
+      },
+      {
+        "course_title": "VLSI Design",
+        "grade": 94,
+        "student_name": "Katherine"
+      },
+      {
+        "course_title": "Information Theory",
+        "grade": 89,
+        "student_name": "Ada"
+      }
     ]
   '''
 # ---
@@ -280,11 +467,11 @@
   ast:
     struct @0:3
       star @1:2
-  type: {}
-  plan:
-    %0 = projection {} : {}
-  result:
-    {}
+  annotation error:
+    '*' has nothing to expand
+  
+    1 | {*}
+      |  ^
   '''
 # ---
 # name: test_values[{a: 1, *}]
@@ -295,14 +482,11 @@
       named_field "a" @1:5
         literal 1 @4:5
       star @7:8
-  type: {a: int}
-  plan:
-    %0 = literal 1 : int
-    %1 = projection {a: %0} : {a: int}
-  result:
-    {
-      "a": 1
-    }
+  annotation error:
+    '*' has nothing to expand
+  
+    1 | {a: 1, *}
+      |        ^
   '''
 # ---
 # name: test_values[{a: 1, b: a + 1}]
@@ -558,6 +742,44 @@
     }
   '''
 # ---
+# name: test_values[{nothing: 1, not_a: 2, notes: 3}.{nothing, not_a, notes}]
+  '''
+  query: {nothing: 1, not_a: 2, notes: 3}.{nothing, not_a, notes}
+  ast:
+    dot @0:56
+      struct @0:32
+        named_field "nothing" @1:11
+          literal 1 @10:11
+        named_field "not_a" @13:21
+          literal 2 @20:21
+        named_field "notes" @23:31
+          literal 3 @30:31
+      struct_projection @0:56
+        struct @33:56
+          named_field "nothing" @34:41
+            name_ref "nothing" @34:41
+          named_field "not_a" @43:48
+            name_ref "not_a" @43:48
+          named_field "notes" @50:55
+            name_ref "notes" @50:55
+  type: {nothing: int, not_a: int, notes: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = literal 3 : int
+    %3 = projection {nothing: %0, not_a: %1, notes: %2} : {nothing: int, not_a: int, notes: int}
+    %4 = field_access %3 "nothing" : int
+    %5 = field_access %3 "not_a" : int
+    %6 = field_access %3 "notes" : int
+    %7 = projection {nothing: %4, not_a: %5, notes: %6} : {nothing: int, not_a: int, notes: int}
+  result:
+    {
+      "not_a": 2,
+      "notes": 3,
+      "nothing": 1
+    }
+  '''
+# ---
 # name: test_values[{outer: {inner: 1}}]
   '''
   query: {outer: {inner: 1}}
@@ -632,18 +854,19 @@
   ast:
     struct @0:28
       named_field "term" @1:27
-        path @1:27
+        dot @1:27
           name_ref "term" @1:5
-          struct_projection @1:19
-            struct @6:19
-              named_field "name" @7:11
-                name_ref "name" @7:11
-              named_field "weeks" @13:18
-                name_ref "weeks" @13:18
-          struct_projection @1:27
-            struct @20:27
-              named_field "weeks" @21:26
-                name_ref "weeks" @21:26
+          dot @1:27
+            struct_projection @1:19
+              struct @6:19
+                named_field "name" @7:11
+                  name_ref "name" @7:11
+                named_field "weeks" @13:18
+                  name_ref "weeks" @13:18
+            struct_projection @1:27
+              struct @20:27
+                named_field "weeks" @21:26
+                  name_ref "weeks" @21:26
   type: {term: {weeks: int}}
   plan:
     %0 = scan 'term' : {name: text, weeks: int}
@@ -667,7 +890,7 @@
   ast:
     struct @0:20
       named_field "term" @1:19
-        path @1:19
+        dot @1:19
           name_ref "term" @1:5
           struct_projection @1:19
             struct @6:19
@@ -697,14 +920,14 @@
   ast:
     struct @0:27
       named_field "term" @1:12
-        path @1:12
+        dot @1:12
           name_ref "term" @1:5
           struct_projection @1:12
             struct @6:12
               named_field "name" @7:11
                 name_ref "name" @7:11
       named_field "n" @14:26
-        path @17:26
+        dot @17:26
           name_ref "term" @17:21
           field_access "name" @17:26
   type: {term: {name: text}, n: text}

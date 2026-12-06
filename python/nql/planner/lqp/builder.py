@@ -1,7 +1,7 @@
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError, UnsupportedError, singleton_message
+from nql.errors import AnnotationError, UnsupportedError
 from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
@@ -10,30 +10,29 @@ from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
     Context,
+    InputField,
     InputFrame,
     OutputFrame,
     Scope,
     bound_name,
+    innermost_bound_frame,
     innermost_bound_name,
     resolve,
 )
 from nql.span import Span
-from nql.types import (
-    BoolType,
-    ElementType,
-    FieldDef,
-    FloatType,
-    IntType,
+from nql.types import default_catalog
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.catalog import TypeCatalog
+from nql.types.element import BOOL, ElementType, FieldDef, StructType
+from nql.types.type import (
     NqlType,
-    StructType,
-    TextType,
     effective_field_type,
     is_optional_at,
     present_at,
     relative_field_type,
     same_element,
+    struct_element,
 )
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 
 
 class Builder:
@@ -49,8 +48,10 @@ class Builder:
       edges into the bound node's already-built LQP.
     - Name references that cross the input frame of a projection, value
       projection or filter lower to a FieldAccessNode wrapping that input's
-      LQP, one per frame and field.
+      LQP.
     - The dot-access syntax (`.foo`) always lowers to a FieldAccessNode.
+    - There is one FieldAccessNode per producer and field, however the
+      query reads the field (`_field_access`).
     - A name reference or literal whose value is at a shorter context than
       its own is wrapped in a LiftNode over the context's input; a binary
       operator lifts an operand that is one value per row to the other
@@ -66,11 +67,24 @@ class Builder:
     described in the design doc. Static-shortcut and CSE passes belong
     in later passes (none implemented yet).
 
+    The type catalog gives literals their types. Only literals read it so
+    far: operators, aggregates, `??` and `count` still name the default
+    type catalog's constants, so another type catalog's literals would fit
+    no operator.
+
     A Builder builds one query once: construct a fresh Builder per query."""
 
-    def __init__(self, catalog: SchemaCatalog, functions: FunctionCatalog | None = None) -> None:
+    def __init__(
+        self,
+        catalog: SchemaCatalog,
+        functions: FunctionCatalog | None = None,
+        type_catalog: TypeCatalog | None = None,
+    ) -> None:
         self._catalog = catalog
         self._functions = functions if functions is not None else builtin_functions()
+        self._type_catalog = (
+            type_catalog if type_catalog is not None else default_catalog.TYPE_CATALOG
+        )
         # LQP for every AST node visited so far, keyed by `id(node)`, and for
         # a given function argument (`group`'s `by:`) its projection.
         self._built: dict[int, lqp.LQPNode] = {}
@@ -78,6 +92,10 @@ class Builder:
         # it, or for nodes the builder adds itself (lifts, group keys, `*`
         # reads) the source they stand for.
         self._spans = _NodeSpans()
+        # The read of each field of each producer built so far: one node per
+        # producer and field (`_field_access`). An early optimization, for
+        # more concise unoptimized plans; correctness does not need it.
+        self._field_accesses: dict[tuple[lqp.LQPNode, str], lqp.FieldAccessNode] = {}
         # The nodes a function passed to `apply_argument` as `to` and `it`.
         # The builder gives a function's nodes the call's span only after its
         # `build` returns, so while the argument is applied these nodes may have no
@@ -109,8 +127,18 @@ class Builder:
                 result = self._visit_literal(node, scope)
             case ast.Struct():
                 result = self._visit_struct_literal(node, scope)
-            case ast.Path():
-                result = self._visit_path(node, scope)
+            case ast.Dot():
+                result = self._visit_dot(node, scope)
+            case ast.Bracket():
+                result = self._visit_bracket(node, scope)
+            case ast.FieldAccess():
+                result = self._visit_field_access(node, self._dot_source(scope))
+            case ast.StructProjection(struct=struct):
+                source = self._dot_source(scope)
+                result = self._struct_projection(struct, source, scope)
+            case ast.ValueProjection():
+                source = self._dot_source(scope)
+                result = self._value_projection(node, source, scope)
             case ast.BinaryExpr():
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
@@ -129,7 +157,7 @@ class Builder:
                 assert_never(node)
         return self._record(node, result)
 
-    def _record(self, node: ast.Expression | ast.Step, result: lqp.LQPNode) -> lqp.LQPNode:
+    def _record(self, node: ast.Expression, result: lqp.LQPNode) -> lqp.LQPNode:
         """Record `result` as the LQP of `node`. First span wins: a node
         shared by a wrapper (`x.(e)` returns e's LQP) keeps the inner span,
         and a sibling ref keeps its definition's."""
@@ -138,7 +166,7 @@ class Builder:
         return result
 
     @staticmethod
-    def _own_span(node: ast.Expression | ast.Step) -> Span:
+    def _own_span(node: ast.Expression) -> Span:
         """The query text of `node` itself: a bracket or struct projection is
         its own `[...]` / `.{...}`, not its input."""
         match node:
@@ -150,100 +178,84 @@ class Builder:
     def _visit_literal(self, node: ast.Literal, scope: Scope) -> lqp.LQPNode:
         """A literal is one value, lifted to the context `K` with zip depth 0:
         the same value in every row."""
-        match node.value:
-            case bool():
-                element_type = BoolType()
-            case int():
-                element_type = IntType()
-            case float():
-                element_type = FloatType()
-            case str():
-                element_type = TextType()
-            case _ as unreachable:
-                raise AnnotationError(f"unexpected literal type: {type(unreachable)}", node.span)
-        literal = lqp.LiteralNode(
-            output_type=NqlType(element_type, optional=False), value=node.value
-        )
+        match node.form:
+            case "bool":
+                output_type, value = NqlType(BOOL, optional=False), node.value
+            case "int" | "float" | "text" as form:
+                output_type, value = self._type_catalog.literal(form, node.value)
+        literal = lqp.LiteralNode(output_type=output_type, value=value)
         self._spans.setdefault(literal, node.span)
         return self._lift_to_context(literal, 0, scope.context, node.span)
 
-    def _visit_path(self, node: ast.Path, scope: Scope) -> lqp.LQPNode:
-        """A path (docs/scope.md): each step is applied to each element of
-        the path before it, in the path's own scope, so a step does not see
-        the names of an earlier step's element. `path_lqp` is the LQP of the
-        path so far, and the next step is evaluated once per row of its
-        cardinality up to `depth`."""
+    def _visit_dot(self, node: ast.Dot, scope: Scope) -> lqp.LQPNode:
+        """`source.body` (docs/scope.md): `body` is built once per immediate
+        element of `source`, one axis past the context `K` when `source` is
+        a list there, or once per row of `K` when it is one value. Its first
+        step applies to that element, which the dot binds to `it`: `.f` is
+        `it.f`. The dot gives no other names, so a step sees only the names
+        of the element it is applied to."""
+        source = self.visit(node.source, scope)
         context_depth = len(scope.context.cardinality)
-        path_lqp = self.visit(node.start, scope)
-        # The first step acts on the start's immediate elements, one axis past
-        # the context, or on the start itself when it is a single value in
-        # each row of the context.
-        axes = len(path_lqp.output_type.cardinality)
-        depth = context_depth + 1 if axes > context_depth else context_depth
-        before = node.start.span
-        for step in node.steps:
-            assert id(step) not in self._built, "AST node built twice"
+        is_list = len(source.output_type.cardinality) > context_depth
+        body_context = self._step_context(
+            source, context_depth + 1 if is_list else context_depth, node.source.span
+        )
+        # The step written with the dot needs a source it supports.
+        self._check_step_input(source, scope.context, node.source.span)
+        return self.visit(node.body, scope.enter(body_context, BoundNameFrame(source)))
 
-            # A step that binds the path's elements needs an input it supports;
-            # field access skips null instead.
-            match step:
-                case ast.Bracket() if depth <= context_depth:
-                    # A bracket filters the list the path is walking: it needs
-                    # one in each row of the path's context.
-                    raise AnnotationError(
-                        singleton_message("filter", scope.context.cardinality), before
-                    )
-                case ast.StructProjection() | ast.ValueProjection() | ast.Bracket():
-                    self._check_step_input(path_lqp, scope.context, before)
-                case ast.FieldAccess():
-                    pass
+    def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
+        """`operand[p]` filters `operand`, which must be a list in each row
+        of the context `K`: `p` is evaluated once per element, one axis past
+        `K`. In a dot's body the operand is what the step on its left gives,
+        so `xs.f[p]` is `xs.(f[p])`."""
+        operand = self.visit(node.operand, scope)
+        context_depth = len(scope.context.cardinality)
 
-            # Build the step.
-            match step:
-                case ast.FieldAccess():
-                    path_lqp = self._field_access(step, path_lqp)
-                case ast.StructProjection(struct=struct):
-                    step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._struct_projection(struct, path_lqp, scope, step_context)
-                case ast.ValueProjection():
-                    step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._value_projection(step, path_lqp, scope, step_context)
-                case ast.Bracket():
-                    step_context = self._step_context(path_lqp, depth, before)
-                    path_lqp = self._filter(step, path_lqp, scope, step_context)
-            self._record(step, path_lqp)
-            before = step.span
+        # The operand must be a list in each row of `K`, of a kind filters
+        # support.
+        if len(operand.output_type.cardinality) <= context_depth:
+            raise AnnotationError(
+                "filter requires a list, but what it follows is a single value", node.operand.span
+            )
+        self._check_step_input(operand, scope.context, node.operand.span)
 
-            # The depth the next step is evaluated at: the immediate elements
-            # of this step's result, one axis deeper, or the same rows when it
-            # is a single value in each of them; a filter keeps the axes the
-            # path is walking.
-            match step:
-                case ast.FieldAccess() | ast.StructProjection() | ast.ValueProjection():
-                    axes = len(path_lqp.output_type.cardinality)
-                    depth = depth + 1 if axes > depth else depth
-                case ast.Bracket():
-                    pass
-        return path_lqp
+        # Build the predicate once per element.
+        predicate_context = self._step_context(operand, context_depth + 1, node.operand.span)
+        return self._filter(node, operand, scope, predicate_context)
 
-    def _step_context(self, path_lqp: lqp.LQPNode, depth: int, span: Span) -> Context:
-        """The context of a step over `path_lqp`, written at `span` and
-        evaluated once per row of `path_lqp`'s cardinality up to `depth`: its
-        input is `path_lqp` when that is all of its cardinality, and otherwise
-        a donor, a projection without fields at that cardinality, one `{}` per
-        row, so each field of the element is a list."""
-        cardinality = path_lqp.output_type.cardinality
+    @staticmethod
+    def _dot_source(scope: Scope) -> lqp.LQPNode:
+        """The source of the dot whose body is being built in `scope`, which
+        the step written with that dot is applied to: in `x.a[p].b`, the
+        value of `x` for `.a`. `_visit_dot` binds it to `it` in the frame it
+        pushes last, and nothing is pushed between a dot and its step."""
+        _, frame = scope.records[-1]
+        match frame:
+            case BoundNameFrame(input_lqp=source, bound_name=ast.IT):
+                return source
+            case _:
+                raise AssertionError("a step outside a dot's body")
+
+    def _step_context(self, input_lqp: lqp.LQPNode, depth: int, span: Span) -> Context:
+        """The context of what is built once per row of `input_lqp`'s
+        cardinality up to `depth`, `input_lqp` being written at `span`: a
+        dot's body or a filter predicate. Its input is `input_lqp` when that
+        is all of its cardinality, and otherwise a donor, a projection
+        without fields at that cardinality, one `{}` per row, so each field of
+        the element is a list."""
+        cardinality = input_lqp.output_type.cardinality
         if depth == len(cardinality):
-            return Context(path_lqp)
+            return Context(input_lqp)
         donor = lqp.ProjectionNode(
             output_type=NqlType(StructType(fields=()), cardinality[:depth], optional=False),
             fields=(),
-            input=path_lqp,
+            input=input_lqp,
         )
         self._spans.setdefault(donor, span)
         return Context(donor)
 
-    def _field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
+    def _visit_field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` applied to `obj`."""
         obj_type = obj.output_type
         if not isinstance(obj_type.element, StructType):
@@ -251,11 +263,23 @@ class Builder:
         obj_struct = obj_type.element
         if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
-        return lqp.FieldAccessNode(
-            output_type=effective_field_type(obj_struct.get_field(node.name).field_type, obj_type),
-            producer=obj,
-            field_name=node.name,
-        )
+        return self._field_access(obj, node.name)
+
+    def _field_access(self, producer: lqp.LQPNode, field_name: str) -> lqp.FieldAccessNode:
+        """The read of field `field_name` of `producer`'s element: one node per
+        producer and field, however the query reads it (a name, `it.f`,
+        `.f`, `*`)."""
+        key = (producer, field_name)
+        if key not in self._field_accesses:
+            producer_struct = struct_element(producer.output_type)
+            self._field_accesses[key] = lqp.FieldAccessNode(
+                output_type=effective_field_type(
+                    producer_struct.get_field(field_name).field_type, producer.output_type
+                ),
+                producer=producer,
+                field_name=field_name,
+            )
+        return self._field_accesses[key]
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> lqp.LQPNode:
         """Both operands start with the context `K`. At least one must be at
@@ -344,8 +368,11 @@ class Builder:
 
         # The element: the same on both sides, or float where one is int and the other float.
         match value_type.element, fallback_type.element:
-            case (IntType(), FloatType()) | (FloatType(), IntType()):
-                element: ElementType = FloatType()
+            case (default_catalog.INT, default_catalog.FLOAT) | (
+                default_catalog.FLOAT,
+                default_catalog.INT,
+            ):
+                element: ElementType = default_catalog.FLOAT
                 to_float = True
             case value_element, fallback_element if same_element(value_element, fallback_element):
                 element = value_element
@@ -375,10 +402,11 @@ class Builder:
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
         """A struct literal is one struct per row of its context K (`()`
         outside any). It binds nothing: `it` and every other name in it
-        resolve as around it, and `*` expands nothing."""
+        resolve as around it, and `*` expands the fields of the value bound
+        around it."""
         if node.binder is not None:
             raise AnnotationError("a struct literal takes no binder", node.binder.span)
-        projection, _ = self._visit_struct(node.fields, scope, None)
+        projection, _ = self._visit_struct(node.fields, scope)
         return projection
 
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
@@ -405,7 +433,12 @@ class Builder:
                     pass
             raise AnnotationError(f"name {node.name!r} not in scope", node.span)
         # The value where it is stored, lifted to the current context.
-        stored, resolution_context = resolved
+        resolution, resolution_context = resolved
+        match resolution:
+            case InputField(producer=producer, field_name=field_name):
+                stored = self._field_access(producer, field_name)
+            case _:
+                stored = resolution
         zip_depth = len(resolution_context)
         assert zip_depth <= len(scope.context.cardinality)
         assert zip_depth <= len(stored.output_type.cardinality)
@@ -535,7 +568,6 @@ class Builder:
                 projection, spans = builder._visit_struct(
                     struct.fields,
                     scope.enter(Context(to), *input_frames, bound_name_frame),
-                    input_frame,
                 )
                 builder._spans.setdefault(projection, struct.span)
                 if it is not None:
@@ -573,9 +605,9 @@ class Builder:
     def _filter(
         self, node: ast.Bracket, input_lqp: lqp.LQPNode, scope: Scope, context: Context
     ) -> lqp.LQPNode:
-        """The bracket `[p]` over `input_lqp`: it filters the last of the
-        axes the path is walking, with `p` evaluated once per row of
-        `context`, the step's."""
+        """The bracket `[p]` over `input_lqp`: it filters the immediate
+        elements of `input_lqp`, the last axis of `context`, with `p`
+        evaluated once per row of `context`."""
         input_type = input_lqp.output_type
         input_cardinality = input_type.cardinality
         depth = len(context.cardinality)
@@ -591,7 +623,7 @@ class Builder:
                 "filter predicate has incompatible cardinality: it's a list for each element",
                 node.expr.span,
             )
-        if not isinstance(predicate_type.element, BoolType):
+        if predicate_type.element != BOOL:
             raise AnnotationError("filter predicate must be bool", node.expr.span)
         if predicate_type.optional:
             raise AnnotationError("filter predicate must be bool, not bool?", node.expr.span)
@@ -623,46 +655,45 @@ class Builder:
         return self.visit(node.body, scope.push(bound_name_frame))
 
     def _struct_projection(
-        self, struct: ast.Struct, input_lqp: lqp.LQPNode, scope: Scope, context: Context
+        self, struct: ast.Struct, input_lqp: lqp.LQPNode, scope: Scope
     ) -> lqp.LQPNode:
-        """The step `.{...}`: `struct` applied to each element of
-        `input_lqp`, once per row of `context`, the step's."""
+        """The step `.{...}`: `struct` applied to `input_lqp`, the source of
+        the dot whose body it starts, once per row of the context of `scope`,
+        the dot's body."""
         self._record_binder(struct.binder, input_lqp)
         input_frame = InputFrame(input_lqp)
         bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(struct.binder))
-        projection, _ = self._visit_struct(
-            struct.fields, scope.enter(context, input_frame, bound_name_frame), input_frame
-        )
+        projection, _ = self._visit_struct(struct.fields, scope.push(input_frame, bound_name_frame))
         return projection
 
     def _value_projection(
-        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope, context: Context
+        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
     ) -> lqp.LQPNode:
         """The step `.(expr)`, typed like one projection field (docs/scope.md):
-        `expr` is visited once per row of `context`, the step's, so its type
-        starts with the context's cardinality. There is no node to assemble a
-        struct: the value per element is its LQP."""
+        `expr` is visited once per row of the context of `scope`, the body of
+        the dot whose source is `input_lqp`, so its type starts with that
+        context's cardinality. There is no node to assemble a struct: the
+        value per element is its LQP."""
         self._record_binder(node.binder, input_lqp)
-        element_scope = self._element_scope(input_lqp, scope, context, node.binder)
+        element_scope = self._element_scope(input_lqp, scope, scope.context, node.binder)
         return self.visit(node.expr, element_scope)
 
     @staticmethod
     def _check_step_input(input_lqp: lqp.LQPNode, context: Context, span: Span) -> None:
-        """The input of a projection or filter is not optional at the context
-        `K`, and has no optional inner list: skipping null, and binding `it`
-        to each optional inner list (docs/types.md), are not supported yet. A
-        list that is not optional may have optional elements; the projection
-        or filter binds each as it is."""
+        """The input of a step, a dot's source or a filter's operand, built in
+        `context`, is one steps support yet: no axis of `context` is
+        optional, the input is not optional there (the list along the next
+        axis, or the value when there is none), and no list inside its
+        immediate elements is optional. Skipping null, and binding `it` to
+        each optional inner list (docs/types.md), are not supported yet. A
+        list that is not optional may have optional elements; the step binds
+        each as it is."""
         input_type = input_lqp.output_type
         depth = len(context.cardinality)
-        if is_optional_at(input_type, depth):
-            raise UnsupportedError(
-                "projections and filters on an optional value are not supported yet", span
-            )
+        if any(axis.optional for axis in context.cardinality) or is_optional_at(input_type, depth):
+            raise UnsupportedError("steps on an optional value are not supported yet", span)
         if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
-            raise UnsupportedError(
-                "projections and filters on a list of optional lists are not supported yet", span
-            )
+            raise UnsupportedError("steps on a list of optional lists are not supported yet", span)
 
     @staticmethod
     def _element_scope(
@@ -689,7 +720,6 @@ class Builder:
         self,
         fields: list[ast.Field],
         scope: Scope,
-        input_frame: InputFrame | None,
     ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
         """A struct, of a struct literal, a projection or a function argument:
         one struct per row of the context of `scope`, with a growing output frame in which
@@ -697,8 +727,8 @@ class Builder:
         what the struct is applied to: for a projection, an input frame for
         the element and a `BoundNameFrame` binding it; for a function
         argument, input frames and a `BoundNameFrame`; for a struct literal,
-        nothing (docs/scope.md). `*` expands the fields of `input_frame`;
-        without one, it expands nothing.
+        nothing (docs/scope.md). `*` expands the fields of the innermost
+        bound value, what `it` or the binder names.
 
         Fields are stored relative to the context by dropping its axes: in
         context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
@@ -725,17 +755,17 @@ class Builder:
         for field in fields:
             match field:
                 case ast.Star():
-                    if input_frame is None:
-                        # `{}` has no fields.
-                        continue
-                    star_type = input_frame.input_lqp.output_type
+                    # `*` is `f: it.f` for each field `f` of the bound value.
+                    bound_frame = innermost_bound_frame(scope)
+                    if bound_frame is None:
+                        raise AnnotationError("'*' has nothing to expand", field.span)
+                    star_type = bound_frame.input_lqp.output_type
                     if not isinstance(star_type.element, StructType):
-                        raise AnnotationError("'*' needs a struct input to expand", field.span)
+                        raise AnnotationError("'*' needs a struct to expand", field.span)
                     for field_def in star_type.element.fields:
                         if field_def.name in seen:
                             continue
-                        access = input_frame.field_access(field_def.name)
-                        assert access is not None
+                        access = self._field_access(bound_frame.input_lqp, field_def.name)
                         self._spans.setdefault(access, field.span)
                         add(field_def.name, access, field.span)
                 case ast.NamedField(name=name, expr=expr):

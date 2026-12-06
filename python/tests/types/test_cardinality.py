@@ -10,7 +10,6 @@ from nql.catalog import SchemaCatalog
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types import BoolType, FieldDef, IntType, NqlType, StructType
 from nql.types.cardinality import (
     Alignment,
     Axis,
@@ -19,6 +18,9 @@ from nql.types.cardinality import (
     Minted,
     same_cardinality,
 )
+from nql.types.default_catalog import INT
+from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.type import NqlType
 from tests.catalogs import CatalogAlignments, table_alignment
 from tests.plan_checks import Nodes, minted_by
 
@@ -52,7 +54,7 @@ def rows(*alignments: Alignment) -> lqp.ScanNode:
 
 def row_type(cardinality: Cardinality) -> NqlType:
     return NqlType(
-        StructType(fields=(FieldDef("x", NqlType(IntType(), optional=False)),)),
+        StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),)),
         cardinality=cardinality,
         optional=False,
     )
@@ -62,7 +64,7 @@ def filtered(source: lqp.LQPNode) -> lqp.FilterNode:
     """`source` filtered on its last axis, minting a fresh alignment."""
     cardinality = source.output_type.cardinality
     predicate = lqp.ScanNode(
-        output_type=NqlType(BoolType(), cardinality=cardinality, optional=False), key="keep"
+        output_type=NqlType(BOOL, cardinality=cardinality, optional=False), key="keep"
     )
     return lqp.FilterNode(
         output_type=row_type((*cardinality[:-1], axis(Alignment(Minted.ROWS)))),
@@ -95,7 +97,7 @@ def test_minting_nodes_mint_alignments_of_their_kind(
 def test_a_filter_rejects_a_catalog_alignment_as_its_rows() -> None:
     source = rows(table_alignment())
     predicate = lqp.ScanNode(
-        output_type=NqlType(BoolType(), source.output_type.cardinality, optional=False),
+        output_type=NqlType(BOOL, source.output_type.cardinality, optional=False),
         key="keep",
     )
     with pytest.raises(AssertionError, match="not minted as rows"):

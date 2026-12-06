@@ -59,7 +59,7 @@
   '''
   query: (42).{x}
   ast:
-    path @0:8
+    dot @0:8
       literal 42 @1:3
       struct_projection @0:8
         struct @5:8
@@ -76,14 +76,14 @@
   '''
   query: (degrees.years).(y => group(y.modules, by: {credits}))
   ast:
-    path @0:54
-      path @1:14
+    dot @0:54
+      dot @1:14
         name_ref "degrees" @1:8
         field_access "years" @1:14
       value_projection @0:54
         binder "y" @17:18
         call "group" @22:53
-          path @28:37
+          dot @28:37
             name_ref "y" @28:29
             field_access "modules" @28:37
           named_arg "by" @39:52
@@ -101,19 +101,74 @@
   '''
   query: (degrees.years)[year > 1]
   ast:
-    path @0:25
-      path @1:14
+    bracket @0:25
+      dot @1:14
         name_ref "degrees" @1:8
         field_access "years" @1:14
-      bracket @0:25
-        binary_expr > @16:24
-          name_ref "year" @16:20
-          literal 1 @23:24
+      binary_expr > @16:24
+        name_ref "year" @16:20
+        literal 1 @23:24
   annotation error:
     filter predicate has incompatible cardinality: it's a list for each element
   
     1 | (degrees.years)[year > 1]
       |                 ^^^^^^^^
+  '''
+# ---
+# name: test_errors[(students.cohort)[cohort >= 2024]]
+  '''
+  query: (students.cohort)[cohort >= 2024]
+  ast:
+    bracket @0:33
+      dot @1:16
+        name_ref "students" @1:9
+        field_access "cohort" @1:16
+      binary_expr >= @18:32
+        name_ref "cohort" @18:24
+        literal 2024 @28:32
+  annotation error:
+    name 'cohort' not in scope
+  
+    1 | (students.cohort)[cohort >= 2024]
+      |                   ^^^^^^
+  '''
+# ---
+# name: test_errors[(students.cohort)[students.cohort >= 2024]]
+  '''
+  query: (students.cohort)[students.cohort >= 2024]
+  ast:
+    bracket @0:42
+      dot @1:16
+        name_ref "students" @1:9
+        field_access "cohort" @1:16
+      binary_expr >= @18:41
+        dot @18:33
+          name_ref "students" @18:26
+          field_access "cohort" @18:33
+        literal 2024 @37:41
+  annotation error:
+    filter predicate has incompatible cardinality: it's a list for each element
+  
+    1 | (students.cohort)[students.cohort >= 2024]
+      |                   ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_errors[(students.cohort)[value >= 2024]]
+  '''
+  query: (students.cohort)[value >= 2024]
+  ast:
+    bracket @0:32
+      dot @1:16
+        name_ref "students" @1:9
+        field_access "cohort" @1:16
+      binary_expr >= @18:31
+        name_ref "value" @18:23
+        literal 2024 @27:31
+  annotation error:
+    name 'value' not in scope
+  
+    1 | (students.cohort)[value >= 2024]
+      |                   ^^^^^
   '''
 # ---
 # name: test_errors[-"x"]
@@ -305,7 +360,7 @@
   query: all(students.name)
   ast:
     call "all" @0:18
-      path @4:17
+      dot @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
   annotation error:
@@ -322,7 +377,7 @@
     call "any" @0:29
       call "any" @4:28
         binary_expr > @8:27
-          path @8:23
+          dot @8:23
             name_ref "students" @8:16
             field_access "cohort" @8:23
           literal 0 @26:27
@@ -339,14 +394,16 @@
   ast:
     call "any" @0:39
       binary_expr > @4:38
-        path @4:33
+        dot @4:33
           name_ref "degrees" @4:11
-          field_access "years" @4:17
-          field_access "modules" @4:25
-          field_access "credits" @4:33
+          dot @4:33
+            field_access "years" @4:17
+            dot @4:33
+              field_access "modules" @4:25
+              field_access "credits" @4:33
         literal 20 @36:38
   annotation error:
-    aggregate 'any' takes scalar elements, but each element here is a list; flatten first: any(flatten(...))
+    aggregate 'any' takes a list of scalar elements, but each element here is a list; flatten first: any(flatten(...))
   
     1 | any(degrees.years.modules.credits > 20)
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -370,7 +427,7 @@
   query: any(students.cohort)
   ast:
     call "any" @0:20
-      path @4:19
+      dot @4:19
         name_ref "students" @4:12
         field_access "cohort" @4:19
   annotation error:
@@ -436,7 +493,7 @@
   query: avg(students.name)
   ast:
     call "avg" @0:18
-      path @4:17
+      dot @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
   annotation error:
@@ -451,15 +508,16 @@
   query: avg(students.{flag: cohort >= 2024}.flag)
   ast:
     call "avg" @0:41
-      path @4:40
+      dot @4:40
         name_ref "students" @4:12
-        struct_projection @4:35
-          struct @13:35
-            named_field "flag" @14:34
-              binary_expr >= @20:34
-                name_ref "cohort" @20:26
-                literal 2024 @30:34
-        field_access "flag" @4:40
+        dot @4:40
+          struct_projection @4:35
+            struct @13:35
+              named_field "flag" @14:34
+                binary_expr >= @20:34
+                  name_ref "cohort" @20:26
+                  literal 2024 @30:34
+          field_access "flag" @4:40
   annotation error:
     aggregate 'avg' not supported for this type
   
@@ -631,7 +689,7 @@
   '''
   query: count.x
   ast:
-    path @0:7
+    dot @0:7
       name_ref "count" @0:5
       field_access "x" @0:7
   annotation error:
@@ -645,10 +703,9 @@
   '''
   query: count[1]
   ast:
-    path @0:8
+    bracket @0:8
       name_ref "count" @0:5
-      bracket @0:8
-        literal 1 @6:7
+      literal 1 @6:7
   annotation error:
     name 'count' not in scope
   
@@ -673,18 +730,20 @@
   query: courses.lectures.week + courses.lectures[week > 1].week
   ast:
     binary_expr + @0:55
-      path @0:21
+      dot @0:21
         name_ref "courses" @0:7
-        field_access "lectures" @0:16
-        field_access "week" @0:21
-      path @24:55
+        dot @0:21
+          field_access "lectures" @0:16
+          field_access "week" @0:21
+      dot @24:55
         name_ref "courses" @24:31
-        field_access "lectures" @24:40
-        bracket @24:50
-          binary_expr > @41:49
-            name_ref "week" @41:45
-            literal 1 @48:49
-        field_access "week" @24:55
+        dot @24:55
+          bracket @24:50
+            field_access "lectures" @24:40
+            binary_expr > @41:49
+              name_ref "week" @41:45
+              literal 1 @48:49
+          field_access "week" @24:55
   annotation error:
     operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
@@ -697,11 +756,12 @@
   query: courses.lectures.week + courses.title
   ast:
     binary_expr + @0:37
-      path @0:21
+      dot @0:21
         name_ref "courses" @0:7
-        field_access "lectures" @0:16
-        field_access "week" @0:21
-      path @24:37
+        dot @0:21
+          field_access "lectures" @0:16
+          field_access "week" @0:21
+      dot @24:37
         name_ref "courses" @24:31
         field_access "title" @24:37
   annotation error:
@@ -715,15 +775,16 @@
   '''
   query: courses.lectures.{week, s: staff_name}
   ast:
-    path @0:38
+    dot @0:38
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      struct_projection @0:38
-        struct @17:38
-          named_field "week" @18:22
-            name_ref "week" @18:22
-          named_field "s" @24:37
-            name_ref "staff_name" @27:37
+      dot @0:38
+        field_access "lectures" @0:16
+        struct_projection @0:38
+          struct @17:38
+            named_field "week" @18:22
+              name_ref "week" @18:22
+            named_field "s" @24:37
+              name_ref "staff_name" @27:37
   annotation error:
     name 'staff_name' not in scope
   
@@ -735,12 +796,12 @@
   '''
   query: courses.lectures[courses.staff_name = "Mead"]
   ast:
-    path @0:45
+    dot @0:45
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
       bracket @0:45
+        field_access "lectures" @0:16
         binary_expr = @17:44
-          path @17:35
+          dot @17:35
             name_ref "courses" @17:24
             field_access "staff_name" @17:35
           literal 'Mead' @38:44
@@ -755,18 +816,19 @@
   '''
   query: courses.lectures[week > count(labs)].{week}
   ast:
-    path @0:43
+    dot @0:43
       name_ref "courses" @0:7
-      field_access "lectures" @0:16
-      bracket @0:36
-        binary_expr > @17:35
-          name_ref "week" @17:21
-          call "count" @24:35
-            name_ref "labs" @30:34
-      struct_projection @0:43
-        struct @37:43
-          named_field "week" @38:42
-            name_ref "week" @38:42
+      dot @0:43
+        bracket @0:36
+          field_access "lectures" @0:16
+          binary_expr > @17:35
+            name_ref "week" @17:21
+            call "count" @24:35
+              name_ref "labs" @30:34
+        struct_projection @0:43
+          struct @37:43
+            named_field "week" @38:42
+              name_ref "week" @38:42
   annotation error:
     name 'labs' not in scope
   
@@ -778,12 +840,12 @@
   '''
   query: courses.{a: lectures.week, b: a + a}
   ast:
-    path @0:36
+    dot @0:36
       name_ref "courses" @0:7
       struct_projection @0:36
         struct @8:36
           named_field "a" @9:25
-            path @12:25
+            dot @12:25
               name_ref "lectures" @12:20
               field_access "week" @12:25
           named_field "b" @27:35
@@ -801,14 +863,14 @@
   '''
   query: courses.{n: sum(sum(lectures.week))}
   ast:
-    path @0:36
+    dot @0:36
       name_ref "courses" @0:7
       struct_projection @0:36
         struct @8:36
           named_field "n" @9:35
             call "sum" @12:35
               call "sum" @16:34
-                path @20:33
+                dot @20:33
                   name_ref "lectures" @20:28
                   field_access "week" @20:33
   annotation error:
@@ -822,16 +884,16 @@
   '''
   query: courses.{q: lectures.week + lectures.week}
   ast:
-    path @0:42
+    dot @0:42
       name_ref "courses" @0:7
       struct_projection @0:42
         struct @8:42
           named_field "q" @9:41
             binary_expr + @12:41
-              path @12:25
+              dot @12:25
                 name_ref "lectures" @12:20
                 field_access "week" @12:25
-              path @28:41
+              dot @28:41
                 name_ref "lectures" @28:36
                 field_access "week" @28:41
   annotation error:
@@ -845,12 +907,12 @@
   '''
   query: courses.{x: lectures.{g: group(it)}}
   ast:
-    path @0:36
+    dot @0:36
       name_ref "courses" @0:7
       struct_projection @0:36
         struct @8:36
           named_field "x" @9:35
-            path @12:35
+            dot @12:35
               name_ref "lectures" @12:20
               struct_projection @12:35
                 struct @21:35
@@ -868,24 +930,23 @@
   '''
   query: courses.{x: lectures.{y: it[week > 1]}}
   ast:
-    path @0:39
+    dot @0:39
       name_ref "courses" @0:7
       struct_projection @0:39
         struct @8:39
           named_field "x" @9:38
-            path @12:38
+            dot @12:38
               name_ref "lectures" @12:20
               struct_projection @12:38
                 struct @21:38
                   named_field "y" @22:37
-                    path @25:37
+                    bracket @25:37
                       name_ref "it" @25:27
-                      bracket @25:37
-                        binary_expr > @28:36
-                          name_ref "week" @28:32
-                          literal 1 @35:36
+                      binary_expr > @28:36
+                        name_ref "week" @28:32
+                        literal 1 @35:36
   annotation error:
-    filter requires a non-singleton input; this is a single value per enclosing row
+    filter requires a list, but what it follows is a single value
   
     1 | courses.{x: lectures.{y: it[week > 1]}}
       |                          ^^
@@ -895,19 +956,18 @@
   '''
   query: courses.{x: title[title = "VLSI Design"]}
   ast:
-    path @0:41
+    dot @0:41
       name_ref "courses" @0:7
       struct_projection @0:41
         struct @8:41
           named_field "x" @9:40
-            path @12:40
+            bracket @12:40
               name_ref "title" @12:17
-              bracket @12:40
-                binary_expr = @18:39
-                  name_ref "title" @18:23
-                  literal 'VLSI Design' @26:39
+              binary_expr = @18:39
+                name_ref "title" @18:23
+                literal 'VLSI Design' @26:39
   annotation error:
-    filter requires a non-singleton input; this is a single value per enclosing row
+    filter requires a list, but what it follows is a single value
   
     1 | courses.{x: title[title = "VLSI Design"]}
       |             ^^^^^
@@ -917,7 +977,7 @@
   '''
   query: courses.{x: {a: 1, a: 2}}
   ast:
-    path @0:25
+    dot @0:25
       name_ref "courses" @0:7
       struct_projection @0:25
         struct @8:25
@@ -938,21 +998,20 @@
   '''
   query: courses[any(lectures.week > 1 and lectures.week < 3)]
   ast:
-    path @0:53
+    bracket @0:53
       name_ref "courses" @0:7
-      bracket @0:53
-        call "any" @8:52
-          binary_expr and @12:51
-            binary_expr > @12:29
-              path @12:25
-                name_ref "lectures" @12:20
-                field_access "week" @12:25
-              literal 1 @28:29
-            binary_expr < @34:51
-              path @34:47
-                name_ref "lectures" @34:42
-                field_access "week" @34:47
-              literal 3 @50:51
+      call "any" @8:52
+        binary_expr and @12:51
+          binary_expr > @12:29
+            dot @12:25
+              name_ref "lectures" @12:20
+              field_access "week" @12:25
+            literal 1 @28:29
+          binary_expr < @34:51
+            dot @34:47
+              name_ref "lectures" @34:42
+              field_access "week" @34:47
+            literal 3 @50:51
   annotation error:
     operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
@@ -964,12 +1023,13 @@
   '''
   query: degrees.years.(count(it))
   ast:
-    path @0:25
+    dot @0:25
       name_ref "degrees" @0:7
-      field_access "years" @0:13
-      value_projection @0:25
-        call "count" @15:24
-          name_ref "it" @21:23
+      dot @0:25
+        field_access "years" @0:13
+        value_projection @0:25
+          call "count" @15:24
+            name_ref "it" @21:23
   annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
@@ -981,18 +1041,19 @@
   '''
   query: degrees.{c: sum(years.modules.credits)}
   ast:
-    path @0:39
+    dot @0:39
       name_ref "degrees" @0:7
       struct_projection @0:39
         struct @8:39
           named_field "c" @9:38
             call "sum" @12:38
-              path @16:37
+              dot @16:37
                 name_ref "years" @16:21
-                field_access "modules" @16:29
-                field_access "credits" @16:37
+                dot @16:37
+                  field_access "modules" @16:29
+                  field_access "credits" @16:37
   annotation error:
-    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+    aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | degrees.{c: sum(years.modules.credits)}
       |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1002,24 +1063,25 @@
   '''
   query: degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
   ast:
-    path @0:58
+    dot @0:58
       name_ref "degrees" @0:7
       struct_projection @0:58
         struct @8:58
           named_field "d" @9:14
             name_ref "it" @12:14
           named_field "x" @16:57
-            path @19:57
+            dot @19:57
               name_ref "degrees" @19:26
               struct_projection @19:57
                 struct @27:57
                   named_field "a" @28:56
                     binary_expr + @31:56
-                      path @31:43
+                      dot @31:43
                         name_ref "d" @31:32
-                        field_access "years" @31:38
-                        field_access "year" @31:43
-                      path @46:56
+                        dot @31:43
+                          field_access "years" @31:38
+                          field_access "year" @31:43
+                      dot @46:56
                         name_ref "years" @46:51
                         field_access "year" @46:56
   annotation error:
@@ -1033,18 +1095,19 @@
   '''
   query: degrees.{n: count(years)}.{m: count(n)}
   ast:
-    path @0:39
+    dot @0:39
       name_ref "degrees" @0:7
-      struct_projection @0:25
-        struct @8:25
-          named_field "n" @9:24
-            call "count" @12:24
-              name_ref "years" @18:23
-      struct_projection @0:39
-        struct @26:39
-          named_field "m" @27:38
-            call "count" @30:38
-              name_ref "n" @36:37
+      dot @0:39
+        struct_projection @0:25
+          struct @8:25
+            named_field "n" @9:24
+              call "count" @12:24
+                name_ref "years" @18:23
+        struct_projection @0:39
+          struct @26:39
+            named_field "m" @27:38
+              call "count" @30:38
+                name_ref "n" @36:37
   annotation error:
     aggregate 'count' operand has nothing to fold beneath the enclosing context
   
@@ -1056,17 +1119,18 @@
   '''
   query: degrees.{x: years.modules.credits + years.year}
   ast:
-    path @0:47
+    dot @0:47
       name_ref "degrees" @0:7
       struct_projection @0:47
         struct @8:47
           named_field "x" @9:46
             binary_expr + @12:46
-              path @12:33
+              dot @12:33
                 name_ref "years" @12:17
-                field_access "modules" @12:25
-                field_access "credits" @12:33
-              path @36:46
+                dot @12:33
+                  field_access "modules" @12:25
+                  field_access "credits" @12:33
+              dot @36:46
                 name_ref "years" @36:41
                 field_access "year" @36:46
   annotation error:
@@ -1170,10 +1234,10 @@
         struct @19:53
           named_field "k" @20:52
             binary_expr + @23:52
-              path @23:36
+              dot @23:36
                 name_ref "lectures" @23:31
                 field_access "week" @23:36
-              path @39:52
+              dot @39:52
                 name_ref "lectures" @39:47
                 field_access "week" @39:52
   annotation error:
@@ -1192,7 +1256,7 @@
       named_arg "by" @15:36
         struct @19:36
           named_field "lectures" @20:35
-            path @20:35
+            dot @20:35
               name_ref "lectures" @20:28
               struct_projection @20:35
                 struct @29:35
@@ -1214,12 +1278,11 @@
       named_arg "by" @15:39
         struct @19:39
           named_field "lectures" @20:38
-            path @20:38
+            bracket @20:38
               name_ref "lectures" @20:28
-              bracket @20:38
-                binary_expr > @29:37
-                  name_ref "week" @29:33
-                  literal 1 @36:37
+              binary_expr > @29:37
+                name_ref "week" @29:33
+                literal 1 @36:37
   annotation error:
     group key 'lectures' is not a pure field reference; give the key another name, e.g. {k: ...}
   
@@ -1241,11 +1304,11 @@
         struct @39:62
           named_field "t" @40:61
             call "sum" @43:61
-              path @47:60
+              dot @47:60
                 name_ref "lectures" @47:55
                 field_access "week" @47:60
   annotation error:
-    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+    aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | group(courses, by: {staff_name}, into: {t: sum(lectures.week)})
       |                                            ^^^^^^^^^^^^^^^^^^
@@ -1394,18 +1457,19 @@
   '''
   query: group(results, by: {student_name}).value.{student_name}
   ast:
-    path @0:55
+    dot @0:55
       call "group" @0:34
         name_ref "results" @6:13
         named_arg "by" @15:33
           struct @19:33
             named_field "student_name" @20:32
               name_ref "student_name" @20:32
-      field_access "value" @0:40
-      struct_projection @0:55
-        struct @41:55
-          named_field "student_name" @42:54
-            name_ref "student_name" @42:54
+      dot @0:55
+        field_access "value" @0:40
+        struct_projection @0:55
+          struct @41:55
+            named_field "student_name" @42:54
+              name_ref "student_name" @42:54
   annotation error:
     name 'student_name' not in scope
   
@@ -1417,7 +1481,7 @@
   '''
   query: group(results, by: {student_name}).{d: value.grade - value.grade}
   ast:
-    path @0:65
+    dot @0:65
       call "group" @0:34
         name_ref "results" @6:13
         named_arg "by" @15:33
@@ -1428,10 +1492,10 @@
         struct @35:65
           named_field "d" @36:64
             binary_expr - @39:64
-              path @39:50
+              dot @39:50
                 name_ref "value" @39:44
                 field_access "grade" @39:50
-              path @53:64
+              dot @53:64
                 name_ref "value" @53:58
                 field_access "grade" @53:64
   annotation error:
@@ -1445,7 +1509,7 @@
   '''
   query: group(results, by: {student_name}).{grade}
   ast:
-    path @0:42
+    dot @0:42
       call "group" @0:34
         name_ref "results" @6:13
         named_arg "by" @15:33
@@ -1467,7 +1531,7 @@
   '''
   query: group(results, by: {student_name}).{student_name, names: value.student_name}
   ast:
-    path @0:76
+    dot @0:76
       call "group" @0:34
         name_ref "results" @6:13
         named_arg "by" @15:33
@@ -1479,7 +1543,7 @@
           named_field "student_name" @36:48
             name_ref "student_name" @36:48
           named_field "names" @50:75
-            path @57:75
+            dot @57:75
               name_ref "value" @57:62
               field_access "student_name" @57:75
   annotation error:
@@ -1613,7 +1677,7 @@
       named_arg "into" @35:58
         struct @41:58
           named_field "x" @42:57
-            path @45:57
+            dot @45:57
               name_ref "it" @45:47
               value_projection @45:57
                 binder "r" @49:50
@@ -1638,7 +1702,7 @@
       named_arg "into" @35:75
         struct @41:75
           named_field "x" @42:74
-            path @45:74
+            dot @45:74
               name_ref "it" @45:47
               struct_projection @45:74
                 struct @48:74
@@ -1646,7 +1710,7 @@
                     binary_expr - @52:73
                       name_ref "grade" @52:57
                       call "avg" @60:73
-                        path @64:72
+                        dot @64:72
                           name_ref "it" @64:66
                           field_access "grade" @64:72
   annotation error:
@@ -1903,7 +1967,7 @@
   query: group(students.cohort, by: {cohort})
   ast:
     call "group" @0:36
-      path @6:21
+      dot @6:21
         name_ref "students" @6:14
         field_access "cohort" @6:21
       named_arg "by" @23:35
@@ -1992,7 +2056,7 @@
   query: max(students.name)
   ast:
     call "max" @0:18
-      path @4:17
+      dot @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
   annotation error:
@@ -2007,15 +2071,16 @@
   query: max(students.{flag: cohort >= 2024}.flag)
   ast:
     call "max" @0:41
-      path @4:40
+      dot @4:40
         name_ref "students" @4:12
-        struct_projection @4:35
-          struct @13:35
-            named_field "flag" @14:34
-              binary_expr >= @20:34
-                name_ref "cohort" @20:26
-                literal 2024 @30:34
-        field_access "flag" @4:40
+        dot @4:40
+          struct_projection @4:35
+            struct @13:35
+              named_field "flag" @14:34
+                binary_expr >= @20:34
+                  name_ref "cohort" @20:26
+                  literal 2024 @30:34
+          field_access "flag" @4:40
   annotation error:
     aggregate 'max' not supported for this type
   
@@ -2069,7 +2134,7 @@
   query: min(students.name)
   ast:
     call "min" @0:18
-      path @4:17
+      dot @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
   annotation error:
@@ -2084,15 +2149,16 @@
   query: min(students.{flag: cohort >= 2024}.flag)
   ast:
     call "min" @0:41
-      path @4:40
+      dot @4:40
         name_ref "students" @4:12
-        struct_projection @4:35
-          struct @13:35
-            named_field "flag" @14:34
-              binary_expr >= @20:34
-                name_ref "cohort" @20:26
-                literal 2024 @30:34
-        field_access "flag" @4:40
+        dot @4:40
+          struct_projection @4:35
+            struct @13:35
+              named_field "flag" @14:34
+                binary_expr >= @20:34
+                  name_ref "cohort" @20:26
+                  literal 2024 @30:34
+          field_access "flag" @4:40
   annotation error:
     aggregate 'min' not supported for this type
   
@@ -2146,10 +2212,10 @@
   query: students.cohort + students.cohort
   ast:
     binary_expr + @0:33
-      path @0:15
+      dot @0:15
         name_ref "students" @0:8
         field_access "cohort" @0:15
-      path @18:33
+      dot @18:33
         name_ref "students" @18:26
         field_access "cohort" @18:33
   annotation error:
@@ -2164,12 +2230,12 @@
   query: students.cohort + students[cohort >= 2024].cohort
   ast:
     binary_expr + @0:49
-      path @0:15
+      dot @0:15
         name_ref "students" @0:8
         field_access "cohort" @0:15
-      path @18:49
-        name_ref "students" @18:26
+      dot @18:49
         bracket @18:42
+          name_ref "students" @18:26
           binary_expr >= @27:41
             name_ref "cohort" @27:33
             literal 2024 @37:41
@@ -2186,10 +2252,10 @@
   query: students.cohort = students.cohort
   ast:
     binary_expr = @0:33
-      path @0:15
+      dot @0:15
         name_ref "students" @0:8
         field_access "cohort" @0:15
-      path @18:33
+      dot @18:33
         name_ref "students" @18:26
         field_access "cohort" @18:33
   annotation error:
@@ -2205,12 +2271,12 @@
   ast:
     binary_expr and @0:49
       binary_expr > @0:22
-        path @0:15
+        dot @0:15
           name_ref "students" @0:8
           field_access "cohort" @0:15
         literal 2023 @18:22
       binary_expr < @27:49
-        path @27:42
+        dot @27:42
           name_ref "students" @27:35
           field_access "cohort" @27:42
         literal 2025 @45:49
@@ -2221,75 +2287,20 @@
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_errors[students.cohort[cohort >= 2024]]
-  '''
-  query: students.cohort[cohort >= 2024]
-  ast:
-    path @0:31
-      name_ref "students" @0:8
-      field_access "cohort" @0:15
-      bracket @0:31
-        binary_expr >= @16:30
-          name_ref "cohort" @16:22
-          literal 2024 @26:30
-  annotation error:
-    name 'cohort' not in scope
-  
-    1 | students.cohort[cohort >= 2024]
-      |                 ^^^^^^
-  '''
-# ---
-# name: test_errors[students.cohort[students.cohort >= 2024]]
-  '''
-  query: students.cohort[students.cohort >= 2024]
-  ast:
-    path @0:40
-      name_ref "students" @0:8
-      field_access "cohort" @0:15
-      bracket @0:40
-        binary_expr >= @16:39
-          path @16:31
-            name_ref "students" @16:24
-            field_access "cohort" @16:31
-          literal 2024 @35:39
-  annotation error:
-    filter predicate has incompatible cardinality: it's a list for each element
-  
-    1 | students.cohort[students.cohort >= 2024]
-      |                 ^^^^^^^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_errors[students.cohort[value >= 2024]]
-  '''
-  query: students.cohort[value >= 2024]
-  ast:
-    path @0:30
-      name_ref "students" @0:8
-      field_access "cohort" @0:15
-      bracket @0:30
-        binary_expr >= @16:29
-          name_ref "value" @16:21
-          literal 2024 @25:29
-  annotation error:
-    name 'value' not in scope
-  
-    1 | students.cohort[value >= 2024]
-      |                 ^^^^^
-  '''
-# ---
 # name: test_errors[students.{c: cohort}.c + students.cohort]
   '''
   query: students.{c: cohort}.c + students.cohort
   ast:
     binary_expr + @0:40
-      path @0:22
+      dot @0:22
         name_ref "students" @0:8
-        struct_projection @0:20
-          struct @9:20
-            named_field "c" @10:19
-              name_ref "cohort" @13:19
-        field_access "c" @0:22
-      path @25:40
+        dot @0:22
+          struct_projection @0:20
+            struct @9:20
+              named_field "c" @10:19
+                name_ref "cohort" @13:19
+          field_access "c" @0:22
+      dot @25:40
         name_ref "students" @25:33
         field_access "cohort" @25:40
   annotation error:
@@ -2305,7 +2316,7 @@
     students.{name, -- a comment
       nope}
   ast:
-    path @0:36
+    dot @0:36
       name_ref "students" @0:8
       struct_projection @0:36
         struct @9:36
@@ -2325,19 +2336,18 @@
   '''
   query: students.{x: cohort, x[it > 0]}
   ast:
-    path @0:31
+    dot @0:31
       name_ref "students" @0:8
       struct_projection @0:31
         struct @9:31
           named_field "x" @10:19
             name_ref "cohort" @13:19
           named_field "x" @21:30
-            path @21:30
+            bracket @21:30
               name_ref "x" @21:22
-              bracket @21:30
-                binary_expr > @23:29
-                  name_ref "it" @23:25
-                  literal 0 @28:29
+              binary_expr > @23:29
+                name_ref "it" @23:25
+                literal 0 @28:29
   annotation error:
     duplicate field 'x'
   
@@ -2349,10 +2359,9 @@
   '''
   query: students[cohort]
   ast:
-    path @0:16
+    bracket @0:16
       name_ref "students" @0:8
-      bracket @0:16
-        name_ref "cohort" @9:15
+      name_ref "cohort" @9:15
   annotation error:
     filter predicate must be bool
   
@@ -2364,14 +2373,13 @@
   '''
   query: students[results.grade > 90]
   ast:
-    path @0:28
+    bracket @0:28
       name_ref "students" @0:8
-      bracket @0:28
-        binary_expr > @9:27
-          path @9:22
-            name_ref "results" @9:16
-            field_access "grade" @9:22
-          literal 90 @25:27
+      binary_expr > @9:27
+        dot @9:22
+          name_ref "results" @9:16
+          field_access "grade" @9:22
+        literal 90 @25:27
   annotation error:
     filter predicate has incompatible cardinality: it's a list for each element
   
@@ -2409,7 +2417,7 @@
   query: sum(courses.lectures)
   ast:
     call "sum" @0:21
-      path @4:20
+      dot @4:20
         name_ref "courses" @4:11
         field_access "lectures" @4:20
   annotation error:
@@ -2424,10 +2432,11 @@
   query: sum(courses.lectures.title)
   ast:
     call "sum" @0:27
-      path @4:26
+      dot @4:26
         name_ref "courses" @4:11
-        field_access "lectures" @4:20
-        field_access "title" @4:26
+        dot @4:26
+          field_access "lectures" @4:20
+          field_access "title" @4:26
   annotation error:
     aggregate 'sum' not supported for this type
   
@@ -2441,14 +2450,16 @@
   ast:
     call "sum" @0:50
       binary_expr * @4:49
-        path @4:25
+        dot @4:25
           name_ref "courses" @4:11
-          field_access "lectures" @4:20
-          field_access "week" @4:25
-        path @28:49
+          dot @4:25
+            field_access "lectures" @4:20
+            field_access "week" @4:25
+        dot @28:49
           name_ref "courses" @28:35
-          field_access "lectures" @28:44
-          field_access "week" @28:49
+          dot @28:49
+            field_access "lectures" @28:44
+            field_access "week" @28:49
   annotation error:
     operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
@@ -2461,12 +2472,13 @@
   query: sum(courses.lectures.week)
   ast:
     call "sum" @0:26
-      path @4:25
+      dot @4:25
         name_ref "courses" @4:11
-        field_access "lectures" @4:20
-        field_access "week" @4:25
+        dot @4:25
+          field_access "lectures" @4:20
+          field_access "week" @4:25
   annotation error:
-    aggregate 'sum' takes scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+    aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
     1 | sum(courses.lectures.week)
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2490,7 +2502,7 @@
   query: sum(students.name)
   ast:
     call "sum" @0:18
-      path @4:17
+      dot @4:17
         name_ref "students" @4:12
         field_access "name" @4:17
   annotation error:
@@ -2505,15 +2517,16 @@
   query: sum(students.{flag: cohort >= 2024}.flag)
   ast:
     call "sum" @0:41
-      path @4:40
+      dot @4:40
         name_ref "students" @4:12
-        struct_projection @4:35
-          struct @13:35
-            named_field "flag" @14:34
-              binary_expr >= @20:34
-                name_ref "cohort" @20:26
-                literal 2024 @30:34
-        field_access "flag" @4:40
+        dot @4:40
+          struct_projection @4:35
+            struct @13:35
+              named_field "flag" @14:34
+                binary_expr >= @20:34
+                  name_ref "cohort" @20:26
+                  literal 2024 @30:34
+          field_access "flag" @4:40
   annotation error:
     aggregate 'sum' not supported for this type
   
@@ -2528,10 +2541,11 @@
     call "sum" @0:40
       call "sum" @4:39
         call "flatten" @8:38
-          path @16:37
+          dot @16:37
             name_ref "courses" @16:23
-            field_access "lectures" @16:32
-            field_access "week" @16:37
+            dot @16:37
+              field_access "lectures" @16:32
+              field_access "week" @16:37
   annotation error:
     aggregate 'sum' operand has nothing to fold beneath the enclosing context
   
@@ -2545,7 +2559,7 @@
   ast:
     call "sum" @0:25
       call "sum" @4:24
-        path @8:23
+        dot @8:23
           name_ref "students" @8:16
           field_access "cohort" @8:23
   annotation error:
@@ -2628,16 +2642,17 @@
   '''
   query: {a: 1}.{}.{b: a}
   ast:
-    path @0:16
+    dot @0:16
       struct @0:6
         named_field "a" @1:5
           literal 1 @4:5
-      struct_projection @0:9
-        struct @7:9
-      struct_projection @0:16
-        struct @10:16
-          named_field "b" @11:15
-            name_ref "a" @14:15
+      dot @0:16
+        struct_projection @0:9
+          struct @7:9
+        struct_projection @0:16
+          struct @10:16
+            named_field "b" @11:15
+              name_ref "a" @14:15
   annotation error:
     name 'a' not in scope
   
@@ -2683,7 +2698,7 @@
   '''
   query: {count: 1}.{n: count(count)}
   ast:
-    path @0:28
+    dot @0:28
       struct @0:10
         named_field "count" @1:9
           literal 1 @8:9
@@ -2705,7 +2720,7 @@
     {f: 1}.{y: f
     (1)}
   ast:
-    path @0:17
+    dot @0:17
       struct @0:6
         named_field "f" @1:5
           literal 1 @4:5
@@ -2743,7 +2758,7 @@
   '''
   query: {x: 1, y: 2}.{*, x: 99}
   ast:
-    path @0:23
+    dot @0:23
       struct @0:12
         named_field "x" @1:5
           literal 1 @4:5
@@ -2782,7 +2797,7 @@
   '''
   query: {x: 1, y: {z: 2}}.{z}
   ast:
-    path @0:21
+    dot @0:21
       struct @0:17
         named_field "x" @1:5
           literal 1 @4:5
@@ -2823,12 +2838,13 @@
   '''
   query: {x: 1}.x.z
   ast:
-    path @0:10
+    dot @0:10
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
-      field_access "x" @0:8
-      field_access "z" @0:10
+      dot @0:10
+        field_access "x" @0:8
+        field_access "z" @0:10
   annotation error:
     cannot access field on non-struct type
   
@@ -2840,7 +2856,7 @@
   '''
   query: {x: 1}.y
   ast:
-    path @0:8
+    dot @0:8
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -2856,7 +2872,7 @@
   '''
   query: {x: 1}.{*, x}
   ast:
-    path @0:13
+    dot @0:13
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -2876,20 +2892,21 @@
   '''
   query: {x: 1}.{a: x + 1}.{b: x}
   ast:
-    path @0:24
+    dot @0:24
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
-      struct_projection @0:17
-        struct @7:17
-          named_field "a" @8:16
-            binary_expr + @11:16
-              name_ref "x" @11:12
-              literal 1 @15:16
-      struct_projection @0:24
-        struct @18:24
-          named_field "b" @19:23
-            name_ref "x" @22:23
+      dot @0:24
+        struct_projection @0:17
+          struct @7:17
+            named_field "a" @8:16
+              binary_expr + @11:16
+                name_ref "x" @11:12
+                literal 1 @15:16
+        struct_projection @0:24
+          struct @18:24
+            named_field "b" @19:23
+              name_ref "x" @22:23
   annotation error:
     name 'x' not in scope
   
@@ -2901,18 +2918,19 @@
   '''
   query: {x: 1}.{a: x}.{x}
   ast:
-    path @0:17
+    dot @0:17
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
-      struct_projection @0:13
-        struct @7:13
-          named_field "a" @8:12
-            name_ref "x" @11:12
-      struct_projection @0:17
-        struct @14:17
-          named_field "x" @15:16
-            name_ref "x" @15:16
+      dot @0:17
+        struct_projection @0:13
+          struct @7:13
+            named_field "a" @8:12
+              name_ref "x" @11:12
+        struct_projection @0:17
+          struct @14:17
+            named_field "x" @15:16
+              name_ref "x" @15:16
   annotation error:
     name 'x' not in scope
   
@@ -2924,7 +2942,7 @@
   '''
   query: {x: 1}.{b: c, c: 1}
   ast:
-    path @0:19
+    dot @0:19
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -2945,7 +2963,7 @@
   '''
   query: {x: 1}.{x, x}
   ast:
-    path @0:13
+    dot @0:13
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -2966,7 +2984,7 @@
   '''
   query: {x: 1}.{x: 1, x: 2}
   ast:
-    path @0:19
+    dot @0:19
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -2987,7 +3005,7 @@
   '''
   query: {x: 1}.{y: 2, y}
   ast:
-    path @0:16
+    dot @0:16
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -3008,7 +3026,7 @@
   '''
   query: {x: 1}.{y: x(1)}
   ast:
-    path @0:16
+    dot @0:16
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -3028,7 +3046,7 @@
   '''
   query: {x: 1}.{y}
   ast:
-    path @0:10
+    dot @0:10
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
@@ -3047,16 +3065,15 @@
   '''
   query: {x: 1}[x = 1]
   ast:
-    path @0:13
+    bracket @0:13
       struct @0:6
         named_field "x" @1:5
           literal 1 @4:5
-      bracket @0:13
-        binary_expr = @7:12
-          name_ref "x" @7:8
-          literal 1 @11:12
+      binary_expr = @7:12
+        name_ref "x" @7:8
+        literal 1 @11:12
   annotation error:
-    filter requires a non-singleton input
+    filter requires a list, but what it follows is a single value
   
     1 | {x: 1}[x = 1]
       | ^^^^^^
@@ -3070,12 +3087,11 @@
       named_field "x" @1:12
         name_ref "students" @4:12
       named_field "x" @14:27
-        path @14:27
+        bracket @14:27
           name_ref "x" @14:15
-          bracket @14:27
-            binary_expr > @16:26
-              name_ref "cohort" @16:22
-              literal 0 @25:26
+          binary_expr > @16:26
+            name_ref "cohort" @16:22
+            literal 0 @25:26
   annotation error:
     duplicate field 'x'
   

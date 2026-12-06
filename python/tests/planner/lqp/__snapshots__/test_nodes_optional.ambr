@@ -1,12 +1,12 @@
 # serializer version: 1
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_elements]
-  'AggregateNode sum does not accept optional elements'
+  "AggregateNode sum: aggregate 'sum' takes a list of elements that are not optional"
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_list]
   'AggregateNode folds an optional list'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_output_optional]
-  'AggregateNode output is optional'
+  "AggregateNode output NqlType(element=PrimitiveType(name='int'), cardinality=(), optional=True) is not what sum gives: NqlType(element=PrimitiveType(name='int'), cardinality=(), optional=False)"
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[assert_present_depth_past_cardinality]
   "AssertPresentNode depth 3 is past its operand's cardinality"
@@ -82,6 +82,9 @@
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[literal_optional]
   'LiteralNode output is optional'
+# ---
+# name: test_node_rejects_inconsistent_optional_flags[min_output_present]
+  "AggregateNode output NqlType(element=PrimitiveType(name='int'), cardinality=(), optional=False) is not what min gives: NqlType(element=PrimitiveType(name='int'), cardinality=(), optional=True)"
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[projection_output_optional]
   'ProjectionNode output struct is optional'

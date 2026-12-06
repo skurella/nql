@@ -1,13 +1,14 @@
 import pytest
 
 from nql.functions.builtins import BINARY_OPS, UNARY_OPS
-from nql.types import BoolType, ElementType, FloatType, IntType, StructType, TextType, TimestampType
+from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
+from nql.types.element import BOOL, ElementType, StructType
 from nql.values import ErrorValue
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
-    TextType(),
-    BoolType(),
-    TimestampType(),
+    TEXT,
+    BOOL,
+    TIMESTAMP,
     StructType(fields=()),
 ]
 
@@ -18,55 +19,55 @@ NON_NUMERIC_ELEMENTS: list[ElementType] = [
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "%"])
 def test_arithmetic_resolves_numeric_element_types(op_name: str) -> None:
     op = BINARY_OPS[op_name]
-    assert op.resolve(IntType(), IntType()) == IntType()
-    assert op.resolve(IntType(), FloatType()) == FloatType()
-    assert op.resolve(FloatType(), FloatType()) == FloatType()
+    assert op.resolve(INT, INT) == INT
+    assert op.resolve(INT, FLOAT) == FLOAT
+    assert op.resolve(FLOAT, FLOAT) == FLOAT
 
 
 def test_division_always_resolves_to_float() -> None:
     op = BINARY_OPS["/"]
-    assert op.resolve(IntType(), IntType()) == FloatType()
-    assert op.resolve(IntType(), FloatType()) == FloatType()
-    assert op.resolve(FloatType(), IntType()) == FloatType()
-    assert op.resolve(FloatType(), FloatType()) == FloatType()
+    assert op.resolve(INT, INT) == FLOAT
+    assert op.resolve(INT, FLOAT) == FLOAT
+    assert op.resolve(FLOAT, INT) == FLOAT
+    assert op.resolve(FLOAT, FLOAT) == FLOAT
 
 
 def test_floor_division_resolves_only_ints() -> None:
     op = BINARY_OPS["//"]
-    assert op.resolve(IntType(), IntType()) == IntType()
-    assert op.resolve(IntType(), FloatType()) is None
-    assert op.resolve(FloatType(), IntType()) is None
-    assert op.resolve(FloatType(), FloatType()) is None
+    assert op.resolve(INT, INT) == INT
+    assert op.resolve(INT, FLOAT) is None
+    assert op.resolve(FLOAT, INT) is None
+    assert op.resolve(FLOAT, FLOAT) is None
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "//", "%", "<", "<=", ">", ">="])
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
 def test_arithmetic_and_ordering_reject_non_numeric(op_name: str, element: ElementType) -> None:
-    assert BINARY_OPS[op_name].resolve(element, IntType()) is None
-    assert BINARY_OPS[op_name].resolve(IntType(), element) is None
+    assert BINARY_OPS[op_name].resolve(element, INT) is None
+    assert BINARY_OPS[op_name].resolve(INT, element) is None
 
 
 @pytest.mark.parametrize("op_name", ["<", "<=", ">", ">="])
 def test_ordering_resolves_to_bool(op_name: str) -> None:
-    assert BINARY_OPS[op_name].resolve(IntType(), FloatType()) == BoolType()
+    assert BINARY_OPS[op_name].resolve(INT, FLOAT) == BOOL
 
 
 @pytest.mark.parametrize("op_name", ["=", "!="])
 def test_equality_resolves_same_scalar_kind_or_two_numbers(op_name: str) -> None:
     op = BINARY_OPS[op_name]
-    assert op.resolve(TextType(), TextType()) == BoolType()
-    assert op.resolve(BoolType(), BoolType()) == BoolType()
-    assert op.resolve(IntType(), FloatType()) == BoolType()
-    assert op.resolve(TextType(), IntType()) is None
-    assert op.resolve(TimestampType(), TimestampType()) is None
+    assert op.resolve(TEXT, TEXT) == BOOL
+    assert op.resolve(BOOL, BOOL) == BOOL
+    assert op.resolve(INT, FLOAT) == BOOL
+    assert op.resolve(TEXT, INT) is None
+    assert op.resolve(TIMESTAMP, TIMESTAMP) is None
     assert op.resolve(StructType(fields=()), StructType(fields=())) is None
 
 
 @pytest.mark.parametrize("op_name", ["and", "or"])
 def test_and_or_resolve_only_bools(op_name: str) -> None:
     op = BINARY_OPS[op_name]
-    assert op.resolve(BoolType(), BoolType()) == BoolType()
-    assert op.resolve(BoolType(), IntType()) is None
+    assert op.resolve(BOOL, BOOL) == BOOL
+    assert op.resolve(BOOL, INT) is None
 
 
 # --- resolve: unary -----------------------------------------------------------
@@ -74,8 +75,8 @@ def test_and_or_resolve_only_bools(op_name: str) -> None:
 
 def test_negation_preserves_numeric_scalar_kind() -> None:
     op = UNARY_OPS["-"]
-    assert op.resolve(IntType()) == IntType()
-    assert op.resolve(FloatType()) == FloatType()
+    assert op.resolve(INT) == INT
+    assert op.resolve(FLOAT) == FLOAT
 
 
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
@@ -85,8 +86,8 @@ def test_negation_rejects_non_numeric(element: ElementType) -> None:
 
 def test_not_resolves_only_bool() -> None:
     op = UNARY_OPS["not"]
-    assert op.resolve(BoolType()) == BoolType()
-    assert op.resolve(IntType()) is None
+    assert op.resolve(BOOL) == BOOL
+    assert op.resolve(INT) is None
 
 
 # --- apply: error values ------------------------------------------------------

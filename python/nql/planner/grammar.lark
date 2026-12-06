@@ -6,21 +6,24 @@
 
 // `x | e`: the loosest binary operator. A binder (`x | xs => e`) names
 // the left side for one stage: its body ends at the next `|`.
-?pipe_expr: pipe_expr "|" [binder] coalesce_expr -> pipe
-          | coalesce_expr
-
-// `x ?? fallback`: x where it is present, otherwise the fallback.
-?coalesce_expr: coalesce_expr "??" or_expr -> coalesce
-              | or_expr
+?pipe_expr: pipe_expr "|" [binder] or_expr -> pipe
+          | or_expr
 
 ?or_expr: or_expr OR and_expr -> or_expr
         | and_expr
 
-?and_expr: and_expr AND comparison -> and_expr
+?and_expr: and_expr AND not_expr -> and_expr
+         | not_expr
+
+?not_expr: NOT not_expr -> not_expr
          | comparison
 
-?comparison: sum COMPARE sum -> comparison_expr
-           | sum
+?comparison: coalesce_expr COMPARE coalesce_expr -> comparison_expr
+           | coalesce_expr
+
+// `x ?? fallback`: x where it is present, otherwise the fallback.
+?coalesce_expr: coalesce_expr "??" sum -> coalesce
+              | sum
 
 ?sum: sum "+" term -> add
     | sum "-" term -> sub
@@ -33,26 +36,29 @@
      | factor
 
 ?factor: "-" factor -> neg
-       | NOT factor -> not_expr
        | postfix
 
-// `x!`: x, which must be present. It binds like a step, so `r!.f` is
-// `(r!).f`. The lexer takes the longest match, so `x!=0` is `x != 0`.
-?postfix: present step+ -> path
-        | present
-        | path
-?present: postfix "!" -> assert_present
-
-// A path: a start followed by steps. Each step is applied to each element
-// of the value before it: a field name, a projection's struct `{...}`, a
-// value projection `(...)`, or a bracket.
-?path: atom step+ -> path
+// `x.body`: the body is applied to each element of `x`, and dots group to
+// the right: `x.a.b` is `x.(a.b)`. A body is a step, with any brackets on
+// it, followed by the rest of the body; a step is a field name, a
+// projection's struct `{...}` or a value projection `(...)`.
+?postfix: base body -> dot
+        | base
+// Outside a body, `x[p]` filters the whole expression before it, and `x!`
+// asserts it is present. `!` takes everything before it, so `r.f!.g` is
+// `(r.f)!.g`. The lexer takes the longest match, so `x!=0` is `x != 0`.
+?base: postfix "!" -> assert_present
+     | base LSQB [binder] expression "]" -> bracket
      | atom
-
+?body: bracketed_step body -> dot
+     | bracketed_step
+// Inside a body, `[p]` applies to the step on its left: `x.a[p]` is
+// `x.(a[p])`.
+?bracketed_step: bracketed_step LSQB [binder] expression "]" -> bracket
+               | step
 ?step: "." IDENT -> field_access
      | "." struct -> struct_projection
      | "." "(" [binder] expression ")" -> value_projection
-     | "[" [binder] expression "]" -> bracket
 
 ?atom: FLOAT          -> float_literal
      | INT            -> int_literal
@@ -88,6 +94,8 @@ star: "*"
 // bracket's expression runs on, or a pipe's left side.
 binder: IDENT ARROW
 
+// Named, so the parser sees where a bracket's own text starts.
+LSQB: "["
 TRUE:  "true"
 FALSE: "false"
 AND: "and"

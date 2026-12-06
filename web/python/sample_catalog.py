@@ -2,8 +2,10 @@
 queries against. stage-assets stages it next to the nql package."""
 
 from nql.catalog import SchemaCatalog
-from nql.types import FieldDef, FloatType, IntType, NqlType, StructType, TextType
 from nql.types.cardinality import Alignment, Axis, CatalogEntry
+from nql.types.default_catalog import FLOAT, INT, TEXT
+from nql.types.element import FieldDef, StructType
+from nql.types.type import NqlType
 from nql.values import Value
 
 # The rows, hand-aligned for reading; ruff leaves them as written.
@@ -72,10 +74,10 @@ def make_catalog():
     item_type = NqlType(
         StructType(
             fields=(
-                FieldDef("name", NqlType(TextType(), optional=False)),
-                FieldDef("quantity", NqlType(IntType(), optional=False)),
-                FieldDef("price", NqlType(FloatType(), optional=False)),
-                FieldDef("discount", NqlType(FloatType(), optional=True)),
+                FieldDef("name", NqlType(TEXT, optional=False)),
+                FieldDef("quantity", NqlType(INT, optional=False)),
+                FieldDef("price", NqlType(FLOAT, optional=False)),
+                FieldDef("discount", NqlType(FLOAT, optional=True)),
             )
         ),
         cardinality=(Axis(items_align, optional=False),),
@@ -85,8 +87,8 @@ def make_catalog():
     shipment_type = NqlType(
         StructType(
             fields=(
-                FieldDef("carrier", NqlType(TextType(), optional=False)),
-                FieldDef("cost", NqlType(FloatType(), optional=False)),
+                FieldDef("carrier", NqlType(TEXT, optional=False)),
+                FieldDef("cost", NqlType(FLOAT, optional=False)),
             )
         ),
         cardinality=(Axis(shipments_align, optional=False),),
@@ -96,8 +98,8 @@ def make_catalog():
     order_type = NqlType(
         StructType(
             fields=(
-                FieldDef("created", NqlType(TextType(), optional=False)),
-                FieldDef("status", NqlType(TextType(), optional=False)),
+                FieldDef("created", NqlType(TEXT, optional=False)),
+                FieldDef("status", NqlType(TEXT, optional=False)),
                 FieldDef("items", item_type),
                 FieldDef("shipments", shipment_type),
             )
@@ -111,11 +113,11 @@ def make_catalog():
         NqlType(
             StructType(
                 fields=(
-                    FieldDef("id", NqlType(IntType(), optional=False)),
-                    FieldDef("name", NqlType(TextType(), optional=False)),
-                    FieldDef("email", NqlType(TextType(), optional=False)),
-                    FieldDef("country", NqlType(TextType(), optional=False)),
-                    FieldDef("phone", NqlType(TextType(), optional=True)),
+                    FieldDef("id", NqlType(INT, optional=False)),
+                    FieldDef("name", NqlType(TEXT, optional=False)),
+                    FieldDef("email", NqlType(TEXT, optional=False)),
+                    FieldDef("country", NqlType(TEXT, optional=False)),
+                    FieldDef("phone", NqlType(TEXT, optional=True)),
                     FieldDef("orders", order_type),
                 )
             ),

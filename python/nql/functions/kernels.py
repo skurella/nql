@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from typing import cast, overload
 
 from nql.errors import ExecutionError
-from nql.types import ElementType
+from nql.types.element import ElementType
+from nql.types.type import NqlType
 from nql.values import ErrorValue, Value, error_among
 
 
@@ -77,21 +78,17 @@ class UnaryOp:
 
 @dataclass(frozen=True)
 class Aggregate:
-    """`resolve` types one element: it takes the operand's element type and
-    returns the result's element type, or None if the aggregate does not
-    apply. `apply` folds the list of element values to one result value.
-    `accepts_lists` says whether the elements may be lists, as with
-    `count`, and `accepts_optional_elements` whether they may be null, as
-    with `count`, which counts them. `takes_error_elements` says whether
-    `apply` gets elements that are error values and decides itself what
-    they mean, as `count`, `any` and `all` do; otherwise an error element
-    makes the aggregate that error. Unlike an operator's, `apply` may raise
-    ExecutionError, as `min` does on an empty list, or OverflowError; the
-    executor turns either into an error value."""
+    """`get_result_type` types the aggregate: it takes the type of one
+    element of the list it folds, relative to that list, and returns the type of its
+    result, one per row of the enclosing context, or a message saying why
+    the aggregate does not apply. `apply` folds the list of element values
+    to one result value. `takes_error_elements` says whether `apply` gets
+    elements that are error values and decides itself what they mean, as
+    `count`, `any` and `all` do; otherwise an error element makes the
+    aggregate that error. `apply` may raise OverflowError, as `avg` of a
+    huge int does; the executor turns it into an error value."""
 
     name: str
-    resolve: Callable[[ElementType], ElementType | None]
+    get_result_type: Callable[[NqlType], NqlType | str]
     apply: Callable[[list[Value]], Value]
-    accepts_lists: bool = False
-    accepts_optional_elements: bool = field(kw_only=True)
-    takes_error_elements: bool = field(default=False, kw_only=True)
+    takes_error_elements: bool = field(kw_only=True)

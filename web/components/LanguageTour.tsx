@@ -36,8 +36,9 @@ const PROSE: Record<string, ReactNode> = {
   filters: (
     <p className="prose">
       <code>x[condition]</code> keeps the elements for which the condition holds. <code>any</code>{" "}
-      and <code>all</code> reduce a list of booleans, here one per order. <code>it</code> is the
-      element itself. Useful when the elements are plain values rather than structs.
+      and <code>all</code> reduce a list of booleans, here one per order. Like any step, a filter
+      applies to what the step on its left gives for each element: here, each order&rsquo;s
+      items.
     </p>
   ),
   "outer-names": (
@@ -89,10 +90,12 @@ const PROSE: Record<string, ReactNode> = {
   ),
   optional: (
     <p className="prose">
-      A type ending in <code>?</code> may be null: <code>phone</code> is <code>text?</code>, and
-      operators other than <code>and</code> and <code>or</code> give null where an operand is null.{" "}
-      <code>x ?? y</code> takes <code>y</code> where <code>x</code> is null,{" "}
-      <code>has_value(x)</code> tests whether it is present, and <code>x!</code> asserts that it is.
+      A type ending in <code>?</code> is optional: <code>phone</code> is <code>text?</code>, so a
+      customer may have no phone. Operators other than <code>and</code> and <code>or</code> give no
+      value where an operand has none, and <code>min</code>, <code>max</code> and <code>avg</code> of
+      an empty list give no value. <code>x ?? y</code> takes <code>y</code> where <code>x</code> has
+      no value, <code>has_value(x)</code> tests whether it has one, and <code>x!</code> asserts that
+      it does.
     </p>
   ),
   together: (
