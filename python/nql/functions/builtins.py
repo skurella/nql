@@ -1,83 +1,37 @@
-"""The built-in functions and operators."""
+"""The functions and operators of the default function catalog, in two kinds.
+
+Declared per primitive type, for the default type catalog
+(`nql/types/default_catalog.py`): the arithmetic and comparison operators,
+`=` and `!=` (with their `bool` signature), unary `-`, and `sum`, `min`, `max`
+and `avg`. Another type catalog would come with its own.
+
+The language's own: `count`, `group`, `flatten` and `has_value`, whose typing
+is about lists and presence, and `and`, `or`, `not`, `any` and `all`, declared
+only on the language's `bool`."""
 
 from collections.abc import Callable
-from functools import partial
 
 from nql.errors import ExecutionError
 from nql.functions.declarations import (
-    AggregateFunction,
+    CountFunction,
     FlattenFunction,
     GroupFunction,
     HasValueFunction,
     ListFunction,
+    ScalarAggregateFunction,
 )
-from nql.functions.kernels import BinaryOp, UnaryOp, per_element
+from nql.functions.kernels import (
+    Aggregate,
+    AggregateApply,
+    BinaryApply,
+    BinaryOp,
+    Signature,
+    UnaryOp,
+    per_element,
+)
 from nql.types import default_catalog
-from nql.types.element import BOOL, ElementType
-from nql.types.type import NqlType
+from nql.types.element import BOOL, PrimitiveType
 from nql.values import Value, error_among
-
-
-def _numeric(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if left_element_type == default_catalog.INT and right_element_type == default_catalog.INT:
-        return default_catalog.INT
-    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
-        default_catalog.INT,
-        default_catalog.FLOAT,
-    ):
-        return default_catalog.FLOAT
-    return None
-
-
-def _float_division(
-    left_element_type: ElementType, right_element_type: ElementType
-) -> ElementType | None:
-    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
-        default_catalog.INT,
-        default_catalog.FLOAT,
-    ):
-        return default_catalog.FLOAT
-    return None
-
-
-def _ints(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if left_element_type == default_catalog.INT and right_element_type == default_catalog.INT:
-        return default_catalog.INT
-    return None
-
-
-def _numeric_comparison(
-    left_element_type: ElementType, right_element_type: ElementType
-) -> ElementType | None:
-    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
-        default_catalog.INT,
-        default_catalog.FLOAT,
-    ):
-        return BOOL
-    return None
-
-
-def _equality(
-    left_element_type: ElementType, right_element_type: ElementType
-) -> ElementType | None:
-    if (
-        left_element_type
-        in (default_catalog.INT, default_catalog.FLOAT, default_catalog.TEXT, BOOL)
-        and right_element_type == left_element_type
-    ):
-        return BOOL
-    if left_element_type in (default_catalog.INT, default_catalog.FLOAT) and right_element_type in (
-        default_catalog.INT,
-        default_catalog.FLOAT,
-    ):
-        return BOOL
-    return None
-
-
-def _bool(left_element_type: ElementType, right_element_type: ElementType) -> ElementType | None:
-    if left_element_type == BOOL and right_element_type == BOOL:
-        return BOOL
-    return None
 
 
 def _apply_div(a: Value, b: Value) -> Value:
@@ -96,14 +50,6 @@ def _apply_mod(a: Value, b: Value) -> Value:
     if b == 0:
         raise ExecutionError("modulo by zero")
     return a % b  # type: ignore[operator]
-
-
-def _neg(element_type: ElementType) -> ElementType | None:
-    return element_type if element_type in (default_catalog.INT, default_catalog.FLOAT) else None
-
-
-def _not(element_type: ElementType) -> ElementType | None:
-    return element_type if element_type == BOOL else None
 
 
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
@@ -129,76 +75,99 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     return wrapped
 
 
+def _int_float_mixes(
+    result: PrimitiveType, apply: BinaryApply
+) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+    """(int, float) and (float, int), which implicit casts will replace
+    (docs/2026-12-05 type catalog and casts.md): until then, `apply` gets
+    the mixed pair and Python converts the int."""
+    return (
+        Signature((default_catalog.INT, default_catalog.FLOAT), result, apply),
+        Signature((default_catalog.FLOAT, default_catalog.INT), result, apply),
+    )
+
+
+def _arithmetic_signatures(apply: BinaryApply) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+    """Two ints give an int, two floats or an int/float mix a float."""
+    return (
+        Signature((default_catalog.INT, default_catalog.INT), default_catalog.INT, apply),
+        Signature((default_catalog.FLOAT, default_catalog.FLOAT), default_catalog.FLOAT, apply),
+        *_int_float_mixes(default_catalog.FLOAT, apply),
+    )
+
+
+def _comparison_signatures(apply: BinaryApply) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+    """Two numbers, of the same type or mixed, give a bool."""
+    return (
+        Signature((default_catalog.INT, default_catalog.INT), BOOL, apply),
+        Signature((default_catalog.FLOAT, default_catalog.FLOAT), BOOL, apply),
+        *_int_float_mixes(BOOL, apply),
+    )
+
+
+def _equality_signatures(apply: BinaryApply) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+    """Two numbers, of the same type or mixed, or two texts or two bools,
+    give a bool."""
+    return (
+        Signature((default_catalog.INT, default_catalog.INT), BOOL, apply),
+        Signature((default_catalog.FLOAT, default_catalog.FLOAT), BOOL, apply),
+        Signature((default_catalog.TEXT, default_catalog.TEXT), BOOL, apply),
+        Signature((BOOL, BOOL), BOOL, apply),
+        *_int_float_mixes(BOOL, apply),
+    )
+
+
+_divide = per_element(_apply_div)
+
 BINARY_OPS: dict[str, BinaryOp] = {
-    "+": BinaryOp("+", _numeric, per_element(lambda a, b: a + b)),  # type: ignore[operator]
-    "-": BinaryOp("-", _numeric, per_element(lambda a, b: a - b)),  # type: ignore[operator]
-    "*": BinaryOp("*", _numeric, per_element(lambda a, b: a * b)),  # type: ignore[operator]
-    "/": BinaryOp("/", _float_division, per_element(_apply_div)),
-    "//": BinaryOp("//", _ints, per_element(_apply_floordiv)),
+    "+": BinaryOp("+", _arithmetic_signatures(per_element(lambda a, b: a + b))),  # type: ignore[operator]
+    "-": BinaryOp("-", _arithmetic_signatures(per_element(lambda a, b: a - b))),  # type: ignore[operator]
+    "*": BinaryOp("*", _arithmetic_signatures(per_element(lambda a, b: a * b))),  # type: ignore[operator]
+    # Two ints divide into a float: `7 / 2` is `3.5`.
+    "/": BinaryOp(
+        "/",
+        (
+            Signature((default_catalog.INT, default_catalog.INT), default_catalog.FLOAT, _divide),
+            Signature(
+                (default_catalog.FLOAT, default_catalog.FLOAT), default_catalog.FLOAT, _divide
+            ),
+            *_int_float_mixes(default_catalog.FLOAT, _divide),
+        ),
+    ),
+    "//": BinaryOp(
+        "//",
+        (
+            Signature(
+                (default_catalog.INT, default_catalog.INT),
+                default_catalog.INT,
+                per_element(_apply_floordiv),
+            ),
+        ),
+    ),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-    "%": BinaryOp("%", _numeric, per_element(_apply_mod)),
-    "=": BinaryOp("=", _equality, per_element(lambda a, b: a == b)),
-    "!=": BinaryOp("!=", _equality, per_element(lambda a, b: a != b)),
-    "<": BinaryOp("<", _numeric_comparison, per_element(lambda a, b: a < b)),  # type: ignore[operator]
-    "<=": BinaryOp("<=", _numeric_comparison, per_element(lambda a, b: a <= b)),  # type: ignore[operator]
-    ">": BinaryOp(">", _numeric_comparison, per_element(lambda a, b: a > b)),  # type: ignore[operator]
-    ">=": BinaryOp(">=", _numeric_comparison, per_element(lambda a, b: a >= b)),  # type: ignore[operator]
-    "and": BinaryOp("and", _bool, _logical(deciding=False)),
-    "or": BinaryOp("or", _bool, _logical(deciding=True)),
+    "%": BinaryOp("%", _arithmetic_signatures(per_element(_apply_mod))),
+    "=": BinaryOp("=", _equality_signatures(per_element(lambda a, b: a == b))),
+    "!=": BinaryOp("!=", _equality_signatures(per_element(lambda a, b: a != b))),
+    "<": BinaryOp("<", _comparison_signatures(per_element(lambda a, b: a < b))),  # type: ignore[operator]
+    "<=": BinaryOp("<=", _comparison_signatures(per_element(lambda a, b: a <= b))),  # type: ignore[operator]
+    ">": BinaryOp(">", _comparison_signatures(per_element(lambda a, b: a > b))),  # type: ignore[operator]
+    ">=": BinaryOp(">=", _comparison_signatures(per_element(lambda a, b: a >= b))),  # type: ignore[operator]
+    "and": BinaryOp("and", (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),)),
+    "or": BinaryOp("or", (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),)),
 }
+
+_negate = per_element(lambda a: -a)  # type: ignore[operator]
 
 UNARY_OPS: dict[str, UnaryOp] = {
-    "-": UnaryOp("-", _neg, per_element(lambda a: -a)),  # type: ignore[operator]
-    "not": UnaryOp("not", _not, per_element(lambda a: not a)),
+    "-": UnaryOp(
+        "-",
+        (
+            Signature((default_catalog.INT,), default_catalog.INT, _negate),
+            Signature((default_catalog.FLOAT,), default_catalog.FLOAT, _negate),
+        ),
+    ),
+    "not": UnaryOp("not", (Signature((BOOL,), BOOL, per_element(lambda a: not a)),)),
 }
-
-
-def _count_type(_element: NqlType) -> NqlType:
-    """`count` counts any elements, lists and null ones included."""
-    return NqlType(default_catalog.INT, optional=False)
-
-
-def _scalar_aggregate_type(
-    name: str,
-    element: NqlType,
-    *,
-    resolve: Callable[[ElementType], ElementType | None],
-    optional_result: bool,
-) -> NqlType | str:
-    """The result type of an aggregate that takes a list of scalar elements
-    that are not optional: `resolve` types one element, and the result may be null
-    when `optional_result` says so (`min` of an empty list)."""
-    result_element = resolve(element.element)
-    if result_element is None:
-        return f"aggregate '{name}' not supported for this type"
-    if element.cardinality:
-        return (
-            f"aggregate '{name}' takes a list of scalar elements, but each element here"
-            f" is a list; flatten first: {name}(flatten(...))"
-        )
-    if element.optional:
-        return f"aggregate '{name}' takes a list of elements that are not optional"
-    return NqlType(result_element, optional=optional_result)
-
-
-def _numeric_element(element_type: ElementType) -> ElementType | None:
-    match element_type:
-        case default_catalog.INT | default_catalog.FLOAT:
-            return element_type
-        case _:
-            return None
-
-
-def _float_element(element_type: ElementType) -> ElementType | None:
-    match element_type:
-        case default_catalog.INT | default_catalog.FLOAT:
-            return default_catalog.FLOAT
-        case _:
-            return None
-
-
-def _bool_element(element_type: ElementType) -> ElementType | None:
-    return BOOL if element_type == BOOL else None
 
 
 def _apply_count(values: list[Value]) -> Value:
@@ -259,42 +228,62 @@ def _apply_all(values: list[Value]) -> Value:
     return _fold_logical(values, deciding=False)
 
 
+def _same_numeric_signatures(
+    apply: AggregateApply,
+) -> tuple[Signature[Aggregate, AggregateApply], ...]:
+    """A list of ints gives an int, a list of floats a float."""
+    return (
+        Signature((default_catalog.INT,), default_catalog.INT, apply),
+        Signature((default_catalog.FLOAT,), default_catalog.FLOAT, apply),
+    )
+
+
 LIST_FUNCTIONS: dict[str, ListFunction] = {
-    "count": AggregateFunction("count", _count_type, _apply_count, takes_error_elements=True),
-    "sum": AggregateFunction(
-        "sum",
-        partial(_scalar_aggregate_type, "sum", resolve=_numeric_element, optional_result=False),
-        _apply_sum,
-        takes_error_elements=False,
-    ),
-    "min": AggregateFunction(
-        "min",
-        partial(_scalar_aggregate_type, "min", resolve=_numeric_element, optional_result=True),
-        _apply_min,
-        takes_error_elements=False,
-    ),
-    "max": AggregateFunction(
-        "max",
-        partial(_scalar_aggregate_type, "max", resolve=_numeric_element, optional_result=True),
-        _apply_max,
-        takes_error_elements=False,
-    ),
-    "avg": AggregateFunction(
-        "avg",
-        partial(_scalar_aggregate_type, "avg", resolve=_float_element, optional_result=True),
-        _apply_avg,
-        takes_error_elements=False,
-    ),
-    "any": AggregateFunction(
-        "any",
-        partial(_scalar_aggregate_type, "any", resolve=_bool_element, optional_result=False),
-        _apply_any,
+    "count": CountFunction(
+        "count",
+        signature=Signature((), default_catalog.INT, _apply_count),
+        optional_result=False,
         takes_error_elements=True,
     ),
-    "all": AggregateFunction(
+    "sum": ScalarAggregateFunction(
+        "sum",
+        signatures=_same_numeric_signatures(_apply_sum),
+        optional_result=False,
+        takes_error_elements=False,
+    ),
+    "min": ScalarAggregateFunction(
+        "min",
+        signatures=_same_numeric_signatures(_apply_min),
+        optional_result=True,
+        takes_error_elements=False,
+    ),
+    "max": ScalarAggregateFunction(
+        "max",
+        signatures=_same_numeric_signatures(_apply_max),
+        optional_result=True,
+        takes_error_elements=False,
+    ),
+    "avg": ScalarAggregateFunction(
+        "avg",
+        signatures=(
+            Signature((default_catalog.FLOAT,), default_catalog.FLOAT, _apply_avg),
+            # A list of ints, which implicit casts will replace: until then,
+            # `_apply_avg` adds the ints into a float.
+            Signature((default_catalog.INT,), default_catalog.FLOAT, _apply_avg),
+        ),
+        optional_result=True,
+        takes_error_elements=False,
+    ),
+    "any": ScalarAggregateFunction(
+        "any",
+        signatures=(Signature((BOOL,), BOOL, _apply_any),),
+        optional_result=False,
+        takes_error_elements=True,
+    ),
+    "all": ScalarAggregateFunction(
         "all",
-        partial(_scalar_aggregate_type, "all", resolve=_bool_element, optional_result=False),
-        _apply_all,
+        signatures=(Signature((BOOL,), BOOL, _apply_all),),
+        optional_result=False,
         takes_error_elements=True,
     ),
     "group": GroupFunction("group"),
