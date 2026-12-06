@@ -68,7 +68,7 @@ def _type_catalog(*implicit: tuple[PrimitiveType, PrimitiveType]) -> TypeCatalog
     return DefaultTypeCatalog(
         primitives=(INT8, INT, FLOAT, DECIMAL),
         conversions=tuple(
-            Conversion(source, target, True, _convert) for source, target in implicit
+            Conversion(source, target, implicit=True, apply=_convert) for source, target in implicit
         ),
     )
 
@@ -116,7 +116,7 @@ def test_the_fewest_conversions_win() -> None:
 def test_a_conversion_not_declared_implicit_does_not_fit() -> None:
     type_catalog = DefaultTypeCatalog(
         primitives=(INT, FLOAT),
-        conversions=(Conversion(INT, FLOAT, False, _convert),),
+        conversions=(Conversion(INT, FLOAT, implicit=False, apply=_convert),),
     )
     assert _choice(_arithmetic(FLOAT), (INT, FLOAT), type_catalog) is NoSignature.NONE_FITS
 
@@ -139,6 +139,6 @@ def test_several_signatures_with_the_fewest_conversions_tie() -> None:
 def test_a_choice_converts_to_its_parameters() -> None:
     signature: Signature[BinaryOp, BinaryApply] = Signature((INT, INT), INT, _add)
     with pytest.raises(AssertionError, match="a conversion to float for a parameter int"):
-        SignatureChoice(signature, (Conversion(INT8, FLOAT, True, _convert), None))
+        SignatureChoice(signature, (Conversion(INT8, FLOAT, implicit=True, apply=_convert), None))
     with pytest.raises(AssertionError, match="1 conversions for parameters"):
         SignatureChoice(signature, (None,))

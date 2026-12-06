@@ -78,22 +78,27 @@ def test_a_literal_takes_its_form_s_type_and_keeps_its_value(
 def test_a_conversion_is_between_declared_primitives() -> None:
     decimal = PrimitiveType("decimal")
     with pytest.raises(AssertionError, match="conversion end decimal is not declared"):
-        catalog(INT, FLOAT, TEXT, conversions=(Conversion(INT, decimal, True, _identity),))
+        catalog(
+            INT,
+            FLOAT,
+            TEXT,
+            conversions=(Conversion(INT, decimal, implicit=True, apply=_identity),),
+        )
 
 
 def test_a_conversion_may_end_at_bool() -> None:
-    conversion = Conversion(TEXT, BOOL, False, _identity)
+    conversion = Conversion(TEXT, BOOL, implicit=False, apply=_identity)
     type_catalog = catalog(INT, FLOAT, TEXT, conversions=(conversion,))
     assert type_catalog.conversion(TEXT, BOOL) is conversion
     assert type_catalog.implicit_conversion(TEXT, BOOL) is None
 
 
 def test_a_conversion_is_declared_once() -> None:
-    conversion = Conversion(INT, FLOAT, True, _identity)
+    conversion = Conversion(INT, FLOAT, implicit=True, apply=_identity)
     with pytest.raises(AssertionError, match="conversion is declared twice"):
         catalog(INT, FLOAT, TEXT, conversions=(conversion, conversion))
 
 
 def test_a_conversion_is_not_to_itself() -> None:
     with pytest.raises(AssertionError, match="conversion of int to itself"):
-        Conversion(INT, INT, True, _identity)
+        Conversion(INT, INT, implicit=True, apply=_identity)
