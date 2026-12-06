@@ -259,6 +259,23 @@ customers[age >= 30]
 
 ---
 
+#### List literal `[ ]`
+
+A list of its elements, in the written order. A `[` that starts an
+expression starts a list literal; after an expression it is a filter. Each
+element is evaluated per row of the enclosing context, and the literal gives
+one list per row. A list of lists stays nested: `flatten` concatenates.
+The elements' types are in [types.md](types.md#list-literals).
+
+```
+[1, 2, 3][it > 1]                         -- [2, 3]
+rows.([mark, bonus ?? 0])                 -- [[7, 2], [8, 0]], for rows = [{mark: 7, bonus: 2}, {mark: 8, bonus: null}]
+customers[any(["NL", "DE"] = country)]    -- customers in either country
+flatten([[1, 2], [3]])                    -- [1, 2, 3]
+```
+
+---
+
 #### Order `sort(x, by: key)`
 
 The planned `sort(x, by: key)` evaluates the key once per element of `x` and orders the rows by the key’s natural order.
@@ -513,6 +530,7 @@ race.{
 | Computed field | `name: expr` inside `.{}` | |
 | Field path | `a.b.c` | navigate nested structs; skips a null value |
 | Filter | `T[condition]` | chainable |
+| List literal | `[e1, e2, …]` | in the written order; a `[` after an expression is a filter |
 | Binder | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})`; a struct literal takes none | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
 | Cast | `expr::type` | an optional source needs an optional target; a mismatch that way is a compile error |
 | Null assert | `expr!` | `T?` → `T`; runtime error if null |

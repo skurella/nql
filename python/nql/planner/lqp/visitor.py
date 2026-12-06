@@ -10,8 +10,10 @@ from nql.planner import lqp
 
 class Slot(NamedTuple):
     """One slot of an LQP node: the `attribute`, the name of the node's
-    dataclass field holding the slot (`"fields"` for every projection field),
-    the slot's `role` (a projection field's name, otherwise the attribute),
+    dataclass field holding the slot (`"fields"` for every projection field,
+    `"elements"` for every list literal element), the slot's `role` (a
+    projection field's name, a list literal element's index, otherwise the
+    attribute),
     and the `child` node in it."""
 
     attribute: str
@@ -27,6 +29,10 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
         case lqp.ProjectionNode(fields=fields, input=input_node):
             input_slots = (Slot("input", "input", input_node),) if input_node is not None else ()
             return input_slots + tuple(Slot("fields", name, child) for name, child in fields)
+        case lqp.ListLiteralNode(elements=elements):
+            return tuple(
+                Slot("elements", str(index), element) for index, element in enumerate(elements)
+            )
         case lqp.FieldAccessNode(producer=producer):
             return (Slot("producer", "producer", producer),)
         case lqp.LiftNode(producer=producer, donor=donor):

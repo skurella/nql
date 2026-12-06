@@ -82,6 +82,9 @@ class _FormatVisitor(LQPVisitor[str]):
                 fields_str = ", ".join(f"{name}: {self.visit(child)}" for name, child in fields)
                 input_str = f" from {self.visit(input_node)}" if input_node is not None else ""
                 expr = f"projection{input_str} {{{fields_str}}}"
+            case lqp.ListLiteralNode(elements=elements, depth=depth):
+                elements_str = ", ".join(self.visit(element) for element in elements)
+                expr = f"list_literal [{elements_str}] depth {depth}"
             case lqp.FieldAccessNode(producer=producer, field_name=name):
                 expr = f'field_access {self.visit(producer)} "{name}"'
             case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):

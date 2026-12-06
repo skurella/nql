@@ -173,8 +173,9 @@ These apply to building the LQP.
   projection, filter predicate, `by:` or `into:` struct that encloses it
   in the query (`()` when none does): the aggregate folds the first axis of its operand
   past `K`, and there must be at least one.
-- Literals, arithmetic, unary, aggregate, `flatten` and field reference
-  expressions pass scope to their children unchanged.
+- Literals, list literals, arithmetic, unary, aggregate, `flatten` and
+  field reference expressions pass scope to their children unchanged, so a
+  list literal's elements, unlike a struct's fields, do not see each other.
 - A **step** is what follows an expression: a field access `.name`, a
   struct projection `.{…}`, a value projection `.(…)` or a bracket `[p]`.
 - `.` associates to the right: `x.s.t` is `x.(s.t)`. A dot `x.body`

@@ -1,0 +1,2571 @@
+# serializer version: 1
+# name: test_list_literals[-[1, 2]]
+  '''
+  query: -[1, 2]
+  ast:
+    unary_expr - @0:7
+      list_literal @1:7
+        literal 1 @2:3
+        literal 2 @5:6
+  type: int @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = unary_expr - %2 : int @ (A,)
+  result:
+    [
+      -1,
+      -2
+    ]
+  '''
+# ---
+# name: test_list_literals[["a"]]
+  '''
+  query: ["a"]
+  ast:
+    list_literal @0:5
+      literal 'a' @1:4
+  type: text @ (A,)
+  plan:
+    %0 = literal 'a' : text
+    %1 = list_literal [%0] depth 0 : text @ (A,)
+  result:
+    [
+      "a"
+    ]
+  '''
+# ---
+# name: test_list_literals[[1 // 0][false]]
+  '''
+  query: [1 // 0][false]
+  ast:
+    bracket @0:15
+      list_literal @0:8
+        binary_expr // @1:7
+          literal 1 @1:2
+          literal 0 @6:7
+      literal False @9:14
+  type: int @ (B,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 0 : int
+    %2 = binary_expr // %0 %1 : int
+    %3 = list_literal [%2] depth 0 : int @ (A,)
+    %4 = literal False : bool
+    %5 = lift %4 to %3 zip_depth 0 : bool @ (A,)
+    %6 = filter %3 by %5 : int @ (B,)
+  result:
+    []
+  '''
+# ---
+# name: test_list_literals[[1, "a"]]
+  '''
+  query: [1, "a"]
+  ast:
+    list_literal @0:8
+      literal 1 @1:2
+      literal 'a' @4:7
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | [1, "a"]
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[1, 1 // 0][it > 0]]
+  '''
+  query: [1, 1 // 0][it > 0]
+  ast:
+    bracket @0:19
+      list_literal @0:11
+        literal 1 @1:2
+        binary_expr // @4:10
+          literal 1 @4:5
+          literal 0 @9:10
+      binary_expr > @12:18
+        name_ref "it" @12:14
+        literal 0 @17:18
+  type: int @ (B,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = literal 0 : int
+    %3 = binary_expr // %1 %2 : int
+    %4 = list_literal [%0, %3] depth 0 : int @ (A,)
+    %5 = literal 0 : int
+    %6 = lift %5 to %4 zip_depth 0 : int @ (A,)
+    %7 = binary_expr > %4 %6 : bool @ (A,)
+    %8 = filter %4 by %7 : int @ (B,)
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_list_literals[[1, 1 // 0]]
+  '''
+  query: [1, 1 // 0]
+  ast:
+    list_literal @0:11
+      literal 1 @1:2
+      binary_expr // @4:10
+        literal 1 @4:5
+        literal 0 @9:10
+  type: int @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = literal 0 : int
+    %3 = binary_expr // %1 %2 : int
+    %4 = list_literal [%0, %3] depth 0 : int @ (A,)
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_list_literals[[1, 2, 3,]]
+  '''
+  query: [1, 2, 3,]
+  ast:
+    list_literal @0:10
+      literal 1 @1:2
+      literal 2 @4:5
+      literal 3 @7:8
+  type: int @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = literal 3 : int
+    %3 = list_literal [%0, %1, %2] depth 0 : int @ (A,)
+  result:
+    [
+      1,
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_list_literals[[1, 2, 3][it > 1]]
+  '''
+  query: [1, 2, 3][it > 1]
+  ast:
+    bracket @0:17
+      list_literal @0:9
+        literal 1 @1:2
+        literal 2 @4:5
+        literal 3 @7:8
+      binary_expr > @10:16
+        name_ref "it" @10:12
+        literal 1 @15:16
+  type: int @ (B,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = literal 3 : int
+    %3 = list_literal [%0, %1, %2] depth 0 : int @ (A,)
+    %4 = literal 1 : int
+    %5 = lift %4 to %3 zip_depth 0 : int @ (A,)
+    %6 = binary_expr > %3 %5 : bool @ (A,)
+    %7 = filter %3 by %6 : int @ (B,)
+  result:
+    [
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_list_literals[[1, 2, 3]]
+  '''
+  query: [1, 2, 3]
+  ast:
+    list_literal @0:9
+      literal 1 @1:2
+      literal 2 @4:5
+      literal 3 @7:8
+  type: int @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = literal 3 : int
+    %3 = list_literal [%0, %1, %2] depth 0 : int @ (A,)
+  result:
+    [
+      1,
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_list_literals[[1, 2.5]]
+  '''
+  query: [1, 2.5]
+  ast:
+    list_literal @0:8
+      literal 1 @1:2
+      literal 2.5 @4:7
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | [1, 2.5]
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[1, 2] + 1]
+  '''
+  query: [1, 2] + 1
+  ast:
+    binary_expr + @0:10
+      list_literal @0:6
+        literal 1 @1:2
+        literal 2 @4:5
+      literal 1 @9:10
+  type: int @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A,)
+    %5 = binary_expr + %2 %4 : int @ (A,)
+  result:
+    [
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_list_literals[[1, 2] + [3, 4]]
+  '''
+  query: [1, 2] + [3, 4]
+  ast:
+    binary_expr + @0:15
+      list_literal @0:6
+        literal 1 @1:2
+        literal 2 @4:5
+      list_literal @9:15
+        literal 3 @10:11
+        literal 4 @13:14
+  annotation error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | [1, 2] + [3, 4]
+      | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[1, 2] = [1, 2]]
+  '''
+  query: [1, 2] = [1, 2]
+  ast:
+    binary_expr = @0:15
+      list_literal @0:6
+        literal 1 @1:2
+        literal 2 @4:5
+      list_literal @9:15
+        literal 1 @10:11
+        literal 2 @13:14
+  annotation error:
+    operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | [1, 2] = [1, 2]
+      | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[1, 2] | count(it)]
+  '''
+  query: [1, 2] | count(it)
+  ast:
+    pipe @0:18
+      input:
+        list_literal @0:6
+          literal 1 @1:2
+          literal 2 @4:5
+      body:
+        call "count" @9:18
+          name_ref "it" @15:17
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = aggregate count %2 : int
+  result:
+    2
+  '''
+# ---
+# name: test_list_literals[[1, 2].(it * 10)]
+  '''
+  query: [1, 2].(it * 10)
+  ast:
+    dot @0:16
+      list_literal @0:6
+        literal 1 @1:2
+        literal 2 @4:5
+      value_projection @0:16
+        binary_expr * @8:15
+          name_ref "it" @8:10
+          literal 10 @13:15
+  type: int @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = literal 10 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A,)
+    %5 = binary_expr * %2 %4 : int @ (A,)
+  result:
+    [
+      10,
+      20
+    ]
+  '''
+# ---
+# name: test_list_literals[[1, [2]]]
+  '''
+  query: [1, [2]]
+  ast:
+    list_literal @0:8
+      literal 1 @1:2
+      list_literal @4:7
+        literal 2 @5:6
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | [1, [2]]
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[1] [it > 0]]
+  '''
+  query: [1] [it > 0]
+  ast:
+    bracket @0:12
+      list_literal @0:3
+        literal 1 @1:2
+      binary_expr > @5:11
+        name_ref "it" @5:7
+        literal 0 @10:11
+  type: int @ (B,)
+  plan:
+    %0 = literal 1 : int
+    %1 = list_literal [%0] depth 0 : int @ (A,)
+    %2 = literal 0 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = binary_expr > %1 %3 : bool @ (A,)
+    %5 = filter %1 by %4 : int @ (B,)
+  result:
+    [
+      1
+    ]
+  '''
+# ---
+# name: test_list_literals[[1]!]
+  '''
+  query: [1]!
+  ast:
+    assert_present @0:4
+      list_literal @0:3
+        literal 1 @1:2
+  annotation error:
+    '!' needs an optional value
+  
+    1 | [1]!
+      | ^^^
+  '''
+# ---
+# name: test_list_literals[[3, 1, 2]]
+  '''
+  query: [3, 1, 2]
+  ast:
+    list_literal @0:9
+      literal 3 @1:2
+      literal 1 @4:5
+      literal 2 @7:8
+  type: int @ (A,)
+  plan:
+    %0 = literal 3 : int
+    %1 = literal 1 : int
+    %2 = literal 2 : int
+    %3 = list_literal [%0, %1, %2] depth 0 : int @ (A,)
+  result:
+    [
+      3,
+      1,
+      2
+    ]
+  '''
+# ---
+# name: test_list_literals[[[1, 2], [3][false]]]
+  '''
+  query: [[1, 2], [3][false]]
+  ast:
+    list_literal @0:20
+      list_literal @1:7
+        literal 1 @2:3
+        literal 2 @5:6
+      bracket @9:19
+        list_literal @9:12
+          literal 3 @10:11
+        literal False @13:18
+  type: int @ (D, E)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = literal 3 : int
+    %4 = list_literal [%3] depth 0 : int @ (B,)
+    %5 = literal False : bool
+    %6 = lift %5 to %4 zip_depth 0 : bool @ (B,)
+    %7 = filter %4 by %6 : int @ (C,)
+    %8 = list_literal [%2, %7] depth 0 : int @ (D, E)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_list_literals[[[1, 2], [3]].(count(it))]
+  '''
+  query: [[1, 2], [3]].(count(it))
+  ast:
+    dot @0:25
+      list_literal @0:13
+        list_literal @1:7
+          literal 1 @2:3
+          literal 2 @5:6
+        list_literal @9:12
+          literal 3 @10:11
+      value_projection @0:25
+        call "count" @15:24
+          name_ref "it" @21:23
+  type: int @ (C,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = literal 3 : int
+    %4 = list_literal [%3] depth 0 : int @ (B,)
+    %5 = list_literal [%2, %4] depth 0 : int @ (C, D)
+    %6 = aggregate count %5 : int @ (C,)
+  result:
+    [
+      2,
+      1
+    ]
+  '''
+# ---
+# name: test_list_literals[[[1, 2], [3]]]
+  '''
+  query: [[1, 2], [3]]
+  ast:
+    list_literal @0:13
+      list_literal @1:7
+        literal 1 @2:3
+        literal 2 @5:6
+      list_literal @9:12
+        literal 3 @10:11
+  type: int @ (C, D)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = literal 3 : int
+    %4 = list_literal [%3] depth 0 : int @ (B,)
+    %5 = list_literal [%2, %4] depth 0 : int @ (C, D)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      [
+        3
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[[[[1]], [[2, 3], [4]]]]
+  '''
+  query: [[[1]], [[2, 3], [4]]]
+  ast:
+    list_literal @0:22
+      list_literal @1:6
+        list_literal @2:5
+          literal 1 @3:4
+      list_literal @8:21
+        list_literal @9:15
+          literal 2 @10:11
+          literal 3 @13:14
+        list_literal @17:20
+          literal 4 @18:19
+  type: int @ (H, I, J)
+  plan:
+    %0 = literal 1 : int
+    %1 = list_literal [%0] depth 0 : int @ (A,)
+    %2 = list_literal [%1] depth 0 : int @ (B, C)
+    %3 = literal 2 : int
+    %4 = literal 3 : int
+    %5 = list_literal [%3, %4] depth 0 : int @ (D,)
+    %6 = literal 4 : int
+    %7 = list_literal [%6] depth 0 : int @ (E,)
+    %8 = list_literal [%5, %7] depth 0 : int @ (F, G)
+    %9 = list_literal [%2, %8] depth 0 : int @ (H, I, J)
+  result:
+    [
+      [
+        [
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          3
+        ],
+        [
+          4
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[[]]
+  '''
+  query: []
+  ast:
+    list_literal @0:2
+  annotation error:
+    '[]' has no element type
+  
+    1 | []
+      | ^^
+  '''
+# ---
+# name: test_list_literals[[rows.mark, [1]]]
+  '''
+  query: [rows.mark, [1]]
+  ast:
+    list_literal @0:16
+      dot @1:10
+        name_ref "rows" @1:5
+        field_access "mark" @1:10
+      list_literal @12:15
+        literal 1 @13:14
+  type: int @ (C, D)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 1 : int
+    %3 = list_literal [%2] depth 0 : int @ (B,)
+    %4 = list_literal [%1, %3] depth 0 : int @ (C, D)
+  result:
+    [
+      [
+        7,
+        8
+      ],
+      [
+        1
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[[true, false]]
+  '''
+  query: [true, false]
+  ast:
+    list_literal @0:13
+      literal True @1:5
+      literal False @7:12
+  type: bool @ (A,)
+  plan:
+    %0 = literal True : bool
+    %1 = literal False : bool
+    %2 = list_literal [%0, %1] depth 0 : bool @ (A,)
+  result:
+    [
+      true,
+      false
+    ]
+  '''
+# ---
+# name: test_list_literals[[xss, [1]]]
+  '''
+  query: [xss, [1]]
+  ast:
+    list_literal @0:10
+      name_ref "xss" @1:4
+      list_literal @6:9
+        literal 1 @7:8
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | [xss, [1]]
+      | ^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[xss, [[4]]]]
+  '''
+  query: [xss, [[4]]]
+  ast:
+    list_literal @0:12
+      name_ref "xss" @1:4
+      list_literal @6:11
+        list_literal @7:10
+          literal 4 @8:9
+  type: int @ (F, G, H)
+  plan:
+    %0 = scan 'xss' : int @ (A, B)
+    %1 = literal 4 : int
+    %2 = list_literal [%1] depth 0 : int @ (C,)
+    %3 = list_literal [%2] depth 0 : int @ (D, E)
+    %4 = list_literal [%0, %3] depth 0 : int @ (F, G, H)
+  result:
+    [
+      [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      [
+        [
+          4
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[[ys, [3]].(count(it))]
+  '''
+  query: [ys, [3]].(count(it))
+  ast:
+    dot @0:21
+      list_literal @0:9
+        name_ref "ys" @1:3
+        list_literal @5:8
+          literal 3 @6:7
+      value_projection @0:21
+        call "count" @11:20
+          name_ref "it" @17:19
+  unsupported:
+    steps on a list of optional lists are not supported yet
+  
+    1 | [ys, [3]].(count(it))
+      | ^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[ys, [3]]]
+  '''
+  query: [ys, [3]]
+  ast:
+    list_literal @0:9
+      name_ref "ys" @1:3
+      list_literal @5:8
+        literal 3 @6:7
+  type: int @ (C, D?)
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = literal 3 : int
+    %2 = list_literal [%1] depth 0 : int @ (B,)
+    %3 = list_literal [%0, %2] depth 0 : int @ (C, D?)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      [
+        3
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[[zn!, [3]]]
+  '''
+  query: [zn!, [3]]
+  ast:
+    list_literal @0:10
+      assert_present @1:4
+        name_ref "zn" @1:3
+      list_literal @6:9
+        literal 3 @7:8
+  type: int? @ (C, D)
+  plan:
+    %0 = scan 'zn' : int? @ (A?,)
+    %1 = assert_present %0 depth 0 : int? @ (A,)
+    %2 = literal 3 : int
+    %3 = list_literal [%2] depth 0 : int @ (B,)
+    %4 = list_literal [%1, %3] depth 0 : int? @ (C, D)
+  execution error:
+    '!' found null
+  '''
+# ---
+# name: test_list_literals[[zn, [3]]]
+  '''
+  query: [zn, [3]]
+  ast:
+    list_literal @0:9
+      name_ref "zn" @1:3
+      list_literal @5:8
+        literal 3 @6:7
+  type: int? @ (C, D?)
+  plan:
+    %0 = scan 'zn' : int? @ (A?,)
+    %1 = literal 3 : int
+    %2 = list_literal [%1] depth 0 : int @ (B,)
+    %3 = list_literal [%0, %2] depth 0 : int? @ (C, D?)
+  result:
+    [
+      null,
+      [
+        3
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[[{a: 1, b: 2}, {a: 3, b: 4}].a]
+  '''
+  query: [{a: 1, b: 2}, {a: 3, b: 4}].a
+  ast:
+    dot @0:30
+      list_literal @0:28
+        struct @1:13
+          named_field "a" @2:6
+            literal 1 @5:6
+          named_field "b" @8:12
+            literal 2 @11:12
+        struct @15:27
+          named_field "a" @16:20
+            literal 3 @19:20
+          named_field "b" @22:26
+            literal 4 @25:26
+      field_access "a" @0:30
+  type: int @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {a: %0, b: %1} : {a: int, b: int}
+    %3 = literal 3 : int
+    %4 = literal 4 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = list_literal [%2, %5] depth 0 : {a: int, b: int} @ (A,)
+    %7 = field_access %6 "a" : int @ (A,)
+  result:
+    [
+      1,
+      3
+    ]
+  '''
+# ---
+# name: test_list_literals[[{a: 1, b: 2}, {a: 3, b: 4}]]
+  '''
+  query: [{a: 1, b: 2}, {a: 3, b: 4}]
+  ast:
+    list_literal @0:28
+      struct @1:13
+        named_field "a" @2:6
+          literal 1 @5:6
+        named_field "b" @8:12
+          literal 2 @11:12
+      struct @15:27
+        named_field "a" @16:20
+          literal 3 @19:20
+        named_field "b" @22:26
+          literal 4 @25:26
+  type: {a: int, b: int} @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {a: %0, b: %1} : {a: int, b: int}
+    %3 = literal 3 : int
+    %4 = literal 4 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = list_literal [%2, %5] depth 0 : {a: int, b: int} @ (A,)
+  result:
+    [
+      {
+        "a": 1,
+        "b": 2
+      },
+      {
+        "a": 3,
+        "b": 4
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[[{a: 1, b: 2}, {b: 4, a: 3}]]
+  '''
+  query: [{a: 1, b: 2}, {b: 4, a: 3}]
+  ast:
+    list_literal @0:28
+      struct @1:13
+        named_field "a" @2:6
+          literal 1 @5:6
+        named_field "b" @8:12
+          literal 2 @11:12
+      struct @15:27
+        named_field "b" @16:20
+          literal 4 @19:20
+        named_field "a" @22:26
+          literal 3 @25:26
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | [{a: 1, b: 2}, {b: 4, a: 3}]
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[{a: 1}, {a: 1, b: 2}]]
+  '''
+  query: [{a: 1}, {a: 1, b: 2}]
+  ast:
+    list_literal @0:22
+      struct @1:7
+        named_field "a" @2:6
+          literal 1 @5:6
+      struct @9:21
+        named_field "a" @10:14
+          literal 1 @13:14
+        named_field "b" @16:20
+          literal 2 @19:20
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | [{a: 1}, {a: 1, b: 2}]
+      | ^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[{a: 1}, {a: 2}].{*}]
+  '''
+  query: [{a: 1}, {a: 2}].{*}
+  ast:
+    dot @0:20
+      list_literal @0:16
+        struct @1:7
+          named_field "a" @2:6
+            literal 1 @5:6
+        struct @9:15
+          named_field "a" @10:14
+            literal 2 @13:14
+      struct_projection @0:20
+        struct @17:20
+          star @18:19
+  type: {a: int} @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {a: %0} : {a: int}
+    %2 = literal 2 : int
+    %3 = projection {a: %2} : {a: int}
+    %4 = list_literal [%1, %3] depth 0 : {a: int} @ (A,)
+    %5 = field_access %4 "a" : int @ (A,)
+    %6 = projection from %4 {a: %5} : {a: int} @ (A,)
+  result:
+    [
+      {
+        "a": 1
+      },
+      {
+        "a": 2
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[[{a: 1}, {a: big}]]
+  '''
+  query: [{a: 1}, {a: big}]
+  ast:
+    list_literal @0:18
+      struct @1:7
+        named_field "a" @2:6
+          literal 1 @5:6
+      struct @9:17
+        named_field "a" @10:16
+          name_ref "big" @13:16
+  type: {a: int} @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {a: %0} : {a: int}
+    %2 = scan 'big' : int
+    %3 = projection {a: %2} : {a: int}
+    %4 = list_literal [%1, %3] depth 0 : {a: int} @ (A,)
+  result:
+    [
+      {
+        "a": 1
+      },
+      {
+        "a": 9007199254740993
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[[{a: 1}, {b: 1}]]
+  '''
+  query: [{a: 1}, {b: 1}]
+  ast:
+    list_literal @0:16
+      struct @1:7
+        named_field "a" @2:6
+          literal 1 @5:6
+      struct @9:15
+        named_field "b" @10:14
+          literal 1 @13:14
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | [{a: 1}, {b: 1}]
+      | ^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[[{l: [{m: [1]}]}, {l: [{m: [2, 3]}, {m: [4][false]}]}].l.m]
+  '''
+  query: [{l: [{m: [1]}]}, {l: [{m: [2, 3]}, {m: [4][false]}]}].l.m
+  ast:
+    dot @0:58
+      list_literal @0:54
+        struct @1:16
+          named_field "l" @2:15
+            list_literal @5:15
+              struct @6:14
+                named_field "m" @7:13
+                  list_literal @10:13
+                    literal 1 @11:12
+        struct @18:53
+          named_field "l" @19:52
+            list_literal @22:52
+              struct @23:34
+                named_field "m" @24:33
+                  list_literal @27:33
+                    literal 2 @28:29
+                    literal 3 @31:32
+              struct @36:51
+                named_field "m" @37:50
+                  bracket @40:50
+                    list_literal @40:43
+                      literal 4 @41:42
+                    literal False @44:49
+      dot @0:58
+        field_access "l" @0:56
+        field_access "m" @0:58
+  type: int @ (I, J, K)
+  plan:
+    %0 = literal 1 : int
+    %1 = list_literal [%0] depth 0 : int @ (A,)
+    %2 = projection {m: %1} : {m: int @ (A,)}
+    %3 = list_literal [%2] depth 0 : {m: int @ (C,)} @ (B,)
+    %4 = projection {l: %3} : {l: {m: int @ (C,)} @ (B,)}
+    %5 = literal 2 : int
+    %6 = literal 3 : int
+    %7 = list_literal [%5, %6] depth 0 : int @ (D,)
+    %8 = projection {m: %7} : {m: int @ (D,)}
+    %9 = literal 4 : int
+    %10 = list_literal [%9] depth 0 : int @ (E,)
+    %11 = literal False : bool
+    %12 = lift %11 to %10 zip_depth 0 : bool @ (E,)
+    %13 = filter %10 by %12 : int @ (F,)
+    %14 = projection {m: %13} : {m: int @ (F,)}
+    %15 = list_literal [%8, %14] depth 0 : {m: int @ (H,)} @ (G,)
+    %16 = projection {l: %15} : {l: {m: int @ (H,)} @ (G,)}
+    %17 = list_literal [%4, %16] depth 0 : {l: {m: int @ (K,)} @ (J,)} @ (I,)
+    %18 = field_access %17 "l" : {m: int @ (K,)} @ (I, J)
+    %19 = field_access %18 "m" : int @ (I, J, K)
+  result:
+    [
+      [
+        [
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          3
+        ],
+        []
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[count([1, 1 // 0])]
+  '''
+  query: count([1, 1 // 0])
+  ast:
+    call "count" @0:18
+      list_literal @6:17
+        literal 1 @7:8
+        binary_expr // @10:16
+          literal 1 @10:11
+          literal 0 @15:16
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = literal 0 : int
+    %3 = binary_expr // %1 %2 : int
+    %4 = list_literal [%0, %3] depth 0 : int @ (A,)
+    %5 = aggregate count %4 : int
+  result:
+    2
+  '''
+# ---
+# name: test_list_literals[count([rows.mark, [1]])]
+  '''
+  query: count([rows.mark, [1]])
+  ast:
+    call "count" @0:23
+      list_literal @6:22
+        dot @7:16
+          name_ref "rows" @7:11
+          field_access "mark" @7:16
+        list_literal @18:21
+          literal 1 @19:20
+  type: int
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 1 : int
+    %3 = list_literal [%2] depth 0 : int @ (B,)
+    %4 = list_literal [%1, %3] depth 0 : int @ (C, D)
+    %5 = aggregate count %4 : int
+  result:
+    2
+  '''
+# ---
+# name: test_list_literals[count([ys, [3]])]
+  '''
+  query: count([ys, [3]])
+  ast:
+    call "count" @0:16
+      list_literal @6:15
+        name_ref "ys" @7:9
+        list_literal @11:14
+          literal 3 @12:13
+  type: int
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = literal 3 : int
+    %2 = list_literal [%1] depth 0 : int @ (B,)
+    %3 = list_literal [%0, %2] depth 0 : int @ (C, D?)
+    %4 = aggregate count %3 : int
+  result:
+    2
+  '''
+# ---
+# name: test_list_literals[count([zn!, [3]])]
+  '''
+  query: count([zn!, [3]])
+  ast:
+    call "count" @0:17
+      list_literal @6:16
+        assert_present @7:10
+          name_ref "zn" @7:9
+        list_literal @12:15
+          literal 3 @13:14
+  type: int
+  plan:
+    %0 = scan 'zn' : int? @ (A?,)
+    %1 = assert_present %0 depth 0 : int? @ (A,)
+    %2 = literal 3 : int
+    %3 = list_literal [%2] depth 0 : int @ (B,)
+    %4 = list_literal [%1, %3] depth 0 : int? @ (C, D)
+    %5 = aggregate count %4 : int
+  result:
+    2
+  '''
+# ---
+# name: test_list_literals[flatten([rows.mark, [1]])]
+  '''
+  query: flatten([rows.mark, [1]])
+  ast:
+    call "flatten" @0:25
+      list_literal @8:24
+        dot @9:18
+          name_ref "rows" @9:13
+          field_access "mark" @9:18
+        list_literal @20:23
+          literal 1 @21:22
+  type: int @ (E,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 1 : int
+    %3 = list_literal [%2] depth 0 : int @ (B,)
+    %4 = list_literal [%1, %3] depth 0 : int @ (C, D)
+    %5 = flatten %4 : int @ (E,)
+  result:
+    [
+      7,
+      8,
+      1
+    ]
+  '''
+# ---
+# name: test_list_literals[flatten([ys, [3]])]
+  '''
+  query: flatten([ys, [3]])
+  ast:
+    call "flatten" @0:18
+      list_literal @8:17
+        name_ref "ys" @9:11
+        list_literal @13:16
+          literal 3 @14:15
+  type: int @ (E,)
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = literal 3 : int
+    %2 = list_literal [%1] depth 0 : int @ (B,)
+    %3 = list_literal [%0, %2] depth 0 : int @ (C, D?)
+    %4 = flatten %3 : int @ (E,)
+  result:
+    [
+      1,
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_list_literals[group([1, 2], by: {v: it})]
+  '''
+  query: group([1, 2], by: {v: it})
+  ast:
+    call "group" @0:26
+      list_literal @6:12
+        literal 1 @7:8
+        literal 2 @10:11
+      named_arg "by" @14:25
+        struct @18:25
+          named_field "v" @19:24
+            name_ref "it" @22:24
+  annotation error:
+    group requires a struct
+  
+    1 | group([1, 2], by: {v: it})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[group([{a: 1}, {a: 1}, {a: 2}], by: {a})]
+  '''
+  query: group([{a: 1}, {a: 1}, {a: 2}], by: {a})
+  ast:
+    call "group" @0:40
+      list_literal @6:30
+        struct @7:13
+          named_field "a" @8:12
+            literal 1 @11:12
+        struct @15:21
+          named_field "a" @16:20
+            literal 1 @19:20
+        struct @23:29
+          named_field "a" @24:28
+            literal 2 @27:28
+      named_arg "by" @32:39
+        struct @36:39
+          named_field "a" @37:38
+            name_ref "a" @37:38
+  type: {a: int, value: {} @ (C,)} @ (B,)
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {a: %0} : {a: int}
+    %2 = literal 1 : int
+    %3 = projection {a: %2} : {a: int}
+    %4 = literal 2 : int
+    %5 = projection {a: %4} : {a: int}
+    %6 = list_literal [%1, %3, %5] depth 0 : {a: int} @ (A,)
+    %7 = field_access %6 "a" : int @ (A,)
+    %8 = projection from %6 {a: %7} : {a: int} @ (A,)
+    %9 = group %6 by %8 : {key: {a: int}, value: {} @ (C,)} @ (B,)
+    %10 = field_access %9 "key" : {a: int} @ (B,)
+    %11 = field_access %10 "a" : int @ (B,)
+    %12 = field_access %9 "value" : {} @ (B, C)
+    %13 = projection from %9 {a: %11, value: %12} : {a: int, value: {} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "a": 1,
+        "value": [
+          {},
+          {}
+        ]
+      },
+      {
+        "a": 2,
+        "value": [
+          {}
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[group(rows, by: {code}, into: {g => n: [count(g), sum(g.mark)]})]
+  '''
+  query: group(rows, by: {code}, into: {g => n: [count(g), sum(g.mark)]})
+  ast:
+    call "group" @0:64
+      name_ref "rows" @6:10
+      named_arg "by" @12:22
+        struct @16:22
+          named_field "code" @17:21
+            name_ref "code" @17:21
+      named_arg "into" @24:63
+        struct @30:63
+          binder "g" @31:32
+          named_field "n" @36:62
+            list_literal @39:62
+              call "count" @40:48
+                name_ref "g" @46:47
+              call "sum" @50:61
+                dot @54:60
+                  name_ref "g" @54:55
+                  field_access "mark" @54:60
+  type: {code: text, n: int @ (D,)} @ (B,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "code" : text @ (A,)
+    %2 = projection from %0 {code: %1} : {code: text} @ (A,)
+    %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {code: text} @ (B,)
+    %5 = field_access %4 "code" : text @ (B,)
+    %6 = field_access %3 "value" : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = field_access %6 "mark" : int @ (B, C)
+    %9 = aggregate sum %8 : int @ (B,)
+    %10 = list_literal [%7, %9] depth 1 : int @ (B, D)
+    %11 = projection from %4 {n: %10} : {n: int @ (D,)} @ (B,)
+    %12 = field_access %11 "n" : int @ (B, D)
+    %13 = projection from %3 {code: %5, n: %12} : {code: text, n: int @ (D,)} @ (B,)
+  result:
+    [
+      {
+        "code": "12",
+        "n": [
+          1,
+          7
+        ]
+      },
+      {
+        "code": "x",
+        "n": [
+          1,
+          8
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[group(rows, by: {code}, into: {ms: [count(it), 1]})]
+  '''
+  query: group(rows, by: {code}, into: {ms: [count(it), 1]})
+  ast:
+    call "group" @0:51
+      name_ref "rows" @6:10
+      named_arg "by" @12:22
+        struct @16:22
+          named_field "code" @17:21
+            name_ref "code" @17:21
+      named_arg "into" @24:50
+        struct @30:50
+          named_field "ms" @31:49
+            list_literal @35:49
+              call "count" @36:45
+                name_ref "it" @42:44
+              literal 1 @47:48
+  type: {code: text, ms: int @ (D,)} @ (B,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "code" : text @ (A,)
+    %2 = projection from %0 {code: %1} : {code: text} @ (A,)
+    %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {code: text} @ (B,)
+    %5 = field_access %4 "code" : text @ (B,)
+    %6 = field_access %3 "value" : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)
+    %7 = aggregate count %6 : int @ (B,)
+    %8 = literal 1 : int
+    %9 = lift %8 to %4 zip_depth 0 : int @ (B,)
+    %10 = list_literal [%7, %9] depth 1 : int @ (B, D)
+    %11 = projection from %4 {ms: %10} : {ms: int @ (D,)} @ (B,)
+    %12 = field_access %11 "ms" : int @ (B, D)
+    %13 = projection from %3 {code: %5, ms: %12} : {code: text, ms: int @ (D,)} @ (B,)
+  result:
+    [
+      {
+        "code": "12",
+        "ms": [
+          1,
+          1
+        ]
+      },
+      {
+        "code": "x",
+        "ms": [
+          1,
+          1
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[group(rows, by: {k: [mark, 1]})]
+  '''
+  query: group(rows, by: {k: [mark, 1]})
+  ast:
+    call "group" @0:31
+      name_ref "rows" @6:10
+      named_arg "by" @12:30
+        struct @16:30
+          named_field "k" @17:29
+            list_literal @20:29
+              name_ref "mark" @21:25
+              literal 1 @27:28
+  type: {k: int @ (B,), value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (D,)} @ (C,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = list_literal [%1, %3] depth 1 : int @ (A, B)
+    %5 = projection from %0 {k: %4} : {k: int @ (B,)} @ (A,)
+    %6 = group %0 by %5 : {key: {k: int @ (B,)}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (D,)} @ (C,)
+    %7 = field_access %6 "key" : {k: int @ (B,)} @ (C,)
+    %8 = field_access %7 "k" : int @ (C, B)
+    %9 = field_access %6 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C, D)
+    %10 = projection from %6 {k: %8, value: %9} : {k: int @ (B,), value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (D,)} @ (C,)
+  result:
+    [
+      {
+        "k": [
+          7,
+          1
+        ],
+        "value": [
+          {
+            "bonus": 2,
+            "code": "12",
+            "mark": 7,
+            "name": "Ann",
+            "weight": 0.5
+          }
+        ]
+      },
+      {
+        "k": [
+          8,
+          1
+        ],
+        "value": [
+          {
+            "bonus": null,
+            "code": "x",
+            "mark": 8,
+            "name": "Bob",
+            "weight": 1.5
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[has_value([1])]
+  '''
+  query: has_value([1])
+  ast:
+    call "has_value" @0:14
+      list_literal @10:13
+        literal 1 @11:12
+  annotation error:
+    has_value needs an optional value
+  
+    1 | has_value([1])
+      | ^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[posts.([{t: tags}, {t: tags[true]}]).t]
+  '''
+  query: posts.([{t: tags}, {t: tags[true]}]).t
+  ast:
+    dot @0:38
+      name_ref "posts" @0:5
+      dot @0:38
+        value_projection @0:36
+          list_literal @7:35
+            struct @8:17
+              named_field "t" @9:16
+                name_ref "tags" @12:16
+            struct @19:34
+              named_field "t" @20:33
+                bracket @23:33
+                  name_ref "tags" @23:27
+                  literal True @28:32
+        field_access "t" @0:38
+  type: text @ (A, D, E)
+  plan:
+    %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
+    %1 = field_access %0 "tags" : text @ (A, B)
+    %2 = projection from %0 {t: %1} : {t: text @ (B,)} @ (A,)
+    %3 = literal True : bool
+    %4 = lift %3 to %1 zip_depth 0 : bool @ (A, B)
+    %5 = filter %1 by %4 : text @ (A, C)
+    %6 = projection from %0 {t: %5} : {t: text @ (C,)} @ (A,)
+    %7 = list_literal [%2, %6] depth 1 : {t: text @ (E,)} @ (A, D)
+    %8 = field_access %7 "t" : text @ (A, D, E)
+  result:
+    [
+      [
+        [
+          "x",
+          "y"
+        ],
+        [
+          "x",
+          "y"
+        ]
+      ],
+      [
+        [
+          "y"
+        ],
+        [
+          "y"
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[posts.([{t: tags}, {t: tags[true]}])]
+  '''
+  query: posts.([{t: tags}, {t: tags[true]}])
+  ast:
+    dot @0:36
+      name_ref "posts" @0:5
+      value_projection @0:36
+        list_literal @7:35
+          struct @8:17
+            named_field "t" @9:16
+              name_ref "tags" @12:16
+          struct @19:34
+            named_field "t" @20:33
+              bracket @23:33
+                name_ref "tags" @23:27
+                literal True @28:32
+  type: {t: text @ (E,)} @ (A, D)
+  plan:
+    %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
+    %1 = field_access %0 "tags" : text @ (A, B)
+    %2 = projection from %0 {t: %1} : {t: text @ (B,)} @ (A,)
+    %3 = literal True : bool
+    %4 = lift %3 to %1 zip_depth 0 : bool @ (A, B)
+    %5 = filter %1 by %4 : text @ (A, C)
+    %6 = projection from %0 {t: %5} : {t: text @ (C,)} @ (A,)
+    %7 = list_literal [%2, %6] depth 1 : {t: text @ (E,)} @ (A, D)
+  result:
+    [
+      [
+        {
+          "t": [
+            "x",
+            "y"
+          ]
+        },
+        {
+          "t": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      [
+        {
+          "t": [
+            "y"
+          ]
+        },
+        {
+          "t": [
+            "y"
+          ]
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[posts.(tags.([it, title]))]
+  '''
+  query: posts.(tags.([it, title]))
+  ast:
+    dot @0:26
+      name_ref "posts" @0:5
+      value_projection @0:26
+        dot @7:25
+          name_ref "tags" @7:11
+          value_projection @7:25
+            list_literal @13:24
+              name_ref "it" @14:16
+              name_ref "title" @18:23
+  type: text @ (A, B, C)
+  plan:
+    %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
+    %1 = field_access %0 "tags" : text @ (A, B)
+    %2 = field_access %0 "title" : text @ (A,)
+    %3 = lift %2 to %1 zip_depth 1 : text @ (A, B)
+    %4 = list_literal [%1, %3] depth 2 : text @ (A, B, C)
+  result:
+    [
+      [
+        [
+          "x",
+          "p1"
+        ],
+        [
+          "y",
+          "p1"
+        ]
+      ],
+      [
+        [
+          "y",
+          "p2"
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[posts.(tags[any([it, title] = "p2")])]
+  '''
+  query: posts.(tags[any([it, title] = "p2")])
+  ast:
+    dot @0:37
+      name_ref "posts" @0:5
+      value_projection @0:37
+        bracket @7:36
+          name_ref "tags" @7:11
+          call "any" @12:35
+            binary_expr = @16:34
+              list_literal @16:27
+                name_ref "it" @17:19
+                name_ref "title" @21:26
+              literal 'p2' @30:34
+  type: text @ (A, D)
+  plan:
+    %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
+    %1 = field_access %0 "tags" : text @ (A, B)
+    %2 = field_access %0 "title" : text @ (A,)
+    %3 = lift %2 to %1 zip_depth 1 : text @ (A, B)
+    %4 = list_literal [%1, %3] depth 2 : text @ (A, B, C)
+    %5 = literal 'p2' : text
+    %6 = lift %5 to %1 zip_depth 0 : text @ (A, B)
+    %7 = lift %6 to %4 zip_depth 2 : text @ (A, B, C)
+    %8 = binary_expr = %4 %7 : bool @ (A, B, C)
+    %9 = aggregate any %8 : bool @ (A, B)
+    %10 = filter %1 by %9 : text @ (A, D)
+  result:
+    [
+      [],
+      [
+        "y"
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows | [it, it]]
+  '''
+  query: rows | [it, it]
+  ast:
+    pipe @0:15
+      input:
+        name_ref "rows" @0:4
+      body:
+        list_literal @7:15
+          name_ref "it" @8:10
+          name_ref "it" @12:14
+  type: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = list_literal [%0, %0] depth 0 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
+  result:
+    [
+      [
+        {
+          "bonus": 2,
+          "code": "12",
+          "mark": 7,
+          "name": "Ann",
+          "weight": 0.5
+        },
+        {
+          "bonus": null,
+          "code": "x",
+          "mark": 8,
+          "name": "Bob",
+          "weight": 1.5
+        }
+      ],
+      [
+        {
+          "bonus": 2,
+          "code": "12",
+          "mark": 7,
+          "name": "Ann",
+          "weight": 0.5
+        },
+        {
+          "bonus": null,
+          "code": "x",
+          "mark": 8,
+          "name": "Bob",
+          "weight": 1.5
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.([1, 2])]
+  '''
+  query: rows.([1, 2])
+  ast:
+    dot @0:13
+      name_ref "rows" @0:4
+      value_projection @0:13
+        list_literal @6:12
+          literal 1 @7:8
+          literal 2 @10:11
+  type: int @ (A, B)
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = list_literal [%2, %4] depth 1 : int @ (A, B)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        2
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.([1, bonus])]
+  '''
+  query: rows.([1, bonus])
+  ast:
+    dot @0:17
+      name_ref "rows" @0:4
+      value_projection @0:17
+        list_literal @6:16
+          literal 1 @7:8
+          name_ref "bonus" @10:15
+  type: int? @ (A, B)
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
+    %3 = field_access %1 "bonus" : int? @ (A,)
+    %4 = list_literal [%2, %3] depth 1 : int? @ (A, B)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        null
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.([])]
+  '''
+  query: rows.([])
+  ast:
+    dot @0:9
+      name_ref "rows" @0:4
+      value_projection @0:9
+        list_literal @6:8
+  annotation error:
+    '[]' has no element type
+  
+    1 | rows.([])
+      |       ^^
+  '''
+# ---
+# name: test_list_literals[rows.([bonus, bonus])]
+  '''
+  query: rows.([bonus, bonus])
+  ast:
+    dot @0:21
+      name_ref "rows" @0:4
+      value_projection @0:21
+        list_literal @6:20
+          name_ref "bonus" @7:12
+          name_ref "bonus" @14:19
+  type: int? @ (A, B)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "bonus" : int? @ (A,)
+    %2 = list_literal [%1, %1] depth 1 : int? @ (A, B)
+  result:
+    [
+      [
+        2,
+        2
+      ],
+      [
+        null,
+        null
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.([mark, bonus ?? 0])]
+  '''
+  query: rows.([mark, bonus ?? 0])
+  ast:
+    dot @0:25
+      name_ref "rows" @0:4
+      value_projection @0:25
+        list_literal @6:24
+          name_ref "mark" @7:11
+          coalesce @13:23
+            name_ref "bonus" @13:18
+            literal 0 @22:23
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = field_access %0 "bonus" : int? @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = coalesce %2 %4 to_float False : int @ (A,)
+    %6 = list_literal [%1, %5] depth 1 : int @ (A, B)
+  result:
+    [
+      [
+        7,
+        2
+      ],
+      [
+        8,
+        0
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.([mark, bonus])]
+  '''
+  query: rows.([mark, bonus])
+  ast:
+    dot @0:20
+      name_ref "rows" @0:4
+      value_projection @0:20
+        list_literal @6:19
+          name_ref "mark" @7:11
+          name_ref "bonus" @13:18
+  type: int? @ (A, B)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = field_access %0 "bonus" : int? @ (A,)
+    %3 = list_literal [%1, %2] depth 1 : int? @ (A, B)
+  result:
+    [
+      [
+        7,
+        2
+      ],
+      [
+        8,
+        null
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.([mark, mark])]
+  '''
+  query: rows.([mark, mark])
+  ast:
+    dot @0:19
+      name_ref "rows" @0:4
+      value_projection @0:19
+        list_literal @6:18
+          name_ref "mark" @7:11
+          name_ref "mark" @13:17
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = list_literal [%1, %1] depth 1 : int @ (A, B)
+  result:
+    [
+      [
+        7,
+        7
+      ],
+      [
+        8,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.([mark, rows.mark])]
+  '''
+  query: rows.([mark, rows.mark])
+  ast:
+    dot @0:24
+      name_ref "rows" @0:4
+      value_projection @0:24
+        list_literal @6:23
+          name_ref "mark" @7:11
+          dot @13:22
+            name_ref "rows" @13:17
+            field_access "mark" @13:22
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | rows.([mark, rows.mark])
+      |       ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[rows.([{b: bonus}, {b: 0}])]
+  '''
+  query: rows.([{b: bonus}, {b: 0}])
+  ast:
+    dot @0:27
+      name_ref "rows" @0:4
+      value_projection @0:27
+        list_literal @6:26
+          struct @7:17
+            named_field "b" @8:16
+              name_ref "bonus" @11:16
+          struct @19:25
+            named_field "b" @20:24
+              literal 0 @23:24
+  type: {b: int?} @ (A, B)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "bonus" : int? @ (A,)
+    %2 = projection from %0 {b: %1} : {b: int?} @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = projection from %0 {b: %4} : {b: int} @ (A,)
+    %6 = list_literal [%2, %5] depth 1 : {b: int?} @ (A, B)
+  result:
+    [
+      [
+        {
+          "b": 2
+        },
+        {
+          "b": 0
+        }
+      ],
+      [
+        {
+          "b": null
+        },
+        {
+          "b": 0
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.([{n: name, m: mark}, {n: "x", m: 0}])]
+  '''
+  query: rows.([{n: name, m: mark}, {n: "x", m: 0}])
+  ast:
+    dot @0:43
+      name_ref "rows" @0:4
+      value_projection @0:43
+        list_literal @6:42
+          struct @7:25
+            named_field "n" @8:15
+              name_ref "name" @11:15
+            named_field "m" @17:24
+              name_ref "mark" @20:24
+          struct @27:41
+            named_field "n" @28:34
+              literal 'x' @31:34
+            named_field "m" @36:40
+              literal 0 @39:40
+  type: {n: text, m: int} @ (A, B)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "mark" : int @ (A,)
+    %3 = projection from %0 {n: %1, m: %2} : {n: text, m: int} @ (A,)
+    %4 = literal 'x' : text
+    %5 = lift %4 to %0 zip_depth 0 : text @ (A,)
+    %6 = literal 0 : int
+    %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
+    %8 = projection from %0 {n: %5, m: %7} : {n: text, m: int} @ (A,)
+    %9 = list_literal [%3, %8] depth 1 : {n: text, m: int} @ (A, B)
+  result:
+    [
+      [
+        {
+          "m": 7,
+          "n": "Ann"
+        },
+        {
+          "m": 0,
+          "n": "x"
+        }
+      ],
+      [
+        {
+          "m": 8,
+          "n": "Bob"
+        },
+        {
+          "m": 0,
+          "n": "x"
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.(max([mark, bonus ?? 0]))]
+  '''
+  query: rows.(max([mark, bonus ?? 0]))
+  ast:
+    dot @0:30
+      name_ref "rows" @0:4
+      value_projection @0:30
+        call "max" @6:29
+          list_literal @10:28
+            name_ref "mark" @11:15
+            coalesce @17:27
+              name_ref "bonus" @17:22
+              literal 0 @26:27
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = field_access %0 "bonus" : int? @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = coalesce %2 %4 to_float False : int @ (A,)
+    %6 = list_literal [%1, %5] depth 1 : int @ (A, B)
+    %7 = aggregate max %6 : int? @ (A,)
+  result:
+    [
+      7,
+      8
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.(r => [r.mark, r.mark])]
+  '''
+  query: rows.(r => [r.mark, r.mark])
+  ast:
+    dot @0:28
+      name_ref "rows" @0:4
+      value_projection @0:28
+        binder "r" @6:7
+        list_literal @11:27
+          dot @12:18
+            name_ref "r" @12:13
+            field_access "mark" @12:18
+          dot @20:26
+            name_ref "r" @20:21
+            field_access "mark" @20:26
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = list_literal [%1, %1] depth 1 : int @ (A, B)
+  result:
+    [
+      [
+        7,
+        7
+      ],
+      [
+        8,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.(xss | [count(it)])]
+  '''
+  query: rows.(xss | [count(it)])
+  ast:
+    dot @0:24
+      name_ref "rows" @0:4
+      value_projection @0:24
+        pipe @6:23
+          input:
+            name_ref "xss" @6:9
+          body:
+            list_literal @12:23
+              call "count" @13:22
+                name_ref "it" @19:21
+  type: int @ (C, D)
+  plan:
+    %0 = scan 'xss' : int @ (A, B)
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (C, A, B)
+    %3 = aggregate count %2 : int @ (C,)
+    %4 = list_literal [%3] depth 1 : int @ (C, D)
+  result:
+    [
+      [
+        2
+      ],
+      [
+        2
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.{a: mark, b: [a, 1]}]
+  '''
+  query: rows.{a: mark, b: [a, 1]}
+  ast:
+    dot @0:25
+      name_ref "rows" @0:4
+      struct_projection @0:25
+        struct @5:25
+          named_field "a" @6:13
+            name_ref "mark" @9:13
+          named_field "b" @15:24
+            list_literal @18:24
+              name_ref "a" @19:20
+              literal 1 @22:23
+  type: {a: int, b: int @ (B,)} @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = list_literal [%1, %3] depth 1 : int @ (A, B)
+    %5 = projection from %0 {a: %1, b: %4} : {a: int, b: int @ (B,)} @ (A,)
+  result:
+    [
+      {
+        "a": 7,
+        "b": [
+          7,
+          1
+        ]
+      },
+      {
+        "a": 8,
+        "b": [
+          8,
+          1
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.{l: [mark, 1], m: l.(it + mark), n: [l, l]}]
+  '''
+  query: rows.{l: [mark, 1], m: l.(it + mark), n: [l, l]}
+  ast:
+    dot @0:48
+      name_ref "rows" @0:4
+      struct_projection @0:48
+        struct @5:48
+          named_field "l" @6:18
+            list_literal @9:18
+              name_ref "mark" @10:14
+              literal 1 @16:17
+          named_field "m" @20:36
+            dot @23:36
+              name_ref "l" @23:24
+              value_projection @23:36
+                binary_expr + @26:35
+                  name_ref "it" @26:28
+                  name_ref "mark" @31:35
+          named_field "n" @38:47
+            list_literal @41:47
+              name_ref "l" @42:43
+              name_ref "l" @45:46
+  type: {l: int @ (B,), m: int @ (B,), n: int @ (C, D)} @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = list_literal [%1, %3] depth 1 : int @ (A, B)
+    %5 = lift %1 to %4 zip_depth 1 : int @ (A, B)
+    %6 = binary_expr + %4 %5 : int @ (A, B)
+    %7 = list_literal [%4, %4] depth 1 : int @ (A, C, D)
+    %8 = projection from %0 {l: %4, m: %6, n: %7} : {l: int @ (B,), m: int @ (B,), n: int @ (C, D)} @ (A,)
+  result:
+    [
+      {
+        "l": [
+          7,
+          1
+        ],
+        "m": [
+          14,
+          8
+        ],
+        "n": [
+          [
+            7,
+            1
+          ],
+          [
+            7,
+            1
+          ]
+        ]
+      },
+      {
+        "l": [
+          8,
+          1
+        ],
+        "m": [
+          16,
+          9
+        ],
+        "n": [
+          [
+            8,
+            1
+          ],
+          [
+            8,
+            1
+          ]
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[rows.{xs: [mark, 1], inner: posts.{n: count(xs)}}]
+  '''
+  query: rows.{xs: [mark, 1], inner: posts.{n: count(xs)}}
+  ast:
+    dot @0:49
+      name_ref "rows" @0:4
+      struct_projection @0:49
+        struct @5:49
+          named_field "xs" @6:19
+            list_literal @10:19
+              name_ref "mark" @11:15
+              literal 1 @17:18
+          named_field "inner" @21:48
+            dot @28:48
+              name_ref "posts" @28:33
+              struct_projection @28:48
+                struct @34:48
+                  named_field "n" @35:47
+                    call "count" @38:47
+                      name_ref "xs" @44:46
+  type: {xs: int @ (B,), inner: {n: int} @ (C,)} @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+    %4 = list_literal [%1, %3] depth 1 : int @ (A, B)
+    %5 = scan 'posts' : {title: text, tags: text @ (D,)} @ (C,)
+    %6 = lift %5 to %0 zip_depth 0 : {title: text, tags: text @ (D,)} @ (A, C)
+    %7 = lift %4 to %6 zip_depth 1 : int @ (A, C, B)
+    %8 = aggregate count %7 : int @ (A, C)
+    %9 = projection from %6 {n: %8} : {n: int} @ (A, C)
+    %10 = projection from %0 {xs: %4, inner: %9} : {xs: int @ (B,), inner: {n: int} @ (C,)} @ (A,)
+  result:
+    [
+      {
+        "inner": [
+          {
+            "n": 2
+          },
+          {
+            "n": 2
+          }
+        ],
+        "xs": [
+          7,
+          1
+        ]
+      },
+      {
+        "inner": [
+          {
+            "n": 2
+          },
+          {
+            "n": 2
+          }
+        ],
+        "xs": [
+          8,
+          1
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_list_literals[rows[any([7, 9] = mark)].name]
+  '''
+  query: rows[any([7, 9] = mark)].name
+  ast:
+    dot @0:29
+      bracket @0:24
+        name_ref "rows" @0:4
+        call "any" @5:23
+          binary_expr = @9:22
+            list_literal @9:15
+              literal 7 @10:11
+              literal 9 @13:14
+            name_ref "mark" @18:22
+      field_access "name" @0:29
+  type: text @ (C,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = literal 7 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = literal 9 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = list_literal [%2, %4] depth 1 : int @ (A, B)
+    %6 = field_access %0 "mark" : int @ (A,)
+    %7 = lift %6 to %5 zip_depth 1 : int @ (A, B)
+    %8 = binary_expr = %5 %7 : bool @ (A, B)
+    %9 = aggregate any %8 : bool @ (A,)
+    %10 = filter %0 by %9 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)
+    %11 = field_access %10 "name" : text @ (C,)
+  result:
+    [
+      "Ann"
+    ]
+  '''
+# ---
+# name: test_list_literals[rows[false].([mark])]
+  '''
+  query: rows[false].([mark])
+  ast:
+    dot @0:20
+      bracket @0:11
+        name_ref "rows" @0:4
+        literal False @5:10
+      value_projection @0:20
+        list_literal @13:19
+          name_ref "mark" @14:18
+  type: int @ (B, C)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 : bool @ (A,)
+    %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %4 = field_access %3 "mark" : int @ (B,)
+    %5 = list_literal [%4] depth 1 : int @ (B, C)
+  result:
+    []
+  '''
+# ---
+# name: test_list_literals[sum([1, 2, 3])]
+  '''
+  query: sum([1, 2, 3])
+  ast:
+    call "sum" @0:14
+      list_literal @4:13
+        literal 1 @5:6
+        literal 2 @8:9
+        literal 3 @11:12
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = literal 3 : int
+    %3 = list_literal [%0, %1, %2] depth 0 : int @ (A,)
+    %4 = aggregate sum %3 : int
+  result:
+    6
+  '''
+# ---
+# name: test_list_literals[sum(rows.([mark, bonus]))]
+  '''
+  query: sum(rows.([mark, bonus]))
+  ast:
+    call "sum" @0:25
+      dot @4:24
+        name_ref "rows" @4:8
+        value_projection @4:24
+          list_literal @10:23
+            name_ref "mark" @11:15
+            name_ref "bonus" @17:22
+  annotation error:
+    aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
+  
+    1 | sum(rows.([mark, bonus]))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[visits.([a, {b: {c: 1.5}}])]
+  '''
+  query: visits.([a, {b: {c: 1.5}}])
+  ast:
+    dot @0:27
+      name_ref "visits" @0:6
+      value_projection @0:27
+        list_literal @8:26
+          name_ref "a" @9:10
+          struct @12:25
+            named_field "b" @13:24
+              struct @16:24
+                named_field "c" @17:23
+                  literal 1.5 @20:23
+  type: {b: {c: float?}?}? @ (A, B)
+  plan:
+    %0 = scan 'visits' : {id: int, a: {b: {c: float?}?}?} @ (A,)
+    %1 = field_access %0 "a" : {b: {c: float?}?}? @ (A,)
+    %2 = literal 1.5 : float
+    %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
+    %4 = projection from %0 {c: %3} : {c: float} @ (A,)
+    %5 = projection from %0 {b: %4} : {b: {c: float}} @ (A,)
+    %6 = list_literal [%1, %5] depth 1 : {b: {c: float?}?}? @ (A, B)
+  result:
+    [
+      [
+        {
+          "b": {
+            "c": 1.5
+          }
+        },
+        {
+          "b": {
+            "c": 1.5
+          }
+        }
+      ],
+      [
+        null,
+        {
+          "b": {
+            "c": 1.5
+          }
+        }
+      ],
+      [
+        {
+          "b": null
+        },
+        {
+          "b": {
+            "c": 1.5
+          }
+        }
+      ],
+      [
+        {
+          "b": {
+            "c": null
+          }
+        },
+        {
+          "b": {
+            "c": 1.5
+          }
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[xss.([it, it])]
+  '''
+  query: xss.([it, it])
+  ast:
+    dot @0:14
+      name_ref "xss" @0:3
+      value_projection @0:14
+        list_literal @5:13
+          name_ref "it" @6:8
+          name_ref "it" @10:12
+  type: int @ (A, C, D)
+  plan:
+    %0 = scan 'xss' : int @ (A, B)
+    %1 = list_literal [%0, %0] depth 1 : int @ (A, C, D)
+  result:
+    [
+      [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      [
+        [
+          3
+        ],
+        [
+          3
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[xss.(it + it)]
+  '''
+  query: xss.(it + it)
+  ast:
+    dot @0:13
+      name_ref "xss" @0:3
+      value_projection @0:13
+        binary_expr + @5:12
+          name_ref "it" @5:7
+          name_ref "it" @10:12
+  annotation error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | xss.(it + it)
+      |      ^^^^^^^
+  '''
+# ---
+# name: test_list_literals[xss.(it.([it, count(xss)]))]
+  '''
+  query: xss.(it.([it, count(xss)]))
+  ast:
+    dot @0:27
+      name_ref "xss" @0:3
+      value_projection @0:27
+        dot @5:26
+          name_ref "it" @5:7
+          value_projection @5:26
+            list_literal @9:25
+              name_ref "it" @10:12
+              call "count" @14:24
+                name_ref "xss" @20:23
+  type: int @ (A, B, C)
+  plan:
+    %0 = scan 'xss' : int @ (A, B)
+    %1 = scan 'xss' : int @ (A, B)
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A, B, A, B)
+    %3 = aggregate count %2 : int @ (A, B)
+    %4 = list_literal [%0, %3] depth 2 : int @ (A, B, C)
+  result:
+    [
+      [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      [
+        [
+          3,
+          2
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_list_literals[ys ?? [0]]
+  '''
+  query: ys ?? [0]
+  ast:
+    coalesce @0:9
+      name_ref "ys" @0:2
+      list_literal @6:9
+        literal 0 @7:8
+  unsupported:
+    '??' on lists is not supported yet
+  
+    1 | ys ?? [0]
+      | ^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[zn!.([it, 1])]
+  '''
+  query: zn!.([it, 1])
+  ast:
+    dot @0:13
+      assert_present @0:3
+        name_ref "zn" @0:2
+      value_projection @0:13
+        list_literal @5:12
+          name_ref "it" @6:8
+          literal 1 @10:11
+  type: int? @ (A, B)
+  plan:
+    %0 = scan 'zn' : int? @ (A?,)
+    %1 = assert_present %0 depth 0 : int? @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = list_literal [%1, %3] depth 1 : int? @ (A, B)
+  execution error:
+    '!' found null
+  '''
+# ---
+# name: test_list_literals[{a: [1, 1 // 0], b: 2}.b]
+  '''
+  query: {a: [1, 1 // 0], b: 2}.b
+  ast:
+    dot @0:24
+      struct @0:22
+        named_field "a" @1:15
+          list_literal @4:15
+            literal 1 @5:6
+            binary_expr // @8:14
+              literal 1 @8:9
+              literal 0 @13:14
+        named_field "b" @17:21
+          literal 2 @20:21
+      field_access "b" @0:24
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = literal 0 : int
+    %3 = binary_expr // %1 %2 : int
+    %4 = list_literal [%0, %3] depth 0 : int @ (A,)
+    %5 = literal 2 : int
+    %6 = projection {a: %4, b: %5} : {a: int @ (A,), b: int}
+    %7 = field_access %6 "b" : int
+  result:
+    2
+  '''
+# ---
+# name: test_list_literals[{a: rows.mark, b: [a, a].(it + a)}]
+  '''
+  query: {a: rows.mark, b: [a, a].(it + a)}
+  ast:
+    struct @0:34
+      named_field "a" @1:13
+        dot @4:13
+          name_ref "rows" @4:8
+          field_access "mark" @4:13
+      named_field "b" @15:33
+        dot @18:33
+          list_literal @18:24
+            name_ref "a" @19:20
+            name_ref "a" @22:23
+          value_projection @18:33
+            binary_expr + @26:32
+              name_ref "it" @26:28
+              name_ref "a" @31:32
+  annotation error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | {a: rows.mark, b: [a, a].(it + a)}
+      |                           ^^^^^^
+  '''
+# ---

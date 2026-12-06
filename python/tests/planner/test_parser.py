@@ -49,6 +49,15 @@ PARSE_ERROR_QUERIES = [
     "t.{a | it}",
     "t.{a | b}",
     "t.{f(x)[y]}",
+    # A list literal implies no name, even when it is filtered.
+    "{[a]}",
+    "t.{[a][true]}",
+    # A list literal's elements are expressions, separated by commas.
+    "[1,,]",
+    "[,]",
+    "[1 2]",
+    "[1",
+    "[x => 1]",
     # There is no `group_by` method; grouping is `group(x, by: {...})`.
     "staff.group_by(title)",
     # Positional arguments come first; a named argument needs a name and a value.
@@ -122,6 +131,30 @@ def test_parse_literals(ast_matches_snapshot: Callable[[str], bool], source: str
     ],
 )
 def test_parse_struct_literals(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "[]",
+        "[1]",
+        "[1, 2, 3]",
+        "[1, 2,]",
+        "[[1], []]",
+        "[{a: 1}, {a: 2}]",
+        # A `[` that starts an expression starts a list literal; after an
+        # expression, it starts a bracket.
+        "[1, 2][it > 1]",
+        "[1][true][true]",
+        "x[[1]]",
+        "x.a[it > 1]",
+        "f([1], by: {a})",
+        "[1] | count(it)",
+        "-[1]",
+    ],
+)
+def test_parse_list_literals(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 

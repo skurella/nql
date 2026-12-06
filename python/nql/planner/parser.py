@@ -28,6 +28,7 @@ from nql.planner.ast import (
     Expression,
     Field,
     FieldAccess,
+    ListLiteral,
     Literal,
     NamedArgument,
     NamedField,
@@ -118,6 +119,14 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         binder = cast(Binder | None, children[0])
         fields = cast("list[Field]", children[1])
         return Struct(span=Span(meta.start_pos, meta.end_pos), fields=fields, binder=binder)
+
+    def elements(self, children: list[Expression]) -> list[Expression]:
+        return list(children)
+
+    @v_args(meta=True)
+    def list_literal(self, meta: Meta, children: list[object]) -> ListLiteral:
+        elements = cast("list[Expression] | None", children[0])
+        return ListLiteral(span=Span(meta.start_pos, meta.end_pos), elements=elements or [])
 
     # Composite nodes span their rule's whole match (`meta`), not their
     # operands' spans: parentheses make no AST node, so `(1 + 2) * 3` must

@@ -12,7 +12,7 @@ whose catalog is the optional or the casts one, each run on its catalog as
 the tests run them) plus queries generated at random, with a fixed seed:
 
 - over the university catalog's schema: projections, value projections,
-  filters, pipes, `group` with `by:` and `into:`, struct literals, `*`, and
+  filters, pipes, `group` with `by:` and `into:`, struct literals, list literals, `*`, and
   binders, often named like a field, at several depths;
 - over the casts catalog: arithmetic, comparisons, `??`, `!` and aggregates
   mixing ints, floats and optional ints, at top level and inside
@@ -360,7 +360,7 @@ class Generator:
         return ", ".join(out)
 
     def expression(self, env: dict[str, Type], depth: int) -> tuple[str, Type]:
-        kind = self.random.randrange(9)
+        kind = self.random.randrange(10)
         # A name or a field path.
         if depth <= 0 or kind == 0:
             found = self.path(env, lambda t: True)
@@ -373,6 +373,9 @@ class Generator:
         if kind == 8:
             bound_fields = element_fields(env["it"]) if "it" in env else {}
             return f"{{{self.fields(env, depth - 1, bound_fields)}}}", Struct(())
+        # A list literal, maybe followed by a step over its elements.
+        if kind == 9:
+            return self.list_literal(env, depth)
         # The rest step over a source: preferably a list, now and then one
         # that itself ends with a step, so the second step continues it.
         found = (
@@ -413,6 +416,34 @@ class Generator:
         ):
             return self.group(env, source, t, depth, into=kind == 7)
         return source, t
+
+    def list_literal(self, env: dict[str, Type], depth: int) -> tuple[str, Type]:
+        """A list literal of one to three elements of one type: an
+        expression, then names or paths of its type, ints, or the same
+        expression again; now and then one of another type, to exercise
+        errors. Sometimes a value projection or a filter follows it."""
+        first, element_type = self.expression(env, depth - 1)
+        elements = [first]
+        for _ in range(self.random.randrange(3)):
+            choice = self.random.random()
+            if choice < 0.05:
+                elements.append('"x"')
+            elif element_type == ANY_INT and choice < 0.4:
+                elements.append(self.random.choice(["0", "1", "7", "1 // 0"]))
+            elif choice < 0.7 and (found := self.path(env, lambda t: t == element_type)):
+                elements.append(found[0])
+            else:
+                elements.append(first)
+        text, t = f"[{', '.join(elements)}]", List(element_type)
+        step = self.random.random()
+        if step < 0.2:
+            binder, inner = self.bind(env, element_type)
+            value, value_type = self.expression(inner, depth - 1)
+            return f"{text}.({binder}{value})", List(value_type)
+        # A literal is a whole expression: a bracket after it filters its elements.
+        if step < 0.35 and (filtered := self.filter(env, text, t, 0, depth)):
+            return filtered[0], t
+        return text, t
 
     def filter(
         self, env: dict[str, Type], source: str, t: Type, step_depth: int, depth: int

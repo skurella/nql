@@ -33,6 +33,10 @@ def format_ast(root: ast.Expression) -> str:
                 write_binder(binder, indent)
                 for field in fields:
                     walk(field, indent + 2)
+            case ast.ListLiteral(elements=elements):
+                lines.append(f"{prefix}list_literal {span(node)}")
+                for element in elements:
+                    walk(element, indent + 2)
             case ast.Dot(source=source, body=body):
                 lines.append(f"{prefix}dot {span(node)}")
                 walk(source, indent + 2)

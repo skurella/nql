@@ -67,6 +67,7 @@
      | FALSE          -> bool_literal
      | IDENT "(" call_args ")" -> call
      | struct
+     | "[" [elements] "]" -> list_literal
      | "(" expression ")"
      | IDENT          -> name_ref
 
@@ -75,6 +76,10 @@
 call_args: (expression ("," expression)* ("," named_arg)* ","?
            | named_arg ("," named_arg)* ","?)?
 named_arg: IDENT ":" expression
+
+// A list literal's elements. A `[` that starts an expression starts a list
+// literal; after an expression, it starts a bracket.
+elements: expression ("," expression)* ","?
 
 // A struct: a struct literal, a projection's struct or a function
 // argument.
