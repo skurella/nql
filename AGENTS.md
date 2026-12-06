@@ -190,7 +190,8 @@ These apply to every agent that prepares a PR:
   constructors, not `dataclasses.replace`. A field that records a
   fact, such as a type's flags, has no default, so every construction
   states it. Give each block of a long function a one-line comment
-  saying what it does. Use an assignment expression for
+  saying what it does, and separate it from the next block by a blank
+  line. Use an assignment expression for
   check-and-return (`if (error := f(x)) is not None: return error`).
   Don't join two different behaviours in one condition
   (`if x is None or isinstance(x, E): return x`); use `match` or
