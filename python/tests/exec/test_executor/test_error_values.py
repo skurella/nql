@@ -3,7 +3,8 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.exec.executor import Executor
-from nql.functions.kernels import Signature, UnaryApply, UnaryOp
+from nql.functions.kernels import UnaryApply, UnaryOp
+from nql.functions.signatures import Signature
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser

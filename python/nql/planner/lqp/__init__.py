@@ -7,10 +7,10 @@ from nql.functions.kernels import (
     AggregateApply,
     BinaryApply,
     BinaryOp,
-    Signature,
     UnaryApply,
     UnaryOp,
 )
+from nql.functions.signatures import Signature
 from nql.types import default_catalog
 from nql.types.alignments import alignments_of
 from nql.types.cardinality import Minted, has_alignment, same_alignment, same_cardinality

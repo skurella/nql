@@ -12,11 +12,10 @@ from nql.functions.kernels import (
     AggregateApply,
     BinaryApply,
     BinaryOp,
-    Signature,
     UnaryApply,
     UnaryOp,
-    matching_signature,
 )
+from nql.functions.signatures import Signature, matching_signature
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Minted
 from nql.types.default_catalog import FLOAT, INT

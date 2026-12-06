@@ -8,9 +8,8 @@ from enum import Enum
 from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
-from nql.functions.kernels import (
-    Aggregate,
-    AggregateApply,
+from nql.functions.kernels import Aggregate, AggregateApply
+from nql.functions.signatures import (
     Signature,
     bind_signatures,
     check_signatures,

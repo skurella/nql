@@ -1,13 +1,8 @@
 import pytest
 
 from nql.functions.builtins import BINARY_OPS, UNARY_OPS
-from nql.functions.kernels import (
-    BinaryApply,
-    BinaryOp,
-    UnaryApply,
-    UnaryOp,
-    matching_signature,
-)
+from nql.functions.kernels import BinaryApply, BinaryOp, UnaryApply, UnaryOp
+from nql.functions.signatures import matching_signature
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
 from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
 from nql.values import ErrorValue
