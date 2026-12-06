@@ -456,8 +456,9 @@ class AggregateNode(AbstractLQPNode):
     starts with `K` and is longer; any axes past the folded one belong to
     its elements. The output's cardinality starts with `K` too, and its type
     per row of `K` is the one the `function` gives for an element
-    (`get_result_type`), up to the fresh alignments that mints: a list,
-    whose axes follow `K`, for `single`."""
+    (`get_result_type`), up to the fresh alignments that mints. The
+    result may be a list, as `single` of a list is, and its axes then
+    follow `K`."""
 
     function: Aggregate
     operand: LQPNode

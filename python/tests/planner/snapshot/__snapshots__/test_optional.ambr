@@ -2275,6 +2275,34 @@
     false
   '''
 # ---
+# name: test_optional[has_value(single(people[name = "Bo"].scores))]
+  '''
+  query: has_value(single(people[name = "Bo"].scores))
+  ast:
+    call "has_value" @0:45
+      call "single" @10:44
+        dot @17:43
+          bracket @17:36
+            name_ref "people" @17:23
+            binary_expr = @24:35
+              name_ref "name" @24:28
+              literal 'Bo' @31:35
+          field_access "scores" @17:43
+  type: bool
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'Bo' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %6 = field_access %5 "scores" : int @ (C, B?)
+    %7 = aggregate single %6 : int @ (D?,)
+    %8 = has_value %7 : bool
+  result:
+    false
+  '''
+# ---
 # name: test_optional[has_value(transcript.marks)]
   '''
   query: has_value(transcript.marks)
@@ -3757,6 +3785,41 @@
       |         ^^^^^^
   '''
 # ---
+# name: test_optional[people.(single(people[name = "Bo"].scores))]
+  '''
+  query: people.(single(people[name = "Bo"].scores))
+  ast:
+    dot @0:43
+      name_ref "people" @0:6
+      value_projection @0:43
+        call "single" @8:42
+          dot @15:41
+            bracket @15:34
+              name_ref "people" @15:21
+              binary_expr = @22:33
+                name_ref "name" @22:26
+                literal 'Bo' @29:33
+            field_access "scores" @15:41
+  type: int @ (A, D?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, A)
+    %3 = field_access %2 "name" : text @ (A, A)
+    %4 = literal 'Bo' : text
+    %5 = lift %4 to %2 zip_depth 0 : text @ (A, A)
+    %6 = binary_expr = %3 %5 : bool @ (A, A)
+    %7 = filter %2 by %6 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, C)
+    %8 = field_access %7 "scores" : int @ (A, C, B?)
+    %9 = aggregate single %8 : int @ (A, D?)
+  result:
+    [
+      null,
+      null,
+      null
+    ]
+  '''
+# ---
 # name: test_optional[people.(single(scores))]
   '''
   query: people.(single(scores))
@@ -4748,6 +4811,37 @@
     {
       "city": "London"
     }
+  '''
+# ---
+# name: test_optional[single(people[name = "Ada"].scores)!]
+  '''
+  query: single(people[name = "Ada"].scores)!
+  ast:
+    assert_present @0:36
+      call "single" @0:35
+        dot @7:34
+          bracket @7:27
+            name_ref "people" @7:13
+            binary_expr = @14:26
+              name_ref "name" @14:18
+              literal 'Ada' @21:26
+          field_access "scores" @7:34
+  type: int @ (D,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'Ada' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %6 = field_access %5 "scores" : int @ (C, B?)
+    %7 = aggregate single %6 : int @ (D?,)
+    %8 = assert_present %7 depth 0 : int @ (D,)
+  result:
+    [
+      3,
+      4
+    ]
   '''
 # ---
 # name: test_optional[single(people[name = "Bo"]).scores]

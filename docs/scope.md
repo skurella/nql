@@ -162,14 +162,14 @@ These apply to building the LQP.
   `*` expands them, and aggregates fold the group
   (`into: {n: count(it), total: sum(amount)}`). Leaving `into:` out is
   `into: {value: it}`.
-- An aggregate (`count(x)`, `sum(x)`, `min(x)`, `max(x)`, `avg(x)`,
+- An aggregate (`count(x)`, `single(x)`, `sum(x)`, `min(x)`, `max(x)`, `avg(x)`,
   `any(x)`, `all(x)`) does
   **not** push any scope frame. Its operand is visited in the current
   scope. For example, `count(lectures)` can resolve `lectures` inside
   `courses.{lecture_count: count(lectures)}` because the surrounding
   projection has already pushed the `courses` input frame; top-level
-  `count(lectures)` is still out of scope. The aggregate's result is at
-  the enclosing context `K`, the rows of the nearest projection, value
+  `count(lectures)` is still out of scope. The aggregate's result is one
+  value per row of the enclosing context `K` (a list for `single` of a list), the rows of the nearest projection, value
   projection, filter predicate, `by:` or `into:` struct that encloses it
   in the query (`()` when none does): the aggregate folds the first axis of its operand
   past `K`, and there must be at least one.

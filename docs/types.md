@@ -250,7 +250,7 @@ between arithmetic and comparison, so `mark > avg(marks) ?? 0` is
 
 An optional value comes from a field declared optional, from a step on an
 optional value, from an operator with an optional operand, from `??` with an optional fallback, from a
-[cast](query-language.md#casts-and-optional-types) to `T?`, from `min`, `max` and `avg`, or from a function given an optional argument.
+[cast](query-language.md#casts-and-optional-types) to `T?`, from `min`, `max` and `avg`, from `single` of optional elements, or from a function given an optional argument.
 
 A filter predicate must have type `bool`. For a row field `mark: int?`,
 `rows[mark > 0]` is an annotation error and `rows[(mark ?? 0) > 0]` is valid.

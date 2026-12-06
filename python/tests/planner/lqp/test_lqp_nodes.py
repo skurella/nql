@@ -20,12 +20,12 @@ def _single() -> AggregateFunction:
     return function
 
 
-def picked() -> Axis:
+def _picked() -> Axis:
     """An axis with a fresh alignment, minted as a picked element's list."""
     return Axis(Alignment(Minted.PICKED), optional=False)
 
 
-def two_lists(first: Axis, second: Axis, *cardinality: Axis) -> NqlType:
+def _two_lists(first: Axis, second: Axis, *cardinality: Axis) -> NqlType:
     """A struct with two list fields, at `cardinality`."""
     return NqlType(
         StructType(
@@ -37,6 +37,12 @@ def two_lists(first: Axis, second: Axis, *cardinality: Axis) -> NqlType:
         cardinality=cardinality,
         optional=False,
     )
+
+
+def _count() -> AggregateFunction:
+    function = LIST_FUNCTIONS["count"]
+    assert isinstance(function, AggregateFunction)
+    return function
 
 
 def _sum() -> AggregateFunction:
@@ -379,20 +385,20 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "single_renames_two_lists_to_one": (
         lambda: (
             lambda shared: lqp.AggregateNode(
-                two_lists(shared, shared), _single(), lqp.ScanNode(two_lists(a, b, a), key="t")
+                _two_lists(shared, shared), _single(), lqp.ScanNode(_two_lists(a, b, a), key="t")
             )
-        )(picked()),
+        )(_picked()),
         "is not what single gives",
     ),
     "single_renames_one_list_to_two": (
         lambda: lqp.AggregateNode(
-            two_lists(picked(), picked()), _single(), lqp.ScanNode(two_lists(b, b, a), key="t")
+            _two_lists(_picked(), _picked()), _single(), lqp.ScanNode(_two_lists(b, b, a), key="t")
         ),
         "is not what single gives",
     ),
-    "single_output_as_long_as_its_operand": (
+    "single_output_longer_than_its_operand": (
         lambda: lqp.AggregateNode(
-            NqlType(INT, (a, picked(), b), optional=False), _single(), ints(a)
+            NqlType(INT, (a, _picked(), b), optional=False), _single(), ints(a)
         ),
         "leaves nothing of operand",
     ),
@@ -401,7 +407,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             lambda kept: lqp.AggregateNode(
                 NqlType(INT, (kept,), optional=False), _single(), ints(a, kept)
             )
-        )(picked()),
+        )(_picked()),
         "is not what single gives",
     ),
     "single_changes_whether_a_list_may_be_null": (
@@ -505,16 +511,16 @@ def test_node_rejects_inconsistent_cardinality(build: Callable[[], object], mess
 
 
 def test_single_renames_lists_that_share_an_alignment_to_one() -> None:
-    shared = picked()
+    shared = _picked()
     node = lqp.AggregateNode(
-        two_lists(shared, shared), _single(), lqp.ScanNode(two_lists(b, b, a), key="t")
+        _two_lists(shared, shared), _single(), lqp.ScanNode(_two_lists(b, b, a), key="t")
     )
     assert node.context_depth == 0
 
 
 def test_single_keeps_the_context_and_renames_the_element_list() -> None:
     node = lqp.AggregateNode(
-        NqlType(INT, (a, picked(), b), optional=False), _single(), ints(a, b, b, b)
+        NqlType(INT, (a, _picked(), b), optional=False), _single(), ints(a, b, b, b)
     )
     assert node.context_depth == 1
 
@@ -541,3 +547,12 @@ def test_list_literal_is_optional_where_an_element_is() -> None:
         (ints(a), optional_ints),
         0,
     )
+
+
+def test_context_depth_with_a_repeated_alignment() -> None:
+    at_top = lqp.AggregateNode(NqlType(INT, optional=False), _count(), ints(a, a))
+    assert at_top.context_depth == 0
+    per_row = lqp.AggregateNode(NqlType(INT, (a,), optional=False), _count(), ints(a, a))
+    assert per_row.context_depth == 1
+    picked = lqp.AggregateNode(NqlType(INT, (_picked(),), optional=False), _single(), ints(a, a))
+    assert picked.context_depth == 0

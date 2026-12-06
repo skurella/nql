@@ -11,7 +11,7 @@ from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import Aggregate
 from nql.planner import lqp
 from nql.span import Span
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.element import BOOL, FieldDef, StructType
 from nql.types.type import (
     NqlType,
@@ -174,6 +174,10 @@ class AggregateFunction(ListFunction, Aggregate):
                 " beneath the enclosing context",
                 call.span,
             )
+
+        assert same_cardinality(operand_type.cardinality[: len(cardinality)], cardinality), (
+            f"aggregate '{self.name}' operand {operand_type} does not start with its context"
+        )
 
         # An aggregate of an optional list is not supported yet.
         if is_optional_at(operand_type, len(cardinality)):

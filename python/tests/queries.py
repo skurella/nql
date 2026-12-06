@@ -1521,6 +1521,9 @@ OPTIONAL_QUERIES = Queries(
         "single(nested)",
         "people.(single(scores))",
         "single(ys)",
+        'people.(single(people[name = "Bo"].scores))',
+        'has_value(single(people[name = "Bo"].scores))',
+        'single(people[name = "Ada"].scores)!',
     ],
 )
 
