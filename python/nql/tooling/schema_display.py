@@ -1,9 +1,10 @@
 """Describes types as trees for display, such as the playground's schema panel."""
 
-from typing import NotRequired, TypedDict, assert_never
+from typing import NotRequired, TypedDict
 
 from nql.catalog import SchemaCatalog
 from nql.planner.lqp.format import TypeFormatter
+from nql.types import walk
 from nql.types.element import PrimitiveType, StructType
 from nql.types.type import NqlType
 
@@ -16,18 +17,24 @@ class SchemaDisplayAxis(TypedDict):
     optional: bool
 
 
-class SchemaDisplayNode(TypedDict):
-    """A catalog entry, field or value type as shown to a user. `type` is the
-    base type (`int`, `struct`, ...) and `optional` whether the element may be
-    null; `axes` holds one entry per level of list this node adds over its
-    parent, outermost first (a nested table has one, a list of lists two);
-    `fields` lists a struct's fields."""
+class SchemaDisplayType(TypedDict):
+    """A type as shown to a user. `type` is the base type (`int`, `struct`,
+    ...) and `optional` whether the element may be null; `axes` holds one
+    entry per level of list this type adds over its parent, outermost first
+    (a nested table has one, a list of lists two); `fields` lists a struct's
+    fields."""
 
-    name: str
     type: str
     optional: bool
     axes: list[SchemaDisplayAxis]
     fields: NotRequired[list["SchemaDisplayNode"]]
+
+
+class SchemaDisplayNode(SchemaDisplayType):
+    """A catalog entry, field or value type as shown to a user: its type,
+    under its `name`."""
+
+    name: str
 
 
 def describe_schema(catalog: SchemaCatalog) -> list[SchemaDisplayNode]:
@@ -41,23 +48,26 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
     agree with other output from the same formatter. A field's type is
     relative to its struct, so every axis of its cardinality is one level of
     list over its parent."""
-    names = type_formatter.alignment_names(nql_type.cardinality)
-    axes: list[SchemaDisplayAxis] = [
-        {"alignment": alignment, "optional": axis.optional}
-        for alignment, axis in zip(names, nql_type.cardinality, strict=True)
-    ]
-    node: SchemaDisplayNode = {
-        "name": name,
-        "type": "",
-        "optional": nql_type.optional,
-        "axes": axes,
-    }
-    match nql_type.element:
-        case StructType(fields=fields):
-            node["type"] = "struct"
-            node["fields"] = [describe_type(f.name, f.field_type, type_formatter) for f in fields]
-        case PrimitiveType(name=type_name):
-            node["type"] = type_name
-        case _:
-            assert_never(nql_type.element)
-    return node
+
+    # Names the alignments outermost first, before the fields'.
+    def enter(here: NqlType) -> None:
+        type_formatter.alignment_names(here.cardinality)
+
+    def leave(here: NqlType, fields: dict[str, SchemaDisplayType]) -> SchemaDisplayType:
+        names = type_formatter.alignment_names(here.cardinality)
+        axes: list[SchemaDisplayAxis] = [
+            {"alignment": alignment, "optional": axis.optional}
+            for alignment, axis in zip(names, here.cardinality, strict=True)
+        ]
+        match here.element:
+            case PrimitiveType(name=type_name):
+                return {"type": type_name, "optional": here.optional, "axes": axes}
+            case StructType():
+                return {
+                    "type": "struct",
+                    "optional": here.optional,
+                    "axes": axes,
+                    "fields": [{"name": name, **described} for name, described in fields.items()],
+                }
+
+    return {"name": name, **walk.type(nql_type, leave, enter=enter)}
