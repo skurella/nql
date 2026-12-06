@@ -58,6 +58,8 @@ def _default_argument(default: Default, span: Span) -> ast.Expression:
     match default:
         case Default.ALL_FIELDS:
             return ast.Struct(span=span, fields=[ast.Star(span=span)])
+        case Default.ELEMENT:
+            return ast.NameRef(span=span, name=ast.IT)
         case Default.IT_AS_VALUE:
             # Built for binding only: `group` lowers a left-out `into:` itself,
             # to its group node's `value` field.

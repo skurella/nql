@@ -1,6 +1,6 @@
 import functools
 from collections.abc import Callable, Hashable
-from typing import assert_never, cast
+from typing import Any, assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
@@ -183,6 +183,39 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
+def _sort(value: Value, keys: Value, sort_key: Callable[[Value], Any], context_depth: int) -> Value:
+    """Once per row of the first `context_depth` axes, the list of elements
+    on the next axis, reordered stably by their keys; an element that is a
+    list moves whole. A key that is an error value makes the list there that
+    error, since the order is unknown; an element that is an error value
+    moves like any other."""
+
+    def sort_rows(rows: Value, row_keys: Value) -> Value:
+        if (error := error_among([rows, row_keys])) is not None:
+            return error
+        assert isinstance(rows, list)
+        assert isinstance(row_keys, list)
+        if (error := first_error(row_keys)) is not None:
+            return error
+        order = sorted(range(len(rows)), key=lambda i: sort_key(row_keys[i]))
+        return [rows[i] for i in order]
+
+    return _apply_per_row(context_depth, sort_rows, value, keys)
+
+
+def _prefix(value: Value, context_depth: int) -> Value:
+    """Once per row of the first `context_depth` axes, for each element of
+    the list on the next axis, the elements up to and including it."""
+
+    def prefixes(rows: Value) -> Value:
+        if isinstance(rows, ErrorValue):
+            return rows
+        assert isinstance(rows, list)
+        return [rows[: i + 1] for i in range(len(rows))]
+
+    return _apply_per_row(context_depth, prefixes, value)
+
+
 def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
     """Once per row of the aggregate's enclosing context K, the first
     `context_depth` axes, reduces the list there with `signature.apply`: its
@@ -308,6 +341,17 @@ class Executor:
                     len(output_type.cardinality) - 1,
                     len(input_node.output_type.cardinality),
                 )
+            case lqp.SortNode(input=input_node, key=key_node, sort_key=sort_key):
+                return _sort(
+                    self._value(input_node),
+                    self._value(key_node),
+                    sort_key,
+                    len(key_node.output_type.cardinality) - 1,
+                )
+            case lqp.PrefixNode(input=input_node):
+                return _prefix(self._value(input_node), len(input_node.output_type.cardinality) - 1)
+            case lqp.DescNode(input=input_node):
+                return self._value(input_node)
             case lqp.BinaryExprNode(signature=signature, left=left, right=right):
                 return signature.apply(self._value(left), self._value(right))
             case lqp.UnaryExprNode(signature=signature, operand=operand):

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from nql.functions.kernels import (
     AggregateSignature,
@@ -31,6 +33,7 @@ from nql.types.type import (
     same_element,
     same_type,
 )
+from nql.values import Value
 
 
 @dataclass(eq=False)
@@ -409,6 +412,105 @@ class FlattenNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class SortNode(AbstractLQPNode):
+    """Reorders the immediate elements of `input` by `key`, one key per
+    element, once per row of the enclosing context `K`. `input` is at
+    `(K…, A, R…)`: its elements are on axis `A`, and are lists when `R…` is
+    not empty. `key` is at `(K…, A)`. The output keeps the elements, whole,
+    at `(K…, A', R…)`, minting a fresh alignment `A'` for the sorted list,
+    since it no longer zips with `input`."""
+
+    input: LQPNode
+    key: LQPNode
+    # The Python sort key for the key's values, from its type's ordering
+    # (`kernels.sort_key`).
+    sort_key: Callable[[Value], Any]
+
+    def __post_init__(self) -> None:
+        input_cardinality = self.input.output_type.cardinality
+        key_cardinality = self.key.output_type.cardinality
+        output_cardinality = self.output_type.cardinality
+        assert key_cardinality, "SortNode key has empty cardinality"
+        depth = len(key_cardinality)
+        # The key is one value per immediate element of `input`.
+        assert same_cardinality(key_cardinality, input_cardinality[:depth]), (
+            f"SortNode key at {key_cardinality} is not one per element of {input_cardinality}"
+        )
+        # The output is `input` with its element axis replaced.
+        assert len(output_cardinality) == len(input_cardinality), (
+            f"SortNode output {output_cardinality} differs in depth from {input_cardinality}"
+        )
+        assert same_cardinality(output_cardinality[: depth - 1], key_cardinality[:-1]), (
+            f"SortNode output {output_cardinality} has another context than its key"
+        )
+        assert same_cardinality(output_cardinality[depth:], input_cardinality[depth:]), (
+            f"SortNode output {output_cardinality} changes the axes inside its elements"
+        )
+        assert not any(axis.optional for axis in input_cardinality[depth - 1 :]), (
+            "SortNode input is an optional list or a list of optional lists"
+        )
+        assert same_element(self.output_type.element, self.input.output_type.element), (
+            "SortNode output element differs from its input's"
+        )
+        assert self.output_type.optional == self.input.output_type.optional
+        sorted_axis = output_cardinality[depth - 1]
+        assert not sorted_axis.optional, "SortNode output list is optional"
+        assert not has_alignment(input_cardinality, sorted_axis.alignment), (
+            f"SortNode output {output_cardinality} does not mint a fresh alignment "
+            f"(input {input_cardinality})"
+        )
+        assert sorted_axis.alignment.origin is Minted.ROWS, "SortNode output is not minted as rows"
+
+
+@dataclass(eq=False)
+class PrefixNode(AbstractLQPNode):
+    """For each element of `input`'s last axis, the list of `input`'s values
+    from the first element up to and including it, once per row of the
+    enclosing context `K`. `input` is at `(K…, A)`, one axis past `K`; the
+    output is at `(K…, A, P)`, with the input's element type and a fresh
+    alignment `P` for each prefix."""
+
+    input: LQPNode
+
+    def __post_init__(self) -> None:
+        input_cardinality = self.input.output_type.cardinality
+        output_cardinality = self.output_type.cardinality
+        assert input_cardinality, "PrefixNode input has empty cardinality"
+        assert len(output_cardinality) == len(input_cardinality) + 1 and same_cardinality(
+            output_cardinality[:-1], input_cardinality
+        ), f"PrefixNode output {output_cardinality} does not extend input {input_cardinality}"
+        assert not input_cardinality[-1].optional, "PrefixNode input list is optional"
+        assert same_element(self.output_type.element, self.input.output_type.element), (
+            "PrefixNode output element differs from its input's"
+        )
+        assert self.output_type.optional == self.input.output_type.optional
+        assert not output_cardinality[-1].optional, "PrefixNode prefix list is optional"
+        assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
+            "PrefixNode does not mint a fresh alignment for its prefixes"
+        )
+        assert output_cardinality[-1].alignment.origin is Minted.ROWS, (
+            "PrefixNode prefixes are not minted as rows"
+        )
+
+
+@dataclass(eq=False)
+class DescNode(AbstractLQPNode):
+    """`desc(input)`: `input`'s values unchanged, its last axis marked
+    descending (`Axis.descending`), which `sort` reads."""
+
+    input: LQPNode
+
+    def __post_init__(self) -> None:
+        input_type = self.input.output_type
+        output_cardinality = self.output_type.cardinality
+        assert input_type.cardinality, "DescNode input has empty cardinality"
+        assert same_type(self.output_type, input_type), (
+            f"DescNode output {self.output_type} differs from its input {input_type}"
+        )
+        assert output_cardinality[-1].descending, "DescNode output's last axis is not descending"
+
+
+@dataclass(eq=False)
 class ScanNode(AbstractLQPNode):
     """Leaf node representing a named catalog lookup. The value is resolved at
     execution time, keeping the LQP data-independent. For singleton entries
@@ -677,6 +779,9 @@ type LQPNode = (
     | FilterNode
     | GroupByNode
     | FlattenNode
+    | SortNode
+    | PrefixNode
+    | DescNode
     | BinaryExprNode
     | UnaryExprNode
     | AggregateNode

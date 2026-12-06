@@ -104,6 +104,10 @@ class Builder:
         # span yet. A call nested in the argument must not give them its own
         # span.
         self._argument_inputs: set[lqp.LQPNode] = set()
+        # The default arguments the builder synthesized, kept alive for its
+        # lifetime: a default visited like a written argument is recorded in
+        # `_built` by `id`, which a later default must not reuse.
+        self._default_arguments: list[ast.Expression] = []
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, Scope.root(self._catalog))
@@ -543,6 +547,9 @@ class Builder:
             *(parameter.name for parameter in function.positional_parameters),
             *(named_arg.name for named_arg in node.named_args),
         }
+        self._default_arguments.extend(
+            argument for name, argument in arguments.items() if name not in given_parameters
+        )
         # Per function argument applied so far, the span of the field that
         # produced each output field.
         function_spans: dict[str, dict[str, Span]] = {}
@@ -559,6 +566,10 @@ class Builder:
             @property
             def context(self) -> Cardinality:
                 return scope.context.cardinality
+
+            @property
+            def type_catalog(self) -> TypeCatalog:
+                return builder._type_catalog
 
             def argument(self, name: str) -> lqp.LQPNode:
                 assert parameters[name].scoping is Scoping.VALUE
@@ -615,6 +626,21 @@ class Builder:
                     builder._record_binder(struct.binder, input_frame.input_lqp)
                 function_spans[name] = spans
                 return projection
+
+            def apply_expression(self, name: str, to: lqp.LQPNode) -> lqp.LQPNode:
+                assert parameters[name].scoping is Scoping.ELEMENT
+                builder._argument_inputs.add(to)
+                # Evaluated once per immediate element of `to`, as the body
+                # of `to.(...)` is: one axis past K, with the element's
+                # fields in scope and `it` the element.
+                expression = arguments[name]
+                element_context = builder._step_context(
+                    to, len(scope.context.cardinality) + 1, expression.span
+                )
+                return builder.visit(
+                    expression,
+                    builder._element_scope(to, scope, element_context, binder=None),
+                )
 
             def set_span(self, node: lqp.LQPNode, span: Span) -> None:
                 builder._spans[node] = span

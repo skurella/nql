@@ -38,10 +38,14 @@ class Alignment:
 @dataclass(frozen=True)
 class Axis:
     """One position in a cardinality: the alignment of the lists at that
-    level, and whether such a list may be null (`optional`)."""
+    level, and whether such a list may be null (`optional`). `descending`
+    says that `desc` marked the lists at that level to be sorted in
+    descending order: only `sort` reads it, and it takes no part in
+    comparing axes."""
 
     alignment: Alignment
     optional: bool = field(kw_only=True)
+    descending: bool = field(default=False, kw_only=True, compare=False)
 
 
 type Cardinality = tuple[Axis, ...]

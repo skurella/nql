@@ -8,7 +8,13 @@ from enum import Enum
 from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
-from nql.functions.kernels import Aggregate, AggregateApply, AggregateSignature
+from nql.functions.kernels import (
+    Aggregate,
+    AggregateApply,
+    AggregateSignature,
+    sort_key,
+    struct_sort_key,
+)
 from nql.functions.signatures import (
     Signature,
     bind_signatures,
@@ -18,8 +24,9 @@ from nql.functions.signatures import (
 from nql.planner import lqp
 from nql.span import Span
 from nql.types.alignments import with_fresh_first_lists
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
-from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.catalog import TypeCatalog
+from nql.types.element import BOOL, ElementType, FieldDef, PrimitiveType, StructType
 from nql.types.type import (
     NqlType,
     effective_field_type,
@@ -38,6 +45,9 @@ class Default(Enum):
     ALL_FIELDS = "all_fields"
     # The applied-to list as `value`, the `{value: it}` struct: group's `into:`.
     IT_AS_VALUE = "it_as_value"
+    # The element itself, `it`: prefix's `of:`, and sort's `by:`, which sort
+    # lowers itself to the element.
+    ELEMENT = "element"
 
 
 class Scoping(Enum):
@@ -50,6 +60,9 @@ class Scoping(Enum):
     # A function of an element, which the callee applies to each element of
     # a list it names, like the struct of a projection over that list.
     FUNCTION = "function"
+    # Any expression, evaluated once per element of a list the callee names,
+    # like the body of a value projection over that list: prefix's `of:`.
+    ELEMENT = "element"
 
 
 @dataclass(frozen=True)
@@ -88,6 +101,12 @@ class Call(ABC):
     @abstractmethod
     def context(self) -> Cardinality: ...
 
+    @property
+    @abstractmethod
+    def type_catalog(self) -> TypeCatalog:
+        """The type catalog the query is built with, which orders each
+        primitive's values."""
+
     @abstractmethod
     def uses_default_argument(self, name: str) -> bool:
         """Whether the call leaves out the argument for `name`, so that it
@@ -112,6 +131,14 @@ class Call(ABC):
         element, and its elements' fields are in scope by name, as
         lists when `it` is longer than `to`; `*` expands them (`group`'s
         `into:`, applied to the key)."""
+
+    @abstractmethod
+    def apply_expression(self, name: str, to: lqp.LQPNode) -> lqp.LQPNode:
+        """The LQP of an `ELEMENT` argument evaluated once per immediate
+        element of `to`, one axis past K, in the scope the body of `to.(...)`
+        would have: the element's fields are in scope by name, and `it` is
+        the element, a list when `to` has more axes. Its cardinality starts
+        with `to`'s up to that axis."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -517,4 +544,249 @@ class HasValueFunction(ListFunction):
         return lqp.HasValueNode(
             output_type=NqlType(BOOL, call.context, optional=False),
             operand=operand,
+        )
+
+
+def orderability_problem(element: ElementType) -> str | None:
+    """Why values of `element` have no ordering, or None when they do: the
+    primitives, and structs whose fields are all orderable values. A list is
+    not orderable."""
+    match element:
+        case PrimitiveType():
+            return None
+        case StructType(fields=fields):
+            for field_def in fields:
+                if field_def.field_type.cardinality:
+                    return f"field {field_def.name!r} is a list"
+                if (problem := orderability_problem(field_def.field_type.element)) is not None:
+                    return f"field {field_def.name!r}: {problem}"
+            return None
+
+
+def _check_one_axis_past_context(name: str, input_type: NqlType, call: Call) -> None:
+    """`name`'s input has exactly one axis past the context K, like `group`'s:
+    its immediate elements are not lists, and neither the list nor its
+    elements are optional (not supported yet)."""
+    if len(input_type.cardinality) <= len(call.context):
+        raise AnnotationError(singleton_message(name, call.context), call.span)
+    if len(input_type.cardinality) > len(call.context) + 1:
+        raise AnnotationError(
+            f"{name} takes elements that are not lists, but each element here is a list;"
+            f" flatten first: {name}(flatten(...), ...)",
+            call.span,
+        )
+    if is_optional_from(input_type, len(call.context)):
+        raise UnsupportedError(
+            f"{name} of an optional list or optional elements is not supported yet", call.span
+        )
+
+
+@dataclass(frozen=True)
+class SortFunction(ListFunction):
+    """Reorders the immediate elements of its input by a key, `sort`."""
+
+    positional_parameters = (Parameter("input"),)
+    named_parameters = (
+        NamedParameter("by", Default.ELEMENT, scoping=Scoping.FUNCTION, example="{amount}"),
+    )
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        """`sort(x, by: {k1, k2})` reorders the immediate elements of `x`,
+        once per row of the enclosing context K, stably. The `by:` struct is
+        the key: it is evaluated per element of `x` like the struct of
+        `x.{...}`, and the elements are ordered by its fields in order. Each
+        field is a list over `x`'s elements, ascending unless `desc` marked
+        it: `by: {account, a: desc(amount)}`. Without `by:` the key is the
+        element, in the direction of `x`'s list: `sort(desc(xs))`.
+
+        `x` has exactly one axis past K, as `group`'s input does: the `by:`
+        struct, like any projection, reaches the innermost elements, so it
+        cannot key an element that is a list.
+
+        - top level, `sort(transactions, by: {ts})`: `(T,)` → `(S,)`
+        - `courses.{l: sort(lectures, by: {w: desc(week)})}`: K = `(C,)`,
+          `(C, L)` → `(C, S)`
+        - error: `sort(degrees.years, by: {n: count(year)})`, each element a
+          list
+        """
+        input_lqp = call.argument("input")
+        input_type = input_lqp.output_type
+        context_depth = len(call.context)
+        if len(input_type.cardinality) <= context_depth:
+            raise AnnotationError(singleton_message("sort", call.context), call.span)
+        if len(input_type.cardinality) > context_depth + 1:
+            raise AnnotationError(
+                "sort takes elements that are not lists, but each element here is a list;"
+                " flatten first: sort(flatten(...), ...)",
+                call.span,
+            )
+        if input_type.cardinality[context_depth].optional:
+            raise UnsupportedError("sort of an optional list is not supported yet", call.span)
+
+        # The key: the element, or the `by:` struct, each field in the
+        # direction of its list.
+        key_lqp: lqp.LQPNode
+        if call.uses_default_argument("by"):
+            key_lqp = input_lqp
+            if (problem := orderability_problem(input_type.element)) is not None:
+                raise AnnotationError(f"sort key is not orderable: {problem}", call.span)
+            key = sort_key(
+                input_type.element,
+                call.type_catalog,
+                descending=input_type.cardinality[context_depth].descending,
+            )
+        else:
+            key_projection = call.apply_argument("by", to=input_lqp)
+            key_lqp = key_projection
+            key_struct = struct_element(key_projection.output_type)
+            if (problem := orderability_problem(key_struct)) is not None:
+                raise AnnotationError(f"sort key is not orderable: {problem}", call.span)
+            field_elements = {field.name: field.field_type.element for field in key_struct.fields}
+            key = struct_sort_key(
+                tuple(
+                    (
+                        name,
+                        sort_key(
+                            field_elements[name],
+                            call.type_catalog,
+                            descending=field_lqp.output_type.cardinality[context_depth].descending,
+                        ),
+                    )
+                    for name, field_lqp in key_projection.fields
+                )
+            )
+
+        # The sorted list takes a fresh alignment; the axes inside each
+        # element are kept.
+        return lqp.SortNode(
+            output_type=NqlType(
+                input_type.element,
+                (
+                    *call.context,
+                    Axis(Alignment(Minted.ROWS), optional=False),
+                    *input_type.cardinality[context_depth + 1 :],
+                ),
+                optional=input_type.optional,
+            ),
+            input=input_lqp,
+            key=key_lqp,
+            sort_key=key,
+        )
+
+
+@dataclass(frozen=True)
+class PrefixFunction(ListFunction):
+    """Builds fields for each element from the elements up to it, `prefix`.
+    Deferred: the owner settles `sort` first."""
+
+    positional_parameters = (Parameter("input"),)
+    named_parameters = (
+        NamedParameter("of", Default.ELEMENT, scoping=Scoping.ELEMENT),
+        NamedParameter(
+            "into", Default.IT_AS_VALUE, scoping=Scoping.FUNCTION, example="{total: sum(it)}"
+        ),
+    )
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        """`prefix(x, of: v, into: {...})` gives each immediate element of
+        `x` its fields, then `into:`'s. `of:` is evaluated per element, one
+        value each. `into:` is applied to each element, with the element's
+        fields in scope and `it` the list of `of:` values from the first
+        element up to and including this one. The result keeps `x`'s
+        alignment: one row per element, in order."""
+        input_lqp = call.argument("input")
+        input_type = input_lqp.output_type
+        if not isinstance(input_type.element, StructType):
+            raise AnnotationError("prefix requires a struct", call.span)
+        input_struct = input_type.element
+        _check_one_axis_past_context("prefix", input_type, call)
+        of_lqp = call.apply_expression("of", to=input_lqp)
+        element_cardinality = input_type.cardinality[: len(call.context) + 1]
+        if not same_cardinality(of_lqp.output_type.cardinality, element_cardinality):
+            raise AnnotationError("prefix 'of:' must be one value per element", call.span)
+        of_type = of_lqp.output_type
+        prefix_lqp = lqp.PrefixNode(
+            output_type=NqlType(
+                of_type.element,
+                (*of_type.cardinality, Axis(Alignment(Minted.ROWS), optional=False)),
+                optional=of_type.optional,
+            ),
+            input=of_lqp,
+        )
+        into_lqp = call.apply_argument("into", to=input_lqp, it=prefix_lqp)
+        into_struct = struct_element(into_lqp.output_type)
+        element_field_lqps = tuple(
+            (
+                element_field.name,
+                lqp.FieldAccessNode(
+                    output_type=effective_field_type(element_field.field_type, input_type),
+                    producer=input_lqp,
+                    field_name=element_field.name,
+                ),
+            )
+            for element_field in input_struct.fields
+        )
+        into_field_lqps: list[tuple[str, lqp.LQPNode]] = []
+        for into_field in into_struct.fields:
+            if input_struct.has_field(into_field.name):
+                raise AnnotationError(
+                    f"duplicate field {into_field.name!r}",
+                    call.function_span("into", into_field.name),
+                )
+            into_access = lqp.FieldAccessNode(
+                output_type=effective_field_type(into_field.field_type, into_lqp.output_type),
+                producer=into_lqp,
+                field_name=into_field.name,
+            )
+            call.set_span(into_access, call.function_span("into", into_field.name))
+            into_field_lqps.append((into_field.name, into_access))
+        return lqp.ProjectionNode(
+            output_type=NqlType(
+                StructType(fields=(*input_struct.fields, *into_struct.fields)),
+                input_type.cardinality,
+                optional=False,
+            ),
+            fields=(*element_field_lqps, *into_field_lqps),
+            input=input_lqp,
+        )
+
+
+@dataclass(frozen=True)
+class DescFunction(ListFunction):
+    """`desc(xs)`: the list `xs`, marked to be sorted descending."""
+
+    positional_parameters = (Parameter("list"),)
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        """`desc(xs)` gives `xs` unchanged, its list marked descending
+        (`Axis.descending`), for `sort` to read. `xs` is a list of orderable
+        values: at top level `desc(transactions.amount)`; inside a
+        projection, a field of the projected list, which is one value per
+        row there and a list over the projection's rows, as in
+        `by: {a: desc(amount)}`. Its immediate elements are not lists: at
+        top level, `desc(courses.lectures.week)` is an error. `desc(1)` is
+        an error: `1` is not a list. The mark is on the last axis."""
+        list_lqp = call.argument("list")
+        list_type = list_lqp.output_type
+        cardinality = list_type.cardinality
+        if not cardinality:
+            raise AnnotationError("desc takes a list, but this is one value", call.span)
+        if len(cardinality) > len(call.context) + 1:
+            raise AnnotationError(
+                "desc takes a list of values that are not lists, but each element here is a list",
+                call.span,
+            )
+        if (problem := orderability_problem(list_type.element)) is not None:
+            raise AnnotationError(f"desc of values that are not orderable: {problem}", call.span)
+        last = cardinality[-1]
+        return lqp.DescNode(
+            output_type=NqlType(
+                list_type.element,
+                (
+                    *cardinality[:-1],
+                    Axis(last.alignment, optional=last.optional, descending=True),
+                ),
+                optional=list_type.optional,
+            ),
+            input=list_lqp,
         )

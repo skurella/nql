@@ -14,12 +14,15 @@ from collections.abc import Callable
 from nql.errors import ExecutionError
 from nql.functions.declarations import (
     CountFunction,
+    DescFunction,
     FlattenFunction,
     GroupFunction,
     HasValueFunction,
     ListFunction,
+    PrefixFunction,
     ScalarAggregateFunction,
     SingleFunction,
+    SortFunction,
 )
 from nql.functions.kernels import (
     Aggregate,
@@ -298,4 +301,7 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
     "has_value": HasValueFunction("has_value"),
+    "sort": SortFunction("sort"),
+    "prefix": PrefixFunction("prefix"),
+    "desc": DescFunction("desc"),
 }
