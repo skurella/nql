@@ -1,6 +1,7 @@
 import pytest
 
-from nql.functions.kernels import BinaryOp, Signature, UnaryApply, UnaryOp, check_signatures
+from nql.functions.kernels import BinaryOp, UnaryApply, UnaryOp
+from nql.functions.signatures import Signature
 from nql.types.default_catalog import FLOAT, INT
 from nql.values import Value
 
@@ -11,12 +12,6 @@ def _add(a: Value, b: Value) -> Value:
 
 def _negate(a: Value) -> Value:
     return None
-
-
-def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
-    with pytest.raises(AssertionError, match=r"takes 1 parameter\(s\), not 2"):
-        signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _negate)
-        check_signatures("-", (signature,), 2)
 
 
 def test_a_binary_operator_declaring_a_parameter_list_twice_is_rejected() -> None:

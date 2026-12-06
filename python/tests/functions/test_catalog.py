@@ -2,7 +2,7 @@ from nql.exec.executor import Executor
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import ScalarAggregateFunction
-from nql.functions.kernels import Signature
+from nql.functions.signatures import Signature
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types.default_catalog import INT

@@ -25,10 +25,10 @@ from nql.functions.kernels import (
     AggregateApply,
     BinaryApply,
     BinaryOp,
-    Signature,
     UnaryOp,
     per_element,
 )
+from nql.functions.signatures import Signature
 from nql.types import default_catalog
 from nql.types.element import BOOL, PrimitiveType
 from nql.values import Value, error_among

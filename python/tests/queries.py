@@ -1457,10 +1457,10 @@ OPTIONAL_QUERIES = Queries(
 CAST_QUERIES = Queries(
     build_casts_catalog,
     [
-        # Ints and floats mixed: what implicit and explicit casts (docs/2026-12-05
-        # type catalog and casts.md) change or must keep.
-        # An int above 2^53 compared with a float (decision 1: the int is
-        # rounded first once the cast is implicit).
+        # Ints and floats mixed: what implicit and explicit casts change or
+        # must keep.
+        # An int above 2^53 compared with a float: the int is rounded first
+        # once the cast is implicit.
         "big = 9007199254740992.0",
         "big != 9007199254740992.0",
         "big < 9007199254740992.0",
@@ -1476,7 +1476,7 @@ CAST_QUERIES = Queries(
         "big / 3",
         "big // 2",
         "rows.(mark + big)",
-        # Where an implicit cast shows in the plan (decision 2).
+        # Where an implicit cast shows in the plan.
         "rows.(weight * 2)",
         "rows.weight * 2",
         "rows.(bonus ?? weight)",

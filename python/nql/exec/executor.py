@@ -4,7 +4,8 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import Aggregate, AggregateApply, Signature, attempt
+from nql.functions.kernels import Aggregate, AggregateApply, attempt
+from nql.functions.signatures import Signature
 from nql.planner import lqp
 from nql.types.type import NqlType, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error

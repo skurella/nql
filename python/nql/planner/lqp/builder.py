@@ -2,7 +2,7 @@ from typing import assert_never
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, UnsupportedError
-from nql.functions import kernels
+from nql.functions import signatures
 from nql.functions.catalog import FunctionCatalog, builtin_functions
 from nql.functions.declarations import Call, Parameter, Scoping
 from nql.planner import ast, lqp
@@ -295,7 +295,7 @@ class Builder:
         left_type = left.output_type
         right_type = right.output_type
         operator = self._functions.binary_operator(node.op)
-        signature = kernels.matching_signature(
+        signature = signatures.matching_signature(
             operator.signatures, (left_type.element, right_type.element)
         )
         if signature is None:
@@ -333,7 +333,7 @@ class Builder:
         operand = self.visit(node.operand, scope)
         operand_type = operand.output_type
         operator = self._functions.unary_operator(node.op)
-        signature = kernels.matching_signature(operator.signatures, (operand_type.element,))
+        signature = signatures.matching_signature(operator.signatures, (operand_type.element,))
         if signature is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(

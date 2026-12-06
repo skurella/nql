@@ -1,7 +1,7 @@
 import pytest
 
 from nql.functions.declarations import CountFunction, ScalarAggregateFunction
-from nql.functions.kernels import Signature
+from nql.functions.signatures import Signature
 from nql.types.default_catalog import FLOAT, INT
 from nql.values import Value
 

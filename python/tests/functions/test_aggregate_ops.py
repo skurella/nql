@@ -2,7 +2,7 @@ import pytest
 
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
-from nql.functions.kernels import Signature
+from nql.functions.signatures import Signature
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
 from nql.types.element import BOOL, ElementType, StructType
