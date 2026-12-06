@@ -15,16 +15,13 @@
 ?and_expr: and_expr AND not_expr -> and_expr
          | not_expr
 
-// `not` binds looser than comparison: `not a = b` is `not (a = b)`.
 ?not_expr: NOT not_expr -> not_expr
          | comparison
 
 ?comparison: coalesce_expr COMPARE coalesce_expr -> comparison_expr
            | coalesce_expr
 
-// `x ?? fallback`: x where it is present, otherwise the fallback. It binds
-// looser than arithmetic and tighter than comparison: `x ?? 0 > 5` is
-// `(x ?? 0) > 5`, and `x ?? 0 + 1` is `x ?? (0 + 1)`.
+// `x ?? fallback`: x where it is present, otherwise the fallback.
 ?coalesce_expr: coalesce_expr "??" sum -> coalesce
               | sum
 
@@ -107,8 +104,9 @@ NOT: "not"
 // Named, with priority: an anonymous "=>" would lose to COMPARE "=".
 ARROW.2: "=>"
 COMPARE: "=" | "!=" | "<=" | ">=" | "<" | ">"
-// `not` is reserved, also where the grammar does not expect it: `1 + not x`
-// is an error at `not`.
+// A name is never `not`. The lexer reads a word as a terminal the parser
+// expects next, so where `not` cannot appear, as in `1 + not x`, it would
+// otherwise read `not` as a name.
 IDENT: /(?!not\b)[a-zA-Z_][a-zA-Z0-9_]*/
 %import common.INT
 %import common.FLOAT
