@@ -47,10 +47,9 @@ def same_element(
     same field types, compared as `same_type` compares them."""
     match a, b:
         case StructType(fields=a_fields), StructType(fields=b_fields):
-            if [f.name for f in a_fields] != [f.name for f in b_fields]:
-                return False
-            return all(
-                same_type(x.field_type, y.field_type, alignments=alignments, optional=optional)
+            return len(a_fields) == len(b_fields) and all(
+                x.name == y.name
+                and same_type(x.field_type, y.field_type, alignments=alignments, optional=optional)
                 for x, y in zip(a_fields, b_fields, strict=True)
             )
         case _:

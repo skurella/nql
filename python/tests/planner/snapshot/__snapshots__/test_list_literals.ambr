@@ -67,10 +67,10 @@
       literal 1 @1:2
       literal 'a' @4:7
   annotation error:
-    this element's type differs from the earlier elements'
+    the list literal's elements have different types
   
     1 | [1, "a"]
-      |     ^^^
+      | ^^^^^^^^
   '''
 # ---
 # name: test_list_literals[[1, 1 // 0][it > 0]]
@@ -202,10 +202,10 @@
       literal 1 @1:2
       literal 2.5 @4:7
   annotation error:
-    this element's type differs from the earlier elements'
+    the list literal's elements have different types
   
     1 | [1, 2.5]
-      |     ^^^
+      | ^^^^^^^^
   '''
 # ---
 # name: test_list_literals[[1, 2] + 1]
@@ -326,10 +326,10 @@
       list_literal @4:7
         literal 2 @5:6
   annotation error:
-    this element's type differs from the earlier elements'
+    the list literal's elements have different types
   
     1 | [1, [2]]
-      |     ^^^
+      | ^^^^^^^^
   '''
 # ---
 # name: test_list_literals[[1] [it > 0]]
@@ -599,10 +599,10 @@
       list_literal @6:9
         literal 1 @7:8
   annotation error:
-    this element's type differs from the earlier elements'
+    the list literal's elements have different types
   
     1 | [xss, [1]]
-      |       ^^^
+      | ^^^^^^^^^^
   '''
 # ---
 # name: test_list_literals[[xss, [[4]]]]
@@ -815,10 +815,10 @@
         named_field "a" @22:26
           literal 3 @25:26
   annotation error:
-    this element's type differs from the earlier elements'
+    the list literal's elements have different types
   
     1 | [{a: 1, b: 2}, {b: 4, a: 3}]
-      |                ^^^^^^^^^^^^
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_list_literals[[{a: 1}, {a: 1, b: 2}]]
@@ -835,10 +835,10 @@
         named_field "b" @16:20
           literal 2 @19:20
   annotation error:
-    this element's type differs from the earlier elements'
+    the list literal's elements have different types
   
     1 | [{a: 1}, {a: 1, b: 2}]
-      |          ^^^^^^^^^^^^
+      | ^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_list_literals[[{a: 1}, {a: 2}].{*}]
@@ -917,10 +917,10 @@
         named_field "b" @10:14
           literal 1 @13:14
   annotation error:
-    this element's type differs from the earlier elements'
+    the list literal's elements have different types
   
     1 | [{a: 1}, {b: 1}]
-      |          ^^^^^^
+      | ^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_list_literals[[{l: [{m: [1]}]}, {l: [{m: [2, 3]}, {m: [4][false]}]}].l.m]
@@ -1831,10 +1831,10 @@
             name_ref "rows" @13:17
             field_access "mark" @13:22
   annotation error:
-    this element's type differs from the earlier elements'
+    the list literal's elements have different types
   
     1 | rows.([mark, rows.mark])
-      |              ^^^^^^^^^
+      |       ^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_list_literals[rows.([{b: bonus}, {b: 0}])]

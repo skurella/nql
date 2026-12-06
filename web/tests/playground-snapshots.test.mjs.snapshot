@@ -22559,58 +22559,58 @@ hover
   13-14 int
 
 query "[1, 2.5]"
-error annotation at 4-7: "this element's type differs from the earlier elements'"
+error annotation at 0-8: "the list literal's elements have different types"
   1 | [1, 2.5]
-    |     ^^^
+    | ^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "[1, \\"a\\"]"
-error annotation at 4-7: "this element's type differs from the earlier elements'"
+error annotation at 0-8: "the list literal's elements have different types"
   1 | [1, "a"]
-    |     ^^^
+    | ^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "[1, [2]]"
-error annotation at 4-7: "this element's type differs from the earlier elements'"
+error annotation at 0-8: "the list literal's elements have different types"
   1 | [1, [2]]
-    |     ^^^
+    | ^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "[xss, [1]]"
-error annotation at 6-9: "this element's type differs from the earlier elements'"
+error annotation at 0-10: "the list literal's elements have different types"
   1 | [xss, [1]]
-    |       ^^^
+    | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "[{a: 1}, {b: 1}]"
-error annotation at 9-15: "this element's type differs from the earlier elements'"
+error annotation at 0-16: "the list literal's elements have different types"
   1 | [{a: 1}, {b: 1}]
-    |          ^^^^^^
+    | ^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "[{a: 1, b: 2}, {b: 4, a: 3}]"
-error annotation at 15-27: "this element's type differs from the earlier elements'"
+error annotation at 0-28: "the list literal's elements have different types"
   1 | [{a: 1, b: 2}, {b: 4, a: 3}]
-    |                ^^^^^^^^^^^^
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "[{a: 1}, {a: 1, b: 2}]"
-error annotation at 9-21: "this element's type differs from the earlier elements'"
+error annotation at 0-22: "the list literal's elements have different types"
   1 | [{a: 1}, {a: 1, b: 2}]
-    |          ^^^^^^^^^^^^
+    | ^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "rows.([mark, rows.mark])"
-error annotation at 13-22: "this element's type differs from the earlier elements'"
+error annotation at 6-23: "the list literal's elements have different types"
   1 | rows.([mark, rows.mark])
-    |              ^^^^^^^^^
+    |       ^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 

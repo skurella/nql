@@ -421,20 +421,12 @@ class Builder:
             raise AnnotationError("'[]' has no element type", node.span)
         elements = [self.visit(element, scope) for element in node.elements]
 
-        # The elements' types past `K` have a common type; when they have
-        # none, the error is at the first element that has none with the
-        # elements before it.
+        # The elements' types past `K` have a common type.
         context = scope.context.cardinality
         element_types = [relative_field_type(element.output_type, context) for element in elements]
         common = common_type(element_types, Minted.LITERAL)
         if common is None:
-            for count in range(2, len(element_types) + 1):
-                if common_type(element_types[:count], Minted.LITERAL) is None:
-                    raise AnnotationError(
-                        "this element's type differs from the earlier elements'",
-                        node.elements[count - 1].span,
-                    )
-            raise AssertionError("elements without a common type have a first such element")
+            raise AnnotationError("the list literal's elements have different types", node.span)
 
         # One list per row of `K`, holding their common type.
         list_axis = Axis(Alignment(Minted.LITERAL), optional=False)
