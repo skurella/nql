@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from nql.types.cardinality import (
@@ -12,7 +12,7 @@ from nql.types.cardinality import (
     Minted,
     same_cardinality,
 )
-from nql.types.element import ElementType, FieldDef, StructType
+from nql.types.element import ElementType, FieldDef, PrimitiveType, StructType
 
 
 @dataclass(frozen=True)
@@ -37,6 +37,103 @@ def struct_element(t: NqlType) -> StructType:
     return t.element
 
 
+# --- Walking types -----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a walk is in the types it walks: `types` holds the type at this
+    place in each, the types the walk started from or one struct field's.
+    `name` is the field's (the walk's `name` at the start), and
+    `lists_above` counts the axes of the first type's enclosing types on
+    the path here (0 at the start)."""
+
+    types: tuple[NqlType, ...]
+    name: str
+    lists_above: int
+
+    @property
+    def type(self) -> NqlType:
+        """The type here, in a walk of one type."""
+        (only,) = self.types
+        return only
+
+
+# A struct's results, one per field, by field name in order.
+type Fields[R] = tuple[tuple[str, R], ...]
+
+# What a walk gives `leave` for the elements at a place: the first type's
+# primitive, or the struct fields' results.
+type WalkedElement[R] = PrimitiveType | Fields[R]
+
+
+class ShapesDiffer(Exception):
+    """Types walked together differ in shape: at some place, some elements
+    are structs and some are not, or the structs' field names differ."""
+
+
+def walk_types[R](
+    types: Sequence[NqlType],
+    leave: Callable[[Place, WalkedElement[R]], R],
+    *,
+    enter: Callable[[Place], None] = lambda _place: None,
+    name: str = "",
+) -> R:
+    """Walks `types` together, depth first, and gives `leave`'s result at
+    the start. At each place it calls `enter`, walks each struct field's
+    place in order, then calls `leave` with their results, or with the
+    primitive where the elements are not structs. Raises ShapesDiffer where
+    the types differ in shape."""
+    return _walk_place(Place(tuple(types), name, 0), leave, enter)
+
+
+def _walk_place[R](
+    place: Place, leave: Callable[[Place, WalkedElement[R]], R], enter: Callable[[Place], None]
+) -> R:
+    enter(place)
+    # The primitive, if no element here is a struct.
+    structs = [t.element for t in place.types if isinstance(t.element, StructType)]
+    if not structs:
+        first = place.types[0].element
+        assert isinstance(first, PrimitiveType)
+        return leave(place, first)
+    # Otherwise every element is a struct with the same field names.
+    if len(structs) != len(place.types):
+        raise ShapesDiffer
+    names = [f.name for f in structs[0].fields]
+    for struct in structs[1:]:
+        if [f.name for f in struct.fields] != names:
+            raise ShapesDiffer
+    # Each field's place, under this place's lists.
+    lists_above = place.lists_above + len(place.types[0].cardinality)
+    fields = tuple(
+        (
+            field_name,
+            _walk_place(
+                Place(
+                    tuple(struct.fields[index].field_type for struct in structs),
+                    field_name,
+                    lists_above,
+                ),
+                leave,
+                enter,
+            ),
+        )
+        for index, field_name in enumerate(names)
+    )
+    return leave(place, fields)
+
+
+def rebuilt_element(element: WalkedElement[NqlType]) -> ElementType:
+    """The element a walk that rebuilds types gives: the primitive, or a
+    struct of the fields' rebuilt types."""
+    match element:
+        case PrimitiveType():
+            return element
+        case fields:
+            return StructType(fields=tuple(FieldDef(name, t) for name, t in fields))
+
+
 # --- Comparing and composing types ----------------------------------------
 
 
@@ -45,15 +142,12 @@ def same_element(
 ) -> bool:
     """Equal scalars, or structs with the same field names in order and the
     same field types, compared as `same_type` compares them."""
-    match a, b:
-        case StructType(fields=a_fields), StructType(fields=b_fields):
-            return len(a_fields) == len(b_fields) and all(
-                x.name == y.name
-                and same_type(x.field_type, y.field_type, alignments=alignments, optional=optional)
-                for x, y in zip(a_fields, b_fields, strict=True)
-            )
-        case _:
-            return a == b
+    return same_type(
+        NqlType(a, optional=False),
+        NqlType(b, optional=False),
+        alignments=alignments,
+        optional=optional,
+    )
 
 
 def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool = True) -> bool:
@@ -61,12 +155,28 @@ def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool
     element. Without `alignments`, their alignments, struct fields' included,
     may differ; without `optional`, so may whether each list level, the
     element and each struct field are optional."""
-    if not same_element(a.element, b.element, alignments=alignments, optional=optional):
+
+    def leave(place: Place, element: WalkedElement[bool]) -> bool:
+        x, y = place.types
+        # Equal primitives, or struct fields all the same.
+        match element:
+            case PrimitiveType():
+                if x.element != y.element:
+                    return False
+            case fields:
+                if not all(same for _, same in fields):
+                    return False
+        if not same_cardinality(
+            x.cardinality, y.cardinality, alignments=alignments, optional=optional
+        ):
+            return False
+        element_optional_differs = optional and x.optional != y.optional
+        return not element_optional_differs
+
+    try:
+        return walk_types((a, b), leave)
+    except ShapesDiffer:
         return False
-    if not same_cardinality(a.cardinality, b.cardinality, alignments=alignments, optional=optional):
-        return False
-    element_optional_differs = optional and a.optional != b.optional
-    return not element_optional_differs
 
 
 def common_type(types: Sequence[NqlType], origin: Minted) -> NqlType | None:
@@ -81,26 +191,21 @@ def common_type(types: Sequence[NqlType], origin: Minted) -> NqlType | None:
         if not same_type(first, other, alignments=False, optional=False):
             return None
 
-    # A fresh alignment per axis, optional where a list there may be null.
-    cardinality = tuple(
-        Axis(Alignment(origin), optional=any(t.cardinality[level].optional for t in types))
-        for level in range(len(first.cardinality))
-    )
+    # A fresh alignment per axis, optional where a list there may be null in
+    # one of them, and the element optional where one is.
+    def leave(place: Place, element: WalkedElement[NqlType]) -> NqlType:
+        levels = zip(*(t.cardinality for t in place.types), strict=True)
+        cardinality = tuple(
+            Axis(Alignment(origin), optional=any(axis.optional for axis in level))
+            for level in levels
+        )
+        return NqlType(
+            rebuilt_element(element),
+            cardinality,
+            optional=any(t.optional for t in place.types),
+        )
 
-    # The element, and each struct field's common type.
-    element: ElementType
-    match first.element:
-        case StructType(fields=fields):
-            common_fields: list[FieldDef] = []
-            for index, field_def in enumerate(fields):
-                field_types = [struct_element(t).fields[index].field_type for t in types]
-                field_type = common_type(field_types, origin)
-                assert field_type is not None, "fields of the same shape have a common type"
-                common_fields.append(FieldDef(field_def.name, field_type))
-            element = StructType(fields=tuple(common_fields))
-        case primitive:
-            element = primitive
-    return NqlType(element, cardinality, optional=any(t.optional for t in types))
+    return walk_types(types, leave)
 
 
 def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:

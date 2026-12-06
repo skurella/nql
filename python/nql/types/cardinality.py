@@ -75,11 +75,3 @@ def same_cardinality(
 def has_alignment(cardinality: Cardinality, alignment: Alignment) -> bool:
     """Whether an axis of `cardinality` has `alignment`."""
     return any(same_alignment(axis.alignment, alignment) for axis in cardinality)
-
-
-def fresh_alignment(old: Alignment, minted: Minted, fresh: dict[Alignment, Alignment]) -> Alignment:
-    """The fresh alignment, minted as `minted`, that replaces `old`: the one
-    `fresh` already has for it, or a new one it records."""
-    if old not in fresh:
-        fresh[old] = Alignment(minted)
-    return fresh[old]

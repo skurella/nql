@@ -6,6 +6,9 @@ from nql.types.default_catalog import INT, TEXT
 from nql.types.element import FieldDef, StructType
 from nql.types.type import (
     NqlType,
+    Place,
+    ShapesDiffer,
+    WalkedElement,
     common_type,
     effective_field_type,
     is_optional_at,
@@ -13,6 +16,7 @@ from nql.types.type import (
     relative_field_type,
     same_element,
     same_type,
+    walk_types,
 )
 from tests.catalogs import table_alignment
 
@@ -213,3 +217,56 @@ def _axes_of(nql_type: NqlType) -> tuple[Axis, ...]:
     struct = nql_type.element
     assert isinstance(struct, StructType)
     return struct.fields[0].field_type.cardinality
+
+
+# --- Walking types ------------------------------------------------------------
+
+
+def _record(*, xs: NqlType, info: NqlType, axis: Axis) -> NqlType:
+    fields = (FieldDef("xs", xs), FieldDef("info", info))
+    return NqlType(StructType(fields=fields), (axis,), optional=False)
+
+
+def test_walk_types_enters_each_place_before_its_fields_and_leaves_after() -> None:
+    outer, inner = Axis(table_alignment(), optional=False), Axis(table_alignment(), optional=False)
+    info = NqlType(StructType(fields=(FieldDef("n", NqlType(INT, optional=False)),)), optional=True)
+    record = _record(xs=NqlType(INT, (inner,), optional=False), info=info, axis=outer)
+    events: list[str] = []
+
+    def leave(place: Place, element: WalkedElement[int]) -> int:
+        events.append(f"leave {place.name}")
+        return place.lists_above
+
+    walk_types((record,), leave, enter=lambda place: events.append(f"enter {place.name}"), name="r")
+    assert events == [
+        "enter r",
+        "enter xs",
+        "leave xs",
+        "enter info",
+        "enter n",
+        "leave n",
+        "leave info",
+        "leave r",
+    ]
+
+
+def test_walk_types_counts_the_lists_above_each_place() -> None:
+    outer, inner = Axis(table_alignment(), optional=False), Axis(table_alignment(), optional=False)
+    info = NqlType(StructType(fields=(FieldDef("n", NqlType(INT, optional=False)),)), optional=True)
+    record = _record(xs=NqlType(INT, (inner,), optional=False), info=info, axis=outer)
+    lists_above: dict[str, int] = {}
+
+    def leave(place: Place, element: WalkedElement[None]) -> None:
+        lists_above[place.name] = place.lists_above
+
+    walk_types((record,), leave, name="r")
+    assert lists_above == {"r": 0, "xs": 1, "info": 1, "n": 1}
+
+
+def test_walk_types_rejects_types_of_different_shapes() -> None:
+    a = NqlType(StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),)), optional=False)
+    b = NqlType(StructType(fields=(FieldDef("y", NqlType(INT, optional=False)),)), optional=False)
+    with pytest.raises(ShapesDiffer):
+        walk_types((a, b), lambda _place, _fields: None)
+    with pytest.raises(ShapesDiffer):
+        walk_types((a, NqlType(INT, optional=False)), lambda _place, _fields: None)

@@ -139,23 +139,25 @@ FIELD_NAMES = ["a", "b", "x", "c", "n", "title", "value", "week", "name"]
 def catalog_types() -> dict[str, Type]:
     """The university catalog's entries, as generator types."""
     from nql.types import default_catalog
-    from nql.types.element import StructType
-    from nql.types.type import NqlType
+    from nql.types.element import PrimitiveType
+    from nql.types.type import NqlType, Place, WalkedElement, walk_types
 
     def convert(nql_type: NqlType) -> Type:
-        element = nql_type.element
-        match element:
-            case StructType(fields=fields):
-                converted: Type = Struct(tuple((f.name, convert(f.field_type)) for f in fields))
-            case default_catalog.INT:
-                converted = ANY_INT
-            case default_catalog.TEXT:
-                converted = Scalar("text")
-            case _:
-                converted = Scalar("other")
-        for _ in nql_type.cardinality:
-            converted = List(converted)
-        return converted
+        def leave(place: Place, element: WalkedElement[Type]) -> Type:
+            match element:
+                case default_catalog.INT:
+                    converted: Type = ANY_INT
+                case default_catalog.TEXT:
+                    converted = Scalar("text")
+                case PrimitiveType():
+                    converted = Scalar("other")
+                case fields:
+                    converted = Struct(fields)
+            for _ in place.type.cardinality:
+                converted = List(converted)
+            return converted
+
+        return walk_types((nql_type,), leave)
 
     catalog = build_catalog("university")
     return {name: convert(catalog.get_type(name)) for name in catalog.names()}

@@ -1,7 +1,7 @@
 from nql.types.alignments import (
     alignments_of,
     fresh_renaming,
-    with_fresh_first_list,
+    with_fresh_first_lists,
     with_renamed_alignments,
 )
 from nql.types.cardinality import Alignment, Axis, Minted
@@ -49,7 +49,7 @@ def _field(t: NqlType, name: str) -> NqlType:
 
 def test_a_list_gets_a_fresh_first_axis_and_keeps_the_rest() -> None:
     a, b = _axis(optional=True), _axis()
-    fresh = with_fresh_first_list(_ints(a, b), Minted.PICKED, {})
+    fresh = with_fresh_first_lists(_ints(a, b), Minted.PICKED)
     first = fresh.cardinality[0]
     assert first.alignment.origin is Minted.PICKED
     assert first.optional
@@ -61,7 +61,7 @@ def test_a_struct_gets_a_fresh_first_list_on_each_path() -> None:
     lists = _struct_type(
         xs=_ints(xs, inner), info=_struct_type(optional=True, ys=_ints(ys)), zs=_ints(xs)
     )
-    fresh = with_fresh_first_list(lists, Minted.PICKED, {})
+    fresh = with_fresh_first_lists(lists, Minted.PICKED)
     fresh_xs = _field(fresh, "xs").cardinality
     fresh_ys = _field(_field(fresh, "info"), "ys").cardinality[0].alignment
     assert fresh_xs[0].alignment.origin is Minted.PICKED
@@ -84,15 +84,15 @@ def test_a_type_built_again_is_the_same_up_to_its_fresh_alignments() -> None:
     xs, ys, inner = _axis(), _axis(), _axis()
     lists = _struct_type(xs=_ints(xs, inner), ys=_ints(ys), zs=_ints(xs))
     kept = [xs.alignment, ys.alignment, inner.alignment]
-    expected = with_fresh_first_list(lists, Minted.PICKED, {})
-    actual = with_fresh_first_list(lists, Minted.PICKED, {})
+    expected = with_fresh_first_lists(lists, Minted.PICKED)
+    actual = with_fresh_first_lists(lists, Minted.PICKED)
     assert _same_up_to_fresh(expected, actual, kept)
 
 
 def test_a_type_with_other_alignments_is_not_the_same_up_to_its_fresh_ones() -> None:
     xs, ys, inner = _axis(), _axis(), _axis()
-    expected = with_fresh_first_list(
-        _struct_type(xs=_ints(xs, inner), ys=_ints(ys)), Minted.PICKED, {}
+    expected = with_fresh_first_lists(
+        _struct_type(xs=_ints(xs, inner), ys=_ints(ys)), Minted.PICKED
     )
     kept = [xs.alignment, ys.alignment, inner.alignment]
     shared = _picked()
@@ -116,12 +116,12 @@ def test_a_type_with_other_alignments_is_not_the_same_up_to_its_fresh_ones() -> 
     # A fresh alignment that is kept.
     kept_picked = _picked()
     assert not _same_up_to_fresh(
-        with_fresh_first_list(_ints(_axis()), Minted.PICKED, {}),
+        with_fresh_first_lists(_ints(_axis()), Minted.PICKED),
         _ints(kept_picked),
         [kept_picked.alignment],
     )
     # One fresh list becomes two.
-    one = with_fresh_first_list(_struct_type(xs=_ints(xs), ys=_ints(xs)), Minted.PICKED, {})
+    one = with_fresh_first_lists(_struct_type(xs=_ints(xs), ys=_ints(xs)), Minted.PICKED)
     assert not _same_up_to_fresh(
         one, _struct_type(xs=_ints(_picked()), ys=_ints(_picked())), [xs.alignment]
     )

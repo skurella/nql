@@ -3,62 +3,44 @@ matching fresh ones (docs/alignment-identity.md)."""
 
 from __future__ import annotations
 
-from nql.types.cardinality import Alignment, Axis, Minted, fresh_alignment, same_alignment
-from nql.types.element import ElementType, FieldDef, StructType
-from nql.types.type import NqlType
+from nql.types.cardinality import Alignment, Axis, Minted, same_alignment
+from nql.types.type import NqlType, Place, WalkedElement, rebuilt_element, walk_types
 
 
 def alignments_of(nql_type: NqlType) -> list[Alignment]:
     """Every alignment in `nql_type`: its axes', then those of its struct
     fields' types, recursively."""
-    alignments = [axis.alignment for axis in nql_type.cardinality]
-    match nql_type.element:
-        case StructType(fields=fields):
-            for field_def in fields:
-                alignments.extend(alignments_of(field_def.field_type))
-        case _:
-            pass
+    alignments: list[Alignment] = []
+
+    def enter(place: Place) -> None:
+        alignments.extend(axis.alignment for axis in place.type.cardinality)
+
+    walk_types((nql_type,), lambda _place, _element: None, enter=enter)
     return alignments
 
 
-def with_fresh_nested_lists(
-    element: ElementType, minted: Minted, fresh: dict[Alignment, Alignment]
-) -> ElementType:
-    """`element` with a fresh alignment, minted as `minted`, for the first
-    axis of each of its nested list fields, through struct fields that are
-    not lists. An operator that moves an element away from the axis that
-    owns its nested lists mints these (docs/alignment-identity.md). `fresh`
-    maps each old alignment to its fresh one, shared with the caller and
-    filled as it goes, so lists that shared an alignment share the fresh
-    one."""
-    match element:
-        case StructType(fields=fields):
-            return StructType(
-                fields=tuple(
-                    FieldDef(f.name, with_fresh_first_list(f.field_type, minted, fresh))
-                    for f in fields
-                )
-            )
-        case _:
-            return element
-
-
-def with_fresh_first_list(
-    value_type: NqlType, minted: Minted, fresh: dict[Alignment, Alignment]
-) -> NqlType:
-    """`value_type` with a fresh alignment, through `fresh`, for the first
+def with_fresh_first_lists(value_type: NqlType, minted: Minted) -> NqlType:
+    """`value_type` with a fresh alignment, minted as `minted`, for the first
     list on each path into it: its own first axis when it is a list,
-    otherwise the first axis of each nested list field
-    (`with_fresh_nested_lists`). Deeper lists keep theirs."""
-    if not value_type.cardinality:
-        return NqlType(
-            with_fresh_nested_lists(value_type.element, minted, fresh),
-            (),
-            optional=value_type.optional,
-        )
-    first, *rest = value_type.cardinality
-    renamed = Axis(fresh_alignment(first.alignment, minted, fresh), optional=first.optional)
-    return NqlType(value_type.element, (renamed, *rest), optional=value_type.optional)
+    otherwise the first axis of each struct field's type, through struct
+    fields that are not lists. Deeper lists keep theirs, and lists that
+    shared an alignment share the fresh one. An operator that moves an
+    element away from the axis that owns its nested lists mints these
+    (docs/alignment-identity.md)."""
+    fresh: dict[Alignment, Alignment] = {}
+
+    def leave(place: Place, element: WalkedElement[NqlType]) -> NqlType:
+        here = place.type
+        cardinality = here.cardinality
+        # The first list on its path: a fresh alignment, one per old one.
+        if place.lists_above == 0 and cardinality:
+            first, *rest = cardinality
+            if first.alignment not in fresh:
+                fresh[first.alignment] = Alignment(minted)
+            cardinality = (Axis(fresh[first.alignment], optional=first.optional), *rest)
+        return NqlType(rebuilt_element(element), cardinality, optional=here.optional)
+
+    return walk_types((value_type,), leave)
 
 
 def fresh_renaming(
@@ -99,18 +81,13 @@ def fresh_renaming(
 def with_renamed_alignments(nql_type: NqlType, renaming: dict[Alignment, Alignment]) -> NqlType:
     """`nql_type` with each alignment `renaming` maps replaced, its struct
     fields' types included."""
-    cardinality = tuple(
-        Axis(renaming.get(axis.alignment, axis.alignment), optional=axis.optional)
-        for axis in nql_type.cardinality
-    )
-    match nql_type.element:
-        case StructType(fields=fields):
-            element: ElementType = StructType(
-                fields=tuple(
-                    FieldDef(f.name, with_renamed_alignments(f.field_type, renaming))
-                    for f in fields
-                )
-            )
-        case _:
-            element = nql_type.element
-    return NqlType(element, cardinality, optional=nql_type.optional)
+
+    def leave(place: Place, element: WalkedElement[NqlType]) -> NqlType:
+        here = place.type
+        cardinality = tuple(
+            Axis(renaming.get(axis.alignment, axis.alignment), optional=axis.optional)
+            for axis in here.cardinality
+        )
+        return NqlType(rebuilt_element(element), cardinality, optional=here.optional)
+
+    return walk_types((nql_type,), leave)
