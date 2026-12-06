@@ -628,12 +628,19 @@ class Builder:
                 return projection
 
             def apply_expression(self, name: str, to: lqp.LQPNode) -> lqp.LQPNode:
-                assert parameters[name].scoping is Scoping.ELEMENT
+                parameter = parameters[name]
+                assert parameter.scoping is Scoping.ELEMENT
+                expression = arguments[name]
+                # A parameter with an example takes a struct.
+                if parameter.example and not isinstance(expression, ast.Struct):
+                    raise AnnotationError(
+                        f"'{name}:' must be a struct, e.g. {name}: {parameter.example}",
+                        expression.span,
+                    )
                 builder._argument_inputs.add(to)
                 # Evaluated once per immediate element of `to`, as the body
                 # of `to.(...)` is: one axis past K, with the element's
                 # fields in scope and `it` the element.
-                expression = arguments[name]
                 element_context = builder._step_context(
                     to, len(scope.context.cardinality) + 1, expression.span
                 )
@@ -694,7 +701,11 @@ class Builder:
                 input_type.element,
                 (
                     *input_cardinality[: depth - 1],
-                    Axis(Alignment(Minted.ROWS), optional=input_cardinality[depth - 1].optional),
+                    Axis(
+                        Alignment(Minted.ROWS),
+                        optional=input_cardinality[depth - 1].optional,
+                        descending=input_cardinality[depth - 1].descending,
+                    ),
                     *input_cardinality[depth:],
                 ),
                 optional=input_type.optional,

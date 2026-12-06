@@ -106,9 +106,9 @@ def _type(query: str, catalog: SchemaCatalog | None = None) -> str:
             "sort(courses, by: {n: count(lectures)}).title",
             ["Signals and Systems", "Information Theory", "VLSI Design"],
         ),
-        # Only `desc` sets a direction, and only `sort` reads it: what makes
-        # a new list, such as a filter, gives the default.
-        ("sort(desc(transactions.amount)[it > 0])", [20, 20, 50, 100]),
+        # A list keeps its direction through a filter and a sort.
+        ("sort(desc(transactions.amount)[it > 0])", [100, 50, 20, 20]),
+        ("sort(sort(desc(transactions.amount)))", [100, 50, 20, 20, -30]),
     ],
 )
 def test_sort(query: str, expected: Value) -> None:
@@ -122,6 +122,13 @@ def _last_alignment(query: str) -> Alignment:
 @pytest.mark.parametrize(
     ("query", "expected"),
     [
+        # Elements that are lists move whole (decision 5); `it` is the list.
+        ("sort(degrees.years, by: {n: count(it)}).year", [[], [1, 2], [1, 2]]),
+        ("sort(degrees.years, by: {n: desc(count(it))}).(count(it))", [2, 2, 0]),
+        (
+            "sort(degrees.years.modules, by: {n: count(it)}).code",
+            [[], [["EE101", "EE102"], ["EE201"]], [["EE103"], []]],
+        ),
         ("sort(degrees, by: {n: count(years)}).years.year", [[], [1, 2], [1, 2]]),
         ("degrees.(sort(years, by: {y: desc(year)}).year)", [[2, 1], [2, 1], []]),
         ("sort(flatten(degrees.years), by: {y: desc(year)}).year", [2, 2, 1, 1]),
@@ -151,6 +158,9 @@ def test_sort_plan_text() -> None:
         ("courses.(desc(lectures.week))", "int @ (A, B desc)", [[1, 2, 3], [1, 2, 3], [1, 2, 3]]),
         # What removes or replaces the list drops the mark.
         ("sum(desc(transactions.amount))", "int", 160),
+        ("desc(transactions.amount)[it > 0]", "int @ (A desc,)", [100, 20, 50, 20]),
+        # Concatenating lists makes a new list.
+        ("flatten(courses.(desc(lectures.week)))", "int @ (A,)", [1, 2, 3, 1, 2, 3, 1, 2, 3]),
         ("desc(transactions.amount).(it * 2)", "int @ (A desc,)", [-60, 200, 40, 100, 40]),
     ],
 )
@@ -163,11 +173,12 @@ def test_direction_in_types(query: str, type_text: str, value: Value) -> None:
     ("query", "error", "message"),
     [
         ("sort(transactions, by: amount)", AnnotationError, "'by:' must be a struct"),
-        ("sort(courses.lectures)", AnnotationError, "each element here is a list"),
-        ("sort(degrees.years, by: {n: 1})", AnnotationError, "each element here is a list"),
+        ("sort(courses.lectures)", AnnotationError, "sort key is not orderable"),
+        ("sort(degrees.years, by: {year})", AnnotationError, "field 'year' is a list"),
+        ("sort(transactions, by: it)", AnnotationError, "'by:' must be a struct"),
         ("sort(courses, by: {lectures})", AnnotationError, "field 'lectures' is a list"),
         ("sort(courses)", AnnotationError, "sort key is not orderable: field 'lectures' is a list"),
-        ("sort(degrees.years)", AnnotationError, "each element here is a list"),
+        ("sort(degrees.years)", AnnotationError, "sort key is not orderable"),
         ("courses.{s: sort(title)}", AnnotationError, "non-singleton"),
         ("sort(transactions, by: {account, desc(amount)})", Exception, "infer the name"),
         # `desc` takes a list of orderable values that are not lists.
@@ -201,7 +212,7 @@ def test_sort_optional_keys(query: str, expected: Value) -> None:
     assert _run(query, build_optional_catalog()) == expected
 
 
-@pytest.mark.parametrize("query", ["sort(ys)", "sort(zs)"])
+@pytest.mark.parametrize("query", ["sort(ys)", "sort(zs)", "sort(nested, by: {n: count(it)})"])
 def test_sort_of_optional_lists_is_not_supported(query: str) -> None:
     with pytest.raises(UnsupportedError):
         _build(query, build_optional_catalog())

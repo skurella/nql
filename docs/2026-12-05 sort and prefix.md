@@ -44,14 +44,16 @@ As an NQL value, `transactions` is
 ### `sort`
 
 `sort(x, by: {k1, k2})` reorders the immediate elements of `x` once per
-row of the enclosing context `K`. `x` has exactly one axis past `K`, as
-`group`'s input does: `x : E @ (K…, A)`. The result is `E @ (K…, A')`,
-where `A'` is a fresh alignment, because a sorted list no longer zips
+row of the enclosing context `K`. The elements are on the first axis past
+`K`, and are lists when `x` has more axes: `x : E @ (K…, A, R…)`. The
+result is `E @ (K…, A', R…)`. Each element moves whole, a list as one
+element. `A'` is a fresh alignment, because a sorted list no longer zips
 pointwise with the unsorted one.
 
-`by:` is a struct, as `group`'s is: a projection over `x`, evaluated per
-element like the struct of `x.{…}`. Each of its fields is a list over the
-elements of `x`: in `by: {account, a: desc(amount)}`, `account` is
+`by:` is a struct, evaluated once per immediate element of `x`, as the
+body of `x.(…)` is: the element's fields are in scope by name, and `it` is
+the element, a list when the elements are lists. Each of its fields is a
+list over the elements of `x`: in `by: {account, a: desc(amount)}`, `account` is
 `["A", "A", "B", "B", "A"]` and `a` is `[-30, 100, 20, 50, 20]`, marked
 descending. `sort` orders the elements by the first field, then the
 second, and so on, each in its list's direction. A computed field needs a
@@ -62,7 +64,10 @@ Without `by:`, the key is the element itself, in the direction of `x`'s
 list: `sort(transactions.amount)` is `[-30, 20, 20, 50, 100]` and
 `sort(desc(transactions.amount))` is `[100, 50, 20, 20, -30]`. A struct
 element compares field by field: `sort(transactions).ts` is
-`[1, 2, 3, 4, 5]`.
+`[1, 2, 3, 4, 5]`. A list is not orderable, so elements that are lists
+need a `by:`. With `degrees.years.year` being `[[1, 2], [1, 2], []]`,
+`sort(degrees.years, by: {n: count(it)}).year` is `[[], [1, 2], [1, 2]]`,
+and `sort(degrees.years)` is an error, "sort key is not orderable".
 
 The sort is stable: elements with equal keys keep their order in `x`.
 
@@ -81,12 +86,14 @@ unless `desc` marked it.
 - Inside a projection, such as `by:`, a field of the projected list is one
   value per row and, across the rows, a list: `desc(amount)` marks that
   list. This is the one place where a value without an axis past `K` is
-  taken as a list (Q18).
-- Only `sort` reads a direction. What `desc` marks is the list's axis, so
-  whatever keeps that axis keeps the mark, and whatever replaces or
-  removes it drops the mark: a filter mints a fresh alignment, so
-  `sort(desc(transactions.amount)[it > 0])` is `[20, 20, 50, 100]`;
-  `sum` folds the list away (Q19).
+  taken as a list; so `transactions.{a: desc(1)}`, whose `1` is lifted
+  to each row, is accepted (the owner confirmed, Q18).
+- Only `sort` reads a direction. Whatever gives back the same list,
+  possibly with fewer elements, keeps it: a value projection, a filter and
+  `sort` itself. `sort(desc(transactions.amount)[it > 0])` is
+  `[100, 50, 20, 20]`. Whatever removes the list or makes a new one drops
+  it: `sum(desc(transactions.amount))` is `160 : int`, and `flatten`
+  gives a new list.
 
 The type text shows the mark beside the axis's alignment:
 `desc(transactions.amount)` is `int @ (A desc,)` (Q15).
@@ -136,10 +143,11 @@ The output keeps `x`'s alignment. The result has one row per element of
 Three new nodes, declared like `GroupByNode` with checks of their own
 invariants.
 
-- **`SortNode(input, key)`.** `input` is at `(K…, A)`, and `key` at
-  `(K…, A)`: the `by:` projection, or `input` itself when `by:` is left
-  out. The output has `input`'s element type at `(K…, A')`, where `A'` is
-  a fresh alignment minted as rows (`Minted.ROWS`). The node holds the
+- **`SortNode(input, key)`.** `input` is at `(K…, A, R…)`, and `key` at
+  `(K…, A)`: the `by:` struct, or `input` itself when `by:` is left
+  out. The output has `input`'s element type at `(K…, A', R…)`, where `A'`
+  is a fresh alignment minted as rows (`Minted.ROWS`) with `A`'s
+  direction. The node holds the
   Python sort key for the key's values, built from the key's element
   type, the type catalog and each field's direction, as an
   `AggregateNode` holds its signature.
@@ -159,12 +167,13 @@ Python sort key for present values of a primitive; `kernels.sort_key` adds
 the language's rules: null's place, structs field by field, and the
 direction.
 
-The builder gains one call method, for `prefix`'s `of:`:
-`call.apply_expression(name, to)`. It evaluates an argument once per
-immediate element of `to`, in the scope `to.(…)` would have. Parameters
-that use it get a new scoping, `Scoping.ELEMENT`, and a new default,
-`Default.ELEMENT` (`it`), which `sort`'s `by:` also uses as its default
-and lowers itself to the element.
+The builder gains one call method, for `sort`'s `by:` and `prefix`'s
+`of:`: `call.apply_expression(name, to)`. It evaluates an argument once
+per immediate element of `to`, in the scope `to.(…)` would have; a
+parameter with an `example`, as `by:` has, must be given a struct.
+Parameters that use it get a new scoping, `Scoping.ELEMENT`, and a new
+default, `Default.ELEMENT` (`it`), which `sort` lowers itself to the
+element.
 
 ## Decisions taken for the spike
 
@@ -182,14 +191,11 @@ later one replaces keeps its number.
    values": the sort is stable; null comes after every present value.
    Where NaN goes, how text and timestamps compare, and `false` before
    `true` are the type catalog's defaults, not language rules.
-5. **Decided, now in question. `sort` takes any immediate elements, lists
-   included.** With decision 21, `by:` is a projection, which reaches the
-   innermost elements, so it cannot key an element that is a list, and an
-   element that is a list is not orderable. The spike therefore requires
-   one axis past `K`, as `group` does: `sort(degrees.years)` and
-   `sort(degrees.years, by: {n: count(year)})` are errors, "sort takes
-   elements that are not lists, but each element here is a list; flatten
-   first". See Q20.
+5. **Decided. `sort` takes any immediate elements, lists included**, as
+   `.`, `[…]` and `count` do; a list moves whole. `by:` is evaluated once
+   per element, `it` being the element: `sort(degrees.years, by: {n:
+   count(it)})`. `by: {year}` there is an error ("field 'year' is a list"),
+   since `year` is each degree's list of years.
 6. **Decided. The sorted list gets a fresh alignment**, as a filter's
    does. Which kind it is minted as is an implementation choice: the
    spike reuses `Minted.ROWS`.
@@ -233,9 +239,11 @@ later one replaces keeps its number.
     model). It is stored on the list's axis (`Axis.descending`). `desc`
     takes a list of orderable values that are not lists: `desc(1)` and,
     at top level, `desc(courses.lectures.week)` are errors.
-23. **Only `desc` sets a direction, and only `sort` reads it.** The mark
-    lives on the axis, so it goes wherever that axis goes and nowhere
-    else (Q19).
+23. **Decided (Q19). Only `desc` sets a direction, and only `sort` reads
+    it.** Whatever gives back the same list, possibly with fewer elements,
+    keeps it (a value projection, a filter, `sort`); whatever removes the
+    list or makes a new one drops it (aggregates, `flatten`). The owner
+    asked only that this be consistent.
 
 ## Open questions
 
@@ -250,18 +258,6 @@ decisions 11 and 12, and Q10, Q11, Q11b, Q12 and Q14.
   confirms each display change.
 - **Q17.** Should named arguments take binders? If so, add them for all
   functions at once, later.
-- **Q18.** What counts as a list for `desc`? The spike accepts an operand
-  that has an axis and at most one axis past `K`. So inside a projection
-  `desc(amount)` marks the column, and so does `desc(1)`, whose `1` is
-  lifted to each row: `transactions.{a: desc(1)}` is accepted, while
-  `desc(1)` at top level is an error.
-- **Q19.** Which operations keep a direction? Today the mark follows the
-  axis: `desc(transactions.amount).(it * 2)` keeps it, as a value
-  projection keeps its input's alignment, and a filter drops it, as it
-  mints a fresh alignment.
-- **Q20.** Should `sort` take elements that are lists (decision 5)? With a
-  struct-only `by:` it cannot key them. Allowing it waits for `by:` to
-  take other expressions, evaluated per immediate element.
 - **Q10.** Should `prefix` be designed now, together with `sort`?
 - **Q11.** In `into:`, should the element's fields be in scope, and `it`
   be the prefix list (decision 12)?
@@ -294,7 +290,7 @@ and `by: {a: desc(age)}` puts them first. A struct key that is null
 infinity.
 
 **Errors.** Each of these is an annotation error: `by:` that is not a
-struct; an element that is a list (`sort(courses.lectures)`); an element
+struct; an element that is a list, without `by:` (`sort(courses.lectures)`); an element
 that is not orderable (`sort(courses)`: "field 'lectures' is a list"); a
 single value per enclosing row; `desc(1)`; `desc` of a list of lists; `desc`
 of values that are not orderable; and, for `prefix`, non-struct elements
@@ -305,7 +301,7 @@ and an `into:` field that repeats an element field.
 `{a: sort(transactions, by: {k: 1 // 0}), b: 2}.b` is `2`.
 
 **No existing query changed.** `tools/querydiff.py compare origin/main
---generated 20000 --seed 1` ran 24,619 queries on `main` at #156. Every
+--generated 20000 --seed 1` ran 24,629 queries on `main` at #156. All 63
 difference is a query from the spike's own tests that calls `sort`,
 `prefix` or `desc`.
 

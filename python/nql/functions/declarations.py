@@ -61,14 +61,16 @@ class Scoping(Enum):
     # a list it names, like the struct of a projection over that list.
     FUNCTION = "function"
     # Any expression, evaluated once per element of a list the callee names,
-    # like the body of a value projection over that list: prefix's `of:`.
+    # like the body of a value projection over that list: sort's `by:`, a
+    # struct, and prefix's `of:`.
     ELEMENT = "element"
 
 
 @dataclass(frozen=True)
 class Parameter:
     """A parameter, and where its argument is evaluated. A `FUNCTION`
-    argument is a struct; its `example` is shown when it is not."""
+    argument is a struct, and so is an `ELEMENT` argument with an `example`;
+    the `example` is shown when it is not."""
 
     name: str
     scoping: Scoping = field(default=Scoping.VALUE, kw_only=True)
@@ -587,26 +589,26 @@ class SortFunction(ListFunction):
 
     positional_parameters = (Parameter("input"),)
     named_parameters = (
-        NamedParameter("by", Default.ELEMENT, scoping=Scoping.FUNCTION, example="{amount}"),
+        NamedParameter("by", Default.ELEMENT, scoping=Scoping.ELEMENT, example="{amount}"),
     )
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`sort(x, by: {k1, k2})` reorders the immediate elements of `x`,
         once per row of the enclosing context K, stably. The `by:` struct is
-        the key: it is evaluated per element of `x` like the struct of
-        `x.{...}`, and the elements are ordered by its fields in order. Each
-        field is a list over `x`'s elements, ascending unless `desc` marked
-        it: `by: {account, a: desc(amount)}`. Without `by:` the key is the
-        element, in the direction of `x`'s list: `sort(desc(xs))`.
-
-        `x` has exactly one axis past K, as `group`'s input does: the `by:`
-        struct, like any projection, reaches the innermost elements, so it
-        cannot key an element that is a list.
+        the key: it is evaluated once per immediate element of `x`, like the
+        body of `x.(...)`, with the element's fields in scope and `it` the
+        element, a list when `x` has more axes. The elements are ordered by
+        its fields in order. Each field is a list over `x`'s elements,
+        ascending unless `desc` marked it: `by: {account, a: desc(amount)}`.
+        Without `by:` the key is the element, in the direction of `x`'s
+        list: `sort(desc(xs))`. An element that is a list moves whole, and
+        needs a `by:`, since a list is not orderable.
 
         - top level, `sort(transactions, by: {ts})`: `(T,)` → `(S,)`
         - `courses.{l: sort(lectures, by: {w: desc(week)})}`: K = `(C,)`,
           `(C, L)` → `(C, S)`
-        - error: `sort(degrees.years, by: {n: count(year)})`, each element a
+        - `sort(degrees.years, by: {n: count(it)})`: `(D, Y)` → `(S, Y)`
+        - error: `sort(degrees.years, by: {year})`, a key per year, not per
           list
         """
         input_lqp = call.argument("input")
@@ -614,31 +616,32 @@ class SortFunction(ListFunction):
         context_depth = len(call.context)
         if len(input_type.cardinality) <= context_depth:
             raise AnnotationError(singleton_message("sort", call.context), call.span)
-        if len(input_type.cardinality) > context_depth + 1:
-            raise AnnotationError(
-                "sort takes elements that are not lists, but each element here is a list;"
-                " flatten first: sort(flatten(...), ...)",
+        if any(axis.optional for axis in input_type.cardinality[context_depth:]):
+            raise UnsupportedError(
+                "sort of an optional list or a list of optional lists is not supported yet",
                 call.span,
             )
-        if input_type.cardinality[context_depth].optional:
-            raise UnsupportedError("sort of an optional list is not supported yet", call.span)
+        input_axis = input_type.cardinality[context_depth]
 
         # The key: the element, or the `by:` struct, each field in the
         # direction of its list.
         key_lqp: lqp.LQPNode
         if call.uses_default_argument("by"):
             key_lqp = input_lqp
+            if len(input_type.cardinality) > context_depth + 1:
+                raise AnnotationError(
+                    "sort key is not orderable: each element is a list", call.span
+                )
             if (problem := orderability_problem(input_type.element)) is not None:
                 raise AnnotationError(f"sort key is not orderable: {problem}", call.span)
-            key = sort_key(
-                input_type.element,
-                call.type_catalog,
-                descending=input_type.cardinality[context_depth].descending,
-            )
+            key = sort_key(input_type.element, call.type_catalog, descending=input_axis.descending)
         else:
-            key_projection = call.apply_argument("by", to=input_lqp)
-            key_lqp = key_projection
-            key_struct = struct_element(key_projection.output_type)
+            key_lqp = call.apply_expression("by", to=input_lqp)
+            element_cardinality = input_type.cardinality[: context_depth + 1]
+            if not same_cardinality(key_lqp.output_type.cardinality, element_cardinality):
+                raise AnnotationError("sort 'by:' must be one value per element", call.span)
+            assert isinstance(key_lqp, lqp.ProjectionNode)
+            key_struct = struct_element(key_lqp.output_type)
             if (problem := orderability_problem(key_struct)) is not None:
                 raise AnnotationError(f"sort key is not orderable: {problem}", call.span)
             field_elements = {field.name: field.field_type.element for field in key_struct.fields}
@@ -652,18 +655,22 @@ class SortFunction(ListFunction):
                             descending=field_lqp.output_type.cardinality[context_depth].descending,
                         ),
                     )
-                    for name, field_lqp in key_projection.fields
+                    for name, field_lqp in key_lqp.fields
                 )
             )
 
-        # The sorted list takes a fresh alignment; the axes inside each
-        # element are kept.
+        # The sorted list takes a fresh alignment and keeps the input's
+        # direction; the axes inside each element are kept.
         return lqp.SortNode(
             output_type=NqlType(
                 input_type.element,
                 (
                     *call.context,
-                    Axis(Alignment(Minted.ROWS), optional=False),
+                    Axis(
+                        Alignment(Minted.ROWS),
+                        optional=False,
+                        descending=input_axis.descending,
+                    ),
                     *input_type.cardinality[context_depth + 1 :],
                 ),
                 optional=input_type.optional,
