@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from nql.types.cardinality import Axis, Cardinality, same_cardinality
+from nql.types.cardinality import Axis, Cardinality, same_alignment, same_cardinality
 from nql.types.element import ElementType, StructType
 
 
@@ -33,25 +33,45 @@ def struct_element(t: NqlType) -> StructType:
 # --- Comparing and composing types ----------------------------------------
 
 
-def same_element(a: ElementType, b: ElementType) -> bool:
+def same_element(
+    a: ElementType, b: ElementType, *, alignments: bool = True, optional: bool = True
+) -> bool:
     """Equal scalars, or structs with the same field names in order and the
-    same field types."""
+    same field types, compared as `same_type` compares them."""
     match a, b:
         case StructType(fields=a_fields), StructType(fields=b_fields):
-            return len(a_fields) == len(b_fields) and all(
-                x.name == y.name and same_type(x.field_type, y.field_type)
-                for x, y in zip(a_fields, b_fields, strict=True)
-            )
+            if len(a_fields) != len(b_fields):
+                return False
+            for a_field, b_field in zip(a_fields, b_fields, strict=True):
+                if a_field.name != b_field.name:
+                    return False
+                if not same_type(
+                    a_field.field_type, b_field.field_type, alignments=alignments, optional=optional
+                ):
+                    return False
+            return True
         case _:
             return a == b
 
 
-def same_type(a: NqlType, b: NqlType) -> bool:
-    return (
-        same_element(a.element, b.element)
-        and same_cardinality(a.cardinality, b.cardinality)
-        and a.optional == b.optional
-    )
+def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool = True) -> bool:
+    """Whether `a` and `b` are the same type: as many list levels, and the same
+    element. Without `alignments`, their alignments, struct fields' included,
+    may differ; without `optional`, so may whether each list level, the
+    element and each struct field are optional."""
+    if not same_element(a.element, b.element, alignments=alignments, optional=optional):
+        return False
+    if len(a.cardinality) != len(b.cardinality):
+        return False
+    for a_axis, b_axis in zip(a.cardinality, b.cardinality, strict=True):
+        alignment_differs = alignments and not same_alignment(a_axis.alignment, b_axis.alignment)
+        if alignment_differs:
+            return False
+        list_optional_differs = optional and a_axis.optional != b_axis.optional
+        if list_optional_differs:
+            return False
+    element_optional_differs = optional and a.optional != b.optional
+    return not element_optional_differs
 
 
 def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:
@@ -88,47 +108,6 @@ def relative_field_type(value_type: NqlType, struct_cardinality: Cardinality) ->
     depth = len(struct_cardinality)
     assert same_cardinality(value_type.cardinality[:depth], struct_cardinality)
     return NqlType(value_type.element, value_type.cardinality[depth:], optional=value_type.optional)
-
-
-# --- Types alike apart from alignments ---------------------------------------
-
-
-def same_shape(a: NqlType, b: NqlType) -> bool:
-    """Whether `a` and `b` are the same type apart from alignments and `?`:
-    as many list levels, and equal primitives, or structs with the same
-    field names in order whose fields have the same shape."""
-    return _alike(a, b, compare_optional=False)
-
-
-def same_type_apart_from_alignments(a: NqlType, b: NqlType) -> bool:
-    """Whether `a` and `b` have the same shape and are optional at the same
-    places: each list level, the element and each struct field's."""
-    return _alike(a, b, compare_optional=True)
-
-
-def _alike(a: NqlType, b: NqlType, *, compare_optional: bool) -> bool:
-    if len(a.cardinality) != len(b.cardinality):
-        return False
-    if compare_optional:
-        if a.optional != b.optional:
-            return False
-        for a_axis, b_axis in zip(a.cardinality, b.cardinality, strict=True):
-            if a_axis.optional != b_axis.optional:
-                return False
-    match a.element, b.element:
-        case StructType(fields=a_fields), StructType(fields=b_fields):
-            if len(a_fields) != len(b_fields):
-                return False
-            for a_field, b_field in zip(a_fields, b_fields, strict=True):
-                if a_field.name != b_field.name:
-                    return False
-                if not _alike(
-                    a_field.field_type, b_field.field_type, compare_optional=compare_optional
-                ):
-                    return False
-            return True
-        case a_element, b_element:
-            return a_element == b_element
 
 
 # --- Optional values ---------------------------------------------------------

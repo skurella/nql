@@ -10,9 +10,7 @@ from nql.types.type import (
     is_optional_from,
     relative_field_type,
     same_element,
-    same_shape,
     same_type,
-    same_type_apart_from_alignments,
 )
 from tests.catalogs import table_alignment
 
@@ -150,23 +148,33 @@ def _ints_in(name: str, *, list_optional: bool, element_optional: bool) -> NqlTy
     return NqlType(StructType(fields=(FieldDef(name, field_type),)), optional=False)
 
 
-def test_same_shape_ignores_alignments_and_optional() -> None:
+def test_same_type_without_alignments_or_optional_compares_the_shape() -> None:
+    # Each `_ints_in` mints its own alignment, also inside the struct field.
     a = _ints_in("xs", list_optional=False, element_optional=False)
     b = _ints_in("xs", list_optional=True, element_optional=True)
-    assert same_shape(a, b)
-    assert not same_type_apart_from_alignments(a, b)
-    assert same_type_apart_from_alignments(
-        a, _ints_in("xs", list_optional=False, element_optional=False)
-    )
+    assert same_type(a, b, alignments=False, optional=False)
+    assert not same_type(a, b, alignments=False)
+    same_flags = _ints_in("xs", list_optional=False, element_optional=False)
+    assert not same_type(a, same_flags)
+    assert same_type(a, same_flags, alignments=False)
 
 
-def test_same_shape_compares_field_names_in_order_and_list_levels() -> None:
-    assert not same_shape(
+def test_same_type_without_alignments_or_optional_compares_names_and_levels() -> None:
+    assert not same_type(
         _ints_in("xs", list_optional=False, element_optional=False),
         _ints_in("ys", list_optional=False, element_optional=False),
+        alignments=False,
+        optional=False,
     )
-    assert not same_shape(NqlType(INT, optional=False), NqlType(TEXT, optional=False))
-    assert not same_shape(
+    assert not same_type(
+        NqlType(INT, optional=False),
+        NqlType(TEXT, optional=False),
+        alignments=False,
+        optional=False,
+    )
+    assert not same_type(
         NqlType(INT, optional=False),
         NqlType(INT, (Axis(table_alignment(), optional=False),), optional=False),
+        alignments=False,
+        optional=False,
     )

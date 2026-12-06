@@ -15,9 +15,7 @@ from nql.types.type import (
     present_at,
     relative_field_type,
     same_element,
-    same_shape,
     same_type,
-    same_type_apart_from_alignments,
 )
 
 
@@ -117,6 +115,7 @@ class ListLiteralNode(AbstractLQPNode):
         assert 0 <= self.depth < len(output_cardinality), (
             f"ListLiteralNode depth {self.depth} leaves no list axis in {output_cardinality}"
         )
+
         # Every element starts with `K`.
         context = output_cardinality[: self.depth]
         for element in self.elements:
@@ -128,17 +127,19 @@ class ListLiteralNode(AbstractLQPNode):
             relative_field_type(element.output_type, context) for element in self.elements
         ]
         for element_type in element_types[1:]:
-            assert same_shape(element_type, element_types[0]), (
+            assert same_type(element_type, element_types[0], alignments=False, optional=False), (
                 "ListLiteralNode elements differ in shape"
             )
+
         # The list itself is present, and holds the elements' types joined.
         assert not output_cardinality[self.depth].optional, "ListLiteralNode list is optional"
         output_element_type = relative_field_type(
             self.output_type, output_cardinality[: self.depth + 1]
         )
-        assert same_type_apart_from_alignments(
-            output_element_type, join_optional(element_types, Minted.LITERAL)
+        assert same_type(
+            output_element_type, join_optional(element_types, Minted.LITERAL), alignments=False
         ), "ListLiteralNode output is not its elements' types joined"
+
         # Every alignment past `K` is minted here, each for one axis.
         minted = [output_cardinality[self.depth].alignment, *alignments_of(output_element_type)]
         for index, alignment in enumerate(minted):

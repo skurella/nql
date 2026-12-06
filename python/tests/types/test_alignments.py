@@ -2,7 +2,7 @@ from nql.types.alignments import alignments_of, join_optional
 from nql.types.cardinality import Axis, Minted, has_alignment
 from nql.types.default_catalog import INT
 from nql.types.element import FieldDef, StructType
-from nql.types.type import NqlType, same_type_apart_from_alignments
+from nql.types.type import NqlType, same_type
 from tests.catalogs import table_alignment
 
 
@@ -18,8 +18,8 @@ def test_join_optional_is_optional_where_one_is_with_fresh_alignments() -> None:
     a = _ints_in("xs", list_optional=False, element_optional=True)
     b = _ints_in("xs", list_optional=True, element_optional=False)
     joined = join_optional([a, b], Minted.LITERAL)
-    assert same_type_apart_from_alignments(
-        joined, _ints_in("xs", list_optional=True, element_optional=True)
+    assert same_type(
+        joined, _ints_in("xs", list_optional=True, element_optional=True), alignments=False
     )
     for alignment in alignments_of(joined):
         assert alignment.origin is Minted.LITERAL

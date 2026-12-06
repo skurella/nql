@@ -32,7 +32,7 @@ from nql.types.type import (
     present_at,
     relative_field_type,
     same_element,
-    same_shape,
+    same_type,
     struct_element,
 )
 
@@ -426,7 +426,7 @@ class Builder:
         context = scope.context.cardinality
         element_types = [relative_field_type(element.output_type, context) for element in elements]
         for element_node, element_type in zip(node.elements[1:], element_types[1:], strict=True):
-            if not same_shape(element_type, element_types[0]):
+            if not same_type(element_type, element_types[0], alignments=False, optional=False):
                 raise AnnotationError(
                     "this element's type differs from the first element's", element_node.span
                 )
