@@ -4,8 +4,9 @@ from typing import NotRequired, TypedDict
 
 from nql.catalog import SchemaCatalog
 from nql.planner.lqp.format import TypeFormatter
+from nql.types import walk
 from nql.types.element import PrimitiveType
-from nql.types.type import NqlType, Place, WalkedElement, walk_types
+from nql.types.type import NqlType
 
 
 class SchemaDisplayAxis(TypedDict):
@@ -43,10 +44,10 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
     list over its parent."""
 
     # Names the alignments outermost first, before the fields'.
-    def enter(place: Place) -> None:
+    def enter(place: walk.Place) -> None:
         type_formatter.alignment_names(place.type.cardinality)
 
-    def leave(place: Place, element: WalkedElement[SchemaDisplayNode]) -> SchemaDisplayNode:
+    def leave(place: walk.Place, element: walk.Element[SchemaDisplayNode]) -> SchemaDisplayNode:
         here = place.type
         names = type_formatter.alignment_names(here.cardinality)
         axes: list[SchemaDisplayAxis] = [
@@ -62,9 +63,9 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
         match element:
             case PrimitiveType(name=type_name):
                 node["type"] = type_name
-            case tuple() as fields:
+            case walk.Fields() as fields:
                 node["type"] = "struct"
                 node["fields"] = [field_node for _, field_node in fields]
         return node
 
-    return walk_types((nql_type,), leave, enter=enter, name=name)
+    return walk.types((nql_type,), leave, enter=enter, name=name)

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from nql.types import walk
 from nql.types.cardinality import Alignment
-from nql.types.type import NqlType, Place, walk_types
+from nql.types.type import NqlType
 
 
 def alignments_of(nql_type: NqlType) -> list[Alignment]:
@@ -11,8 +12,8 @@ def alignments_of(nql_type: NqlType) -> list[Alignment]:
     fields' types, recursively."""
     alignments: list[Alignment] = []
 
-    def enter(place: Place) -> None:
+    def enter(place: walk.Place) -> None:
         alignments.extend(axis.alignment for axis in place.type.cardinality)
 
-    walk_types((nql_type,), lambda _place, _element: None, enter=enter)
+    walk.types((nql_type,), lambda _place, _element: None, enter=enter)
     return alignments
