@@ -4,7 +4,7 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import AggregateApply, attempt
+from nql.functions.kernels import Aggregate, AggregateApply, Signature, attempt
 from nql.planner import lqp
 from nql.types.type import NqlType, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -184,22 +184,25 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
 
 
 def _aggregate(
-    value: Value, apply: AggregateApply, result_depth: int, *, takes_error_elements: bool
+    value: Value, signature: Signature[Aggregate, AggregateApply], result_depth: int
 ) -> Value:
     """Once per row of the aggregate's result cardinality, its first
-    `result_depth` axes, reduces the list there with `apply`: its
+    `result_depth` axes, reduces the list there with `signature.apply`: its
     elements are the values on the operand's next axis, lists when the
     operand has more axes. A list that is an error value gives that error;
-    so does an element that is one, unless `takes_error_elements`. An
-    `apply` that raises gives an error value."""
+    so does an element that is one, unless the aggregate takes error
+    elements. An `apply` that raises gives an error value."""
 
     def fold(operand_row: Value) -> Value:
         if isinstance(operand_row, ErrorValue):
             return operand_row
         assert isinstance(operand_row, list)
-        if not takes_error_elements and (error := error_among(operand_row)) is not None:
+        if (
+            not signature.declared_by.takes_error_elements
+            and (error := error_among(operand_row)) is not None
+        ):
             return error
-        return attempt(lambda: apply(operand_row))
+        return attempt(lambda: signature.apply(operand_row))
 
     return _apply_per_row(result_depth, fold, value)
 
@@ -313,12 +316,7 @@ class Executor:
                 return signature.apply(self._value(operand))
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
-                return _aggregate(
-                    operand_value,
-                    signature.apply,
-                    len(node.output_type.cardinality),
-                    takes_error_elements=signature.declared_by.takes_error_elements,
-                )
+                return _aggregate(operand_value, signature, len(node.output_type.cardinality))
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 return _apply_per_row(
                     len(node.output_type.cardinality),
