@@ -3,7 +3,8 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.exec.executor import Executor
-from nql.functions.kernels import UnaryOp
+from nql.functions.kernels import UnaryApply, UnaryOp
+from nql.functions.signatures import Signature
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
@@ -22,8 +23,10 @@ def test_kernel_that_raises_is_an_assertion_failure() -> None:
     instead would raise even where the result does not need its value."""
     int_type = NqlType(INT, (), optional=False)
     operand = lqp.LiteralNode(int_type, 1)
-    raising = UnaryOp("raise", lambda element: element, _raise)
-    node = lqp.UnaryExprNode(int_type, raising, operand)
+    raising_signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _raise)
+    # Declaring the operator binds the signature to it.
+    UnaryOp("raise", (raising_signature,))
+    node = lqp.UnaryExprNode(int_type, raising_signature, operand)
     with pytest.raises(AssertionError, match="raised instead of giving an error value"):
         Executor(SchemaCatalog()).execute(node)
 

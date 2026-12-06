@@ -2,7 +2,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nql.functions.kernels import Aggregate, BinaryOp, UnaryOp
+from nql.functions.kernels import (
+    Aggregate,
+    AggregateApply,
+    BinaryApply,
+    BinaryOp,
+    UnaryApply,
+    UnaryOp,
+)
+from nql.functions.signatures import Signature
 from nql.types import default_catalog
 from nql.types.alignments import alignments_of
 from nql.types.cardinality import Minted, has_alignment, same_alignment, same_cardinality
@@ -407,11 +415,32 @@ class ScanNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class BinaryExprNode(AbstractLQPNode):
-    op: BinaryOp
+    """`left op right`, through `signature`, the one of the operator's
+    signatures the LQP builder chose (the operator is its `declared_by`):
+    the operands' element types are its parameters, and the output's
+    element type is its result."""
+
+    signature: Signature[BinaryOp, BinaryApply]
     left: LQPNode
     right: LQPNode
 
     def __post_init__(self) -> None:
+        # The signature is one of the operator's, takes the operands'
+        # elements and types the output.
+        operator = self.signature.declared_by
+        assert any(signature is self.signature for signature in operator.signatures), (
+            f"BinaryExprNode signature {self.signature.parameters} is not one of {operator.name}'s"
+        )
+        operand_elements = (self.left.output_type.element, self.right.output_type.element)
+        assert operand_elements == self.signature.parameters, (
+            f"BinaryExprNode signature {self.signature.parameters}"
+            f" does not take its operands {operand_elements}"
+        )
+        assert self.output_type.element == self.signature.result, (
+            "BinaryExprNode output element is not its signature's result"
+        )
+        # The operands and the output share their axes, and the output is
+        # optional where an operand is.
         left_cardinality = self.left.output_type.cardinality
         right_cardinality = self.right.output_type.cardinality
         output_cardinality = self.output_type.cardinality
@@ -429,10 +458,30 @@ class BinaryExprNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class UnaryExprNode(AbstractLQPNode):
-    op: UnaryOp
+    """`op operand`, through `signature`, the one of the operator's
+    signatures the LQP builder chose (the operator is its `declared_by`):
+    the operand's element type is its parameter, and the output's element
+    type is its result."""
+
+    signature: Signature[UnaryOp, UnaryApply]
     operand: LQPNode
 
     def __post_init__(self) -> None:
+        # The signature is one of the operator's, takes the operand's
+        # element and types the output.
+        operator = self.signature.declared_by
+        assert any(signature is self.signature for signature in operator.signatures), (
+            f"UnaryExprNode signature {self.signature.parameters} is not one of {operator.name}'s"
+        )
+        operand_elements = (self.operand.output_type.element,)
+        assert operand_elements == self.signature.parameters, (
+            f"UnaryExprNode signature {self.signature.parameters}"
+            f" does not take its operand {operand_elements}"
+        )
+        assert self.output_type.element == self.signature.result, (
+            "UnaryExprNode output element is not its signature's result"
+        )
+        # The output keeps the operand's axes and whether it is optional.
         operand_cardinality = self.operand.output_type.cardinality
         output_cardinality = self.output_type.cardinality
         assert same_cardinality(operand_cardinality, output_cardinality), (
@@ -448,10 +497,11 @@ class AggregateNode(AbstractLQPNode):
     """Reduces `operand` along its first axis past the aggregate's
     enclosing context `K`. `output_type.cardinality` is `K`, and the
     operand's cardinality starts with `K` and is longer; any axes past the
-    folded one belong to its elements. The output's type per row of `K` is
-    the one the `function` gives for an element (`get_result_type`)."""
+    folded one belong to its elements. `signature` is the one its aggregate
+    (`declared_by`) declares for an element (`signature_for`), and gives the
+    output's type per row of `K`."""
 
-    function: Aggregate
+    signature: Signature[Aggregate, AggregateApply]
     operand: LQPNode
 
     def __post_init__(self) -> None:
@@ -466,19 +516,26 @@ class AggregateNode(AbstractLQPNode):
         depth = len(output_cardinality)
         operand_type = self.operand.output_type
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
-        # The function types the output from one element.
+        # The aggregate declares the signature for one element, which types
+        # the output.
+        aggregate = self.signature.declared_by
         element = relative_field_type(operand_type, operand_cardinality[: depth + 1])
-        match self.function.get_result_type(element):
-            case NqlType() as result_type:
+        match aggregate.signature_for(element):
+            case Signature() as signature:
+                assert signature is self.signature, (
+                    f"AggregateNode signature {self.signature.parameters} is not the one"
+                    f" {aggregate.name} declares for {element}: {signature.parameters}"
+                )
+                result_type = aggregate.result_type(signature)
                 output_per_row = NqlType(
                     self.output_type.element, optional=self.output_type.optional
                 )
                 assert same_type(output_per_row, result_type), (
                     f"AggregateNode output {self.output_type} is not what"
-                    f" {self.function.name} gives: {result_type}"
+                    f" {aggregate.name} gives: {result_type}"
                 )
             case str(message):
-                raise AssertionError(f"AggregateNode {self.function.name}: {message}")
+                raise AssertionError(f"AggregateNode {aggregate.name}: {message}")
 
 
 @dataclass(eq=False)

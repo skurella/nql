@@ -4,6 +4,7 @@ from typing import assert_never
 
 from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
+from nql.types import walk
 from nql.types.cardinality import Alignment, Cardinality
 from nql.types.element import PrimitiveType, StructType
 from nql.types.type import NqlType
@@ -17,16 +18,23 @@ class TypeFormatter:
         """`element @ (A, B)`. An optional element is `element?`, and a list
         that may be null marks its axis's alignment: `int @ (A?,)` is an
         optional list, `int @ (A, B?)` a list of optional lists."""
-        cardinality = self._format_cardinality(nql_type.cardinality)
-        match nql_type.element:
-            case PrimitiveType(name=name):
-                base = name
-            case StructType(fields=fields):
-                inner = [f"{field.name}: {self.format(field.field_type)}" for field in fields]
-                base = "{" + ", ".join(inner) + "}"
-        if nql_type.optional:
-            base += "?"
-        return base + cardinality
+
+        # Names the alignments outermost first, before the fields'.
+        def enter(here: NqlType) -> None:
+            self.alignment_names(here.cardinality)
+
+        def leave(here: NqlType, fields: dict[str, str]) -> str:
+            cardinality = self._format_cardinality(here.cardinality)
+            match here.element:
+                case PrimitiveType(name=name):
+                    base = name
+                case StructType():
+                    base = "{" + ", ".join(f"{name}: {text}" for name, text in fields.items()) + "}"
+            if here.optional:
+                base += "?"
+            return base + cardinality
+
+        return walk.type(nql_type, leave, enter=enter)
 
     def _format_cardinality(self, cardinality: Cardinality) -> str:
         if not cardinality:
@@ -95,12 +103,15 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"group {self.visit(input_node)} by {self.visit(key_node)}"
             case lqp.FlattenNode(input=input_node):
                 expr = f"flatten {self.visit(input_node)}"
-            case lqp.BinaryExprNode(op=operator, left=left, right=right):
-                expr = f"binary_expr {operator.symbol} {self.visit(left)} {self.visit(right)}"
-            case lqp.UnaryExprNode(op=operator, operand=operand):
-                expr = f"unary_expr {operator.symbol} {self.visit(operand)}"
-            case lqp.AggregateNode(function=function, operand=operand):
-                expr = f"aggregate {function.name} {self.visit(operand)}"
+            case lqp.BinaryExprNode(signature=signature, left=left, right=right):
+                expr = (
+                    f"binary_expr {signature.declared_by.name}"
+                    f" {self.visit(left)} {self.visit(right)}"
+                )
+            case lqp.UnaryExprNode(signature=signature, operand=operand):
+                expr = f"unary_expr {signature.declared_by.name} {self.visit(operand)}"
+            case lqp.AggregateNode(signature=signature, operand=operand):
+                expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 expr = f"coalesce {self.visit(value)} {self.visit(fallback)} to_float {to_float}"
             case lqp.HasValueNode(operand=operand):

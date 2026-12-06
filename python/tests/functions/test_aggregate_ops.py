@@ -2,11 +2,12 @@ import pytest
 
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
+from nql.functions.signatures import Signature
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
 from nql.types.element import BOOL, ElementType, StructType
 from nql.types.type import NqlType
-from nql.values import ErrorValue
+from nql.values import ErrorValue, Value
 from tests.catalogs import table_alignment
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
@@ -30,10 +31,27 @@ def _one(element: ElementType, *, optional: bool = False) -> NqlType:
 
 
 def _result(op_name: str, element: NqlType) -> NqlType | str:
-    return _aggregate(op_name).get_result_type(element)
+    """The result type of the signature `op_name` declares for `element`,
+    or why there is none."""
+    function = _aggregate(op_name)
+    match function.signature_for(element):
+        case Signature() as signature:
+            return function.result_type(signature)
+        case str(message):
+            return message
 
 
-# --- get_result_type: count -------------------------------------------------------
+def _apply(op_name: str, element: ElementType, values: list[Value]) -> Value:
+    """`op_name` applied to `values`, through the signature it declares for
+    `element`."""
+    match _aggregate(op_name).signature_for(_one(element)):
+        case Signature() as signature:
+            return signature.apply(values)
+        case str(message):
+            raise AssertionError(message)
+
+
+# --- signature_for: count ---------------------------------------------------------
 
 
 @pytest.mark.parametrize("element", [INT, FLOAT, *NON_NUMERIC_ELEMENTS])
@@ -49,7 +67,7 @@ def test_count_gives_int_for_any_element(element: ElementType) -> None:
     )
 
 
-# --- get_result_type: sum / min / max ---------------------------------------------
+# --- signature_for: sum / min / max -----------------------------------------------
 
 
 def test_sum_preserves_the_numeric_kind() -> None:
@@ -69,7 +87,7 @@ def test_numeric_aggregates_reject_non_numeric(op_name: str, element: ElementTyp
     assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
 
 
-# --- get_result_type: avg ---------------------------------------------------------
+# --- signature_for: avg -----------------------------------------------------------
 
 
 @pytest.mark.parametrize("element", [INT, FLOAT])
@@ -77,7 +95,7 @@ def test_avg_gives_an_optional_float(element: ElementType) -> None:
     assert _result("avg", _one(element)) == NqlType(FLOAT, optional=True)
 
 
-# --- get_result_type: any / all ---------------------------------------------------
+# --- signature_for: any / all -----------------------------------------------------
 
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
@@ -91,7 +109,7 @@ def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
     assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
 
 
-# --- get_result_type: elements only count takes -----------------------------------
+# --- signature_for: elements only count takes -------------------------------------
 
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg", "any", "all"])
@@ -108,92 +126,92 @@ def test_scalar_aggregates_reject_lists_and_optional_elements(op_name: str) -> N
 
 
 def test_count_apply_zero_for_empty() -> None:
-    assert _aggregate("count").apply([]) == 0
+    assert _apply("count", INT, []) == 0
 
 
 def test_count_apply_counts_struct_rows() -> None:
-    assert _aggregate("count").apply([{"a": 1}, {"a": 2}, {"a": 3}]) == 3
+    assert _apply("count", StructType(fields=()), [{"a": 1}, {"a": 2}, {"a": 3}]) == 3
 
 
 def test_count_apply_counts_scalar_rows() -> None:
-    assert _aggregate("count").apply([10, 20, 30]) == 3
+    assert _apply("count", INT, [10, 20, 30]) == 3
 
 
 # --- apply: sum ---------------------------------------------------------------
 
 
 def test_sum_apply_zero_for_empty() -> None:
-    assert _aggregate("sum").apply([]) == 0
+    assert _apply("sum", INT, []) == 0
 
 
 def test_sum_apply_int_column() -> None:
-    assert _aggregate("sum").apply([1, 2, 3]) == 6
+    assert _apply("sum", INT, [1, 2, 3]) == 6
 
 
 def test_sum_apply_float_column() -> None:
-    assert _aggregate("sum").apply([1.5, 2.5, 1.0]) == 5.0
+    assert _apply("sum", FLOAT, [1.5, 2.5, 1.0]) == 5.0
 
 
 def test_sum_apply_rejects_bool_at_runtime() -> None:
     with pytest.raises(AssertionError):
-        _aggregate("sum").apply([True, False, True])
+        _apply("sum", INT, [True, False, True])
 
 
 # --- apply: min / max ---------------------------------------------------------
 
 
 def test_min_apply_int() -> None:
-    assert _aggregate("min").apply([5, 2, 8, 1, 4]) == 1
+    assert _apply("min", INT, [5, 2, 8, 1, 4]) == 1
 
 
 def test_max_apply_int() -> None:
-    assert _aggregate("max").apply([5, 2, 8, 1, 4]) == 8
+    assert _apply("max", INT, [5, 2, 8, 1, 4]) == 8
 
 
 def test_min_apply_float() -> None:
-    assert _aggregate("min").apply([3.14, 2.71, 1.41]) == 1.41
+    assert _apply("min", FLOAT, [3.14, 2.71, 1.41]) == 1.41
 
 
 def test_max_apply_float() -> None:
-    assert _aggregate("max").apply([3.14, 2.71, 1.41]) == 3.14
+    assert _apply("max", FLOAT, [3.14, 2.71, 1.41]) == 3.14
 
 
 @pytest.mark.parametrize("op_name", ["min", "max"])
 def test_min_max_apply_gives_null_on_empty(op_name: str) -> None:
-    assert _aggregate(op_name).apply([]) is None
+    assert _apply(op_name, INT, []) is None
 
 
 @pytest.mark.parametrize("op_name", ["min", "max"])
 def test_min_max_apply_rejects_bool_at_runtime(op_name: str) -> None:
     with pytest.raises(AssertionError):
-        _aggregate(op_name).apply([True, False])
+        _apply(op_name, INT, [True, False])
 
 
 # --- apply: avg ---------------------------------------------------------------
 
 
 def test_avg_apply_int_column_returns_float() -> None:
-    result = _aggregate("avg").apply([1, 2, 3])
+    result = _apply("avg", INT, [1, 2, 3])
     assert result == 2.0
     assert isinstance(result, float)
 
 
 def test_avg_apply_float_column() -> None:
-    assert _aggregate("avg").apply([1.0, 2.0, 4.0]) == 7.0 / 3.0
+    assert _apply("avg", FLOAT, [1.0, 2.0, 4.0]) == 7.0 / 3.0
 
 
 def test_avg_apply_int_column_does_not_truncate() -> None:
     # `(1 + 2) / 2 = 1.5`, not `1`.
-    assert _aggregate("avg").apply([1, 2]) == 1.5
+    assert _apply("avg", INT, [1, 2]) == 1.5
 
 
 def test_avg_apply_gives_null_on_empty() -> None:
-    assert _aggregate("avg").apply([]) is None
+    assert _apply("avg", FLOAT, []) is None
 
 
 def test_avg_apply_rejects_bool_at_runtime() -> None:
     with pytest.raises(AssertionError):
-        _aggregate("avg").apply([True, False, True])
+        _apply("avg", INT, [True, False, True])
 
 
 # --- apply: any / all ---------------------------------------------------------
@@ -209,14 +227,14 @@ def test_avg_apply_rejects_bool_at_runtime() -> None:
     ],
 )
 def test_any_all_apply(values: list[bool], expected_any: bool, expected_all: bool) -> None:
-    assert _aggregate("any").apply(list(values)) is expected_any
-    assert _aggregate("all").apply(list(values)) is expected_all
+    assert _apply("any", BOOL, list(values)) is expected_any
+    assert _apply("all", BOOL, list(values)) is expected_all
 
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
 def test_any_all_apply_rejects_non_bool_at_runtime(op_name: str) -> None:
     with pytest.raises(AssertionError):
-        _aggregate(op_name).apply([1, 0])
+        _apply(op_name, BOOL, [1, 0])
 
 
 # --- registry shape -----------------------------------------------------------
@@ -239,7 +257,7 @@ def test_registry_op_names_match_keys() -> None:
 
 def test_count_does_not_read_error_elements() -> None:
     assert _aggregate("count").takes_error_elements
-    assert _aggregate("count").apply([1, ErrorValue("division by zero")]) == 2
+    assert _apply("count", INT, [1, ErrorValue("division by zero")]) == 2
 
 
 @pytest.mark.parametrize(
@@ -255,7 +273,7 @@ def test_any_all_join_error_elements_like_or_and(
     op_name: str, values: list[bool | ErrorValue], expected: bool | ErrorValue
 ) -> None:
     assert _aggregate(op_name).takes_error_elements
-    assert _aggregate(op_name).apply(list(values)) == expected
+    assert _apply(op_name, BOOL, list(values)) == expected
 
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg"])
