@@ -182,7 +182,9 @@ These apply to every agent that prepares a PR:
   node in one record rather than parallel side tables, and name a dict
   from nodes to facts for the fact (`spans`), not for its keys
   (`nodes`). Error messages state the fact (`no field 'x'`); don't
-  add hints that guess the user's intent unless the owner asks. No
+  add hints that guess the user's intent unless the owner asks, and
+  don't complicate the code to make a message more precise yet. Put
+  code in a named module, not in a package's `__init__.py`. No
   compound boolean expressions in asserts or conditions: split them
   with an `if` (where ruff forbids the nested `if`, name the
   condition), but don't name simple arithmetic like
@@ -250,7 +252,11 @@ These apply to every agent that prepares a PR:
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
-  than adding a "this works today" caveat beside it.
+  than adding a "this works today" caveat beside it. Each spec doc
+  keeps to its own facts: `docs/types.md` states typing, and syntax
+  and evaluation belong in `docs/query-language.md`. Before editing a
+  dated design doc, ask the owner whether to: it records a direction,
+  and the owner decides whether a PR's progress belongs in it.
 
 ## Orchestrated multi-PR work
 
