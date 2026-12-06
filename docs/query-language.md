@@ -385,7 +385,6 @@ The order in which values reach an aggregate does not matter for `count`, `singl
 | Input | Output |
 |-------|--------|
 | `table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), or the element for `single`, one per row it is evaluated in |
-| `ordered_table` | `scalar` (`int` for `count`; `T` for `sum`; `bool` for `any` and `all`; `T?` for `min` and `max`; `float?` for `avg`), or the element for `single`, one per row it is evaluated in |
 
 ```
 count(T)
