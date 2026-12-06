@@ -151,7 +151,7 @@ def catalog_types() -> dict[str, Type]:
                     converted = Scalar("text")
                 case PrimitiveType():
                     converted = Scalar("other")
-                case fields:
+                case tuple() as fields:
                     converted = Struct(fields)
             for _ in place.type.cardinality:
                 converted = List(converted)

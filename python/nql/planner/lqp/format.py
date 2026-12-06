@@ -26,7 +26,7 @@ class TypeFormatter:
             match element:
                 case PrimitiveType(name=name):
                     base = name
-                case fields:
+                case tuple() as fields:
                     base = "{" + ", ".join(f"{name}: {text}" for name, text in fields) + "}"
             if place.type.optional:
                 base += "?"

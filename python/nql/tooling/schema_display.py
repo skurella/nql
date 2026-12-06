@@ -62,7 +62,7 @@ def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -
         match element:
             case PrimitiveType(name=type_name):
                 node["type"] = type_name
-            case fields:
+            case tuple() as fields:
                 node["type"] = "struct"
                 node["fields"] = [field_node for _, field_node in fields]
         return node

@@ -44,19 +44,16 @@ def struct_element(t: NqlType) -> StructType:
 class Place:
     """Where a walk is in the types it walks: `types` holds the type at this
     place in each, the types the walk started from or one struct field's.
-    `name` is the field's (the walk's `name` at the start), and
-    `lists_above` counts the axes of the first type's enclosing types on
-    the path here (0 at the start)."""
+    `name` is the field's (the walk's `name` at the start)."""
 
     types: tuple[NqlType, ...]
     name: str
-    lists_above: int
 
     @property
     def type(self) -> NqlType:
         """The type here, in a walk of one type."""
-        (only,) = self.types
-        return only
+        assert len(self.types) == 1, "Place.type is for a walk of one type"
+        return self.types[0]
 
 
 # A struct's results, one per field, by field name in order.
@@ -84,7 +81,7 @@ def walk_types[R](
     place in order, then calls `leave` with their results, or with the
     primitive where the elements are not structs. Raises ShapesDiffer where
     the types differ in shape."""
-    return _walk_place(Place(tuple(types), name, 0), leave, enter)
+    return _walk_place(Place(tuple(types), name), leave, enter)
 
 
 def _walk_place[R](
@@ -104,17 +101,12 @@ def _walk_place[R](
     for struct in structs[1:]:
         if [f.name for f in struct.fields] != names:
             raise ShapesDiffer
-    # Each field's place, under this place's lists.
-    lists_above = place.lists_above + len(place.types[0].cardinality)
+    # Each field's place.
     fields = tuple(
         (
             field_name,
             _walk_place(
-                Place(
-                    tuple(struct.fields[index].field_type for struct in structs),
-                    field_name,
-                    lists_above,
-                ),
+                Place(tuple(struct.fields[index].field_type for struct in structs), field_name),
                 leave,
                 enter,
             ),
@@ -130,7 +122,7 @@ def rebuilt_element(element: WalkedElement[NqlType]) -> ElementType:
     match element:
         case PrimitiveType():
             return element
-        case fields:
+        case tuple() as fields:
             return StructType(fields=tuple(FieldDef(name, t) for name, t in fields))
 
 
@@ -142,12 +134,16 @@ def same_element(
 ) -> bool:
     """Equal scalars, or structs with the same field names in order and the
     same field types, compared as `same_type` compares them."""
-    return same_type(
-        NqlType(a, optional=False),
-        NqlType(b, optional=False),
-        alignments=alignments,
-        optional=optional,
-    )
+    match a, b:
+        case StructType(), StructType():
+            return same_type(
+                NqlType(a, optional=False),
+                NqlType(b, optional=False),
+                alignments=alignments,
+                optional=optional,
+            )
+        case _:
+            return a == b
 
 
 def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool = True) -> bool:
@@ -163,7 +159,7 @@ def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool
             case PrimitiveType():
                 if x.element != y.element:
                     return False
-            case fields:
+            case tuple() as fields:
                 if not all(same for _, same in fields):
                     return False
         if not same_cardinality(
