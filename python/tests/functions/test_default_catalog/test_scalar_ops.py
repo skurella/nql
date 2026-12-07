@@ -1,5 +1,7 @@
 import pytest
 
+from nql.errors import ExecutionError
+from nql.functions import default_catalog
 from nql.functions.default_catalog import FUNCTION_CATALOG
 from nql.functions.kernels import BinaryOp, UnaryOp
 from nql.functions.signatures import (
@@ -9,7 +11,6 @@ from nql.functions.signatures import (
 )
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
-from nql.values import ErrorValue
 from tests.functions.function_catalog_lookups import binary_apply, operator_result, unary_apply
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
@@ -119,20 +120,20 @@ def test_negation_rejects_non_numeric(element: ElementType) -> None:
     assert operator_result(FUNCTION_CATALOG.unary_operator("-"), element) is None
 
 
-# --- apply: error values ------------------------------------------------------
+# --- apply: failures ---------------------------------------------------------
 
 
-def test_failing_operator_gives_error_value() -> None:
+def test_a_failing_operator_raises() -> None:
+    """The executor turns the raise into an error value."""
     floor_divide = binary_apply("//", INT, INT)
-    assert floor_divide([1, 2], [1, 0]) == [1, ErrorValue("division by zero")]
+    assert floor_divide(7, 2) == 3
+    with pytest.raises(ExecutionError, match="division by zero"):
+        floor_divide(1, 0)
 
 
-def test_error_value_operand_wins_over_null() -> None:
-    error = ErrorValue("division by zero")
-    add = binary_apply("+", INT, INT)
-    assert add(None, error) == error
-    assert add(error, None) == error
-    assert unary_apply("-", INT)(error) == error
+def test_no_operator_takes_null_and_error_elements() -> None:
+    for operator in (*default_catalog.BINARY_OPS.values(), *default_catalog.UNARY_OPS.values()):
+        assert not operator.takes_null_and_error_elements, operator.name
 
 
 # --- apply: one implementation per signature ----------------------------------

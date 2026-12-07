@@ -24,35 +24,47 @@ from nql.values import Value, error_among
 
 
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
-    """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
-    SQL's three-valued logic: a side equal to `deciding` gives it whatever
-    the other side is, even an error value; otherwise an error value on
-    either side gives that error, and a null side gives null
-    (docs/language/operators.md). A list that is an error value or null as a whole gives
-    that, since its elements are unknown."""
+    """`and` (`deciding` false) or `or` (`deciding` true) of one element per
+    side, in SQL's three-valued logic: a side equal to `deciding` gives it
+    whatever the other side is, even an error value; otherwise an error value
+    on either side gives that error, and a null side gives null
+    (docs/language/operators.md)."""
 
-    def wrapped(a: Value, b: Value) -> Value:
-        if isinstance(a, list) and isinstance(b, list):
-            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
-        if a is deciding or b is deciding:
+    def apply(left: Value, right: Value) -> Value:
+        if any(side is deciding for side in (left, right)):
             return deciding
-        if (error := error_among((a, b))) is not None:
+        if (error := error_among((left, right))) is not None:
             return error
-        if a is None or b is None:
+        if left is None:
             return None
-        assert type(a) is bool and type(b) is bool
+        if right is None:
+            return None
+        assert type(left) is bool
+        assert type(right) is bool
         return not deciding
 
-    return wrapped
+    return apply
 
 
 BINARY_OPS: dict[str, BinaryOp] = {
-    "and": BinaryOp("and", (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),)),
-    "or": BinaryOp("or", (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),)),
+    "and": BinaryOp(
+        "and",
+        (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),),
+        takes_null_and_error_elements=True,
+    ),
+    "or": BinaryOp(
+        "or",
+        (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),),
+        takes_null_and_error_elements=True,
+    ),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {
-    "not": UnaryOp("not", (Signature((BOOL,), BOOL, typed(bool, operator.not_)),)),
+    "not": UnaryOp(
+        "not",
+        (Signature((BOOL,), BOOL, typed(bool, operator.not_)),),
+        takes_null_and_error_elements=False,
+    ),
 }
 
 

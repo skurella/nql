@@ -48,7 +48,7 @@ def test_not_resolves_only_bool() -> None:
 
 
 @pytest.mark.parametrize(("op_name", "deciding"), [("and", False), ("or", True)])
-def test_deciding_side_drops_error_on_either_side(op_name: str, deciding: bool) -> None:
+def test_deciding_side_decides_over_null_and_error_values(op_name: str, deciding: bool) -> None:
     error = ErrorValue("division by zero")
     apply = binary_apply(op_name, BOOL, BOOL)
     assert apply(deciding, error) is deciding
@@ -56,6 +56,16 @@ def test_deciding_side_drops_error_on_either_side(op_name: str, deciding: bool) 
     assert apply(not deciding, error) == error
     assert apply(error, not deciding) == error
     assert apply(None, error) == error
+    assert apply(None, deciding) is deciding
+    assert apply(deciding, None) is deciding
+    assert apply(None, not deciding) is None
+    assert apply(None, None) is None
+
+
+def test_and_or_take_null_and_error_elements() -> None:
+    assert FUNCTION_CATALOG.binary_operator("and").takes_null_and_error_elements
+    assert FUNCTION_CATALOG.binary_operator("or").takes_null_and_error_elements
+    assert not FUNCTION_CATALOG.unary_operator("not").takes_null_and_error_elements
 
 
 # --- signature_for: count ---------------------------------------------------------

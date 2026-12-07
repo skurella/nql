@@ -83,9 +83,9 @@ def _equality_signatures(
 
 
 BINARY_OPS: dict[str, BinaryOp] = {
-    "+": BinaryOp("+", _arithmetic_signatures(operator.add)),
-    "-": BinaryOp("-", _arithmetic_signatures(operator.sub)),
-    "*": BinaryOp("*", _arithmetic_signatures(operator.mul)),
+    "+": BinaryOp("+", _arithmetic_signatures(operator.add), takes_null_and_error_elements=False),
+    "-": BinaryOp("-", _arithmetic_signatures(operator.sub), takes_null_and_error_elements=False),
+    "*": BinaryOp("*", _arithmetic_signatures(operator.mul), takes_null_and_error_elements=False),
     # Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
     "/": BinaryOp(
         "/",
@@ -93,16 +93,21 @@ BINARY_OPS: dict[str, BinaryOp] = {
             Signature((INT, INT), FLOAT, typed(int, _apply_div)),
             Signature((FLOAT, FLOAT), FLOAT, typed(float, _apply_div)),
         ),
+        takes_null_and_error_elements=False,
     ),
-    "//": BinaryOp("//", (Signature((INT, INT), INT, typed(int, _apply_floordiv)),)),
+    "//": BinaryOp(
+        "//",
+        (Signature((INT, INT), INT, typed(int, _apply_floordiv)),),
+        takes_null_and_error_elements=False,
+    ),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-    "%": BinaryOp("%", _arithmetic_signatures(_apply_mod)),
-    "=": BinaryOp("=", _equality_signatures(operator.eq)),
-    "!=": BinaryOp("!=", _equality_signatures(operator.ne)),
-    "<": BinaryOp("<", _comparison_signatures(operator.lt)),
-    "<=": BinaryOp("<=", _comparison_signatures(operator.le)),
-    ">": BinaryOp(">", _comparison_signatures(operator.gt)),
-    ">=": BinaryOp(">=", _comparison_signatures(operator.ge)),
+    "%": BinaryOp("%", _arithmetic_signatures(_apply_mod), takes_null_and_error_elements=False),
+    "=": BinaryOp("=", _equality_signatures(operator.eq), takes_null_and_error_elements=False),
+    "!=": BinaryOp("!=", _equality_signatures(operator.ne), takes_null_and_error_elements=False),
+    "<": BinaryOp("<", _comparison_signatures(operator.lt), takes_null_and_error_elements=False),
+    "<=": BinaryOp("<=", _comparison_signatures(operator.le), takes_null_and_error_elements=False),
+    ">": BinaryOp(">", _comparison_signatures(operator.gt), takes_null_and_error_elements=False),
+    ">=": BinaryOp(">=", _comparison_signatures(operator.ge), takes_null_and_error_elements=False),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {
@@ -112,6 +117,7 @@ UNARY_OPS: dict[str, UnaryOp] = {
             Signature((INT,), INT, typed(int, operator.neg)),
             Signature((FLOAT,), FLOAT, typed(float, operator.neg)),
         ),
+        takes_null_and_error_elements=False,
     ),
 }
 

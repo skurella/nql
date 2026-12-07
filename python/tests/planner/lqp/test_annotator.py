@@ -243,7 +243,9 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
         Signature((_DECIMAL, _DECIMAL), _DECIMAL, _identity_binary),
     )
     functions = FunctionCatalog(
-        {}, {"+": BinaryOp("+", float_and_decimal)}, {"-": UnaryOp("-", ())}
+        {},
+        {"+": BinaryOp("+", float_and_decimal, takes_null_and_error_elements=False)},
+        {"-": UnaryOp("-", (), takes_null_and_error_elements=False)},
     )
     type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
     with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):

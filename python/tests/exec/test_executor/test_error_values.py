@@ -10,25 +10,30 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types.default_catalog import INT
 from nql.types.type import NqlType
-from nql.values import Value
+from nql.values import ErrorValue, Value
 from tests.catalogs import build_optional_catalog
+from tests.exec.test_executor.raw_executor import RawExecutor
 
 
 def _raise(_value: Value) -> Value:
     raise ExecutionError("raised directly")
 
 
-def test_kernel_that_raises_is_an_assertion_failure() -> None:
-    """A kernel must give an error value; one that raises ExecutionError
-    instead would raise even where the result does not need its value."""
+@pytest.mark.parametrize("takes_null_and_error_elements", [False, True])
+def test_an_operator_implementation_that_raises_gives_an_error_value(
+    takes_null_and_error_elements: bool,
+) -> None:
     int_type = NqlType(INT, (), optional=False)
     operand = lqp.LiteralNode(int_type, 1)
     raising_signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _raise)
     # Declaring the operator binds the signature to it.
-    UnaryOp("raise", (raising_signature,))
+    UnaryOp(
+        "raise",
+        (raising_signature,),
+        takes_null_and_error_elements=takes_null_and_error_elements,
+    )
     node = lqp.UnaryExprNode(int_type, raising_signature, operand)
-    with pytest.raises(AssertionError, match="raised instead of giving an error value"):
-        Executor(SchemaCatalog()).execute(node)
+    assert RawExecutor(SchemaCatalog()).raw_value(node) == ErrorValue("raised directly")
 
 
 class _RaisingExecutor(Executor):

@@ -3,7 +3,7 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import AggregateSignature, attempt, per_element
+from nql.functions.kernels import AggregateSignature, attempt
 from nql.planner import lqp
 from nql.types.type import NqlType, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -30,6 +30,31 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
         _apply_per_row(depth - 1, function, *row_values)
         for row_values in zip(*cast(list[list[Value]], values), strict=True)
     ]
+
+
+def _pointwise(
+    depth: int,
+    apply: Callable[..., Value],
+    *operands: Value,
+    takes_null_and_error_elements: bool,
+) -> Value:
+    """`apply` once per element of `operands`, which share their first
+    `depth` axes (`_apply_per_row`: an error value or null in place of a list
+    gives that error or null). At the elements, unless
+    `takes_null_and_error_elements`, an operand that is an error value gives
+    that error, otherwise a null operand gives null, so `apply` sees only
+    present values. An `apply` that raises ExecutionError or OverflowError
+    gives an error value."""
+
+    def apply_to_elements(*elements: Value) -> Value:
+        if not takes_null_and_error_elements:
+            if (error := error_among(elements)) is not None:
+                return error
+            if any(element is None for element in elements):
+                return None
+        return attempt(lambda: apply(*elements))
+
+    return _apply_per_row(depth, apply_to_elements, *operands)
 
 
 def _list_of(*elements: Value) -> Value:
@@ -305,16 +330,41 @@ class Executor:
                     len(input_node.output_type.cardinality),
                 )
             case lqp.BinaryExprNode(signature=signature, left=left, right=right):
-                return signature.apply(self._value(left), self._value(right))
+                left_value = self._value(left)
+                right_value = self._value(right)
+                return _pointwise(
+                    len(node.output_type.cardinality),
+                    signature.apply,
+                    left_value,
+                    right_value,
+                    takes_null_and_error_elements=(
+                        signature.declared_by.takes_null_and_error_elements
+                    ),
+                )
             case lqp.UnaryExprNode(signature=signature, operand=operand):
-                return signature.apply(self._value(operand))
+                operand_value = self._value(operand)
+                return _pointwise(
+                    len(node.output_type.cardinality),
+                    signature.apply,
+                    operand_value,
+                    takes_null_and_error_elements=(
+                        signature.declared_by.takes_null_and_error_elements
+                    ),
+                )
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
             case lqp.CastNode(operand=operand, conversion=conversion):
                 # Each element converted, at every level of the operand's
-                # lists; nulls and error values pass through.
-                return per_element(conversion.apply)(self._value(operand))
+                # lists; a conversion takes only present values, so nulls and
+                # error values pass through.
+                operand_value = self._value(operand)
+                return _pointwise(
+                    len(node.output_type.cardinality),
+                    conversion.apply,
+                    operand_value,
+                    takes_null_and_error_elements=False,
+                )
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(node.output_type.cardinality),
