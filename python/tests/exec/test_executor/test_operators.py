@@ -1,8 +1,8 @@
 """An operator applies pointwise to the elements of its operands, which share
 their axes. Above the elements, an error value in place of a list gives that
 error, otherwise a null list gives null. At the elements, an operator that
-does not take null and error elements gives the error value of an operand
-that is one, otherwise null for a null operand; `and` and `or` take them
+does not take null and error elements gives the error value of an element
+that is one, otherwise null for a null element; `and` and `or` take them
 (`null or true` is `true`)."""
 
 import pytest

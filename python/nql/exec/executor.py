@@ -41,8 +41,8 @@ def _pointwise(
     """`apply` once per element of `operands`, which share their first
     `depth` axes (`_apply_per_row`: an error value or null in place of a list
     gives that error or null). At the elements, unless
-    `takes_null_and_error_elements`, an operand that is an error value gives
-    that error, otherwise a null operand gives null, so `apply` sees only
+    `takes_null_and_error_elements`, an element that is an error value gives
+    that error, otherwise a null element gives null, so `apply` sees only
     present values. An `apply` that raises ExecutionError or OverflowError
     gives an error value."""
 
