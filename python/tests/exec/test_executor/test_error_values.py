@@ -31,6 +31,21 @@ def test_kernel_that_raises_is_an_assertion_failure() -> None:
         Executor(SchemaCatalog()).execute(node)
 
 
+class _RaisingExecutor(Executor):
+    """An executor with a bug: evaluating a node raises."""
+
+    def _eval(self, node: lqp.LQPNode) -> Value:
+        raise ExecutionError("raised directly")
+
+
+def test_a_node_that_raises_is_an_assertion_failure() -> None:
+    """A node must give an error value; one that raises ExecutionError
+    instead would raise even where the result does not need its value."""
+    node = lqp.LiteralNode(NqlType(INT, (), optional=False), 1)
+    with pytest.raises(AssertionError, match="LiteralNode raised instead of giving an error value"):
+        _RaisingExecutor(SchemaCatalog()).execute(node)
+
+
 def test_coalesce_converting_a_huge_int_fails() -> None:
     catalog = build_optional_catalog()
     plan = Builder(catalog).build(Parser().parse(f"(mark + 0.5) ?? {10**400}"))

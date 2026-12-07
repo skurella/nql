@@ -15,14 +15,7 @@ from nql.types.default_catalog import FLOAT, INT, TEXT, TYPE_CATALOG, DefaultTyp
 from nql.types.type import NqlType
 from nql.values import ErrorValue, Value
 from tests.catalogs import build_casts_catalog, table_alignment
-
-
-class _RawExecutor(Executor):
-    """Gives a node's value with its error values, without raising."""
-
-    def raw_value(self, node: lqp.LQPNode) -> Value:
-        return self._value(node)
-
+from tests.exec.test_executor.raw_executor import RawExecutor
 
 _A = Axis(table_alignment(), optional=False)
 _B = Axis(table_alignment(), optional=False)
@@ -42,7 +35,7 @@ def _cast_ints(axes: tuple[Axis, ...], value: Value, *, optional: bool = False) 
         conversion=conversion,
         cast_if=False,
     )
-    return _RawExecutor(catalog).raw_value(cast)
+    return RawExecutor(catalog).raw_value(cast)
 
 
 def test_a_cast_converts_every_element_of_nested_lists_of_any_size() -> None:
