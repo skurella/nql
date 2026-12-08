@@ -44,3 +44,7 @@ customer.{
 
 [Language evolution](../directions/2026-11-10-language-evolution.md) has the design of ordering by key
 wrappers.
+
+The [sort and prefix spike](../directions/2026-12-05-sort-and-prefix.md)
+records the design being decided now, in which a direction belongs to a
+list rather than to a key.

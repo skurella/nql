@@ -1,3 +1,14 @@
+---
+type: direction
+title: "Sort and prefix (spike)"
+summary: "A spike of `sort(x, by: {…})`, `desc`, which marks a list to be sorted descending, and `prefix`: the semantics it implements, the decisions and the open questions."
+date: "2026-12-05"
+updates:
+  - ../language/sort.md
+  - ../language/ordering.md
+  - ../language/prefix.md
+---
+
 # Sort and prefix (spike)
 
 A spike of `sort(x, by: {…})`, the function `desc` that marks a list to be
@@ -83,13 +94,13 @@ unless `desc` marked it.
   an error: `1` is not a list. At top level, `desc(courses.lectures.week)`
   is an error: each element is one course's list of weeks. Inside
   `courses.(…)`, `desc(lectures.week)` marks each course's list.
-- Inside a projection, such as `by:`, a field of the projected list is one
+- Inside a struct projection, such as `by:`, a field of the projected list is one
   value per row and, across the rows, a list: `desc(amount)` marks that
   list. This is the one place where a value without an axis past `K` is
   taken as a list; so `transactions.{a: desc(1)}`, whose `1` is lifted
   to each row, is accepted (the owner confirmed, Q18).
 - Only `sort` reads a direction. Whatever gives back the same list,
-  possibly with fewer elements, keeps it: a value projection, a filter and
+  possibly with fewer elements, keeps it: a projection, a filter and
   `sort` itself. `sort(desc(transactions.amount)[it > 0])` is
   `[100, 50, 20, 20]`. Whatever removes the list or makes a new one drops
   it: `sum(desc(transactions.amount))` is `160 : int`, and `flatten`
@@ -241,7 +252,7 @@ later one replaces keeps its number.
     at top level, `desc(courses.lectures.week)` are errors.
 23. **Decided (Q19). Only `desc` sets a direction, and only `sort` reads
     it.** Whatever gives back the same list, possibly with fewer elements,
-    keeps it (a value projection, a filter, `sort`); whatever removes the
+    keeps it (a projection, a filter, `sort`); whatever removes the
     list or makes a new one drops it (aggregates, `flatten`). The owner
     asked only that this be consistent.
 

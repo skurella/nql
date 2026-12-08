@@ -1,4 +1,4 @@
-"""The sort and prefix spike (docs/2026-12-05 sort and prefix.md): each test
+"""The sort and prefix spike (docs/directions/2026-12-05-sort-and-prefix.md): each test
 checks one claim of the design on the university catalog plus a
 `transactions` table, or on the optional catalog."""
 
