@@ -1,3 +1,17 @@
+---
+type: direction
+title: "Semi-structured data"
+summary: "Query data without a declared schema, such as JSON: a `dynamic` type that steps can navigate and casts turn into typed values."
+date: "2026-11-28"
+updates:
+  - ../language/data-model.md
+  - ../language/primitives.md
+  - ../language/field-access.md
+  - ../language/steps.md
+  - ../language/names.md
+  - ../language/casts.md
+---
+
 # Semi-structured data
 
 A snapshot of the design discussion on querying data without a schema,
@@ -33,8 +47,8 @@ single string, missing or empty; `user` is sometimes null and `user.age`
 is a number, a string or missing.
 
 The LQP builder types every node, gives it a
-[cardinality](cardinality.md) and resolves every name
-([scope.md](scope.md)) before execution. This file gives none of the
+[cardinality](../implementation/cardinality.md) and resolves every name
+([scope](../implementation/scope.md)) before execution. This file gives none of the
 three. Cardinality is the hard part: whether `tags` adds an axis decides
 where lifts go and what an aggregate folds, and here the answer differs
 per row.
@@ -94,7 +108,7 @@ holds an array.
 | Option | Rule |
 |---|---|
 | Opaque until cast | A step treats `d` as one element whatever it holds; `d.f` on an array gives null (Snowflake). |
-| **Steps look inside, result stays one value** | `d.(e)` evaluates `e` per element when `d` holds an array and once otherwise, the rule [types.md](types.md) gives for a step on a list or a single value, applied at run time. `d.f` reads `f` through every array level, as static field access does. The result is one `dynamic` value; a typed result of `e` is converted back to `dynamic`. |
+| **Steps look inside, result stays one value** | `d.(e)` evaluates `e` per element when `d` holds an array and once otherwise, the rule [steps](../language/steps.md) give for a step on a list or a single value, applied at run time. `d.f` reads `f` through every array level, as static field access does. The result is one `dynamic` value; a typed result of `e` is converted back to `dynamic`. |
 | The data decides the cardinality | An array that a step meets becomes an axis that the static language sees after the step. |
 
 `d::list(T)` is in every option the only way to get an axis; it mints a
@@ -123,7 +137,7 @@ decide what a query means (each checked on `main` at 32d3db5):
 | Alignment: values pair only where the scope says so. | A step over data has no alignment to pair by. |
 
 Making it consistent needs either a new kind of cardinality, "a list or
-a single value, per row", that every rule in [cardinality.md](cardinality.md)
+a single value, per row", that every rule in [cardinality](../implementation/cardinality.md)
 must handle, or the result of a dynamic step to be dynamic again, which
 is the decided option.
 
@@ -138,7 +152,7 @@ does `doc.user.name`. With opaque arrays, `doc.user.name` is null while
 Cost: the steps run their body per element of an array met at run time;
 names from enclosing frames are then lifted at run time over those
 elements, inside the executor. The types and
-[cardinality.md](cardinality.md) do not change.
+[cardinality](../implementation/cardinality.md) do not change.
 
 ### Null and missing fields (Decided)
 
@@ -149,7 +163,7 @@ elements, inside the executor. The types and
 | `MISSING` and `NULL` (PartiQL) | Two distinct absent values. |
 
 **Decided: one null.** It reuses `T?`, `??`, `has_value` and `!` from
-[types.md](types.md) unchanged. What is lost is the difference between a
+[optional values](../language/optional-values.md) unchanged. What is lost is the difference between a
 missing field and an explicit null; a function such as
 `has_field(d, "user")` could recover it.
 
@@ -177,7 +191,7 @@ surfaces at the cast, where the query chooses between raising and null.
 
 Casts between ordinary types, casts from optional values and the syntax
 of `::` and `::?` are specified in
-[the type catalog doc](2026-12-05%20type%20catalog%20and%20casts.md). What
+[the type catalog doc](2026-12-05-type-catalog-and-casts.md). What
 follows is only what is specific to `dynamic`.
 
 **A dynamic value converts from its natural type** (Decided: an explicit
@@ -215,7 +229,7 @@ while `events.amount::?list(float?)` is null as a whole, because one row
 
 ### Name resolution (Decided, with a detail Punted)
 
-[scope.md](scope.md) derives a projection's input frame from the struct
+[Scope](../implementation/scope.md) derives a step's input frame from the struct
 fields of its input's type. A `dynamic` element declares none.
 
 | Option | Rule |
@@ -267,7 +281,7 @@ orders are on the table:
   on a scalar. Options: a `kind(d)` function together with the list
   literals the type catalog doc decides (`[x]`), wrapping a scalar into a
   one-element list (SQL/JSON's lax mode), or tagged unions (punted in the
-  [language evolution spec](2026-11-10%20language%20evolution.md)).
+  [language evolution spec](2026-11-10-language-evolution.md)).
 - **`!` on a dynamic path**: `d.items.v!` tests only the one value the
   path gives, not each `v` inside it (recorded in the type catalog doc).
 - **Catalog**: how a schemaless entry is declared. `dynamic` may appear
@@ -322,7 +336,7 @@ checked by a test.
    built like any step body, names from enclosing frames are lifted over
    that axis as usual, and `DynamicCollectNode` turns the result back
    into one dynamic value. The types and
-   [cardinality.md](cardinality.md) are unchanged. A filter that drops a
+   [cardinality](../implementation/cardinality.md) are unchanged. A filter that drops a
    single non-array value gives null.
 5. **The order of the name fallback.** Catalog names win: the dynamic
    element is consulted after every frame.
