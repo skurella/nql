@@ -14,8 +14,9 @@ The top-level `order` table contains rows of the same shape. The `product`
 table has `name`, `description` and `price` fields.
 
 The shorter examples in the prose are not tied to these tables: they
-use a `customers` list, or `rows`, `marks` and `arr`, with the fields
-the sentence around them names. `courses`, `students`, `results` and
+use names such as `customers`, `rows`, `xs`, `nums` or `arr`, with the
+value, type or fields the text around them gives, or, for `customers`,
+fields like those of `customer`. `courses`, `students`, `results` and
 `degrees` are the university catalog of the test corpus
 (`python/tests/catalogs.py`): a course has `lectures` and `labs`, and a
 student a `cohort`.
