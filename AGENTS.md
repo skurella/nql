@@ -419,6 +419,7 @@ uv run pytest --snapshot-update tests/x/test_y.py::test_z  # update some; never 
 uv run pytest tests/planner/lqp/test_annotator.py::test_catalog_name_resolves_to_registered_type   # single test
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
+uv run python tools/check_docs.py   # the docs collection: frontmatter, links, README.md, cited doc paths
 ```
 
 The conventional pre-commit verification is below; push only if the
@@ -441,8 +442,9 @@ covers every query in `python/tests/queries.py` and on the site, so
 without it the web tests fail in CI.
 
 CI is file-selective; the `changes` job in `.github/workflows/ci.yml`
-classifies a PR's files. A PR that changes only `.md` files skips the
-Python and web jobs. One that changes only `python/`, `.md` files and
+classifies a PR's files. The `docs` job always runs: it checks the
+docs collection with `tools/check_docs.py` and `mdbase validate`. A PR
+that changes only `.md` files skips the Python and web jobs. One that changes only `python/`, `.md` files and
 the playground snapshot (`web/tests/playground-snapshots.test.mjs.snapshot`)
 skips the site build and the browser smoke test, but still runs the
 web unit tests and typecheck. A draft PR also skips the build and

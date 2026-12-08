@@ -131,3 +131,8 @@ rather than repeat it. Start with the two lists of invariants,
 With the [mdbase CLI](https://mdbase.dev), `mdbase validate` in this
 folder checks every page's frontmatter against its type and that the
 pages a direction `updates` exist.
+
+From `python/`, `uv run python tools/check_docs.py` also checks the links
+between pages, that this file lists every page as its frontmatter
+describes it, and that every doc path cited elsewhere in the repo exists.
+CI runs both.
