@@ -183,9 +183,9 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(value: Value, signature: AggregateSignature, result_depth: int) -> Value:
-    """Once per row of the aggregate's result cardinality, its first
-    `result_depth` axes, reduces the list there with `signature.apply`: its
+def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
+    """Once per row of the aggregate's enclosing context K, the first
+    `context_depth` axes, reduces the list there with `signature.apply`: its
     elements are the values on the operand's next axis, lists when the
     operand has more axes. A list that is an error value gives that error;
     so does an element that is one, unless the aggregate takes error
@@ -202,7 +202,7 @@ def _aggregate(value: Value, signature: AggregateSignature, result_depth: int) -
             return error
         return attempt(lambda: signature.apply(operand_row))
 
-    return _apply_per_row(result_depth, fold, value)
+    return _apply_per_row(context_depth, fold, value)
 
 
 def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
@@ -314,7 +314,7 @@ class Executor:
                 return signature.apply(self._value(operand))
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
-                return _aggregate(operand_value, signature, len(node.output_type.cardinality))
+                return _aggregate(operand_value, signature, node.context_depth)
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 return _apply_per_row(
                     len(node.output_type.cardinality),

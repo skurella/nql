@@ -20,7 +20,7 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K`. Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
 | GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A` ([group](../language/group.md)). Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `K ++ (A,) ++ R -> K` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty ([aggregates](../language/aggregates.md)). |
+| Aggregate | `K ++ (A,) ++ R -> K`; `single`: `-> K ++ R'` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty ([aggregates](../language/aggregates.md)). `single` gives the one element, so its result is at `K ++ R'`, where the first list on each path into the element gets a fresh alignment ([alignments](alignments.md)). |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `sort` | preserves stack | Ordered flag on the innermost alignment. |

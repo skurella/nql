@@ -13,6 +13,9 @@ class Minted(Enum):
     GROUPS = "groups"  # a group's groups
     VALUE = "value"  # one list per group: the group's rows
     LITERAL = "literal"  # the lists a list literal builds
+    # the lists of an element picked out of a list, which keep their rows but
+    # no longer belong to the list's row they came from: `single`'s
+    PICKED = "picked"
 
 
 @dataclass(frozen=True)

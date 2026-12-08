@@ -89,6 +89,7 @@ def test_minting_nodes_mint_alignments_of_their_kind(
         ("group(results, by: {course_title})", lqp.GroupByNode),
         ("flatten(degrees.years)", lqp.FlattenNode),
         ("degrees.([{y: years}, {y: years}])", lqp.ListLiteralNode),
+        ("single(degrees)", lqp.AggregateNode),
     ]:
         node = only_node(Builder(catalog).build(parser.parse(source)), kind)
         minted = minted_by(node)

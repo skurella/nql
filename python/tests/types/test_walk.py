@@ -62,3 +62,10 @@ def test_a_walk_gives_leave_the_fields_results_in_order_and_none_for_a_primitive
 
     assert walk.type(_sample_record(), leave) == "{xs: int, info: {n: int}}"
     assert walk.type(_record(), leave) == "{}"
+
+
+def test_rebuilt_element_is_the_primitive_or_a_struct_of_the_fields() -> None:
+    assert walk.rebuilt_element(_ints(), {}) == INT
+    xs = _ints(_axis())
+    struct = StructType(fields=(FieldDef("xs", xs),))
+    assert walk.rebuilt_element(_record(xs=_ints()), {"xs": xs}) == struct

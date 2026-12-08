@@ -2252,6 +2252,57 @@
     false
   '''
 # ---
+# name: test_optional[has_value(single(marks[not has_value(it)]))]
+  '''
+  query: has_value(single(marks[not has_value(it)]))
+  ast:
+    call "has_value" @0:43
+      call "single" @10:42
+        bracket @17:41
+          name_ref "marks" @17:22
+          unary_expr not @23:40
+            call "has_value" @27:40
+              name_ref "it" @37:39
+  type: bool
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+    %2 = unary_expr not %1 : bool @ (A,)
+    %3 = filter %0 by %2 : int? @ (B,)
+    %4 = aggregate single %3 : int?
+    %5 = has_value %4 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_optional[has_value(single(people[name = "Bo"].scores))]
+  '''
+  query: has_value(single(people[name = "Bo"].scores))
+  ast:
+    call "has_value" @0:45
+      call "single" @10:44
+        dot @17:43
+          bracket @17:36
+            name_ref "people" @17:23
+            binary_expr = @24:35
+              name_ref "name" @24:28
+              literal 'Bo' @31:35
+          field_access "scores" @17:43
+  type: bool
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'Bo' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %6 = field_access %5 "scores" : int @ (C, B?)
+    %7 = aggregate single %6 : int @ (D?,)
+    %8 = has_value %7 : bool
+  result:
+    false
+  '''
+# ---
 # name: test_optional[has_value(transcript.marks)]
   '''
   query: has_value(transcript.marks)
@@ -3734,6 +3785,57 @@
       |         ^^^^^^
   '''
 # ---
+# name: test_optional[people.(single(people[name = "Bo"].scores))]
+  '''
+  query: people.(single(people[name = "Bo"].scores))
+  ast:
+    dot @0:43
+      name_ref "people" @0:6
+      value_projection @0:43
+        call "single" @8:42
+          dot @15:41
+            bracket @15:34
+              name_ref "people" @15:21
+              binary_expr = @22:33
+                name_ref "name" @22:26
+                literal 'Bo' @29:33
+            field_access "scores" @15:41
+  type: int @ (A, D?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, A)
+    %3 = field_access %2 "name" : text @ (A, A)
+    %4 = literal 'Bo' : text
+    %5 = lift %4 to %2 zip_depth 0 : text @ (A, A)
+    %6 = binary_expr = %3 %5 : bool @ (A, A)
+    %7 = filter %2 by %6 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, C)
+    %8 = field_access %7 "scores" : int @ (A, C, B?)
+    %9 = aggregate single %8 : int @ (A, D?)
+  result:
+    [
+      null,
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional[people.(single(scores))]
+  '''
+  query: people.(single(scores))
+  ast:
+    dot @0:23
+      name_ref "people" @0:6
+      value_projection @0:23
+        call "single" @8:22
+          name_ref "scores" @15:21
+  unsupported:
+    aggregate 'single' of an optional list is not supported yet
+  
+    1 | people.(single(scores))
+      |         ^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional[people.address.city]
   '''
   query: people.address.city
@@ -4594,6 +4696,273 @@
   
     1 | s_null.marks
       | ^^^^^^
+  '''
+# ---
+# name: test_optional[single(marks[(it ?? 0) = 8])]
+  '''
+  query: single(marks[(it ?? 0) = 8])
+  ast:
+    call "single" @0:28
+      bracket @7:27
+        name_ref "marks" @7:12
+        binary_expr = @13:26
+          coalesce @14:21
+            name_ref "it" @14:16
+            literal 0 @20:21
+          literal 8 @25:26
+  type: int?
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = literal 0 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = coalesce %0 %2 to_float False : int @ (A,)
+    %4 = literal 8 : int
+    %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+    %6 = binary_expr = %3 %5 : bool @ (A,)
+    %7 = filter %0 by %6 : int? @ (B,)
+    %8 = aggregate single %7 : int?
+  result:
+    8
+  '''
+# ---
+# name: test_optional[single(marks[not has_value(it)]) ?? 3]
+  '''
+  query: single(marks[not has_value(it)]) ?? 3
+  ast:
+    coalesce @0:37
+      call "single" @0:32
+        bracket @7:31
+          name_ref "marks" @7:12
+          unary_expr not @13:30
+            call "has_value" @17:30
+              name_ref "it" @27:29
+      literal 3 @36:37
+  type: int
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+    %2 = unary_expr not %1 : bool @ (A,)
+    %3 = filter %0 by %2 : int? @ (B,)
+    %4 = aggregate single %3 : int?
+    %5 = literal 3 : int
+    %6 = coalesce %4 %5 to_float False : int
+  result:
+    3
+  '''
+# ---
+# name: test_optional[single(marks[not has_value(it)])]
+  '''
+  query: single(marks[not has_value(it)])
+  ast:
+    call "single" @0:32
+      bracket @7:31
+        name_ref "marks" @7:12
+        unary_expr not @13:30
+          call "has_value" @17:30
+            name_ref "it" @27:29
+  type: int?
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+    %2 = unary_expr not %1 : bool @ (A,)
+    %3 = filter %0 by %2 : int? @ (B,)
+    %4 = aggregate single %3 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional[single(nested)]
+  '''
+  query: single(nested)
+  ast:
+    call "single" @0:14
+      name_ref "nested" @7:13
+  type: int @ (C?,)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = aggregate single %0 : int @ (C?,)
+  execution error:
+    single needs exactly one element, got 3 elements
+  '''
+# ---
+# name: test_optional[single(people[name = "Ada"].address)]
+  '''
+  query: single(people[name = "Ada"].address)
+  ast:
+    call "single" @0:36
+      dot @7:35
+        bracket @7:27
+          name_ref "people" @7:13
+          binary_expr = @14:26
+            name_ref "name" @14:18
+            literal 'Ada' @21:26
+        field_access "address" @7:35
+  type: {city: text}?
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'Ada' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %6 = field_access %5 "address" : {city: text}? @ (C,)
+    %7 = aggregate single %6 : {city: text}?
+  result:
+    {
+      "city": "London"
+    }
+  '''
+# ---
+# name: test_optional[single(people[name = "Ada"].scores)!]
+  '''
+  query: single(people[name = "Ada"].scores)!
+  ast:
+    assert_present @0:36
+      call "single" @0:35
+        dot @7:34
+          bracket @7:27
+            name_ref "people" @7:13
+            binary_expr = @14:26
+              name_ref "name" @14:18
+              literal 'Ada' @21:26
+          field_access "scores" @7:34
+  type: int @ (D,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'Ada' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %6 = field_access %5 "scores" : int @ (C, B?)
+    %7 = aggregate single %6 : int @ (D?,)
+    %8 = assert_present %7 depth 0 : int @ (D,)
+  result:
+    [
+      3,
+      4
+    ]
+  '''
+# ---
+# name: test_optional[single(people[name = "Bo"]).scores]
+  '''
+  query: single(people[name = "Bo"]).scores
+  ast:
+    dot @0:34
+      call "single" @0:27
+        bracket @7:26
+          name_ref "people" @7:13
+          binary_expr = @14:25
+            name_ref "name" @14:18
+            literal 'Bo' @21:25
+      field_access "scores" @0:34
+  type: int @ (D?,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'Bo' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %6 = aggregate single %5 : {name: text, age: int?, address: {city: text}?, scores: int @ (D?,)}
+    %7 = field_access %6 "scores" : int @ (D?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional[single(people[name = "Bo"].scores)]
+  '''
+  query: single(people[name = "Bo"].scores)
+  ast:
+    call "single" @0:34
+      dot @7:33
+        bracket @7:26
+          name_ref "people" @7:13
+          binary_expr = @14:25
+            name_ref "name" @14:18
+            literal 'Bo' @21:25
+        field_access "scores" @7:33
+  type: int @ (D?,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'Bo' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %6 = field_access %5 "scores" : int @ (C, B?)
+    %7 = aggregate single %6 : int @ (D?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional[single(rows)]
+  '''
+  query: single(rows)
+  ast:
+    call "single" @0:12
+      name_ref "rows" @7:11
+  type: {f: int}?
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = aggregate single %0 : {f: int}?
+  execution error:
+    single needs exactly one element, got 3 elements
+  '''
+# ---
+# name: test_optional[single(rows[not has_value(it)])]
+  '''
+  query: single(rows[not has_value(it)])
+  ast:
+    call "single" @0:31
+      bracket @7:30
+        name_ref "rows" @7:11
+        unary_expr not @12:29
+          call "has_value" @16:29
+            name_ref "it" @26:28
+  type: {f: int}?
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+    %2 = unary_expr not %1 : bool @ (A,)
+    %3 = filter %0 by %2 : {f: int}? @ (B,)
+    %4 = aggregate single %3 : {f: int}?
+  result:
+    null
+  '''
+# ---
+# name: test_optional[single(transcripts[not has_value(it)])]
+  '''
+  query: single(transcripts[not has_value(it)])
+  ast:
+    call "single" @0:38
+      bracket @7:37
+        name_ref "transcripts" @7:18
+        unary_expr not @19:36
+          call "has_value" @23:36
+            name_ref "it" @33:35
+  type: {marks: int? @ (D,)}?
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+    %2 = unary_expr not %1 : bool @ (A,)
+    %3 = filter %0 by %2 : {marks: int? @ (B,)}? @ (C,)
+    %4 = aggregate single %3 : {marks: int? @ (D,)}?
+  result:
+    null
+  '''
+# ---
+# name: test_optional[single(ys)]
+  '''
+  query: single(ys)
+  ast:
+    call "single" @0:10
+      name_ref "ys" @7:9
+  unsupported:
+    aggregate 'single' of an optional list is not supported yet
+  
+    1 | single(ys)
+      | ^^^^^^^^^^
   '''
 # ---
 # name: test_optional[sum(grid)]

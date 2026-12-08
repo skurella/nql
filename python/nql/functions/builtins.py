@@ -19,6 +19,7 @@ from nql.functions.declarations import (
     HasValueFunction,
     ListFunction,
     ScalarAggregateFunction,
+    SingleFunction,
 )
 from nql.functions.kernels import (
     Aggregate,
@@ -174,6 +175,13 @@ def _apply_count(values: list[Value]) -> Value:
     return len(values)
 
 
+def _apply_single(values: list[Value]) -> Value:
+    """The one element, whatever it is, an error value included."""
+    if len(values) != 1:
+        raise ExecutionError(f"single needs exactly one element, got {len(values)} elements")
+    return values[0]
+
+
 def _apply_sum(values: list[Value]) -> Value:
     total: int | float = 0
     for v in values:
@@ -245,6 +253,7 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
         apply=_apply_count,
         takes_error_elements=True,
     ),
+    "single": SingleFunction("single", apply=_apply_single, takes_error_elements=True),
     "sum": ScalarAggregateFunction(
         "sum",
         signatures=_same_numeric_signatures(_apply_sum),

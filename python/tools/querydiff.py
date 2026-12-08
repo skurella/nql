@@ -12,8 +12,8 @@ whose catalog is the optional or the casts one, each run on its catalog as
 the tests run them) plus queries generated at random, with a fixed seed:
 
 - over the university catalog's schema: projections, value projections,
-  filters, pipes, `group` with `by:` and `into:`, struct literals, list literals, `*`, and
-  binders, often named like a field, at several depths;
+  filters, pipes, `group` with `by:` and `into:`, `single`, struct literals,
+  list literals, `*`, and binders, often named like a field, at several depths;
 - over the casts catalog: arithmetic, comparisons, `??`, `!` and aggregates
   mixing ints, floats and optional ints, at top level and inside
   projections, filters, `group` keys and `into:`, pipes, struct literals
@@ -362,7 +362,7 @@ class Generator:
         return ", ".join(out)
 
     def expression(self, env: dict[str, Type], depth: int) -> tuple[str, Type]:
-        kind = self.random.randrange(10)
+        kind = self.random.randrange(11)
         # A name or a field path.
         if depth <= 0 or kind == 0:
             found = self.path(env, lambda t: True)
@@ -378,6 +378,18 @@ class Generator:
         # A list literal, maybe followed by a step over its elements.
         if kind == 9:
             return self.list_literal(env, depth)
+        # The one element of a list, often a filtered one so that some lists
+        # hold exactly one; later steps continue from the element.
+        if kind == 10:
+            found = self.path(env, lambda t: isinstance(t, List))
+            # A deliberately wrong name may come back instead of a list.
+            if found and isinstance(found[1], List):
+                source, t, step_depth = found
+                if self.random.random() < 0.6 and (
+                    filtered := self.filter(env, source, t, step_depth, depth)
+                ):
+                    source = filtered[0]
+                return f"single({source})", found[1].element
         # The rest step over a source: preferably a list, now and then one
         # that itself ends with a step, so the second step continues it.
         found = (

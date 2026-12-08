@@ -17,6 +17,7 @@ from nql.functions.signatures import (
 )
 from nql.planner import lqp
 from nql.span import Span
+from nql.types.alignments import with_fresh_first_lists
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
 from nql.types.type import (
@@ -146,7 +147,8 @@ class ListFunction(ABC):
 @dataclass(frozen=True)
 class AggregateFunction(ListFunction, Aggregate):
     """An aggregate called as a list function: it folds the first axis of
-    its operand past K into one value per row of K. The aggregates differ only
+    its operand past K into one value per row of K, which may be a list
+    (`single`). The aggregates differ only
     in their kernel (`Aggregate`): the planner and executor handle all of
     them with the same code. Each subclass is one way of finding the
     signature for an element."""
@@ -159,14 +161,16 @@ class AggregateFunction(ListFunction, Aggregate):
         innermost enclosing projection, value projection, filter predicate, or
         `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
         it folds the first axis of the operand past K. The function's
-        `signature_for` gives its signature for one element: only `count` takes
-        elements that are lists.
+        `signature_for` gives its signature for one element: only `count` and
+        `single` take elements that are lists, and only `single` gives a list,
+        whose axes follow K.
 
         - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
         - `courses.{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
         - error: `sum(courses.lectures.week)`, each element is a list of weeks
         - error: `sum(sum(students.cohort))`, the inner sum is already `()`
+        - `single(courses.lectures)`: `(C, L)` → `(L',)`, L' fresh
         """
         # Fold the operand's first axis past the enclosing context.
         operand = call.argument("operand")
@@ -193,8 +197,16 @@ class AggregateFunction(ListFunction, Aggregate):
         # The aggregate's signature for that element folds the operand.
         match self.signature_for(element):
             case AggregateSignature(result=result) as signature:
+                # The folded axis owned the result's first lists, which get
+                # fresh alignments (docs/implementation/alignments.md); a result
+                # that is a list keeps its axes after K.
+                picked = with_fresh_first_lists(result, Minted.PICKED)
                 return lqp.AggregateNode(
-                    output_type=NqlType(result.element, cardinality, optional=result.optional),
+                    output_type=NqlType(
+                        picked.element,
+                        (*cardinality, *picked.cardinality),
+                        optional=picked.optional,
+                    ),
                     signature=signature,
                     operand=operand,
                 )
@@ -250,6 +262,20 @@ class CountFunction(AggregateFunction):
             element=element,
             result=NqlType(self.result, optional=False),
             apply=self.apply,
+        )
+
+
+@dataclass(frozen=True)
+class SingleFunction(AggregateFunction):
+    """`single`, which gives its one element, whatever it is, a list
+    included: its signature for an element takes that element and gives
+    it."""
+
+    apply: AggregateApply
+
+    def signature_for(self, element: NqlType) -> AggregateSignature | str:
+        return AggregateSignature(
+            declared_by=self, element=element, result=element, apply=self.apply
         )
 
 

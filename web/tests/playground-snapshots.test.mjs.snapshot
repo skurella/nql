@@ -3887,6 +3887,1699 @@ hover
   13-18 bool@(B)
   29-30 int
 
+query "courses.{title, staff_title: single(staff[name = staff_name]).title}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = scan 'staff' : {name: text, title: text} @ (D,)
+  %3 = lift %2 to %0 zip_depth 0 : {name: text, title: text} @ (A, D)
+  %4 = field_access %3 "name" : text @ (A, D)
+  %5 = field_access %0 "staff_name" : text @ (A,)
+  %6 = lift %5 to %3 zip_depth 1 : text @ (A, D)
+  %7 = binary_expr = %4 %6 : bool @ (A, D)
+  %8 = filter %3 by %7 : {name: text, title: text} @ (A, E)
+  %9 = aggregate single %8 : {name: text, title: text} @ (A,)
+  %10 = field_access %9 "title" : text @ (A,)
+  %11 = projection from %0 {title: %1, staff_title: %10} : {title: text, staff_title: text} @ (A,)
+graph root %11
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 9-14  tree text@(A)
+  %2 scan "staff"  : {name: text, title: text} @ (D,)  alignments (D)  span 36-41  tree struct@(D){name: text, title: text}
+  %3 lift  : {name: text, title: text} @ (A, D)  alignments (A, D)  zip_depth 0  span 36-41  tree struct@(A, D){name: text, title: text}
+  %4 field_access "name"  : text @ (A, D)  alignments (A, D)  span 42-46  tree text@(A, D)
+  %5 field_access "staff_name"  : text @ (A,)  alignments (A)  span 49-59  tree text@(A)
+  %6 lift  : text @ (A, D)  alignments (A, D)  zip_depth 1  span 49-59  tree text@(A, D)
+  %7 binary_expr "="  : bool @ (A, D)  alignments (A, D)  span 42-59  tree bool@(A, D)
+  %8 filter  : {name: text, title: text} @ (A, E)  alignments (A, E)  span 41-60  tree struct@(A, E){name: text, title: text}
+  %9 aggregate "single"  : {name: text, title: text} @ (A,)  alignments (A)  span 29-61  tree struct@(A){name: text, title: text}
+  %10 field_access "title"  : text @ (A,)  alignments (A)  span 29-67  tree text@(A)
+  %11 projection  : {title: text, staff_title: text} @ (A,)  alignments (A)  span 7-68  tree struct@(A){title: text, staff_title: text}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %3 -> %4 producer
+  %0 -> %5 producer
+  %5 -> %6 producer
+  %3 -> %6 donor shape=true
+  %4 -> %7 left
+  %6 -> %7 right
+  %3 -> %8 input
+  %7 -> %8 predicate
+  %8 -> %9 operand
+  %9 -> %10 producer
+  %0 -> %11 input shape=true
+  %1 -> %11 title
+  %10 -> %11 staff_title
+result type struct@(A){title: text, staff_title: text}
+result [{"title":"Signals and Systems","staff_title":"Professor"},{"title":"Information Theory","staff_title":"Professor"},{"title":"VLSI Design","staff_title":"Lecturer"}]
+hover
+  0-68 struct@(A){title: text, staff_title: text}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  9-14 text@(A)
+  16-67 text@(A)
+  29-67 text@(A)
+  29-61 struct@(A){name: text, title: text}
+  36-60 struct@(A, D){name: text, title: text}
+  36-41 struct@(A, E){name: text, title: text}
+  42-59 bool@(A, E)
+  42-46 text@(A, E)
+  49-59 text@(A, E)
+
+query "group(results, by: {k: single(students[name = student_name].name)})"
+plan
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = scan 'students' : {name: text, cohort: int} @ (B,)
+  %2 = lift %1 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, B)
+  %3 = field_access %2 "name" : text @ (A, B)
+  %4 = field_access %0 "student_name" : text @ (A,)
+  %5 = lift %4 to %2 zip_depth 1 : text @ (A, B)
+  %6 = binary_expr = %3 %5 : bool @ (A, B)
+  %7 = filter %2 by %6 : {name: text, cohort: int} @ (A, C)
+  %8 = field_access %7 "name" : text @ (A, C)
+  %9 = aggregate single %8 : text @ (A,)
+  %10 = projection from %0 {k: %9} : {k: text} @ (A,)
+  %11 = group %0 by %10 : {key: {k: text}, value: {student_name: text, course_title: text, grade: int} @ (E,)} @ (D,)
+  %12 = field_access %11 "key" : {k: text} @ (D,)
+  %13 = field_access %12 "k" : text @ (D,)
+  %14 = field_access %11 "value" : {student_name: text, course_title: text, grade: int} @ (D, E)
+  %15 = projection from %11 {k: %13, value: %14} : {k: text, value: {student_name: text, course_title: text, grade: int} @ (E,)} @ (D,)
+graph root %15
+  %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
+  %1 scan "students"  : {name: text, cohort: int} @ (B,)  alignments (B)  span 30-38  tree struct@(B){name: text, cohort: int}
+  %2 lift  : {name: text, cohort: int} @ (A, B)  alignments (A, B)  zip_depth 0  span 30-38  tree struct@(A, B){name: text, cohort: int}
+  %3 field_access "name"  : text @ (A, B)  alignments (A, B)  span 39-43  tree text@(A, B)
+  %4 field_access "student_name"  : text @ (A,)  alignments (A)  span 46-58  tree text@(A)
+  %5 lift  : text @ (A, B)  alignments (A, B)  zip_depth 1  span 46-58  tree text@(A, B)
+  %6 binary_expr "="  : bool @ (A, B)  alignments (A, B)  span 39-58  tree bool@(A, B)
+  %7 filter  : {name: text, cohort: int} @ (A, C)  alignments (A, C)  span 38-59  tree struct@(A, C){name: text, cohort: int}
+  %8 field_access "name"  : text @ (A, C)  alignments (A, C)  span 30-64  tree text@(A, C)
+  %9 aggregate "single"  : text @ (A,)  alignments (A)  span 23-65  tree text@(A)
+  %10 projection  : {k: text} @ (A,)  alignments (A)  span 19-66  tree struct@(A){k: text}
+  %11 group  : {key: {k: text}, value: {student_name: text, course_title: text, grade: int} @ (E,)} @ (D,)  alignments (D)  span 0-67  tree struct@(D){key: struct{k: text}, value: struct@(E){student_name: text, course_title: text, grade: int}}
+  %12 field_access "key"  : {k: text} @ (D,)  alignments (D)  span 0-67  tree struct@(D){k: text}
+  %13 field_access "k"  : text @ (D,)  alignments (D)  span 20-65  tree text@(D)
+  %14 field_access "value"  : {student_name: text, course_title: text, grade: int} @ (D, E)  alignments (D, E)  span 0-67  tree struct@(D, E){student_name: text, course_title: text, grade: int}
+  %15 projection  : {k: text, value: {student_name: text, course_title: text, grade: int} @ (E,)} @ (D,)  alignments (D)  span 0-67  tree struct@(D){k: text, value: struct@(E){student_name: text, course_title: text, grade: int}}
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %2 -> %3 producer
+  %0 -> %4 producer
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 producer
+  %8 -> %9 operand
+  %0 -> %10 input shape=true
+  %9 -> %10 k
+  %0 -> %11 input
+  %10 -> %11 key
+  %11 -> %12 producer
+  %12 -> %13 producer
+  %11 -> %14 producer
+  %11 -> %15 input shape=true
+  %13 -> %15 k
+  %14 -> %15 value
+result type struct@(D){k: text, value: struct@(E){student_name: text, course_title: text, grade: int}}
+result [{"k":"Ada","value":[{"student_name":"Ada","course_title":"Signals and Systems","grade":91},{"student_name":"Ada","course_title":"Information Theory","grade":89}]},{"k":"Grace","value":[{"student_name":"Grace","course_title":"Information Theory","grade":88}]},{"k":"Katherine","value":[{"student_name":"Katherine","course_title":"VLSI Design","grade":94}]}]
+hover
+  0-67 struct@(A){k: text, value: struct@(B){student_name: text, course_title: text, grade: int}}
+  6-13 struct@(C){student_name: text, course_title: text, grade: int}
+  15-66 struct@(C){k: text}
+  19-66 struct@(C){k: text}
+  20-65 text@(C)
+  23-65 text@(C)
+  30-64 text@(C, D)
+  30-59 struct@(C, D){name: text, cohort: int}
+  30-38 struct@(C, E){name: text, cohort: int}
+  39-58 bool@(C, E)
+  39-43 text@(C, E)
+  46-58 text@(C, E)
+
+query "courses.(single(staff[title = \\"Professor\\"]).name)"
+error execution at (none): "single needs exactly one element, got 2 elements"
+hover
+  0-49 text@(A)
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  9-48 text@(A)
+  9-43 struct@(A){name: text, title: text}
+  16-42 struct@(A, D){name: text, title: text}
+  16-21 struct@(A, E){name: text, title: text}
+  22-41 bool@(A, E)
+  22-27 text@(A, E)
+  30-41 text@(A, E)
+
+query "courses[single(lectures[week = 1]).title = \\"CMOS Logic\\"].title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
+  %5 = binary_expr = %2 %4 : bool @ (A, B)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %7 = aggregate single %6 : {week: int, title: text} @ (A,)
+  %8 = field_access %7 "title" : text @ (A,)
+  %9 = literal 'CMOS Logic' : text
+  %10 = lift %9 to %0 zip_depth 0 : text @ (A,)
+  %11 = binary_expr = %8 %10 : bool @ (A,)
+  %12 = filter %0 by %11 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)
+  %13 = field_access %12 "title" : text @ (E,)
+graph root %13
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 15-23  tree struct@(A, B){week: int, title: text}
+  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 24-28  tree int@(A, B)
+  %3 literal "1"  : int  span 31-32  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 31-32  tree int@(A, B)
+  %5 binary_expr "="  : bool @ (A, B)  alignments (A, B)  span 24-32  tree bool@(A, B)
+  %6 filter  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 23-33  tree struct@(A, D){week: int, title: text}
+  %7 aggregate "single"  : {week: int, title: text} @ (A,)  alignments (A)  span 8-34  tree struct@(A){week: int, title: text}
+  %8 field_access "title"  : text @ (A,)  alignments (A)  span 8-40  tree text@(A)
+  %9 literal "\\"CMOS Logic\\""  : text  span 43-55  tree text
+  %10 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 43-55  tree text@(A)
+  %11 binary_expr "="  : bool @ (A,)  alignments (A)  span 8-55  tree bool@(A)
+  %12 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)  alignments (E)  span 7-56  tree struct@(E){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %13 field_access "title"  : text @ (E,)  alignments (E)  span 0-62  tree text@(E)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %1 -> %6 input
+  %5 -> %6 predicate
+  %6 -> %7 operand
+  %7 -> %8 producer
+  %9 -> %10 producer
+  %0 -> %10 donor shape=true
+  %8 -> %11 left
+  %10 -> %11 right
+  %0 -> %12 input
+  %11 -> %12 predicate
+  %12 -> %13 producer
+result type text@(E)
+result ["VLSI Design"]
+hover
+  0-62 text@(A)
+  0-56 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  0-7 struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  8-55 bool@(D)
+  8-40 text@(D)
+  8-34 struct@(D){week: int, title: text}
+  15-33 struct@(D, E){week: int, title: text}
+  15-23 struct@(D, B){week: int, title: text}
+  24-32 bool@(D, B)
+  24-28 int@(D, B)
+  31-32 int@(D, B)
+  43-55 text@(D)
+
+query "degrees[d => count(single(degrees[name = d.name]).years) > 0].{name}"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %2 = lift %1 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+  %3 = field_access %2 "name" : text @ (A, A)
+  %4 = lift %0 to %2 zip_depth 1 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)
+  %5 = field_access %4 "name" : text @ (A, A)
+  %6 = binary_expr = %3 %5 : bool @ (A, A)
+  %7 = filter %2 by %6 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, D)
+  %8 = aggregate single %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (A,)
+  %9 = field_access %8 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, E)
+  %10 = aggregate count %9 : int @ (A,)
+  %11 = literal 0 : int
+  %12 = lift %11 to %0 zip_depth 0 : int @ (A,)
+  %13 = binary_expr > %10 %12 : bool @ (A,)
+  %14 = filter %0 by %13 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)
+  %15 = field_access %14 "name" : text @ (F,)
+  %16 = projection from %14 {name: %15} : {name: text} @ (F,)
+graph root %16
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 26-33  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %2 lift  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)  alignments (A, A)  zip_depth 0  span 26-33  tree struct@(A, A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %3 field_access "name"  : text @ (A, A)  alignments (A, A)  span 34-38  tree text@(A, A)
+  %4 lift  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, A)  alignments (A, A)  zip_depth 1  span 41-42  tree struct@(A, A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %5 field_access "name"  : text @ (A, A)  alignments (A, A)  span 41-47  tree text@(A, A)
+  %6 binary_expr "="  : bool @ (A, A)  alignments (A, A)  span 34-47  tree bool@(A, A)
+  %7 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, D)  alignments (A, D)  span 33-48  tree struct@(A, D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %8 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)} @ (A,)  alignments (A)  span 19-49  tree struct@(A){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  %9 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, E)  alignments (A, E)  span 19-55  tree struct@(A, E){year: int, modules: struct@(C){code: text, credits: int}}
+  %10 aggregate "count"  : int @ (A,)  alignments (A)  span 13-56  tree int@(A)
+  %11 literal "0"  : int  span 59-60  tree int
+  %12 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 59-60  tree int@(A)
+  %13 binary_expr ">"  : bool @ (A,)  alignments (A)  span 13-60  tree bool@(A)
+  %14 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)  alignments (F)  span 7-61  tree struct@(F){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %15 field_access "name"  : text @ (F,)  alignments (F)  span 63-67  tree text@(F)
+  %16 projection  : {name: text} @ (F,)  alignments (F)  span 61-68  tree struct@(F){name: text}
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %2 -> %3 producer
+  %0 -> %4 producer
+  %2 -> %4 donor shape=true
+  %4 -> %5 producer
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 operand
+  %8 -> %9 producer
+  %9 -> %10 operand
+  %11 -> %12 producer
+  %0 -> %12 donor shape=true
+  %10 -> %13 left
+  %12 -> %13 right
+  %0 -> %14 input
+  %13 -> %14 predicate
+  %14 -> %15 producer
+  %14 -> %16 input shape=true
+  %15 -> %16 name
+result type struct@(F){name: text}
+result [{"name":"MEng Electronic Engineering"},{"name":"BEng Electrical Engineering"}]
+hover
+  0-68 struct@(A){name: text}
+  0-61 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  0-7 struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  8-9 struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  13-60 bool@(D)
+  13-56 int@(D)
+  19-55 struct@(D, E){year: int, modules: struct@(C){code: text, credits: int}}
+  19-49 struct@(D){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  26-48 struct@(D, F){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  26-33 struct@(D, D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  34-47 bool@(D, D)
+  34-38 text@(D, D)
+  41-47 text@(D, D)
+  41-42 struct@(D, D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  59-60 int@(D)
+  63-67 text@(A)
+
+query "single(degrees[name = \\"MEng Electronic Engineering\\"].years.year)"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %7 = field_access %6 "year" : int @ (D, B)
+  %8 = aggregate single %7 : int @ (E,)
+graph root %8
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 22-51  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 22-51  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-51  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 14-52  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 7-58  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 field_access "year"  : int @ (D, B)  alignments (D, B)  span 7-63  tree int@(D, B)
+  %8 aggregate "single"  : int @ (E,)  alignments (E)  span 0-64  tree int@(E)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 producer
+  %7 -> %8 operand
+result type int@(E)
+result [1,2]
+hover
+  0-64 int@(A)
+  7-63 int@(B, C)
+  7-58 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+  7-52 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  7-14 struct@(E){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  15-51 bool@(E)
+  15-19 text@(E)
+  22-51 text@(E)
+
+query "single(degrees[name = \\"MSc Communications\\"].years.year)"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MSc Communications' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %7 = field_access %6 "year" : int @ (D, B)
+  %8 = aggregate single %7 : int @ (E,)
+graph root %8
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
+  %2 literal "\\"MSc Communications\\""  : text  span 22-42  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 22-42  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-42  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 14-43  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 7-49  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 field_access "year"  : int @ (D, B)  alignments (D, B)  span 7-54  tree int@(D, B)
+  %8 aggregate "single"  : int @ (E,)  alignments (E)  span 0-55  tree int@(E)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 producer
+  %7 -> %8 operand
+result type int@(E)
+result []
+hover
+  0-55 int@(A)
+  7-54 int@(B, C)
+  7-49 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+  7-43 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  7-14 struct@(E){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  15-42 bool@(E)
+  15-19 text@(E)
+  22-42 text@(E)
+
+query "degrees[name = \\"MSc Communications\\"].(single(years))"
+error execution at (none): "single needs exactly one element, got 0 elements"
+hover
+  0-52 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  0-36 struct@(A){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  0-7 struct@(E){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  8-35 bool@(E)
+  8-12 text@(E)
+  15-35 text@(E)
+  38-51 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  45-50 struct@(A, C){year: int, modules: struct@(D){code: text, credits: int}}
+
+query "degrees[count(years) > 0].(single(years[year = 1].modules)).code"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = literal 0 : int
+  %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+  %5 = binary_expr > %2 %4 : bool @ (A,)
+  %6 = filter %0 by %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %8 = field_access %7 "year" : int @ (D, B)
+  %9 = literal 1 : int
+  %10 = lift %9 to %7 zip_depth 0 : int @ (D, B)
+  %11 = binary_expr = %8 %10 : bool @ (D, B)
+  %12 = filter %7 by %11 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)
+  %13 = field_access %12 "modules" : {code: text, credits: int} @ (D, E, C)
+  %14 = aggregate single %13 : {code: text, credits: int} @ (D, F)
+  %15 = field_access %14 "code" : text @ (D, F)
+graph root %15
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 14-19  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 aggregate "count"  : int @ (A,)  alignments (A)  span 8-20  tree int@(A)
+  %3 literal "0"  : int  span 23-24  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-24  tree int@(A)
+  %5 binary_expr ">"  : bool @ (A,)  alignments (A)  span 8-24  tree bool@(A)
+  %6 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 7-25  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %7 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 34-39  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %8 field_access "year"  : int @ (D, B)  alignments (D, B)  span 40-44  tree int@(D, B)
+  %9 literal "1"  : int  span 47-48  tree int
+  %10 lift  : int @ (D, B)  alignments (D, B)  zip_depth 0  span 47-48  tree int@(D, B)
+  %11 binary_expr "="  : bool @ (D, B)  alignments (D, B)  span 40-48  tree bool@(D, B)
+  %12 filter  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)  alignments (D, E)  span 39-49  tree struct@(D, E){year: int, modules: struct@(C){code: text, credits: int}}
+  %13 field_access "modules"  : {code: text, credits: int} @ (D, E, C)  alignments (D, E, C)  span 34-57  tree struct@(D, E, C){code: text, credits: int}
+  %14 aggregate "single"  : {code: text, credits: int} @ (D, F)  alignments (D, F)  span 27-58  tree struct@(D, F){code: text, credits: int}
+  %15 field_access "code"  : text @ (D, F)  alignments (D, F)  span 0-64  tree text@(D, F)
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %0 -> %6 input
+  %5 -> %6 predicate
+  %6 -> %7 producer
+  %7 -> %8 producer
+  %9 -> %10 producer
+  %7 -> %10 donor shape=true
+  %8 -> %11 left
+  %10 -> %11 right
+  %7 -> %12 input
+  %11 -> %12 predicate
+  %12 -> %13 producer
+  %13 -> %14 operand
+  %14 -> %15 producer
+result type text@(D, F)
+result [["EE101","EE102"],["EE103"]]
+hover
+  0-64 text@(A, B)
+  0-59 struct@(A, B){code: text, credits: int}
+  0-25 struct@(A){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  0-7 struct@(E){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  8-24 bool@(E)
+  8-20 int@(E)
+  14-19 struct@(E, C){year: int, modules: struct@(D){code: text, credits: int}}
+  23-24 int@(E)
+  27-58 struct@(A, B){code: text, credits: int}
+  34-57 struct@(A, F, D){code: text, credits: int}
+  34-49 struct@(A, F){year: int, modules: struct@(D){code: text, credits: int}}
+  34-39 struct@(A, C){year: int, modules: struct@(D){code: text, credits: int}}
+  40-48 bool@(A, C)
+  40-44 int@(A, C)
+  47-48 int@(A, C)
+
+query "degrees.(single(years[year = 1].modules)).code"
+error execution at (none): "single needs exactly one element, got 0 elements"
+hover
+  0-46 text@(A, B)
+  0-41 struct@(A, B){code: text, credits: int}
+  0-7 struct@(A){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  9-40 struct@(A, B){code: text, credits: int}
+  16-39 struct@(A, E, D){code: text, credits: int}
+  16-31 struct@(A, E){year: int, modules: struct@(D){code: text, credits: int}}
+  16-21 struct@(A, C){year: int, modules: struct@(D){code: text, credits: int}}
+  22-30 bool@(A, C)
+  22-26 int@(A, C)
+  29-30 int@(A, C)
+
+query "single(single(degrees[name = \\"MEng Electronic Engineering\\"].years.year))"
+error execution at (none): "single needs exactly one element, got 2 elements"
+hover
+  0-72 int
+  7-71 int@(A)
+  14-70 int@(B, C)
+  14-65 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+  14-59 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  14-21 struct@(E){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  22-58 bool@(E)
+  22-26 text@(E)
+  29-58 text@(E)
+
+query "single(single(degrees[name = \\"MEng Electronic Engineering\\"].years[year = 1].year))"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %7 = field_access %6 "year" : int @ (D, B)
+  %8 = literal 1 : int
+  %9 = lift %8 to %6 zip_depth 0 : int @ (D, B)
+  %10 = binary_expr = %7 %9 : bool @ (D, B)
+  %11 = filter %6 by %10 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)
+  %12 = field_access %11 "year" : int @ (D, E)
+  %13 = aggregate single %12 : int @ (F,)
+  %14 = aggregate single %13 : int
+graph root %14
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 14-21  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 22-26  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 29-58  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 29-58  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 22-58  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 21-59  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 14-65  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 field_access "year"  : int @ (D, B)  alignments (D, B)  span 66-70  tree int@(D, B)
+  %8 literal "1"  : int  span 73-74  tree int
+  %9 lift  : int @ (D, B)  alignments (D, B)  zip_depth 0  span 73-74  tree int@(D, B)
+  %10 binary_expr "="  : bool @ (D, B)  alignments (D, B)  span 66-74  tree bool@(D, B)
+  %11 filter  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)  alignments (D, E)  span 65-75  tree struct@(D, E){year: int, modules: struct@(C){code: text, credits: int}}
+  %12 field_access "year"  : int @ (D, E)  alignments (D, E)  span 14-80  tree int@(D, E)
+  %13 aggregate "single"  : int @ (F,)  alignments (F)  span 7-81  tree int@(F)
+  %14 aggregate "single"  : int  span 0-82  tree int
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 producer
+  %8 -> %9 producer
+  %6 -> %9 donor shape=true
+  %7 -> %10 left
+  %9 -> %10 right
+  %6 -> %11 input
+  %10 -> %11 predicate
+  %11 -> %12 producer
+  %12 -> %13 operand
+  %13 -> %14 operand
+result type int
+result 1
+hover
+  0-82 int
+  7-81 int@(A)
+  14-80 int@(B, C)
+  14-75 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+  14-65 struct@(B, E){year: int, modules: struct@(D){code: text, credits: int}}
+  14-59 struct@(B){name: text, years: struct@(E){year: int, modules: struct@(D){code: text, credits: int}}}
+  14-21 struct@(F){name: text, years: struct@(E){year: int, modules: struct@(D){code: text, credits: int}}}
+  22-58 bool@(F)
+  22-26 text@(F)
+  29-58 text@(F)
+  66-74 bool@(B, E)
+  66-70 int@(B, E)
+  73-74 int@(B, E)
+
+query "single([1, 2])"
+error execution at (none): "single needs exactly one element, got 2 elements"
+hover
+  0-14 int
+  7-13 int@(A)
+  8-9 int
+  11-12 int
+
+query "single([[1, 2]])"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+  %3 = list_literal [%2] depth 0 : int @ (B, C)
+  %4 = aggregate single %3 : int @ (D,)
+graph root %4
+  %0 literal "1"  : int  span 9-10  tree int
+  %1 literal "2"  : int  span 12-13  tree int
+  %2 list_literal  : int @ (A,)  alignments (A)  span 8-14  tree int@(A) other depth=0
+  %3 list_literal  : int @ (B, C)  alignments (B, C)  span 7-15  tree int@(B, C) other depth=0
+  %4 aggregate "single"  : int @ (D,)  alignments (D)  span 0-16  tree int@(D)
+  %0 -> %2 0
+  %1 -> %2 1
+  %2 -> %3 0
+  %3 -> %4 operand
+result type int@(D)
+result [1,2]
+hover
+  0-16 int@(A)
+  7-15 int@(B, C)
+  8-14 int@(D)
+  9-10 int
+  12-13 int
+
+query "[single([3]), 4]"
+plan
+  %0 = literal 3 : int
+  %1 = list_literal [%0] depth 0 : int @ (A,)
+  %2 = aggregate single %1 : int
+  %3 = literal 4 : int
+  %4 = list_literal [%2, %3] depth 0 : int @ (B,)
+graph root %4
+  %0 literal "3"  : int  span 9-10  tree int
+  %1 list_literal  : int @ (A,)  alignments (A)  span 8-11  tree int@(A) other depth=0
+  %2 aggregate "single"  : int  span 1-12  tree int
+  %3 literal "4"  : int  span 14-15  tree int
+  %4 list_literal  : int @ (B,)  alignments (B)  span 0-16  tree int@(B) other depth=0
+  %0 -> %1 0
+  %1 -> %2 operand
+  %2 -> %4 0
+  %3 -> %4 1
+result type int@(B)
+result [3,4]
+hover
+  0-16 int@(A)
+  1-12 int
+  8-11 int@(B)
+  9-10 int
+  14-15 int
+
+query "degrees.years.(single(modules))"
+error execution at (none): "single needs exactly one element, got 2 elements"
+hover
+  0-31 struct@(A, B){code: text, credits: int}
+  0-13 struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  0-7 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  15-30 struct@(A, B){code: text, credits: int}
+  22-29 struct@(A, B, C){code: text, credits: int}
+
+query "flatten(degrees.years.{year, n: count(modules), m: single(modules)})[n = 1]"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "year" : int @ (A, B)
+  %3 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %4 = aggregate count %3 : int @ (A, B)
+  %5 = aggregate single %3 : {code: text, credits: int} @ (A, B)
+  %6 = projection from %1 {year: %2, n: %4, m: %5} : {year: int, n: int, m: {code: text, credits: int}} @ (A, B)
+  %7 = flatten %6 : {year: int, n: int, m: {code: text, credits: int}} @ (D,)
+  %8 = field_access %7 "n" : int @ (D,)
+  %9 = literal 1 : int
+  %10 = lift %9 to %7 zip_depth 0 : int @ (D,)
+  %11 = binary_expr = %8 %10 : bool @ (D,)
+  %12 = filter %7 by %11 : {year: int, n: int, m: {code: text, credits: int}} @ (E,)
+graph root %12
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 8-15  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 8-21  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 field_access "year"  : int @ (A, B)  alignments (A, B)  span 23-27  tree int@(A, B)
+  %3 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 38-45  tree struct@(A, B, C){code: text, credits: int}
+  %4 aggregate "count"  : int @ (A, B)  alignments (A, B)  span 32-46  tree int@(A, B)
+  %5 aggregate "single"  : {code: text, credits: int} @ (A, B)  alignments (A, B)  span 51-66  tree struct@(A, B){code: text, credits: int}
+  %6 projection  : {year: int, n: int, m: {code: text, credits: int}} @ (A, B)  alignments (A, B)  span 21-67  tree struct@(A, B){year: int, n: int, m: struct{code: text, credits: int}}
+  %7 flatten  : {year: int, n: int, m: {code: text, credits: int}} @ (D,)  alignments (D)  span 0-68  tree struct@(D){year: int, n: int, m: struct{code: text, credits: int}}
+  %8 field_access "n"  : int @ (D,)  alignments (D)  span 69-70  tree int@(D)
+  %9 literal "1"  : int  span 73-74  tree int
+  %10 lift  : int @ (D,)  alignments (D)  zip_depth 0  span 73-74  tree int@(D)
+  %11 binary_expr "="  : bool @ (D,)  alignments (D)  span 69-74  tree bool@(D)
+  %12 filter  : {year: int, n: int, m: {code: text, credits: int}} @ (E,)  alignments (E)  span 68-75  tree struct@(E){year: int, n: int, m: struct{code: text, credits: int}}
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %1 -> %3 producer
+  %3 -> %4 operand
+  %3 -> %5 operand
+  %1 -> %6 input shape=true
+  %2 -> %6 year
+  %4 -> %6 n
+  %5 -> %6 m
+  %6 -> %7 input
+  %7 -> %8 producer
+  %9 -> %10 producer
+  %7 -> %10 donor shape=true
+  %8 -> %11 left
+  %10 -> %11 right
+  %7 -> %12 input
+  %11 -> %12 predicate
+result type struct@(E){year: int, n: int, m: struct{code: text, credits: int}}
+result [{"year":2,"n":1,"m":{"code":"EE201","credits":20}},{"year":1,"n":1,"m":{"code":"EE103","credits":15}}]
+hover
+  0-75 struct@(A){year: int, n: int, m: struct{code: text, credits: int}}
+  0-68 struct@(B){year: int, n: int, m: struct{code: text, credits: int}}
+  8-67 struct@(C, D){year: int, n: int, m: struct{code: text, credits: int}}
+  8-21 struct@(C, D){year: int, modules: struct@(E){code: text, credits: int}}
+  8-15 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(E){code: text, credits: int}}}
+  23-27 int@(C, D)
+  29-46 int@(C, D)
+  32-46 int@(C, D)
+  38-45 struct@(C, D, E){code: text, credits: int}
+  48-66 struct@(C, D){code: text, credits: int}
+  51-66 struct@(C, D){code: text, credits: int}
+  58-65 struct@(C, D, E){code: text, credits: int}
+  69-74 bool@(B)
+  69-70 int@(B)
+  73-74 int@(B)
+
+query "degrees.years[count(modules) = 1].(single(modules)).code"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = aggregate count %2 : int @ (A, B)
+  %4 = literal 1 : int
+  %5 = lift %4 to %1 zip_depth 0 : int @ (A, B)
+  %6 = binary_expr = %3 %5 : bool @ (A, B)
+  %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
+  %8 = field_access %7 "modules" : {code: text, credits: int} @ (A, D, C)
+  %9 = aggregate single %8 : {code: text, credits: int} @ (A, D)
+  %10 = field_access %9 "code" : text @ (A, D)
+graph root %10
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 0-13  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 20-27  tree struct@(A, B, C){code: text, credits: int}
+  %3 aggregate "count"  : int @ (A, B)  alignments (A, B)  span 14-28  tree int@(A, B)
+  %4 literal "1"  : int  span 31-32  tree int
+  %5 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 31-32  tree int@(A, B)
+  %6 binary_expr "="  : bool @ (A, B)  alignments (A, B)  span 14-32  tree bool@(A, B)
+  %7 filter  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)  alignments (A, D)  span 13-33  tree struct@(A, D){year: int, modules: struct@(C){code: text, credits: int}}
+  %8 field_access "modules"  : {code: text, credits: int} @ (A, D, C)  alignments (A, D, C)  span 42-49  tree struct@(A, D, C){code: text, credits: int}
+  %9 aggregate "single"  : {code: text, credits: int} @ (A, D)  alignments (A, D)  span 35-50  tree struct@(A, D){code: text, credits: int}
+  %10 field_access "code"  : text @ (A, D)  alignments (A, D)  span 0-56  tree text@(A, D)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 operand
+  %4 -> %5 producer
+  %1 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %1 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 producer
+  %8 -> %9 operand
+  %9 -> %10 producer
+result type text@(A, D)
+result [["EE201"],["EE103"],[]]
+hover
+  0-56 text@(A, B)
+  0-51 struct@(A, B){code: text, credits: int}
+  0-33 struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  0-13 struct@(A, D){year: int, modules: struct@(C){code: text, credits: int}}
+  0-7 struct@(A){name: text, years: struct@(D){year: int, modules: struct@(C){code: text, credits: int}}}
+  14-32 bool@(A, D)
+  14-28 int@(A, D)
+  20-27 struct@(A, D, C){code: text, credits: int}
+  31-32 int@(A, D)
+  35-50 struct@(A, B){code: text, credits: int}
+  42-49 struct@(A, B, C){code: text, credits: int}
+
+query "degrees.{name, y: single(years)}.name"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %3 = aggregate single %2 : {year: int, modules: {code: text, credits: int} @ (D,)} @ (A,)
+  %4 = projection from %0 {name: %1, y: %3} : {name: text, y: {year: int, modules: {code: text, credits: int} @ (D,)}} @ (A,)
+  %5 = field_access %4 "name" : text @ (A,)
+graph root %5
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 9-13  tree text@(A)
+  %2 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 25-30  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %3 aggregate "single"  : {year: int, modules: {code: text, credits: int} @ (D,)} @ (A,)  alignments (A)  span 18-31  tree struct@(A){year: int, modules: struct@(D){code: text, credits: int}}
+  %4 projection  : {name: text, y: {year: int, modules: {code: text, credits: int} @ (D,)}} @ (A,)  alignments (A)  span 7-32  tree struct@(A){name: text, y: struct{year: int, modules: struct@(D){code: text, credits: int}}}
+  %5 field_access "name"  : text @ (A,)  alignments (A)  span 0-37  tree text@(A)
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 operand
+  %0 -> %4 input shape=true
+  %1 -> %4 name
+  %3 -> %4 y
+  %4 -> %5 producer
+result type text@(A)
+result ["MEng Electronic Engineering","BEng Electrical Engineering","MSc Communications"]
+hover
+  0-37 text@(A)
+  0-32 struct@(A){name: text, y: struct{year: int, modules: struct@(B){code: text, credits: int}}}
+  0-7 struct@(A){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  9-13 text@(A)
+  15-31 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  18-31 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  25-30 struct@(A, C){year: int, modules: struct@(D){code: text, credits: int}}
+
+query "single(courses[title = \\"nope\\"]).{a: 1}"
+plan
+  %0 = literal 1 : int
+  %1 = projection {a: %0} : {a: int}
+graph root %1
+  %0 literal "1"  : int  span 36-37  tree int
+  %1 projection  : {a: int}  span 31-38  tree struct{a: int}
+  %0 -> %1 a
+result type struct{a: int}
+result {"a":1}
+hover
+  0-38 struct{a: int}
+  0-31 struct{title: text, staff_name: text, lectures: struct@(A){week: int, title: text}, labs: struct@(B){week: int, room: text}}
+  7-30 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  7-14 struct@(F){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  15-29 bool@(F)
+  15-20 text@(F)
+  23-29 text@(F)
+  33-37 int
+  36-37 int
+
+query "single(courses[title = \\"VLSI Design\\"]).lectures.title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = literal 'VLSI Design' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  %6 = aggregate single %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}
+  %7 = field_access %6 "lectures" : {week: int, title: text} @ (E,)
+  %8 = field_access %7 "title" : text @ (E,)
+graph root %8
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 15-20  tree text@(A)
+  %2 literal "\\"VLSI Design\\""  : text  span 23-36  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 23-36  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-36  tree bool@(A)
+  %5 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)  alignments (D)  span 14-37  tree struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %6 aggregate "single"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}  span 0-38  tree struct{title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  %7 field_access "lectures"  : {week: int, title: text} @ (E,)  alignments (E)  span 0-47  tree struct@(E){week: int, title: text}
+  %8 field_access "title"  : text @ (E,)  alignments (E)  span 0-53  tree text@(E)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+  %7 -> %8 producer
+result type text@(E)
+result ["CMOS Logic","Layout","Timing"]
+hover
+  0-53 text@(A)
+  0-47 struct@(A){week: int, title: text}
+  0-38 struct{title: text, staff_name: text, lectures: struct@(A){week: int, title: text}, labs: struct@(B){week: int, room: text}}
+  7-37 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  7-14 struct@(F){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  15-36 bool@(F)
+  15-20 text@(F)
+  23-36 text@(F)
+
+query "single(courses[title = \\"VLSI Design\\"])"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = literal 'VLSI Design' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  %6 = aggregate single %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}
+graph root %6
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 15-20  tree text@(A)
+  %2 literal "\\"VLSI Design\\""  : text  span 23-36  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 23-36  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-36  tree bool@(A)
+  %5 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)  alignments (D)  span 14-37  tree struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %6 aggregate "single"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}  span 0-38  tree struct{title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+result type struct{title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+result {"title":"VLSI Design","staff_name":"Mead","lectures":[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}],"labs":[{"week":1,"room":"Clean Room"},{"week":2,"room":"CAD Lab"}]}
+hover
+  0-38 struct{title: text, staff_name: text, lectures: struct@(A){week: int, title: text}, labs: struct@(B){week: int, room: text}}
+  7-37 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  7-14 struct@(F){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  15-36 bool@(F)
+  15-20 text@(F)
+  23-36 text@(F)
+
+query "count(single(degrees[name = \\"MEng Electronic Engineering\\"]).years)"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+  %8 = aggregate count %7 : int
+graph root %8
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 13-20  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 21-25  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 28-57  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 28-57  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 21-57  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 20-58  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}  span 6-59  tree struct{name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  %7 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)  alignments (E)  span 6-65  tree struct@(E){year: int, modules: struct@(C){code: text, credits: int}}
+  %8 aggregate "count"  : int  span 0-66  tree int
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+  %7 -> %8 operand
+result type int
+result 2
+hover
+  0-66 int
+  6-65 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  6-59 struct{name: text, years: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}
+  13-58 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  13-20 struct@(E){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  21-57 bool@(E)
+  21-25 text@(E)
+  28-57 text@(E)
+
+query "single(degrees[name = \\"MEng Electronic Engineering\\"]).years.modules.code"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+  %8 = field_access %7 "modules" : {code: text, credits: int} @ (E, C)
+  %9 = field_access %8 "code" : text @ (E, C)
+graph root %9
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 22-51  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 22-51  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-51  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 14-52  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}  span 0-53  tree struct{name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  %7 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)  alignments (E)  span 0-59  tree struct@(E){year: int, modules: struct@(C){code: text, credits: int}}
+  %8 field_access "modules"  : {code: text, credits: int} @ (E, C)  alignments (E, C)  span 0-67  tree struct@(E, C){code: text, credits: int}
+  %9 field_access "code"  : text @ (E, C)  alignments (E, C)  span 0-72  tree text@(E, C)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+  %7 -> %8 producer
+  %8 -> %9 producer
+result type text@(E, C)
+result [["EE101","EE102"],["EE201"]]
+hover
+  0-72 text@(A, B)
+  0-67 struct@(A, B){code: text, credits: int}
+  0-59 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  0-53 struct{name: text, years: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}
+  7-52 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  7-14 struct@(E){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  15-51 bool@(E)
+  15-19 text@(E)
+  22-51 text@(E)
+
+query "courses.{title, y: single(degrees[name = \\"MEng Electronic Engineering\\"]).years.year}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (D,)
+  %3 = lift %2 to %0 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (A, D)
+  %4 = field_access %3 "name" : text @ (A, D)
+  %5 = literal 'MEng Electronic Engineering' : text
+  %6 = lift %5 to %3 zip_depth 0 : text @ (A, D)
+  %7 = binary_expr = %4 %6 : bool @ (A, D)
+  %8 = filter %3 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (A, G)
+  %9 = aggregate single %8 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (H,)} @ (A,)
+  %10 = field_access %9 "years" : {year: int, modules: {code: text, credits: int} @ (F,)} @ (A, H)
+  %11 = field_access %10 "year" : int @ (A, H)
+  %12 = projection from %0 {title: %1, y: %11} : {title: text, y: int @ (H,)} @ (A,)
+graph root %12
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 9-14  tree text@(A)
+  %2 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (D,)  alignments (D)  span 26-33  tree struct@(D){name: text, years: struct@(E){year: int, modules: struct@(F){code: text, credits: int}}}
+  %3 lift  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (A, D)  alignments (A, D)  zip_depth 0  span 26-33  tree struct@(A, D){name: text, years: struct@(E){year: int, modules: struct@(F){code: text, credits: int}}}
+  %4 field_access "name"  : text @ (A, D)  alignments (A, D)  span 34-38  tree text@(A, D)
+  %5 literal "\\"MEng Electronic Engineering\\""  : text  span 41-70  tree text
+  %6 lift  : text @ (A, D)  alignments (A, D)  zip_depth 0  span 41-70  tree text@(A, D)
+  %7 binary_expr "="  : bool @ (A, D)  alignments (A, D)  span 34-70  tree bool@(A, D)
+  %8 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (E,)} @ (A, G)  alignments (A, G)  span 33-71  tree struct@(A, G){name: text, years: struct@(E){year: int, modules: struct@(F){code: text, credits: int}}}
+  %9 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (F,)} @ (H,)} @ (A,)  alignments (A)  span 19-72  tree struct@(A){name: text, years: struct@(H){year: int, modules: struct@(F){code: text, credits: int}}}
+  %10 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (F,)} @ (A, H)  alignments (A, H)  span 19-78  tree struct@(A, H){year: int, modules: struct@(F){code: text, credits: int}}
+  %11 field_access "year"  : int @ (A, H)  alignments (A, H)  span 19-83  tree int@(A, H)
+  %12 projection  : {title: text, y: int @ (H,)} @ (A,)  alignments (A)  span 7-84  tree struct@(A){title: text, y: int@(H)}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %3 -> %4 producer
+  %5 -> %6 producer
+  %3 -> %6 donor shape=true
+  %4 -> %7 left
+  %6 -> %7 right
+  %3 -> %8 input
+  %7 -> %8 predicate
+  %8 -> %9 operand
+  %9 -> %10 producer
+  %10 -> %11 producer
+  %0 -> %12 input shape=true
+  %1 -> %12 title
+  %11 -> %12 y
+result type struct@(A){title: text, y: int@(H)}
+result [{"title":"Signals and Systems","y":[1,2]},{"title":"Information Theory","y":[1,2]},{"title":"VLSI Design","y":[1,2]}]
+hover
+  0-84 struct@(A){title: text, y: int@(B)}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  9-14 text@(A)
+  16-83 int@(A, B)
+  19-83 int@(A, B)
+  19-78 struct@(A, B){year: int, modules: struct@(E){code: text, credits: int}}
+  19-72 struct@(A){name: text, years: struct@(B){year: int, modules: struct@(E){code: text, credits: int}}}
+  26-71 struct@(A, F){name: text, years: struct@(G){year: int, modules: struct@(E){code: text, credits: int}}}
+  26-33 struct@(A, H){name: text, years: struct@(G){year: int, modules: struct@(E){code: text, credits: int}}}
+  34-70 bool@(A, H)
+  34-38 text@(A, H)
+  41-70 text@(A, H)
+
+query "{a: single(degrees[name = \\"MEng Electronic Engineering\\"]).years.year, b: single(degrees[name = \\"MSc Communications\\"]).years.year}"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+  %8 = field_access %7 "year" : int @ (E,)
+  %9 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %10 = field_access %9 "name" : text @ (A,)
+  %11 = literal 'MSc Communications' : text
+  %12 = lift %11 to %9 zip_depth 0 : text @ (A,)
+  %13 = binary_expr = %10 %12 : bool @ (A,)
+  %14 = filter %9 by %13 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)
+  %15 = aggregate single %14 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (G,)}
+  %16 = field_access %15 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (G,)
+  %17 = field_access %16 "year" : int @ (G,)
+  %18 = projection {a: %8, b: %17} : {a: int @ (E,), b: int @ (G,)}
+graph root %18
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 11-18  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 19-23  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 26-55  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 26-55  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 19-55  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 18-56  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}  span 4-57  tree struct{name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  %7 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)  alignments (E)  span 4-63  tree struct@(E){year: int, modules: struct@(C){code: text, credits: int}}
+  %8 field_access "year"  : int @ (E,)  alignments (E)  span 4-68  tree int@(E)
+  %9 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 80-87  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %10 field_access "name"  : text @ (A,)  alignments (A)  span 88-92  tree text@(A)
+  %11 literal "\\"MSc Communications\\""  : text  span 95-115  tree text
+  %12 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 95-115  tree text@(A)
+  %13 binary_expr "="  : bool @ (A,)  alignments (A)  span 88-115  tree bool@(A)
+  %14 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (F,)  alignments (F)  span 87-116  tree struct@(F){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %15 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (G,)}  span 73-117  tree struct{name: text, years: struct@(G){year: int, modules: struct@(C){code: text, credits: int}}}
+  %16 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (G,)  alignments (G)  span 73-123  tree struct@(G){year: int, modules: struct@(C){code: text, credits: int}}
+  %17 field_access "year"  : int @ (G,)  alignments (G)  span 73-128  tree int@(G)
+  %18 projection  : {a: int @ (E,), b: int @ (G,)}  span 0-129  tree struct{a: int@(E), b: int@(G)}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+  %7 -> %8 producer
+  %9 -> %10 producer
+  %11 -> %12 producer
+  %9 -> %12 donor shape=true
+  %10 -> %13 left
+  %12 -> %13 right
+  %9 -> %14 input
+  %13 -> %14 predicate
+  %14 -> %15 operand
+  %15 -> %16 producer
+  %16 -> %17 producer
+  %8 -> %18 a
+  %17 -> %18 b
+result type struct{a: int@(E), b: int@(G)}
+result {"a":[1,2],"b":[]}
+hover
+  0-129 struct{a: int@(A), b: int@(B)}
+  1-68 int@(A)
+  4-68 int@(A)
+  4-63 struct@(A){year: int, modules: struct@(C){code: text, credits: int}}
+  4-57 struct{name: text, years: struct@(A){year: int, modules: struct@(C){code: text, credits: int}}}
+  11-56 struct@(D){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  11-18 struct@(F){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  19-55 bool@(F)
+  19-23 text@(F)
+  26-55 text@(F)
+  70-128 int@(B)
+  73-128 int@(B)
+  73-123 struct@(B){year: int, modules: struct@(C){code: text, credits: int}}
+  73-117 struct{name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  80-116 struct@(G){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  80-87 struct@(F){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  88-115 bool@(F)
+  88-92 text@(F)
+  95-115 text@(F)
+
+query "single(degrees[name = \\"MEng Electronic Engineering\\"].{a: years.year, b: years.year})"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %7 = field_access %6 "year" : int @ (D, B)
+  %8 = projection from %5 {a: %7, b: %7} : {a: int @ (B,), b: int @ (B,)} @ (D,)
+  %9 = aggregate single %8 : {a: int @ (E,), b: int @ (E,)}
+graph root %9
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 22-51  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 22-51  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-51  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 14-52  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 57-62  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 field_access "year"  : int @ (D, B)  alignments (D, B)  span 57-67  tree int@(D, B)
+  %8 projection  : {a: int @ (B,), b: int @ (B,)} @ (D,)  alignments (D)  span 52-83  tree struct@(D){a: int@(B), b: int@(B)}
+  %9 aggregate "single"  : {a: int @ (E,), b: int @ (E,)}  span 0-84  tree struct{a: int@(E), b: int@(E)}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 producer
+  %5 -> %8 input shape=true
+  %7 -> %8 a
+  %7 -> %8 b
+  %8 -> %9 operand
+result type struct{a: int@(E), b: int@(E)}
+result {"a":[1,2],"b":[1,2]}
+hover
+  0-84 struct{a: int@(A), b: int@(A)}
+  7-83 struct@(B){a: int@(C), b: int@(C)}
+  7-52 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  7-14 struct@(E){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  15-51 bool@(E)
+  15-19 text@(E)
+  22-51 text@(E)
+  54-67 int@(B, C)
+  57-67 int@(B, C)
+  57-62 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+  69-82 int@(B, C)
+  72-82 int@(B, C)
+  72-77 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+
+query "single(degrees[name = \\"MEng Electronic Engineering\\"].{info: {y: years}, z: years})"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %7 = projection from %5 {y: %6} : {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %8 = projection from %5 {info: %7, z: %6} : {info: {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)}, z: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %9 = aggregate single %8 : {info: {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}, z: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+graph root %9
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 22-51  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 22-51  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-51  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 14-52  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 64-69  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 projection  : {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 60-70  tree struct@(D){y: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %8 projection  : {info: {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)}, z: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 52-81  tree struct@(D){info: struct{y: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}, z: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %9 aggregate "single"  : {info: {y: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}, z: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}  span 0-82  tree struct{info: struct{y: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}, z: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %5 -> %7 input shape=true
+  %6 -> %7 y
+  %5 -> %8 input shape=true
+  %7 -> %8 info
+  %6 -> %8 z
+  %8 -> %9 operand
+result type struct{info: struct{y: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}, z: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+result {"info":{"y":[{"year":1,"modules":[{"code":"EE101","credits":15},{"code":"EE102","credits":30}]},{"year":2,"modules":[{"code":"EE201","credits":20}]}]},"z":[{"year":1,"modules":[{"code":"EE101","credits":15},{"code":"EE102","credits":30}]},{"year":2,"modules":[{"code":"EE201","credits":20}]}]}
+hover
+  0-82 struct{info: struct{y: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}, z: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}
+  7-81 struct@(C){info: struct{y: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}, z: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  7-52 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  7-14 struct@(E){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  15-51 bool@(E)
+  15-19 text@(E)
+  22-51 text@(E)
+  54-70 struct@(C){y: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  60-70 struct@(C){y: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  61-69 struct@(C, D){year: int, modules: struct@(B){code: text, credits: int}}
+  64-69 struct@(C, D){year: int, modules: struct@(B){code: text, credits: int}}
+  72-80 struct@(C, D){year: int, modules: struct@(B){code: text, credits: int}}
+  75-80 struct@(C, D){year: int, modules: struct@(B){code: text, credits: int}}
+
+query "single(degrees[name = \\"MEng Electronic Engineering\\"].{y: single(years[year = 1])})"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %7 = field_access %6 "year" : int @ (D, B)
+  %8 = literal 1 : int
+  %9 = lift %8 to %6 zip_depth 0 : int @ (D, B)
+  %10 = binary_expr = %7 %9 : bool @ (D, B)
+  %11 = filter %6 by %10 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)
+  %12 = aggregate single %11 : {year: int, modules: {code: text, credits: int} @ (F,)} @ (D,)
+  %13 = projection from %5 {y: %12} : {y: {year: int, modules: {code: text, credits: int} @ (F,)}} @ (D,)
+  %14 = aggregate single %13 : {y: {year: int, modules: {code: text, credits: int} @ (G,)}}
+graph root %14
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 22-51  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 22-51  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-51  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 14-52  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 64-69  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 field_access "year"  : int @ (D, B)  alignments (D, B)  span 70-74  tree int@(D, B)
+  %8 literal "1"  : int  span 77-78  tree int
+  %9 lift  : int @ (D, B)  alignments (D, B)  zip_depth 0  span 77-78  tree int@(D, B)
+  %10 binary_expr "="  : bool @ (D, B)  alignments (D, B)  span 70-78  tree bool@(D, B)
+  %11 filter  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, E)  alignments (D, E)  span 69-79  tree struct@(D, E){year: int, modules: struct@(C){code: text, credits: int}}
+  %12 aggregate "single"  : {year: int, modules: {code: text, credits: int} @ (F,)} @ (D,)  alignments (D)  span 57-80  tree struct@(D){year: int, modules: struct@(F){code: text, credits: int}}
+  %13 projection  : {y: {year: int, modules: {code: text, credits: int} @ (F,)}} @ (D,)  alignments (D)  span 52-81  tree struct@(D){y: struct{year: int, modules: struct@(F){code: text, credits: int}}}
+  %14 aggregate "single"  : {y: {year: int, modules: {code: text, credits: int} @ (G,)}}  span 0-82  tree struct{y: struct{year: int, modules: struct@(G){code: text, credits: int}}}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 producer
+  %8 -> %9 producer
+  %6 -> %9 donor shape=true
+  %7 -> %10 left
+  %9 -> %10 right
+  %6 -> %11 input
+  %10 -> %11 predicate
+  %11 -> %12 operand
+  %5 -> %13 input shape=true
+  %12 -> %13 y
+  %13 -> %14 operand
+result type struct{y: struct{year: int, modules: struct@(G){code: text, credits: int}}}
+result {"y":{"year":1,"modules":[{"code":"EE101","credits":15},{"code":"EE102","credits":30}]}}
+hover
+  0-82 struct{y: struct{year: int, modules: struct@(A){code: text, credits: int}}}
+  7-81 struct@(B){y: struct{year: int, modules: struct@(C){code: text, credits: int}}}
+  7-52 struct@(B){name: text, years: struct@(D){year: int, modules: struct@(E){code: text, credits: int}}}
+  7-14 struct@(F){name: text, years: struct@(D){year: int, modules: struct@(E){code: text, credits: int}}}
+  15-51 bool@(F)
+  15-19 text@(F)
+  22-51 text@(F)
+  54-80 struct@(B){year: int, modules: struct@(C){code: text, credits: int}}
+  57-80 struct@(B){year: int, modules: struct@(C){code: text, credits: int}}
+  64-79 struct@(B, G){year: int, modules: struct@(E){code: text, credits: int}}
+  64-69 struct@(B, D){year: int, modules: struct@(E){code: text, credits: int}}
+  70-78 bool@(B, D)
+  70-74 int@(B, D)
+  77-78 int@(B, D)
+
+query "courses.(single(courses.(courses))).title"
+error execution at (none): "single needs exactly one element, got 3 elements"
+hover
+  0-41 text@(A, B)
+  0-35 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  9-34 struct@(A, B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  16-33 struct@(A, A, A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  16-23 struct@(A, A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  25-32 struct@(A, A, A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "courses.(o => single(courses[title = o.title])).lectures.title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+  %3 = field_access %2 "title" : text @ (A, A)
+  %4 = lift %1 to %2 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+  %5 = field_access %4 "title" : text @ (A, A)
+  %6 = binary_expr = %3 %5 : bool @ (A, A)
+  %7 = filter %2 by %6 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
+  %8 = aggregate single %7 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (A,)
+  %9 = field_access %8 "lectures" : {week: int, title: text} @ (A, E)
+  %10 = field_access %9 "title" : text @ (A, E)
+graph root %10
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 21-28  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %2 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)  alignments (A, A)  zip_depth 0  span 21-28  tree struct@(A, A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %3 field_access "title"  : text @ (A, A)  alignments (A, A)  span 29-34  tree text@(A, A)
+  %4 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)  alignments (A, A)  zip_depth 1  span 37-38  tree struct@(A, A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %5 field_access "title"  : text @ (A, A)  alignments (A, A)  span 37-44  tree text@(A, A)
+  %6 binary_expr "="  : bool @ (A, A)  alignments (A, A)  span 29-44  tree bool@(A, A)
+  %7 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)  alignments (A, D)  span 28-45  tree struct@(A, D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %8 aggregate "single"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)} @ (A,)  alignments (A)  span 14-46  tree struct@(A){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  %9 field_access "lectures"  : {week: int, title: text} @ (A, E)  alignments (A, E)  span 0-56  tree struct@(A, E){week: int, title: text}
+  %10 field_access "title"  : text @ (A, E)  alignments (A, E)  span 0-62  tree text@(A, E)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 producer
+  %1 -> %4 producer
+  %2 -> %4 donor shape=true
+  %4 -> %5 producer
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 operand
+  %8 -> %9 producer
+  %9 -> %10 producer
+result type text@(A, E)
+result [["Continuous-Time Signals","Fourier Series","Laplace Transforms"],["Entropy","Mutual Information","Channel Capacity"],["CMOS Logic","Layout","Timing"]]
+hover
+  0-62 text@(A, B)
+  0-56 struct@(A, B){week: int, title: text}
+  0-47 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  9-10 struct@(A){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  14-46 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  21-45 struct@(A, F){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  21-28 struct@(A, A){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  29-44 bool@(A, A)
+  29-34 text@(A, A)
+  37-44 text@(A, A)
+  37-38 struct@(A, A){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+
+query "sum(single(degrees[name = \\"MSc Communications\\"].years.year))"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MSc Communications' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %7 = field_access %6 "year" : int @ (D, B)
+  %8 = aggregate single %7 : int @ (E,)
+  %9 = aggregate sum %8 : int
+graph root %9
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 11-18  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 19-23  tree text@(A)
+  %2 literal "\\"MSc Communications\\""  : text  span 26-46  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 26-46  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 19-46  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 18-47  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 11-53  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 field_access "year"  : int @ (D, B)  alignments (D, B)  span 11-58  tree int@(D, B)
+  %8 aggregate "single"  : int @ (E,)  alignments (E)  span 4-59  tree int@(E)
+  %9 aggregate "sum"  : int  span 0-60  tree int
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 producer
+  %7 -> %8 operand
+  %8 -> %9 operand
+result type int
+result 0
+hover
+  0-60 int
+  4-59 int@(A)
+  11-58 int@(B, C)
+  11-53 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+  11-47 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  11-18 struct@(E){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  19-46 bool@(E)
+  19-23 text@(E)
+  26-46 text@(E)
+
+query "flatten(single(degrees[name = \\"MEng Electronic Engineering\\"].years).modules).code"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MEng Electronic Engineering' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = field_access %5 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
+  %7 = aggregate single %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+  %8 = field_access %7 "modules" : {code: text, credits: int} @ (E, C)
+  %9 = flatten %8 : {code: text, credits: int} @ (F,)
+  %10 = field_access %9 "code" : text @ (F,)
+graph root %10
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 15-22  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 23-27  tree text@(A)
+  %2 literal "\\"MEng Electronic Engineering\\""  : text  span 30-59  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 30-59  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 23-59  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 22-60  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)  alignments (D, B)  span 15-66  tree struct@(D, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %7 aggregate "single"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)  alignments (E)  span 8-67  tree struct@(E){year: int, modules: struct@(C){code: text, credits: int}}
+  %8 field_access "modules"  : {code: text, credits: int} @ (E, C)  alignments (E, C)  span 8-75  tree struct@(E, C){code: text, credits: int}
+  %9 flatten  : {code: text, credits: int} @ (F,)  alignments (F)  span 0-76  tree struct@(F){code: text, credits: int}
+  %10 field_access "code"  : text @ (F,)  alignments (F)  span 0-81  tree text@(F)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 operand
+  %7 -> %8 producer
+  %8 -> %9 input
+  %9 -> %10 producer
+result type text@(F)
+result ["EE101","EE102","EE201"]
+hover
+  0-81 text@(A)
+  0-76 struct@(A){code: text, credits: int}
+  8-75 struct@(B, C){code: text, credits: int}
+  8-67 struct@(B){year: int, modules: struct@(C){code: text, credits: int}}
+  15-66 struct@(D, E){year: int, modules: struct@(C){code: text, credits: int}}
+  15-60 struct@(D){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  15-22 struct@(F){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  23-59 bool@(F)
+  23-27 text@(F)
+  30-59 text@(F)
+
+query "{a: single(degrees[name = \\"nope\\"]).name, b: 1}.b"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'nope' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  %7 = field_access %6 "name" : text
+  %8 = literal 1 : int
+  %9 = projection {a: %7, b: %8} : {a: text, b: int}
+  %10 = field_access %9 "b" : int
+graph root %10
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 11-18  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 19-23  tree text@(A)
+  %2 literal "\\"nope\\""  : text  span 26-32  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 26-32  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 19-32  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 18-33  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}  span 4-34  tree struct{name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  %7 field_access "name"  : text  span 4-39  tree text
+  %8 literal "1"  : int  span 44-45  tree int
+  %9 projection  : {a: text, b: int}  span 0-46  tree struct{a: text, b: int}
+  %10 field_access "b"  : int  span 0-48  tree int
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+  %7 -> %9 a
+  %8 -> %9 b
+  %9 -> %10 producer
+result type int
+result 1
+hover
+  0-48 int
+  0-46 struct{a: text, b: int}
+  1-39 text
+  4-39 text
+  4-34 struct{name: text, years: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}
+  11-33 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  11-18 struct@(E){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  19-32 bool@(E)
+  19-23 text@(E)
+  26-32 text@(E)
+  41-45 int
+  44-45 int
+
+query "single(degrees[name = \\"nope\\"])"
+error execution at (none): "single needs exactly one element, got 0 elements"
+hover
+  0-30 struct{name: text, years: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}
+  7-29 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  7-14 struct@(E){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  15-28 bool@(E)
+  15-19 text@(E)
+  22-28 text@(E)
+
+query "single(staff)"
+error execution at (none): "single needs exactly one element, got 3 elements"
+hover
+  0-13 struct{name: text, title: text}
+  7-12 struct@(A){name: text, title: text}
+
+query "degrees.(single(years))"
+error execution at (none): "single needs exactly one element, got 2 elements"
+hover
+  0-23 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  0-7 struct@(A){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  9-22 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  16-21 struct@(A, C){year: int, modules: struct@(D){code: text, credits: int}}
+
+query "group(results, by: {student_name}, into: {g: single(grade)})"
+error execution at (none): "single needs exactly one element, got 2 elements"
+hover
+  0-60 struct@(A){student_name: text, g: int}
+  6-13 struct@(B){student_name: text, course_title: text, grade: int}
+  15-33 struct@(B){student_name: text}
+  19-33 struct@(B){student_name: text}
+  20-32 text@(B)
+  35-59 struct@(A){g: int}
+  41-59 struct@(A){g: int}
+  42-58 int@(A)
+  45-58 int@(A)
+  52-57 int@(A, C)
+
+query "group(results, by: {grade}, into: {r: single(it)})"
+plan
+  %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+  %1 = field_access %0 "grade" : int @ (A,)
+  %2 = projection from %0 {grade: %1} : {grade: int} @ (A,)
+  %3 = group %0 by %2 : {key: {grade: int}, value: {student_name: text, course_title: text} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {grade: int} @ (B,)
+  %5 = field_access %4 "grade" : int @ (B,)
+  %6 = field_access %3 "value" : {student_name: text, course_title: text} @ (B, C)
+  %7 = aggregate single %6 : {student_name: text, course_title: text} @ (B,)
+  %8 = projection from %4 {r: %7} : {r: {student_name: text, course_title: text}} @ (B,)
+  %9 = field_access %8 "r" : {student_name: text, course_title: text} @ (B,)
+  %10 = projection from %3 {grade: %5, r: %9} : {grade: int, r: {student_name: text, course_title: text}} @ (B,)
+graph root %10
+  %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
+  %1 field_access "grade"  : int @ (A,)  alignments (A)  span 20-25  tree int@(A)
+  %2 projection  : {grade: int} @ (A,)  alignments (A)  span 19-26  tree struct@(A){grade: int}
+  %3 group  : {key: {grade: int}, value: {student_name: text, course_title: text} @ (C,)} @ (B,)  alignments (B)  span 0-50  tree struct@(B){key: struct{grade: int}, value: struct@(C){student_name: text, course_title: text}}
+  %4 field_access "key"  : {grade: int} @ (B,)  alignments (B)  span 0-50  tree struct@(B){grade: int}
+  %5 field_access "grade"  : int @ (B,)  alignments (B)  span 20-25  tree int@(B)
+  %6 field_access "value"  : {student_name: text, course_title: text} @ (B, C)  alignments (B, C)  span 45-47  tree struct@(B, C){student_name: text, course_title: text}
+  %7 aggregate "single"  : {student_name: text, course_title: text} @ (B,)  alignments (B)  span 38-48  tree struct@(B){student_name: text, course_title: text}
+  %8 projection  : {r: {student_name: text, course_title: text}} @ (B,)  alignments (B)  span 34-49  tree struct@(B){r: struct{student_name: text, course_title: text}}
+  %9 field_access "r"  : {student_name: text, course_title: text} @ (B,)  alignments (B)  span 35-48  tree struct@(B){student_name: text, course_title: text}
+  %10 projection  : {grade: int, r: {student_name: text, course_title: text}} @ (B,)  alignments (B)  span 0-50  tree struct@(B){grade: int, r: struct{student_name: text, course_title: text}}
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 grade
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 operand
+  %4 -> %8 input shape=true
+  %7 -> %8 r
+  %8 -> %9 producer
+  %3 -> %10 input shape=true
+  %5 -> %10 grade
+  %9 -> %10 r
+result type struct@(B){grade: int, r: struct{student_name: text, course_title: text}}
+result [{"grade":91,"r":{"student_name":"Ada","course_title":"Signals and Systems"}},{"grade":88,"r":{"student_name":"Grace","course_title":"Information Theory"}},{"grade":94,"r":{"student_name":"Katherine","course_title":"VLSI Design"}},{"grade":89,"r":{"student_name":"Ada","course_title":"Information Theory"}}]
+hover
+  0-50 struct@(A){grade: int, r: struct{student_name: text, course_title: text}}
+  6-13 struct@(B){student_name: text, course_title: text, grade: int}
+  15-26 struct@(B){grade: int}
+  19-26 struct@(B){grade: int}
+  20-25 int@(B)
+  28-49 struct@(A){r: struct{student_name: text, course_title: text}}
+  34-49 struct@(A){r: struct{student_name: text, course_title: text}}
+  35-48 struct@(A){student_name: text, course_title: text}
+  38-48 struct@(A){student_name: text, course_title: text}
+  45-47 struct@(A, C){student_name: text, course_title: text}
+
+query "degrees[name = \\"MSc Communications\\"] | single(it)"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MSc Communications' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+graph root %6
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 8-12  tree text@(A)
+  %2 literal "\\"MSc Communications\\""  : text  span 15-35  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 15-35  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 8-35  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 7-36  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}  span 39-49  tree struct{name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+result type struct{name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+result {"name":"MSc Communications","years":[]}
+hover
+  0-49 struct{name: text, years: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}
+  0-36 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  0-7 struct@(E){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  8-35 bool@(E)
+  8-12 text@(E)
+  15-35 text@(E)
+  39-49 struct{name: text, years: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}
+  46-48 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+
+query "degrees[name = \\"MSc Communications\\"] | d => single(d).years"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'MSc Communications' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
+  %6 = aggregate single %5 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}
+  %7 = field_access %6 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)
+graph root %7
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 8-12  tree text@(A)
+  %2 literal "\\"MSc Communications\\""  : text  span 15-35  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 15-35  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 8-35  tree bool@(A)
+  %5 filter  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)  alignments (D)  span 7-36  tree struct@(D){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %6 aggregate "single"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)}  span 44-53  tree struct{name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+  %7 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E,)  alignments (E)  span 44-59  tree struct@(E){year: int, modules: struct@(C){code: text, credits: int}}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+result type struct@(E){year: int, modules: struct@(C){code: text, credits: int}}
+result []
+hover
+  0-59 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  0-36 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  0-7 struct@(E){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  8-35 bool@(E)
+  8-12 text@(E)
+  15-35 text@(E)
+  39-40 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+  44-59 struct@(A){year: int, modules: struct@(B){code: text, credits: int}}
+  44-53 struct{name: text, years: struct@(A){year: int, modules: struct@(B){code: text, credits: int}}}
+  51-52 struct@(C){name: text, years: struct@(D){year: int, modules: struct@(B){code: text, credits: int}}}
+
+query "single(5)"
+error annotation at 0-9: "aggregate 'single' operand has nothing to fold beneath the enclosing context"
+  1 | single(5)
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "degrees.(single(name))"
+error annotation at 9-21: "aggregate 'single' operand has nothing to fold beneath the enclosing context"
+  1 | degrees.(single(name))
+    |          ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "single(single(students))"
+error annotation at 0-24: "aggregate 'single' operand has nothing to fold beneath the enclosing context"
+  1 | single(single(students))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
 `;
 
 exports[`python/tests/queries.py > BINDER_EQUIVALENCES 1`] = `
@@ -30076,6 +31769,478 @@ error annotation at 0-6: "steps on a list of optional lists are not supported ye
 check error: the run's error
 hover (none)
 
+query "single(marks[(it ?? 0) = 8])"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = literal 0 : int
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+  %3 = coalesce %0 %2 to_float False : int @ (A,)
+  %4 = literal 8 : int
+  %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
+  %6 = binary_expr = %3 %5 : bool @ (A,)
+  %7 = filter %0 by %6 : int? @ (B,)
+  %8 = aggregate single %7 : int?
+graph root %8
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 7-12  tree int?@(A)
+  %1 literal "0"  : int  span 20-21  tree int
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 20-21  tree int@(A)
+  %3 coalesce  : int @ (A,)  alignments (A)  span 14-21  tree int@(A) other to_float=false
+  %4 literal "8"  : int  span 25-26  tree int
+  %5 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 25-26  tree int@(A)
+  %6 binary_expr "="  : bool @ (A,)  alignments (A)  span 13-26  tree bool@(A)
+  %7 filter  : int? @ (B,)  alignments (B)  span 12-27  tree int?@(B)
+  %8 aggregate "single"  : int?  span 0-28  tree int?
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 value
+  %2 -> %3 fallback
+  %4 -> %5 producer
+  %0 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %0 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 operand
+result type int?
+result 8
+hover
+  0-28 int?
+  7-27 int?@(A)
+  7-12 int?@(B)
+  13-26 bool@(B)
+  14-21 int@(B)
+  14-16 int?@(B)
+  20-21 int@(B)
+  25-26 int@(B)
+
+query "single(marks[not has_value(it)])"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = unary_expr not %1 : bool @ (A,)
+  %3 = filter %0 by %2 : int? @ (B,)
+  %4 = aggregate single %3 : int?
+graph root %4
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 7-12  tree int?@(A)
+  %1 has_value  : bool @ (A,)  alignments (A)  span 17-30  tree bool@(A)
+  %2 unary_expr "not"  : bool @ (A,)  alignments (A)  span 13-30  tree bool@(A)
+  %3 filter  : int? @ (B,)  alignments (B)  span 12-31  tree int?@(B)
+  %4 aggregate "single"  : int?  span 0-32  tree int?
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 operand
+result type int?
+result null
+hover
+  0-32 int?
+  7-31 int?@(A)
+  7-12 int?@(B)
+  13-30 bool@(B)
+  17-30 bool@(B)
+  27-29 int?@(B)
+
+query "single(marks[not has_value(it)]) ?? 3"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = unary_expr not %1 : bool @ (A,)
+  %3 = filter %0 by %2 : int? @ (B,)
+  %4 = aggregate single %3 : int?
+  %5 = literal 3 : int
+  %6 = coalesce %4 %5 to_float False : int
+graph root %6
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 7-12  tree int?@(A)
+  %1 has_value  : bool @ (A,)  alignments (A)  span 17-30  tree bool@(A)
+  %2 unary_expr "not"  : bool @ (A,)  alignments (A)  span 13-30  tree bool@(A)
+  %3 filter  : int? @ (B,)  alignments (B)  span 12-31  tree int?@(B)
+  %4 aggregate "single"  : int?  span 0-32  tree int?
+  %5 literal "3"  : int  span 36-37  tree int
+  %6 coalesce  : int  span 0-37  tree int other to_float=false
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 operand
+  %4 -> %6 value
+  %5 -> %6 fallback
+result type int
+result 3
+hover
+  0-37 int
+  0-32 int?
+  7-31 int?@(A)
+  7-12 int?@(B)
+  13-30 bool@(B)
+  17-30 bool@(B)
+  27-29 int?@(B)
+  36-37 int
+
+query "has_value(single(marks[not has_value(it)]))"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = unary_expr not %1 : bool @ (A,)
+  %3 = filter %0 by %2 : int? @ (B,)
+  %4 = aggregate single %3 : int?
+  %5 = has_value %4 : bool
+graph root %5
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 17-22  tree int?@(A)
+  %1 has_value  : bool @ (A,)  alignments (A)  span 27-40  tree bool@(A)
+  %2 unary_expr "not"  : bool @ (A,)  alignments (A)  span 23-40  tree bool@(A)
+  %3 filter  : int? @ (B,)  alignments (B)  span 22-41  tree int?@(B)
+  %4 aggregate "single"  : int?  span 10-42  tree int?
+  %5 has_value  : bool  span 0-43  tree bool
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 operand
+  %4 -> %5 operand
+result type bool
+result false
+hover
+  0-43 bool
+  10-42 int?
+  17-41 int?@(A)
+  17-22 int?@(B)
+  23-40 bool@(B)
+  27-40 bool@(B)
+  37-39 int?@(B)
+
+query "single(rows)"
+error execution at (none): "single needs exactly one element, got 3 elements"
+hover
+  0-12 struct?{f: int}
+  7-11 struct?@(A){f: int}
+
+query "single(rows[not has_value(it)])"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = unary_expr not %1 : bool @ (A,)
+  %3 = filter %0 by %2 : {f: int}? @ (B,)
+  %4 = aggregate single %3 : {f: int}?
+graph root %4
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 7-11  tree struct?@(A){f: int}
+  %1 has_value  : bool @ (A,)  alignments (A)  span 16-29  tree bool@(A)
+  %2 unary_expr "not"  : bool @ (A,)  alignments (A)  span 12-29  tree bool@(A)
+  %3 filter  : {f: int}? @ (B,)  alignments (B)  span 11-30  tree struct?@(B){f: int}
+  %4 aggregate "single"  : {f: int}?  span 0-31  tree struct?{f: int}
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 operand
+result type struct?{f: int}
+result null
+hover
+  0-31 struct?{f: int}
+  7-30 struct?@(A){f: int}
+  7-11 struct?@(B){f: int}
+  12-29 bool@(B)
+  16-29 bool@(B)
+  26-28 struct?@(B){f: int}
+
+query "single(transcripts[not has_value(it)])"
+plan
+  %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = unary_expr not %1 : bool @ (A,)
+  %3 = filter %0 by %2 : {marks: int? @ (B,)}? @ (C,)
+  %4 = aggregate single %3 : {marks: int? @ (D,)}?
+graph root %4
+  %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 7-18  tree struct?@(A){marks: int?@(B)}
+  %1 has_value  : bool @ (A,)  alignments (A)  span 23-36  tree bool@(A)
+  %2 unary_expr "not"  : bool @ (A,)  alignments (A)  span 19-36  tree bool@(A)
+  %3 filter  : {marks: int? @ (B,)}? @ (C,)  alignments (C)  span 18-37  tree struct?@(C){marks: int?@(B)}
+  %4 aggregate "single"  : {marks: int? @ (D,)}?  span 0-38  tree struct?{marks: int?@(D)}
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 operand
+result type struct?{marks: int?@(D)}
+result null
+hover
+  0-38 struct?{marks: int?@(A)}
+  7-37 struct?@(B){marks: int?@(C)}
+  7-18 struct?@(D){marks: int?@(C)}
+  19-36 bool@(D)
+  23-36 bool@(D)
+  33-35 struct?@(D){marks: int?@(C)}
+
+query "single(people[name = \\"Bo\\"]).scores"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'Bo' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %6 = aggregate single %5 : {name: text, age: int?, address: {city: text}?, scores: int @ (D?,)}
+  %7 = field_access %6 "scores" : int @ (D?,)
+graph root %7
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 7-13  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 14-18  tree text@(A)
+  %2 literal "\\"Bo\\""  : text  span 21-25  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 21-25  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 14-25  tree bool@(A)
+  %5 filter  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 13-26  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %6 aggregate "single"  : {name: text, age: int?, address: {city: text}?, scores: int @ (D?,)}  span 0-27  tree struct{name: text, age: int?, address: struct?{city: text}, scores: int@(D?)}
+  %7 field_access "scores"  : int @ (D?,)  alignments (D)  span 0-34  tree int@(D?)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+result type int@(D?)
+result null
+hover
+  0-34 int@(A?)
+  0-27 struct{name: text, age: int?, address: struct?{city: text}, scores: int@(A?)}
+  7-26 struct@(B){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  7-13 struct@(D){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  14-25 bool@(D)
+  14-18 text@(D)
+  21-25 text@(D)
+
+query "single(people[name = \\"Bo\\"].scores)"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'Bo' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %6 = field_access %5 "scores" : int @ (C, B?)
+  %7 = aggregate single %6 : int @ (D?,)
+graph root %7
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 7-13  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 14-18  tree text@(A)
+  %2 literal "\\"Bo\\""  : text  span 21-25  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 21-25  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 14-25  tree bool@(A)
+  %5 filter  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 13-26  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %6 field_access "scores"  : int @ (C, B?)  alignments (C, B)  span 7-33  tree int@(C, B?)
+  %7 aggregate "single"  : int @ (D?,)  alignments (D)  span 0-34  tree int@(D?)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 operand
+result type int@(D?)
+result null
+hover
+  0-34 int@(A?)
+  7-33 int@(B, C?)
+  7-26 struct@(B){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  7-13 struct@(D){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  14-25 bool@(D)
+  14-18 text@(D)
+  21-25 text@(D)
+
+query "single(people[name = \\"Ada\\"].address)"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'Ada' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %6 = field_access %5 "address" : {city: text}? @ (C,)
+  %7 = aggregate single %6 : {city: text}?
+graph root %7
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 7-13  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 14-18  tree text@(A)
+  %2 literal "\\"Ada\\""  : text  span 21-26  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 21-26  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 14-26  tree bool@(A)
+  %5 filter  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 13-27  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %6 field_access "address"  : {city: text}? @ (C,)  alignments (C)  span 7-35  tree struct?@(C){city: text}
+  %7 aggregate "single"  : {city: text}?  span 0-36  tree struct?{city: text}
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 operand
+result type struct?{city: text}
+result {"city":"London"}
+hover
+  0-36 struct?{city: text}
+  7-35 struct?@(A){city: text}
+  7-27 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  7-13 struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  14-26 bool@(C)
+  14-18 text@(C)
+  21-26 text@(C)
+
+query "single(nested)"
+error execution at (none): "single needs exactly one element, got 3 elements"
+hover
+  0-14 int@(A?)
+  7-13 int@(B, C?)
+
+query "people.(single(scores))"
+error annotation at 8-22: "aggregate 'single' of an optional list is not supported yet"
+  1 | people.(single(scores))
+    |         ^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "single(ys)"
+error annotation at 0-10: "aggregate 'single' of an optional list is not supported yet"
+  1 | single(ys)
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "people.(single(people[name = \\"Bo\\"].scores))"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, A)
+  %3 = field_access %2 "name" : text @ (A, A)
+  %4 = literal 'Bo' : text
+  %5 = lift %4 to %2 zip_depth 0 : text @ (A, A)
+  %6 = binary_expr = %3 %5 : bool @ (A, A)
+  %7 = filter %2 by %6 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, C)
+  %8 = field_access %7 "scores" : int @ (A, C, B?)
+  %9 = aggregate single %8 : int @ (A, D?)
+graph root %9
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 15-21  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %2 lift  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, A)  alignments (A, A)  zip_depth 0  span 15-21  tree struct@(A, A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %3 field_access "name"  : text @ (A, A)  alignments (A, A)  span 22-26  tree text@(A, A)
+  %4 literal "\\"Bo\\""  : text  span 29-33  tree text
+  %5 lift  : text @ (A, A)  alignments (A, A)  zip_depth 0  span 29-33  tree text@(A, A)
+  %6 binary_expr "="  : bool @ (A, A)  alignments (A, A)  span 22-33  tree bool@(A, A)
+  %7 filter  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, C)  alignments (A, C)  span 21-34  tree struct@(A, C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %8 field_access "scores"  : int @ (A, C, B?)  alignments (A, C, B)  span 15-41  tree int@(A, C, B?)
+  %9 aggregate "single"  : int @ (A, D?)  alignments (A, D)  span 8-42  tree int@(A, D?)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 producer
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 producer
+  %8 -> %9 operand
+result type int@(A, D?)
+result [null,null,null]
+hover
+  0-43 int@(A, B?)
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  8-42 int@(A, B?)
+  15-41 int@(A, D, C?)
+  15-34 struct@(A, D){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  15-21 struct@(A, A){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  22-33 bool@(A, A)
+  22-26 text@(A, A)
+  29-33 text@(A, A)
+
+query "has_value(single(people[name = \\"Bo\\"].scores))"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'Bo' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %6 = field_access %5 "scores" : int @ (C, B?)
+  %7 = aggregate single %6 : int @ (D?,)
+  %8 = has_value %7 : bool
+graph root %8
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 17-23  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 24-28  tree text@(A)
+  %2 literal "\\"Bo\\""  : text  span 31-35  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 31-35  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 24-35  tree bool@(A)
+  %5 filter  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 23-36  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %6 field_access "scores"  : int @ (C, B?)  alignments (C, B)  span 17-43  tree int@(C, B?)
+  %7 aggregate "single"  : int @ (D?,)  alignments (D)  span 10-44  tree int@(D?)
+  %8 has_value  : bool  span 0-45  tree bool
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 operand
+  %7 -> %8 operand
+result type bool
+result false
+hover
+  0-45 bool
+  10-44 int@(A?)
+  17-43 int@(B, C?)
+  17-36 struct@(B){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  17-23 struct@(D){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  24-35 bool@(D)
+  24-28 text@(D)
+  31-35 text@(D)
+
+query "single(people[name = \\"Ada\\"].scores)!"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'Ada' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %6 = field_access %5 "scores" : int @ (C, B?)
+  %7 = aggregate single %6 : int @ (D?,)
+  %8 = assert_present %7 depth 0 : int @ (D,)
+graph root %8
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 7-13  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 14-18  tree text@(A)
+  %2 literal "\\"Ada\\""  : text  span 21-26  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 21-26  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 14-26  tree bool@(A)
+  %5 filter  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 13-27  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %6 field_access "scores"  : int @ (C, B?)  alignments (C, B)  span 7-34  tree int@(C, B?)
+  %7 aggregate "single"  : int @ (D?,)  alignments (D)  span 0-35  tree int@(D?)
+  %8 assert_present  : int @ (D,)  alignments (D)  span 0-36  tree int@(D) other depth=0
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %6 -> %7 operand
+  %7 -> %8 operand
+result type int@(D)
+result [3,4]
+hover
+  0-36 int@(A)
+  0-35 int@(A?)
+  7-34 int@(B, C?)
+  7-27 struct@(B){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  7-13 struct@(D){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+  14-26 bool@(D)
+  14-18 text@(D)
+  21-26 text@(D)
+
 `;
 
 exports[`python/tests/queries.py > PIPE_EQUIVALENCES 1`] = `
@@ -38296,6 +40461,49 @@ hover
   44-60 float@(A, B, C)
   44-49 float@(A, B, C)
   52-60 int@(A, B, C)
+
+query "single(customers[email = \\"bob@example.com\\"]).orders.status"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "email" : text @ (A,)
+  %2 = literal 'bob@example.com' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
+  %6 = aggregate single %5 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)}
+  %7 = field_access %6 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)
+  %8 = field_access %7 "status" : text @ (F,)
+graph root %8
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 7-16  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "email"  : text @ (A,)  alignments (A)  span 17-22  tree text@(A)
+  %2 literal "\\"bob@example.com\\""  : text  span 25-42  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 25-42  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 17-42  tree bool@(A)
+  %5 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 16-43  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %6 aggregate "single"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)}  span 0-44  tree struct{id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %7 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)  alignments (F)  span 0-51  tree struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %8 field_access "status"  : text @ (F,)  alignments (F)  span 0-58  tree text@(F)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+  %7 -> %8 producer
+result type text@(F)
+result ["shipped"]
+hover
+  0-58 text@(A)
+  0-51 struct@(A){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}
+  0-44 struct{id: int, name: text, email: text, country: text, phone: text?, orders: struct@(A){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
+  7-43 struct@(D){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(E){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
+  7-16 struct@(F){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(E){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
+  17-42 bool@(F)
+  17-22 text@(F)
+  25-42 text@(F)
 
 query "group(customers, by: {country}).{country, n: count(value)}"
 plan

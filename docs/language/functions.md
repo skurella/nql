@@ -13,7 +13,7 @@ A call is a function's name and its arguments: `count(orders)`,
 
 | Kind | Functions | What it takes |
 | --- | --- | --- |
-| [Aggregate](aggregates.md) | `count`, `sum`, `avg`, `min`, `max`, `any`, `all` | A list; gives one value from its immediate elements. |
+| [Aggregate](aggregates.md) | `count`, `single`, `sum`, `avg`, `min`, `max`, `any`, `all` | A list; gives one value from its immediate elements. |
 | List function | [`group`](group.md), [`flatten`](flatten.md) | The list as it is: `group` groups its immediate elements. |
 | Null check | [`has_value`](resolving-optional-values.md) | A value; it is not applied per element of a list. |
 

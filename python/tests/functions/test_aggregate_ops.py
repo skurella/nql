@@ -1,5 +1,6 @@
 import pytest
 
+from nql.errors import ExecutionError
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
 from nql.functions.kernels import AggregateSignature
@@ -108,7 +109,21 @@ def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
     assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
 
 
-# --- signature_for: elements only count takes -------------------------------------
+# --- signature_for: single -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("element", [INT, FLOAT, *NON_NUMERIC_ELEMENTS])
+def test_single_gives_its_element_type(element: ElementType) -> None:
+    assert _result("single", _one(element)) == _one(element)
+    assert _result("single", _one(element, optional=True)) == _one(element, optional=True)
+
+
+def test_single_gives_a_list_element_as_it_is() -> None:
+    lists = NqlType(INT, (Axis(table_alignment(), optional=True),), optional=False)
+    assert _result("single", lists) == lists
+
+
+# --- signature_for: elements only count and single take ------------------------------
 
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg", "any", "all"])
@@ -134,6 +149,22 @@ def test_count_apply_counts_struct_rows() -> None:
 
 def test_count_apply_counts_scalar_rows() -> None:
     assert _apply("count", INT, [10, 20, 30]) == 3
+
+
+# --- apply: single --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("element", [7, None, ErrorValue("boom"), [1, 2], {"a": 1}])
+def test_single_apply_gives_its_one_element_as_is(element: object) -> None:
+    assert _apply("single", INT, [element]) == element  # type: ignore[list-item]
+
+
+@pytest.mark.parametrize(("values", "count"), [([], 0), ([1, 2], 2), ([1, ErrorValue("x")], 2)])
+def test_single_apply_rejects_any_other_number_of_elements(
+    values: list[object], count: int
+) -> None:
+    with pytest.raises(ExecutionError, match=f"exactly one element, got {count} elements"):
+        _apply("single", INT, values)  # type: ignore[arg-type]
 
 
 # --- apply: sum ---------------------------------------------------------------
@@ -243,7 +274,7 @@ def test_registry_has_all_ops() -> None:
     aggregates = {
         name for name, function in LIST_FUNCTIONS.items() if isinstance(function, AggregateFunction)
     }
-    assert aggregates == {"count", "sum", "min", "max", "avg", "any", "all"}
+    assert aggregates == {"count", "single", "sum", "min", "max", "avg", "any", "all"}
 
 
 def test_registry_op_names_match_keys() -> None:

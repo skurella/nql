@@ -17,11 +17,17 @@ about which rows a list holds. Alignments come from two places:
 - An operator that changes a row set mints a fresh one for its output:
   a filter over `customer @ (A,)` gives `customer @ (A',)`, and `group`
   mints one for its groups and one for `value`. A list literal mints one
-  for its list and for each axis of its elements.
+  for its list and for each axis of its elements. `single` mints one for
+  the first list on each path into the element it gives: the element's
+  own first axis when it is a list, otherwise the first axis of each
+  nested list field. Those lists leave the rows of the folded list they
+  were in; lists that shared an alignment share the fresh one, and the
+  lists inside them keep theirs.
 
 An alignment records its *origin*: the catalog entry it belongs to, or
 what an operator minted it as (a filter's or `flatten`'s rows, `group`'s
-groups, `group`'s `value`, a list literal's lists). Each minted alignment
+groups, `group`'s `value`, a list literal's lists, the lists of the
+element `single` picked). Each minted alignment
 is minted by exactly one node, found by walking the plan.
 
 A reference mints nothing, so an alignment may repeat in a cardinality:
