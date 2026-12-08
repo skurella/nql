@@ -22,8 +22,8 @@ NQL is different. It nests:
 - A struct field's value can be a table:
   `{name: text, orders: table(id: int, total: float)}`.
 - A query can convert a table into a struct-of-slices and back.
-- A projection produces a struct, but a struct field can in turn
-  be the input to another projection.
+- A struct projection produces a struct, but a struct field can in turn
+  be the input to another struct projection.
 
 So in NQL, "operator-shaped" vs "expression-shaped" isn't a clean
 syntactic partition the way it is in SQL — it's a property of the

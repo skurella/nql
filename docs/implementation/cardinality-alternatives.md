@@ -19,7 +19,7 @@ operator structure. For:
 customer.{doubled: age * 2}
 ```
 
-`age * 2` would need to know it is inside a table projection in order to
+`age * 2` would need to know it is inside a struct projection over a table in order to
 run per row. That conflicts with single-tier LQP, where `BinaryExprNode`
 is a peer node with its own output type. Cardinality keeps the row
 context on the expression's type instead.
@@ -41,7 +41,7 @@ No separate wrapper kind is needed.
 
 Column-major storage is attractive for vectorized execution and column
 pruning. But as the primary POC runtime model, it obscures semantics:
-empty projections need out-of-band row counts, nested rows need custom
+empty struct projections need out-of-band row counts, nested rows need custom
 materialization, and user-facing results require conversion.
 
 Row-major execution makes the semantics easy to inspect. The LQP still

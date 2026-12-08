@@ -52,7 +52,7 @@ Where do scalar expressions like `a + 1` or `upper(name)` live in the
 graph?
 
 We've gone with **single-tier**: every computation — scalars,
-struct constructors, projections, scans, filters and lifts
+struct constructors, struct projections, scans, filters and lifts
 — is a top-level LQP node in one DAG. There is no separate
 "expression" tier nested inside operators.
 
@@ -95,7 +95,7 @@ Properties of this design:
 
 - Identity is global: every node — including `FieldAccessNode` —
   is poke-able from the outside.
-- Sharing is *possible* across the whole query — two projections
+- Sharing is *possible* across the whole query — two struct projections
   that both compute `a + 2` off the same struct *can* share the
   same `BinaryExpr` node (and the same `FieldAccess(a)`
   underneath it). In today's builder a name lowers to the node it
@@ -108,7 +108,7 @@ Properties of this design:
   structurally-equal subtrees. The point for the design is that
   single-tier *allows* cross-operator sharing without restructuring
   — two-tier doesn't, regardless of pass.
-- The projection holds only `(name → node)` fields — no nested
+- A `ProjectionNode` holds only `(name → node)` fields — no nested
   expression tree.
 
 The alternative, a two-tier plan whose operators own their
@@ -133,24 +133,24 @@ The builder's type inference is the dispatch table.
 Two nodes do record the length of `K`, as `depth`: `ListLiteralNode`
 and `AssertPresentNode`.
 
-## A projection keeps an edge to its input
+## A `ProjectionNode` keeps an edge to its input
 
 **`ProjectionNode` carries an explicit `input` edge when its
 output cardinality is non-empty.** Singleton struct literals
 (cardinality `()`) leave it `None` and reach their data through
 `FieldAccessNode` children or sibling-ref direct edges
-([how names become edges](name-lowering.md)). A table projection at cardinality `(A,)`
+([how names become edges](name-lowering.md)). A struct projection over a table, at cardinality `(A,)`,
 always points at its input — even when every field already
 references it through a `FieldAccessNode`. The duplicate edge is
 execution-free (memoization de-dupes) but gives the executor a
 uniform shape source for cases where fields don't naturally
 cover the input (`customers.{}`) and serves as the donor for the lifts
-of names and literals in its fields. A struct literal embedded inside a table projection
+of names and literals in its fields. A struct literal embedded inside a struct projection over a table
 also lowers to a `ProjectionNode` with this input edge: for
 `customers.{report: {name: name, totals: sales.total}}`, the inner
-`report` projection uses `customers` as its input edge so it can
+`report` `ProjectionNode` uses `customers` as its input edge so it can
 assemble one report per customer. Every child already starts with the
-projection's cardinality: a name or literal is lifted where it is read
+`ProjectionNode`'s cardinality: a name or literal is lifted where it is read
 ([lifts](lifts.md)). This isn't a
 retreat from "no row-context marker"; the executor still reads the depth of the rows from
 `output_type.cardinality`.
@@ -158,8 +158,8 @@ retreat from "no row-context marker"; the executor still reads the depth of the 
 A struct literal takes the context's input as its input edge, and as
 the donor of its lifts, only when the struct literal itself has
 non-empty cardinality: `customers.{report: {name: name}}` gives the
-inner `report` projection an input edge to `customers`, while
-`{report: {x: 1}}` outside any table remains a singleton projection
+inner `report` `ProjectionNode` an input edge to `customers`, while
+`{report: {x: 1}}` outside any table remains a singleton `ProjectionNode`
 with no input edge.
 
 ## The other nodes
@@ -221,9 +221,9 @@ of `{a: 1}.{b: a, c: b + 2}` above:
   statically known, replace the access with the bound node
   directly. Here that rewrites
   `FieldAccess(Projection{a: Lit(1)}, "a")` to `Lit(1)`,
-  collapsing both the access and the projection dependence.
+  collapsing both the access and the dependence on the struct literal's `ProjectionNode`.
 - *Constant folding*: `BinaryExpr(+, Lit(1), Lit(2)) → Lit(3)`.
-- *Projection elimination*: a passthrough projection whose
+- *Projection elimination*: a passthrough struct projection whose
   fields are all single-source can be replaced by its input.
 
 Both passes treat access nodes as just-another-pattern in the same

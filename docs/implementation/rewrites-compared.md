@@ -35,7 +35,7 @@ DAG until you reach access nodes that bottom out at the input.
 
 - **A:** *intrinsic across the whole query*. Build the BinaryExpr
   once, use it in two places. Even across operators: two
-  projections that compute `upper(name)` from the same input share
+  struct projections that compute `upper(name)` from the same input share
   the LQP node.
 - **B:** intrinsic *within* an operator (expressions are a DAG
   inside). Across operators, you'd have two physical copies — to
@@ -48,19 +48,19 @@ This is the biggest single asymmetry between the designs.
 
 ## Predicate pushdown
 
-> *"Move a filter through a projection that doesn't touch the
+> *"Move a filter through a struct projection that doesn't touch the
 > filter's columns."*
 
 - **A:** the filter is an operator; its predicate is a top-level
   scalar node whose leaves are access nodes reading from some
-  upstream producer. Pushing the filter "below" a projection
-  means the filter operator goes before the projection in the
+  upstream producer. Pushing the filter "below" a struct projection
+  means the filter operator goes before the struct projection in the
   operator graph. The predicate's access nodes may already point
-  past the projection at the upstream producer (since every node
+  past the struct projection at the upstream producer (since every node
   is globally addressable), in which case the rewrite is just
   operator reordering — no edge fix-up.
 - **B:** the filter operator owns its predicate. To push past a
-  projection P, you rewrite each `InputRef` in the predicate from
+  struct projection P, you rewrite each `InputRef` in the predicate from
   `P.x` to `P.input.x` (only valid if P passes `x` through
   unmodified). Then move the filter operator below P. Mechanical,
   local.
@@ -70,7 +70,7 @@ is more "the graph already says it."
 
 ## Projection elimination (drop a passthrough `.{*}`)
 
-- **A:** remove the projection node, which only names other nodes as
+- **A:** remove the struct projection node, which only names other nodes as
   its outputs; every consumer that was reading
   one of its output fields (via `FieldAccess(projection, name)`)
   gets rewritten to read the corresponding input field instead
@@ -93,7 +93,7 @@ users.{*, total: price + 0}.{adults: total > 18}
 And two rewrite rules we want to fire:
 
 1. *Strip `+ 0`*: `BinaryExpr(+, ?expr, Lit(0)) → ?expr`.
-2. *Drop a no-op projection*:
+2. *Drop a no-op struct projection*:
    `Projection(?input, [(name, InputRef(name)) for name in ?input.ports]) → ?input`.
 
 Both rules say the same kind of thing — "match this subgraph
@@ -135,7 +135,7 @@ machinery depends on the design.
   Concretely-concretely: with rule 1 implemented and you spot a
   rewrite that wants to *promote* a scalar simplification into an
   operator-level change (e.g. "this BinaryExpr collapsed to a
-  constant; the projection now has a constant field; therefore
+  constant; the struct projection now has a constant field; therefore
   the downstream filter can be folded") — that's two rule firings
   in two engines with a synchronization step between them, not one
   e-graph saturating to a fixpoint.
@@ -211,22 +211,22 @@ users.{name, doubled_age: age * 2}
   ```
 
   `flatten` concatenates the order and order_item levels into one
-  list of items, and the value projection evaluates
+  list of items, and the projection evaluates
   `price * quantity` once per item, so both operands are fields of
   the same item: columns at the same cardinality. The
   BinaryExpr sees one column-typed input on each side —
   column+column dispatch, unambiguous iteration. `sum(...)` is
   itself a reducing operator that folds the list of items into a
   scalar per outer customer row; the surrounding
-  `customer.{...}` projection sees `lifetime_spend` as a scalar.
+  `customer.{...}` struct projection sees `lifetime_spend` as a scalar.
   At no point is a single BinaryExpr asked "of these two table
   inputs, which iteration are you in?" — NQL's correlation
   primitives always route a multi-table computation through an
   operator that resolves the iteration before any scalar consumer
   reads it.
 
-- **B (two-tier):** the BinaryExpr lives inside the projection's
-  expression fields. The projection has an explicit input edge
+- **B (two-tier):** the BinaryExpr lives inside the struct projection's
+  expression fields. The struct projection has an explicit input edge
   to `users`. The expression's row context is *structural*: an
   expression inside an operator runs in that operator's iteration
   scope. The struct case is the same: the BinaryExpr lives inside

@@ -9,7 +9,7 @@ summary: "Seven queries traced through their types, cardinalities and lifts."
 Each query is traced through its effective types
 ([cardinality](cardinality.md)) and its [lifts](lifts.md).
 
-## Flat Scan and Projection
+## Flat Scan and Struct Projection
 
 Query:
 
@@ -29,11 +29,11 @@ BinaryExpr(age, Lift(Lit(2)), *) : int @ (A,)  # both inputs are @ (A,)
 Projection            : struct{name: text, doubled: int} @ (A,)
 ```
 
-The projection output stores relative field types. That is why the final
+The struct projection output stores relative field types. That is why the final
 type is `struct{name: text, doubled: int} @ (A,)`, not
 `struct{name: text @ (A,), doubled: int @ (A,)} @ (A,)`.
 
-## Chained Projection
+## Chained Struct Projection
 
 Query:
 
@@ -41,13 +41,13 @@ Query:
 customer.{x: age}.{y: x}
 ```
 
-The inner projection:
+The inner struct projection:
 
 ```text
 customer.{x: age} : struct{x: int} @ (A,)
 ```
 
-The outer projection reads `x` through field access:
+The outer struct projection reads `x` through field access:
 
 ```text
 FieldAccess(inner, "x") : int @ (A,)
@@ -60,7 +60,7 @@ struct{y: int} @ (A,)
 ```
 
 The key check is that `x`'s stored field type is `int @ ()`. If it were
-stored as `int @ (A,)`, field access from the outer projection would
+stored as `int @ (A,)`, field access from the outer struct projection would
 double-prepend A.
 
 ## Projecting a nested table field
@@ -79,16 +79,16 @@ customer       : struct{name: text, orders: order row @ (B,)} @ (A,)
 customer.orders: order row @ (A, B)
 ```
 
-The inner projection over orders preserves `(A, B)`:
+The inner struct projection over orders preserves `(A, B)`:
 
 ```text
 orders.{id, total: price * quantity}
   : struct{id: int, total: float} @ (A, B)
 ```
 
-The outer projection has input cardinality `(A,)`. The `orders` field
+The outer struct projection has input cardinality `(A,)`. The `orders` field
 has effective cardinality `(A, B)`, which is a strict extension of the
-outer projection cardinality. Relativizing against `(A,)` stores only the
+outer struct projection cardinality. Relativizing against `(A,)` stores only the
 suffix:
 
 ```text
@@ -100,7 +100,7 @@ customer.{
 That says each customer row has an `orders` field that is many-shaped
 inside the row.
 
-## Outer Reference Inside Nested Projection
+## Outer Reference Inside Nested Struct Projection
 
 ```nql
 customer.{name, orders: orders.{owner: name}}
@@ -112,7 +112,7 @@ Assume `orders` is a nested table field:
 customer : struct{name: text, orders: struct{id: int} @ (B,)} @ (A,)
 ```
 
-Inside the orders projection:
+Inside the orders struct projection:
 
 ```text
 orders input : struct{id: int} @ (A, B)
@@ -164,7 +164,7 @@ Walk-through:
 - `left_table : struct{l_id, ...} @ (A,)`.
 - `right_table : struct{r_id, ...} @ (B,)` — different catalog
   entry, different alignment.
-- Inside the outer projection, the enclosing context is `(A,)`. Reading
+- Inside the outer struct projection, the enclosing context is `(A,)`. Reading
   `right_table` produces `... @ (B,)`; the reference-site lift
   (`zip_depth` 0) prepends A → `... @ (A, B)`. The right_table is now nested under
   each outer row.

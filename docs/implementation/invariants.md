@@ -20,7 +20,7 @@ on. The invariants of the language are in
    types what a node does, and no scalar operator node carries a
    row-context marker (`ListLiteralNode` and `AssertPresentNode` do
    record the length of `K`, as `depth`). Where a struct and a list of structs differ
-   only by type (field access, projection, filter, lift, aggregate,
+   only by type (field access, struct projection, filter, lift, aggregate,
    `group`, `flatten`), the executor reads the depth from the node's
    or its inputs' cardinality, not from the value's runtime shape.
    Operator kernels walk their operands' lists as they find them,
@@ -74,5 +74,5 @@ on. The invariants of the language are in
     query for the playground and other tools. Facts kept for tooling,
     such as the LQP of each AST node and the source span of each LQP
     node, are side tables of the builder, not fields of the nodes.
-15. **A projection has an input edge exactly when its cardinality is
-    non-empty.** [LQP](lqp.md#a-projection-keeps-an-edge-to-its-input)
+15. **A `ProjectionNode` has an input edge exactly when its cardinality is
+    non-empty.** [LQP](lqp.md#a-projectionnode-keeps-an-edge-to-its-input)

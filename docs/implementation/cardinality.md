@@ -20,7 +20,7 @@ inside nested rows. Two design choices shape the model:
 
 - **Single-tier LQP.** Per [LQP](lqp.md),
   `BinaryExprNode(+, l, r)` is a
-  normal LQP node. It does not live inside a projection operator. So the
+  normal LQP node. It does not live inside a struct projection operator. So the
   node's own input and output types must say whether it is scalar or
   pointwise addition. [Lifts](lifts.md#exact-inputs) says what
   it receives.
@@ -143,9 +143,9 @@ BinaryExpr(age, Lift(Lit(2)), *) : int @ (A,)
 Effective types can become field types only after relativizing them
 against the struct being built.
 
-[Worked examples](worked-examples.md#flat-scan-and-projection) traces
+[Worked examples](worked-examples.md#flat-scan-and-struct-projection) traces
 `customer.{name, doubled: age * 2}` in full, and the
-[chained projection](worked-examples.md#chained-projection)
+[chained struct projection](worked-examples.md#chained-struct-projection)
 `customer.{x: age}.{y: x}` shows why the stored type is relative: the
 outer read of `x` composes `(A,) ++ ()`, giving `int @ (A,)`, not
 `int @ (A, A)`.
@@ -180,9 +180,9 @@ singleton will be the explicit slice `[0]`:
 (struct{...} @ (A,))[0] : struct{...} @ ()
 ```
 
-## Projection Relativizes Fields
+## Struct Projection Relativizes Fields
 
-A projection `e.{…}` gives one struct per immediate element of `e`:
+A struct projection `e.{…}` gives one struct per immediate element of `e`:
 its cardinality `C` is that of `e` up to its immediate elements
 ([operator cardinality](operator-cardinality.md)). Each field is
 visited in context `K = C`, so its effective type is `K ++ R`, and it

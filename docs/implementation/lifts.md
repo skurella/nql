@@ -31,7 +31,7 @@ alignments are never compared:
 
 So a name read inside a more deeply many-shaped context is lifted
 where it is read:
-[an outer reference inside a nested projection](worked-examples.md#outer-reference-inside-nested-projection)
+[an outer reference inside a nested struct projection](worked-examples.md#outer-reference-inside-nested-struct-projection)
 works an example.
 
 ## Exact inputs
@@ -61,7 +61,7 @@ operands that are both lists in each row are an error
 
 ## `LiftNode`
 
-The most basic lift repeats a singleton inside a table projection:
+The most basic lift repeats a singleton inside a struct projection over a table:
 
 ```nql
 customer.{tag: 1}
@@ -89,7 +89,7 @@ LiftNode(producer=Lit(1), donor=Scan(customer)) : int @ (A,)
 ```
 
 The same node also handles unrelated values embedded in row-shaped
-projection fields or struct literals:
+struct projection fields or struct literals:
 
 ```nql
 customers.{report: {totals: sales.total}}

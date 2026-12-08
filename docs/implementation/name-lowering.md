@@ -17,13 +17,13 @@ In the plan of `{a: 1}.{b: a, c: b + 2}`
 
 - `b: a` is a `NamedField` whose `expr` is a `NameRef("a")`.
   When the builder visits this `NameRef` it walks the scope and
-  finds `a` in the projection's `input_frame`, which holds the
+  finds `a` in the struct projection's `input_frame`, which holds the
   already-built `Struct`. It lowers the name to a
   `FieldAccessNode(struct, "a")` with that LQP as producer. The
   builder makes one access node per producer and field, however the
   query reads the field (a name, `it.a`, `.a`, `*`). The reads `group`
   builds itself are its own nodes.
-- Visiting `b: a` also enters `b` into the projection's
+- Visiting `b: a` also enters `b` into the struct projection's
   `output_frame`, bound to the LQP just built for it: that
   `FieldAccessNode(struct, "a")`.
 - When `c: b + 2` is built, the inner `NameRef("b")` walks
@@ -37,23 +37,22 @@ In the plan of `{a: 1}.{b: a, c: b + 2}`
 
 ## Where a field is read from
 
-The builder finds a projection's
-[input](lqp.md#a-projection-keeps-an-edge-to-its-input) in the context
+The builder finds a `ProjectionNode`'s
+[input](lqp.md#a-projectionnode-keeps-an-edge-to-its-input) in the context
 of the last frame pushed on the scope ([scope](scope.md)): the parent LQP is the
 context's input (a donor, for an `into:` struct), and there is none
-outside every projection, value projection, filter and `group`
+outside every struct projection, projection, filter and `group`
 argument. When it
-lowers a projection, it first builds the projection input, then builds
-every projection field in a context whose input is
-that input LQP, or a donor with the step's rows (a projection without fields: the
-`ProjectionNode` docstring says when the builder makes one). A value
-projection `x.(e)` is lowered the same way as a single field and has no node of
+lowers a struct projection, it first builds the struct projection input, then builds
+every struct projection field in a context whose input is
+that input LQP, or a donor with the step's rows (a `ProjectionNode` without fields: the
+`ProjectionNode` docstring says when the builder makes one). A projection `x.(e)` is lowered the same way as a single field and has no node of
 its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
 computes one value per element of `x`. Each AST node
 is built exactly once; a name that resolves to a field of an input
 frame's element lowers to `FieldAccessNode(input, field)` over the
 LQP held by the input frame *that resolved the name* — the innermost
-input, or an enclosing projection's, value projection's or filter's
+input, or an enclosing struct projection's, projection's or filter's
 input when the name comes from an outer frame
 (`title` in `courses.{x: labs.{t: title}}`).
 
@@ -63,7 +62,7 @@ current one is wrapped in a `LiftNode`
 
 A step after a filter reads the filter: for
 `customers[age >= 30].{name}`, the predicate's `age` reference lowers to
-`FieldAccess(customers, "age")`; the projection above the filter then
+`FieldAccess(customers, "age")`; the struct projection above the filter then
 reads `FieldAccess(filter, "name")`, so consumers above the filter are
 wired to the filtered value.
 
@@ -74,11 +73,11 @@ resolve through the growing output frame ([scope](scope.md)).
 What the frame holds depends on the kind of field that introduced
 the name:
 
-- A *NamedField* (`b: a + 1` in a projection, or `{a: 1, b: a + 1}`'s
+- A *NamedField* (`b: a + 1` in a struct projection, or `{a: 1, b: a + 1}`'s
   `a` in a struct literal) binds its name to the producer's built
   LQP. A later sibling ref lowers to that LQP — so you get a direct
   edge to the same node, no access wrapper, even from inside a nested
-  projection.
+  struct projection.
   A shorthand field (`{x: 1}.{x}`) is a NamedField too — the parser
   desugars it to `x: x` — so it binds to its `NameRef`'s LQP. That
   `NameRef` usually resolves to a field of the input and lowers to a
@@ -93,7 +92,7 @@ the name:
 
 So a `FieldAccess` appears whenever the consumer is *destructuring*
 a complex-typed producer it sees as an opaque value — including
-both explicit cases (`.foo` syntax, projection fields that read the
+both explicit cases (`.foo` syntax, struct projection fields that read the
 input) and the indirect sibling-ref cases above (a ref to a
 `*`-expanded name, or to a shorthand field, whose built expression *is*
 the access node). It does *not* appear when the consumer is reading

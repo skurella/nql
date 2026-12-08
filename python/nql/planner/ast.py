@@ -193,7 +193,7 @@ class StructProjection(Node):
 
 @dataclass(eq=False)
 class ValueProjection(Node):
-    """The step `.(<expr>)`, a value projection (docs/language/value-projection.md)."""
+    """The step `.(<expr>)`, a value projection (docs/language/projection.md)."""
 
     expr: Expression
     binder: Binder | None = None

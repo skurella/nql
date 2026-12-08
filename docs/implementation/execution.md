@@ -33,8 +33,8 @@ Under row-major execution:
   dispatch on producer cardinality).
 - `customer.{}` evaluates to `[{}, {}, ...]`; the row list carries the
   length even with no fields. The length comes from the
-  projection's `input` edge
-  ([LQP](lqp.md#a-projection-keeps-an-edge-to-its-input)).
+  struct projection's `input` edge
+  ([LQP](lqp.md#a-projectionnode-keeps-an-edge-to-its-input)).
 - Nested tables are ordinary fields whose values are lists of rows.
 
 The type system and LQP still control behavior. A binary op whose output

@@ -702,7 +702,7 @@ class Builder:
     def _value_projection(
         self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
     ) -> lqp.LQPNode:
-        """The step `.(expr)`, typed like one projection field (docs/language/value-projection.md):
+        """The step `.(expr)`, typed like one struct projection field (docs/language/projection.md):
         `expr` is visited once per row of the context of `scope`, the body of
         the dot whose source is `input_lqp`, so its type starts with that
         context's cardinality. There is no node to assemble a struct: the

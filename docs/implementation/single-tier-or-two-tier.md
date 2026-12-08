@@ -13,7 +13,7 @@ that was considered, since the comparison stays useful for the
 Take `{a: 1}.{b: a, c: b + 2}`.
 
 Both designs agree on the operator graph: there is a struct-producing
-operator and a projection operator above it, connected by a single
+operator and a struct projection operator above it, connected by a single
 input edge. They differ on where the BinaryExpr `b + 2` sits.
 
 ## Design A: single-tier DAG ("expressions are operators")
@@ -57,7 +57,7 @@ flowchart BT
 - An `InputRef` inside an expression names a port on the operator's
   declared input — it has no meaning outside this operator.
 - The expression for `c` references `a` via `InputRef(a)` — i.e. it
-  reads from the operator's input, not from the projection's own
+  reads from the operator's input, not from the struct projection's own
   `b` field. (Aliasing `b` against `a` is observed via name; the
   shared underlying value is the input's `a` port.)
 
@@ -69,13 +69,13 @@ flowchart BT
 | --- | --- | --- |
 | `Lit(1)`, `Lit(2)` | top-level nodes | leaves of expression trees inside their operator |
 | `a + 1` (inside the struct) | top-level `BinaryExpr`; `left` points at the same node `a` is bound to (`Lit(1)`), `right = Lit(1)`. *No `FieldAccess` here* — `a` is a sibling in the same struct, resolved through the growing frame to its bound node directly. | expression node *inside* the inner struct, refs `Lit(1)` (no input ports) |
-| `b * 2` (inside the outer projection) | top-level `BinaryExpr`; `left = FieldAccess(struct, "b")` because `b` is a field of the projection's *input* struct (a different operator), `right = Lit(2)` | expression node *inside* the projection, refs `InputRef(b)` |
+| `b * 2` (inside the outer struct projection) | top-level `BinaryExpr`; `left = FieldAccess(struct, "b")` because `b` is a field of the struct projection's *input* struct (a different operator), `right = Lit(2)` | expression node *inside* the struct projection, refs `InputRef(b)` |
 | Inner struct | gathers `a → Lit(1)`, `b → BinExpr(Lit(1), Lit(1))` (after sibling-ref resolution) | owns expressions for `a` and `b`; expressions reference each other intra-operator |
-| Outer projection | gathers `c → BinExpr(FieldAccess(struct, "b"), Lit(2))` | owns expression for `c`, which `InputRef(b)`s the struct's port `b` |
+| Outer struct projection | gathers `c → BinExpr(FieldAccess(struct, "b"), Lit(2))` | owns expression for `c`, which `InputRef(b)`s the struct's port `b` |
 
 In design A every BinaryExpr is poke-able from the outside. In design
-B the expression for `b * 2` is encapsulated by the projection;
-nothing outside the projection can hold a pointer to it.
+B the expression for `b * 2` is encapsulated by the struct projection;
+nothing outside the struct projection can hold a pointer to it.
 
 [How names become edges](name-lowering.md) says when design A has a
 `FieldAccess` and when it has a direct edge.

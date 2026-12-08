@@ -7,7 +7,7 @@ summary: "The frames, the scope and the context paired with each frame: what the
 # Scope
 
 How identifiers in an NQL expression resolve to the entries declared by
-surrounding constructs (struct literals, projections, value projections,
+surrounding constructs (struct literals, struct projections, projections,
 filters, pipes). The model governs building the LQP: a name resolves to
 the LQP node that computes it. Execution follows the LQP's edges and
 resolves no names.
@@ -22,8 +22,7 @@ is how the builder holds it.
 - **Entry** — a named item contributed by a construct: an LQP node (name
   + node, whose output type is the entry's type).
 - **Frame** — an ordered list of entries contributed by a single construct
-  (a struct's output, a projection's input, or the input of a value
-  projection or a filter; also the keys of a `group`, for its `into:`
+  (a struct's output, a struct projection's input, or the input of a projection or a filter; also the keys of a `group`, for its `into:`
   struct). A *bound-name frame* is the exception: it holds only
   a bound name ([`it` and binders](../language/it-and-binders.md)).
 - **Scope** — a stack of frames flowing into a node from its lexical
@@ -43,7 +42,7 @@ A node does **not** return a scope to its caller. It returns a single
 result: the node's LQP. Its output type is the node's type.
 
 Anything in the caller that needs to know "what does this node make
-available" reads that result. In particular, a projection derives its
+available" reads that result. In particular, a struct projection derives its
 input frame purely from the result of visiting its input: the fields of
 the input LQP's type.
 
@@ -56,7 +55,7 @@ field sees the fields before it and none after it.
 
 The context of a frame is the `K` of an expression placed directly in
 it, which the scope records with it: `()` for the catalog, the rows of
-the dot's body, projection, value projection, filter or `group`
+the dot's body, struct projection, projection, filter or `group`
 argument that pushed it, and for a struct literal's or pipe's frames
 the `K` they were pushed in. A name that resolves in a frame is paired
 with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
@@ -66,13 +65,13 @@ with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
 | Construct | Frames pushed for what it encloses, outermost first |
 | --- | --- |
 | Struct literal `{…}` | An output frame, which grows as its fields are built. It is applied to nothing: `it` and every other name resolve as around it. |
-| Projection `x.{…}` | An input frame over the element of `x`, a bound-name frame binding that element (the whole input when `x` is not a list), and an output frame. An input that is not a struct gives an input frame without names. |
-| Value projection `x.(e)` | An input frame and a bound-name frame, as for a projection. No output frame, since `e` has no siblings. |
+| Struct projection `x.{…}` | An input frame over the element of `x`, a bound-name frame binding that element (the whole input when `x` is not a list), and an output frame. An input that is not a struct gives an input frame without names. |
+| Projection `x.(e)` | An input frame and a bound-name frame, as for a struct projection. No output frame, since `e` has no siblings. |
 | Filter `x[p]` | An input frame and a bound-name frame over the element being tested, for the predicate only. |
 | Dot `x.body` | A bound-name frame alone, binding each immediate element of `x`. It gives no other names: the step `body` starts with is applied to `it`. |
 | Pipe `x \| e` | A bound-name frame alone, binding `x` as a whole. It gives no names and no rows. |
-| `group`'s `by:` struct | The frames of a projection over the grouped element. |
-| `group`'s `into:` struct | The frames of a projection over the group's key, with a second input frame inside the key's: one over the group's elements, `value`, that takes its rows from the key, and a bound-name frame above it binding the group's elements. |
+| `group`'s `by:` struct | The frames of a struct projection over the grouped element. |
+| `group`'s `into:` struct | The frames of a struct projection over the group's key, with a second input frame inside the key's: one over the group's elements, `value`, that takes its rows from the key, and a bound-name frame above it binding the group's elements. |
 | Aggregates, `flatten`, operators, literals, list literals, field access | None: they pass the scope to their children unchanged, so a list literal's elements, unlike a struct's fields, do not see each other. |
 
 `x.{…}`, `x.(e)` and `x.f` are dots whose body starts with that step:
@@ -122,10 +121,10 @@ flowchart TD
     class BX1,BX2,SLfields expr
 ```
 
-Note that the outer projection's scope contains only its input
-frame (`F_a_input` from the middle projection's type), its bound-name
+Note that the outer struct projection's scope contains only its input
+frame (`F_a_input` from the middle struct projection's type), its bound-name
 frame and its own growing output frame. `F_xy_input` is not present — it does not leak
-across the middle projection. So `{x:1}.{a: x+1}.{b: x}` is an
+across the middle struct projection. So `{x:1}.{a: x+1}.{b: x}` is an
 annotation error: `x` is not in scope inside the last step. In
 `{x:1}.({a: x+1}.{b: x})`, `x` is in scope.
 
