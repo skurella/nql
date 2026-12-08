@@ -10,7 +10,8 @@ status: partial
 An aggregate gives one value from the
 [immediate elements](enclosing-context.md#immediate-elements) of its
 input list, once per row of the
-[enclosing context](enclosing-context.md) `K`. Suppose two courses have
+[enclosing context](enclosing-context.md) `K`. That value may itself be a list:
+`single` of a list of lists gives a list. Suppose two courses have
 two lectures and one lecture respectively:
 
 | Query | Result |

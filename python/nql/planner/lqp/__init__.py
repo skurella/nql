@@ -505,10 +505,10 @@ class AggregateNode(AbstractLQPNode):
     its elements. `signature` is its aggregate's (`declared_by`) for those
     elements (`signature_for`). The output's cardinality starts with `K`
     too, and its type per row of `K` is the signature's `result`, which may
-    be a list (`single`), whose axes then follow `K`. The folded axis owned
-    the result's first lists (`first_lists`), so the node mints a fresh
-    alignment for each, one per alignment they had; what is inside them
-    keeps its alignments."""
+    be a list (`single`), whose axes then follow `K`. The result's first
+    lists (`first_lists`) leave the rows of the folded list they were in, so
+    the node mints a fresh alignment for each, one per alignment they had;
+    what is inside them keeps its alignments."""
 
     signature: AggregateSignature
     operand: LQPNode
@@ -529,6 +529,7 @@ class AggregateNode(AbstractLQPNode):
     def __post_init__(self) -> None:
         operand_type = self.operand.output_type
         operand_cardinality = operand_type.cardinality
+        # The operand has a list past `K` to fold, which is not optional.
         depth = self.context_depth
         assert depth < len(operand_cardinality), (
             f"AggregateNode output {self.output_type.cardinality} "
@@ -569,6 +570,15 @@ class AggregateNode(AbstractLQPNode):
                 "AggregateNode does not mint a fresh alignment"
             )
             assert alignment.origin is Minted.PICKED, "AggregateNode list is not minted as picked"
+
+        # Every other alignment of the output is the operand's.
+        for alignment in alignments_of(output_per_row):
+            if any(same_alignment(alignment, new) for new in new_alignments):
+                continue
+            assert any(same_alignment(alignment, other) for other in operand_alignments), (
+                "AggregateNode output has an alignment that is neither its operand's"
+                " nor minted here"
+            )
 
         # Two first lists share one exactly where they shared one.
         for index in range(len(before)):

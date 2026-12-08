@@ -4440,6 +4440,62 @@ hover
   66-70 int@(B, E)
   73-74 int@(B, E)
 
+query "single(courses[title = \\"VLSI Design\\"].{all: courses}).all.title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = literal 'VLSI Design' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = binary_expr = %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  %6 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %7 = lift %6 to %5 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, A)
+  %8 = projection from %5 {all: %7} : {all: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)} @ (D,)
+  %9 = aggregate single %8 : {all: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)}
+  %10 = field_access %9 "all" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)
+  %11 = field_access %10 "title" : text @ (E,)
+graph root %11
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 15-20  tree text@(A)
+  %2 literal "\\"VLSI Design\\""  : text  span 23-36  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 23-36  tree text@(A)
+  %4 binary_expr "="  : bool @ (A,)  alignments (A)  span 15-36  tree bool@(A)
+  %5 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)  alignments (D)  span 14-37  tree struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %6 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 44-51  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %7 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, A)  alignments (D, A)  zip_depth 0  span 44-51  tree struct@(D, A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %8 projection  : {all: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)} @ (D,)  alignments (D)  span 37-52  tree struct@(D){all: struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  %9 aggregate "single"  : {all: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)}  span 0-53  tree struct{all: struct@(E){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  %10 field_access "all"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)  alignments (E)  span 0-57  tree struct@(E){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %11 field_access "title"  : text @ (E,)  alignments (E)  span 0-63  tree text@(E)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %6 -> %7 producer
+  %5 -> %7 donor shape=true
+  %5 -> %8 input shape=true
+  %7 -> %8 all
+  %8 -> %9 operand
+  %9 -> %10 producer
+  %10 -> %11 producer
+result type text@(E)
+result ["Signals and Systems","Information Theory","VLSI Design"]
+hover
+  0-63 text@(A)
+  0-57 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  0-53 struct{all: struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  7-52 struct@(D){all: struct@(E){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  7-37 struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  7-14 struct@(E){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  15-36 bool@(E)
+  15-20 text@(E)
+  23-36 text@(E)
+  39-51 struct@(D, E){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  44-51 struct@(D, E){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+
 query "single([1, 2])"
 error execution at (none): "single needs exactly one element, got 2 elements"
 hover

@@ -383,13 +383,15 @@ class Generator:
         if kind == 10:
             found = self.path(env, lambda t: isinstance(t, List))
             # A deliberately wrong name may come back instead of a list.
-            if found and isinstance(found[1], List):
-                source, t, step_depth = found
-                if self.random.random() < 0.6 and (
-                    filtered := self.filter(env, source, t, step_depth, depth)
-                ):
-                    source = filtered[0]
-                return f"single({source})", found[1].element
+            match found:
+                case (source, List() as t, step_depth):
+                    if self.random.random() < 0.6:
+                        filtered = self.filter(env, source, t, step_depth, depth)
+                        if filtered:
+                            source = filtered[0]
+                    return f"single({source})", t.element
+                case _:
+                    pass
         # The rest step over a source: preferably a list, now and then one
         # that itself ends with a step, so the second step continues it.
         found = (

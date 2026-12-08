@@ -110,11 +110,11 @@ def minted_by(node: lqp.LQPNode) -> list[tuple[Alignment, Minted]]:
             ]
         case lqp.AggregateNode():
             # The first list on each path into its result, each alignment once.
-            result_type = relative_field_type(
+            output_per_row = relative_field_type(
                 node.output_type, node.output_type.cardinality[: node.context_depth]
             )
             picked = dict.fromkeys(
-                first.cardinality[0].alignment for first in first_lists(result_type)
+                first.cardinality[0].alignment for first in first_lists(output_per_row)
             )
             return [(alignment, Minted.PICKED) for alignment in picked]
         case _:

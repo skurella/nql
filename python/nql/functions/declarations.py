@@ -197,15 +197,16 @@ class AggregateFunction(ListFunction, Aggregate):
         # The aggregate's signature for that element folds the operand.
         match self.signature_for(element):
             case AggregateSignature(result=result) as signature:
-                # The folded axis owned the result's first lists, which get
-                # fresh alignments (docs/implementation/alignments.md); a result
-                # that is a list keeps its axes after K.
-                picked = with_fresh_first_lists(result, Minted.PICKED)
+                # The result's first lists leave the rows of the folded list
+                # they were in, so they get fresh alignments
+                # (docs/implementation/alignments.md); a result that is a list keeps
+                # its axes after K.
+                output_per_row = with_fresh_first_lists(result, Minted.PICKED)
                 return lqp.AggregateNode(
                     output_type=NqlType(
-                        picked.element,
-                        (*cardinality, *picked.cardinality),
-                        optional=picked.optional,
+                        output_per_row.element,
+                        (*cardinality, *output_per_row.cardinality),
+                        optional=output_per_row.optional,
                     ),
                     signature=signature,
                     operand=operand,

@@ -503,6 +503,8 @@ AGGREGATE_QUERIES = Queries(
         "degrees.(single(years[year = 1].modules)).code",
         'single(single(degrees[name = "MEng Electronic Engineering"].years.year))',
         'single(single(degrees[name = "MEng Electronic Engineering"].years[year = 1].year))',
+        # A list broadcast into every row is picked with a fresh alignment too.
+        'single(courses[title = "VLSI Design"].{all: courses}).all.title',
         "single([1, 2])",
         "single([[1, 2]])",
         "[single([3]), 4]",

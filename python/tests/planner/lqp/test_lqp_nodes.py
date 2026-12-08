@@ -38,6 +38,17 @@ def _over(
             raise AssertionError(message)
 
 
+def _single_for(element: NqlType) -> AggregateSignature:
+    """`single`'s signature for `element`."""
+    function = LIST_FUNCTIONS["single"]
+    assert isinstance(function, AggregateFunction)
+    match function.signature_for(element):
+        case AggregateSignature() as signature:
+            return signature
+        case str(message):
+            raise AssertionError(message)
+
+
 def _picked() -> Axis:
     """An axis with a fresh alignment, minted as a picked element's list."""
     return Axis(Alignment(Minted.PICKED), optional=False)
@@ -552,6 +563,18 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "is not its signature's result",
     ),
+    # A signature that does not match the operand's alignments brings in an
+    # alignment from elsewhere.
+    "single_output_has_an_alignment_from_elsewhere": (
+        lambda: (
+            lambda elsewhere: lqp.AggregateNode(
+                NqlType(INT, (_picked(), elsewhere), optional=False),
+                _single_for(NqlType(INT, (b, elsewhere), optional=False)),
+                ints(a, b, b),
+            )
+        )(Axis(table_alignment(), optional=False)),
+        "neither its operand's nor minted here",
+    ),
     "single_changes_an_alignment_inside_a_first_list": (
         lambda: lqp.AggregateNode(
             NqlType(INT, (_picked(), fresh()), optional=False), *_over("single", ints(a, b, b))
@@ -693,3 +716,13 @@ def test_context_depth_with_a_repeated_alignment() -> None:
         NqlType(INT, (_picked(),), optional=False), *_over("single", ints(a, a))
     )
     assert picked.context_depth == 0
+
+
+def test_single_keeps_an_optional_first_list_optional() -> None:
+    optional_lists = lqp.ScanNode(
+        NqlType(INT, (a, Axis(table_alignment(), optional=True)), optional=False), key="t"
+    )
+    lqp.AggregateNode(
+        NqlType(INT, (Axis(Alignment(Minted.PICKED), optional=True),), optional=False),
+        *_over("single", optional_lists),
+    )
