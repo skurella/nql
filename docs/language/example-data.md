@@ -13,7 +13,7 @@ an `items` list with `name`, `price` and `quantity` on each item.
 The top-level `order` table contains rows of the same shape. The `product`
 table has `name`, `description` and `price` fields.
 
-Other examples say what they query where they use it; `courses` and
-`students` are the university catalog of the test corpus
-(`python/tests/catalogs.py`): a course has `lectures` and `labs`, and a
-student a `cohort`.
+Other examples say what they query where they use it; `courses`,
+`students`, `results` and `degrees` are the university catalog of the
+test corpus (`python/tests/catalogs.py`): a course has `lectures` and
+`labs`, and a student a `cohort`.

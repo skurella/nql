@@ -30,6 +30,10 @@ step on a list that fails as a whole fails, and so does a value lifted onto
 it, since its rows are unknown. The plan may compute anything
 early, as long as an error from elsewhere does not propagate.
 
+In the table, `mark: int?`, `ys: list(int)?`, `r: struct{f: int}?`,
+`xs` is a list of ints, and `rows` is a list of structs with a field
+`mark: int?`.
+
 | Query | Result |
 | --- | --- |
 | `xs[false].(1 / 0)` | `[]` |

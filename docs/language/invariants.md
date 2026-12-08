@@ -63,6 +63,6 @@ the executor have [their own](../implementation/invariants.md).
 
 ## Not implemented yet
 
-- Invariant 9: a step on an optional value, and an aggregate, `group`
-  or `flatten` of an optional list, are not implemented yet
-  ([optional values](optional-values.md#not-implemented-yet)).
+- Invariant 9: not every construct carries null yet;
+  [optional values](optional-values.md#not-implemented-yet) lists what
+  is missing.

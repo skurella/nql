@@ -27,7 +27,8 @@ order.{number, shipped!::date}      -- timestamp? → date, execution error if n
 price!::int                         -- T? → int, assert then cast
 ```
 
-`order`'s fields are in the [example data](example-data.md). A cast to `T?` gives null for a null value, per element over a list,
+`order` is the table of the [example data](example-data.md); here it
+also has optional timestamps `shipped` and `maybe_created`. A cast to `T?` gives null for a null value, per element over a list,
 and a null list gives null: for `ys: list(timestamp)?`, `ys::date?` has
 type `list(date?)?`.
 

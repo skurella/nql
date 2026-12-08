@@ -100,8 +100,8 @@ Properties of this design:
   same `BinaryExpr` node (and the same `FieldAccess(a)`
   underneath it). In today's builder a name lowers to the node it
   resolved to, so references to a sibling field or to a bound name
-  share that node, and there is one `FieldAccessNode` per producer and
-  field ([how names become edges](name-lowering.md)). Expressions are
+  share that node ([how names become edges](name-lowering.md) says
+  which field reads do). Expressions are
   never compared: a textually-repeated `a + 2` lowers to two separate
   `BinaryExpr`s, and each read of a catalog name is its own `ScanNode`; a future CSE pass would coalesce
   structurally-equal subtrees. The point for the design is that

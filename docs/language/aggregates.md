@@ -129,5 +129,7 @@ customer.orders.{
 - `min` and `max` of `text` and `timestamp` elements: they accept only
   numeric elements, so `max(orders.created)` above is an annotation
   error.
-- An aggregate of an optional list.
+- An aggregate of an optional list, and `count(transcript.marks)` and
+  `transcript.(count(marks))`, which need a step on an optional value
+  ([optional values](optional-values.md#not-implemented-yet)).
 - `sum` of an empty list of floats gives the int `0`, not `0.0`.
