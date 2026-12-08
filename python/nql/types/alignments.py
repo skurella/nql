@@ -27,8 +27,10 @@ def first_lists(nql_type: NqlType) -> list[NqlType]:
     def leave(here: NqlType, fields: dict[str, list[NqlType]]) -> list[NqlType]:
         match here.cardinality:
             case ():
+                # Not a list: its first lists are those its fields hold.
                 return [first for found in fields.values() for first in found]
             case _:
+                # A list: it is the first list on its path.
                 return [here]
 
     return walk.type(nql_type, leave)
