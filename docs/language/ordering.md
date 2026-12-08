@@ -28,7 +28,7 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 
 | Operation | Order |
 | --- | --- |
-| [Projection](projection.md) `.{ }` | `table` → `table` (preserves unordered); `ordered_table` → `ordered_table` (preserves order) |
+| [Struct projection](struct-projection.md) `.{ }` | `table` → `table` (preserves unordered); `ordered_table` → `ordered_table` (preserves order) |
 | [Filter](filter.md) `[ ]` | `table` → `table`; `ordered_table` → `ordered_table` (preserves order) |
 | [`group`](group.md) | Destroys ordering — output is always a plain `table`. |
 | [`flatten`](flatten.md) | Always produces an unordered `table` — both outer and inner orderings are discarded. |

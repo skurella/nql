@@ -8,13 +8,13 @@ status: implemented
 # Steps and paths
 
 A **step** is what follows an expression: a field access `.name`, a
-struct projection `.{…}`, a value projection `.(…)` or a bracket `[p]`.
+struct projection `.{…}`, a projection `.(…)` or a bracket `[p]`.
 
 | Step | Page |
 | --- | --- |
 | `x.f` | [Field access](field-access.md) |
-| `x.{…}` | [Projection](projection.md) |
-| `x.(e)` | [Value projection](value-projection.md) |
+| `x.(e)` | [Projection](projection.md) |
+| `x.{…}` | [Struct projection](struct-projection.md) |
 | `xs[p]` | [Filter](filter.md) |
 
 ## Steps group from the right
@@ -27,7 +27,7 @@ no field of the element by name. So a step sees the fields of the
 element it is applied to and every name visible where the path is
 written, but not the fields of the elements of earlier steps.
 Written as `x.(s.t)`, the body `(s.t)` sees the names of `x`'s element,
-which a [value projection](value-projection.md) gives.
+which a [projection](projection.md) gives.
 
 `{x: 1}.{a: x + 1}.{b: x}` is an annotation error: `x` is not in scope
 inside the last step. In `{x: 1}.({a: x + 1}.{b: x})`, `x` is in scope.
@@ -55,7 +55,7 @@ Suppose each customer has a `name` and a list of orders with an `id`.
 | `customers.orders.{x: it}` | One list per customer. Each list contains one struct per order, with that order in `x`. |
 | `(customers.orders).{x: it}`, `customers.orders \| it.{x: it}` | One struct per customer, with that customer's list of orders in `x`. |
 | `customers.orders.{id, who: name}` | Error when only the customer has a `name`. |
-| `customers.(orders.{id, who: name})` | Each order gets its customer's name because the orders struct projection is inside the customer value projection. |
+| `customers.(orders.{id, who: name})` | Each order gets its customer's name because the orders struct projection is inside the customer projection. |
 | `arr.(count(it))`, with `arr = [[1, 2], [3]]` | `[2, 1]`. The projection counts `[1, 2]` and `[3]` separately. |
 
 On a nested list, `.{…}`, `.(e)`

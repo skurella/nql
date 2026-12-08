@@ -24,9 +24,9 @@ group(T, by: {key})
 -- produces: table(key: ..., value: table(non_key_fields...))
 ```
 
-The `by:` struct is evaluated for each row like the struct of a projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order. For each `by:` field, the rows where it is null form their own key. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
+The `by:` struct is evaluated for each row like the struct of a struct projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order. For each `by:` field, the rows where it is null form their own key. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
 
-A projection can be applied on the result to perform aggregation. Inside its struct, `value` is the nested rows table and aggregate functions can be called on it:
+A struct projection can be applied on the result to perform aggregation. Inside its struct, `value` is the nested rows table and aggregate functions can be called on it:
 
 ```
 group(T, by: {key}).{ key, count: count(value) }
@@ -66,7 +66,7 @@ order.{
 --                       { cheap: false, value: [...] } ] }
 ```
 
-A projection on the result performs aggregation using `value`:
+A struct projection on the result performs aggregation using `value`:
 
 ```
 order.{

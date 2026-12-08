@@ -9,12 +9,12 @@ status: implemented
 
 An expression is evaluated once per row of its **enclosing context**,
 written `K`: the rows of the nearest [step](steps.md) (a dot's body,
-projection, value projection or filter) or function's struct argument
+projection or filter) or function's struct argument
 that encloses it in the query. When none does, the expression is
 evaluated once.
 
 In `courses.{n: count(lectures)}`, the field `n` is enclosed by the
-projection over `courses`: its context is the courses, and
+struct projection over `courses`: its context is the courses, and
 `count(lectures)` is evaluated once per course. In
 `courses.lectures.{week}`, the context of `week` is each lecture of
 each course.
@@ -24,13 +24,17 @@ that is a list in each row stays a list there: in
 `courses.{weeks: lectures.week}`, `lectures.week` is one list of weeks
 per course.
 
-The rules of the language are stated per row of `K`. Evaluating a
-query inside one more step runs the same expression once per row
-more: `count(lectures)` counts one course's lectures in
-`courses.{n: count(lectures)}` and in `courses[count(lectures) > 2]`
-alike. Its meaning changes only where the step's names hide names it
-uses: `count(students)` counts the catalog's students, and the list
-`[1, 2]` in `{students: [1, 2]}.(count(students))`.
+The rules of the language are stated for one row of `K`, so an
+expression means the same wherever it is placed. `count(lectures)`
+counts the lectures of one course, whether it is a field
+(`courses.{n: count(lectures)}`) or a filter predicate
+(`courses[count(lectures) > 2]`).
+
+The one exception is shadowing: a step can introduce a name that the
+expression already uses, and the expression then reads the step's
+value. At the top level, `count(students)` counts the `students`
+table. In `{students: [1, 2]}.(count(students))`, the struct's field
+`students` shadows the table, so the result is `2`.
 
 ## Immediate elements
 

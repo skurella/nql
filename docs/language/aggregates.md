@@ -37,8 +37,8 @@ An aggregate introduces no names: its argument resolves like any
 expression where the aggregate is written ([names](names.md)). So
 `count(lectures)` is valid inside `courses.{…}`, which gives each
 course's `lectures`, and an annotation error at the top level. To
-aggregate an expression over the rows of `T`, write it inside a value
-projection (`sum(T.(price * quantity))`) or name it in a projection
+aggregate an expression over the rows of `T`, write it inside a
+projection (`sum(T.(price * quantity))`) or name it in a struct projection
 first (`sum(T.{v: price * quantity}.v)`).
 
 Because the rule is relative to `K`, an aggregate over a path that

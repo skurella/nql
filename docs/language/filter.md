@@ -46,7 +46,7 @@ A filter does not change field types: after `product[has_value(price)]`,
 
 The examples query the [example data](example-data.md).
 
-Filter with `[condition]` before the projection:
+Filter with `[condition]` before the struct projection:
 
 ```
 customer[name = "Seb"].{name}

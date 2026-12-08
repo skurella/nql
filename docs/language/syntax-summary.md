@@ -10,10 +10,10 @@ status: partial
 | Construct | Form | Notes |
 |-----------|------|-------|
 | [Scan](names.md) | `Table` | bare name |
-| [Project](projection.md) | `T.{ fields }` | `.{*}` for all |
+| [Struct projection](struct-projection.md) | `T.{ fields }` | `.{*}` for all |
 | [Computed field](structs.md#fields) | `name: expr` inside `.{}` | |
 | [Field path](field-access.md) | `a.b.c` | navigate nested structs |
-| [Value projection](value-projection.md) | `T.(expr)` | the value of `expr` per element |
+| [Projection](projection.md) | `T.(expr)` | the value of `expr` per element |
 | [Filter](filter.md) | `T[condition]` | chainable |
 | [List literal](lists.md#list-literals) | `[e1, e2, …]` | in the written order; a `[` after an expression is a filter |
 | [Pipe](pipe.md) | `x \| expr` | `it` is the whole of `x` |
@@ -39,5 +39,4 @@ their own pages.
 | [Slice](slices.md) | `T[:n]`, `T[n]`, `T[n:m]` | `[n]` → `struct`; non-deterministic on `table` |
 | [Prefix](prefix.md) | `prefix(x, of: v, into: {…})` | adds fields computed from the prefix to each row |
 | [Union](union.md) | `T union S`, `T union all S` | same schema required; produces `table` |
-| [Distinct](distinct.md) | `T.distinct(fields)` | sugar for `group` + drop `value` |
 | [Recurse](recurse.md) | `recurse(start, step)` | always `ordered_table`; row structure follows step output type |

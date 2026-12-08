@@ -19,9 +19,8 @@ the executor have [their own](../implementation/invariants.md).
    [immediate elements](enclosing-context.md#immediate-elements),
    [flatten](flatten.md)
 2. **Rules are stated per row.** An expression is evaluated once per
-   row of its enclosing context `K`. Evaluating a query inside one
-   more step runs the same expression once per row more; its meaning
-   changes only where the step's names hide names it uses.
+   row of its enclosing context `K`, and means the same in every
+   context, except where a step shadows a name it uses.
    [The enclosing context](enclosing-context.md)
 3. **A name denotes the whole value it resolves to**, as it is for the
    current row of the construct that introduced it; in rows nested

@@ -21,7 +21,7 @@ A function introduces no names for its arguments: an argument
 resolves where the call is written ([names](names.md)). The exception
 is a struct argument `{…}`, such as `by:` and `into:` of `group`: the
 function applies it to what it chooses, as a
-[projection](projection.md) applies its struct to each element, and it
+[struct projection](struct-projection.md) applies its struct to each element, and it
 may start with a [binder](it-and-binders.md).
 
 A scalar function, one that takes single values such as a future
@@ -32,5 +32,4 @@ A scalar function, one that takes single values such as a future
 ## Not implemented yet
 
 - Scalar functions: there is none yet.
-- [`sort`](sort.md), [`prefix`](prefix.md), [`recurse`](recurse.md) and
-  [`distinct`](distinct.md).
+- [`sort`](sort.md), [`prefix`](prefix.md) and [`recurse`](recurse.md).

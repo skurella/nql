@@ -23,7 +23,7 @@ enclosing course, so `c.title` gives `Algebra`. [Names](names.md) describes how 
 
 | Where | The bound value |
 | --- | --- |
-| The struct of a projection `x.{…}`, a `group` `by:` struct included, and the body of a value projection `x.(e)` | The current element of `x`; the whole of `x` when it is not a list. |
+| The struct of a struct projection `x.{…}`, a `group` `by:` struct included, and the body of a projection `x.(e)` | The current element of `x`; the whole of `x` when it is not a list. |
 | A filter predicate `x[p]` | The element being tested. |
 | The body of a pipe `x \| e` | `x` as a whole ([pipe](pipe.md)). |
 | A `group` `into:` struct | The group's elements ([group](group.md)). |
@@ -33,7 +33,7 @@ The value is bound whether or not the element is a struct
 too (`students | {n: count(it)}`).
 
 The bound name is `it`, or `c` when a **binder** `c =>` is written at
-the start of a projection's or function argument's struct, a value
+the start of a struct projection's or function argument's struct, a
 projection's body, a filter predicate or a pipe's body
 (`courses.{c => …}`, `group(x, by: {…}, into: {g => …})`,
 `courses.(c => …)`, `results[r => …]`, `x | xs => …`). A binder still
@@ -43,14 +43,14 @@ lets the element's fields resolve by name.
   fields. A binder's name is found from a nested step too, like any
   outer name: `courses.(c => lectures.{t: c.title})` reads each
   course's title, paired with its lectures. A name introduced nearer (an
-  inner binder, a field of the inner element, a sibling) hides it.
+  inner binder, a field of the inner element, a sibling) shadows it.
 - `it` is a reserved word — it cannot name a field or a function.
   `it =>` is the same as no binder. `it` names nothing where the nearest
   construct that binds a name has a binder with another name: in
   `courses.(c => it.title)` it is an annotation error, while an inner
   step without a binder binds it again
   (`courses.(c => lectures.{w: it.week})`). Using it outside any
-  projection, function argument, value projection, filter predicate or
+  projection, function argument, filter predicate or
   pipe body is an annotation error.
 - Without a binder, an outer element is reached through a sibling:
   `courses.{c: it, x: lectures.{t: c.title}}`.

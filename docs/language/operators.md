@@ -36,7 +36,7 @@ per row of the [enclosing context](enclosing-context.md) `K`; it is
 operand's elements. Two operands that are both lists in each row are an
 annotation error: `students.cohort + 1` is valid and
 `students.cohort + students.cohort` is not. Write the operator inside a
-value projection instead: `items.(count * price)`, not
+projection instead: `items.(count * price)`, not
 `items.count * items.price`, and `students.(cohort + cohort)`.
 
 The error cases are deliberate. NQL's table model is nesting-shaped, not

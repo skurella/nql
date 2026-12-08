@@ -39,8 +39,8 @@ rather than repeat it. Start with the two lists of invariants,
 | --- | --- | --- |
 | [Steps and paths](language/steps.md) | A step follows an expression: `.name`, `.{…}`, `.(…)` or `[p]`. Steps group from the right, and each is applied to the immediate elements of what it follows. | implemented |
 | [Field access](language/field-access.md) | `x.f` reads field `f` of a struct, or of each element of a list of structs; `a.b.c` is a path of such steps. | partial |
-| [Projection](language/projection.md) | `x.{…}` gives one struct per element of `x`: it selects, renames and computes fields of the current element. | implemented |
-| [Value projection](language/value-projection.md) | `x.(e)` gives the value of `e` per element of `x`. | implemented |
+| [Projection](language/projection.md) | `x.(e)` gives the value of `e` per element of `x`; `x.{…}` is the projection of a struct. | implemented |
+| [Struct projection](language/struct-projection.md) | `x.{…}` is the projection `x.({…})`: one struct per element of `x`, which selects, renames and computes fields of the current element. | implemented |
 | [Filter](language/filter.md) | `xs[p]` keeps the elements of a list for which the predicate `p` is true. | implemented |
 | [Pipe](language/pipe.md) | `x \| e` evaluates `e` with the whole of `x` bound to `it`. | partial |
 
@@ -80,7 +80,6 @@ rather than repeat it. Start with the two lists of invariants,
 | [Slices and indexing](language/slices.md) | `xs[n]` selects one element by index, and `xs[:n]`, `xs[n:]`, `xs[n:m]` a range. | planned |
 | [Prefix](language/prefix.md) | `prefix(x, of: v, into: {…})` gives each row of an ordered list fields computed from the rows up to it, such as a running total. | planned |
 | [Union](language/union.md) | `T union S` combines two tables of the same schema, without duplicates; `union all` keeps them. | planned |
-| [Distinct](language/distinct.md) | `T.distinct(fields)` is sugar for a `group` that keeps only its key. | planned |
 | [Recurse](language/recurse.md) | `recurse(start, step)` repeatedly applies a step to the rows it has reached, to walk a tree or a graph. | planned |
 
 ## Implementation

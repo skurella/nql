@@ -16,12 +16,12 @@ customer          -- bare name: scan, returns table
 
 ## Resolution
 
-A name resolves nearest first. Inside a projection `x.{…}` that is: a
+A name resolves nearest first. Inside a struct projection `x.{…}` that is: a
 field written earlier in the struct; then the bound name (`it`, or a
 [binder's](it-and-binders.md) name); then a field of the current
 element; then whatever the name means where the projection is written,
 outward through each enclosing construct; and the catalog last. The
-first that has the name wins, so a name written in the query hides a
+first that has the name wins, so a name written in the query shadows a
 catalog table of the same name. A name found nowhere is an annotation
 error.
 
@@ -39,8 +39,8 @@ race.{
 ```
 
 Only these constructs introduce names: a [struct](structs.md) (its
-earlier fields), a [projection](projection.md), a
-[value projection](value-projection.md), a [filter](filter.md) and a
+earlier fields), a [struct projection](struct-projection.md), a
+[projection](projection.md), a [filter](filter.md) and a
 function's struct argument (the fields of the element, and the bound
 name), and a [pipe](pipe.md) (the bound name only). An
 [aggregate](aggregates.md), `flatten`, an operator and a list literal
