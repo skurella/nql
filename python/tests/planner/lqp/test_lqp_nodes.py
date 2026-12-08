@@ -18,8 +18,54 @@ from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.types.default_catalog import FLOAT, INT
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, relative_field_type
 from tests.catalogs import table_alignment
+
+
+def _over(
+    name: str, operand: lqp.LQPNode, depth: int = 0
+) -> tuple[AggregateSignature, lqp.LQPNode]:
+    """The signature of the aggregate `name` for the elements of `operand`'s
+    list along axis `depth`, and `operand`, as `AggregateNode` takes them."""
+    function = LIST_FUNCTIONS[name]
+    assert isinstance(function, AggregateFunction)
+    cardinality = operand.output_type.cardinality
+    element = relative_field_type(operand.output_type, cardinality[: depth + 1])
+    match function.signature_for(element):
+        case AggregateSignature() as signature:
+            return signature, operand
+        case str(message):
+            raise AssertionError(message)
+
+
+def _single_for(element: NqlType) -> AggregateSignature:
+    """`single`'s signature for `element`."""
+    function = LIST_FUNCTIONS["single"]
+    assert isinstance(function, AggregateFunction)
+    match function.signature_for(element):
+        case AggregateSignature() as signature:
+            return signature
+        case str(message):
+            raise AssertionError(message)
+
+
+def _picked() -> Axis:
+    """An axis with a fresh alignment, minted as a picked element's list."""
+    return Axis(Alignment(Minted.PICKED), optional=False)
+
+
+def _two_lists(first: Axis, second: Axis, *cardinality: Axis) -> NqlType:
+    """A struct with two list fields, at `cardinality`."""
+    return NqlType(
+        StructType(
+            fields=(
+                FieldDef("xs", NqlType(INT, (first,), optional=False)),
+                FieldDef("ys", NqlType(INT, (second,), optional=False)),
+            )
+        ),
+        cardinality=cardinality,
+        optional=False,
+    )
 
 
 def _sum() -> AggregateFunction:
@@ -399,9 +445,9 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.AggregateNode(
             NqlType(INT, cardinality=(b,), optional=False),
             _aggregate_signature(_sum(), INT),
-            ints(a, a),
+            ints(a),
         ),
-        "AggregateNode output",
+        "is not its signature's result",
     ),
     "aggregate_output_is_not_its_signature_result": (
         lambda: lqp.AggregateNode(
@@ -467,6 +513,73 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             NqlType(FLOAT, optional=False), _unary_signature("-", INT), ints()
         ),
         "is not its signature's result",
+    ),
+    # `single` gives one element: its first lists get fresh alignments,
+    # minted as picked, sharing exactly where the element's lists did.
+    "single_keeps_the_element_list_alignment": (
+        lambda: lqp.AggregateNode(NqlType(INT, (b,), optional=False), *_over("single", ints(a, b))),
+        "AggregateNode does not mint a fresh alignment",
+    ),
+    "single_renames_to_an_alignment_minted_as_rows": (
+        lambda: lqp.AggregateNode(
+            NqlType(INT, (fresh(),), optional=False), *_over("single", ints(a, b))
+        ),
+        "AggregateNode list is not minted as picked",
+    ),
+    "single_renames_two_lists_to_one": (
+        lambda: (
+            lambda shared: lqp.AggregateNode(
+                _two_lists(shared, shared),
+                *_over("single", lqp.ScanNode(_two_lists(a, b, a), key="t")),
+            )
+        )(_picked()),
+        "first lists do not share alignments as the result's do",
+    ),
+    "single_renames_one_list_to_two": (
+        lambda: lqp.AggregateNode(
+            _two_lists(_picked(), _picked()),
+            *_over("single", lqp.ScanNode(_two_lists(b, b, a), key="t")),
+        ),
+        "first lists do not share alignments as the result's do",
+    ),
+    "single_output_longer_than_its_operand": (
+        lambda: lqp.AggregateNode(
+            NqlType(INT, (a, _picked(), b), optional=False), *_over("single", ints(a))
+        ),
+        "leaves nothing of operand",
+    ),
+    "single_keeps_a_picked_alignment_of_its_operand": (
+        lambda: (
+            lambda kept: lqp.AggregateNode(
+                NqlType(INT, (kept,), optional=False), *_over("single", ints(a, kept))
+            )
+        )(_picked()),
+        "AggregateNode does not mint a fresh alignment",
+    ),
+    "single_changes_whether_a_list_may_be_null": (
+        lambda: lqp.AggregateNode(
+            NqlType(INT, (Axis(Alignment(Minted.PICKED), optional=True),), optional=False),
+            *_over("single", ints(a, b)),
+        ),
+        "is not its signature's result",
+    ),
+    # A signature that does not match the operand's alignments brings in an
+    # alignment from elsewhere.
+    "single_output_has_an_alignment_from_elsewhere": (
+        lambda: (
+            lambda elsewhere: lqp.AggregateNode(
+                NqlType(INT, (_picked(), elsewhere), optional=False),
+                _single_for(NqlType(INT, (b, elsewhere), optional=False)),
+                ints(a, b, b),
+            )
+        )(Axis(table_alignment(), optional=False)),
+        "neither its operand's nor minted here",
+    ),
+    "single_changes_an_alignment_inside_a_first_list": (
+        lambda: lqp.AggregateNode(
+            NqlType(INT, (_picked(), fresh()), optional=False), *_over("single", ints(a, b, b))
+        ),
+        "changes an alignment inside a first list",
     ),
     "list_literal_without_elements": (
         lambda: lqp.ListLiteralNode(NqlType(INT, (literal_axis(),), optional=False), (), 0),
@@ -555,6 +668,21 @@ def test_node_rejects_inconsistent_cardinality(build: Callable[[], object], mess
         build()
 
 
+def test_single_renames_lists_that_share_an_alignment_to_one() -> None:
+    shared = _picked()
+    node = lqp.AggregateNode(
+        _two_lists(shared, shared), *_over("single", lqp.ScanNode(_two_lists(b, b, a), key="t"))
+    )
+    assert node.context_depth == 0
+
+
+def test_single_keeps_the_context_and_renames_the_element_list() -> None:
+    node = lqp.AggregateNode(
+        NqlType(INT, (a, _picked(), b), optional=False), *_over("single", ints(a, b, b, b), 1)
+    )
+    assert node.context_depth == 1
+
+
 def test_projection_without_fields_and_filter_take_rows_from_a_prefix() -> None:
     # The rows of a step over `rows @ (a, b)` whose elements are the lists
     # at axis `b`: one empty struct per row of `(a,)`, and a filter keeping
@@ -576,4 +704,25 @@ def test_list_literal_is_optional_where_an_element_is() -> None:
         NqlType(INT, (literal_axis(), literal_axis(optional=True)), optional=True),
         (ints(a), optional_ints),
         0,
+    )
+
+
+def test_context_depth_with_a_repeated_alignment() -> None:
+    at_top = lqp.AggregateNode(NqlType(INT, optional=False), *_over("count", ints(a, a)))
+    assert at_top.context_depth == 0
+    per_row = lqp.AggregateNode(NqlType(INT, (a,), optional=False), *_over("count", ints(a, a), 1))
+    assert per_row.context_depth == 1
+    picked = lqp.AggregateNode(
+        NqlType(INT, (_picked(),), optional=False), *_over("single", ints(a, a))
+    )
+    assert picked.context_depth == 0
+
+
+def test_single_keeps_an_optional_first_list_optional() -> None:
+    optional_lists = lqp.ScanNode(
+        NqlType(INT, (a, Axis(table_alignment(), optional=True)), optional=False), key="t"
+    )
+    lqp.AggregateNode(
+        NqlType(INT, (Axis(Alignment(Minted.PICKED), optional=True),), optional=False),
+        *_over("single", optional_lists),
     )

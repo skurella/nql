@@ -1,7 +1,7 @@
 ---
 type: language
 title: "Aggregates"
-summary: "`count`, `sum`, `avg`, `min`, `max`, `any` and `all` give one value from the immediate elements of a list."
+summary: "`count`, `single`, `sum`, `avg`, `min`, `max`, `any` and `all` give one value from the immediate elements of a list."
 status: partial
 ---
 
@@ -10,7 +10,8 @@ status: partial
 An aggregate gives one value from the
 [immediate elements](enclosing-context.md#immediate-elements) of its
 input list, once per row of the
-[enclosing context](enclosing-context.md) `K`. Suppose two courses have
+[enclosing context](enclosing-context.md) `K`. That value may itself be a list:
+`single` of a list of lists gives a list. Suppose two courses have
 two lectures and one lecture respectively:
 
 | Query | Result |
@@ -21,8 +22,8 @@ two lectures and one lecture respectively:
 
 The argument must be a list in each row of `K`. Both `count(5)` and
 `sum(sum(items.price))` are errors: in the latter, the inner sum of one
-order's prices is a single value. Only `count` accepts elements that
-are lists. To total across several lists, [flatten](flatten.md) them
+order's prices is a single value. Only `count` and
+[`single`](#single) accept elements that are lists. To total across several lists, [flatten](flatten.md) them
 first; inside an order, `items.price` is already a list of numbers.
 
 ```
@@ -50,11 +51,24 @@ students of the latest cohort.
 
 The order in which elements reach an aggregate does not matter.
 
+## `single`
+
+`single(x)` is the one element of `x`, whatever it is: a struct, a list,
+or null. Any other number of elements, zero included, is an execution
+error ([where it propagates](error-propagation.md)). Unlike taking the
+first element, it fails when a match is not unique.
+
+```
+courses.{title, staff_title: single(staff[name = staff_name]).title}
+single(degrees[name = "MEng Electronic Engineering"].years.year)  -- [1, 2]
+```
+
 ## Result types
 
 | Aggregate | Elements | Result | On an empty list |
 | --- | --- | --- | --- |
 | `count` | anything, lists and null included | `int` | `0` |
+| `single` | anything, lists and null included | the element | an execution error |
 | `sum` | numeric `T` | `T` | zero of the element type |
 | `avg` | numeric | `float?` | null |
 | `min`, `max` | `T` | `T?` | null |
@@ -81,8 +95,10 @@ customer.{
 ## Null and failed elements
 
 - `count` counts every element of a present list, including null
-  elements: for `marks = [null, 8]`, `count(marks)` is `2`. The other
-  aggregates do not accept optional elements: `sum(marks)` is an
+  elements: for `marks = [null, 8]`, `count(marks)` is `2`. `single`
+  gives its one element as it is, so its result is optional exactly
+  when the element is: `single(marks[not has_value(it)])` is null. The
+  other aggregates do not accept optional elements: `sum(marks)` is an
   annotation error, and `sum(marks.(it ?? 0))` is `8`.
 - An aggregate carries the outermost `?` of the list it takes: a null
   list gives null. For `zs: list(int)?`, `count(zs)` is `int?`, and for
@@ -94,7 +110,8 @@ customer.{
 - An element whose computation failed
   ([error propagation](error-propagation.md)) makes `sum`, `min`, `max`
   and `avg` fail. `count` does not read its elements, so it counts a
-  failed one like any other. `any` and `all` join their elements with
+  failed one like any other. `single` gives its one element as it is,
+  a failed one included. `any` and `all` join their elements with
   `or` and `and`: for `xs = [1, 2, 3]`, `any(xs.(1 // (it - 2) > -5))` is
   `true`, since a true element decides, and
   `any(xs.(1 // (it - 2) > 5))` fails.

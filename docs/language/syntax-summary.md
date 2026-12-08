@@ -21,7 +21,7 @@ status: partial
 | [Null assert](resolving-optional-values.md) | `expr!` | `T?` → `T`; execution error if null |
 | [Null coalesce](resolving-optional-values.md) | `expr ?? default` | `T?` → `T` (`T?` if the default is optional); substitute default if null |
 | [Null check](resolving-optional-values.md) | `has_value(expr)` | `T?` → `bool`; true if present |
-| [Aggregate](aggregates.md) | `count(T)`, `sum(T.f)` etc. | one scalar from the immediate elements of the input list |
+| [Aggregate](aggregates.md) | `count(T)`, `sum(T.f)`, `single(T)` etc. | one value from the immediate elements of the input list |
 | [Group](group.md) | `group(T, by: {key}, into: {…})` | output has key fields + `into:`'s fields (default `value: table(...)`)|
 | [Flatten](flatten.md) | `flatten(T.field)` | concatenates every list level beneath the context |
 | Comment | `-- text` | runs to the end of the line; `1--1` is `1` followed by a comment, so write `1 - -1` |

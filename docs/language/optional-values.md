@@ -43,7 +43,7 @@ The type system tracks at every step whether a type is optional, so the output t
 
 An optional value comes from a field declared optional, from a step on an
 optional value, from an operator with an optional operand, from `??` with an optional fallback, from a
-[cast](casts.md) to `T?`, from `min`, `max` and `avg`, or from a function given an optional argument.
+[cast](casts.md) to `T?`, from `min`, `max` and `avg`, from `single` of optional elements, or from a function given an optional argument.
 
 Each page says how its construct carries null:
 

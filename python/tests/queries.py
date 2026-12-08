@@ -486,6 +486,64 @@ AGGREGATE_QUERIES = Queries(
         "degrees[all(flatten(years.modules.credits) > 15)].{name}",
         "any(students[false].cohort > 0)",
         "all(students[false].cohort > 0)",
+        # `single` gives the one element of a list, a struct or a list
+        # included; any other number of elements is an error, raised only
+        # where the result needs it. Looking up the one matching row:
+        "courses.{title, staff_title: single(staff[name = staff_name]).title}",
+        "group(results, by: {k: single(students[name = student_name].name)})",
+        'courses.(single(staff[title = "Professor"]).name)',
+        'courses[single(lectures[week = 1]).title = "CMOS Logic"].title',
+        "degrees[d => count(single(degrees[name = d.name]).years) > 0].{name}",
+        # It acts on the immediate elements: an element that is a list is given
+        # whole ("MSc Communications" has no years).
+        'single(degrees[name = "MEng Electronic Engineering"].years.year)',
+        'single(degrees[name = "MSc Communications"].years.year)',
+        'degrees[name = "MSc Communications"].(single(years))',
+        "degrees[count(years) > 0].(single(years[year = 1].modules)).code",
+        "degrees.(single(years[year = 1].modules)).code",
+        'single(single(degrees[name = "MEng Electronic Engineering"].years.year))',
+        'single(single(degrees[name = "MEng Electronic Engineering"].years[year = 1].year))',
+        # A list broadcast into every row is picked with a fresh alignment too.
+        'single(courses[title = "VLSI Design"].{all: courses}).all.title',
+        "single([1, 2])",
+        "single([[1, 2]])",
+        "[single([3]), 4]",
+        # Each year has its own number of modules: some rows have one.
+        "degrees.years.(single(modules))",
+        "flatten(degrees.years.{year, n: count(modules), m: single(modules)})[n = 1]",
+        "degrees.years[count(modules) = 1].(single(modules)).code",
+        "degrees.{name, y: single(years)}.name",
+        'single(courses[title = "nope"]).{a: 1}',
+        # A struct keeps its nested lists, under fresh alignments: they no
+        # longer belong to the row they came from. Lists that shared an
+        # alignment share the fresh one; deeper lists keep theirs.
+        'single(courses[title = "VLSI Design"]).lectures.title',
+        'single(courses[title = "VLSI Design"])',
+        'count(single(degrees[name = "MEng Electronic Engineering"]).years)',
+        'single(degrees[name = "MEng Electronic Engineering"]).years.modules.code',
+        'courses.{title, y: single(degrees[name = "MEng Electronic Engineering"]).years.year}',
+        '{a: single(degrees[name = "MEng Electronic Engineering"]).years.year,'
+        ' b: single(degrees[name = "MSc Communications"]).years.year}',
+        'single(degrees[name = "MEng Electronic Engineering"].{a: years.year, b: years.year})',
+        'single(degrees[name = "MEng Electronic Engineering"].{info: {y: years}, z: years})',
+        'single(degrees[name = "MEng Electronic Engineering"].{y: single(years[year = 1])})',
+        "courses.(single(courses.(courses))).title",
+        "courses.(o => single(courses[title = o.title])).lectures.title",
+        'sum(single(degrees[name = "MSc Communications"].years.year))',
+        'flatten(single(degrees[name = "MEng Electronic Engineering"].years).modules).code',
+        '{a: single(degrees[name = "nope"]).name, b: 1}.b',
+        'single(degrees[name = "nope"])',
+        "single(staff)",
+        "degrees.(single(years))",
+        # In `group`'s `into:` and after a pipe.
+        "group(results, by: {student_name}, into: {g: single(grade)})",
+        "group(results, by: {grade}, into: {r: single(it)})",
+        'degrees[name = "MSc Communications"] | single(it)',
+        'degrees[name = "MSc Communications"] | d => single(d).years',
+        # Nothing to pick from: one value per row.
+        "single(5)",
+        "degrees.(single(name))",
+        "single(single(students))",
     ],
 )
 
@@ -1450,6 +1508,24 @@ OPTIONAL_QUERIES = Queries(
         # optional inner list.
         "nested.(it)",
         "nested.(has_value(it))",
+        # `single` gives its one element as it is, null included; the lists
+        # it keeps may still be null.
+        "single(marks[(it ?? 0) = 8])",
+        "single(marks[not has_value(it)])",
+        "single(marks[not has_value(it)]) ?? 3",
+        "has_value(single(marks[not has_value(it)]))",
+        "single(rows)",
+        "single(rows[not has_value(it)])",
+        "single(transcripts[not has_value(it)])",
+        'single(people[name = "Bo"]).scores',
+        'single(people[name = "Bo"].scores)',
+        'single(people[name = "Ada"].address)',
+        "single(nested)",
+        "people.(single(scores))",
+        "single(ys)",
+        'people.(single(people[name = "Bo"].scores))',
+        'has_value(single(people[name = "Bo"].scores))',
+        'single(people[name = "Ada"].scores)!',
     ],
 )
 

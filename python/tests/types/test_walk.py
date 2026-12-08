@@ -1,7 +1,7 @@
 from nql.planner.lqp.format import TypeFormatter
 from nql.types import walk
 from nql.types.cardinality import Axis
-from nql.types.default_catalog import INT
+from nql.types.default_catalog import INT, TEXT
 from nql.types.element import FieldDef, PrimitiveType, StructType
 from nql.types.type import NqlType
 from tests.catalogs import table_alignment
@@ -62,3 +62,28 @@ def test_a_walk_gives_leave_the_fields_results_in_order_and_none_for_a_primitive
 
     assert walk.type(_sample_record(), leave) == "{xs: int, info: {n: int}}"
     assert walk.type(_record(), leave) == "{}"
+
+
+def test_a_rewrite_does_not_enter_a_replaced_type_and_rebuilds_the_others() -> None:
+    record = _sample_record()
+    visited: list[str] = []
+    formatter = TypeFormatter()
+    renamed = NqlType(TEXT, optional=False)
+
+    def replace(here: NqlType) -> NqlType | None:
+        visited.append(formatter.format(here))
+        match here.cardinality:
+            case ():
+                return None
+            case _:
+                return renamed
+
+    rewritten = walk.rewrite(record, replace)
+    # The record is a list, so it is replaced whole and not entered.
+    assert rewritten is renamed
+    assert visited == ["{xs: int @ (B,), info: {n: int}?} @ (A,)"]
+    # A struct that is not a list is rebuilt from its fields' rewrites.
+    struct = NqlType(StructType(fields=(FieldDef("xs", _ints(_axis())),)), optional=True)
+    assert walk.rewrite(struct, replace) == NqlType(
+        StructType(fields=(FieldDef("xs", renamed),)), optional=True
+    )
