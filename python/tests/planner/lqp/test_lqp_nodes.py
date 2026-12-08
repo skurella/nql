@@ -7,8 +7,7 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.functions.kernels import (
-    Aggregate,
-    AggregateApply,
+    AggregateSignature,
     BinaryApply,
     BinaryOp,
     UnaryApply,
@@ -51,12 +50,10 @@ def _undeclared_signature[Declarer: BinaryOp | UnaryOp, Apply](
     return signature
 
 
-def _aggregate_signature(
-    function: AggregateFunction, element: ElementType
-) -> Signature[Aggregate, AggregateApply]:
-    """The signature `function` declares for an element of type `element`."""
+def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
+    """`function`'s signature for an element of type `element`."""
     match function.signature_for(NqlType(element, optional=False)):
-        case Signature() as signature:
+        case AggregateSignature() as signature:
             return signature
         case str(message):
             raise AssertionError(message)
@@ -406,17 +403,17 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "AggregateNode output",
     ),
-    "aggregate_output_element_differs_from_its_function": (
+    "aggregate_output_is_not_its_signature_result": (
         lambda: lqp.AggregateNode(
             NqlType(FLOAT, optional=False), _aggregate_signature(_sum(), INT), ints(a)
         ),
-        "is not what sum gives",
+        "is not its signature's result",
     ),
-    "aggregate_signature_not_the_one_declared_for_its_elements": (
+    "aggregate_signature_is_not_for_its_elements": (
         lambda: lqp.AggregateNode(
             NqlType(FLOAT, optional=False), _aggregate_signature(_sum(), FLOAT), ints(a)
         ),
-        "is not the one sum declares",
+        "but the folded list's elements are",
     ),
     # Equal to one of `+`'s signatures, but not one of them.
     "binary_signature_its_operator_does_not_declare": (
@@ -470,13 +467,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             NqlType(FLOAT, optional=False), _unary_signature("-", INT), ints()
         ),
         "is not its signature's result",
-    ),
-    # `sum` folds the first axis only, so its elements here are lists.
-    "aggregate_kernel_rejects_list_elements": (
-        lambda: lqp.AggregateNode(
-            NqlType(INT, optional=False), _aggregate_signature(_sum(), INT), ints(a, b)
-        ),
-        "takes a list of scalar elements",
     ),
     "list_literal_without_elements": (
         lambda: lqp.ListLiteralNode(NqlType(INT, (literal_axis(),), optional=False), (), 0),
