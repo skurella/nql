@@ -1,7 +1,7 @@
 ---
 type: implementation
 title: "Worked examples"
-summary: "Six queries traced through their types, cardinalities and lifts."
+summary: "Seven queries traced through their types, cardinalities and lifts."
 ---
 
 # Worked examples
@@ -181,3 +181,17 @@ Walk-through:
 A correlated equijoin via lateral scope reference plus explicit lifts:
 one `LiftNode` is the structural point where nesting happens, and
 another makes the outer `l_id` exact-cardinality for the predicate.
+
+## Aggregate over a nested list
+
+For aggregates, `count(students)` reduces `students @ (A,)` to
+`int @ ()`. Over a nested operand, the aggregate folds only the first
+axis past `K`: at top level, `count(courses.lectures)` takes
+`{...} @ (A, B)` to `int @ ()`, the number of courses, each element
+being one course's lectures, while inside `courses.{n: count(lectures)}`
+the context is `(A,)` and the same operand reduces to `int @ (A,)`, the
+number of lectures of each course. To fold several axes, flatten them
+first:
+`degrees.{c: sum(flatten(years.modules.credits))}` concatenates
+`int @ (A, B, C)` into `int @ (A, F)` and folds it to one total per
+degree, `int @ (A,)`.

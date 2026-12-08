@@ -3,6 +3,9 @@ kind: mdbase.type
 name: direction
 version: 1
 
+match:
+  path_glob: "directions/**/*.md"
+
 schema:
   dialect: json-schema-2020-12
   value:

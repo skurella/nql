@@ -7,14 +7,13 @@ status: partial
 
 # Error propagation
 
-A query can fail in two ways:
+A query that parses can fail in two ways:
 
 - An **annotation error** is found before the query runs, whatever
-  the data: a name that is not in scope, or a type error. The pages
-  also call it a compile error or a type error.
+  the data: a name that is not in scope, or operands of the wrong
+  type.
 - An **execution error** comes from a computation that fails on the
-  data, such as a division by zero or `!` on null. The pages also call
-  it a runtime error.
+  data, such as a division by zero or `!` on null.
 
 The rest of this page is about execution errors.
 

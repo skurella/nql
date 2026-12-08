@@ -9,7 +9,8 @@ updates:
   - ../language/resolving-optional-values.md
   - ../language/casts.md
   - ../language/lists.md
-  - ../implementation/lqp.md
+  - ../language/aggregates.md
+  - ../implementation/operator-cardinality.md
 ---
 
 # Type catalog and casts
@@ -449,9 +450,6 @@ it.
 ## Roadmap
 
 Each item is one pull request, in this order.
-
-Items 1 to 3 have landed (#152, #154, #156), and the first part of item 4
-(#162: conversions and choosing a signature, with nothing calling them yet).
 
 1. **Test data and `querydiff` for floats.** The sample data above becomes
    a test catalog, and `python/tools/querydiff.py` generates float fields,

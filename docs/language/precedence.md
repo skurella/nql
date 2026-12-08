@@ -29,6 +29,9 @@ Other binary operators at the same precedence, `??` included, group from the lef
 `a - b - c` means `(a - b) - c`. The pipe binds last, so
 `orders | count(it) + 1` means `orders | (count(it) + 1)`.
 
-`??` sits between arithmetic and comparison, so
-`mark > avg(marks) ?? 0` is `mark > (avg(marks) ?? 0)`. `!` is a postfix
-operator with the precedence of a step; `mark!=0` is `mark != 0`.
+`??` sits between arithmetic and comparison, as in Swift and Kotlin,
+so `mark > avg(marks) ?? 0` is `mark > (avg(marks) ?? 0)`. `!` is a
+postfix operator with the precedence of a step; `mark!=0` is
+`mark != 0`. Unlike a step, `!` applies to everything before it:
+`people.age!` is `(people.age)!`, an annotation error since the list is
+never null; write `people.(age!)`.

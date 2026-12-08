@@ -9,7 +9,7 @@ status: implemented
 
 `.{}` is the projection operator. Selects, renames, computes, or drills into fields of the *current* entity.
 
-It gives one struct per
+A projection `x.{…}` gives one struct per
 [immediate element](enclosing-context.md#immediate-elements) of `x`, or
 one struct if `x` is not a list. The result has the list levels of `x`
 down to its immediate elements.
@@ -18,14 +18,13 @@ down to its immediate elements.
 T.{ field, name: expr, nested_field.{ subfield } }
 ```
 
-[Structs](structs.md#fields) lists the forms a field takes. A field
-sees, nearest first, the fields written before it, the bound name, the
-fields of the current element, and what a name means where the
-projection is written ([names](names.md#resolution)).
+[Structs](structs.md#fields) lists the forms a field takes, and
+[names](names.md#resolution) what a name in a field resolves to.
 
 ## All fields
 
-`*` includes every field of the bound value, the current element,
+`*` includes every field of the bound value (in a projection, the
+current element)
 that the struct has not already written: it expands each such field
 `f` as `f: it.f`. `T.{*}` is equivalent to `T` if `T` is a struct or a
 list of structs. `*` works in a struct literal too:
@@ -35,6 +34,8 @@ list of structs. `*` works in a struct literal too:
 annotation error.
 
 ## Examples
+
+The examples query the [example data](example-data.md).
 
 The simplest query — return all rows and all fields:
 

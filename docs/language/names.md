@@ -33,7 +33,7 @@ race.{
     all_time_best: max(results.time),
     results: results.{
         *,
-        slower_than_best: time - all_time_best  -- resolves to the race's field
+        slower_than_best: time - all_time_best  -- resolves to the field written above
     }
 }
 ```
@@ -56,7 +56,7 @@ current row of the construct that introduced it:
   table in every row. `courses.{n: count(courses)}` gives 3 for each of
   three courses.
 - `it`, a binder's name and the fields of an element are introduced
-  by the step, filter or function argument applied to that element, one
+  by the step or function's struct argument applied to that element, one
   row per element. Read from a nested step, they are the enclosing
   element's: in `students.{name, x: results.{n: name}}`, `n` is the
   current student's name.
@@ -75,7 +75,8 @@ A table named inside a projection over itself is the whole table:
 `customer.{all: customer}` gives every customer the list of all
 customers. A self-join needs nothing more:
 `customer.{a: age, same_age: customer[age = a]}` gives, for each
-customer, the customers with the same age.
+customer, the customers with the same age
+([nesting versus joins](nesting-versus-joins.md) compares this with SQL).
 
 A filter can compare fields of two tables the same way:
 

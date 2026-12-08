@@ -10,6 +10,7 @@ updates:
   - ../language/functions.md
   - ../language/prefix.md
   - ../language/sort.md
+  - ../language/aggregates.md
 ---
 
 # Language evolution
@@ -21,20 +22,6 @@ compare. Wrap the key in `desc` to reverse its order or use `collate` to
 choose how text is ordered. The same keys can be used with `min` and `max`.
 
 **Agreed** marks settled decisions. **Punted** marks questions left open.
-
-## Landed
-
-These parts are on `main`, and the language pages specify them:
-
-- A projection over a nested list visits one list level at a time, and
-  parentheses group a path: [steps](../language/steps.md).
-- Aggregates and `group` act on the immediate elements of the list
-  they receive: [aggregates](../language/aggregates.md),
-  [group](../language/group.md).
-- `??` binds tighter than comparison and looser than arithmetic:
-  [precedence](../language/precedence.md).
-- A body's errors propagate only from the rows it applies to:
-  [error propagation](../language/error-propagation.md).
 
 ## Core model
 

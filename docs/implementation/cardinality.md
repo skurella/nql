@@ -30,7 +30,7 @@ inside nested rows. Two design choices shape the model:
   a separate island in the planner; it is a struct value whose
   cardinality says "many rows".
 
-## Cardinality
+## Axes and notation
 
 A **cardinality** is a stack of axes, one per level of list:
 
@@ -55,8 +55,7 @@ whether such a list may be null
 with the axes before it; its alignment alone does not identify its
 lists. `(C, L)` has two axes: courses, then each course's lectures.
 
-Each axis of a cardinality records whether a list along it may be null, and
-`NqlType` whether its element may be null. The plan text writes an optional
+`NqlType` records whether its element may be null. The plan text writes an optional
 element as `int?` and marks the alignment of a list that may be null:
 `int @ (A?,)` is an optional list, and `int @ (A, B?)` a list of optional
 lists.
@@ -65,15 +64,12 @@ The last axis is the innermost. As a cardinality, the
 [enclosing context](../language/enclosing-context.md) `K` of an
 expression is the axes of the rows it is evaluated for, and the
 [immediate elements](../language/enclosing-context.md#immediate-elements)
-of a list are the elements on its first axis past `K`. Inside `K`,
-every expression's cardinality starts with `K`.
+of a list are the elements on its first axis past `K`.
 
 Two useful operations show up throughout the design:
 
 - **Lift** brings a value to a longer cardinality over a donor
-  (`LiftNode`): a name whose frame's context ([scope](scope.md)) is
-  shorter than `K`, a literal in a row, or a binary operand at `K` whose
-  other operand is longer ([lifts](lifts.md)).
+  (`LiftNode`); [lifts](lifts.md#pairing-by-position) says where.
 - **Relativize** strips the enclosing context's axes from an effective
   type before storing it as a relative field type (below).
 
@@ -100,11 +96,6 @@ table's rows:
 catalog["customer"] : struct{name: text, age: int} @ (A,)
 ScanNode(customer)  : struct{name: text, age: int} @ (A,)
 ```
-
-A bare identifier like `customer` resolves through the ordinary
-scope mechanism: a root `SchemaFrame` sits at the bottom of every
-scope and lookups against it produce a `ScanNode`. This makes "what is
-`customer`?" a scope question, not a parser question.
 
 ### Relative Field Type
 
@@ -192,7 +183,9 @@ singleton will be the explicit slice `[0]`:
 
 ## Projection Relativizes Fields
 
-A projection over input `e : T @ C` preserves `C`. Each field is
+A projection `e.{…}` gives one struct per immediate element of `e`:
+its cardinality `C` is that of `e` up to its immediate elements
+([operator cardinality](operator-cardinality.md)). Each field is
 visited in context `K = C`, so its effective type is `K ++ R`, and it
 is stored as `R`. For example, in `customers.{name, totals: sales.total}`,
 `sales` is lifted to `(A, B)` with `zip_depth` 0, and each customer row

@@ -7,12 +7,10 @@ status: planned
 
 # Ordering
 
-Nothing on `main` models order yet: a list keeps the order its
-elements were given or computed in, and no type records it. This page
-holds what the language spec has said about order so far.
-
-A `table` is an unordered multiset of structs sharing the same field
-schema.
+Nothing on `main` models order yet: no type records it, and a table
+is an unordered multiset of structs ([data model](data-model.md)). This
+page holds what the language spec has said about `ordered_table` so
+far.
 
 ## `ordered_table`
 

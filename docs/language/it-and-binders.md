@@ -1,7 +1,7 @@
 ---
 type: language
 title: "`it` and binders"
-summary: "`it` names the current element of a step, filter or function argument; a binder `c =>` gives it another name that nested steps can reach."
+summary: "`it` names the current element of a step or function's struct argument; a binder `c =>` gives it another name that nested steps can reach."
 status: implemented
 ---
 

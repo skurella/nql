@@ -61,6 +61,9 @@ The order in which elements reach an aggregate does not matter.
 | `any` | `bool` | `bool` | `false` |
 | `all` | `bool` | `bool` | `true` |
 
+`count`, `sum`, `any` and `all` have a natural value for an empty
+input, so their result is not optional; `min`, `max` and `avg` have
+none.
 This is the static result type even for data that is never empty: if
 two rows have marks `[6, 8]` and `[]`, `rows.(avg(marks))` is
 `[7.0, null]` and `rows.(sum(marks))` is `[14, 0]`. So `avg`, `min` and
@@ -86,7 +89,8 @@ customer.{
   `transcript: struct{marks: list(int)}?`, `count(transcript.marks)` and
   `transcript.(count(marks))` are both `int?`, null for a null
   transcript. For `min`, `max` and `avg`, null then means a null or an
-  empty list.
+  empty list. What an aggregate does with optional elements is
+  unchanged.
 - An element whose computation failed
   ([error propagation](error-propagation.md)) makes `sum`, `min`, `max`
   and `avg` fail. `count` does not read its elements, so it counts a
@@ -97,7 +101,9 @@ customer.{
 
 ## More examples
 
-**Aggregate on a filtered relation:**
+The examples query the [example data](example-data.md).
+
+**Aggregate on a filtered list:**
 
 ```
 order[number = 123].{

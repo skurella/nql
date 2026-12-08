@@ -2,7 +2,7 @@
 type: language
 title: "Language invariants"
 summary: "The rules that hold across the whole language, one line each, with the page that explains it."
-status: implemented
+status: partial
 ---
 
 # Language invariants
@@ -20,8 +20,9 @@ the executor have [their own](../implementation/invariants.md).
    [flatten](flatten.md)
 2. **Rules are stated per row.** An expression is evaluated once per
    row of its enclosing context `K`. Evaluating a query inside one
-   more step runs the same expression once per row more and changes
-   nothing else. [The enclosing context](enclosing-context.md)
+   more step runs the same expression once per row more; its meaning
+   changes only where the step's names hide names it uses.
+   [The enclosing context](enclosing-context.md)
 3. **A name denotes the whole value it resolves to**, as it is for the
    current row of the construct that introduced it; in rows nested
    more deeply it is broadcast.
@@ -37,23 +38,30 @@ the executor have [their own](../implementation/invariants.md).
 6. **A field sees the fields before it.** Of its own struct's fields,
    a field sees only those written before it.
    [Structs](structs.md#a-field-sees-the-fields-before-it)
-7. **One list operand at most.** An operator between two lists is an
-   annotation error, never a Cartesian product or a pairing by
-   position. A list named inside a row is the whole list, nested in
-   that row. [Operators](operators.md#one-operand-per-row),
+7. **One list operand at most.** A binary operator between two
+   operands that are both lists in each row is an annotation error,
+   never a Cartesian product. A list named inside a row is the whole
+   list, nested in that row.
+   [Operators](operators.md#at-most-one-list-operand),
    [names](names.md#a-table-inside-a-row)
 8. **One value and a list holding one value are different types.**
    Types are static: how many elements a list holds is data and never
-   enters a type. There is no implicit conversion between a value and
-   a list. [Lists](lists.md)
+   enters a type. There is no implicit conversion from a list to one
+   of its elements. [Lists](lists.md)
 9. **No type is optional by default**, and a type always says whether
    null can appear. Steps, operators and functions carry null; `and`,
    `or`, `??`, `has_value`, `!` and the pipe are the exceptions.
    [Optional values](optional-values.md)
-10. **Two kinds of error.** An annotation error is found before the
-    query runs, whatever the data. An execution error is raised only
+10. **A query that parses fails in one of two ways.** An annotation
+    error is found before the query runs, whatever the data. An
+    execution error is raised only
     if the query's result needs the failed value; the plan may compute
     anything early, as long as an error from elsewhere does not
     propagate. Which error is raised when several reach the result is
     the implementation's choice.
     [Error propagation](error-propagation.md)
+
+## Not implemented yet
+
+- Invariant 9: steps and functions do not take an optional value yet
+  ([optional values](optional-values.md#not-implemented-yet)).

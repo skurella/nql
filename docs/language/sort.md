@@ -22,6 +22,8 @@ sort(sales, by: desc(date))
 `collate(name, "de")` returns a text key ordered using German collation.
 Other functions use that same ordering. For example, `max(collate(customers.name, "de"))` finds the last name in German collation order.
 
+The examples query the [example data](example-data.md).
+
 ```
 sort(product.{name, price}, by: price)
 sort(product.{name, price}, by: desc(price))

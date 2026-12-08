@@ -10,10 +10,14 @@ status: implemented
 `xs[p]` retains only the elements of `xs` matching a boolean
 predicate. `xs` must be a list in each row of the
 [enclosing context](enclosing-context.md). `p` is evaluated once per
-[immediate element](enclosing-context.md#immediate-elements), with the
-names a field of `xs.{…}` sees except earlier fields, and must be one
-`bool` per element. The result has the type of `xs`. A filter
-introduces no names for what follows it.
+[immediate element](enclosing-context.md#immediate-elements). It sees
+the bound name, the fields of the element, and the names visible where
+the filter is written ([names](names.md#resolution)). It must be one
+`bool` per element, or one per row of the enclosing context, which
+then decides for every element of that row's list; an optional `bool?`
+is an annotation error ([below](#optional-values-in-a-predicate)). The
+result has the type of `xs`. A filter introduces no names for what
+follows it.
 
 ```
 T[condition]
@@ -26,21 +30,21 @@ starts an expression is a list literal: [steps](steps.md#a-bracket-filters-what-
 
 ## Optional values in a predicate
 
-Filter conditions must be `bool`, not `bool?`. Using an optional value directly in a condition is a compile error — null must be resolved first:
+Filter conditions must be `bool`, not `bool?`. Using an optional value directly in a condition is an annotation error — null must be resolved first:
 
 ```
-product[price > 10]                             -- compile error if price: float?
+product[price > 10]                             -- annotation error if price: float?
 product[(price ?? 0) > 10]                     -- null treated as 0
-product[has_value(price)][price! > 10]         -- filter nulls first; price is still float?, so assert
+product[has_value(price)][price! > 10]         -- filter nulls first; price is still float?, so assert; it never raises
 ```
 
-A filter predicate must have type `bool`. For a row field `mark: int?`,
-`rows[mark > 0]` is an annotation error and `rows[(mark ?? 0) > 0]` is valid.
-A filter does not change field types: `rows[has_value(mark)]` keeps
-`mark: int?`, and `rows[has_value(mark)][mark! > 0]` asserts it, which never
-raises ([error propagation](error-propagation.md)).
+A filter does not change field types: after `product[has_value(price)]`,
+`price` is still `float?`
+([resolving optional values](resolving-optional-values.md)).
 
 ## Examples
+
+The examples query the [example data](example-data.md).
 
 Filter with `[condition]` before the projection:
 

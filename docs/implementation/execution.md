@@ -1,7 +1,7 @@
 ---
 type: implementation
 title: "Execution"
-summary: "The executor walks the LQP without a scope: values are row-major, dispatch is on the type's cardinality, and an error is a value."
+summary: "The executor walks the LQP without a scope: values are row-major, the depth of the rows comes from the type's cardinality, and an error is a value."
 ---
 
 # Execution
@@ -19,8 +19,11 @@ language semantics directly.
 
 A `dict` is a struct or a row depending on context; a `list` is a
 table when its elements are dicts and a column when its elements are
-scalars. Dispatch is driven by the producer's `output_type.cardinality`,
-not by the runtime shape.
+scalars. Where a struct and a list of structs differ only by
+type, the executor reads the depth from the node's or its inputs'
+cardinality, not from the runtime shape. The scalar kernels are the
+exception: they walk their operands' lists as they find them, which
+exact inputs make safe ([invariants](invariants.md)).
 
 Under row-major execution:
 

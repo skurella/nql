@@ -23,14 +23,10 @@ Use `flatten(R.value)` on the result `R` of the second and third forms to produc
 
 - **step** (positional) — an expression evaluated per row to produce the next level
 - **`traversal:`** — `bfs` (default, level-order), `dfs_pre` (pre-order), `dfs_post` (post-order)
-- **`distinct:`** — a struct block `{...}` used to identify already-visited rows; rows whose projected value matches a previously seen row are skipped. Defaults to `{*}` (all fields), so cycles are always broken. Narrow it when the step adds computed fields that would make every row structurally unique under `{*}` — e.g. `distinct: {name}` when the step computes `depth: depth + 1`.
+- **`distinct:`** — a struct `{...}` used to identify already-visited rows; rows whose projected value matches a previously seen row are skipped. Defaults to `{*}` (all fields), so cycles are always broken. Narrow it when the step adds computed fields that would make every row structurally unique under `{*}` — e.g. `distinct: {name}` when the step computes `depth: depth + 1`.
 
 **Homogeneity:** the step must produce rows of the same schema as the seed. A schema
-mismatch is a compile error.
-
-```
-recurse(categories[name = "Electronics"], c => c.subcategories)
-```
+mismatch is an annotation error.
 
 ## Examples
 
@@ -42,7 +38,7 @@ recurse(categories[name = "Electronics"], c => c.subcategories)
 ```
 
 The step produces a table, so each output row has a `value` field holding
-a list of categories. Applying `flatten` to that column collects all visited
+a list of categories. Applying `flatten` to that field collects all visited
 categories in one table.
 
 To record depth, give the starting rows a depth of zero and add one at
@@ -56,3 +52,7 @@ recurse(
     distinct: {name}
 )
 ```
+
+## Direction
+
+[Language evolution](../directions/2026-11-10-language-evolution.md#punted) leaves `recurse` open.

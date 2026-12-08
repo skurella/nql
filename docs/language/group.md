@@ -14,6 +14,9 @@ status: partial
 | `group(flatten(customers.orders), by: {status})` | One group per status across all customers. |
 | `customers.(group(orders, by: {status}))` | One list of status groups per customer. |
 
+The elements must be structs. Over a list of lists, flatten first:
+`group(courses.lectures, by: {week})` is an annotation error.
+
 Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group, without the fields the key already carries. A row field is left out of `value` when the `by:` struct has a field of the same name; such a key field must be that row field (`k`, `k: k`, `k: it.k`, or a sibling key that is it, as in `{g: k, k: g}`), otherwise give the key another name.
 
 ```
@@ -23,7 +26,7 @@ group(T, by: {key})
 
 The `by:` struct is evaluated for each row like the struct of a projection over `T`, so a key can be any expression, including a struct or a list: `group(orders, by: {month: month(created)})`. Rows go in the same group when their keys are equal: structs field by field, lists element by element in order. For each `by:` field, the rows where it is null form their own key. Without `by:` the key is the whole row, as with `by: {*}`: `group(T)` finds the distinct rows of `T`, and `count(value)` gives how often each occurs.
 
-A projection can be applied on the result to perform aggregation. Inside the block, `value` is the nested rows table and aggregate functions can be called on it:
+A projection can be applied on the result to perform aggregation. Inside its struct, `value` is the nested rows table and aggregate functions can be called on it:
 
 ```
 group(T, by: {key}).{ key, count: count(value) }
@@ -37,19 +40,9 @@ group(T, by: {key}, into: {*})   -- each group as a struct of lists
 group(T, by: {key}, into: { g => above_avg: g[amount > avg(g.amount)!] })   -- `g` names the group's rows; a group is never empty
 ```
 
-## Names in `by:` and `into:`
-
-The `by:` struct sees what the struct of `x.{…}` sees: the fields of
-the grouped element, `it`, and its own earlier fields. The result's
-fields are the key fields plus `value`, so a later step sees only those
-names; the other fields of the elements are available only under
-`value`.
-
-The `into:` struct is evaluated once per group. It sees the key
-fields by name; `it`, or the binder's name (`g` in `into: {g => …}`),
-is the group's elements; and each field of the elements is, by name, a
-list with one value per element of the group. So aggregates in it fold
-the group (`into: {n: count(it), total: sum(amount)}`).
+Either struct may start with a [binder](it-and-binders.md). A step
+after `group` sees only the result's fields: the other fields of the
+elements are available only under `value`.
 
 ## Optional keys
 
@@ -58,6 +51,10 @@ of one. `group` carries the outermost `?` of the list it takes: a null
 list gives null.
 
 ## Examples
+
+The examples query the [example data](example-data.md).
+[Flatten](flatten.md#annotating-rows-with-a-groups-value) shows how to
+give each row a value computed from its group.
 
 `group` produces a table where each row has the key fields plus a `value` field containing the group's non-key fields:
 

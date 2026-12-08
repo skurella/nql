@@ -39,23 +39,21 @@ price * 0.9           -- float? if price: float?, float if price: float
 address.city          -- text?  if address: struct?
 ```
 
-Casts are an exception — whether the output is optional is determined by the target type, not inferred from the source ([casts](casts.md)).
-
 The type system tracks at every step whether a type is optional, so the output type always reflects whether null can appear.
 
 An optional value comes from a field declared optional, from a step on an
 optional value, from an operator with an optional operand, from `??` with an optional fallback, from a
 [cast](casts.md) to `T?`, from `min`, `max` and `avg`, or from a function given an optional argument.
 
-Steps, scalar operators, casts, scalar functions, aggregates, `group`
-and `flatten` carry null:
+Each page says how its construct carries null:
 
 - a step: [below](#steps-on-an-optional-value);
 - a scalar operator or function: [operators](operators.md#optional-operands);
 - an aggregate, `group` and `flatten` carry the outermost `?` of the
   list they take: [aggregates](aggregates.md#null-and-failed-elements),
   [group](group.md), [flatten](flatten.md);
-- a [cast](casts.md) to `T?`.
+- a [cast](casts.md), whose target type says whether the result is
+  optional.
 
 `and` and `or`, `??`, `has_value`, `!` and the pipe do not simply carry
 it: [operators](operators.md#optional-operands),
@@ -107,3 +105,4 @@ to work with an optional value as a whole, null included.
 - Aggregates, `group` and `flatten` of an optional list.
 - `??` on lists.
 - `group` over a list with optional elements.
+- [Casts](casts.md), and scalar functions ([functions](functions.md)).

@@ -23,14 +23,15 @@ rather than repeat it. Start with the two lists of invariants,
 
 | Page | What it says | Status |
 | --- | --- | --- |
-| [Language invariants](language/invariants.md) | The rules that hold across the whole language, one line each, with the page that explains it. | implemented |
+| [Language invariants](language/invariants.md) | The rules that hold across the whole language, one line each, with the page that explains it. | partial |
 | [Data model](language/data-model.md) | A value is a primitive, a struct or a list, and values nest: a struct field can hold a list, and a list can hold structs or lists. | implemented |
+| [Example data](language/example-data.md) | The `customer`, `order` and `product` tables that the pages' examples query. | implemented |
 | [Primitives](language/primitives.md) | The primitive types `int`, `float`, `text`, `bool` and `timestamp`, and their literals. | implemented |
 | [Structs](language/structs.md) | A struct is an ordered sequence of named fields; a struct literal `{…}` builds one, and each field sees the fields before it. | implemented |
 | [Lists](language/lists.md) | A list `list(T)` holds elements of one type; a list literal `[e1, e2, …]` builds one, and a list of lists stays nested. | partial |
-| [The enclosing context](language/enclosing-context.md) | An expression is evaluated once per row of its enclosing context `K`: the rows of the nearest step, filter or function argument around it. | implemented |
+| [The enclosing context](language/enclosing-context.md) | An expression is evaluated once per row of its enclosing context `K`: the rows of the nearest step or function's struct argument around it. | implemented |
 | [Names](language/names.md) | A bare name resolves nearest first, the catalog last, and denotes the whole value it resolves to. | implemented |
-| [`it` and binders](language/it-and-binders.md) | `it` names the current element of a step, filter or function argument; a binder `c =>` gives it another name that nested steps can reach. | implemented |
+| [`it` and binders](language/it-and-binders.md) | `it` names the current element of a step or function's struct argument; a binder `c =>` gives it another name that nested steps can reach. | implemented |
 
 ### Steps and the pipe
 
@@ -41,7 +42,7 @@ rather than repeat it. Start with the two lists of invariants,
 | [Projection](language/projection.md) | `x.{…}` gives one struct per element of `x`: it selects, renames and computes fields of the current element. | implemented |
 | [Value projection](language/value-projection.md) | `x.(e)` gives the value of `e` per element of `x`. | implemented |
 | [Filter](language/filter.md) | `xs[p]` keeps the elements of a list for which the predicate `p` is true. | implemented |
-| [Pipe](language/pipe.md) | `x \| e` evaluates `e` once with the whole of `x` bound to `it`. | partial |
+| [Pipe](language/pipe.md) | `x \| e` evaluates `e` with the whole of `x` bound to `it`. | partial |
 
 ### Operators and functions
 
@@ -88,7 +89,7 @@ rather than repeat it. Start with the two lists of invariants,
 
 | Page | What it says |
 | --- | --- |
-| [Implementation invariants](implementation/invariants.md) | The invariants of the plan, the builder and the executor, one line each, with the page that explains it. |
+| [Implementation invariants](implementation/invariants.md) | The invariants of the plan, the builder and the executor, one line each. |
 | [LQP](implementation/lqp.md) | The logical query plan is a single-tier DAG: every computation is a node that produces one value, and an edge is a slot of its consumer. |
 | [How names become edges](implementation/name-lowering.md) | A name lowers to the node it resolved to: a direct edge for a sibling field, and a `FieldAccessNode` for a field of an input. |
 | [Scope](implementation/scope.md) | The frames, the scope and the context paired with each frame: what the LQP builder resolves a name against. |
@@ -101,13 +102,13 @@ rather than repeat it. Start with the two lists of invariants,
 | [Alignments](implementation/alignments.md) | An alignment marks where one list level of a value comes from: a catalog entry, or the operator that minted it. |
 | [Lifts](implementation/lifts.md) | A value is paired by position with the leading axes of its context and broadcast over the rest, always through an explicit `LiftNode`. |
 | [Operator cardinality](implementation/operator-cardinality.md) | The cardinality of each operator's result, given its inputs'. |
-| [Worked examples](implementation/worked-examples.md) | Six queries traced through their types, cardinalities and lifts. |
+| [Worked examples](implementation/worked-examples.md) | Seven queries traced through their types, cardinalities and lifts. |
 
 ### Execution
 
 | Page | What it says |
 | --- | --- |
-| [Execution](implementation/execution.md) | The executor walks the LQP without a scope: values are row-major, dispatch is on the type's cardinality, and an error is a value. |
+| [Execution](implementation/execution.md) | The executor walks the LQP without a scope: values are row-major, the depth of the rows comes from the type's cardinality, and an error is a value. |
 
 ### Why it is this way
 

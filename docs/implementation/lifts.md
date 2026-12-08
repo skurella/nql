@@ -6,6 +6,10 @@ summary: "A value is paired by position with the leading axes of its context and
 
 # Lifts
 
+`K` is the [enclosing context](../language/enclosing-context.md) of an
+expression, as a [cardinality](cardinality.md): the axes of the rows
+the expression is evaluated for.
+
 ## Pairing by position
 
 Inside `K`, every expression's cardinality starts with `K`: it is
@@ -41,7 +45,7 @@ Users still get the expected behavior for expressions like `age * 2`,
 but not because `BinaryExprNode` performs hidden cardinality widening:
 inside `K`, the operand at exactly `K` is lifted to the other. Two
 operands that are both lists in each row are an error
-([operators](../language/operators.md#one-operand-per-row)).
+([operators](../language/operators.md#at-most-one-list-operand)).
 
 | `K` | original left | original right | LQP inputs to binary op | result | Meaning |
 | --- | --- | --- | --- | --- | --- |
@@ -54,12 +58,6 @@ operands that are both lists in each row are an error
 | `(A, B)` | `(A, B)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | pointwise nested operation |
 | `()` | `(A,)` | `(B,)` | error | error | both operands are lists |
 | `(A,)` | `(A, B)` | `(A, D)` | error | error | both operands are lists |
-
-The important LQP invariant is:
-
-> Every multi-input scalar node consumes operands with exactly matching
-> cardinality. Lift behavior is represented by explicit `LiftNode`s, not
-> hidden inside operator evaluation.
 
 ## `LiftNode`
 

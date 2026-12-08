@@ -1,17 +1,17 @@
 ---
 type: language
 title: "The enclosing context"
-summary: "An expression is evaluated once per row of its enclosing context `K`: the rows of the nearest step, filter or function argument around it."
+summary: "An expression is evaluated once per row of its enclosing context `K`: the rows of the nearest step or function's struct argument around it."
 status: implemented
 ---
 
 # The enclosing context
 
 An expression is evaluated once per row of its **enclosing context**,
-written `K`: the rows of the nearest dot's body, projection, value
-projection, filter or `group` argument that encloses it in the query.
-When none does, the expression is evaluated once, and `K` is written
-`()`.
+written `K`: the rows of the nearest [step](steps.md) (a dot's body,
+projection, value projection or filter) or function's struct argument
+that encloses it in the query. When none does, the expression is
+evaluated once.
 
 In `courses.{n: count(lectures)}`, the field `n` is enclosed by the
 projection over `courses`: its context is the courses, and
@@ -25,10 +25,12 @@ that is a list in each row stays a list there: in
 per course.
 
 The rules of the language are stated per row of `K`. Evaluating a
-query inside one more step runs the same expression once per row more
-and changes nothing else: `count(lectures)` counts one course's
-lectures in `courses.{n: count(lectures)}` and in
-`courses[count(lectures) > 2]` alike.
+query inside one more step runs the same expression once per row
+more: `count(lectures)` counts one course's lectures in
+`courses.{n: count(lectures)}` and in `courses[count(lectures) > 2]`
+alike. Its meaning changes only where the step's names hide names it
+uses: `count(students)` counts the catalog's students, and the list
+`[1, 2]` in `{students: [1, 2]}.(count(students))`.
 
 ## Immediate elements
 

@@ -70,7 +70,8 @@ is more "the graph already says it."
 
 ## Projection elimination (drop a passthrough `.{*}`)
 
-- **A:** remove the gatherer node; every consumer that was reading
+- **A:** remove the projection node, which only names other nodes as
+  its outputs; every consumer that was reading
   one of its output fields (via `FieldAccess(projection, name)`)
   gets rewritten to read the corresponding input field instead
   (`FieldAccess(projection.input, name)`). One pass over the

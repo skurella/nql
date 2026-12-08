@@ -3,6 +3,9 @@ kind: mdbase.type
 name: implementation
 version: 1
 
+match:
+  path_glob: "implementation/**/*.md"
+
 schema:
   dialect: json-schema-2020-12
   value:

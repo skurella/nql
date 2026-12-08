@@ -8,7 +8,7 @@ summary: "A name lowers to the node it resolved to: a direct edge for a sibling 
 
 The LQP builder resolves each name against the [scope](scope.md) and
 puts an edge of the [LQP](lqp.md) in its place; execution resolves no
-names. Each AST node is built exactly once.
+names.
 
 ## An example
 
@@ -45,7 +45,8 @@ outside every projection, value projection, filter and `group`
 argument. When it
 lowers a projection, it first builds the projection input, then builds
 every projection field in a context whose input is
-that input LQP, or a donor with the step's rows. A value
+that input LQP, or a donor with the step's rows (a projection without fields: the
+`ProjectionNode` docstring says when the builder makes one). A value
 projection `x.(e)` is lowered the same way as a single field and has no node of
 its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
 computes one value per element of `x`. Each AST node
@@ -102,7 +103,7 @@ lowers to a direct edge to the input's built LQP; `flatten`, a future
 table as a unit); a sibling ref to a NamedField adds no access
 node of its own — it reuses whatever the field's expression built.
 
-## `group`, the pipe and value projection
+## `group` and the pipe
 
 `group` assembles its output rows with a `ProjectionNode` over the
 `GroupByNode`: the fields of `key`, then `value`, or the fields of
@@ -111,6 +112,5 @@ group's `key`: `it` is the group node's `value` field, a field of the
 group's elements is a field access of that, a list per group, and a key
 field is a field access of `key`.
 
-A pipe `x | e` and a value projection `x.(e)` have no node of their
-own. The pipe's LQP is `e`'s, and `x`'s LQP is in the plan only when
-`e` reads the bound name.
+A pipe `x | e` has no node of its own either: its LQP is `e`'s, and
+`x`'s LQP is in the plan only when `e` reads the bound name.

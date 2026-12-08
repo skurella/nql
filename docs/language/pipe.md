@@ -1,21 +1,21 @@
 ---
 type: language
 title: "Pipe"
-summary: "`x | e` evaluates `e` once with the whole of `x` bound to `it`."
+summary: "`x | e` evaluates `e` with the whole of `x` bound to `it`."
 status: partial
 ---
 
 # Pipe
 
-A pipe `x | e` evaluates `e` once with the entire value of `x` bound to
+A pipe `x | e` evaluates `e` with the entire value of `x` bound to
 `it`. Pass that value explicitly wherever the expression needs it.
-Bare field names still resolve in the enclosing scope. For example,
+For example,
 in `customers.(orders | count(it))`, `it` is the customer's list of orders.
 
-The pipe evaluates `e` once per row of the
-[enclosing context](enclosing-context.md) it is written in, with `it`,
-or `xs` in `x | xs => e`, bound to `x` as a whole: all its list
-levels, not an element. A pipe binder's body ends at the next `|`. The
+`e` is evaluated once per row of the
+[enclosing context](enclosing-context.md) the pipe is written in, and
+the bound name, `it` or `xs` in `x | xs => e`, is `x` as a whole: all
+its list levels, not an element. A pipe binder's body ends at the next `|`. The
 pipe introduces no other name and no rows, so every other name means
 what it would without the pipe and an aggregate folds the same list:
 `courses.{n: lectures | count(it)}` is `courses.{n: count(lectures)}`.

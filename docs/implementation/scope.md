@@ -25,12 +25,17 @@ is how the builder holds it.
   (a struct's output, a projection's input, or the input of a value
   projection or a filter; also the keys of a `group`, for its `into:`
   struct). A *bound-name frame* is the exception: it holds only
-  a bound name (below).
+  a bound name ([`it` and binders](../language/it-and-binders.md)).
 - **Scope** — a stack of frames flowing into a node from its lexical
   context; everything visible to the node. The top of the stack is the
   innermost frame. Scope only flows downward; a node never returns one.
 - **Walk-frame resolution** — name lookup walks frames innermost to
   outermost.
+
+A bare identifier like `customer` resolves through the ordinary
+scope mechanism: a root `SchemaFrame` sits at the bottom of every
+scope and lookups against it produce a `ScanNode`. This makes "what is
+`customer`?" a scope question, not a parser question.
 
 ## Scope flows down, the result flows up
 
@@ -70,6 +75,10 @@ with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
 | `group`'s `into:` struct | The frames of a projection over the group's key, with a second input frame inside the key's: one over the group's elements, `value`, that takes its rows from the key, and a bound-name frame above it binding the group's elements. |
 | Aggregates, `flatten`, operators, literals, list literals, field access | None: they pass the scope to their children unchanged, so a list literal's elements, unlike a struct's fields, do not see each other. |
 
+`x.{…}`, `x.(e)` and `x.f` are dots whose body starts with that step:
+the dot's bound-name frame is pushed first and the step's frames above
+it. A bracket `x[p]` is not a dot.
+
 A bound-name frame sits above the input frame of its element, so a
 bound name is found before the element's fields. Frames that a step
 pushed are gone after it: the next step's input frame is derived from
@@ -81,7 +90,7 @@ earlier step.
 - **Build** — `visit` returns the node's LQP, which carries its type; it
   may push frames onto scope when descending into a struct or another
   scoped construct. Failure modes (an annotation error): name not in
-  scope, type error.
+  scope, annotation error.
 - **Execution** walks the LQP and has no scope: every name is already an
   edge to the node it resolved to, so a name that was built cannot be
   missing at run time. Failure modes: run-time errors (division by zero,

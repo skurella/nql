@@ -9,8 +9,9 @@ status: implemented
 
 A value projection `x.(e)` evaluates `e` once per
 [immediate element](enclosing-context.md#immediate-elements) of `x`,
-or once when `x` is not a list. `e` sees the names a field of `x.{…}`
-sees, except that it has no earlier fields.
+or once when `x` is not a list. `e` sees the bound name, the fields
+of the element, and the names visible where the value projection is
+written ([names](names.md#resolution)).
 
 The result is `e`'s value per element of `x`, like a projection
 field: a value that does not depend on the element is repeated, and a

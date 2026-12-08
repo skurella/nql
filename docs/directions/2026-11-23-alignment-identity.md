@@ -6,6 +6,8 @@ date: "2026-11-23"
 updates:
   - ../implementation/alignments.md
   - ../implementation/lifts.md
+  - ../implementation/operator-cardinality.md
+  - ../implementation/lqp.md
   - ../language/operators.md
   - ../language/slices.md
 ---

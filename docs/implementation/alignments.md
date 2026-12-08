@@ -30,10 +30,9 @@ never compared to decide which rows two values pair by; the scope
 decides that ([lifts](lifts.md#pairing-by-position)).
 
 An alignment holds nothing that points into the plan, so it is
-immutable. Which node minted an alignment is a fact about the plan; a
-walk finds it, and tooling can index it when needed. Alignments
-compare by object identity, and a test checks over the query corpus
-that each minted alignment is introduced by exactly one node.
+immutable, and alignments compare by object identity. A test checks
+the one-node rule over the query corpus; tooling can index which node
+minted an alignment when it needs to.
 
 A future extension is pre-paid by this shape:
 

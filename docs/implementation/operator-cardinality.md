@@ -15,8 +15,8 @@ operators. Not all operators exist yet.
 | Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | Composes producer and relative field cardinality. |
 | Projection `x.{…}` | the cardinality of `x` up to its immediate elements | Fields are stored relative to the result's cardinality. Carries an explicit `input` edge when its cardinality is non-empty. |
 | Value projection `x.(e)` | the cardinality of `x` up to its immediate elements, followed by the axes of `e` | No node of its own: the LQP of `e`. |
-| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest ([lifts](lifts.md#pairing-by-position)). Donor's value is read only for shape. LQP construction inserts this for a name whose frame's context is shorter than `K`, a literal in a row, and a binary operand at `K` whose other operand is longer. |
-| Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are a type error. |
+| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest. Donor's value is read only for shape. [Lifts](lifts.md#pairing-by-position) says where the builder inserts one. |
+| Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are an annotation error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K`. Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
 | GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A` ([group](../language/group.md)). Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
@@ -35,7 +35,8 @@ similar.
 
 An aggregate shortens a cardinality and a `LiftNode` extends it;
 `FilterNode` and `ProjectionNode` preserve its depth (a projection
-without fields may keep only a prefix of its input's axes).
+without fields may keep only a prefix of its input's axes; the
+`ProjectionNode` docstring says when the builder makes one).
 
 `??`, `has_value` and `!` are `CoalesceNode`, `HasValueNode` and
 `AssertPresentNode`; each acts on the value its operand has in each row

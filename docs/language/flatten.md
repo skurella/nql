@@ -22,6 +22,8 @@ of the list it takes: a null list gives null.
 
 ## Annotating rows with a group's value
 
+The example queries the [example data](example-data.md).
+
 Carrying the outer row's fields into each inner row first gives lateral join semantics.
 
 Annotate each row with a group-level aggregate, then flatten back to a flat table:

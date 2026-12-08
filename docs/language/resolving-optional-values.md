@@ -16,7 +16,7 @@ price ?? 0.0               -- float? → float
 address.city ?? "unknown"  -- text?  → text
 ```
 
-**`!`** — assert present; runtime error if null:
+**`!`** — assert present; execution error if null:
 
 ```
 price!                     -- float? → float, error if null

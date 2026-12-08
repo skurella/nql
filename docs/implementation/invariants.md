@@ -1,7 +1,7 @@
 ---
 type: implementation
 title: "Implementation invariants"
-summary: "The invariants of the plan, the builder and the executor, one line each, with the page that explains it."
+summary: "The invariants of the plan, the builder and the executor, one line each."
 ---
 
 # Implementation invariants
@@ -18,7 +18,8 @@ on. The invariants of the language are in
    [how names become edges](name-lowering.md)
 3. **Behavior is type-directed.** The builder decides from operand
    types what a node does, and no scalar operator node carries a
-   row-context marker. Where a struct and a list of structs differ
+   row-context marker (`ListLiteralNode` and `AssertPresentNode` do
+   record the length of `K`, as `depth`). Where a struct and a list of structs differ
    only by type (field access, projection, filter, lift, aggregate,
    `group`, `flatten`), the executor reads the depth from the node's
    or its inputs' cardinality, not from the value's runtime shape.
@@ -55,9 +56,10 @@ on. The invariants of the language are in
 11. **Errors are values.** A failing node gives an error value in its
     row, and the executor raises only if the query's result holds
     one. [Execution](execution.md#errors-are-values)
-12. **The builder does not optimize.** It produces the literal
-    AST-built form; no optimization pass runs.
-    [LQP](lqp.md#single-tier)
+12. **No optimization pass runs.** The builder produces the literal
+    AST-built form: it shares the node of a sibling reference and of a
+    repeated field read, and nothing else. [LQP](lqp.md#single-tier),
+    [how names become edges](name-lowering.md)
 13. **A node holds the declaration it applies.** An operator or
     aggregate node holds the signature the builder chose, and the
     executor resolves no operator or function by name.
@@ -66,3 +68,5 @@ on. The invariants of the language are in
     query for the playground and other tools. Facts kept for tooling,
     such as the LQP of each AST node and the source span of each LQP
     node, are side tables of the builder, not fields of the nodes.
+15. **A projection has an input edge exactly when its cardinality is
+    non-empty.** [LQP](lqp.md#a-projection-keeps-an-edge-to-its-input)

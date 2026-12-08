@@ -98,9 +98,10 @@ Properties of this design:
 - Sharing is *possible* across the whole query — two projections
   that both compute `a + 2` off the same struct *can* share the
   same `BinaryExpr` node (and the same `FieldAccess(a)`
-  underneath it). Today's builder only shares within one query by
-  AST identity (so a textually-repeated `a + 2` lowers to two
-  separate `BinaryExpr`s); a future CSE pass would coalesce
+  underneath it). Today's builder shares the node of a sibling
+  reference and of a repeated field read
+  ([how names become edges](name-lowering.md)) and nothing else, so a
+  textually-repeated `a + 2` lowers to two separate `BinaryExpr`s; a future CSE pass would coalesce
   structurally-equal subtrees. The point for the design is that
   single-tier *allows* cross-operator sharing without restructuring
   — two-tier doesn't, regardless of pass.
@@ -198,12 +199,16 @@ nodes is checked too, not only the LQP builder.
   semantics don't change, only the cost of inverse queries.
   Standard LLVM/MLIR pattern; defer until a pass actually needs
   it.
-
 - **Revisit two-tier.** If column-flow rewrites become the
   majority of optimizer work and the global-walk pattern is the
   bottleneck, evaluate two-tier or a hybrid (e.g. operator-scope
   annotations on scalar nodes):
   [single-tier or two-tier](single-tier-or-two-tier.md).
+- **Concrete nested-table queries.** The nested-table primitives have landed
+  (`flatten`, aggregates): work through a
+  handful of realistic nested queries (per-user stats over nested
+  `orders`, then aggregate; see [flatten](../language/flatten.md)) to see what genuinely bends in
+  single-tier.
 
 **Expected rewrite passes** (none implemented yet) shorten the plan
 of `{a: 1}.{b: a, c: b + 2}` above:

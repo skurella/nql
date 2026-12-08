@@ -15,7 +15,7 @@ A call is a function's name and its arguments: `count(orders)`,
 | --- | --- | --- |
 | [Aggregate](aggregates.md) | `count`, `sum`, `avg`, `min`, `max`, `any`, `all` | A list; gives one value from its immediate elements. |
 | List function | [`group`](group.md), [`flatten`](flatten.md) | The list as it is: `group` groups its immediate elements. |
-| Test | [`has_value`](resolving-optional-values.md) | A value; it does not lift over a list. |
+| Null check | [`has_value`](resolving-optional-values.md) | A value; it is not applied per element of a list. |
 
 A function introduces no names for its arguments: an argument
 resolves where the call is written ([names](names.md)). The exception
