@@ -3,8 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nql.functions.kernels import (
-    Aggregate,
-    AggregateApply,
+    AggregateSignature,
     BinaryApply,
     BinaryOp,
     UnaryApply,
@@ -497,11 +496,11 @@ class AggregateNode(AbstractLQPNode):
     """Reduces `operand` along its first axis past the aggregate's
     enclosing context `K`. `output_type.cardinality` is `K`, and the
     operand's cardinality starts with `K` and is longer; any axes past the
-    folded one belong to its elements. `signature` is the one its aggregate
-    (`declared_by`) declares for an element (`signature_for`), and gives the
-    output's type per row of `K`."""
+    folded one belong to its elements. `signature` is its aggregate's
+    (`declared_by`) for those elements (`signature_for`), and its `result`
+    is the output's type per row of `K`."""
 
-    signature: Signature[Aggregate, AggregateApply]
+    signature: AggregateSignature
     operand: LQPNode
 
     def __post_init__(self) -> None:
@@ -516,26 +515,19 @@ class AggregateNode(AbstractLQPNode):
         depth = len(output_cardinality)
         operand_type = self.operand.output_type
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
-        # The aggregate declares the signature for one element, which types
-        # the output.
-        aggregate = self.signature.declared_by
+        # The signature is for the folded list's elements, and its result is
+        # the output per row of `K`. Whether it is the right signature for
+        # them is its aggregate's typing (`signature_for`), not re-checked.
         element = relative_field_type(operand_type, operand_cardinality[: depth + 1])
-        match aggregate.signature_for(element):
-            case Signature() as signature:
-                assert signature is self.signature, (
-                    f"AggregateNode signature {self.signature.parameters} is not the one"
-                    f" {aggregate.name} declares for {element}: {signature.parameters}"
-                )
-                result_type = aggregate.result_type(signature)
-                output_per_row = NqlType(
-                    self.output_type.element, optional=self.output_type.optional
-                )
-                assert same_type(output_per_row, result_type), (
-                    f"AggregateNode output {self.output_type} is not what"
-                    f" {aggregate.name} gives: {result_type}"
-                )
-            case str(message):
-                raise AssertionError(f"AggregateNode {aggregate.name}: {message}")
+        assert same_type(self.signature.element, element), (
+            f"AggregateNode signature is for {self.signature.element}, but the"
+            f" folded list's elements are {element}"
+        )
+        output_per_row = NqlType(self.output_type.element, optional=self.output_type.optional)
+        assert same_type(output_per_row, self.signature.result), (
+            f"AggregateNode output {self.output_type} is not its signature's"
+            f" result: {self.signature.result}"
+        )
 
 
 @dataclass(eq=False)

@@ -241,8 +241,8 @@ def _same_numeric_signatures(
 LIST_FUNCTIONS: dict[str, ListFunction] = {
     "count": CountFunction(
         "count",
-        signature=Signature((), default_catalog.INT, _apply_count),
-        optional_result=False,
+        result=default_catalog.INT,
+        apply=_apply_count,
         takes_error_elements=True,
     ),
     "sum": ScalarAggregateFunction(

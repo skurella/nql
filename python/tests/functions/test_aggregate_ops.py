@@ -2,7 +2,7 @@ import pytest
 
 from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction
-from nql.functions.signatures import Signature
+from nql.functions.kernels import AggregateSignature
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
 from nql.types.element import BOOL, ElementType, StructType
@@ -31,12 +31,11 @@ def _one(element: ElementType, *, optional: bool = False) -> NqlType:
 
 
 def _result(op_name: str, element: NqlType) -> NqlType | str:
-    """The result type of the signature `op_name` declares for `element`,
-    or why there is none."""
-    function = _aggregate(op_name)
-    match function.signature_for(element):
-        case Signature() as signature:
-            return function.result_type(signature)
+    """The result type of `op_name`'s signature for `element`, or why
+    there is none."""
+    match _aggregate(op_name).signature_for(element):
+        case AggregateSignature(result=result):
+            return result
         case str(message):
             return message
 
@@ -45,8 +44,8 @@ def _apply(op_name: str, element: ElementType, values: list[Value]) -> Value:
     """`op_name` applied to `values`, through the signature it declares for
     `element`."""
     match _aggregate(op_name).signature_for(_one(element)):
-        case Signature() as signature:
-            return signature.apply(values)
+        case AggregateSignature(apply=apply):
+            return apply(values)
         case str(message):
             raise AssertionError(message)
 
