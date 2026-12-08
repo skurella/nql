@@ -254,13 +254,10 @@ These apply to every agent that prepares a PR:
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
-  than adding a "this works today" caveat beside it. Each spec doc
-  keeps to its own facts: `docs/types.md` states typing, and syntax
-  and evaluation belong in `docs/query-language.md`. A dated design
-  doc is a temporary direction doc: code and tests never refer to it,
-  and a change it covers but the long-term docs don't updates the
-  long-term docs. Before editing a dated design doc, ask the owner
-  whether to.
+  than adding a "this works today" caveat beside it. A fact has one
+  home page in `docs/` (see `docs/README.md`). Code and tests never
+  refer to a page in `docs/directions/`. Before editing a direction
+  page, ask the owner whether to.
 
 ## Orchestrated multi-PR work
 
