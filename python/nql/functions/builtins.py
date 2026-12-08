@@ -19,6 +19,7 @@ from nql.functions.declarations import (
     HasValueFunction,
     ListFunction,
     ScalarAggregateFunction,
+    SingleFunction,
 )
 from nql.functions.kernels import (
     Aggregate,
@@ -57,7 +58,7 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     SQL's three-valued logic: a side equal to `deciding` gives it whatever
     the other side is, even an error value; otherwise an error value on
     either side gives that error, and a null side gives null
-    (docs/types.md). A list that is an error value or null as a whole gives
+    (docs/language/operators.md). A list that is an error value or null as a whole gives
     that, since its elements are unknown."""
 
     def wrapped(a: Value, b: Value) -> Value:
@@ -79,7 +80,7 @@ def _int_float_mixes(
     result: PrimitiveType, apply: BinaryApply
 ) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
     """(int, float) and (float, int), which implicit casts will replace
-    (docs/2026-12-05 type catalog and casts.md): until then, `apply` gets
+    (docs/directions/2026-12-05-type-catalog-and-casts.md): until then, `apply` gets
     the mixed pair and Python converts the int."""
     return (
         Signature((default_catalog.INT, default_catalog.FLOAT), result, apply),
@@ -174,6 +175,13 @@ def _apply_count(values: list[Value]) -> Value:
     return len(values)
 
 
+def _apply_single(values: list[Value]) -> Value:
+    """The one element, whatever it is, an error value included."""
+    if len(values) != 1:
+        raise ExecutionError(f"single needs exactly one element, got {len(values)} elements")
+    return values[0]
+
+
 def _apply_sum(values: list[Value]) -> Value:
     total: int | float = 0
     for v in values:
@@ -241,10 +249,11 @@ def _same_numeric_signatures(
 LIST_FUNCTIONS: dict[str, ListFunction] = {
     "count": CountFunction(
         "count",
-        signature=Signature((), default_catalog.INT, _apply_count),
-        optional_result=False,
+        result=default_catalog.INT,
+        apply=_apply_count,
         takes_error_elements=True,
     ),
+    "single": SingleFunction("single", apply=_apply_single, takes_error_elements=True),
     "sum": ScalarAggregateFunction(
         "sum",
         signatures=_same_numeric_signatures(_apply_sum),

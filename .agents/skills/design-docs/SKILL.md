@@ -5,7 +5,7 @@ description: Conventions to follow when writing plans, design documents, or arch
 
 # Writing plans and design docs
 
-These rules apply when writing prose that explains a design — `docs/*.md`, plan files, long technical replies in chat that compare alternatives. They do not apply to API docstrings or short comments, which have their own rules.
+These rules apply when writing prose that explains a design — the pages under `docs/`, plan files, long technical replies in chat that compare alternatives. They do not apply to API docstrings or short comments, which have their own rules.
 
 ## Be verbose with examples and specific tradeoffs
 

@@ -90,6 +90,9 @@
         },
         {
           "query": "customers.orders.{status, spent: sum(items.(price * quantity))}"
+        },
+        {
+          "query": "single(customers[email = \"bob@example.com\"]).orders.status"
         }
       ]
     },

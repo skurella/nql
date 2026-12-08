@@ -1,4 +1,4 @@
-"""Alignments and cardinalities (docs/cardinality.md)."""
+"""Alignments and cardinalities (docs/implementation/cardinality.md)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,9 @@ class Minted(Enum):
     GROUPS = "groups"  # a group's groups
     VALUE = "value"  # one list per group: the group's rows
     LITERAL = "literal"  # the lists a list literal builds
+    # the lists of an element picked out of a list, which keep their rows but
+    # no longer belong to the list's row they came from: `single`'s
+    PICKED = "picked"
 
 
 @dataclass(frozen=True)
@@ -25,7 +28,7 @@ class CatalogEntry:
 
 @dataclass(frozen=True, eq=False)
 class Alignment:
-    """An alignment (docs/cardinality.md), and how it was made: by the
+    """An alignment (docs/implementation/alignments.md), and how it was made: by the
     catalog, or minted by an operator. Which node minted it is found in the
     plan."""
 

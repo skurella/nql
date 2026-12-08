@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from nql.span import Span
 from nql.types.catalog import CatalogLiteralForm
 
-# The reserved name of the innermost bound input (docs/scope.md).
+# The reserved name of the innermost bound input (docs/language/it-and-binders.md).
 IT = "it"
 
 
@@ -59,7 +59,7 @@ class Struct(Node):
     function argument such as `group`'s `by:`. Fields are ordered and each
     may reference earlier siblings by name. A binder names the input of a
     projection's or function argument's struct; a struct literal has no
-    input and takes none (docs/scope.md)."""
+    input and takes none (docs/language/structs.md)."""
 
     fields: list[Field]
     binder: Binder | None = None
@@ -75,7 +75,7 @@ class ListLiteral(Node):
 @dataclass(eq=False)
 class Dot(Node):
     """`source.body`: `body` is built once per immediate element of
-    `source` (docs/scope.md). Dots group to the right, so `x.a.b` is
+    `source` (docs/language/steps.md). Dots group to the right, so `x.a.b` is
     `Dot(x, Dot(a, b))`, and a bracket binds tighter, so `x.a[p]` is
     `Dot(x, Bracket(a, p))`. A body starts with the step applied to each
     element: a `FieldAccess`, `StructProjection` or `ValueProjection`. A
@@ -120,7 +120,7 @@ class UnaryExpr(Node):
 class Binder(Node):
     """`name =>` at the start of a `{ }` struct, a `.( )` body, a bracket's
     expression or a pipe's body: it names what the struct or body is applied
-    to, instead of `it` (docs/scope.md). `name` is the bound name."""
+    to, instead of `it` (docs/language/it-and-binders.md). `name` is the bound name."""
 
     name: str
 
@@ -174,7 +174,7 @@ class NameRef(Node):
 
 @dataclass(eq=False)
 class Pipe(Node):
-    """A `<input> | <body>` expression; see docs/scope.md for its scoping."""
+    """A `<input> | <body>` expression; see docs/language/pipe.md for its scoping."""
 
     input: Expression
     body: Expression
@@ -193,7 +193,7 @@ class StructProjection(Node):
 
 @dataclass(eq=False)
 class ValueProjection(Node):
-    """The step `.(<expr>)`, a value projection (docs/scope.md)."""
+    """The step `.(<expr>)`, a value projection (docs/language/projection.md)."""
 
     expr: Expression
     binder: Binder | None = None

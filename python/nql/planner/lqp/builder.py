@@ -42,9 +42,9 @@ class Builder:
     and checking types as it goes; a query that does not type-check raises
     `AnnotationError`. Each visit returns the node's LQP, and the node's type
     is that LQP's `output_type`: inside a context `K`, its cardinality starts
-    with `K` (docs/scope.md).
+    with `K` (docs/implementation/lifts.md).
 
-    Per docs/lqp.md, the LQP is a single-tier DAG:
+    Per docs/implementation/lqp.md, the LQP is a single-tier DAG:
 
     - Sibling references inside a struct lower to direct
       edges into the bound node's already-built LQP.
@@ -192,7 +192,7 @@ class Builder:
         return self._lift_to_context(literal, 0, scope.context, node.span)
 
     def _visit_dot(self, node: ast.Dot, scope: Scope) -> lqp.LQPNode:
-        """`source.body` (docs/scope.md): `body` is built once per immediate
+        """`source.body` (docs/language/steps.md): `body` is built once per immediate
         element of `source`, one axis past the context `K` when `source` is
         a list there, or once per row of `K` when it is one value. Its first
         step applies to that element, which the dot binds to `it`: `.f` is
@@ -345,7 +345,8 @@ class Builder:
         )
 
     def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:
-        """`x ?? fallback` (docs/types.md): per row of the context `K`, `x`
+        """`x ?? fallback` (docs/language/resolving-optional-values.md): per
+        row of the context `K`, `x`
         is optional, and the fallback has `x`'s element type or the other of
         int and float. The result is optional where the fallback is."""
         value = self.visit(node.value, scope)
@@ -419,7 +420,7 @@ class Builder:
         """`[e1, e2, ...]` is one list per row of its context `K`: each element
         is evaluated in `K`, and the list mints a fresh alignment. The
         elements have the same type apart from `?`, and the list's element
-        is optional wherever one of them is (docs/types.md)."""
+        is optional wherever one of them is (docs/language/lists.md)."""
         if not node.elements:
             raise AnnotationError("'[]' has no element type", node.span)
         elements = [self.visit(element, scope) for element in node.elements]
@@ -444,7 +445,7 @@ class Builder:
     def _visit_name_ref(self, node: ast.NameRef, scope: Scope) -> lqp.LQPNode:
         """A name is paired with the rows of the context of the frame it
         resolves in, and broadcast over the rest of the current context `K`
-        (docs/scope.md). Its value, stored at cardinality `c` in a frame whose
+        (docs/implementation/lifts.md). Its value, stored at cardinality `c` in a frame whose
         context has length `d`, is at `K` followed by `c[d:]` here; when `d`
         is shorter than `K` it is lifted with zip depth `d`."""
         resolved = resolve(scope, node.name)
@@ -677,7 +678,7 @@ class Builder:
         )
 
     def _visit_pipe(self, node: ast.Pipe, scope: Scope) -> lqp.LQPNode:
-        """`x | e` (docs/scope.md). Both sides are visited in the pipe's own
+        """`x | e` (docs/language/pipe.md). Both sides are visited in the pipe's own
         context, so `x | it` types as `x`. A pipe has no node of its own: the
         bound name (`it` or the binder's) in the body is a direct edge to the
         input's LQP."""
@@ -701,7 +702,7 @@ class Builder:
     def _value_projection(
         self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
     ) -> lqp.LQPNode:
-        """The step `.(expr)`, typed like one projection field (docs/scope.md):
+        """The step `.(expr)`, typed like one struct projection field (docs/language/projection.md):
         `expr` is visited once per row of the context of `scope`, the body of
         the dot whose source is `input_lqp`, so its type starts with that
         context's cardinality. There is no node to assemble a struct: the
@@ -717,7 +718,7 @@ class Builder:
         optional, the input is not optional there (the list along the next
         axis, or the value when there is none), and no list inside its
         immediate elements is optional. Skipping null, and binding `it` to
-        each optional inner list (docs/types.md), are not supported yet. A
+        each optional inner list (docs/language/optional-values.md), are not supported yet. A
         list that is not optional may have optional elements; the step binds
         each as it is."""
         input_type = input_lqp.output_type
@@ -735,7 +736,7 @@ class Builder:
         row of `context`: a value projection's body or a filter predicate. It
         is `scope` plus an input frame, which resolves the element's fields,
         and a bound-name frame that binds the element to the binder's name,
-        `it` without one (docs/scope.md)."""
+        `it` without one (docs/language/it-and-binders.md)."""
         return scope.enter(
             context,
             InputFrame(input_lqp),
@@ -759,7 +760,7 @@ class Builder:
         what the struct is applied to: for a projection, an input frame for
         the element and a `BoundNameFrame` binding it; for a function
         argument, input frames and a `BoundNameFrame`; for a struct literal,
-        nothing (docs/scope.md). `*` expands the fields of the innermost
+        nothing (docs/implementation/scope.md). `*` expands the fields of the innermost
         bound value, what `it` or the binder names.
 
         Fields are stored relative to the context by dropping its axes: in

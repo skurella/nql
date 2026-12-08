@@ -91,24 +91,35 @@ class UnaryOp:
 @dataclass(frozen=True)
 class Aggregate(ABC):
     """An aggregate: it folds a list to one value, through the
-    implementation of the signature for the list's elements.
-    `optional_result` says whether the result may be null (`min` of an
-    empty list). `takes_error_elements` says whether the implementation
-    gets elements that are error values and decides itself what they mean,
-    as `count`, `any` and `all` do; otherwise an error element makes the
-    aggregate that error. An implementation may raise OverflowError, as
-    `avg` of a huge int does; the executor turns it into an error value."""
+    implementation of its signature for the list's elements
+    (`signature_for`). `takes_error_elements` says whether the
+    implementation gets elements that are error values and decides itself
+    what they mean, as `count`, `any` and `all` do; otherwise an error
+    element makes the aggregate that error. An implementation may raise
+    OverflowError, as `avg` of a huge int does; the executor turns it into
+    an error value."""
 
     name: str
-    optional_result: bool = field(kw_only=True)
     takes_error_elements: bool = field(kw_only=True)
 
     @abstractmethod
-    def signature_for(self, element: NqlType) -> Signature[Aggregate, AggregateApply] | str:
-        """The signature declared for exactly `element`, the type of one
+    def signature_for(self, element: NqlType) -> AggregateSignature | str:
+        """The aggregate's signature for exactly `element`, the type of one
         element of the folded list relative to it, or a message saying why
         there is none."""
 
-    def result_type(self, signature: Signature[Aggregate, AggregateApply]) -> NqlType:
-        """The type of the result, one per row of the enclosing context."""
-        return NqlType(signature.result, optional=self.optional_result)
+
+@dataclass(frozen=True)
+class AggregateSignature:
+    """An aggregate's signature for one type of element, which
+    `Aggregate.signature_for` gives and an `AggregateNode` holds: the
+    aggregate that declares it, the type of one element of the folded list
+    relative to it, the type of the result, one per row of the enclosing
+    context, and the implementation. Unlike a declared `Signature` it holds
+    whole types: the element may be a list, a struct or optional (`count`),
+    and the result says whether it is optional (`min` of an empty list)."""
+
+    declared_by: Aggregate
+    element: NqlType
+    result: NqlType
+    apply: AggregateApply

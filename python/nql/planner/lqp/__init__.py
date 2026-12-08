@@ -3,8 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nql.functions.kernels import (
-    Aggregate,
-    AggregateApply,
+    AggregateSignature,
     BinaryApply,
     BinaryOp,
     UnaryApply,
@@ -12,8 +11,14 @@ from nql.functions.kernels import (
 )
 from nql.functions.signatures import Signature
 from nql.types import default_catalog
-from nql.types.alignments import alignments_of
-from nql.types.cardinality import Minted, has_alignment, same_alignment, same_cardinality
+from nql.types.alignments import alignments_of, first_lists
+from nql.types.cardinality import (
+    Minted,
+    has_alignment,
+    same_alignment,
+    same_axis,
+    same_cardinality,
+)
 from nql.types.element import BOOL, StructType
 from nql.types.type import (
     NqlType,
@@ -168,7 +173,7 @@ class ListLiteralNode(AbstractLQPNode):
 class FieldAccessNode(AbstractLQPNode):
     """Reads one field of a complex-typed producer. Appears wherever a
     consumer crosses an operator boundary to destructure a complex value
-    (per docs/lqp.md). Sibling refs inside a struct
+    (per docs/implementation/lqp.md). Sibling refs inside a struct
     resolve to the bound node directly and do not produce one of these."""
 
     producer: LQPNode
@@ -495,47 +500,94 @@ class UnaryExprNode(AbstractLQPNode):
 @dataclass(eq=False)
 class AggregateNode(AbstractLQPNode):
     """Reduces `operand` along its first axis past the aggregate's
-    enclosing context `K`. `output_type.cardinality` is `K`, and the
-    operand's cardinality starts with `K` and is longer; any axes past the
-    folded one belong to its elements. `signature` is the one its aggregate
-    (`declared_by`) declares for an element (`signature_for`), and gives the
-    output's type per row of `K`."""
+    enclosing context `K`, once per row of `K`. The operand's cardinality
+    starts with `K` and is longer; any axes past the folded one belong to
+    its elements. `signature` is its aggregate's (`declared_by`) for those
+    elements (`signature_for`). The output's cardinality starts with `K`
+    too, and its type per row of `K` is the signature's `result`, which may
+    be a list (`single`), whose axes then follow `K`. The result's first
+    lists (`first_lists`) leave the rows of the folded list they were in, so
+    the node mints a fresh alignment for each, one per alignment they had;
+    what is inside them keeps its alignments."""
 
-    signature: Signature[Aggregate, AggregateApply]
+    signature: AggregateSignature
     operand: LQPNode
 
-    def __post_init__(self) -> None:
-        operand_cardinality = self.operand.output_type.cardinality
+    @property
+    def context_depth(self) -> int:
+        """The length of `K`: the output's and the operand's cardinalities
+        agree up to there. Past it the operand has the folded axis, and the
+        output the result's own axes, if any, whose first is fresh."""
         output_cardinality = self.output_type.cardinality
-        assert len(output_cardinality) < len(operand_cardinality) and same_cardinality(
-            operand_cardinality[: len(output_cardinality)], output_cardinality
-        ), (
-            f"AggregateNode output {output_cardinality} "
-            f"is not a strict prefix of operand {operand_cardinality}"
-        )
-        depth = len(output_cardinality)
+        operand_cardinality = self.operand.output_type.cardinality
+        pairs = zip(output_cardinality, operand_cardinality, strict=False)
+        for depth, (output_axis, operand_axis) in enumerate(pairs):
+            if not same_axis(output_axis, operand_axis):
+                return depth
+        return min(len(output_cardinality), len(operand_cardinality))
+
+    def __post_init__(self) -> None:
         operand_type = self.operand.output_type
+        operand_cardinality = operand_type.cardinality
+        # The operand has a list past `K` to fold, which is not optional.
+        depth = self.context_depth
+        assert depth < len(operand_cardinality), (
+            f"AggregateNode output {self.output_type.cardinality} "
+            f"leaves nothing of operand {operand_cardinality} to fold"
+        )
         assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
-        # The aggregate declares the signature for one element, which types
-        # the output.
-        aggregate = self.signature.declared_by
+
+        # The signature is for the folded list's elements, and its result is
+        # the output per row of `K` apart from alignments. Whether it is the
+        # right signature for them is its aggregate's typing
+        # (`signature_for`), not re-checked.
         element = relative_field_type(operand_type, operand_cardinality[: depth + 1])
-        match aggregate.signature_for(element):
-            case Signature() as signature:
-                assert signature is self.signature, (
-                    f"AggregateNode signature {self.signature.parameters} is not the one"
-                    f" {aggregate.name} declares for {element}: {signature.parameters}"
+        assert same_type(self.signature.element, element, alignments=False), (
+            f"AggregateNode signature is for {self.signature.element}, but the"
+            f" folded list's elements are {element}"
+        )
+        result = self.signature.result
+        output_per_row = relative_field_type(self.output_type, self.output_type.cardinality[:depth])
+        assert same_type(output_per_row, result, alignments=False), (
+            f"AggregateNode output {self.output_type} is not its signature's result: {result}"
+        )
+
+        # What is inside each first list of the result keeps its alignments.
+        before = first_lists(result)
+        after = first_lists(output_per_row)
+        for old, new in zip(before, after, strict=True):
+            assert same_type(
+                relative_field_type(new, new.cardinality[:1]),
+                relative_field_type(old, old.cardinality[:1]),
+            ), "AggregateNode changes an alignment inside a first list"
+
+        # Each first list has an alignment minted here, as picked.
+        old_alignments = [old.cardinality[0].alignment for old in before]
+        new_alignments = [new.cardinality[0].alignment for new in after]
+        operand_alignments = alignments_of(operand_type)
+        for alignment in new_alignments:
+            assert not any(same_alignment(alignment, other) for other in operand_alignments), (
+                "AggregateNode does not mint a fresh alignment"
+            )
+            assert alignment.origin is Minted.PICKED, "AggregateNode list is not minted as picked"
+
+        # Every other alignment of the output is the operand's.
+        for alignment in alignments_of(output_per_row):
+            if any(same_alignment(alignment, new) for new in new_alignments):
+                continue
+            assert any(same_alignment(alignment, other) for other in operand_alignments), (
+                "AggregateNode output has an alignment that is neither its operand's"
+                " nor minted here"
+            )
+
+        # Two first lists share one exactly where they shared one.
+        for index in range(len(before)):
+            for other in range(index + 1, len(before)):
+                shared = same_alignment(old_alignments[index], old_alignments[other])
+                share = same_alignment(new_alignments[index], new_alignments[other])
+                assert share == shared, (
+                    "AggregateNode first lists do not share alignments as the result's do"
                 )
-                result_type = aggregate.result_type(signature)
-                output_per_row = NqlType(
-                    self.output_type.element, optional=self.output_type.optional
-                )
-                assert same_type(output_per_row, result_type), (
-                    f"AggregateNode output {self.output_type} is not what"
-                    f" {aggregate.name} gives: {result_type}"
-                )
-            case str(message):
-                raise AssertionError(f"AggregateNode {aggregate.name}: {message}")
 
 
 @dataclass(eq=False)

@@ -8,7 +8,7 @@ from enum import Enum
 from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
-from nql.functions.kernels import Aggregate, AggregateApply
+from nql.functions.kernels import Aggregate, AggregateApply, AggregateSignature
 from nql.functions.signatures import (
     Signature,
     bind_signatures,
@@ -17,8 +17,9 @@ from nql.functions.signatures import (
 )
 from nql.planner import lqp
 from nql.span import Span
+from nql.types.alignments import with_fresh_first_lists
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
-from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
 from nql.types.type import (
     NqlType,
     effective_field_type,
@@ -146,7 +147,8 @@ class ListFunction(ABC):
 @dataclass(frozen=True)
 class AggregateFunction(ListFunction, Aggregate):
     """An aggregate called as a list function: it folds the first axis of
-    its operand past K into one value per row of K. The aggregates differ only
+    its operand past K into one value per row of K, which may be a list
+    (`single`). The aggregates differ only
     in their kernel (`Aggregate`): the planner and executor handle all of
     them with the same code. Each subclass is one way of finding the
     signature for an element."""
@@ -159,14 +161,16 @@ class AggregateFunction(ListFunction, Aggregate):
         innermost enclosing projection, value projection, filter predicate, or
         `group` `by:` or `into:` struct (`()` at top level). Its operand starts with K, and
         it folds the first axis of the operand past K. The function's
-        `signature_for` finds the signature for one element: only `count` takes
-        elements that are lists.
+        `signature_for` gives its signature for one element: only `count` and
+        `single` take elements that are lists, and only `single` gives a list,
+        whose axes follow K.
 
         - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
         - `courses.{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
         - error: `sum(courses.lectures.week)`, each element is a list of weeks
         - error: `sum(sum(students.cohort))`, the inner sum is already `()`
+        - `single(courses.lectures)`: `(C, L)` → `(L',)`, L' fresh
         """
         # Fold the operand's first axis past the enclosing context.
         operand = call.argument("operand")
@@ -190,13 +194,19 @@ class AggregateFunction(ListFunction, Aggregate):
             operand_type, operand_type.cardinality[: len(cardinality) + 1]
         )
 
-        # The signature declared for that element folds the operand.
+        # The aggregate's signature for that element folds the operand.
         match self.signature_for(element):
-            case Signature() as signature:
-                result_type = self.result_type(signature)
+            case AggregateSignature(result=result) as signature:
+                # The result's first lists leave the rows of the folded list
+                # they were in, so they get fresh alignments
+                # (docs/implementation/alignments.md); a result that is a list keeps
+                # its axes after K.
+                output_per_row = with_fresh_first_lists(result, Minted.PICKED)
                 return lqp.AggregateNode(
                     output_type=NqlType(
-                        result_type.element, cardinality, optional=result_type.optional
+                        output_per_row.element,
+                        (*cardinality, *output_per_row.cardinality),
+                        optional=output_per_row.optional,
                     ),
                     signature=signature,
                     operand=operand,
@@ -209,17 +219,19 @@ class AggregateFunction(ListFunction, Aggregate):
 class ScalarAggregateFunction(AggregateFunction):
     """An aggregate declared by signatures: it takes a list of scalar
     elements that are not optional, and each signature declares one element
-    type it takes."""
+    type it takes. `optional_result` says whether the result may be null
+    (`min` of an empty list)."""
 
     signatures: tuple[Signature[Aggregate, AggregateApply], ...]
+    optional_result: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
         check_signatures(self.name, self.signatures, 1)
         bind_signatures(self, self.signatures)
 
-    def signature_for(self, element: NqlType) -> Signature[Aggregate, AggregateApply] | str:
-        signature = matching_signature(self.signatures, (element.element,))
-        if signature is None:
+    def signature_for(self, element: NqlType) -> AggregateSignature | str:
+        declared = matching_signature(self.signatures, (element.element,))
+        if declared is None:
             return f"aggregate '{self.name}' not supported for this type"
         if element.cardinality:
             return (
@@ -228,24 +240,44 @@ class ScalarAggregateFunction(AggregateFunction):
             )
         if element.optional:
             return f"aggregate '{self.name}' takes a list of elements that are not optional"
-        return signature
+        return AggregateSignature(
+            declared_by=self,
+            element=element,
+            result=NqlType(declared.result, optional=self.optional_result),
+            apply=declared.apply,
+        )
 
 
 @dataclass(frozen=True)
 class CountFunction(AggregateFunction):
-    """`count`, which has its own typing: it counts any elements, lists,
-    structs and null ones included. It reads no element's value, so its one
-    `signature` has no parameters, and is the signature for every
-    element."""
+    """`count`, which counts any elements, lists, structs and null ones
+    included: its signature for an element takes that element and gives
+    `result`, which is never null."""
 
-    signature: Signature[Aggregate, AggregateApply]
+    result: PrimitiveType
+    apply: AggregateApply
 
-    def __post_init__(self) -> None:
-        assert self.signature.parameters == (), "count's signature has parameters"
-        bind_signatures(self, (self.signature,))
+    def signature_for(self, element: NqlType) -> AggregateSignature | str:
+        return AggregateSignature(
+            declared_by=self,
+            element=element,
+            result=NqlType(self.result, optional=False),
+            apply=self.apply,
+        )
 
-    def signature_for(self, element: NqlType) -> Signature[Aggregate, AggregateApply] | str:
-        return self.signature
+
+@dataclass(frozen=True)
+class SingleFunction(AggregateFunction):
+    """`single`, which gives its one element, whatever it is, a list
+    included: its signature for an element takes that element and gives
+    it."""
+
+    apply: AggregateApply
+
+    def signature_for(self, element: NqlType) -> AggregateSignature | str:
+        return AggregateSignature(
+            declared_by=self, element=element, result=element, apply=self.apply
+        )
 
 
 @dataclass(frozen=True)
@@ -277,12 +309,12 @@ class GroupFunction(ListFunction):
 
         `value` rows are the elements without the fields the key carries:
         an element field is dropped when `by:` has a field of that name
-        (docs/query-language.md, Group).
+        (docs/language/group.md).
 
         `into: {...}` builds each group's fields in place of `value`: it is
         evaluated once per group, with the key fields in scope and kept
         before its own, `it` the group's elements, and the elements' fields
-        in scope as lists (docs/scope.md)."""
+        in scope as lists (docs/language/group.md)."""
         input_lqp = call.argument("input")
         input_type = input_lqp.output_type
         if not isinstance(input_type.element, StructType):

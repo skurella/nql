@@ -4,8 +4,7 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import Aggregate, AggregateApply, attempt
-from nql.functions.signatures import Signature
+from nql.functions.kernels import AggregateSignature, attempt
 from nql.planner import lqp
 from nql.types.type import NqlType, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -184,11 +183,9 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value)
 
 
-def _aggregate(
-    value: Value, signature: Signature[Aggregate, AggregateApply], result_depth: int
-) -> Value:
-    """Once per row of the aggregate's result cardinality, its first
-    `result_depth` axes, reduces the list there with `signature.apply`: its
+def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
+    """Once per row of the aggregate's enclosing context K, the first
+    `context_depth` axes, reduces the list there with `signature.apply`: its
     elements are the values on the operand's next axis, lists when the
     operand has more axes. A list that is an error value gives that error;
     so does an element that is one, unless the aggregate takes error
@@ -205,7 +202,7 @@ def _aggregate(
             return error
         return attempt(lambda: signature.apply(operand_row))
 
-    return _apply_per_row(result_depth, fold, value)
+    return _apply_per_row(context_depth, fold, value)
 
 
 def _coalesce(value: Value, fallback: Value, *, to_float: bool) -> Value:
@@ -317,7 +314,7 @@ class Executor:
                 return signature.apply(self._value(operand))
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
-                return _aggregate(operand_value, signature, len(node.output_type.cardinality))
+                return _aggregate(operand_value, signature, node.context_depth)
             case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
                 return _apply_per_row(
                     len(node.output_type.cardinality),

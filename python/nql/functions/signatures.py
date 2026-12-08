@@ -56,8 +56,7 @@ def matching_signature[Declarer, Apply](
 class SignatureChoice[Declarer, Apply]:
     """The signature chosen for a call, and per argument the conversion
     declared implicit that it needs, or None where the argument's element is
-    the parameter's type. `count`, which reads no element, has no
-    parameters and no conversions."""
+    the parameter's type."""
 
     signature: Signature[Declarer, Apply]
     conversions: tuple[Conversion | None, ...]

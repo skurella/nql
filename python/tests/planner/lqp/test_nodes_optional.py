@@ -8,8 +8,7 @@ import pytest
 from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
 from nql.functions.kernels import (
-    Aggregate,
-    AggregateApply,
+    AggregateSignature,
     BinaryApply,
     BinaryOp,
     UnaryApply,
@@ -55,12 +54,10 @@ def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, Unar
     return signature
 
 
-def _aggregate_signature(
-    function: AggregateFunction, element: ElementType
-) -> Signature[Aggregate, AggregateApply]:
-    """The signature `function` declares for an element of type `element`."""
+def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
+    """`function`'s signature for an element of type `element`."""
     match function.signature_for(NqlType(element, optional=False)):
-        case Signature() as signature:
+        case AggregateSignature() as signature:
             return signature
         case str(message):
             raise AssertionError(message)

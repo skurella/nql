@@ -1,3 +1,18 @@
+---
+type: direction
+title: "Type catalog and casts"
+summary: "Declare the primitive types and their conversions in a type catalog; implicit and explicit casts are one LQP node."
+date: "2026-12-05"
+updates:
+  - ../language/primitives.md
+  - ../language/operators.md
+  - ../language/resolving-optional-values.md
+  - ../language/casts.md
+  - ../language/lists.md
+  - ../language/aggregates.md
+  - ../implementation/operator-cardinality.md
+---
+
 # Type catalog and casts
 
 The direction for declaring primitive types and the conversions between
@@ -6,8 +21,7 @@ casts that a query writes. It records the goal, the decisions taken so far,
 the questions left open and the pull requests that implement it, so that
 the work can resume from this document alone. It is a direction, not the
 spec: each pull request that implements a part of it changes
-`docs/types.md` and `docs/query-language.md`, and its tests check those
-examples.
+the language pages, and its tests check their examples.
 
 **Decided** marks a decision the owner took; each can be revisited.
 **Recommended** marks a proposal the owner has not answered. **Open** marks
@@ -78,7 +92,7 @@ Results marked "on `main`" were run. The others follow the rules below.
 Examples that name a dynamic value, `d` or `events`, refer to the JSON
 data of the semi-structured notes.
 Steps on an optional value, such as `zs.(it::float?)` and
-`visits.(it.a.b.c!)`, follow `docs/types.md` but are rejected on `main`
+`visits.(it.a.b.c!)`, follow [optional values](../language/optional-values.md#steps-on-an-optional-value) but are rejected on `main`
 ("steps on an optional value are not supported yet") until #135 lands.
 
 ## Components (implementation)
@@ -145,7 +159,7 @@ operand's element is. An **explicit cast** is one the query writes.
 
 A signature declares an operator or aggregate for one list of parameter
 element types: the parameter types, the result element type and the
-implementation. `docs/types.md` already describes the operators by their
+implementation. [Operators](../language/operators.md) already describes the operators by their
 element signatures; the change makes the declaration match that
 description. The default signatures, as element types (whether a result is
 optional is decided as today, for example `min` of an empty list):
@@ -208,7 +222,7 @@ otherwise the two element types must be equal, as on `main`.
    | --- | --- | --- |
    | `big = 9007199254740992.0` | `false` | `true`: `big` is rounded to a float first |
    | `big <= 9007199254740992.0` | `false` | `true` |
-   | `sum(rows[false].weight)` | `0`: type `float`, the value an int | `0.0`, as `docs/query-language.md` specifies |
+   | `sum(rows[false].weight)` | `0`: type `float`, the value an int | `0.0`, as [aggregates](../language/aggregates.md#result-types) specifies |
 
    The last comes from each signature having its own implementation.
    Rejected alternatives: no implicit conversion, with or without literals
@@ -282,8 +296,8 @@ otherwise the two element types must be equal, as on `main`.
 
 5. **Casts from an optional value (Decided, language).** A cast to a type
    that is not optional needs a value that is not optional; write `!`
-   first. `x::T?` and `x::?T` accept an optional value. `docs/query-language.md`
-   ("Casts and optional types") already specifies this; `::?` and the
+   first. `x::T?` and `x::?T` accept an optional value. [Casts](../language/casts.md)
+   already specifies this; `::?` and the
    `code::int?` row are new.
 
    | Query | Result |
@@ -338,7 +352,7 @@ otherwise the two element types must be equal, as on `main`.
    Rejected alternatives: the target names the element type and the cast
    is pointwise, as numpy's `astype` and NQL's unary operators (`-xss`);
    and the target names the type of each immediate element. This reverses
-   `docs/types.md`, where a cast to `T?` works "per element over a list",
+   [casts](../language/casts.md), where a cast to `T?` works "per element over a list",
    and the semi-structured notes' "A cast applies to each element of its
    operand": there `events::struct{id: int}` becomes
    `events::list(struct{id: int})`. Implicit casts are unaffected: the
@@ -346,7 +360,7 @@ otherwise the two element types must be equal, as on `main`.
 
 8. **A list type is written `list(T)` (Decided, language).**
 
-   `list(float?)?`, the spelling of `docs/types.md` and the semi-structured
+   `list(float?)?`, the spelling of [lists](../language/lists.md) and the semi-structured
    prototype, rather than `float?[]?`, or both.
 
    | Type | `list(T)` | `T[]` |
@@ -367,7 +381,7 @@ otherwise the two element types must be equal, as on `main`.
      it makes optional. But `[` after a cast can also start a filter:
      `x::int[]` and `x::int[it > 0]` are told apart only by whether the
      brackets are empty, and the planned indexing `[n]` on ordered tables
-     (`docs/query-language.md`) would add a third reading.
+     ([slices](../language/slices.md)) would add a third reading.
    - Both: Postgres habits work, but a query and its plan text may spell one
      type two ways.
 
@@ -376,7 +390,7 @@ otherwise the two element types must be equal, as on `main`.
    plans to describe whether a list's order must be preserved, as for a SQL
    table, by a property of `list` of the same kind as the order of a
    `desc` or `collate` key, rather than by a second collection type such as
-   `table` beside `ordered_table` (`docs/query-language.md`). `list(T)` can
+   `table` beside `ordered_table` ([ordering](../language/ordering.md)). `list(T)` can
    then take that property as a further argument if it belongs in the type;
    `T[]` has no place for one. Brackets then mean values only: list literals,
    filters and indexing.
@@ -458,13 +472,13 @@ Each item is one pull request, in this order.
    until item 5), the
    conversion `int -> float`, choosing a signature, one
    implementation per signature, `??` through an implicit cast without
-   `to_float`, the display, and `docs/types.md` and `docs/lqp.md`. It
+   `to_float`, the display, and the language and implementation pages. It
    reports the changes under decision 1 with `querydiff` on the corpus and
    generated queries, and asks the owner to confirm the plan graph and
    playground rendering.
 5. **Explicit casts between primitives.** `x::T` and `x::?T`, decisions 3 to
    5, 7 and 8, the plan text of `::?` for the
-   owner to confirm, `docs/query-language.md`,
+   owner to confirm, [casts](../language/casts.md),
    and the language tour, the Language page's planned features and the
    landing roadmap on the site. `querydiff compare origin/main` on the
    corpus and generated queries shows no existing query changing, and its
