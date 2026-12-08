@@ -7,7 +7,7 @@
 // is enough to tell calls, field definitions and field accesses apart.
 //
 // Beyond the implemented grammar it also recognises syntax the spec
-// (docs/query-language.md) uses in examples: `::type` casts and `$parameters`.
+// (docs/language/) uses in examples: `::type` casts and `$parameters`.
 //
 // Every token renders as `<span class="nql-<token>">`, in the editor and in
 // static code alike; the colours live in app/globals.css.

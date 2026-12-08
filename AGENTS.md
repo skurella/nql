@@ -4,11 +4,13 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 
 ## Repo layout
 
-- `docs/query-language.md` — language specification (working doc; aspirational, ahead of impl).
-- `docs/scope.md` — **authoritative spec** for the scope / name-resolution model, which the LQP builder implements. Read this before touching `lqp/builder.py` or `scope.py`.
-- `docs/lqp.md` — **authoritative spec** for the LQP shape (single-tier DAG with access nodes for destructuring). Read this before touching the `nql/planner/lqp/` package or `executor.py`.
-- `docs/cardinality.md` — **authoritative spec** for alignment, cardinality and lifts.
-- `docs/types.md` — type rules, including optional values (`T?`).
+- `docs/` — an [mdbase](https://mdbase.dev) collection; `docs/README.md` is its map. Each page's frontmatter gives its `type` (defined in `docs/_types/`), a `title` and a one-line `summary`.
+- `docs/language/` — language specification (type `language`; aspirational, ahead of impl, where a page's `status` is `partial` or `planned`). Type rules, including optional values (`T?`), are in `primitives.md`, `operators.md` and `optional-values.md`.
+- `docs/implementation/` — implementation specs (type `implementation`); `invariants.md` lists the invariants.
+  - `scope.md` and `name-lowering.md` — **authoritative spec** for the scope / name-resolution model, which the LQP builder implements; what a name, `it`, a binder and a step mean in the language is in `docs/language/` (`names.md`, `it-and-binders.md`, `steps.md`, `enclosing-context.md`). Read these before touching `lqp/builder.py` or `scope.py`.
+  - `lqp.md` — **authoritative spec** for the LQP shape (single-tier DAG with access nodes for destructuring); what each node holds is in its docstring. Read this before touching the `nql/planner/lqp/` package or `executor.py`.
+  - `cardinality.md`, `alignments.md` and `lifts.md` — **authoritative spec** for alignment, cardinality and lifts.
+- `docs/directions/` — direction docs (type `direction`): dated designs that guide upcoming work.
 - `python/` — the only implementation. Python commands run from there.
 - `web/` — the site and playground; see `web/AGENTS.md`.
 
@@ -20,7 +22,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
 - Ask the owner one question at a time or in small batches, in plain chat, never through interactive prompts (multiple-choice dialogs): preserve the owner's attention.
 - When options were given more than one turn ago, or when re-asking, restate each option in full. Don't refer to earlier numbering.
-- Use the repo's terms, as defined in `docs/cardinality.md`, `docs/scope.md`, `docs/lqp.md` and `docs/types.md`: alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection, value projection, mint a fresh alignment, axis (one position in a cardinality), optional (not "nullable"), error propagation (not "runs"), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones. The `{…}` of a struct literal, a projection or a function argument is a *struct* and its entries are *fields*, in code and docs alike; don't call them a body or items.
+- Use the repo's terms, as defined in `docs/implementation/` (`cardinality.md`, `alignments.md`, `lifts.md`, `scope.md`, `lqp.md`) and `docs/language/` (`enclosing-context.md`, `optional-values.md`, `error-propagation.md`): alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection (`x.(e)`), struct projection (`x.{…}`), mint a fresh alignment, axis (one position in a cardinality), optional (not "nullable"), error propagation (not "runs"), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones. The `{…}` of a struct literal, a struct projection or a function argument is a *struct* and its entries are *fields*, in code and docs alike; don't call them a body or items.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
 - When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Write example inputs and outputs as complete literal NQL values from the real catalog: no invented shorthand, aliases or placeholders, even to shorten a message. Show the data being queried before the results. In a comparison table, never write "same": write the value, or "same as <column>".
 - When the owner asks for more detail on a proposal, rewrite it as design documentation of just the proposal: describe each component thoroughly (its purpose, what it holds, what it gives, who creates it and who reads it) before the examples, rather than appending examples and discussion to one-line descriptions. The owner: "take ownership of presenting the information in an approachable way."
@@ -34,7 +36,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When arguing a language design choice, compare how languages in common use decide it, with the trade-offs each made. Never weigh the cost of editing this repo's files.
 - Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
 - Check claims about what `main` does by running queries, not from summaries or memory.
-- A design doc fixes the language's mechanics; what each function does belongs in `docs/query-language.md`.
+- A design doc fixes the language's mechanics; what each function does belongs in that function's page under `docs/language/`.
 - Long design discussions degrade. Once a design converges, hand off to a fresh session.
 - After a design changes, re-check each earlier point against the new design before restating it.
 - Before the spec of a sizable language feature merges, a spike implements it and checks every example in the spec.
@@ -396,15 +398,14 @@ merged. It runs without waiting for the owner:
 ## NQL is not SQL (load-bearing)
 
 NQL's data model **nests**: a struct field can be a table, a query
-can convert table↔struct-of-slices, and a projection produces a
-struct that can in turn be the input to another projection. This
+can convert table↔struct-of-slices, and a struct projection produces a
+struct that can in turn be the input to another struct projection. This
 breaks SQL planner conventions — the standard `Rel`/`Plan` +
 `Expr`/`Rex` two-tier split inherits from SQL's syntactic
 expression/relation partition, which NQL doesn't have. When
 reasoning about LQP design or optimization, don't lift assumptions
 from Calcite/Postgres/DuckDB/Substrait without checking they
-survive nesting. `docs/lqp.md`'s "Caveat: NQL is not SQL" section
-expands on this.
+survive nesting. `docs/implementation/nql-is-not-sql.md` expands on this.
 
 ## Common commands
 
@@ -418,6 +419,7 @@ uv run pytest --snapshot-update tests/x/test_y.py::test_z  # update some; never 
 uv run pytest tests/planner/lqp/test_annotator.py::test_catalog_name_resolves_to_registered_type   # single test
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
+uv run python tools/check_docs.py   # the docs collection: frontmatter, links, README.md, cited doc paths
 ```
 
 The conventional pre-commit verification is below; push only if the
@@ -440,8 +442,9 @@ covers every query in `python/tests/queries.py` and on the site, so
 without it the web tests fail in CI.
 
 CI is file-selective; the `changes` job in `.github/workflows/ci.yml`
-classifies a PR's files. A PR that changes only `.md` files skips the
-Python and web jobs. One that changes only `python/`, `.md` files and
+classifies a PR's files. The `docs` job always runs: it checks the
+docs collection with `tools/check_docs.py` and `mdbase validate`. A PR
+that changes only `.md` files skips the Python and web jobs. One that changes only `python/`, `.md` files and
 the playground snapshot (`web/tests/playground-snapshots.test.mjs.snapshot`)
 skips the site build and the browser smoke test, but still runs the
 web unit tests and typecheck. A draft PR also skips the build and
@@ -454,7 +457,7 @@ smoke test until it is marked ready. Pushes to `main` run every test.
 Pipeline: **parse → build LQP → execute.**
 
 - `nql/planner/parser.py` (+ `grammar.lark`) — Lark grammar to AST in `ast.py`.
-- `nql/planner/lqp/builder.py` — builds the LQP (the nodes in `lqp/__init__.py`) in one walk over the AST, resolving names and checking types as it goes; an ill-typed query raises `AnnotationError`. `visit(node, scope) -> LQPNode`, whose `output_type` is the node's type. Frames hold LQP nodes (`nql/planner/scope.py`). Single-tier DAG per `docs/lqp.md`: sibling refs lower to direct edges, and a name that resolves to a field of an input frame's element lowers to a `FieldAccessNode` over that frame's input LQP (possibly an enclosing frame's), one per producer and field. It produces the *literal AST-built form*, with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder. Side tables for tooling: the LQP per AST node (`lqp_of`; `type_of` is its output type) and the source span per LQP node (`source_span`).
+- `nql/planner/lqp/builder.py` — builds the LQP (the nodes in `lqp/__init__.py`) in one walk over the AST, resolving names and checking types as it goes; an ill-typed query raises `AnnotationError`. `visit(node, scope) -> LQPNode`, whose `output_type` is the node's type. Frames hold LQP nodes (`nql/planner/scope.py`). Single-tier DAG per `docs/implementation/lqp.md`: sibling refs lower to direct edges, and a name that resolves to a field of an input frame's element lowers to a `FieldAccessNode` over that frame's input LQP (possibly an enclosing frame's), one per producer and field. It produces the *literal AST-built form*, with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder. Side tables for tooling: the LQP per AST node (`lqp_of`; `type_of` is its output type) and the source span per LQP node (`source_span`).
 - `nql/planner/arguments.py` — binds a call's arguments to the parameters of the function it calls, filling in defaults.
 - `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` lives in `nql/values.py`.
 - `nql/functions/` — operator, aggregate and function declarations, and the `FunctionCatalog` the LQP builder resolves calls and operators through; the executor applies the declaration an LQP node holds.
@@ -462,4 +465,4 @@ Pipeline: **parse → build LQP → execute.**
 
 ### Out of scope today
 
-`ordered_table`, sorting and slices, and richer `*` semantics beyond skip-already-seen are described in `docs/query-language.md` but **not implemented**.
+`ordered_table`, sorting and slices, and richer `*` semantics beyond skip-already-seen are described in `docs/language/` (pages with `status: planned`) but **not implemented**.

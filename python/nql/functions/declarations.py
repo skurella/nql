@@ -282,12 +282,12 @@ class GroupFunction(ListFunction):
 
         `value` rows are the elements without the fields the key carries:
         an element field is dropped when `by:` has a field of that name
-        (docs/query-language.md, Group).
+        (docs/language/group.md).
 
         `into: {...}` builds each group's fields in place of `value`: it is
         evaluated once per group, with the key fields in scope and kept
         before its own, `it` the group's elements, and the elements' fields
-        in scope as lists (docs/scope.md)."""
+        in scope as lists (docs/language/group.md)."""
         input_lqp = call.argument("input")
         input_type = input_lqp.output_type
         if not isinstance(input_type.element, StructType):

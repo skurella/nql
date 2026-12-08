@@ -14,3 +14,6 @@ __pycache__/
 
 # querydiff
 querydiff-report.json
+
+# mdbase (derived state of the docs collection)
+.mdbase/

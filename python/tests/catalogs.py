@@ -307,7 +307,7 @@ def _struct(**fields: NqlType) -> StructType:
 @cache
 def build_optional_catalog() -> SchemaCatalog:
     """Optional values and nulls, for the queries on optional types
-    (docs/types.md). Built once; every caller shares it."""
+    (docs/language/optional-values.md). Built once; every caller shares it."""
     catalog = SchemaCatalog()
     int_ = _single(INT, optional=False)
     optional_int = _single(INT, optional=True)

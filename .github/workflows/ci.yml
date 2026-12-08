@@ -215,11 +215,48 @@ jobs:
       - name: Test
         run: uv run pytest -n auto --cov=nql --cov-report=term-missing
 
+  # Cheap, so it runs on every change: code cites doc paths too.
+  docs:
+    runs-on: ubuntu-latest
+    env:
+      MDBASE_VERSION: "0.9.17"
+      MDBASE_SHA256: 73e39feae971e7b8d1770bc3cab5ab1d83a611a5580728942d06f3d273aba61b
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+        working-directory: python
+
+      - name: Check pages, links and cited doc paths
+        run: uv run python tools/check_docs.py
+        working-directory: python
+
+      # The two mdbase steps run even if the check above failed, to show every problem.
+      - name: Install the mdbase CLI
+        if: ${{ !cancelled() }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive="mdbase-cli-$MDBASE_VERSION-linux-x64.tar.gz"
+          curl -sSfL -o "$archive" "https://github.com/mdbase-dev/mdbase-connect/releases/download/v$MDBASE_VERSION/$archive"
+          echo "$MDBASE_SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive"
+
+      - name: Validate the collection
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/mdbase-$MDBASE_VERSION-linux-x64/mdbase" --state-dir "$RUNNER_TEMP/mdbase-state" validate
+        working-directory: docs
+
   # The one required check: fails if a job failed or was cancelled; skipped jobs
-  # pass. Pull requests only; on `main` the jobs themselves gate the deploy.
+  # pass. Pull requests only; on `main` `python` and `web` gate the deploy.
   # It needs every job except deploy-web.
   pr-ok:
-    needs: [changes, python, web]
+    needs: [changes, python, web, docs]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:

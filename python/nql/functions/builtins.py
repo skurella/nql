@@ -57,7 +57,7 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     SQL's three-valued logic: a side equal to `deciding` gives it whatever
     the other side is, even an error value; otherwise an error value on
     either side gives that error, and a null side gives null
-    (docs/types.md). A list that is an error value or null as a whole gives
+    (docs/language/operators.md). A list that is an error value or null as a whole gives
     that, since its elements are unknown."""
 
     def wrapped(a: Value, b: Value) -> Value:
@@ -79,7 +79,7 @@ def _int_float_mixes(
     result: PrimitiveType, apply: BinaryApply
 ) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
     """(int, float) and (float, int), which implicit casts will replace
-    (docs/2026-12-05 type catalog and casts.md): until then, `apply` gets
+    (docs/directions/2026-12-05-type-catalog-and-casts.md): until then, `apply` gets
     the mixed pair and Python converts the int."""
     return (
         Signature((default_catalog.INT, default_catalog.FLOAT), result, apply),

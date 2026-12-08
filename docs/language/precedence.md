@@ -1,0 +1,37 @@
+---
+type: language
+title: "Operator precedence"
+summary: "Which operators and constructs bind tighter, and how each level groups."
+status: implemented
+---
+
+# Operator precedence
+
+| Precedence (tightest first) | Operators and constructs |
+|---|---|
+| 1 | Path steps, function calls, postfix brackets `[ ]` and `!` |
+| 2 | Unary `-` |
+| 3 | `*`, `/`, `//`, `%` |
+| 4 | `+`, `-` |
+| 5 | `??` |
+| 6 | `=`, `!=`, `<`, `<=`, `>`, `>=` |
+| 7 | `not` |
+| 8 | `and` |
+| 9 | `or` |
+| 10 | Pipe `\|` |
+
+A comparison takes two operands. Write `low < x and x < high` to test both bounds.
+Path steps group from the right: in `x.a.b` the step `a.b` is applied to
+each element of `x`, though a later step does not see an earlier step's
+names. A bracket groups the same way: `x.a[p]` filters what `a` gives for
+each element of `x` ([steps](steps.md)).
+Other binary operators at the same precedence, `??` included, group from the left, so
+`a - b - c` means `(a - b) - c`. The pipe binds last, so
+`orders | count(it) + 1` means `orders | (count(it) + 1)`.
+
+`??` sits between arithmetic and comparison, as in Swift and Kotlin,
+so `mark > avg(marks) ?? 0` is `mark > (avg(marks) ?? 0)`. `!` is a
+postfix operator with the precedence of a step; `mark!=0` is
+`mark != 0`. Unlike a step, `!` applies to everything before it:
+`people.age!` is `(people.age)!`, an annotation error since the list is
+never null; write `people.(age!)`.
