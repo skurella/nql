@@ -1,4 +1,4 @@
-"""Alignments and cardinalities (docs/cardinality.md)."""
+"""Alignments and cardinalities (docs/implementation/cardinality.md)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ class CatalogEntry:
 
 @dataclass(frozen=True, eq=False)
 class Alignment:
-    """An alignment (docs/cardinality.md), and how it was made: by the
+    """An alignment (docs/implementation/alignments.md), and how it was made: by the
     catalog, or minted by an operator. Which node minted it is found in the
     plan."""
 

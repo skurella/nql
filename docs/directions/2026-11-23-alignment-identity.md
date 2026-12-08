@@ -1,10 +1,22 @@
+---
+type: direction
+title: "Alignment identity"
+summary: "Make equal cardinalities mean the same rows in the same order, so that rewrites and pointwise operations between lists can rely on alignments."
+date: "2026-11-23"
+updates:
+  - ../implementation/alignments.md
+  - ../implementation/lifts.md
+  - ../language/operators.md
+  - ../language/slices.md
+---
+
 # Alignment identity
 
 This document describes what an alignment identifies, where that fails
 today, and the planned work that closes the gaps and lets rewrites rely
-on alignments. The terms are those of [cardinality.md](cardinality.md),
-[scope.md](scope.md) and [lqp.md](lqp.md); an alignment's *origin* is
-defined in cardinality.md's "Alignment".
+on alignments. The terms are those of [cardinality](../implementation/cardinality.md),
+[alignments](../implementation/alignments.md), [lifts](../implementation/lifts.md)
+and [scope](../implementation/scope.md).
 
 ## Equal cardinality, same rows in the same order
 
@@ -55,16 +67,6 @@ came from is decided at runtime.
 No other operator breaks the guarantee: comparing the shapes of all nodes
 with equal cardinality, over every query in `python/tests/queries.py`,
 finds only the regrouping lift.
-
-## What an alignment records
-
-An alignment records its origin: the catalog entry it belongs to, or what
-an operator minted it as. It holds nothing that points into the plan, so
-it is immutable. Which node minted an alignment is a fact about the plan;
-a walk finds it, and tooling can index it when needed.
-
-Alignments compare by object identity. Each minted alignment is
-introduced by exactly one node; a test checks this over the query corpus.
 
 ## Planned work, in order
 

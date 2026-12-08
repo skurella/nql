@@ -1,0 +1,130 @@
+---
+type: implementation
+title: "Lifts"
+summary: "A value is paired by position with the leading axes of its context and broadcast over the rest, always through an explicit `LiftNode`."
+---
+
+# Lifts
+
+## Pairing by position
+
+Inside `K`, every expression's cardinality starts with `K`: it is
+evaluated once per row of `K`, and whatever follows `K` is a list in
+each row. A value is paired with the first `zip_depth` axes of `K`
+(`zip_depth` is the number of leading axes paired) and broadcast over
+the remaining axes of `K`; the scope decides `zip_depth`, and
+alignments are never compared:
+
+- **A name** is paired with the rows of the context of the frame it
+  resolves in, and broadcast over the rest of `K`. If that context has
+  length `d` and the stored value is at `c`, the reference is at
+  `K ++ c[d:]`, through a `LiftNode` with `zip_depth = d` when
+  `d < len(K)`. A table read inside a row (`d = 0`) is the whole
+  table; a field of an outer current element is that element's field.
+- **A literal** is lifted to `K` with `zip_depth` 0.
+- **A binary operator** needs at least one operand at exactly `K`, one
+  value per row; it is lifted to the other with `zip_depth = len(K)`.
+
+So a name read inside a more deeply many-shaped context is lifted
+where it is read:
+[an outer reference inside a nested projection](worked-examples.md#outer-reference-inside-nested-projection)
+works an example.
+
+## Exact inputs
+
+Multi-input scalar operators require exact cardinality at their LQP
+inputs. `BinaryExprNode(+, l, r)` is allowed only when `l.output_type`
+and `r.output_type` have the same cardinality. Its result has that same
+cardinality.
+
+Users still get the expected behavior for expressions like `age * 2`,
+but not because `BinaryExprNode` performs hidden cardinality widening:
+inside `K`, the operand at exactly `K` is lifted to the other. Two
+operands that are both lists in each row are an error
+([operators](../language/operators.md#one-operand-per-row)).
+
+| `K` | original left | original right | LQP inputs to binary op | result | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `()` | `()` | `()` | `(), ()` | `()` | scalar operation |
+| `()` | `(A,)` | `()` | `(A,), (A,)` | `(A,)` | scalar lifted over A |
+| `()` | `()` | `(A,)` | `(A,), (A,)` | `(A,)` | scalar lifted over A |
+| `(A,)` | `(A,)` | `(A,)` | `(A,), (A,)` | `(A,)` | pointwise over A |
+| `(A,)` | `(A, B)` | `(A,)` | `(A, B), (A, B)` | `(A, B)` | value per A row lifted over B |
+| `(A,)` | `(A,)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | same, reversed |
+| `(A, B)` | `(A, B)` | `(A, B)` | `(A, B), (A, B)` | `(A, B)` | pointwise nested operation |
+| `()` | `(A,)` | `(B,)` | error | error | both operands are lists |
+| `(A,)` | `(A, B)` | `(A, D)` | error | error | both operands are lists |
+
+The important LQP invariant is:
+
+> Every multi-input scalar node consumes operands with exactly matching
+> cardinality. Lift behavior is represented by explicit `LiftNode`s, not
+> hidden inside operator evaluation.
+
+## `LiftNode`
+
+The most basic lift repeats a singleton inside a table projection:
+
+```nql
+customer.{tag: 1}
+```
+
+Types:
+
+```text
+customer : struct{name: text} @ (A,)
+1        : int @ ()
+tag      : int @ (A,) after lift
+output   : struct{tag: int} @ (A,)
+```
+
+The LQP contains a lift from `int @ ()` to `int @ (A,)`. The output field
+is still stored as `int @ ()` relative to the output table.
+
+In the LQP, a lift has a producer edge and a donor edge. The producer is
+the value being materialized at a new effective cardinality. The donor
+supplies only row shape. It is not a join input, and runtime evaluation
+does not inspect donor fields.
+
+```text
+LiftNode(producer=Lit(1), donor=Scan(customer)) : int @ (A,)
+```
+
+The same node also handles unrelated values embedded in row-shaped
+projection fields or struct literals:
+
+```nql
+customers.{report: {totals: sales.total}}
+```
+
+Here `sales` is `struct{...} @ (B,)` and the donor `customers` is
+`struct{...} @ (A,)`. The lift materializes the producer at
+`struct{...} @ (A, B)` by repeating the whole sales table once per
+customer row, and `.total` reads it:
+
+```text
+FieldAccess(LiftNode(producer=Scan(sales),
+                     donor=Scan(customers)), "total") : int @ (A, B)
+```
+
+Runtime evaluation does not interpret this as an optimized join or
+physical query plan. Each lift carries `zip_depth`, the number of
+leading axes over which the producer is paired with the donor; it is
+decided from the scope ([above](#pairing-by-position)).
+Evaluation walks producer and donor values together:
+
+- zip the first `zip_depth` axes of producer and donor;
+- broadcast the producer across the donor's remaining axes;
+- keep whatever producer suffix remains as the inner value.
+
+For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,
+`returns` resolves in the customers input frame, whose context is
+`(A,)`: the producer has cardinality `(A, C)` and the donor has
+`(A, B)`, so `zip_depth` is 1. Evaluation zips the first axis. For each
+customer, it keeps that customer's full `(C,)` list of returns and
+attaches it to every `(B,)` order row for that customer, yielding
+cardinality `(A, B, C)`.
+
+The exact-input invariant gives runtime evaluation a simpler contract:
+binary operators zip or map over operands at the same cardinality.
+They do not decide how to lift shorter inputs.

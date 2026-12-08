@@ -1,0 +1,81 @@
+---
+type: language
+title: "Operators"
+summary: "The built-in operators and their types; an operator applies pointwise and takes at most one operand that is a list in each row."
+status: implemented
+---
+
+# Operators
+
+The table gives the built-in operators' element signatures. Here `numeric`
+means `int` or `float`. Other operand types are annotation errors: text has only `=` and `!=`, bool has
+those and `not`, `and`, `or`, and timestamps and structs have no operators.
+
+| Operator | Operand types | Result type |
+| --- | --- | --- |
+| Unary `-` | numeric | Operand type |
+| `+`, `-`, `*`, `%` | numeric, numeric | `int` for two integers, otherwise `float` |
+| `/` | numeric, numeric | `float` |
+| `//` | `int`, `int` | `int` |
+| `<`, `<=`, `>`, `>=` | numeric, numeric | `bool` |
+| `=`, `!=` | numeric, numeric (including mixed types), or two `text`, or two `bool` | `bool` |
+| `not` | `bool` | `bool` |
+| `and`, `or` | `bool`, `bool` | `bool` |
+
+`//` and `%` round down, as described under [arithmetic](#arithmetic).
+
+## Arithmetic
+
+`+`, `-`, `*` and `%` give an `int` for two `int`s and a `float` otherwise. `/` always gives a `float`: `7 / 2` is `3.5`. `//` divides two `int`s and rounds down, toward negative infinity: `7 // 2` is `3` and `-7 // 2` is `-4`; a `float` operand is a compile error. `%` is floored the same way, so the result takes the divisor's sign and `a = (a // b) * b + a % b`. Dividing by zero, with `/`, `//` or `%`, is a runtime error ([where it propagates](error-propagation.md)).
+
+## One operand per row
+
+Unary operators apply pointwise, through every list level. For a
+binary operator, at least one operand must be one value per row of the
+[enclosing context](enclosing-context.md) `K`; it is lifted to the
+other, pointwise. Two operands that are both lists in each row are an
+annotation error: `students.cohort + 1` is valid and
+`students.cohort + students.cohort` is not. Write the operator inside a
+value projection instead: `items.(count * price)`, not
+`items.count * items.price`, and `students.(cohort + cohort)`.
+
+The error cases are deliberate. NQL's table model is nesting-shaped, not
+Cartesian-shaped. Combining unrelated tables requires an explicit
+operation that introduces nesting, join-like
+filtering, flattening, or aggregation. A plain `+` does not invent a
+Cartesian product.
+
+[Lifts](../implementation/lifts.md#exact-inputs) has the plan's side
+of this rule.
+
+## Optional operands
+
+This section covers the operators in the table above; `??` and `!`
+[resolve null](resolving-optional-values.md) instead. Check an
+operator's signature against its operand types with `?` removed. The result
+is optional where an operand is: an optional element gives an optional
+element, and an optional list an optional list. A null operand gives null. This holds for unary and binary operators, including `=`, `!=` and `not`,
+except `and` and `or` (below). For `mark: int?`, `mark + 0.5` has type
+`float?` and `mark > 0` has type `bool?`. If `flag: bool?` is null, `not flag`
+and `flag = flag` are null too, so equality cannot test for null; use `has_value`.
+
+`and` and `or` are the exception: they follow SQL's three-valued logic, so a
+side that decides the result gives it whatever the other side is. With
+`flag` null:
+
+| Expression | Value |
+| --- | --- |
+| `false and flag`, `flag and false` | `false` |
+| `true or flag`, `flag or true` | `true` |
+| `true and flag`, `false or flag` | null |
+
+The result is still `bool?` when an operand is.
+
+Operands are lifted as when they are not optional: the check that at least
+one operand is at `K` is made with `?` removed, so for `xs: list(int?)` and
+`ys: list(int)?`, `xs + ys` is an annotation error. Optionality is per
+element: for `xs: list(int?)`, `xs + 1` has type `list(int?)`. A null operand
+at `K` lifted to a list gives null in every element: for a null `mark`,
+`mark + xs` is a list of nulls. A null list operand gives null: for
+`ys: list(int)?`, `ys + 1` has type `list(int)?`, and `mark + ys` has type
+`list(int?)?`.

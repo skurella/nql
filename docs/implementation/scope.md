@@ -1,0 +1,123 @@
+---
+type: implementation
+title: "Scope"
+summary: "The frames, the scope and the context paired with each frame: what the LQP builder resolves a name against."
+---
+
+# Scope
+
+How identifiers in an NQL expression resolve to the entries declared by
+surrounding constructs (struct literals, projections, value projections,
+filters, pipes). The model governs building the LQP: a name resolves to
+the LQP node that computes it. Execution follows the LQP's edges and
+resolves no names.
+
+What a name means to someone writing a query is in
+[names](../language/names.md), [`it` and binders](../language/it-and-binders.md)
+and [the enclosing context](../language/enclosing-context.md). This page
+is how the builder holds it.
+
+## Terminology
+
+- **Entry** — a named item contributed by a construct: an LQP node (name
+  + node, whose output type is the entry's type).
+- **Frame** — an ordered list of entries contributed by a single construct
+  (a struct's output, a projection's input, or the input of a value
+  projection or a filter; also the keys of a `group`, for its `into:`
+  struct). A *bound-name frame* is the exception: it holds only
+  a bound name (below).
+- **Scope** — a stack of frames flowing into a node from its lexical
+  context; everything visible to the node. The top of the stack is the
+  innermost frame. Scope only flows downward; a node never returns one.
+- **Walk-frame resolution** — name lookup walks frames innermost to
+  outermost.
+
+## Scope flows down, the result flows up
+
+A node does **not** return a scope to its caller. It returns a single
+result: the node's LQP. Its output type is the node's type.
+
+Anything in the caller that needs to know "what does this node make
+available" reads that result. In particular, a projection derives its
+input frame purely from the result of visiting its input: the fields of
+the input LQP's type.
+
+This is the key asymmetry: **scope flows down (as a stack), the result
+flows up.** Each frame in the scope is paired with its context, the `K`
+of what is built under it; the last frame pushed has the current `K`.
+
+A struct's output frame holds only the entries already built, so a
+field sees the fields before it and none after it.
+
+The context of a frame is the `K` of an expression placed directly in
+it, which the scope records with it: `()` for the catalog, the rows of
+the dot's body, projection, value projection, filter or `group`
+argument that pushed it, and for a struct literal's or pipe's frames
+the `K` they were pushed in. A name that resolves in a frame is paired
+with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
+
+## The frames each construct pushes
+
+| Construct | Frames pushed for what it encloses, outermost first |
+| --- | --- |
+| Struct literal `{…}` | An output frame, which grows as its fields are built. It is applied to nothing: `it` and every other name resolve as around it. |
+| Projection `x.{…}` | An input frame over the element of `x`, a bound-name frame binding that element (the whole input when `x` is not a list), and an output frame. An input that is not a struct gives an input frame without names. |
+| Value projection `x.(e)` | An input frame and a bound-name frame, as for a projection. No output frame, since `e` has no siblings. |
+| Filter `x[p]` | An input frame and a bound-name frame over the element being tested, for the predicate only. |
+| Dot `x.body` | A bound-name frame alone, binding each immediate element of `x`. It gives no other names: the step `body` starts with is applied to `it`. |
+| Pipe `x \| e` | A bound-name frame alone, binding `x` as a whole. It gives no names and no rows. |
+| `group`'s `by:` struct | The frames of a projection over the grouped element. |
+| `group`'s `into:` struct | The frames of a projection over the group's key, with a second input frame inside the key's: one over the group's elements, `value`, that takes its rows from the key, and a bound-name frame above it binding the group's elements. |
+| Aggregates, `flatten`, operators, literals, list literals, field access | None: they pass the scope to their children unchanged, so a list literal's elements, unlike a struct's fields, do not see each other. |
+
+A bound-name frame sits above the input frame of its element, so a
+bound name is found before the element's fields. Frames that a step
+pushed are gone after it: the next step's input frame is derived from
+the step's result, so names do not walk through to the frames of an
+earlier step.
+
+## Build and execution
+
+- **Build** — `visit` returns the node's LQP, which carries its type; it
+  may push frames onto scope when descending into a struct or another
+  scoped construct. Failure modes (an annotation error): name not in
+  scope, type error.
+- **Execution** walks the LQP and has no scope: every name is already an
+  edge to the node it resolved to, so a name that was built cannot be
+  missing at run time. Failure modes: run-time errors (division by zero,
+  etc.).
+
+## Example: scope flow
+
+Worked example: `{x: 1, y: 2}.{a: x + y}.{b: a * 2}`. Scope at the top
+level is `P = []`. Solid arrows are scopes flowing down.
+Nothing flows back up — each node simply returns its LQP.
+
+```mermaid
+flowchart TD
+    OP["OUTER_PROJ<br/>({x:1,y:2}.{a:x+y}).{b: a*2}"]
+    MP["MIDDLE_PROJ<br/>{x:1,y:2}.{a: x+y}"]
+    SL["STRUCT_LIT<br/>{x:1, y:2}"]
+    BX1["BinaryExpr<br/>x + y"]
+    BX2["BinaryExpr<br/>a * 2"]
+
+    OP -- "scope = P" --> MP
+    MP -- "scope = P" --> SL
+    SL -- "scope = [*P, F_xy_growing]" --> SLfields["x:1, then y:2"]
+    MP -- "scope = [*P, F_xy_input, F_a_growing]" --> BX1
+    OP -- "scope = [*P, F_a_input, F_b_growing]" --> BX2
+
+    classDef node fill:#eef,stroke:#558,stroke-width:1px
+    classDef expr fill:#efe,stroke:#585,stroke-width:1px
+    class OP,MP,SL node
+    class BX1,BX2,SLfields expr
+```
+
+Note that the outer projection's scope contains only its input
+frame (`F_a_input` from the middle projection's type), its bound-name
+frame and its own growing output frame. `F_xy_input` is not present — it does not leak
+across the middle projection. So `{x:1}.{a: x+1}.{b: x}` is an
+annotation error: `x` is not in scope inside the last step. In
+`{x:1}.({a: x+1}.{b: x})`, `x` is in scope.
+
+The diagram leaves out the bound-name frames.

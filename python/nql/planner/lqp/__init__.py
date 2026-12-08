@@ -167,7 +167,7 @@ class ListLiteralNode(AbstractLQPNode):
 class FieldAccessNode(AbstractLQPNode):
     """Reads one field of a complex-typed producer. Appears wherever a
     consumer crosses an operator boundary to destructure a complex value
-    (per docs/lqp.md). Sibling refs inside a struct
+    (per docs/implementation/lqp.md). Sibling refs inside a struct
     resolve to the bound node directly and do not produce one of these."""
 
     producer: LQPNode

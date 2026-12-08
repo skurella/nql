@@ -1132,7 +1132,7 @@ BINDER_EQUIVALENCES = [
 ]
 
 
-# Optional values (`T?`, docs/types.md).
+# Optional values (`T?`, docs/language/optional-values.md).
 OPTIONAL_QUERIES = Queries(
     build_optional_catalog,
     [
@@ -1252,7 +1252,7 @@ OPTIONAL_QUERIES = Queries(
         "{five!}",
         "{r5!.{f}}",
         "five!=5",
-        # The examples of docs/types.md.
+        # The examples of docs/language/optional-values.md.
         "rows.(f ?? 0)",
         "rows[(f ?? 0) > 0]",
         "rows[has_value(it)]",
@@ -1557,7 +1557,7 @@ CAST_QUERIES = Queries(
         # A step on an optional value, unsupported until #135.
         "visits.(it.a.b.c ?? 0)",
         "visits.(it.a.b.c!)",
-        # `??` on a list, not implemented yet (docs/types.md).
+        # `??` on a list, not implemented yet (docs/language/resolving-optional-values.md).
         "zs ?? ys",
     ],
 )

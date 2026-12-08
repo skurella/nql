@@ -11,7 +11,7 @@ class ErrorValue:
     """What a kernel gives where its computation fails, e.g. a division by
     zero. Nodes pass it along like any value; it becomes the query's
     ExecutionError only if the query's result holds it, so an error the
-    result does not need is never raised (docs/types.md)."""
+    result does not need is never raised (docs/language/error-propagation.md)."""
 
     message: str
 

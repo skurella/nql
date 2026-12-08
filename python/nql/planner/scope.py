@@ -11,7 +11,7 @@ from nql.types.element import StructType
 @dataclass(frozen=True)
 class Context:
     """The enclosing context `K` of an expression: it is built once per row
-    of `K` (docs/scope.md). Each frame of a scope is paired with one: the
+    of `K` (docs/language/enclosing-context.md). Each frame of a scope is paired with one: the
     context of what is built under the frame, which the frame's names are
     paired with.
 
@@ -79,7 +79,7 @@ class InputFrame:
 class BoundNameFrame:
     """The frame that binds a bound name, `it` or a binder's name, to a
     bound value, `input_lqp`, and contributes no other names
-    (docs/scope.md). A projection, a value projection, a filter and a
+    (docs/implementation/scope.md). A projection, a value projection, a filter and a
     function argument push one over their element, above its input frame;
     a dot `x.body` pushes one over `x` alone, for `body`, whose first step
     resolves it; a pipe `x | e` pushes one over `x` as a whole for `e`."""
@@ -113,7 +113,7 @@ type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame
 @dataclass(frozen=True)
 class Scope:
     """The frames in scope at a point of the query, in the order they were
-    pushed, each paired with its context (docs/scope.md). The context of the
+    pushed, each paired with its context (docs/implementation/scope.md). The context of the
     last frame pushed is the context `K` of what is built there. A scope is not changed:
     pushing frames gives a new one, though an output frame grows in place as
     its struct's fields are built."""
@@ -153,7 +153,7 @@ class Scope:
 
 
 def resolve(scope: Scope, name: str) -> tuple[lqp.LQPNode | InputField, Cardinality] | None:
-    """Resolve `name` in `scope` (docs/scope.md).
+    """Resolve `name` in `scope` (docs/language/names.md).
 
     Walks the frames innermost → outermost and takes the first frame whose
     `lookup` finds the name. A `BoundNameFrame` sits above the input frame of its

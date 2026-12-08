@@ -1,0 +1,4 @@
+spec_version: "0.3.0"
+
+settings:
+  explicit_type_keys: [type]

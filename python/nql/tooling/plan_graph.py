@@ -48,7 +48,7 @@ def lqp_graph(
 
 def _is_shape_slot(node: lqp.LQPNode, slot: Slot) -> bool:
     """Whether `slot` gives `node` its shape rather than data it computes
-    with: a table projection's `input` and a lift's `donor` (docs/lqp.md)."""
+    with: a table projection's `input` and a lift's `donor` (docs/implementation/lqp.md)."""
     match node:
         case lqp.ProjectionNode():
             return slot.attribute == "input"
