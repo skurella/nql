@@ -66,8 +66,9 @@ on. The invariants of the language are in
     `ScanNode`. [LQP](lqp.md#single-tier);
     [how names become edges](name-lowering.md) says which field reads
     share a node
-13. **A node holds the declaration it applies.** An operator or
-    aggregate node holds the signature the builder chose, and the
+13. **A node holds the declaration it applies.** An operator node
+    holds the signature the builder chose, an aggregate node its
+    aggregate's signature for the elements it folds, and the
     executor resolves no operator or function by name.
 14. **The pipeline does not import tooling.** Parsing, building and
     execution never import `nql/tooling`, which exports facts about a
