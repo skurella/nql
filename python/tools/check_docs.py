@@ -3,13 +3,13 @@ paths the rest of the repo cites.
 
 - Each page's frontmatter fits the JSON Schema of its type (`docs/_types/`),
   the page is in its type's folder, and its first heading is its title.
-- Every Markdown link between pages leads to a page, and its anchor to a
-  heading of that page.
+- Every relative link in a page leads to an existing file, and a link to a
+  heading of a page to one of its headings.
 - Exactly the `partial` language pages have a "Not implemented yet" section.
-- Every page is linked from a page other than `docs/README.md`, and `docs/README.md` lists it once,
-  with its title, summary, and status or date.
-- Every `docs/….md` path cited outside `docs/` exists, and so does every
-  Markdown file an `AGENTS.md` names.
+- Every page is linked from a page other than `docs/README.md`, which
+  lists it once, with its title, summary, and status or date.
+- Every `docs/….md` path cited outside `docs/` exists, and every Markdown
+  file an `AGENTS.md` names is the name of a file somewhere in the repo.
 
 Usage, from `python/`: `uv run python tools/check_docs.py`
 """
@@ -91,11 +91,8 @@ def check() -> list[str]:
     for front, _ in type_pages.values():
         jsonschema.Draft202012Validator.check_schema(front["schema"]["value"])
         types[front["name"]] = front
-    pages = {
-        path: split(path)
-        for path in sorted(DOCS.rglob("*.md"))
-        if path not in type_pages and path != README
-    }
+    page_paths = set(DOCS.rglob("*.md")) - set(type_pages) - {README}
+    pages = {path: split(path) for path in sorted(page_paths)}
     readme_body = README.read_text()
     bodies = {path: body for path, (_, body) in {**pages, **type_pages}.items()}
     bodies[README] = readme_body
@@ -156,14 +153,13 @@ def check() -> list[str]:
                 )
 
     # Links in the text of every page, and which pages are linked from another.
-    linked: set[Path] = set()
+    linked: set[Path | None] = set()
     for path, body in bodies.items():
-        for link in LINK.finditer(without_code(body)):
-            target = check_link(path, link.group(1))
-            if target is None or path == README:
-                continue
-            if target != path:
-                linked.add(target)
+        targets = {check_link(path, link.group(1)) for link in LINK.finditer(without_code(body))}
+        # The README links to every page, so its links do not count; nor does
+        # a page's link to itself.
+        if path != README:
+            linked.update(targets - {None, path})
     problems.extend(
         f"{path.relative_to(DOCS)}: no page other than README.md links here"
         for path in pages
@@ -193,7 +189,9 @@ def check() -> list[str]:
     ).stdout.split("\0")
     for name in tracked:
         path = REPO / name
-        if path.suffix not in CITING_SUFFIXES or name.startswith("docs/"):
+        if path.suffix not in CITING_SUFFIXES:
+            continue
+        if name.startswith("docs/"):
             continue
         # A tracked file may be deleted in the working tree.
         if not path.is_file():
@@ -204,8 +202,9 @@ def check() -> list[str]:
                 problems.append(f"{name}: cites {cited}, which does not exist")
         if path.name != "AGENTS.md":
             continue
-        for named in sorted(set(NAMED_PAGE.findall(text))):
-            if not any(other == named or other.endswith("/" + named) for other in tracked):
+        # A name with its `docs/` path was checked above.
+        for named in sorted(set(NAMED_PAGE.findall(text)) - set(CITED_PATH.findall(text))):
+            if not any(("/" + other).endswith("/" + named) for other in tracked):
                 problems.append(f"{name}: names {named}, which no file is called")
 
     print(f"{len(pages)} pages, {len(types)} types")
