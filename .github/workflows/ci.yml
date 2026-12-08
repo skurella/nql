@@ -236,20 +236,24 @@ jobs:
         run: uv run python tools/check_docs.py
         working-directory: python
 
+      # The two mdbase steps run even if the check above failed, to show every problem.
       - name: Install the mdbase CLI
+        if: ${{ !cancelled() }}
+        working-directory: ${{ runner.temp }}
         run: |
           archive="mdbase-cli-$MDBASE_VERSION-linux-x64.tar.gz"
           curl -sSfL -o "$archive" "https://github.com/mdbase-dev/mdbase-connect/releases/download/v$MDBASE_VERSION/$archive"
           echo "$MDBASE_SHA256  $archive" | sha256sum --check
-          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          tar -xzf "$archive"
 
       - name: Validate the collection
+        if: ${{ !cancelled() }}
         run: |
           "$RUNNER_TEMP/mdbase-$MDBASE_VERSION-linux-x64/mdbase" --state-dir "$RUNNER_TEMP/mdbase-state" validate
         working-directory: docs
 
   # The one required check: fails if a job failed or was cancelled; skipped jobs
-  # pass. Pull requests only; on `main` the jobs themselves gate the deploy.
+  # pass. Pull requests only; on `main` `python` and `web` gate the deploy.
   # It needs every job except deploy-web.
   pr-ok:
     needs: [changes, python, web, docs]

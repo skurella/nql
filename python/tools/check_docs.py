@@ -6,9 +6,10 @@ paths the rest of the repo cites.
 - Every Markdown link between pages leads to a page, and its anchor to a
   heading of that page.
 - Exactly the `partial` language pages have a "Not implemented yet" section.
-- Every page is linked from another page, and `docs/README.md` lists it once,
+- Every page is linked from a page other than `docs/README.md`, and `docs/README.md` lists it once,
   with its title, summary, and status or date.
-- Every `docs/….md` path cited outside `docs/` exists.
+- Every `docs/….md` path cited outside `docs/` exists, and so does every
+  Markdown file an `AGENTS.md` names.
 
 Usage, from `python/`: `uv run python tools/check_docs.py`
 """
@@ -26,12 +27,15 @@ REPO = Path(__file__).resolve().parents[2]
 DOCS = REPO / "docs"
 README = DOCS / "README.md"
 
-LINK = re.compile(r"(?<!!)\[[^\[\]\n]*\]\(([^)\s]+)\)")
+# `[text](destination)` or `[text](destination "title")`; the text may wrap.
+LINK = re.compile(r"(?<!!)\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*([^)\s]+)(?:\s+\"[^\"]*\")?\s*\)")
 URL = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
 HEADING = re.compile(r"#{1,6} (.*)")
-README_ROW = re.compile(r"\| (?:(\S+) \| )?\[([^\]]*)\]\(([^)]+)\) \| (.*?) \|(?: (\w+) \|)?")
-CITED_PATH = re.compile(r"docs/[\w./-]+\.md")
-CITING_SUFFIXES = {".py", ".lark", ".md", ".ts", ".tsx", ".mjs", ".yml"}
+README_ROW = re.compile(r"\| (?:(\S+) \| )?\[(.*?)\]\(([^)]+)\) \| (.*?) \|(?: (\w+) \|)?")
+CITED_PATH = re.compile(r"(?<![\w-]/)(?<![\w-])docs/[\w./-]+\.md")
+# A Markdown file named in backticks by a rules file, perhaps without its folder.
+NAMED_PAGE = re.compile(r"`([\w./-]*\w\.md)`")
+CITING_SUFFIXES = {".py", ".lark", ".md", ".ts", ".tsx", ".mjs", ".yml", ".json"}
 
 
 class Loader(yaml.SafeLoader):
@@ -67,7 +71,9 @@ def anchors(body: str) -> set[str]:
     for line in re.sub(r"```.*?```", "", body, flags=re.S).splitlines():
         if (heading := HEADING.match(line)) is None:
             continue
-        text = heading.group(1).strip().lower().replace("`", "")
+        # The text of a link, without its destination; no closing `#`s.
+        text = re.sub(r"\]\([^)]*\)", "", heading.group(1)).rstrip("# ")
+        text = text.strip().lower().replace("`", "")
         base = re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
         name, n = base, 1
         while name in found:
@@ -102,9 +108,13 @@ def check() -> list[str]:
         target_path = (source.parent / target).resolve() if target else source
         where = source.relative_to(DOCS)
         if target_path not in bodies:
-            problems.append(f"{where}: link to {dest}: no such page")
+            # A file that is not a page, such as source code, has no headings to check.
+            if not target_path.exists():
+                problems.append(f"{where}: link to {dest}: no such file")
             return None
-        if anchor and anchor not in anchors(bodies[target_path]):
+        if not anchor:
+            return target_path
+        if anchor not in anchors(bodies[target_path]):
             problems.append(f"{where}: link to {dest}: no such heading")
         return target_path
 
@@ -150,10 +160,14 @@ def check() -> list[str]:
     for path, body in bodies.items():
         for link in LINK.finditer(without_code(body)):
             target = check_link(path, link.group(1))
-            if target is not None and target != path and path != README:
+            if target is None or path == README:
+                continue
+            if target != path:
                 linked.add(target)
     problems.extend(
-        f"{path.relative_to(DOCS)}: no page links here" for path in pages if path not in linked
+        f"{path.relative_to(DOCS)}: no page other than README.md links here"
+        for path in pages
+        if path not in linked
     )
 
     # The README lists every page once, as its frontmatter describes it.
@@ -179,11 +193,20 @@ def check() -> list[str]:
     ).stdout.split("\0")
     for name in tracked:
         path = REPO / name
-        if path.suffix not in CITING_SUFFIXES or name.startswith("docs/") or not path.is_file():
+        if path.suffix not in CITING_SUFFIXES or name.startswith("docs/"):
             continue
-        for cited in sorted(set(CITED_PATH.findall(path.read_text()))):
+        # A tracked file may be deleted in the working tree.
+        if not path.is_file():
+            continue
+        text = path.read_text()
+        for cited in sorted(set(CITED_PATH.findall(text))):
             if not (REPO / cited).is_file():
                 problems.append(f"{name}: cites {cited}, which does not exist")
+        if path.name != "AGENTS.md":
+            continue
+        for named in sorted(set(NAMED_PAGE.findall(text))):
+            if not any(other == named or other.endswith("/" + named) for other in tracked):
+                problems.append(f"{name}: names {named}, which no file is called")
 
     print(f"{len(pages)} pages, {len(types)} types")
     return problems
