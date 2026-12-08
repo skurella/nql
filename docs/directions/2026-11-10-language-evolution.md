@@ -1,7 +1,7 @@
 ---
 type: direction
 title: "Language evolution"
-summary: "Steps visit one list level at a time; integer indexing, pointwise operations between lists, window functions and ordering by key wrappers are still to come."
+summary: "Agreed designs still to land: `.` on optional values, integer indexing, pointwise operations between two lists, window functions and ordering by key wrappers; and what is punted."
 date: "2026-11-10"
 updates:
   - ../language/optional-values.md

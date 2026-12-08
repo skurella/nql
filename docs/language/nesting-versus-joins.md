@@ -12,8 +12,7 @@ an `items` list with `price` and `quantity`, and a separate `shipments` list
 with a `cost` per shipment. The SQL examples use separate tables for those
 same records.
 
-The tables are the [example data](example-data.md), and
-[names](names.md#a-table-inside-a-row) shows how a filter inside a
+[Names](names.md#a-table-inside-a-row) shows how a filter inside a
 projection joins two tables.
 
 ## Lifetime spend and shipping cost per customer

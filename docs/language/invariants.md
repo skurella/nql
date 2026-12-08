@@ -52,7 +52,7 @@ the executor have [their own](../implementation/invariants.md).
    null can appear. Steps, operators and functions carry null; `and`,
    `or`, `??`, `has_value`, `!` and the pipe are the exceptions.
    [Optional values](optional-values.md)
-10. **A query that parses fails in one of two ways.** An annotation
+10. **A query that parses can fail in two ways.** An annotation
     error is found before the query runs, whatever the data. An
     execution error is raised only
     if the query's result needs the failed value; the plan may compute
@@ -63,5 +63,6 @@ the executor have [their own](../implementation/invariants.md).
 
 ## Not implemented yet
 
-- Invariant 9: steps and functions do not take an optional value yet
+- Invariant 9: a step on an optional value, and an aggregate, `group`
+  or `flatten` of an optional list, are not implemented yet
   ([optional values](optional-values.md#not-implemented-yet)).

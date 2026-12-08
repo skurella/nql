@@ -89,11 +89,11 @@ earlier step.
 
 - **Build** — `visit` returns the node's LQP, which carries its type; it
   may push frames onto scope when descending into a struct or another
-  scoped construct. Failure modes (an annotation error): name not in
-  scope, annotation error.
+  scoped construct. Failure modes (an annotation error): a name not in
+  scope, operands of the wrong type.
 - **Execution** walks the LQP and has no scope: every name is already an
   edge to the node it resolved to, so a name that was built cannot be
-  missing at run time. Failure modes: run-time errors (division by zero,
+  missing at run time. Failure modes: execution errors (division by zero,
   etc.).
 
 ## Example: scope flow

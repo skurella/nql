@@ -50,7 +50,8 @@ gives its elements in the written order.
 A trailing `?` marks a type whose value may be null
 ([optional values](optional-values.md)). The playground and the query
 plan print a list type with one letter per list level;
-[cardinality](../implementation/cardinality.md) explains that notation, `T @ (A,)`.
+[the implementation's notation](../implementation/cardinality.md#axes-and-notation)
+explains it.
 
 The pages' examples query the tables described in
 [example data](example-data.md).

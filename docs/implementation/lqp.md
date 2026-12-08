@@ -98,10 +98,12 @@ Properties of this design:
 - Sharing is *possible* across the whole query — two projections
   that both compute `a + 2` off the same struct *can* share the
   same `BinaryExpr` node (and the same `FieldAccess(a)`
-  underneath it). Today's builder shares the node of a sibling
-  reference and of a repeated field read
-  ([how names become edges](name-lowering.md)) and nothing else, so a
-  textually-repeated `a + 2` lowers to two separate `BinaryExpr`s; a future CSE pass would coalesce
+  underneath it). In today's builder a name lowers to the node it
+  resolved to, so references to a sibling field or to a bound name
+  share that node, and there is one `FieldAccessNode` per producer and
+  field ([how names become edges](name-lowering.md)). Expressions are
+  never compared: a textually-repeated `a + 2` lowers to two separate
+  `BinaryExpr`s, and each read of a catalog name is its own `ScanNode`; a future CSE pass would coalesce
   structurally-equal subtrees. The point for the design is that
   single-tier *allows* cross-operator sharing without restructuring
   — two-tier doesn't, regardless of pass.

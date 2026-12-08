@@ -7,7 +7,7 @@ status: implemented
 
 # Projection
 
-`.{}` is the projection operator. Selects, renames, computes, or drills into fields of the *current* entity.
+`.{}` is the projection operator. Selects, renames, computes, or drills into fields of the current element.
 
 A projection `x.{…}` gives one struct per
 [immediate element](enclosing-context.md#immediate-elements) of `x`, or

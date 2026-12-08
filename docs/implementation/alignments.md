@@ -31,8 +31,9 @@ decides that ([lifts](lifts.md#pairing-by-position)).
 
 An alignment holds nothing that points into the plan, so it is
 immutable, and alignments compare by object identity. A test checks
-the one-node rule over the query corpus; tooling can index which node
-minted an alignment when it needs to.
+over the query corpus that each minted alignment is minted by exactly
+one node; tooling can index which node minted an alignment when it
+needs to.
 
 A future extension is pre-paid by this shape:
 

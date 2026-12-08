@@ -123,7 +123,7 @@ rather than repeat it. Start with the two lists of invariants,
 
 | Date | Page | What it says |
 | --- | --- | --- |
-| 2026-11-10 | [Language evolution](directions/2026-11-10-language-evolution.md) | Steps visit one list level at a time; integer indexing, pointwise operations between lists, window functions and ordering by key wrappers are still to come. |
+| 2026-11-10 | [Language evolution](directions/2026-11-10-language-evolution.md) | Agreed designs still to land: `.` on optional values, integer indexing, pointwise operations between two lists, window functions and ordering by key wrappers; and what is punted. |
 | 2026-11-23 | [Alignment identity](directions/2026-11-23-alignment-identity.md) | Make equal cardinalities mean the same rows in the same order, so that rewrites and pointwise operations between lists can rely on alignments. |
 | 2026-12-05 | [Type catalog and casts](directions/2026-12-05-type-catalog-and-casts.md) | Declare the primitive types and their conversions in a type catalog; implicit and explicit casts are one LQP node. |
 

@@ -41,7 +41,7 @@ On an operand that is not optional, `??`, `has_value` and `!` are annotation
 errors. This includes a list that is not optional but has optional elements:
 for `rows.mark : list(int?)`, write `rows.(mark ?? 0)`, not `rows.mark ?? 0`.
 `has_value` tests the outermost `?` of its operand and, unlike a scalar
-function, does not lift over a list. For the `transcript` of [optional values](optional-values.md),
+function, is not applied pointwise to a list. For the `transcript` of [optional values](optional-values.md),
 `has_value(transcript.marks)` is false for a null transcript and true for a
 present list, including the empty one. A null mark inside a present list does
 not make the list null.

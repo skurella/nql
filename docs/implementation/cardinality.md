@@ -22,9 +22,8 @@ inside nested rows. Two design choices shape the model:
   `BinaryExprNode(+, l, r)` is a
   normal LQP node. It does not live inside a projection operator. So the
   node's own input and output types must say whether it is scalar or
-  pointwise addition. If one operand starts at a shorter cardinality, the
-  builder inserts a `LiftNode` before the binary node; the binary node
-  itself receives exact-cardinality inputs.
+  pointwise addition. [Lifts](lifts.md#exact-inputs) says what
+  it receives.
 
 - **NQL nests.** A struct field can itself be many-shaped. A table is not
   a separate island in the planner; it is a struct value whose
