@@ -43,14 +43,16 @@ def with_fresh_first_lists(nql_type: NqlType, origin: Minted) -> NqlType:
     get different ones. What is inside a first list keeps its alignments."""
     fresh: dict[Alignment, Alignment] = {}
 
-    def leave(here: NqlType, fields: dict[str, NqlType]) -> NqlType:
+    def replace(here: NqlType) -> NqlType | None:
         match here.cardinality:
             case (first, *rest):
+                # A first list: a fresh alignment, one per alignment it had.
                 if first.alignment not in fresh:
                     fresh[first.alignment] = Alignment(origin)
                 axis = Axis(fresh[first.alignment], optional=first.optional)
                 return NqlType(here.element, (axis, *rest), optional=here.optional)
             case _:
-                return NqlType(walk.rebuilt_element(here, fields), optional=here.optional)
+                # Not a list: rebuilt from its fields.
+                return None
 
-    return walk.type(nql_type, leave)
+    return walk.rewrite(nql_type, replace)
