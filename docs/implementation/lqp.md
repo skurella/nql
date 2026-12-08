@@ -101,7 +101,8 @@ Properties of this design:
   underneath it). In today's builder a name lowers to the node it
   resolved to, so references to a sibling field or to a bound name
   share that node ([how names become edges](name-lowering.md) says
-  which field reads do). Expressions are
+  which field reads do); a name that needs a lift gets its own
+  `LiftNode` over that node at each reference. Expressions are
   never compared: a textually-repeated `a + 2` lowers to two separate
   `BinaryExpr`s, and each read of a catalog name is its own `ScanNode`; a future CSE pass would coalesce
   structurally-equal subtrees. The point for the design is that

@@ -1,7 +1,7 @@
 ---
 type: direction
 title: "Language evolution"
-summary: "Designs still to land: `.` on optional values, integer indexing, pointwise operations between two lists and ordering by key wrappers (agreed), and window functions (not yet agreed); and what is punted."
+summary: "Designs still to land: `.` on optional values, integer indexing, pointwise operations between two lists and ordering via value wrappers (agreed), and window functions (not yet agreed); and what is punted."
 date: "2026-11-10"
 updates:
   - ../language/optional-values.md

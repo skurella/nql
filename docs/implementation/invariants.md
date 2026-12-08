@@ -58,7 +58,9 @@ on. The invariants of the language are in
     one. [Execution](execution.md#errors-are-values)
 12. **No optimization pass runs.** The builder produces the literal
     AST-built form. A name lowers to the node it resolved to, so
-    references to a sibling field or to a bound name share that node.
+    references to a sibling field or to a bound name share that node;
+    a name that needs a lift gets its own `LiftNode` over it at each
+    reference.
     Expressions are never compared: a textually repeated `a + 2` is
     two `BinaryExprNode`s, and each read of a catalog name is its own
     `ScanNode`. [LQP](lqp.md#single-tier);
