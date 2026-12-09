@@ -37,13 +37,6 @@ const STAGED_PYTHON_ROOT = "/home/pyodide/staged-python";
 
 let runtimePromise: Promise<CompilerRuntime> | null = null;
 
-export class PythonRuntimeUnauthorizedError extends Error {
-  constructor() {
-    super("unauthorized");
-    this.name = "PythonRuntimeUnauthorizedError";
-  }
-}
-
 export function ensureCompilerLoaded(): Promise<CompilerRuntime> {
   if (!runtimePromise) {
     runtimePromise = initializeRuntime().catch((error) => {
@@ -133,10 +126,7 @@ function readSchema(pyodide: PyodideApi): SchemaDisplayNode[] | null {
 }
 
 async function fetchPythonManifest(): Promise<PythonManifestResponse["files"]> {
-  const response = await fetch("/api/python", { credentials: "same-origin" });
-  if (response.status === 401) {
-    throw new PythonRuntimeUnauthorizedError();
-  }
+  const response = await fetch("/api/python");
   if (!response.ok) {
     throw new Error(`Failed to load NQL python runtime: HTTP ${response.status}`);
   }
@@ -271,8 +261,8 @@ def describe_spans(ast_node, builder):
 
 
 def nql_check(query):
-    # The check while typing: parse and build the LQP only, so nothing runs
-    # or is logged. The query's error as run_nql reports it, or its hover types.
+    # The check while typing: parse and build the LQP only, so nothing runs.
+    # The query's error as run_nql reports it, or its hover types.
     # Any other failure is a bug: it is printed to the console, not shown.
     try:
         ast_node = parser.parse(query)

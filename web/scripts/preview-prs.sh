@@ -14,8 +14,8 @@
 # Two edits are applied to every worktree so the site works from another device, and re-applied
 # after each sync: `allowedDevOrigins` in next.config.mjs (else `next dev` refuses the LAN
 # origin) and a fallback for `crypto.randomUUID()` in Playground.tsx (undefined on plain http).
-# Secrets come from the main checkout's web/.dev.vars; if it is missing one is created with
-# $PREVIEW_PASSWORD (default `nql`) as SPEC_PASSWORD. Set $PREVIEW_HOST to override the LAN IP.
+# Secrets come from the main checkout's web/.dev.vars; if it is missing it is copied from
+# web/.dev.vars.example. Set $PREVIEW_HOST to override the LAN IP.
 # Only PRs whose branch lives on `origin` work; PRs from forks do not.
 set -euo pipefail
 
@@ -44,8 +44,8 @@ patch_phone() { # worktree
 
 ensure_dev_vars() {
   [ -f "$MAIN/web/.dev.vars" ] && return
-  printf 'SPEC_PASSWORD=%s\nSPEC_SIGNING_KEY=%s\n' "${PREVIEW_PASSWORD:-nql}" "$(python3 -c 'import secrets; print(secrets.token_hex(32))')" >"$MAIN/web/.dev.vars"
-  log "created $MAIN/web/.dev.vars (SPEC_PASSWORD=${PREVIEW_PASSWORD:-nql})"
+  cp "$MAIN/web/.dev.vars.example" "$MAIN/web/.dev.vars"
+  log "created $MAIN/web/.dev.vars from .dev.vars.example"
 }
 
 # Bring the worktree to the PR head and ready to serve. Sets DEPS_CHANGED=1 when node_modules was

@@ -1,7 +1,6 @@
-import { expect, test as base, type Locator, type Page } from "@playwright/test";
+import { expect, test as base, type Locator } from "@playwright/test";
 
 import { playgroundHref } from "../lib/playgroundLink";
-import { SMOKE_PASSWORD } from "./env";
 
 // Asserts on behaviour and stable hooks (test ids, CodeMirror's `.cm-content`,
 // API requests, data values), not on layout or copy.
@@ -34,16 +33,12 @@ const test = base.extend<{ siteHealth: void }>({
   }, { auto: true }],
 });
 
-// /api/auth is left out: its 401 for a wrong password is asserted directly.
 function isOwnRequest(url: string, origin: string): boolean {
   const { origin: requestOrigin, pathname } = new URL(url);
-  return requestOrigin === origin && pathname !== "/api/auth" && pathname !== "/favicon.ico";
+  return requestOrigin === origin && pathname !== "/favicon.ico";
 }
 
-// Every page is behind the login gate.
 test("landing and language pages render", async ({ page }) => {
-  const login = await page.request.post("/api/auth", { data: { password: SMOKE_PASSWORD } });
-  expect(login.ok()).toBe(true);
   for (const path of ["/", "/language"]) {
     const response = await page.goto(path);
     expect(response?.ok(), path).toBe(true);
@@ -52,32 +47,18 @@ test("landing and language pages render", async ({ page }) => {
   }
 });
 
-test("playground logs in and runs queries", async ({ page }) => {
+test("playground runs queries", async ({ page }) => {
   test.setTimeout(120_000);
-  // Logs in twice (wrong, then right); with the pages test that is three of
-  // the five /api/auth attempts the rate limit allows per fresh database.
-
-  // A shared link opened while logged out must survive the login gate.
   await page.goto(playgroundHref('customers.{name: "Zoë"}'));
-  const password = page.locator('input[type="password"]');
   // The query editor is the page's first CodeMirror instance.
   const editor = page.locator(".cm-content").first();
 
-  await test.step("wrong password is rejected", async () => {
-    await password.fill("not-the-password");
-    const auth = page.waitForResponse((r) => r.url().endsWith("/api/auth"));
-    await password.press("Enter");
-    expect((await auth).status()).toBe(401);
-    await expect(password).toBeVisible();
-  });
-
-  await test.step("right password opens the playground with the shared query", async () => {
-    await password.fill(SMOKE_PASSWORD);
-    await password.press("Enter");
+  await test.step("a shared link opens the playground with its query", async () => {
     // The editor chunk mounts while Pyodide starts on the main thread.
     await expect(editor).toHaveText('customers.{name: "Zoë"}', { timeout: 30_000 });
-    await expect(password).toHaveCount(0);
     await expect(page).toHaveURL(/\/playground$/);
+    // Feedback is about a run, so it waits for one.
+    await expect(page.locator("#feedback")).toBeDisabled();
   });
 
   await test.step("valid query via Ctrl/Cmd+Enter shows its result", async () => {
@@ -87,9 +68,7 @@ test("playground logs in and runs queries", async ({ page }) => {
     const run = page.getByTestId("run-button");
     // With a non-empty query, Run is enabled once the Pyodide runtime is ready.
     await expect(run).toBeEnabled({ timeout: 90_000 });
-    const outcome = loggedOutcome(page);
     await editor.press("ControlOrMeta+Enter");
-    expect(await outcome).toMatchObject({ ok: true });
     await expect(page.getByText("carol@example.com").first()).toBeVisible();
   });
 
@@ -101,10 +80,7 @@ test("playground logs in and runs queries", async ({ page }) => {
 
   await test.step("an int beyond 2^53 runs and shows its exact digits", async () => {
     await replaceText(editor, "{big: 9007199254740993}");
-    const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
-    // The run log carries the exact digits, which /api/run stores as sent.
-    expect(await outcome).toMatchObject({ ok: true, result_json: '{"big":9007199254740993}' });
     // The query text has the digits too: look only in the output panel.
     const output = page.locator(".pgOutputBody");
     await expect(output.getByText("9007199254740993", { exact: true })).toBeVisible();
@@ -113,11 +89,40 @@ test("playground logs in and runs queries", async ({ page }) => {
     await page.getByRole("button", { name: "Result" }).click();
   });
 
+  await test.step("feedback sends the run with the exact digits and the Turnstile token", async () => {
+    // Stands in for Turnstile's script, whose challenge passes at once. The
+    // route itself, which checks the token with Cloudflare, is left out:
+    // the test does not depend on outside network.
+    await page.route("https://challenges.cloudflare.com/turnstile/**", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `window.turnstile = {
+          render(container, options) { setTimeout(() => options.callback("XXXX.DUMMY.TOKEN.XXXX"), 0); return "widget"; },
+          reset() {},
+          remove() {},
+        };`,
+      }),
+    );
+    await page.route("**/api/feedback", (route) => route.fulfill({ json: { ok: true } }));
+    const feedback = page.locator("#feedback");
+    await feedback.click();
+    await feedback.pressSequentially("exact");
+    const sent = page.waitForRequest((r) => r.url().endsWith("/api/feedback") && r.method() === "POST");
+    await page.getByRole("button", { name: "Submit feedback" }).click();
+    expect((await sent).postDataJSON()).toEqual({
+      query: "{big: 9007199254740993}",
+      outcome: { ok: true, result_json: '{"big":9007199254740993}' },
+      feedback: "exact",
+      turnstile_token: "XXXX.DUMMY.TOKEN.XXXX",
+      honeypot: "",
+    });
+    await expect(page.getByText("Thanks.")).toBeVisible();
+    await page.unroute("**/api/feedback");
+  });
+
   await test.step("result columns fold and hide", async () => {
     await replaceText(editor, "customers.{name, orders.{created}}");
-    const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
-    expect(await outcome).toMatchObject({ ok: true });
     await expect(page.getByText("2024-02-20")).toBeVisible();
     // Folding a list column leaves one count per row.
     await page.getByRole("button", { name: "orders", exact: true }).click();
@@ -130,12 +135,8 @@ test("playground logs in and runs queries", async ({ page }) => {
 
   await test.step("invalid query via the Run button shows an error", async () => {
     await replaceText(editor, "customers.{");
-    const outcome = loggedOutcome(page);
     await page.getByTestId("run-button").click();
-    const logged = await outcome;
-    expect(logged).toMatchObject({ ok: false, error: { kind: "parse" } });
-    const firstLine = (logged.error.message as string).split("\n")[0];
-    await expect(page.getByText(firstLine).first()).toBeVisible();
+    await expect(page.locator(".pgErrorBadge")).toHaveText("parse");
   });
 
   await test.step("the check while typing marks an error once the caret leaves it", async () => {
@@ -149,19 +150,6 @@ test("playground logs in and runs queries", async ({ page }) => {
     await expect(marked).toHaveCount(0);
     await page.keyboard.press("End");
     await expect(marked).toHaveCount(1);
-  });
-
-  await test.step("a run whose log fails still shows its outcome", async () => {
-    // Aborted, as the site-health check counts any other failure against the test.
-    await page.route("**/api/run", (route) => route.abort("aborted"));
-    await replaceText(editor, "{answer: 6 * 7}");
-    const aborted = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/api/run"));
-    await page.getByTestId("run-button").click();
-    await aborted;
-    await expect(page.locator(".pgOutputBody").getByText("42", { exact: true })).toBeVisible();
-    // Feedback needs the run's id, which only the log gives.
-    await expect(page.locator("#feedback")).toBeDisabled();
-    await page.unroute("**/api/run");
   });
 
   await test.step("edits survive a reload", async () => {
@@ -193,8 +181,3 @@ async function replaceText(editor: Locator, text: string) {
   await editor.page().keyboard.insertText(text);
 }
 
-/** The outcome the playground logs to /api/run for the next run. */
-async function loggedOutcome(page: Page) {
-  const request = await page.waitForRequest((r) => r.url().endsWith("/api/run") && r.method() === "POST");
-  return request.postDataJSON().outcome;
-}

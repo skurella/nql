@@ -85,7 +85,7 @@ function VisionCode5() {
   );
 }
 
-export default function LandingPage() {
+export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: string | null }) {
   return (
     <FadeObserver>
       <Nav />
@@ -275,7 +275,7 @@ export default function LandingPage() {
             <p className="lead">
               Type any NQL expression and run it against the live interpreter.
             </p>
-            <Playground examples={PLAYGROUND_EXAMPLES} />
+            <Playground examples={PLAYGROUND_EXAMPLES} turnstileSiteKey={turnstileSiteKey} />
           </div>
         </section>
 

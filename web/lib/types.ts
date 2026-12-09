@@ -9,7 +9,7 @@ export interface TypedSpan extends SpanInfo {
   type_tree: SchemaDisplayNode;
 }
 
-/** A query's error, as the playground shows it and the run log records it. */
+/** A query's error, as the playground shows it and feedback records it. */
 export interface QueryError {
   kind: "parse" | "annotation" | "execution";
   message: string;
@@ -73,21 +73,6 @@ export interface RunError {
 }
 
 export type RunResponse = RunSuccess | RunError;
-
-/** What the playground sends `/api/run` to log a run. */
-export type RunLogOutcome =
-  | {
-      ok: true;
-      /** The result as JSON text, stored as sent: re-encoding a parsed copy would round ints beyond 2^53. */
-      result_json: string;
-    }
-  | { ok: false; error: QueryError };
-
-/** What `/api/run` answers once it has logged a run. */
-export interface RunLogResponse {
-  ok: true;
-  run_id: number;
-}
 
 /** A catalog entry or field, as described by `nql.tooling.schema_display`. */
 export interface SchemaDisplayNode {
