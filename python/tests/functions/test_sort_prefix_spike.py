@@ -155,19 +155,19 @@ def test_sort_plan_text() -> None:
     ("query", "type_text", "value"),
     [
         # `desc` marks the list, not the values.
-        ("desc(transactions.amount)", "int @ (A desc,)", [-30, 100, 20, 50, 20]),
-        ("desc(desc(transactions.amount))", "int @ (A desc,)", [-30, 100, 20, 50, 20]),
+        ("desc(transactions.amount)", "int @ (A[desc],)", [-30, 100, 20, 50, 20]),
+        ("desc(desc(transactions.amount))", "int @ (A[desc],)", [-30, 100, 20, 50, 20]),
         # `asc` sets the direction back to ascending, whatever it was.
         ("asc(transactions.amount)", "int @ (A,)", [-30, 100, 20, 50, 20]),
         ("asc(desc(transactions.amount))", "int @ (A,)", [-30, 100, 20, 50, 20]),
-        ("desc(asc(transactions.amount))", "int @ (A desc,)", [-30, 100, 20, 50, 20]),
-        ("courses.(desc(lectures.week))", "int @ (A, B desc)", [[1, 2, 3], [1, 2, 3], [1, 2, 3]]),
+        ("desc(asc(transactions.amount))", "int @ (A[desc],)", [-30, 100, 20, 50, 20]),
+        ("courses.(desc(lectures.week))", "int @ (A, B[desc])", [[1, 2, 3], [1, 2, 3], [1, 2, 3]]),
         # What removes or replaces the list drops the mark.
         ("sum(desc(transactions.amount))", "int", 160),
-        ("desc(transactions.amount)[it > 0]", "int @ (A desc,)", [100, 20, 50, 20]),
+        ("desc(transactions.amount)[it > 0]", "int @ (A[desc],)", [100, 20, 50, 20]),
         # Concatenating lists makes a new list.
         ("flatten(courses.(desc(lectures.week)))", "int @ (A,)", [1, 2, 3, 1, 2, 3, 1, 2, 3]),
-        ("desc(transactions.amount).(it * 2)", "int @ (A desc,)", [-60, 200, 40, 100, 40]),
+        ("desc(transactions.amount).(it * 2)", "int @ (A[desc],)", [-60, 200, 40, 100, 40]),
     ],
 )
 def test_direction_in_types(query: str, type_text: str, value: Value) -> None:

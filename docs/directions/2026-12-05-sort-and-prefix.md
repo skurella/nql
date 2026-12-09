@@ -108,8 +108,8 @@ unless `desc` marked it.
   it: `sum(desc(transactions.amount))` is `160 : int`, and `flatten`
   gives a new list.
 
-The type text shows the mark beside the axis's alignment:
-`desc(transactions.amount)` is `int @ (A desc,)` (Q15).
+The type text shows the mark in brackets after the axis's alignment:
+`desc(transactions.amount)` is `int @ (A[desc],)` (decision 15).
 
 ### Orderable values
 
@@ -230,10 +230,16 @@ later one replaces keeps its number.
 14. **Decided. Named arguments still take no binders** (`by: s => {a:
     s.amount}` is a parse error). Binders in named arguments would apply to
     every function, so they are left out of the sort work.
-15. **Display is minimal.** The LQP text shows `sort %a by %b`,
-    `prefix %a`, `desc %a` and `asc %a`; the type text shows `A desc`; the
-    plan graph gets kinds `sort`, `prefix`, `desc` and `asc`. The playground and web
-    examples are not touched.
+15. **Decided (Q15). How sort and direction display.** The LQP text shows
+    `sort %a by %b`, `prefix %a`, `desc %a` and `asc %a`. The type text
+    shows a descending axis as `A[desc]` and an ascending one as plain `A`;
+    the owner chose brackets because they generalize to collations, as in
+    `text[Polish_CI_AS]`. A list that may be null as well is `A[desc]?`.
+    A struct projection's type does not show its fields' directions: each
+    is on the node the field comes from. The plan graph gets kinds `sort`,
+    `prefix`, `desc` and `asc`. The spike leaves the playground and web
+    examples untouched; the PR adds the playground's labels, with
+    screenshots.
 16. **Decided. An ordering has a direction and a collation**; "ordering",
     "direction" and "collation" are the names. The owner then narrowed the
     work to the direction: collations are left out of the spike, and may
@@ -268,9 +274,6 @@ later one replaces keeps its number.
 The owner deferred the `prefix` questions, to settle `sort` first:
 decisions 11 and 12, and Q10, Q11, Q11b, Q12 and Q14.
 
-- **Q15.** How should `sort`, `desc` and `asc` display in the LQP text, the type
-  text (`int @ (A desc,)`), the plan graph and the playground? The owner
-  confirms each display change.
 - **Q10.** Should `prefix` be designed now, together with `sort`?
 - **Q11.** In `into:`, should the element's fields be in scope, and `it`
   be the prefix list (decision 12)?

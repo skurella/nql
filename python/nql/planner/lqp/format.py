@@ -18,7 +18,8 @@ class TypeFormatter:
         """`element @ (A, B)`. An optional element is `element?`, and a list
         that may be null marks its axis's alignment: `int @ (A?,)` is an
         optional list, `int @ (A, B?)` a list of optional lists. A list that
-        `desc` marked shows it the same way: `int @ (A desc,)`."""
+        `desc` marked shows it in brackets after the alignment, before any `?`:
+        `int @ (A[desc],)`."""
 
         # Names the alignments outermost first, before the fields'.
         def enter(here: NqlType) -> None:
@@ -42,7 +43,7 @@ class TypeFormatter:
             return ""
         names = self.alignment_names(cardinality)
         parts = ", ".join(
-            name + ("?" if axis.optional else "") + (" desc" if axis.descending else "")
+            name + ("[desc]" if axis.descending else "") + ("?" if axis.optional else "")
             for name, axis in zip(names, cardinality, strict=True)
         )
         suffix = f"({parts},)" if len(cardinality) == 1 else f"({parts})"
