@@ -317,8 +317,9 @@ class Builder:
                     " several signatures need the same number of conversions",
                     node.span,
                 )
-            case signatures.SignatureChoice() as choice:
+            case signatures.SignatureChoice(signature=signature, conversions=conversions):
                 pass
+        left_conversion, right_conversion = conversions
         depth = len(scope.context.cardinality)
         assert same_cardinality(left_type.cardinality[:depth], scope.context.cardinality)
         assert same_cardinality(right_type.cardinality[:depth], scope.context.cardinality)
@@ -333,7 +334,6 @@ class Builder:
         cardinality = left_type.cardinality if left_is_list else right_type.cardinality
         # Each operand the signature converts is cast first, so one that is
         # lifted below is converted once per row of the context.
-        left_conversion, right_conversion = choice.conversions
         converted_left = self._converted(left, left_conversion, node.left.span)
         converted_right = self._converted(right, right_conversion, node.right.span)
         # The shorter operand is one value per row of the context: pair it
@@ -344,11 +344,11 @@ class Builder:
             # A null operand gives null. The lifted operands share their axes,
             # so only the element can differ.
             output_type=NqlType(
-                choice.signature.result,
+                signature.result,
                 cardinality,
                 optional=lifted_left.output_type.optional or lifted_right.output_type.optional,
             ),
-            signature=choice.signature,
+            signature=signature,
             left=lifted_left,
             right=lifted_right,
         )
@@ -368,16 +368,16 @@ class Builder:
                     " several signatures need the same number of conversions",
                     node.span,
                 )
-            case signatures.SignatureChoice() as choice:
+            case signatures.SignatureChoice(signature=signature, conversions=conversions):
                 pass
-        (conversion,) = choice.conversions
-        cast_operand = self._converted(operand, conversion, node.operand.span)
+        (conversion,) = conversions
+        converted_operand = self._converted(operand, conversion, node.operand.span)
         return lqp.UnaryExprNode(
             output_type=NqlType(
-                choice.signature.result, operand_type.cardinality, optional=operand_type.optional
+                signature.result, operand_type.cardinality, optional=operand_type.optional
             ),
-            signature=choice.signature,
-            operand=cast_operand,
+            signature=signature,
+            operand=converted_operand,
         )
 
     def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:

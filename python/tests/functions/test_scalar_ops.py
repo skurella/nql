@@ -10,7 +10,7 @@ from nql.functions.signatures import (
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
 from nql.values import ErrorValue
-from tests.declared_signatures import declared_signature
+from tests.functions.signature_lookup import declared_signature
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TEXT,

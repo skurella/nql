@@ -21,7 +21,7 @@ from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType, relative_field_type
 from tests.catalogs import table_alignment
-from tests.declared_signatures import declared_signature
+from tests.functions.signature_lookup import declared_signature
 
 
 def _over(
