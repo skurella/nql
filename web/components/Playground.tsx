@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 
 import Feedback from "@/components/Feedback";
 import NqlCode from "@/components/NqlCode";
@@ -11,16 +10,12 @@ import OutputPanel from "@/components/OutputPanel";
 import SchemaPanel from "@/components/SchemaPanel";
 import type { EditorError } from "@/lib/errorMarking";
 import type { SourceHighlight } from "@/lib/sourceHighlight";
-import {
-  PythonRuntimeUnauthorizedError,
-  checkNqlQuery,
-  ensureCompilerLoaded,
-  runNqlQuery,
-} from "@/lib/nqlCompilerClient";
+import { RESULT_JSON_LIMIT, type FeedbackOutcome, type FeedbackRequest } from "@/lib/feedback";
+import { checkNqlQuery, ensureCompilerLoaded, runNqlQuery } from "@/lib/nqlCompilerClient";
 import { playgroundHref, queryFromHash } from "@/lib/playgroundLink";
 import type { EditorTypes } from "@/lib/typeHover";
 import { resultJson } from "@/lib/resultJson";
-import type { QueryCheck, RunLogOutcome, RunLogResponse, RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
+import type { QueryCheck, RunResponse, SchemaDisplayNode, SpanInfo } from "@/lib/types";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 
@@ -35,17 +30,18 @@ interface Props {
   /** The standalone playground: opens shared links, keeps the query across
    *  reloads, and offers "Copy link". */
   linkable?: boolean;
+  /** Turnstile's site key for the feedback form; null hides the form. */
+  turnstileSiteKey: string | null;
 }
 
-type CompilerStatus = "loading" | "ready" | "unauthorized" | "error";
+type CompilerStatus = "loading" | "ready" | "error";
 
-export default function Playground({ examples, linkable = false }: Props) {
-  const router = useRouter();
+export default function Playground({ examples, linkable = false, turnstileSiteKey }: Props) {
   const [query, setQuery] = useState(examples?.[0] ?? "");
   const [response, setResponse] = useState<RunResponse | null>(null);
-  // The run log's id for the last run, for feedback; null until it is logged.
-  const [runId, setRunId] = useState<number | null>(null);
-  // Counts runs, so a log that answers after a later run started is ignored.
+  // The last run that showed an outcome, which feedback is about; `run`
+  // counts runs, so each run gets a fresh feedback form.
+  const [lastRun, setLastRun] = useState<{ run: number; query: string; outcome: RunResponse } | null>(null);
   const runCount = useRef(0);
   const [editorError, setEditorError] = useState<EditorError | null>(null);
   // The plan node in focus marks the query text it came from. Spans refer to
@@ -91,19 +87,14 @@ export default function Playground({ examples, linkable = false }: Props) {
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        if (error instanceof PythonRuntimeUnauthorizedError) {
-          setCompilerStatus("unauthorized");
-          router.refresh();
-          return;
-        }
         setCompilerStatus("error");
         setCompilerError(error instanceof Error ? error.message : String(error));
       });
     return () => { cancelled = true; };
-  }, [router]);
+  }, []);
 
-  // A shared link wins over the saved query. It is loaded, not run: runs are
-  // logged, and opening a link is not choosing to run it.
+  // A shared link wins over the saved query. It is loaded, not run: opening a
+  // link is not choosing to run it.
   useEffect(() => {
     if (!linkable) return;
     function loadLink() {
@@ -123,7 +114,7 @@ export default function Playground({ examples, linkable = false }: Props) {
   }, [linkable]);
 
   // The query is checked shortly after each change, without a run: only
-  // parse and build the LQP, nothing executes or is logged. The editor uses
+  // parse and build the LQP, nothing executes. The editor uses
   // a check only while its text is the query that was checked.
   useEffect(() => {
     if (compilerStatus !== "ready" || !query.trim()) return;
@@ -163,7 +154,7 @@ export default function Playground({ examples, linkable = false }: Props) {
     if (!query.trim() || running || compilerStatus !== "ready") return;
     setRunning(true);
     setResponse(null);
-    setRunId(null);
+    setLastRun(null);
     setEditorError(null);
     setRanQuery(query);
     setSourceSpan(null);
@@ -172,7 +163,7 @@ export default function Playground({ examples, linkable = false }: Props) {
       const outcome = await runNqlQuery(query);
       setResponse(outcome);
       if (!outcome.ok) setEditorError({ query, error: outcome.error });
-      void logRun(run, query, outcome);
+      setLastRun({ run, query, outcome });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setResponse({ ok: false, error: { kind: "execution", message, span: null, snippet: null } });
@@ -181,35 +172,25 @@ export default function Playground({ examples, linkable = false }: Props) {
     }
   }
 
-  // Logs a run once its outcome shows. A run that fails to log keeps its
-  // outcome; only feedback, which needs the run's id, is unavailable.
-  async function logRun(run: number, query: string, outcome: RunResponse) {
+  // Sends feedback on the last run; answers an error message, or null once stored.
+  async function handleFeedback(feedback: string, website: string, token: string): Promise<string | null> {
+    if (lastRun === null) return "No run to give feedback on.";
+    const body: FeedbackRequest = {
+      query: lastRun.query,
+      outcome: feedbackOutcome(lastRun.outcome),
+      feedback,
+      turnstile_token: token,
+      website,
+    };
     try {
-      const logResponse = await fetch("/api/run", {
+      const response = await fetch("/api/feedback", {
         method: "POST",
         headers: apiHeaders(),
-        body: JSON.stringify({ query, outcome: runLogOutcome(outcome) }),
+        body: JSON.stringify(body),
       });
-      if (logResponse.status === 401) {
-        setCompilerStatus("unauthorized");
-        router.refresh();
-        return;
-      }
-      if (!logResponse.ok || run !== runCount.current) return;
-      const logged = (await logResponse.json()) as RunLogResponse;
-      if (run === runCount.current) setRunId(logged.run_id);
-    } catch {
-      // As above: the outcome stays, feedback is unavailable.
-    }
-  }
-
-  async function handleFeedback(feedback: string) {
-    if (runId !== null) {
-      await fetch("/api/feedback", {
-        method: "POST",
-        headers: apiHeaders(),
-        body: JSON.stringify({ run_id: runId, feedback }),
-      });
+      return response.ok ? null : `Feedback failed (HTTP ${response.status}).`;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
     }
   }
 
@@ -286,7 +267,14 @@ export default function Playground({ examples, linkable = false }: Props) {
       ) : null}
 
       <OutputPanel response={response} loading={running} onHighlightSource={setSourceSpan} />
-      <Feedback key={runId ?? "no-run"} onSubmit={handleFeedback} disabled={runId === null} />
+      {turnstileSiteKey !== null ? (
+        <Feedback
+          key={lastRun?.run ?? "no-run"}
+          siteKey={turnstileSiteKey}
+          onSubmit={handleFeedback}
+          disabled={lastRun === null}
+        />
+      ) : null}
     </div>
   );
 
@@ -313,9 +301,10 @@ export default function Playground({ examples, linkable = false }: Props) {
   return pane;
 }
 
-function runLogOutcome(outcome: RunResponse): RunLogOutcome {
-  if (outcome.ok) return { ok: true, result_json: resultJson(outcome.result) };
-  return { ok: false, error: outcome.error };
+function feedbackOutcome(outcome: RunResponse): FeedbackOutcome {
+  if (!outcome.ok) return { ok: false, error: outcome.error };
+  const json = resultJson(outcome.result);
+  return { ok: true, result_json: json.length > RESULT_JSON_LIMIT ? null : json };
 }
 
 function apiHeaders(): HeadersInit {

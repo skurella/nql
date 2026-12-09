@@ -1,9 +1,3 @@
-CREATE TABLE IF NOT EXISTS auth_attempt (
-    ip TEXT    NOT NULL,
-    ts INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_auth_attempt_ip_ts ON auth_attempt(ip, ts);
-
 CREATE TABLE IF NOT EXISTS queryrun (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at       TEXT    NOT NULL DEFAULT (datetime('now')),

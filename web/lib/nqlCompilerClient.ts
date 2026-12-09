@@ -37,13 +37,6 @@ const STAGED_PYTHON_ROOT = "/home/pyodide/staged-python";
 
 let runtimePromise: Promise<CompilerRuntime> | null = null;
 
-export class PythonRuntimeUnauthorizedError extends Error {
-  constructor() {
-    super("unauthorized");
-    this.name = "PythonRuntimeUnauthorizedError";
-  }
-}
-
 export function ensureCompilerLoaded(): Promise<CompilerRuntime> {
   if (!runtimePromise) {
     runtimePromise = initializeRuntime().catch((error) => {
@@ -133,10 +126,7 @@ function readSchema(pyodide: PyodideApi): SchemaDisplayNode[] | null {
 }
 
 async function fetchPythonManifest(): Promise<PythonManifestResponse["files"]> {
-  const response = await fetch("/api/python", { credentials: "same-origin" });
-  if (response.status === 401) {
-    throw new PythonRuntimeUnauthorizedError();
-  }
+  const response = await fetch("/api/python");
   if (!response.ok) {
     throw new Error(`Failed to load NQL python runtime: HTTP ${response.status}`);
   }

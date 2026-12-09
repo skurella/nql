@@ -1,24 +1,117 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { FEEDBACK_LIMIT } from "@/lib/feedback";
+import { TURNSTILE_SCRIPT_URL } from "@/lib/turnstile";
 
 interface Props {
-  onSubmit: (feedback: string) => Promise<void>;
+  siteKey: string;
+  /** Sends the feedback; answers an error message, or null once stored. */
+  onSubmit: (feedback: string, website: string, token: string) => Promise<string | null>;
   disabled: boolean;
 }
 
-export default function Feedback({ onSubmit, disabled }: Props) {
+/** The part of Turnstile's browser API the form uses. */
+interface TurnstileApi {
+  render(
+    container: HTMLElement,
+    options: {
+      sitekey: string;
+      appearance: "interaction-only";
+      callback: (token: string) => void;
+      "expired-callback": () => void;
+      "error-callback": () => void;
+    },
+  ): string;
+  reset(widgetId: string): void;
+  remove(widgetId: string): void;
+}
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
+
+let turnstileScript: Promise<TurnstileApi> | null = null;
+
+// Turnstile's script loads the first time someone starts on feedback, so
+// visitors who never give any do not load it.
+function loadTurnstile(): Promise<TurnstileApi> {
+  if (!turnstileScript) {
+    turnstileScript = new Promise<TurnstileApi>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = TURNSTILE_SCRIPT_URL;
+      script.async = true;
+      script.onload = () => {
+        if (window.turnstile) resolve(window.turnstile);
+        else reject(new Error("Turnstile did not load"));
+      };
+      script.onerror = () => reject(new Error("Turnstile did not load"));
+      document.head.appendChild(script);
+    }).catch((error: unknown) => {
+      turnstileScript = null;
+      throw error;
+    });
+  }
+  return turnstileScript;
+}
+
+export default function Feedback({ siteKey, onSubmit, disabled }: Props) {
   const [text, setText] = useState("");
+  // The hidden field only bots fill in.
+  const [website, setWebsite] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Turnstile's token for the next submission; null until the challenge passes.
+  const [token, setToken] = useState<string | null>(null);
+  const widgetContainer = useRef<HTMLDivElement>(null);
+  const widget = useRef<{ api: TurnstileApi; id: string } | null>(null);
+  const widgetRequested = useRef(false);
+
+  useEffect(() => () => {
+    if (widget.current) widget.current.api.remove(widget.current.id);
+  }, []);
+
+  // Renders the challenge once, when someone starts on feedback.
+  function startChallenge() {
+    if (widgetRequested.current) return;
+    widgetRequested.current = true;
+    loadTurnstile()
+      .then((api) => {
+        if (!widgetContainer.current) return;
+        const id = api.render(widgetContainer.current, {
+          sitekey: siteKey,
+          appearance: "interaction-only",
+          callback: (newToken) => setToken(newToken),
+          "expired-callback": () => setToken(null),
+          "error-callback": () => setError("Verification failed. Reload the page to try again."),
+        });
+        widget.current = { api, id };
+      })
+      .catch((loadError: unknown) => {
+        widgetRequested.current = false;
+        setError(loadError instanceof Error ? loadError.message : String(loadError));
+      });
+  }
 
   async function handleSubmit() {
-    if (!text.trim()) return;
+    if (!text.trim() || token === null) return;
     setSubmitting(true);
-    await onSubmit(text.trim());
+    setError(null);
+    const submitError = await onSubmit(text.trim(), website, token);
     setSubmitting(false);
-    setSubmitted(true);
-    setText("");
+    if (submitError === null) {
+      setSubmitted(true);
+      setText("");
+      return;
+    }
+    setError(submitError);
+    // A token passes once; the next attempt needs a new one.
+    setToken(null);
+    if (widget.current) widget.current.api.reset(widget.current.id);
   }
 
   return (
@@ -28,6 +121,8 @@ export default function Feedback({ onSubmit, disabled }: Props) {
         id="feedback"
         className="pgFeedbackText"
         value={text}
+        maxLength={FEEDBACK_LIMIT}
+        onFocus={startChallenge}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -39,15 +134,27 @@ export default function Feedback({ onSubmit, disabled }: Props) {
         disabled={disabled || submitting || submitted}
         placeholder="What worked? What did not? Any questions about the language?"
       />
+      <input
+        className="pgFeedbackTrap"
+        name="website"
+        type="text"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        value={website}
+        onChange={(event) => setWebsite(event.target.value)}
+      />
+      <div ref={widgetContainer} />
       <div className="pgFeedbackActions">
         <button
           className="pgFeedbackBtn"
           onClick={() => void handleSubmit()}
-          disabled={disabled || submitting || submitted || !text.trim()}
+          disabled={disabled || submitting || submitted || !text.trim() || token === null}
         >
           {submitting ? "Submitting…" : "Submit feedback"}
         </button>
         {submitted ? <span className="pgThanks">Thanks.</span> : null}
+        {error !== null ? <span className="pgFeedbackError">{error}</span> : null}
       </div>
     </section>
   );

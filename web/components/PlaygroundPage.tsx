@@ -1,7 +1,7 @@
 import Nav from "@/components/Nav";
 import Playground from "@/components/Playground";
 
-export default function PlaygroundPage() {
+export default function PlaygroundPage({ turnstileSiteKey }: { turnstileSiteKey: string | null }) {
   return (
     <div>
       <Nav />
@@ -13,7 +13,7 @@ export default function PlaygroundPage() {
             <p className="lead">
               Type any NQL expression and run it against the live interpreter.
             </p>
-            <Playground linkable />
+            <Playground linkable turnstileSiteKey={turnstileSiteKey} />
           </div>
         </section>
       </main>

@@ -1177,81 +1177,9 @@ span.pgSchemaTwisty { cursor: default; }
 .pgFeedbackBtn:not(:disabled):hover { border-color: var(--blue); color: var(--blue); }
 .pgFeedbackBtn:disabled { opacity: 0.45; cursor: not-allowed; }
 .pgThanks { color: var(--green); font-size: 0.875rem; }
-
-/* ═══════════════════════════════════════════════════════════════
-   LOGIN
-   ═══════════════════════════════════════════════════════════════ */
-.loginShell {
-  display: grid;
-  place-items: center;
-  min-height: 100vh;
-  padding: 24px;
-  background: var(--surface);
-}
-.loginCard {
-  display: grid;
-  gap: 1rem;
-  width: 100%;
-  max-width: 380px;
-  padding: 2rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
-}
-.loginLogo {
-  font-family: var(--mono);
-  font-size: 1.05rem;
-  font-weight: 500;
-  color: var(--blue);
-  letter-spacing: -0.02em;
-  margin-bottom: 0.25rem;
-}
-.loginTitle {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--ink);
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-.loginText {
-  margin: 0;
-  color: var(--ink-3);
-  font-size: 0.875rem;
-  line-height: 1.65;
-}
-.loginInput {
-  width: 100%;
-  min-height: 40px;
-  padding: 0 0.85rem;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 0.875rem;
-  transition: border-color 0.15s;
-}
-.loginInput:focus { border-color: var(--blue-md); outline: none; }
-.loginInput:disabled { background: var(--surface-2); cursor: not-allowed; }
-.loginBtn {
-  width: 100%;
-  min-height: 40px;
-  background: var(--blue);
-  color: var(--on-blue);
-  border: none;
-  border-radius: var(--r);
-  font-weight: 600;
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-.loginBtn:hover:not(:disabled) { opacity: 0.88; }
-.loginBtn:disabled { opacity: 0.45; cursor: not-allowed; }
-.loginError {
-  margin: 0;
-  color: var(--red);
-  font-size: 0.875rem;
-}
+.pgFeedbackError { color: var(--red); font-size: 0.875rem; }
+/* The honeypot field: out of sight and out of the tab order, so only bots fill it in. */
+.pgFeedbackTrap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
 /* ═══════════════════════════════════════════════════════════════
    FOOTER

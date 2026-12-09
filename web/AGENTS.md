@@ -15,7 +15,7 @@ npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI doe
 ```
 
 The smoke test (`smoke/`, `playwright.config.ts`) serves the built worker with a fresh
-local D1 and test-only secrets passed as `--var` flags; it needs no `.dev.vars`. First
+local D1 and test-only settings passed as `--var` flags; it needs no `.dev.vars`. First
 time locally: `npx playwright install chromium`. Every smoke test fails on a failed request
 or a 4xx/5xx response from the site's own origin, except aborted ones; to simulate a failing
 API, use `route.abort("aborted")`, not a 4xx/5xx `route.fulfill`.
@@ -30,7 +30,6 @@ to `/opt/pw-browsers/chromium`.
 Smoke steps set editor text with the `replaceText` helper (select all, then type), never
 `locator.fill`: an editor update between fill's selection and its insert makes CodeMirror
 append the text instead of replacing it. To reproduce a flake, loop inside one throwaway test
-that logs in with the session cookie (`--repeat-each` on the real spec hits the login limit),
 with the CPU throttled through CDP (`Emulation.setCPUThrottlingRate`).
 
 `npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
@@ -49,15 +48,13 @@ Snapshot tests are declared through `snapshots.test` / `snapshots.describe`
 no test produced.
 
 Before running the playground locally, do the one-time setup in `web/README.md`, including
-applying `schema.sql` to the local D1: without it the password login fails, runs are not
-logged and feedback stays disabled. Open `next dev` as `localhost`, not `127.0.0.1`: it
+applying `schema.sql` to the local D1: without it feedback is not stored. Open `next dev` as `localhost`, not `127.0.0.1`: it
 blocks `127.0.0.1` as a cross-origin dev origin, so the page never hydrates.
 
 To look at open PRs from another device on the same network, such as a phone, run
 `scripts/preview-prs.sh <pr>...` (macOS; `--status` lists the previews, `--stop` removes
 them). It checks each PR out into its own worktree, serves it on port 3000 plus the PR number
-and prints the URLs; the password is `SPEC_PASSWORD` in the main checkout's `.dev.vars`,
-created as `nql` if missing. A background loop keeps each preview on its PR's head and drops
+and prints the URLs. A background loop keeps each preview on its PR's head and drops
 it once the PR is merged or closed. Use it instead of starting `next dev` by hand, which would
 skip the asset staging and the LAN-origin settings the script applies. The script header
 explains the details.
@@ -69,7 +66,7 @@ explains the details.
 | `.dev.vars` | `next dev` (through `initOpenNextCloudflareForDev`), `wrangler dev` / `preview` | Local secrets |
 | Cloudflare dashboard secrets | deployed Worker | Production secrets |
 
-**Never put `SPEC_PASSWORD` or `SPEC_SIGNING_KEY` in any `.env*` file.** Next.js/esbuild
+**Never put `TURNSTILE_SECRET_KEY` in any `.env*` file.** Next.js/esbuild
 inlines `.env.local` values at build time; they get baked into the deployed Cloudflare
 Worker bundle and shadow the real Cloudflare secrets at runtime. `opennextjs-cloudflare
 build` also copies `.env`, `.env.local` and `.env.{production,development,test}[.local]`
@@ -92,8 +89,7 @@ CI runs this before `next build`. If you see `Property 'DB' does not exist on ty
 
 ```sh
 # Set secrets on the worker before first deploy (one-time):
-wrangler secret put SPEC_PASSWORD --name nql-playground
-wrangler secret put SPEC_SIGNING_KEY --name nql-playground
+wrangler secret put TURNSTILE_SECRET_KEY --name nql-playground
 
 npm run deploy
 ```
@@ -101,32 +97,8 @@ npm run deploy
 `wrangler deploy` will prompt about custom domains (`nql.dev`, `www.nql.dev`) if they
 point to another worker. Answer Y to cut over.
 
-To check a deploy, `GET https://nql.dev/api/health` reports the deployed `git_sha`. The rest
-of the site is password-gated, so a session without the password can reach only the health
-and auth routes; ask the owner to run a query. A cloud session needs `nql.dev` in its
-environment's allowed hosts.
-
-## Authentication in local testing
-
-The local password is `nql` (from `.dev.vars`).
-
-Screenshot and probe scripts set the session cookie below instead of logging in through the
-form: the local D1 allows five login attempts per window, so scripted form logins soon hang
-at the login gate. If locked out, clear the `auth_attempt` table.
-
-To generate a valid session token programmatically (e.g. for Playwright scripts):
-
-```js
-const crypto = require('crypto');
-const signingKey = '<SPEC_SIGNING_KEY from .dev.vars>';
-const payload = { v: 1, exp: Math.floor(Date.now() / 1000) + 86400 };
-const b64url = buf => buf.toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const body = b64url(Buffer.from(JSON.stringify(payload)));
-const sig  = crypto.createHmac('sha256', signingKey).update(body).digest();
-console.log(body + '.' + b64url(sig));
-```
-
-Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path=/).
+To check a deploy, `GET https://nql.dev/api/health` reports the deployed `git_sha`. A cloud
+session needs `nql.dev` in its environment's allowed hosts.
 
 ## Conventions
 
@@ -176,13 +148,11 @@ Set the result as cookie `nql_spec` on `localhost` (HttpOnly, SameSite=Lax, Path
 
 ## API routes
 
-| Route | Auth required | Notes |
-|---|---|---|
-| `POST /api/auth` | — | Issues session cookie; needs D1 for rate-limiting |
-| `GET  /api/python` | ✓ | Serves Python runtime files for client-side WASM |
-| `POST /api/run` | ✓ | Logs a query run (execution happens in-browser) |
-| `POST /api/feedback` | ✓ | Records feedback for a run |
-| `GET  /api/health` | — | Liveness check |
+| Route | Notes |
+|---|---|
+| `GET  /api/python` | Serves Python runtime files for client-side WASM |
+| `POST /api/feedback` | Records feedback with its run's query and outcome; checks a Turnstile token |
+| `GET  /api/health` | Liveness check |
 
 <!-- BEGIN:nextjs-agent-rules -->
 
