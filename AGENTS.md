@@ -37,6 +37,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
 - Check claims about what `main` does by running queries, not from summaries or memory.
 - A design doc fixes the language's mechanics; what each function does belongs in that function's page under `docs/language/`.
+- When a step needs the owner's own machine or accounts (a Cloudflare dashboard, a local login), queue a local session for it right away, with a standalone prompt, rather than listing manual options. If the owner says it did not start, queue it again rather than switching approach.
 - Long design discussions degrade. Once a design converges, hand off to a fresh session.
 - After a design changes, re-check each earlier point against the new design before restating it.
 - Before the spec of a sizable language feature merges, a spike implements it and checks every example in the spec.
