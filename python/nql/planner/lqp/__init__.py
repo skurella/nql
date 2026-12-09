@@ -494,20 +494,23 @@ class PrefixNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
-class DescNode(AbstractLQPNode):
-    """`desc(input)`: `input`'s values unchanged, its last axis marked
-    descending (`Axis.descending`), which `sort` reads."""
+class DirectionNode(AbstractLQPNode):
+    """`desc(input)` or `asc(input)`: `input`'s values unchanged, the
+    direction of its last axis set (`Axis.descending`), which `sort` reads."""
 
     input: LQPNode
+    descending: bool
 
     def __post_init__(self) -> None:
         input_type = self.input.output_type
         output_cardinality = self.output_type.cardinality
-        assert input_type.cardinality, "DescNode input has empty cardinality"
+        assert input_type.cardinality, "DirectionNode input has empty cardinality"
         assert same_type(self.output_type, input_type), (
-            f"DescNode output {self.output_type} differs from its input {input_type}"
+            f"DirectionNode output {self.output_type} differs from its input {input_type}"
         )
-        assert output_cardinality[-1].descending, "DescNode output's last axis is not descending"
+        assert output_cardinality[-1].descending == self.descending, (
+            "DirectionNode output's last axis does not have its direction"
+        )
 
 
 @dataclass(eq=False)
@@ -781,7 +784,7 @@ type LQPNode = (
     | FlattenNode
     | SortNode
     | PrefixNode
-    | DescNode
+    | DirectionNode
     | BinaryExprNode
     | UnaryExprNode
     | AggregateNode

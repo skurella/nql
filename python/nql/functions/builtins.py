@@ -14,7 +14,7 @@ from collections.abc import Callable
 from nql.errors import ExecutionError
 from nql.functions.declarations import (
     CountFunction,
-    DescFunction,
+    DirectionFunction,
     FlattenFunction,
     GroupFunction,
     HasValueFunction,
@@ -303,5 +303,6 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     "has_value": HasValueFunction("has_value"),
     "sort": SortFunction("sort"),
     "prefix": PrefixFunction("prefix"),
-    "desc": DescFunction("desc"),
+    "asc": DirectionFunction("asc", descending=False),
+    "desc": DirectionFunction("desc", descending=True),
 }

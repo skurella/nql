@@ -44,7 +44,7 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
         case (
             lqp.FlattenNode(input=input_node)
             | lqp.PrefixNode(input=input_node)
-            | lqp.DescNode(input=input_node)
+            | lqp.DirectionNode(input=input_node)
         ):
             return (Slot("input", "input", input_node),)
         case lqp.SortNode(input=input_node, key=key_node):

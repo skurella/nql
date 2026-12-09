@@ -99,8 +99,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "sort"
             case lqp.PrefixNode():
                 kind = "prefix"
-            case lqp.DescNode():
-                kind = "desc"
+            case lqp.DirectionNode(descending=descending):
+                kind = "desc" if descending else "asc"
             case lqp.BinaryExprNode(signature=signature):
                 kind, detail = "binary_expr", signature.declared_by.name
             case lqp.UnaryExprNode(signature=signature):

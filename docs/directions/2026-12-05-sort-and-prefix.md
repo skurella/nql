@@ -1,7 +1,7 @@
 ---
 type: direction
 title: "Sort and prefix (spike)"
-summary: "A spike of `sort(x, by: {…})`, `desc`, which marks a list to be sorted descending, and `prefix`: the semantics it implements, the decisions and the open questions."
+summary: "A spike of `sort(x, by: {…})`, `desc` and `asc`, which mark a list to be sorted descending or ascending, and `prefix`: the semantics it implements, the decisions and the open questions."
 date: "2026-12-05"
 updates:
   - ../language/sort.md
@@ -11,8 +11,8 @@ updates:
 
 # Sort and prefix (spike)
 
-A spike of `sort(x, by: {…})`, the function `desc` that marks a list to be
-sorted descending, and `prefix(x, of: v, into: {…})`. The web Language page
+A spike of `sort(x, by: {…})`, the functions `desc` and `asc` that mark a
+list to be sorted descending or ascending, and `prefix(x, of: v, into: {…})`. The web Language page
 already shows them:
 
 ```nql
@@ -61,7 +61,7 @@ result is `E @ (K…, A', R…)`. Each element moves whole, a list as one
 element. `A'` is a fresh alignment, because a sorted list no longer zips
 pointwise with the unsorted one.
 
-`by:` is a struct, evaluated once per immediate element of `x`, as the
+For now, `by:` is a struct (decision 21), evaluated once per immediate element of `x`, as the
 body of `x.(…)` is: the element's fields are in scope by name, and `it` is
 the element, a list when the elements are lists. Each of its fields is a
 list over the elements of `x`: in `by: {account, a: desc(amount)}`, `account` is
@@ -88,8 +88,10 @@ A **direction**, ascending or descending, belongs to a list: it says how
 the list is to be sorted, not the order it is in. Every list is ascending
 unless `desc` marked it.
 
-- `desc(xs)` gives `xs` unchanged, its list marked descending.
-  `desc(desc(xs))` is `desc(xs)`.
+- `desc(xs)` gives `xs` unchanged, its list marked descending, and
+  `asc(xs)` gives it marked ascending. Each sets the direction, whatever it
+  was: `desc(desc(xs))` is `desc(xs)`, and `asc(desc(xs))` is ascending.
+  What this section says of `desc`'s argument holds for `asc`'s too.
 - `xs` must be a list of orderable values that are not lists. `desc(1)` is
   an error: `1` is not a list. At top level, `desc(courses.lectures.week)`
   is an error: each element is one course's list of weeks. Inside
@@ -162,9 +164,10 @@ invariants.
   Python sort key for the key's values, built from the key's element
   type, the type catalog and each field's direction, as an
   `AggregateNode` holds its signature.
-- **`DescNode(input)`.** The output is `input`'s type with the last axis
-  marked descending (`Axis.descending`, which takes no part in comparing
-  axes); the executor passes the value through.
+- **`DirectionNode(input, descending)`**, built by `desc` and `asc`. The
+  output is `input`'s type with the last axis's direction set
+  (`Axis.descending`, which takes no part in comparing axes); the executor
+  passes the value through.
 - **`PrefixNode(input)`.** `input` is the `of:` value at `(K…, A)`. The
   output is at `(K…, A, P)`, where `P` is fresh and minted as rows; row `i`
   holds the input's first `i + 1` values. `prefix`'s result is a
@@ -210,8 +213,8 @@ later one replaces keeps its number.
 6. **Decided. The sorted list gets a fresh alignment**, as a filter's
    does. Which kind it is minted as is an implementation choice: the
    spike reuses `Minted.ROWS`.
-7. **Decided, for now. `desc` is a function in the list-function
-   catalog.** It builds a `DescNode`.
+7. **Decided, for now. `desc` and `asc` are functions in the
+   list-function catalog.** Each builds a `DirectionNode`.
 8. *Replaced by decision 16.* (`desc<T>` was a wrapper type.)
 9. **Decided. A failing key fails the sort there.** If a key is an error value, the
    sorted list of that row is that error, as for `group` (#144).
@@ -224,11 +227,12 @@ later one replaces keeps its number.
 12. **`prefix`'s `of:` defaults to `it`, and `into:` to `{value: it}`.**
     (Deferred.)
 13. *Replaced by decision 19.*
-14. **Named arguments still take no binders** (`by: s => {a: s.amount}` is a
-    parse error).
+14. **Decided. Named arguments still take no binders** (`by: s => {a:
+    s.amount}` is a parse error). Binders in named arguments would apply to
+    every function, so they are left out of the sort work.
 15. **Display is minimal.** The LQP text shows `sort %a by %b`,
-    `prefix %a` and `desc %a`; the type text shows `A desc`; the plan
-    graph gets kinds `sort`, `prefix` and `desc`. The playground and web
+    `prefix %a`, `desc %a` and `asc %a`; the type text shows `A desc`; the
+    plan graph gets kinds `sort`, `prefix`, `desc` and `asc`. The playground and web
     examples are not touched.
 16. **Decided. An ordering has a direction and a collation**; "ordering",
     "direction" and "collation" are the names. The owner then narrowed the
@@ -237,21 +241,24 @@ later one replaces keeps its number.
     other.
 17. *Replaced by decision 22.* (The ordering was metadata on the element
     type.)
-18. **`desc` sets the direction; it does not flip it.** `desc(desc(xs))`
-    is `desc(xs)`, like SQL's `DESC`. A function `asc` is left out.
+18. **Decided. `desc` and `asc` set the direction; they do not flip it.**
+    `desc(desc(xs))` is `desc(xs)`, like SQL's `DESC`, and `asc(desc(xs))`
+    is ascending. The owner asked for `asc` now, for symmetry.
 19. *Removed with collations (decision 16).* (`collate` took a collation
     name as a text literal.)
 20. *Replaced by decision 23.* (Operators reset or kept an element's
     ordering.)
-21. **`by:` is a struct, like `group`'s** (the owner's proposal, to
-    relax to other expressions later). Without `by:`, the key is the
-    element, in the direction of the input list.
-22. **A direction belongs to a list, and `desc` marks it** (the owner's
-    model). It is stored on the list's axis (`Axis.descending`). `desc`
-    takes a list of orderable values that are not lists: `desc(1)` and,
+21. **Decided, for now. `by:` takes only a struct, like `group`'s**, to
+    keep the first PR simple. In the long run it takes anything orderable.
+    Without `by:`, the key is the element, in the direction of the input
+    list.
+22. **Decided. A direction belongs to a list, and `desc` marks it** (the
+    owner's model). It is stored on the list's axis (`Axis.descending`).
+    `desc` takes a list of orderable values that are not lists: `desc(1)` and,
     at top level, `desc(courses.lectures.week)` are errors.
-23. **Decided (Q19). Only `desc` sets a direction, and only `sort` reads
-    it.** Whatever gives back the same list, possibly with fewer elements,
+23. **Decided (Q19). Only `desc` and `asc` set a direction, and only
+    `sort` reads it**, so `max(desc(transactions.amount))` is `100`, as
+    `max(transactions.amount)` is. Whatever gives back the same list, possibly with fewer elements,
     keeps it (a projection, a filter, `sort`); whatever removes the
     list or makes a new one drops it (aggregates, `flatten`). The owner
     asked only that this be consistent.
@@ -261,14 +268,9 @@ later one replaces keeps its number.
 The owner deferred the `prefix` questions, to settle `sort` first:
 decisions 11 and 12, and Q10, Q11, Q11b, Q12 and Q14.
 
-- **Q8b.** Should other operations follow a list's direction?
-  `max(desc(transactions.amount))` could be `-30`. The spike leaves `min`
-  and `max` unchanged.
-- **Q15.** How should sort and desc display in the LQP text, the type
+- **Q15.** How should `sort`, `desc` and `asc` display in the LQP text, the type
   text (`int @ (A desc,)`), the plan graph and the playground? The owner
   confirms each display change.
-- **Q17.** Should named arguments take binders? If so, add them for all
-  functions at once, later.
 - **Q10.** Should `prefix` be designed now, together with `sort`?
 - **Q11.** In `into:`, should the element's fields be in scope, and `it`
   be the prefix list (decision 12)?
@@ -304,7 +306,7 @@ infinity.
 struct; an element that is a list, without `by:` (`sort(courses.lectures)`); an element
 that is not orderable (`sort(courses)`: "field 'lectures' is a list"); a
 single value per enclosing row; `desc(1)`; `desc` of a list of lists; `desc`
-of values that are not orderable; and, for `prefix`, non-struct elements
+of values that are not orderable (each also for `asc`); and, for `prefix`, non-struct elements
 and an `into:` field that repeats an element field.
 
 **A failing key fails only where its result is needed.**
@@ -312,9 +314,9 @@ and an `into:` field that repeats an element field.
 `{a: sort(transactions, by: {k: 1 // 0}), b: 2}.b` is `2`.
 
 **No existing query changed.** `tools/querydiff.py compare origin/main
---generated 20000 --seed 1` ran 24,629 queries on `main` at #156. All 63
+--generated 20000 --seed 1` ran 24,739 queries on `main` at #91. All 70
 differences are queries from the spike's own tests that call `sort`,
-`prefix` or `desc`.
+`prefix`, `desc` or `asc`.
 
 **Review.** A Fable review of the earlier version found one bug, now
 fixed: a default argument the builder visits must be kept alive, or a

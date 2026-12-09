@@ -83,6 +83,8 @@ def _type(query: str, catalog: SchemaCatalog | None = None) -> str:
         # Without `by:`, the element is the key, in its list's direction.
         ("sort(transactions.amount)", [-30, 20, 20, 50, 100]),
         ("sort(desc(transactions.amount))", [100, 50, 20, 20, -30]),
+        ("sort(asc(desc(transactions.amount)))", [-30, 20, 20, 50, 100]),
+        ("sort(transactions, by: {account: desc(account), a: asc(amount)}).ts", [4, 2, 3, 5, 1]),
         ("sort(transactions).ts", [1, 2, 3, 4, 5]),
         ("sort(desc(transactions)).ts", [5, 4, 3, 2, 1]),
         ("sort([3, 1, 2])", [1, 2, 3]),
@@ -155,6 +157,10 @@ def test_sort_plan_text() -> None:
         # `desc` marks the list, not the values.
         ("desc(transactions.amount)", "int @ (A desc,)", [-30, 100, 20, 50, 20]),
         ("desc(desc(transactions.amount))", "int @ (A desc,)", [-30, 100, 20, 50, 20]),
+        # `asc` sets the direction back to ascending, whatever it was.
+        ("asc(transactions.amount)", "int @ (A,)", [-30, 100, 20, 50, 20]),
+        ("asc(desc(transactions.amount))", "int @ (A,)", [-30, 100, 20, 50, 20]),
+        ("desc(asc(transactions.amount))", "int @ (A desc,)", [-30, 100, 20, 50, 20]),
         ("courses.(desc(lectures.week))", "int @ (A, B desc)", [[1, 2, 3], [1, 2, 3], [1, 2, 3]]),
         # What removes or replaces the list drops the mark.
         ("sum(desc(transactions.amount))", "int", 160),
@@ -186,6 +192,8 @@ def test_direction_in_types(query: str, type_text: str, value: Value) -> None:
         ("sort([desc(3), 1, 2])", AnnotationError, "desc takes a list, but this is one value"),
         ("desc(courses.lectures.week)", AnnotationError, "each element here is a list"),
         ("desc(courses)", AnnotationError, "not orderable: field 'lectures' is a list"),
+        ("asc(1)", AnnotationError, "asc takes a list, but this is one value"),
+        ("asc(courses.lectures.week)", AnnotationError, "each element here is a list"),
     ],
 )
 def test_sort_errors(query: str, error: type[Exception], message: str) -> None:

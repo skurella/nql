@@ -759,14 +759,18 @@ class PrefixFunction(ListFunction):
 
 
 @dataclass(frozen=True)
-class DescFunction(ListFunction):
-    """`desc(xs)`: the list `xs`, marked to be sorted descending."""
+class DirectionFunction(ListFunction):
+    """`desc(xs)` or `asc(xs)`: the list `xs`, marked to be sorted
+    descending or ascending. Either sets the direction, whatever it was:
+    `asc(desc(xs))` is ascending."""
 
+    descending: bool = field(kw_only=True)
     positional_parameters = (Parameter("list"),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`desc(xs)` gives `xs` unchanged, its list marked descending
-        (`Axis.descending`), for `sort` to read. `xs` is a list of orderable
+        (`Axis.descending`), for `sort` to read; `asc(xs)` marks it
+        ascending. `xs` is a list of orderable
         values: at top level `desc(transactions.amount)`; inside a
         projection, a field of the projected list, which is one value per
         row there and a list over the projection's rows, as in
@@ -777,23 +781,26 @@ class DescFunction(ListFunction):
         list_type = list_lqp.output_type
         cardinality = list_type.cardinality
         if not cardinality:
-            raise AnnotationError("desc takes a list, but this is one value", call.span)
+            raise AnnotationError(f"{self.name} takes a list, but this is one value", call.span)
         if len(cardinality) > len(call.context) + 1:
             raise AnnotationError(
-                "desc takes a list of values that are not lists, but each element here is a list",
+                f"{self.name} takes a list of values that are not lists,"
+                " but each element here is a list",
                 call.span,
             )
         if (problem := orderability_problem(list_type.element)) is not None:
-            raise AnnotationError(f"desc of values that are not orderable: {problem}", call.span)
+            message = f"{self.name} of values that are not orderable: {problem}"
+            raise AnnotationError(message, call.span)
         last = cardinality[-1]
-        return lqp.DescNode(
+        return lqp.DirectionNode(
             output_type=NqlType(
                 list_type.element,
                 (
                     *cardinality[:-1],
-                    Axis(last.alignment, optional=last.optional, descending=True),
+                    Axis(last.alignment, optional=last.optional, descending=self.descending),
                 ),
                 optional=list_type.optional,
             ),
             input=list_lqp,
+            descending=self.descending,
         )

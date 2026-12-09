@@ -350,7 +350,7 @@ class Executor:
                 )
             case lqp.PrefixNode(input=input_node):
                 return _prefix(self._value(input_node), len(input_node.output_type.cardinality) - 1)
-            case lqp.DescNode(input=input_node):
+            case lqp.DirectionNode(input=input_node):
                 return self._value(input_node)
             case lqp.BinaryExprNode(signature=signature, left=left, right=right):
                 return signature.apply(self._value(left), self._value(right))

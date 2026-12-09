@@ -108,8 +108,9 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"sort {self.visit(input_node)} by {self.visit(key_node)}"
             case lqp.PrefixNode(input=input_node):
                 expr = f"prefix {self.visit(input_node)}"
-            case lqp.DescNode(input=input_node):
-                expr = f"desc {self.visit(input_node)}"
+            case lqp.DirectionNode(input=input_node, descending=descending):
+                direction = "desc" if descending else "asc"
+                expr = f"{direction} {self.visit(input_node)}"
             case lqp.BinaryExprNode(signature=signature, left=left, right=right):
                 expr = (
                     f"binary_expr {signature.declared_by.name}"
