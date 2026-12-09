@@ -56,3 +56,6 @@ plan carries no record of which rows a body applies to
 
 The plan may compute anything early, whole columns and row-independent
 parts included, as long as an error from elsewhere does not propagate.
+
+The port of the implementation to Rust is planned in the direction
+[Rust port](../directions/2026-12-09-rust-port.md).

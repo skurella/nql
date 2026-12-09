@@ -125,6 +125,7 @@ rather than repeat it. Start with the two lists of invariants,
 | 2026-11-10 | [Language evolution](directions/2026-11-10-language-evolution.md) | Designs still to land: `.` on optional values, integer indexing, pointwise operations between two lists and ordering via value wrappers (agreed), and window functions (not yet agreed); and what is punted. |
 | 2026-11-23 | [Alignment identity](directions/2026-11-23-alignment-identity.md) | Make equal cardinalities mean the same rows in the same order, so that rewrites and pointwise operations between lists can rely on alignments. |
 | 2026-12-05 | [Type catalog and casts](directions/2026-12-05-type-catalog-and-casts.md) | Declare the primitive types and their conversions in a type catalog; implicit and explicit casts are one LQP node. |
+| 2026-12-09 | [Rust port](directions/2026-12-09-rust-port.md) | Port NQL to Rust in small PRs while Python stays authoritative: the crates, the data structures, how Rust is checked against Python's snapshots, the order of delivery and how Rust takes over. |
 
 ## Checking the collection
 
