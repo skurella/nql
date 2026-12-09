@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { SMOKE_PASSWORD, SMOKE_PORT, SMOKE_SIGNING_KEY } from "./smoke/env";
+import { SMOKE_PORT, SMOKE_TURNSTILE_SITE_KEY } from "./smoke/env";
 
 export default defineConfig({
   testDir: "smoke",
@@ -14,7 +14,7 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `node scripts/smoke-server.mjs ${SMOKE_PORT} ${SMOKE_PASSWORD} ${SMOKE_SIGNING_KEY}`,
+    command: `node scripts/smoke-server.mjs ${SMOKE_PORT} ${SMOKE_TURNSTILE_SITE_KEY}`,
     url: `http://127.0.0.1:${SMOKE_PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

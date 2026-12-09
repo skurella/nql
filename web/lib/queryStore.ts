@@ -42,32 +42,14 @@ export async function insertQueryRun(record: QueryRunInput): Promise<number> {
   });
 }
 
-export async function updateFeedback(runId: number, feedback: string): Promise<void> {
-  const database = getD1Binding({ required: queryStoreMode() === "d1" });
-  if (database) {
-    await updateFeedbackD1(database, runId, feedback);
-    return;
-  }
-
-  await enqueueWrite(async () => {
-    const records = await readRecords();
-    const record = records.find((candidate) => candidate.id === runId);
-    if (!record) {
-      throw new Error(`Unknown query run ${runId}`);
-    }
-    record.feedback = feedback;
-    await writeRecords(records);
-  });
-}
-
 async function insertQueryRunD1(database: D1Database, record: QueryRunInput): Promise<number> {
   const row = await database
     .prepare(
       "INSERT INTO queryrun "
       + "(query, result_json, error_kind, error_message, "
       + "error_span_start, error_span_end, "
-      + "git_sha, ip, user_agent, client_id) "
-      + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+      + "git_sha, ip, user_agent, client_id, feedback) "
+      + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
       + "RETURNING id",
     )
     .bind(
@@ -81,6 +63,7 @@ async function insertQueryRunD1(database: D1Database, record: QueryRunInput): Pr
       record.ip ?? null,
       record.user_agent ?? null,
       record.client_id ?? null,
+      record.feedback ?? null,
     )
     .first<{ id: number }>();
 
@@ -89,14 +72,6 @@ async function insertQueryRunD1(database: D1Database, record: QueryRunInput): Pr
   }
 
   return row.id;
-}
-
-async function updateFeedbackD1(
-  database: D1Database,
-  runId: number,
-  feedback: string,
-): Promise<void> {
-  await database.prepare("UPDATE queryrun SET feedback = ? WHERE id = ?").bind(feedback, runId).run();
 }
 
 function getD1Binding({ required }: { required: boolean }): D1Database | null {

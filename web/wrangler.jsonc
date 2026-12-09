@@ -29,6 +29,7 @@
     }
   ],
   "vars": {
-    "GIT_SHA": "dev"
+    "GIT_SHA": "dev",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGoV4Dt1q1aKYZBy"
   }
 }

@@ -1,8 +1,9 @@
 # Read by `npm run dev` (through initOpenNextCloudflareForDev) and by
 # `wrangler dev` / `npm run preview`.
 #
-# Generate SPEC_SIGNING_KEY with:
-#   python -c 'import secrets; print(secrets.token_hex(32))'
+# Cloudflare's Turnstile test keys: the feedback form's challenge always
+# passes. Production uses the site key in wrangler.jsonc and the secret key
+# set with `wrangler secret put TURNSTILE_SECRET_KEY`.
 
-SPEC_PASSWORD=your-passphrase-here
-SPEC_SIGNING_KEY=your-32-byte-hex-signing-key-here
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
