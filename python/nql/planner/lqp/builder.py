@@ -644,10 +644,25 @@ class Builder:
                 element_context = builder._step_context(
                     to, len(scope.context.cardinality) + 1, expression.span
                 )
-                return builder.visit(
-                    expression,
-                    builder._element_scope(to, scope, element_context, binder=None),
-                )
+                match expression:
+                    case ast.Struct(binder=binder, fields=fields):
+                        # A struct argument may start with a binder, which
+                        # names the element, as `group`'s `by:` may.
+                        element_scope = builder._element_scope(
+                            to, scope, element_context, binder=binder
+                        )
+                        projection, spans = builder._visit_struct(fields, element_scope)
+                        builder._spans.setdefault(projection, expression.span)
+                        if name in given_parameters:
+                            builder._built[id(expression)] = projection
+                            builder._record_binder(binder, to)
+                        function_spans[name] = spans
+                        return projection
+                    case _:
+                        return builder.visit(
+                            expression,
+                            builder._element_scope(to, scope, element_context, binder=None),
+                        )
 
             def set_span(self, node: lqp.LQPNode, span: Span) -> None:
                 builder._spans[node] = span

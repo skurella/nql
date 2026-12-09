@@ -63,7 +63,9 @@ pointwise with the unsorted one.
 
 For now, `by:` is a struct (decision 21), evaluated once per immediate element of `x`, as the
 body of `x.(…)` is: the element's fields are in scope by name, and `it` is
-the element, a list when the elements are lists. Each of its fields is a
+the element, a list when the elements are lists. Like `group`'s, the
+struct may start with a binder, which names the element:
+`by: {t => a: desc(t.amount)}`. Each of its fields is a
 list over the elements of `x`: in `by: {account, a: desc(amount)}`, `account` is
 `["A", "A", "B", "B", "A"]` and `a` is `[-30, 100, 20, 50, 20]`, marked
 descending. `sort` orders the elements by the first field, then the
@@ -96,17 +98,18 @@ unless `desc` marked it.
   an error: `1` is not a list. At top level, `desc(courses.lectures.week)`
   is an error: each element is one course's list of weeks. Inside
   `courses.(…)`, `desc(lectures.week)` marks each course's list.
-- Inside a struct projection, such as `by:`, a field of the projected list is one
-  value per row and, across the rows, a list: `desc(amount)` marks that
-  list. This is the one place where a value without an axis past `K` is
-  taken as a list; so `transactions.{a: desc(1)}`, whose `1` is lifted
-  to each row, is accepted (the owner confirmed, Q18).
+- Inside a projection or a struct projection, such as `by:`, a value is
+  one per row and, across the rows, a list: `desc(amount)` marks the list
+  of the rows, the last axis of `K`. So `transactions.(desc(amount))` is
+  `desc(transactions.amount)`, and `transactions.{a: desc(1)}`, whose `1`
+  is lifted to each row, is accepted (the owner confirmed, Q18).
 - Only `sort` reads a direction. Whatever gives back the same list,
-  possibly with fewer elements, keeps it: a projection, a filter and
-  `sort` itself. `sort(desc(transactions.amount)[it > 0])` is
+  possibly with fewer elements, keeps it: a projection, a filter, `!`
+  and `sort` itself; so does `single` for the lists of the element it
+  picks. `sort(desc(transactions.amount)[it > 0])` is
   `[100, 50, 20, 20]`. Whatever removes the list or makes a new one drops
-  it: `sum(desc(transactions.amount))` is `160 : int`, and `flatten`
-  gives a new list.
+  it: `sum(desc(transactions.amount))` is `160 : int`, and `flatten` and
+  a list literal give a new list.
 
 The type text shows the mark in brackets after the axis's alignment:
 `desc(transactions.amount)` is `int @ (A[desc],)` (decision 15).

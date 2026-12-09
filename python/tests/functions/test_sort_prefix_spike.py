@@ -83,6 +83,8 @@ def _type(query: str, catalog: SchemaCatalog | None = None) -> str:
         # Without `by:`, the element is the key, in its list's direction.
         ("sort(transactions.amount)", [-30, 20, 20, 50, 100]),
         ("sort(desc(transactions.amount))", [100, 50, 20, 20, -30]),
+        # `by:` may start with a binder, as `group`'s may.
+        ("sort(transactions, by: {t => a: desc(t.amount)}).ts", [1, 2, 4, 5, 3]),
         ("sort(asc(desc(transactions.amount)))", [-30, 20, 20, 50, 100]),
         ("sort(transactions, by: {account: desc(account), a: asc(amount)}).ts", [4, 2, 3, 5, 1]),
         ("sort(transactions).ts", [1, 2, 3, 4, 5]),
@@ -218,6 +220,19 @@ def test_sort_errors(query: str, error: type[Exception], message: str) -> None:
 )
 def test_sort_optional_keys(query: str, expected: Value) -> None:
     assert _run(query, build_optional_catalog()) == expected
+
+
+def test_assert_present_keeps_the_direction() -> None:
+    """`!` gives back the same list, so it keeps the list's direction."""
+    catalog = build_optional_catalog()
+    assert _type("desc(zs)!", catalog) == "int @ (A[desc],)"
+    assert _run("sort(desc(zs)!)", catalog) == [2, 1]
+
+
+def test_single_keeps_the_direction_of_the_picked_elements_lists() -> None:
+    query = 'single((courses.{title, w: desc(lectures.week)})[title = "VLSI Design"]) | sort(it.w)'
+    assert _type(query) == "int @ (A[desc],)"
+    assert _run(query) == [3, 2, 1]
 
 
 @pytest.mark.parametrize("query", ["sort(ys)", "sort(zs)", "sort(nested, by: {n: count(it)})"])
