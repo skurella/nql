@@ -108,6 +108,8 @@ export default function Feedback({ siteKey, onSubmit, disabled }: Props) {
   }
 
   const ready = Boolean(text.trim()) && token !== null;
+  const waitingForToken = verifying && token === null;
+  const submitLabel = submitting ? "Submitting…" : waitingForToken ? "Verifying…" : "Submit feedback";
 
   async function handleSubmit() {
     if (token === null) return;
@@ -167,7 +169,7 @@ export default function Feedback({ siteKey, onSubmit, disabled }: Props) {
           onClick={() => void handleSubmit()}
           disabled={disabled || submitting || submitted || !ready}
         >
-          {submitting ? "Submitting…" : verifying && token === null ? "Verifying…" : "Submit feedback"}
+          {submitLabel}
         </button>
         {submitted ? <span className="pgThanks">Thanks.</span> : null}
         {error !== null ? <span className="pgFeedbackError">{error}</span> : null}
