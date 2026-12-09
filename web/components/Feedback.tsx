@@ -8,7 +8,7 @@ import { TURNSTILE_SCRIPT_URL } from "@/lib/turnstile";
 interface Props {
   siteKey: string;
   /** Sends the feedback; answers an error message, or null once stored. */
-  onSubmit: (feedback: string, website: string, token: string) => Promise<string | null>;
+  onSubmit: (feedback: string, honeypot: string, token: string) => Promise<string | null>;
   disabled: boolean;
 }
 
@@ -60,8 +60,8 @@ function loadTurnstile(): Promise<TurnstileApi> {
 
 export default function Feedback({ siteKey, onSubmit, disabled }: Props) {
   const [text, setText] = useState("");
-  // The hidden field only bots fill in.
-  const [website, setWebsite] = useState("");
+  // The honeypot field, which only bots fill in.
+  const [honeypot, setHoneypot] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +70,11 @@ export default function Feedback({ siteKey, onSubmit, disabled }: Props) {
   const widgetContainer = useRef<HTMLDivElement>(null);
   const widget = useRef<{ api: TurnstileApi; id: string } | null>(null);
   const widgetRequested = useRef(false);
+  // Whether the challenge has started, to say why Submit waits.
+  const [verifying, setVerifying] = useState(false);
+  // Set while a submission is in flight: a second Ctrl+Enter before the
+  // re-render would send the same single-use token again.
+  const submitInFlight = useRef(false);
 
   useEffect(() => () => {
     if (widget.current) widget.current.api.remove(widget.current.id);
@@ -79,29 +84,40 @@ export default function Feedback({ siteKey, onSubmit, disabled }: Props) {
   function startChallenge() {
     if (widgetRequested.current) return;
     widgetRequested.current = true;
+    setVerifying(true);
     loadTurnstile()
       .then((api) => {
         if (!widgetContainer.current) return;
         const id = api.render(widgetContainer.current, {
           sitekey: siteKey,
           appearance: "interaction-only",
-          callback: (newToken) => setToken(newToken),
+          callback: (newToken) => {
+            setToken(newToken);
+            setError(null);
+          },
           "expired-callback": () => setToken(null),
-          "error-callback": () => setError("Verification failed. Reload the page to try again."),
+          "error-callback": () => setError("Verification failed."),
         });
         widget.current = { api, id };
       })
       .catch((loadError: unknown) => {
         widgetRequested.current = false;
+        setVerifying(false);
         setError(loadError instanceof Error ? loadError.message : String(loadError));
       });
   }
 
+  const ready = Boolean(text.trim()) && token !== null;
+
   async function handleSubmit() {
-    if (!text.trim() || token === null) return;
+    if (token === null) return;
+    if (!text.trim()) return;
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
     setSubmitting(true);
     setError(null);
-    const submitError = await onSubmit(text.trim(), website, token);
+    const submitError = await onSubmit(text.trim(), honeypot, token);
+    submitInFlight.current = false;
     setSubmitting(false);
     if (submitError === null) {
       setSubmitted(true);
@@ -135,23 +151,23 @@ export default function Feedback({ siteKey, onSubmit, disabled }: Props) {
         placeholder="What worked? What did not? Any questions about the language?"
       />
       <input
-        className="pgFeedbackTrap"
-        name="website"
+        className="pgFeedbackHoneypot"
+        name="honeypot"
         type="text"
         tabIndex={-1}
         autoComplete="off"
         aria-hidden="true"
-        value={website}
-        onChange={(event) => setWebsite(event.target.value)}
+        value={honeypot}
+        onChange={(event) => setHoneypot(event.target.value)}
       />
       <div ref={widgetContainer} />
       <div className="pgFeedbackActions">
         <button
           className="pgFeedbackBtn"
           onClick={() => void handleSubmit()}
-          disabled={disabled || submitting || submitted || !text.trim() || token === null}
+          disabled={disabled || submitting || submitted || !ready}
         >
-          {submitting ? "Submitting…" : "Submit feedback"}
+          {submitting ? "Submitting…" : verifying && token === null ? "Verifying…" : "Submit feedback"}
         </button>
         {submitted ? <span className="pgThanks">Thanks.</span> : null}
         {error !== null ? <span className="pgFeedbackError">{error}</span> : null}

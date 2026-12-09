@@ -9,7 +9,7 @@ export interface TypedSpan extends SpanInfo {
   type_tree: SchemaDisplayNode;
 }
 
-/** A query's error, as the playground shows it and the run log records it. */
+/** A query's error, as the playground shows it and feedback records it. */
 export interface QueryError {
   kind: "parse" | "annotation" | "execution";
   message: string;

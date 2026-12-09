@@ -9,12 +9,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  BODY_LIMIT,
+  BODY_BYTES_LIMIT,
   ERROR_MESSAGE_LIMIT,
   FEEDBACK_LIMIT,
   QUERY_LIMIT,
   RESULT_JSON_LIMIT,
   parseFeedbackRequest,
+  readBody,
 } from "../lib/feedback.ts";
 import { verifyTurnstileToken } from "../lib/turnstile.ts";
 
@@ -23,7 +24,7 @@ const valid = {
   outcome: { ok: true, result_json: '{"big":9007199254740993}' },
   feedback: "  exact  ",
   turnstile_token: "token",
-  website: "",
+  honeypot: "",
 };
 
 const parse = (fields) => parseFeedbackRequest(JSON.stringify({ ...valid, ...fields }));
@@ -47,8 +48,8 @@ test("a result sent without its JSON is accepted", () => {
   assert.deepEqual(parse({ outcome: { ok: true, result_json: null } }).outcome, { ok: true, result_json: null });
 });
 
-test("a filled-in hidden field is a bot", () => {
-  assert.deepEqual(parse({ website: "https://spam.example" }), { kind: "honeypot" });
+test("a filled-in honeypot field is a bot", () => {
+  assert.deepEqual(parse({ honeypot: "https://spam.example" }), { kind: "honeypot" });
 });
 
 test("missing or malformed fields are refused", () => {
@@ -73,7 +74,6 @@ test("fields over their limits are refused as too large", () => {
     ["feedback", parse({ feedback: "x".repeat(FEEDBACK_LIMIT + 1) })],
     ["result", parse({ outcome: { ok: true, result_json: JSON.stringify("x".repeat(RESULT_JSON_LIMIT)) } })],
     ["error message", parse({ outcome: { ok: false, error: longError } })],
-    ["body", parseFeedbackRequest(" ".repeat(BODY_LIMIT + 1))],
   ];
   for (const [name, parsed] of cases) {
     assert.equal(parsed.kind, "invalid", name);
@@ -83,6 +83,37 @@ test("fields over their limits are refused as too large", () => {
 
 test("fields at their limits are accepted", () => {
   assert.equal(parse({ query: "x".repeat(QUERY_LIMIT), feedback: "x".repeat(FEEDBACK_LIMIT) }).kind, "feedback");
+});
+
+/** A stream of `sizes.length` chunks of the given byte sizes, each of "x". */
+function stream(sizes) {
+  return new ReadableStream({
+    start(controller) {
+      for (const size of sizes) controller.enqueue(new TextEncoder().encode("x".repeat(size)));
+      controller.close();
+    },
+  });
+}
+
+test("a body is read whole up to its limit", async () => {
+  assert.equal(await readBody(stream([BODY_BYTES_LIMIT - 1, 1])), "x".repeat(BODY_BYTES_LIMIT));
+  assert.equal(await readBody(null), "");
+});
+
+test("a body over its limit is not read whole", async () => {
+  assert.equal(await readBody(stream([BODY_BYTES_LIMIT, 1, BODY_BYTES_LIMIT])), null);
+});
+
+test("a character split across chunks is decoded", async () => {
+  const bytes = new TextEncoder().encode("Zoë");
+  const split = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, 3));
+      controller.enqueue(bytes.slice(3));
+      controller.close();
+    },
+  });
+  assert.equal(await readBody(split), "Zoë");
 });
 
 /** A siteverify stub answering `answer`, recording what it was sent. */
@@ -97,7 +128,7 @@ function siteverify(answer, status = 200) {
 
 test("a token passes when siteverify says success", async () => {
   const { calls, fetchImpl } = siteverify({ success: true });
-  assert.equal(await verifyTurnstileToken("secret", "token", "203.0.113.7", fetchImpl), true);
+  assert.equal(await verifyTurnstileToken("secret", "token", "203.0.113.7", fetchImpl), "passed");
   assert.deepEqual(calls, [{
     url: "https://challenges.cloudflare.com/turnstile/v0/siteverify",
     form: { secret: "secret", response: "token", remoteip: "203.0.113.7" },
@@ -106,10 +137,12 @@ test("a token passes when siteverify says success", async () => {
 
 test("a token fails when siteverify says no success", async () => {
   const { fetchImpl } = siteverify({ success: false, "error-codes": ["invalid-input-response"] });
-  assert.equal(await verifyTurnstileToken("secret", "token", undefined, fetchImpl), false);
+  assert.equal(await verifyTurnstileToken("secret", "token", undefined, fetchImpl), "failed");
 });
 
-test("a siteverify HTTP error is raised", async () => {
+test("siteverify answering an HTTP error, or not at all, is unavailable", async () => {
   const { fetchImpl } = siteverify({}, 500);
-  await assert.rejects(verifyTurnstileToken("secret", "token", undefined, fetchImpl), /HTTP 500/);
+  assert.equal(await verifyTurnstileToken("secret", "token", undefined, fetchImpl), "unavailable");
+  const unreachable = async () => { throw new TypeError("fetch failed"); };
+  assert.equal(await verifyTurnstileToken("secret", "token", undefined, unreachable), "unavailable");
 });

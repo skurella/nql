@@ -261,8 +261,8 @@ def describe_spans(ast_node, builder):
 
 
 def nql_check(query):
-    # The check while typing: parse and build the LQP only, so nothing runs
-    # or is logged. The query's error as run_nql reports it, or its hover types.
+    # The check while typing: parse and build the LQP only, so nothing runs.
+    # The query's error as run_nql reports it, or its hover types.
     # Any other failure is a bug: it is printed to the console, not shown.
     try:
         ast_node = parser.parse(query)

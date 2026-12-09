@@ -88,7 +88,8 @@ CI runs this before `next build`. If you see `Property 'DB' does not exist on ty
 ## Deployment
 
 ```sh
-# Set secrets on the worker before first deploy (one-time):
+# Set secrets on the worker before first deploy (one-time). The Turnstile site key
+# is public and lives in wrangler.jsonc's `vars`.
 wrangler secret put TURNSTILE_SECRET_KEY --name nql-playground
 
 npm run deploy

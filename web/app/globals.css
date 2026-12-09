@@ -1179,7 +1179,7 @@ span.pgSchemaTwisty { cursor: default; }
 .pgThanks { color: var(--green); font-size: 0.875rem; }
 .pgFeedbackError { color: var(--red); font-size: 0.875rem; }
 /* The honeypot field: out of sight and out of the tab order, so only bots fill it in. */
-.pgFeedbackTrap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.pgFeedbackHoneypot { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
 /* ═══════════════════════════════════════════════════════════════
    FOOTER

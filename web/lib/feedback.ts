@@ -12,8 +12,12 @@ export const QUERY_LIMIT = 10_000;
 export const ERROR_MESSAGE_LIMIT = 10_000;
 /** Characters of a result's JSON; a longer result is sent without it. */
 export const RESULT_JSON_LIMIT = 64_000;
-/** Characters of the whole request body: the fields above, with room for the JSON around them. */
-export const BODY_LIMIT = 128_000;
+/**
+ * Bytes of the whole request body. It only bounds what the route reads: the
+ * field limits above bound what it stores, and JSON escaping can make a body
+ * several times longer than its fields.
+ */
+export const BODY_BYTES_LIMIT = 1_000_000;
 
 /** The outcome of the run the feedback is about. */
 export type FeedbackOutcome =
@@ -34,46 +38,71 @@ export interface FeedbackRequest {
   feedback: string;
   /** The Turnstile token for this submission. */
   turnstile_token: string;
-  /** A field people never see or fill in; only bots do. */
-  website: string;
+  /** The honeypot field: people never see or fill it in; only bots do. */
+  honeypot: string;
 }
 
 /** What the route makes of a request body. */
 export type ParsedFeedback =
   | { kind: "feedback"; query: string; outcome: FeedbackOutcome; feedback: string; token: string }
-  /** A bot filled in the hidden field: answered as a success, stored nowhere. */
+  /** A bot filled in the honeypot field: answered as a success, stored nowhere. */
   | { kind: "honeypot" }
   | { kind: "invalid"; status: 400 | 413; error: string };
 
+/** Reads a request body as text, or null once it passes BODY_BYTES_LIMIT. */
+export async function readBody(body: ReadableStream<Uint8Array> | null): Promise<string | null> {
+  if (body === null) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let length = 0;
+  for await (const chunk of body) {
+    length += chunk.byteLength;
+    if (length > BODY_BYTES_LIMIT) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export function parseFeedbackRequest(text: string): ParsedFeedback {
-  if (text.length > BODY_LIMIT) return tooLarge("body");
   const body = parseJson(text);
-  if (body === null || typeof body !== "object") return invalid("body");
+  if (body === null) return invalid("body");
+  if (typeof body !== "object") return invalid("body");
   const candidate = body as Partial<Record<keyof FeedbackRequest, unknown>>;
 
-  if (typeof candidate.website === "string" && candidate.website !== "") {
-    return { kind: "honeypot" };
-  }
+  if (nonEmptyText(candidate.honeypot) !== null) return { kind: "honeypot" };
 
-  if (typeof candidate.query !== "string" || !candidate.query.trim()) return invalid("query");
-  if (candidate.query.length > QUERY_LIMIT) return tooLarge("query");
+  const query = nonEmptyText(candidate.query);
+  if (query === null) return invalid("query");
+  if (query.length > QUERY_LIMIT) return tooLarge("query");
 
-  if (typeof candidate.feedback !== "string" || !candidate.feedback.trim()) return invalid("feedback");
-  const feedback = candidate.feedback.trim();
+  const feedback = nonEmptyText(candidate.feedback)?.trim() ?? null;
+  if (feedback === null) return invalid("feedback");
   if (feedback.length > FEEDBACK_LIMIT) return tooLarge("feedback");
 
-  if (typeof candidate.turnstile_token !== "string" || !candidate.turnstile_token) {
-    return invalid("turnstile_token");
-  }
+  const token = nonEmptyText(candidate.turnstile_token);
+  if (token === null) return invalid("turnstile_token");
 
   const outcome = parseOutcome(candidate.outcome);
   if (outcome === null) return invalid("outcome");
-  if (outcome.ok && outcome.result_json !== null && outcome.result_json.length > RESULT_JSON_LIMIT) {
-    return tooLarge("outcome");
-  }
-  if (!outcome.ok && outcome.error.message.length > ERROR_MESSAGE_LIMIT) return tooLarge("outcome");
+  if (outcomeLength(outcome) > outcomeLimit(outcome)) return tooLarge("outcome");
 
-  return { kind: "feedback", query: candidate.query, outcome, feedback, token: candidate.turnstile_token };
+  return { kind: "feedback", query, outcome, feedback, token };
+}
+
+/** The value if it is a string with more than whitespace, else null. */
+function nonEmptyText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return value.trim() ? value : null;
+}
+
+/** The length of an outcome's stored text: the result's JSON or the error's message. */
+function outcomeLength(outcome: FeedbackOutcome): number {
+  if (outcome.ok) return outcome.result_json?.length ?? 0;
+  return outcome.error.message.length;
+}
+
+function outcomeLimit(outcome: FeedbackOutcome): number {
+  return outcome.ok ? RESULT_JSON_LIMIT : ERROR_MESSAGE_LIMIT;
 }
 
 function invalid(field: string): ParsedFeedback {

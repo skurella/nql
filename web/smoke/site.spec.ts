@@ -114,7 +114,7 @@ test("playground runs queries", async ({ page }) => {
       outcome: { ok: true, result_json: '{"big":9007199254740993}' },
       feedback: "exact",
       turnstile_token: "XXXX.DUMMY.TOKEN.XXXX",
-      website: "",
+      honeypot: "",
     });
     await expect(page.getByText("Thanks.")).toBeVisible();
     await page.unroute("**/api/feedback");

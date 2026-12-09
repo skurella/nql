@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-The app runs on `http://localhost:3000`. Create `.dev.vars` from the example, which holds Cloudflare's Turnstile test keys for the feedback form; both `npm run dev` and `npm run preview` read it:
+The app runs on `http://localhost:3000`. Create `.dev.vars` from the example, which holds Cloudflare's Turnstile test keys for the feedback form; both `npm run dev` and `npm run preview` read it. Without the keys the feedback form is hidden, so copy it again if your `.dev.vars` predates them:
 
 ```sh
 cp .dev.vars.example .dev.vars
@@ -36,7 +36,7 @@ wrangler d1 execute nql-playground --local --file=schema.sql
 
 - `app/page.tsx` (server component) renders the landing page, whose playground runs queries in the browser.
 - `app/api/python/route.ts` returns the bundled NQL Python source manifest, which the worker bundle holds as a generated TypeScript module.
-- `app/api/feedback/route.ts` stores feedback on a run, with the run's query and outcome, in D1. It checks a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) token, size limits and a hidden field before storing anything.
+- `app/api/feedback/route.ts` stores feedback on a run, with the run's query and outcome, in D1. It checks a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) token, size limits and a honeypot field before storing anything.
 - `lib/nqlCompilerClient.ts` runs in the browser. It fetches `/api/python`, loads Pyodide from `/pyodide/`, mounts the NQL runtime, and exposes `runQuery`.
 - `scripts/stage-assets.mjs` copies Pyodide runtime files into `public/pyodide/` and writes the bundled NQL Python source manifest to `lib/.generated/pythonRuntime.ts`.
 

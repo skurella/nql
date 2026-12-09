@@ -10,7 +10,13 @@ import OutputPanel from "@/components/OutputPanel";
 import SchemaPanel from "@/components/SchemaPanel";
 import type { EditorError } from "@/lib/errorMarking";
 import type { SourceHighlight } from "@/lib/sourceHighlight";
-import { RESULT_JSON_LIMIT, type FeedbackOutcome, type FeedbackRequest } from "@/lib/feedback";
+import {
+  ERROR_MESSAGE_LIMIT,
+  QUERY_LIMIT,
+  RESULT_JSON_LIMIT,
+  type FeedbackOutcome,
+  type FeedbackRequest,
+} from "@/lib/feedback";
 import { checkNqlQuery, ensureCompilerLoaded, runNqlQuery } from "@/lib/nqlCompilerClient";
 import { playgroundHref, queryFromHash } from "@/lib/playgroundLink";
 import type { EditorTypes } from "@/lib/typeHover";
@@ -173,14 +179,15 @@ export default function Playground({ examples, linkable = false, turnstileSiteKe
   }
 
   // Sends feedback on the last run; answers an error message, or null once stored.
-  async function handleFeedback(feedback: string, website: string, token: string): Promise<string | null> {
+  async function handleFeedback(feedback: string, honeypot: string, token: string): Promise<string | null> {
     if (lastRun === null) return "No run to give feedback on.";
+    // Clipped to the route's limits, so feedback on a very long query still goes through.
     const body: FeedbackRequest = {
-      query: lastRun.query,
+      query: lastRun.query.slice(0, QUERY_LIMIT),
       outcome: feedbackOutcome(lastRun.outcome),
       feedback,
       turnstile_token: token,
-      website,
+      honeypot,
     };
     try {
       const response = await fetch("/api/feedback", {
@@ -302,7 +309,11 @@ export default function Playground({ examples, linkable = false, turnstileSiteKe
 }
 
 function feedbackOutcome(outcome: RunResponse): FeedbackOutcome {
-  if (!outcome.ok) return { ok: false, error: outcome.error };
+  if (!outcome.ok) {
+    // The snippet repeats the query, which is sent anyway.
+    const { error } = outcome;
+    return { ok: false, error: { ...error, message: error.message.slice(0, ERROR_MESSAGE_LIMIT), snippet: null } };
+  }
   const json = resultJson(outcome.result);
   return { ok: true, result_json: json.length > RESULT_JSON_LIMIT ? null : json };
 }

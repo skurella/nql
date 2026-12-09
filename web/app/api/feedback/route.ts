@@ -2,15 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
-import { BODY_LIMIT, parseFeedbackRequest } from "@/lib/feedback";
+import { parseFeedbackRequest, readBody } from "@/lib/feedback";
 import { insertQueryRun } from "@/lib/queryStore";
 import { turnstileSecretKey, verifyTurnstileToken, type TurnstileBindings } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Characters kept of each header the route stores.
+const HEADER_LIMIT = 512;
+
 // Records feedback on a run, with the run's query and outcome. Anyone can
-// post here: Turnstile, the size limits and a hidden field keep out bots.
+// post here: Turnstile, the size limits and a honeypot field keep out bots.
 export async function POST(request: NextRequest) {
   const env = (getCloudflareContext().env ?? {}) as TurnstileBindings;
   const secret = turnstileSecretKey(env);
@@ -18,14 +21,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "feedback is not set up" }, { status: 503 });
   }
 
-  // A declared length over the limit is refused before the body is read; the
-  // limit counts characters, and none takes more than 4 bytes.
-  const declaredLength = Number(request.headers.get("Content-Length") ?? "0");
-  if (declaredLength > BODY_LIMIT * 4) {
+  // Reading stops once the body is over its limit, so a large one is never held whole.
+  const text = await readBody(request.body);
+  if (text === null) {
     return NextResponse.json({ ok: false, error: "body too large" }, { status: 413 });
   }
 
-  const parsed = parseFeedbackRequest(await request.text());
+  const parsed = parseFeedbackRequest(text);
   switch (parsed.kind) {
     case "invalid":
       return NextResponse.json({ ok: false, error: parsed.error }, { status: parsed.status });
@@ -38,8 +40,13 @@ export async function POST(request: NextRequest) {
   const ip =
     request.headers.get("CF-Connecting-IP") ??
     request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim();
-  if (!(await verifyTurnstileToken(secret, parsed.token, ip))) {
-    return NextResponse.json({ ok: false, error: "verification failed" }, { status: 403 });
+  switch (await verifyTurnstileToken(secret, parsed.token, ip)) {
+    case "failed":
+      return NextResponse.json({ ok: false, error: "verification failed" }, { status: 403 });
+    case "unavailable":
+      return NextResponse.json({ ok: false, error: "verification unavailable" }, { status: 503 });
+    case "passed":
+      break;
   }
 
   const { outcome } = parsed;
@@ -55,8 +62,8 @@ export async function POST(request: NextRequest) {
         }),
     git_sha: process.env.GIT_SHA ?? "dev",
     ip,
-    user_agent: request.headers.get("User-Agent") ?? undefined,
-    client_id: request.headers.get("X-Client-ID") ?? undefined,
+    user_agent: request.headers.get("User-Agent")?.slice(0, HEADER_LIMIT),
+    client_id: request.headers.get("X-Client-ID")?.slice(0, HEADER_LIMIT),
     feedback: parsed.feedback,
   });
   return NextResponse.json({ ok: true });

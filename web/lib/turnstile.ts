@@ -20,21 +20,26 @@ export function turnstileSecretKey(bindings: TurnstileBindings): string | null {
   return bindings.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY ?? null;
 }
 
-/** Whether Cloudflare accepts the token. A token passes once: Cloudflare rejects it the second time. */
+/** What Cloudflare says of a token: "unavailable" when it could not be asked. */
+export type TurnstileVerdict = "passed" | "failed" | "unavailable";
+
+/** Asks Cloudflare about a token. A token passes once: Cloudflare rejects it the second time. */
 export async function verifyTurnstileToken(
   secret: string,
   token: string,
   ip: string | undefined,
   fetchImpl: typeof fetch = fetch,
-): Promise<boolean> {
+): Promise<TurnstileVerdict> {
   const form = new FormData();
   form.append("secret", secret);
   form.append("response", token);
   if (ip !== undefined) form.append("remoteip", ip);
-  const response = await fetchImpl(SITEVERIFY_URL, { method: "POST", body: form });
-  if (!response.ok) {
-    throw new Error(`Turnstile siteverify answered HTTP ${response.status}`);
+  try {
+    const response = await fetchImpl(SITEVERIFY_URL, { method: "POST", body: form });
+    if (!response.ok) return "unavailable";
+    const result = (await response.json()) as { success?: unknown };
+    return result.success === true ? "passed" : "failed";
+  } catch {
+    return "unavailable";
   }
-  const result = (await response.json()) as { success?: unknown };
-  return result.success === true;
 }
