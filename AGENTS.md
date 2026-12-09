@@ -37,6 +37,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
 - Check claims about what `main` does by running queries, not from summaries or memory.
 - A design doc fixes the language's mechanics; what each function does belongs in that function's page under `docs/language/`.
+- When a step needs the owner's own machine or accounts (a Cloudflare dashboard, a local login), queue a local session for it right away, with a standalone prompt, rather than listing manual options. If the owner says it did not start, queue it again rather than switching approach.
 - Long design discussions degrade. Once a design converges, hand off to a fresh session.
 - After a design changes, re-check each earlier point against the new design before restating it.
 - Before the spec of a sizable language feature merges, a spike implements it and checks every example in the spec.
@@ -173,7 +174,7 @@ These apply to every agent that prepares a PR:
   layer it appears in: the node, the text plan, the tooling export.
   Before pushing, check each new identifier against the name the code
   already uses for the same fact (the executor's `depth`,
-  `InputFrame.donor`, the `_lqp` suffix for nodes), and ask reviewers
+  `Context.input`, the `_lqp` suffix for nodes), and ask reviewers
   to check names too.
 - **Keep named intermediates.** Don't inline a well-named
   intermediate variable to save a line; but a local that only renames
@@ -184,7 +185,9 @@ These apply to every agent that prepares a PR:
   node in one record rather than parallel side tables, and name a dict
   from nodes to facts for the fact (`spans`), not for its keys
   (`nodes`). Error messages state the fact (`no field 'x'`); don't
-  add hints that guess the user's intent unless the owner asks. No
+  add hints that guess the user's intent unless the owner asks, and
+  don't complicate the code to make a message more precise yet. Put
+  code in a named module, not in a package's `__init__.py`. No
   compound boolean expressions in asserts or conditions: split them
   with an `if` (where ruff forbids the nested `if`, name the
   condition), but don't name simple arithmetic like
@@ -192,7 +195,8 @@ These apply to every agent that prepares a PR:
   constructors, not `dataclasses.replace`. A field that records a
   fact, such as a type's flags, has no default, so every construction
   states it. Give each block of a long function a one-line comment
-  saying what it does. Use an assignment expression for
+  saying what it does, and separate it from the next block by a blank
+  line. Use an assignment expression for
   check-and-return (`if (error := f(x)) is not None: return error`).
   Don't join two different behaviours in one condition
   (`if x is None or isinstance(x, E): return x`); use `match` or
@@ -233,8 +237,9 @@ These apply to every agent that prepares a PR:
 - **Generated files stay readable on GitHub.** Split a snapshot file
   by topic so each stays a few thousand lines: GitHub does not render a
   33k-line file.
-- **Reuse one parser in test helpers.** Building a `Parser` per query
-  recompiles the grammar and made the suite five times slower.
+- **Reuse one parser in test helpers and tools.** Building a `Parser`
+  per query recompiles the grammar: it made the suite five times
+  slower, and was 96% of querydiff's run time.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
 - **A new language capability reaches the site.** A PR that changes
@@ -250,7 +255,10 @@ These apply to every agent that prepares a PR:
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
-  than adding a "this works today" caveat beside it.
+  than adding a "this works today" caveat beside it. A fact has one
+  home page in `docs/` (see `docs/README.md`). Code and tests never
+  refer to a page in `docs/directions/`. Before editing a direction
+  page, ask the owner whether to.
 
 ## Orchestrated multi-PR work
 
