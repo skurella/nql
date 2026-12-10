@@ -23,10 +23,18 @@ pub enum Stage {
 pub struct Describing<'a> {
     pub source: &'a str,
     pub catalog_name: &'a str,
+    pub ast: Option<nql::syntax::ast::Expression>,
 }
 
 /// The description of `source` on the catalog called `catalog_name`.
 pub fn describe(source: &str, catalog_name: &str) -> String {
+    describe_stages(source, catalog_name).0
+}
+
+/// The description, and how many stages (of `ast`, `plan`, `result`) are
+/// implemented as far as the description reached: a stage that returned
+/// `None` is not implemented, and the description stops there.
+pub fn describe_stages(source: &str, catalog_name: &str) -> (String, Option<usize>) {
     let query = if source.contains('\n') {
         format!("query:\n{}", indent(source))
     } else {
@@ -36,19 +44,24 @@ pub fn describe(source: &str, catalog_name: &str) -> String {
     let mut describing = Describing {
         source,
         catalog_name,
+        ast: None,
     };
+    let mut not_implemented = None;
     let stages: [fn(&mut Describing) -> Option<Stage>; 3] = [ast::run, plan::run, result::run];
-    for stage in stages {
+    for (index, stage) in stages.into_iter().enumerate() {
         match stage(&mut describing) {
             Some(Stage::Continue(section)) => sections.push(section),
             Some(Stage::End(section)) => {
                 sections.push(section);
                 break;
             }
-            None => break,
+            None => {
+                not_implemented = Some(index);
+                break;
+            }
         }
     }
-    sections.join("\n")
+    (sections.join("\n"), not_implemented)
 }
 
 /// Python's `textwrap.indent(text.rstrip("\n"), "  ")`: a line that is blank

@@ -1,0 +1,210 @@
+// NQL grammar, as `python/nql/planner/grammar.lark`.
+
+use crate::syntax::ast::{Binder, Expression, Field, NamedArgument, Struct};
+use crate::syntax::lexer::{LexError, Tok};
+use crate::syntax::parser::{CallArg, Ctx};
+use crate::syntax::span::Span;
+
+grammar<'input>(ctx: &Ctx);
+
+extern {
+    type Location = usize;
+    type Error = LexError;
+
+    enum Tok<'input> {
+        "ident" => Tok::Ident(<&'input str>),
+        "int" => Tok::Int(<&'input str>),
+        "float" => Tok::Float(<&'input str>),
+        "string" => Tok::Str(<&'input str>),
+        "true" => Tok::True,
+        "false" => Tok::False,
+        "and" => Tok::And,
+        "or" => Tok::Or,
+        "not" => Tok::Not,
+        "compare" => Tok::Compare(<&'static str>),
+        "=>" => Tok::Arrow,
+        "|" => Tok::Pipe,
+        "??" => Tok::Coalesce,
+        "+" => Tok::Plus,
+        "-" => Tok::Minus,
+        "*" => Tok::Star,
+        "/" => Tok::Slash,
+        "//" => Tok::SlashSlash,
+        "%" => Tok::Percent,
+        "!" => Tok::Bang,
+        "(" => Tok::LParen,
+        ")" => Tok::RParen,
+        "[" => Tok::LBracket,
+        "]" => Tok::RBracket,
+        "{" => Tok::LBrace,
+        "}" => Tok::RBrace,
+        "," => Tok::Comma,
+        ":" => Tok::Colon,
+        "." => Tok::Dot,
+    }
+}
+
+pub Start: Expression = PipeExpr;
+
+// `x | e`: the loosest binary operator.
+PipeExpr: Expression = {
+    <l:@L> <input:PipeExpr> "|" <binder:Binder?> <body:OrExpr> <r:@R> =>
+        ctx.pipe(Span::new(l, r), input, binder, body),
+    OrExpr,
+};
+
+OrExpr: Expression = {
+    <l:@L> <a:OrExpr> "or" <b:AndExpr> <r:@R> => ctx.binary(Span::new(l, r), "or", a, b),
+    AndExpr,
+};
+
+AndExpr: Expression = {
+    <l:@L> <a:AndExpr> "and" <b:NotExpr> <r:@R> => ctx.binary(Span::new(l, r), "and", a, b),
+    NotExpr,
+};
+
+NotExpr: Expression = {
+    <l:@L> "not" <e:NotExpr> <r:@R> => ctx.unary(Span::new(l, r), "not", e),
+    Comparison,
+};
+
+Comparison: Expression = {
+    <l:@L> <a:CoalesceExpr> <op:"compare"> <b:CoalesceExpr> <r:@R> =>
+        ctx.binary(Span::new(l, r), op, a, b),
+    CoalesceExpr,
+};
+
+CoalesceExpr: Expression = {
+    <l:@L> <a:CoalesceExpr> "??" <b:Sum> <r:@R> => ctx.coalesce(Span::new(l, r), a, b),
+    Sum,
+};
+
+Sum: Expression = {
+    <l:@L> <a:Sum> "+" <b:Term> <r:@R> => ctx.binary(Span::new(l, r), "+", a, b),
+    <l:@L> <a:Sum> "-" <b:Term> <r:@R> => ctx.binary(Span::new(l, r), "-", a, b),
+    Term,
+};
+
+Term: Expression = {
+    <l:@L> <a:Term> "*" <b:Factor> <r:@R> => ctx.binary(Span::new(l, r), "*", a, b),
+    <l:@L> <a:Term> "/" <b:Factor> <r:@R> => ctx.binary(Span::new(l, r), "/", a, b),
+    <l:@L> <a:Term> "//" <b:Factor> <r:@R> => ctx.binary(Span::new(l, r), "//", a, b),
+    <l:@L> <a:Term> "%" <b:Factor> <r:@R> => ctx.binary(Span::new(l, r), "%", a, b),
+    Factor,
+};
+
+Factor: Expression = {
+    <l:@L> "-" <e:Factor> <r:@R> => ctx.unary(Span::new(l, r), "-", e),
+    Postfix,
+};
+
+// `x.body`: the body is applied to each element of `x`, and dots group to the
+// right. Outside a body, `x[p]` filters the whole expression before it, and
+// `x!` asserts it is present.
+Postfix: Expression = {
+    <l:@L> <source:Base> <body:Body> <r:@R> => ctx.dot(Span::new(l, r), source, body),
+    Base,
+};
+
+Base: Expression = {
+    <l:@L> <e:Postfix> "!" <r:@R> => ctx.assert_present(Span::new(l, r), e),
+    <l:@L> <operand:Base> <lb:@L> "[" <binder:Binder?> <e:PipeExpr> "]" <r:@R> =>
+        ctx.bracket(Span::new(l, r), operand, lb, binder, e),
+    Atom,
+};
+
+Body: Expression = {
+    <l:@L> <step:BracketedStep> <rest:Body> <r:@R> => ctx.dot(Span::new(l, r), step, rest),
+    BracketedStep,
+};
+
+// Inside a body, `[p]` applies to the step on its left.
+BracketedStep: Expression = {
+    <l:@L> <operand:BracketedStep> <lb:@L> "[" <binder:Binder?> <e:PipeExpr> "]" <r:@R> =>
+        ctx.bracket(Span::new(l, r), operand, lb, binder, e),
+    Step,
+};
+
+Step: Expression = {
+    <l:@L> "." <name:"ident"> <r:@R> => ctx.field_access(Span::new(l, r), name),
+    <l:@L> "." <s:StructRule> <r:@R> => ctx.struct_projection(Span::new(l, r), s),
+    <l:@L> "." "(" <binder:Binder?> <e:PipeExpr> ")" <r:@R> =>
+        ctx.value_projection(Span::new(l, r), binder, e),
+};
+
+Atom: Expression = {
+    <l:@L> <t:"float"> <r:@R> => ctx.float_literal(Span::new(l, r), t),
+    <l:@L> <t:"int"> <r:@R> => ctx.int_literal(Span::new(l, r), t),
+    <l:@L> <t:"string"> <r:@R> => ctx.text_literal(Span::new(l, r), t),
+    <l:@L> "true" <r:@R> => ctx.bool_literal(Span::new(l, r), true),
+    <l:@L> "false" <r:@R> => ctx.bool_literal(Span::new(l, r), false),
+    <l:@L> <name:"ident"> <m:@R> "(" <args:CallArgs> ")" <r:@R> =>
+        ctx.call(Span::new(l, r), name, Span::new(l, m), args),
+    <s:StructRule> => ctx.struct_expr(s),
+    <l:@L> "[" <elements:Elements?> "]" <r:@R> =>
+        ctx.list_literal(Span::new(l, r), elements.unwrap_or_default()),
+    "(" <e:PipeExpr> ")" => e,
+    <l:@L> <name:"ident"> <r:@R> => ctx.name_ref(Span::new(l, r), name),
+};
+
+// Positional arguments come before named ones.
+CallArgs: Vec<CallArg> = {
+    => Vec::new(),
+    <a:Positionals> => a,
+    <a:Positionals> "," => a,
+    <mut a:Positionals> "," <n:NamedArgs> => { a.extend(n); a },
+    <mut a:Positionals> "," <n:NamedArgs> "," => { a.extend(n); a },
+    NamedArgs,
+    <n:NamedArgs> "," => n,
+};
+
+Positionals: Vec<CallArg> = {
+    <e:PipeExpr> => vec![CallArg::Positional(e)],
+    <mut a:Positionals> "," <e:PipeExpr> => { a.push(CallArg::Positional(e)); a },
+};
+
+NamedArgs: Vec<CallArg> = {
+    <n:NamedArg> => vec![CallArg::Named(n)],
+    <mut a:NamedArgs> "," <n:NamedArg> => { a.push(CallArg::Named(n)); a },
+};
+
+NamedArg: NamedArgument = {
+    <l:@L> <name:"ident"> ":" <e:PipeExpr> <r:@R> =>
+        ctx.named_argument(Span::new(l, r), name, e),
+};
+
+// A list literal's elements.
+Elements: Vec<Expression> = {
+    <e:PipeExpr> => vec![e],
+    <mut a:Elements> "," <e:PipeExpr> => { a.push(e); a },
+    <a:Elements> "," => a,
+};
+
+// A struct: a struct literal, a projection's struct or a function argument.
+StructRule: Struct = {
+    <l:@L> "{" <binder:Binder?> <fields:Fields> "}" <r:@R> =>
+        ctx.struct_(Span::new(l, r), binder, fields),
+};
+
+Fields: Vec<Field> = {
+    => Vec::new(),
+    <a:FieldList> => a,
+    <a:FieldList> "," => a,
+};
+
+FieldList: Vec<Field> = {
+    <f:FieldRule> => vec![f],
+    <mut a:FieldList> "," <f:FieldRule> => { a.push(f); a },
+};
+
+FieldRule: Field = {
+    <l:@L> "*" <r:@R> => ctx.star(Span::new(l, r)),
+    <l:@L> <name:"ident"> <m:@R> ":" <e:PipeExpr> <r:@R> =>
+        ctx.named_field(Span::new(l, r), name, Span::new(l, m), e),
+    <l:@L> <e:PipeExpr> <r:@R> => ctx.keyless_field(Span::new(l, r), e),
+};
+
+// `name =>` names the input of a struct, body, bracket or pipe.
+Binder: Binder = {
+    <l:@L> <name:"ident"> <r:@R> "=>" => ctx.binder(Span::new(l, r), name),
+};
