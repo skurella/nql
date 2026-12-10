@@ -1,0 +1,156 @@
+//! The schema catalog (names with their types and values) and the type
+//! catalog (primitives, conversions, literals).
+
+use std::collections::{HashMap, HashSet};
+
+use crate::types::element::{Element, PrimitiveType, BOOL_NAME};
+use crate::types::ty::NqlType;
+use crate::types::value::{LiteralForm, Value};
+
+/// Names no type catalog may declare: the language's own types.
+pub const RESERVED_NAMES: [&str; 3] = [BOOL_NAME, "struct", "list"];
+
+/// A conversion's implementation: converts one value that is present and
+/// not an error value; `Err` gives an error value.
+pub type ConversionKernel = fn(&Value) -> Result<Value, String>;
+
+/// The declaration that a value of `source` can become a value of `target`.
+/// `implicit` says whether the LQP builder may insert it as an implicit cast;
+/// otherwise only an explicit cast uses it.
+#[derive(Clone, Debug)]
+pub struct Conversion {
+    pub source: PrimitiveType,
+    pub target: PrimitiveType,
+    pub implicit: bool,
+    pub apply: ConversionKernel,
+}
+
+impl Conversion {
+    pub fn new(
+        source: PrimitiveType,
+        target: PrimitiveType,
+        implicit: bool,
+        apply: ConversionKernel,
+    ) -> Conversion {
+        assert!(
+            source != target,
+            "a conversion of {} to itself",
+            source.name()
+        );
+        Conversion {
+            source,
+            target,
+            implicit,
+            apply,
+        }
+    }
+}
+
+/// The primitives a query's values can have besides `bool`, the conversions
+/// between primitives, and the type and value of each literal form: `3`,
+/// `3.0` (also `.5`, `1e3`) and `"three"`. Each type catalog says by `literal`
+/// what its literals are.
+pub trait TypeCatalog: Send + Sync {
+    fn primitives(&self) -> &[PrimitiveType];
+
+    fn conversions(&self) -> &[Conversion];
+
+    /// The type and value of a literal written in `form` (`Int`, `Float` or
+    /// `Text`; a `bool` literal is the language's), whose value the parser
+    /// read.
+    fn literal(&self, form: LiteralForm, value: &Value) -> (NqlType, Value);
+
+    /// The conversion declared from `source` to `target`, implicit or not.
+    fn conversion(&self, source: &PrimitiveType, target: &PrimitiveType) -> Option<Conversion> {
+        self.conversions()
+            .iter()
+            .find(|c| &c.source == source && &c.target == target)
+            .cloned()
+    }
+
+    /// The conversion declared implicit from `source` to `target`: None also
+    /// where either is a struct, since conversions are between primitives.
+    fn implicit_conversion(&self, source: &Element, target: &Element) -> Option<Conversion> {
+        let (Element::Primitive(source), Element::Primitive(target)) = (source, target) else {
+            return None;
+        };
+        self.conversion(source, target).filter(|c| c.implicit)
+    }
+}
+
+/// The checks of a type catalog's construction (Python's `__post_init__`):
+/// primitives are unique and not reserved, and each conversion is between
+/// declared primitives (`bool` included) and declared once.
+pub fn check_type_catalog(catalog: &dyn TypeCatalog) {
+    let names: Vec<&str> = catalog.primitives().iter().map(|p| p.name()).collect();
+    let unique: HashSet<&str> = names.iter().copied().collect();
+    assert!(
+        names.len() == unique.len(),
+        "a primitive is declared twice: {names:?}"
+    );
+    let mut reserved: Vec<&str> = RESERVED_NAMES
+        .iter()
+        .copied()
+        .filter(|name| unique.contains(name))
+        .collect();
+    reserved.sort_unstable();
+    assert!(
+        reserved.is_empty(),
+        "reserved names declared as primitives: {reserved:?}"
+    );
+
+    let declared = |p: &PrimitiveType| p.is_bool() || unique.contains(p.name());
+    let mut pairs = HashSet::new();
+    for conversion in catalog.conversions() {
+        for end in [&conversion.source, &conversion.target] {
+            assert!(
+                declared(end),
+                "conversion end {} is not declared",
+                end.name()
+            );
+        }
+        assert!(
+            pairs.insert((conversion.source.clone(), conversion.target.clone())),
+            "a conversion is declared twice"
+        );
+    }
+}
+
+/// The names the query can read, each with its type and value, in
+/// registration order.
+#[derive(Clone, Debug, Default)]
+pub struct SchemaCatalog {
+    order: Vec<String>,
+    entries: HashMap<String, (NqlType, Value)>,
+}
+
+impl SchemaCatalog {
+    pub fn new() -> SchemaCatalog {
+        SchemaCatalog::default()
+    }
+
+    /// Registers `name`; registering a name again replaces its entry and
+    /// keeps its position.
+    pub fn register(&mut self, name: &str, ty: NqlType, value: Value) {
+        if self.entries.insert(name.to_string(), (ty, value)).is_none() {
+            self.order.push(name.to_string());
+        }
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.entries.contains_key(name)
+    }
+
+    pub fn get_type(&self, name: &str) -> Option<&NqlType> {
+        self.entries.get(name).map(|(ty, _)| ty)
+    }
+
+    pub fn get_value(&self, name: &str) -> Option<&Value> {
+        self.entries.get(name).map(|(_, value)| value)
+    }
+
+    /// The registered entry names, in registration order.
+    pub fn names(&self) -> &[String] {
+        &self.order
+    }
+}

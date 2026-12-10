@@ -1,0 +1,213 @@
+//! The plan's text: types (`TypeFormatter`) and SSA-style nodes
+//! (`format_lqp`).
+
+use std::collections::HashMap;
+
+use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::slots::slots;
+use crate::types::cardinality::{Alignment, Axis};
+use crate::types::element::Element;
+use crate::types::ty::NqlType;
+use crate::types::value::format_literal;
+use crate::types::walk::{walk_type, Walker};
+
+/// Writes types as text, naming alignments A, B, ... in first-seen order; an
+/// alignment keeps its name for the life of the formatter.
+#[derive(Default)]
+pub struct TypeFormatter {
+    alignment_names: HashMap<Alignment, String>,
+}
+
+impl TypeFormatter {
+    pub fn new() -> TypeFormatter {
+        TypeFormatter::default()
+    }
+
+    /// `element @ (A, B)`. An optional element is `element?`, and a list
+    /// that may be null marks its axis's alignment: `int @ (A?,)` is an
+    /// optional list, `int @ (A, B?)` a list of optional lists.
+    pub fn format(&mut self, ty: &NqlType) -> String {
+        walk_type(ty, &mut FormatWalker(self))
+    }
+
+    fn format_cardinality(&mut self, cardinality: &[Axis]) -> String {
+        if cardinality.is_empty() {
+            return String::new();
+        }
+        let names = self.alignment_names(cardinality);
+        let parts: Vec<String> = names
+            .iter()
+            .zip(cardinality)
+            .map(|(name, axis)| format!("{name}{}", if axis.optional { "?" } else { "" }))
+            .collect();
+        let parts = parts.join(", ");
+        if cardinality.len() == 1 {
+            format!(" @ ({parts},)")
+        } else {
+            format!(" @ ({parts})")
+        }
+    }
+
+    /// Names for the cardinality's alignments, outermost first; an alignment
+    /// keeps its name for the life of this formatter.
+    pub fn alignment_names(&mut self, cardinality: &[Axis]) -> Vec<String> {
+        cardinality
+            .iter()
+            .map(|axis| self.alignment_name(&axis.alignment))
+            .collect()
+    }
+
+    fn alignment_name(&mut self, alignment: &Alignment) -> String {
+        if let Some(name) = self.alignment_names.get(alignment) {
+            return name.clone();
+        }
+        let mut n = self.alignment_names.len() + 1;
+        let mut name = String::new();
+        while n > 0 {
+            let remainder = (n - 1) % 26;
+            n = (n - 1) / 26;
+            name.insert(0, char::from(b'A' + remainder as u8));
+        }
+        self.alignment_names.insert(alignment.clone(), name.clone());
+        name
+    }
+}
+
+struct FormatWalker<'a>(&'a mut TypeFormatter);
+
+impl Walker<String> for FormatWalker<'_> {
+    // Names the alignments outermost first, before the fields'.
+    fn enter(&mut self, ty: &NqlType) {
+        self.0.alignment_names(&ty.cardinality);
+    }
+
+    fn leave(&mut self, ty: &NqlType, fields: Vec<String>) -> String {
+        let cardinality = self.0.format_cardinality(&ty.cardinality);
+        let mut base = match &ty.element {
+            Element::Primitive(p) => p.name().to_string(),
+            Element::Struct(s) => {
+                let entries: Vec<String> = s
+                    .fields
+                    .iter()
+                    .zip(&fields)
+                    .map(|(field, text)| format!("{}: {text}", field.name))
+                    .collect();
+                format!("{{{}}}", entries.join(", "))
+            }
+        };
+        if ty.optional {
+            base.push('?');
+        }
+        base + &cardinality
+    }
+}
+
+/// Serializes the plan below `root` to SSA-style text: one node per line,
+/// post-order depth first, shared nodes emitted once and referenced by `%N`
+/// elsewhere, where `N` is the node's position in the walk. Pass the
+/// `type_formatter` to share its alignment names with other output.
+pub fn format_lqp(plan: &Plan, root: NodeId, type_formatter: &mut TypeFormatter) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut numbered: HashMap<NodeId, usize> = HashMap::new();
+    // Each frame is a node and the children of its slots not yet visited.
+    let mut stack: Vec<(NodeId, Vec<NodeId>, usize)> = Vec::new();
+    if !numbered.contains_key(&root) {
+        let children = slots(plan.kind(root))
+            .into_iter()
+            .map(|s| s.child)
+            .collect();
+        stack.push((root, children, 0));
+    }
+    while let Some((node, children, next)) = stack.last_mut() {
+        if let Some(&child) = children.get(*next) {
+            *next += 1;
+            if !numbered.contains_key(&child) {
+                let grandchildren = slots(plan.kind(child))
+                    .into_iter()
+                    .map(|s| s.child)
+                    .collect();
+                stack.push((child, grandchildren, 0));
+            }
+            continue;
+        }
+        let node = *node;
+        stack.pop();
+        let line = format_node(plan, node, &numbered, type_formatter);
+        numbered.insert(node, lines.len());
+        lines.push(format!("%{} = {line}", lines.len()));
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
+}
+
+/// A node's text after `%N = `, whose children are numbered.
+fn format_node(
+    plan: &Plan,
+    id: NodeId,
+    numbered: &HashMap<NodeId, usize>,
+    type_formatter: &mut TypeFormatter,
+) -> String {
+    let r = |child: &NodeId| format!("%{}", numbered[child]);
+    let node = plan.node(id);
+    let expr = match &node.kind {
+        NodeKind::Literal { value } => format!("literal {}", format_literal(value)),
+        NodeKind::Scan { key } => format!("scan \"{key}\""),
+        NodeKind::Projection { fields, input } => {
+            let fields: Vec<String> = fields
+                .iter()
+                .map(|(name, child)| format!("{name}: {}", r(child)))
+                .collect();
+            let input = input
+                .as_ref()
+                .map(|child| format!(" from {}", r(child)))
+                .unwrap_or_default();
+            format!("projection{input} {{{}}}", fields.join(", "))
+        }
+        NodeKind::ListLiteral { elements, depth } => {
+            let elements: Vec<String> = elements.iter().map(r).collect();
+            format!("list_literal [{}] depth {depth}", elements.join(", "))
+        }
+        NodeKind::FieldAccess {
+            producer,
+            field_name,
+        } => format!("field_access {} \"{field_name}\"", r(producer)),
+        NodeKind::Lift {
+            producer,
+            donor,
+            zip_depth,
+        } => format!("lift {} to {} zip_depth {zip_depth}", r(producer), r(donor)),
+        NodeKind::Filter { input, predicate } => {
+            format!("filter {} by {}", r(input), r(predicate))
+        }
+        NodeKind::GroupBy { input, key } => format!("group {} by {}", r(input), r(key)),
+        NodeKind::Flatten { input } => format!("flatten {}", r(input)),
+        NodeKind::BinaryExpr {
+            signature,
+            left,
+            right,
+        } => format!("binary_expr {} {} {}", signature.name(), r(left), r(right)),
+        NodeKind::UnaryExpr { signature, operand } => {
+            format!("unary_expr {} {}", signature.name(), r(operand))
+        }
+        NodeKind::Aggregate { signature, operand } => {
+            format!("aggregate {} {}", signature.declared_by.name(), r(operand))
+        }
+        NodeKind::Cast { operand, .. } => {
+            let target = NqlType::new(
+                node.output_type.element.clone(),
+                Vec::new(),
+                node.output_type.optional,
+            );
+            format!("cast {} to {}", r(operand), type_formatter.format(&target))
+        }
+        NodeKind::Coalesce { value, fallback } => {
+            format!("coalesce {} {}", r(value), r(fallback))
+        }
+        NodeKind::HasValue { operand } => format!("has_value {}", r(operand)),
+        NodeKind::AssertPresent { operand, depth } => {
+            format!("assert_present {} depth {depth}", r(operand))
+        }
+    };
+    format!("{expr} : {}", type_formatter.format(&node.output_type))
+}
