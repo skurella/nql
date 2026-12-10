@@ -719,12 +719,22 @@ errors and snippets rest on the generated-query comparisons below:
 Two corpus queries match only through the int-literal departure rule.
 
 Parse comparison, `python/tools/parse_diff.py` (random tokens, grammar
-built, mutations; classified by both sides, unclassified printed), seed 4,
-50,000 queries: 48,576 identical, 1,424 differ, 0 unclassified: `=>` one
-token 735, keyword before `:` 310, `x.1` split 219, Python crashes 60,
-keyword prefix of a name (`1 andy`, `20and24`) 35, int literal past 64
-bits 33, keyword where only a name fits (`f(a: 0, true)`) 22, text escapes
-7, depth limit 3. Seeds 2, 3, 5 (160,000 more): 0 unclassified.
+built, mutations; every rule checks both sides' error token, position and
+the source there; unclassified differences printed and failing):
+
+| Category | 150,000 queries, seed 7 | 50,000, seed 4 |
+| --- | --- | --- |
+| identical | 146,013 (25,529 parse in both) | 48,576 (8,419) |
+| keyword before `:` (decision 3) | 2,593 | 902 |
+| `=>` one token (decision 3) | 571 | 203 |
+| `x.1` split (decision 3) | 399 | 161 |
+| text escapes (decision 4) | 161 | 66 |
+| keyword prefix of a name, `1 andy` (decision 3) | 136 | 41 |
+| int literal past 64 bits (decision 7) | 78 | 33 |
+| keyword where only a name fits (decision 3) | 40 | 14 |
+| raw line break in a literal (decision 18) | 5 | 0 |
+| depth limit (decision 5) | 4 | 4 |
+| unclassified | 0 | 0 |
 
 Reviews by area (Fable), with the differential runs they made:
 
