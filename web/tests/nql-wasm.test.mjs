@@ -171,8 +171,9 @@ test("a panic describing the schema leaves the compiler without a schema, on a n
 
 test("a RangeError from the engine's stack is handled as a trap", async () => {
   const fresh = await freshCompiler();
-  const real = fresh.session;
-  fresh.session = { ...real, run: () => { throw new RangeError("Maximum call stack size exceeded"); }, check: real.check.bind(real) };
+  const session = panickingSession(fresh.session, fresh.currentGlue, []);
+  session.run = () => { throw new RangeError("Maximum call stack size exceeded"); };
+  fresh.session = session;
   await quietly(async () => {
     assert.throws(() => fresh.runQuery("1"), RangeError);
     await fresh.ready();

@@ -1,7 +1,8 @@
-//! The playground bridge: a `Session` over one catalog whose `run`, `check`
-//! and `schema` return what the Python bridge's `run_nql`, `nql_check` and
-//! `describe_schema` return (`bridge.rs` makes the data, this file hands it
-//! to JS).
+//! The playground bridge: a `Session` over one catalog whose `run` and
+//! `run_facts` (together `run_nql`'s result), `check` and `check_spans`
+//! (together `nql_check`'s) and `schema` return what the Python bridge's
+//! `run_nql`, `nql_check` and `describe_schema` return (`bridge.rs` makes
+//! the data, this file hands it to JS).
 //!
 //! A panic is a trap (`panic = "abort"`), so a Rust bug stops the query, not
 //! the page: the JS wrapper (`web/lib/nqlWasmRuntime.ts`) rebuilds the

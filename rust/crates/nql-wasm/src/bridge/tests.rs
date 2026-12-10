@@ -52,6 +52,8 @@ fn errors_have_kind_message_span_and_snippet() {
     let run = to_json(&sample().run("{x: 1}.{a: y}"));
     assert_eq!(run["error"]["kind"], json!("annotation"));
     let run = to_json(&sample().run("1 // 0"));
+    let keys: Vec<&String> = run.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["ok", "error"]);
     assert_eq!(
         run["error"],
         json!({"kind": "execution", "message": "division by zero", "span": null, "snippet": null})

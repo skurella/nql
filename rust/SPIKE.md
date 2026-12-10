@@ -516,8 +516,11 @@ comparison with Python on generated queries.
   `wasm-bindgen-cli` installed by `cargo install --locked`; one
   `--target web` build used by the browser and by Node through
   `initSync`): a `Session` built from a catalog's `corpus.json` entry,
-  with `run(query)`, `check(query)` and `schema()` returning what the
-  Python bridge's `run_nql`, `nql_check` and `describe_schema` return.
+  with `run(query)` + `run_facts(query)` (`run_nql`'s result: the
+  result or error, then the optional plan graph and result type),
+  `check(query)` + `check_spans(query)` (`nql_check`'s: the error, then
+  the hover spans) and `schema()` returning what the Python bridge's
+  `run_nql`, `nql_check` and `describe_schema` return.
   Contract: optional keys (`detail`, `zip_depth`, `depth`, `span`,
   `shape`, `fields`) omitted; `error.span`, `error.snippet`,
   `check.error`, `check.spans` `null` per `types.ts`; results written by
@@ -567,6 +570,16 @@ comparison with Python on generated queries.
 ### C6/C7 amendments (plan review round 2)
 
 These override the two sections above where they differ.
+
+- **Strict raw comparison.** The snapshot test also compares the raw
+  `run`, `check` and `schema` values of Pyodide and Rust
+  (`tests/support/strictCompare.mjs`): same type, `Object.is` equality
+  (so `-0`, NaN and bigint vs number differ), same keys in the same
+  order, plain objects only. The snapshot text alone cannot see these.
+- **Cache header.** `/nql/*` is served `Cache-Control: immutable`
+  (hashed names).
+- **Glue instances.** Every glue import after the first takes a fresh
+  URL, so each compiler and each rebuild has an instance of its own.
 
 - **Absent values.** `plan_graph` and `result_type` are omitted when they
   cannot be computed (Pyodide gives `undefined`); `check.spans` and

@@ -123,7 +123,10 @@ impl Bridge {
     #[cfg(test)]
     pub fn run(&self, query: &str) -> Data {
         let mut run = self.run_core(query);
-        if let (Data::Object(entries), Data::Object(facts)) = (&mut run, self.run_facts(query)) {
+        let ok = matches!(&run, Data::Object(entries) if entries.iter().any(|(key, value)| key == "ok" && matches!(value, Data::Bool(true))));
+        if let (true, Data::Object(entries), Data::Object(facts)) =
+            (ok, &mut run, self.run_facts(query))
+        {
             entries.extend(facts);
         }
         run

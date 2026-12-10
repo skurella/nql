@@ -145,6 +145,25 @@ describe("wasm", () => {
     });
   }
 
+  // Values the snapshot text cannot tell apart, through the strict comparison.
+  const STRICT_QUERIES = [
+    { catalog: "sample", queries: ["1e999", "-1e999", "1e999 - 1e999", "-0.0", "9007199254740993 + 0", "{a: 1e999 - 1e999, b: -0.0}", "[1e999 - 1e999, -0.0, 1.5]"] },
+    { catalog: "CAST_QUERIES", queries: ["big", "{x: big, y: -0.0}", "[big, big]"] },
+  ];
+  for (const { catalog, queries } of STRICT_QUERIES) {
+    test(`strict raw comparison: ${catalog}`, () => {
+      const problems = [];
+      for (const query of queries) {
+        const python = { run: pyodideRun(pyodide.run(catalog, query), wasm.glue.rust_literals_of_python_plan), check: pyodideCheck(pyodide.check(catalog, query)) };
+        const rust = { run: wasm.run(catalog, query), check: wasm.check(catalog, query) };
+        const difference = strictDifference(python, rust);
+        counts.strictCompared++;
+        if (difference !== null) problems.push(`${JSON.stringify(query)}: the raw values differ at ${difference}`);
+      }
+      assert.deepEqual(problems, []);
+    });
+  }
+
   for (const name of schemaCatalogs) {
     test(`schema panel: ${name} catalog`, () => {
       const entry = committed[`schema panel: ${name} catalog 1`];
@@ -163,6 +182,7 @@ describe("wasm", () => {
   });
 
   after(() => {
+    assert.ok(counts.strictCompared > 0);
     console.log(`wasm vs the committed snapshot: ${counts.matched} matched, ${counts.divergentListed} divergent (listed), ${counts.failing} failing; raw values compared strictly: ${counts.strictCompared} queries, ${counts.strictSchemas} schemas`);
   });
 });

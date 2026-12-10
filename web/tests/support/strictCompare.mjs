@@ -23,9 +23,15 @@ export function strictDifference(expected, actual, path = "$") {
       return null;
     }
     case "object": {
+      for (const value of [expected, actual]) {
+        const prototype = Object.getPrototypeOf(value);
+        if (prototype !== Object.prototype && prototype !== null) return `${path}: not a plain object`;
+      }
       const expectedKeys = Object.keys(expected);
       const actualKeys = Object.keys(actual);
-      if (expectedKeys.join("\0") !== actualKeys.join("\0")) return `${path}: keys [${expectedKeys}] vs [${actualKeys}]`;
+      if (expectedKeys.length !== actualKeys.length || expectedKeys.some((key, index) => key !== actualKeys[index])) {
+        return `${path}: keys ${JSON.stringify(expectedKeys)} vs ${JSON.stringify(actualKeys)}`;
+      }
       for (const key of expectedKeys) {
         const difference = strictDifference(expected[key], actual[key], `${path}.${key}`);
         if (difference !== null) return difference;
