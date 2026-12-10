@@ -49,7 +49,11 @@ def with_fresh_first_lists(nql_type: NqlType, origin: Minted) -> NqlType:
                 # A first list: a fresh alignment, one per alignment it had.
                 if first.alignment not in fresh:
                     fresh[first.alignment] = Alignment(origin)
-                axis = Axis(fresh[first.alignment], optional=first.optional)
+                axis = Axis(
+                    fresh[first.alignment],
+                    optional=first.optional,
+                    descending=first.descending,
+                )
                 return NqlType(here.element, (axis, *rest), optional=here.optional)
             case _:
                 # Not a list: rebuilt from its fields.

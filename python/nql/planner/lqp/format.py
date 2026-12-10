@@ -17,7 +17,9 @@ class TypeFormatter:
     def format(self, nql_type: NqlType) -> str:
         """`element @ (A, B)`. An optional element is `element?`, and a list
         that may be null marks its axis's alignment: `int @ (A?,)` is an
-        optional list, `int @ (A, B?)` a list of optional lists."""
+        optional list, `int @ (A, B?)` a list of optional lists. A list that
+        `desc` marked shows it in brackets after the alignment, before any `?`:
+        `int @ (A[desc],)`."""
 
         # Names the alignments outermost first, before the fields'.
         def enter(here: NqlType) -> None:
@@ -41,7 +43,7 @@ class TypeFormatter:
             return ""
         names = self.alignment_names(cardinality)
         parts = ", ".join(
-            name + ("?" if axis.optional else "")
+            name + ("[desc]" if axis.descending else "") + ("?" if axis.optional else "")
             for name, axis in zip(names, cardinality, strict=True)
         )
         suffix = f"({parts},)" if len(cardinality) == 1 else f"({parts})"
@@ -103,6 +105,13 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"group {self.visit(input_node)} by {self.visit(key_node)}"
             case lqp.FlattenNode(input=input_node):
                 expr = f"flatten {self.visit(input_node)}"
+            case lqp.SortNode(input=input_node, key=key_node):
+                expr = f"sort {self.visit(input_node)} by {self.visit(key_node)}"
+            case lqp.PrefixNode(input=input_node):
+                expr = f"prefix {self.visit(input_node)}"
+            case lqp.DirectionNode(input=input_node, descending=descending):
+                direction = "desc" if descending else "asc"
+                expr = f"{direction} {self.visit(input_node)}"
             case lqp.BinaryExprNode(signature=signature, left=left, right=right):
                 expr = (
                     f"binary_expr {signature.declared_by.name}"

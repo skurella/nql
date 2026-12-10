@@ -22,7 +22,14 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import default_catalog
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.cardinality import (
+    Alignment,
+    Axis,
+    Cardinality,
+    Minted,
+    same_cardinality,
+    without_directions,
+)
 from nql.types.catalog import TypeCatalog
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import (
@@ -104,6 +111,10 @@ class Builder:
         # span yet. A call nested in the argument must not give them its own
         # span.
         self._argument_inputs: set[lqp.LQPNode] = set()
+        # The default arguments the builder synthesized, kept alive for its
+        # lifetime: a default visited like a written argument is recorded in
+        # `_built` by `id`, which a later default must not reuse.
+        self._default_arguments: list[ast.Expression] = []
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, Scope.root(self._catalog))
@@ -247,12 +258,19 @@ class Builder:
         dot's body or a filter predicate. Its input is `input_lqp` when that
         is all of its cardinality, and otherwise a donor, a projection
         without fields at that cardinality, one `{}` per row, so each field of
-        the element is a list."""
+        the element is a list. The context's lists are ascending: what is
+        built per row is a new value, and it takes its cardinality from the
+        context, so the donor drops the direction of a marked input."""
         cardinality = input_lqp.output_type.cardinality
-        if depth == len(cardinality):
+        is_marked = any(axis.descending for axis in cardinality[:depth])
+        if depth == len(cardinality) and not is_marked:
             return Context(input_lqp)
         donor = lqp.ProjectionNode(
-            output_type=NqlType(StructType(fields=()), cardinality[:depth], optional=False),
+            output_type=NqlType(
+                StructType(fields=()),
+                without_directions(cardinality[:depth], depth),
+                optional=False,
+            ),
             fields=(),
             input=input_lqp,
         )
@@ -276,9 +294,19 @@ class Builder:
         key = (producer, field_name)
         if key not in self._field_accesses:
             producer_struct = struct_element(producer.output_type)
+            field_type = effective_field_type(
+                producer_struct.get_field(field_name).field_type, producer.output_type
+            )
+            # The list of a field's values is a new list, so it drops the
+            # direction of the producer's lists; the field's own lists keep
+            # theirs.
             self._field_accesses[key] = lqp.FieldAccessNode(
-                output_type=effective_field_type(
-                    producer_struct.get_field(field_name).field_type, producer.output_type
+                output_type=NqlType(
+                    field_type.element,
+                    without_directions(
+                        field_type.cardinality, len(producer.output_type.cardinality)
+                    ),
+                    optional=field_type.optional,
                 ),
                 producer=producer,
                 field_name=field_name,
@@ -311,7 +339,9 @@ class Builder:
                 " write it inside a value projection, e.g. items.(count * price)",
                 node.span,
             )
-        cardinality = left_type.cardinality if left_is_list else right_type.cardinality
+        # An operator gives a new list, so its result is ascending.
+        list_cardinality = left_type.cardinality if left_is_list else right_type.cardinality
+        cardinality = without_directions(list_cardinality, len(list_cardinality))
         # The shorter operand is one value per row of the context: pair it
         # with those rows.
         lifted_left = self._lift_operand(left, right, node.left.span)
@@ -337,8 +367,11 @@ class Builder:
         if signature is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
+            # An operator gives a new list, so its result is ascending.
             output_type=NqlType(
-                signature.result, operand_type.cardinality, optional=operand_type.optional
+                signature.result,
+                without_directions(operand_type.cardinality, len(operand_type.cardinality)),
+                optional=operand_type.optional,
             ),
             signature=signature,
             operand=operand,
@@ -387,7 +420,12 @@ class Builder:
             case _:
                 raise mismatch
         return lqp.CoalesceNode(
-            output_type=NqlType(element, value_type.cardinality, optional=fallback_type.optional),
+            # An operator gives a new list, so its result is ascending.
+            output_type=NqlType(
+                element,
+                without_directions(value_type.cardinality, len(value_type.cardinality)),
+                optional=fallback_type.optional,
+            ),
             value=value,
             fallback=fallback,
             to_float=to_float,
@@ -543,6 +581,9 @@ class Builder:
             *(parameter.name for parameter in function.positional_parameters),
             *(named_arg.name for named_arg in node.named_args),
         }
+        self._default_arguments.extend(
+            argument for name, argument in arguments.items() if name not in given_parameters
+        )
         # Per function argument applied so far, the span of the field that
         # produced each output field.
         function_spans: dict[str, dict[str, Span]] = {}
@@ -559,6 +600,10 @@ class Builder:
             @property
             def context(self) -> Cardinality:
                 return scope.context.cardinality
+
+            @property
+            def type_catalog(self) -> TypeCatalog:
+                return builder._type_catalog
 
             def argument(self, name: str) -> lqp.LQPNode:
                 assert parameters[name].scoping is Scoping.VALUE
@@ -616,6 +661,43 @@ class Builder:
                 function_spans[name] = spans
                 return projection
 
+            def apply_expression(self, name: str, to: lqp.LQPNode) -> lqp.LQPNode:
+                parameter = parameters[name]
+                assert parameter.scoping is Scoping.ELEMENT
+                expression = arguments[name]
+                # A parameter with an example takes a struct.
+                if parameter.example and not isinstance(expression, ast.Struct):
+                    raise AnnotationError(
+                        f"'{name}:' must be a struct, e.g. {name}: {parameter.example}",
+                        expression.span,
+                    )
+                builder._argument_inputs.add(to)
+                # Evaluated once per immediate element of `to`, as the body
+                # of `to.(...)` is: one axis past K, with the element's
+                # fields in scope and `it` the element.
+                element_context = builder._step_context(
+                    to, len(scope.context.cardinality) + 1, expression.span
+                )
+                match expression:
+                    case ast.Struct(binder=binder, fields=fields):
+                        # A struct argument may start with a binder, which
+                        # names the element, as `group`'s `by:` may.
+                        element_scope = builder._element_scope(
+                            to, scope, element_context, binder=binder
+                        )
+                        projection, spans = builder._visit_struct(fields, element_scope)
+                        builder._spans.setdefault(projection, expression.span)
+                        if name in given_parameters:
+                            builder._built[id(expression)] = projection
+                            builder._record_binder(binder, to)
+                        function_spans[name] = spans
+                        return projection
+                    case _:
+                        return builder.visit(
+                            expression,
+                            builder._element_scope(to, scope, element_context, binder=None),
+                        )
+
             def set_span(self, node: lqp.LQPNode, span: Span) -> None:
                 builder._spans[node] = span
 
@@ -668,7 +750,11 @@ class Builder:
                 input_type.element,
                 (
                     *input_cardinality[: depth - 1],
-                    Axis(Alignment(Minted.ROWS), optional=input_cardinality[depth - 1].optional),
+                    Axis(
+                        Alignment(Minted.ROWS),
+                        optional=input_cardinality[depth - 1].optional,
+                        descending=input_cardinality[depth - 1].descending,
+                    ),
                     *input_cardinality[depth:],
                 ),
                 optional=input_type.optional,
@@ -806,8 +892,11 @@ class Builder:
                         raise AnnotationError(f"duplicate field {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)
 
+        # The structs are new values, so their list is ascending.
         output_type = NqlType(
-            StructType(fields=tuple(out_fields)), input_cardinality, optional=False
+            StructType(fields=tuple(out_fields)),
+            without_directions(input_cardinality, len(input_cardinality)),
+            optional=False,
         )
         projection = lqp.ProjectionNode(
             output_type=output_type,

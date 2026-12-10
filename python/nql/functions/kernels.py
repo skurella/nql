@@ -7,10 +7,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import cast, overload
+from typing import Any, cast, overload
 
 from nql.errors import ExecutionError
 from nql.functions.signatures import Signature, bind_signatures, check_signatures
+from nql.types.catalog import TypeCatalog
+from nql.types.element import ElementType, PrimitiveType, StructType
 from nql.types.type import NqlType
 from nql.values import ErrorValue, Value, error_among
 
@@ -123,3 +125,66 @@ class AggregateSignature:
     element: NqlType
     result: NqlType
     apply: AggregateApply
+
+
+class _Reversed:
+    """A sort key that orders in reverse: a descending direction."""
+
+    __slots__ = ("key",)
+
+    def __init__(self, key: object) -> None:
+        self.key = key
+
+    def __lt__(self, other: _Reversed) -> bool:
+        return cast(Any, other.key) < self.key
+
+    def __eq__(self, other: object) -> bool:
+        match other:
+            case _Reversed(key=other_key):
+                return self.key == other_key
+            case _:
+                return False
+
+    def __hash__(self) -> int:
+        return hash(self.key)
+
+
+type SortKey = Callable[[Value], Any]
+
+
+def sort_key(element: ElementType, type_catalog: TypeCatalog, *, descending: bool) -> SortKey:
+    """A Python sort key for values of `element`, an orderable element (see
+    `orderability_problem`): a primitive's present values as its type
+    catalog orders them, a struct field by field, each ascending; null after
+    every present value; and all of it reversed when `descending` (the
+    language's rules)."""
+    present_key: SortKey
+    match element:
+        case PrimitiveType():
+            present_key = type_catalog.present_key(element)
+        case StructType(fields=fields):
+            present_key = struct_sort_key(
+                tuple(
+                    (field.name, sort_key(field.field_type.element, type_catalog, descending=False))
+                    for field in fields
+                )
+            )
+
+    def ascending_key(value: Value) -> Any:
+        if value is None:
+            return (1,)
+        return (0, present_key(value))
+
+    if descending:
+        return lambda value: _Reversed(ascending_key(value))
+    return ascending_key
+
+
+def struct_sort_key(field_keys: tuple[tuple[str, SortKey], ...]) -> SortKey:
+    """A sort key for a struct, by its fields in order, each by its key."""
+
+    def key(value: Value) -> Any:
+        assert isinstance(value, dict)
+        return tuple(field_key(value[name]) for name, field_key in field_keys)
+
+    return key

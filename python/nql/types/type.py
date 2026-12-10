@@ -119,7 +119,10 @@ def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:
     if struct_type.optional:
         if field_cardinality:
             first, *rest = field_cardinality
-            field_cardinality = (Axis(first.alignment, optional=True), *rest)
+            field_cardinality = (
+                Axis(first.alignment, optional=True, descending=first.descending),
+                *rest,
+            )
         else:
             element_optional = True
     return NqlType(
@@ -167,7 +170,7 @@ def present_at(nql_type: NqlType, depth: int) -> NqlType:
     axis = nql_type.cardinality[depth]
     cardinality = (
         *nql_type.cardinality[:depth],
-        Axis(axis.alignment, optional=False),
+        Axis(axis.alignment, optional=False, descending=axis.descending),
         *nql_type.cardinality[depth + 1 :],
     )
     return NqlType(nql_type.element, cardinality, optional=nql_type.optional)

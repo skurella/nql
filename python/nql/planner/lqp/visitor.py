@@ -41,8 +41,14 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("input", "input", input_node), Slot("predicate", "predicate", predicate))
         case lqp.GroupByNode(input=input_node, key=key_node):
             return (Slot("input", "input", input_node), Slot("key", "key", key_node))
-        case lqp.FlattenNode(input=input_node):
+        case (
+            lqp.FlattenNode(input=input_node)
+            | lqp.PrefixNode(input=input_node)
+            | lqp.DirectionNode(input=input_node)
+        ):
             return (Slot("input", "input", input_node),)
+        case lqp.SortNode(input=input_node, key=key_node):
+            return (Slot("input", "input", input_node), Slot("key", "key", key_node))
         case lqp.BinaryExprNode(left=left, right=right):
             return (Slot("left", "left", left), Slot("right", "right", right))
         case lqp.CoalesceNode(value=value, fallback=fallback):

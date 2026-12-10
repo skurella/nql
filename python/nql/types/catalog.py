@@ -6,6 +6,7 @@ import typing
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from nql.types.element import BOOL, ElementType, PrimitiveType, ScalarType
 from nql.types.type import NqlType
@@ -88,3 +89,9 @@ class TypeCatalog(ABC):
         if not conversion.implicit:
             return None
         return conversion
+
+    @abstractmethod
+    def present_key(self, primitive: PrimitiveType) -> Callable[[Value], Any]:
+        """A Python sort key that orders present values of `primitive`
+        ascending. The language adds null's place, struct keys and the
+        direction (`nql/functions/kernels.py`)."""
