@@ -51,6 +51,15 @@ class Axis:
 type Cardinality = tuple[Axis, ...]
 
 
+def without_directions(cardinality: Cardinality, depth: int) -> Cardinality:
+    """`cardinality` with its first `depth` axes ascending: the lists of a
+    value computed from a marked list, which are new lists."""
+    return (
+        *(Axis(axis.alignment, optional=axis.optional) for axis in cardinality[:depth]),
+        *cardinality[depth:],
+    )
+
+
 def same_alignment(a: Alignment, b: Alignment) -> bool:
     return a is b
 

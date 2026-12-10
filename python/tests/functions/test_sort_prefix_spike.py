@@ -86,6 +86,10 @@ def _type(query: str, catalog: SchemaCatalog | None = None) -> str:
         # `by:` may start with a binder, as `group`'s may.
         ("sort(transactions, by: {t => a: desc(t.amount)}).ts", [1, 2, 4, 5, 3]),
         ("sort(asc(desc(transactions.amount)))", [-30, 20, 20, 50, 100]),
+        # `by:` fields read from a marked list are new lists, ascending.
+        ("sort(desc(transactions), by: {ts}).ts", [1, 2, 3, 4, 5]),
+        ("sort(transactions, by: {a: desc(amount) + 0}).ts", [3, 4, 5, 2, 1]),
+        ("sort(transactions, by: {a: desc(amount + ts)}).ts", [1, 2, 5, 4, 3]),
         ("sort(transactions, by: {account: desc(account), a: asc(amount)}).ts", [4, 2, 3, 5, 1]),
         ("sort(transactions).ts", [1, 2, 3, 4, 5]),
         ("sort(desc(transactions)).ts", [5, 4, 3, 2, 1]),
@@ -169,7 +173,17 @@ def test_sort_plan_text() -> None:
         ("desc(transactions.amount)[it > 0]", "int @ (A[desc],)", [100, 20, 50, 20]),
         # Concatenating lists makes a new list.
         ("flatten(courses.(desc(lectures.week)))", "int @ (A,)", [1, 2, 3, 1, 2, 3, 1, 2, 3]),
-        ("desc(transactions.amount).(it * 2)", "int @ (A[desc],)", [-60, 200, 40, 100, 40]),
+        # A value computed from a marked list is a new list, so it is
+        # ascending: an operator's result, a field's values, new structs.
+        ("desc(transactions.amount).(it * 2)", "int @ (A,)", [-60, 200, 40, 100, 40]),
+        ("desc(transactions.amount) * 2", "int @ (A,)", [-60, 200, 40, 100, 40]),
+        ("transactions.(desc(amount) + 0)", "int @ (A,)", [-30, 100, 20, 50, 20]),
+        ("transactions.(0 + desc(amount))", "int @ (A,)", [-30, 100, 20, 50, 20]),
+        ("transactions.(-desc(amount))", "int @ (A,)", [30, -100, -20, -50, -20]),
+        ("desc(transactions).amount", "int @ (A,)", [-30, 100, 20, 50, 20]),
+        ("desc(transactions).{ts}.ts", "int @ (A,)", [3, 1, 4, 2, 5]),
+        # The elements themselves keep it.
+        ("desc(transactions.amount).(it)", "int @ (A[desc],)", [-30, 100, 20, 50, 20]),
     ],
 )
 def test_direction_in_types(query: str, type_text: str, value: Value) -> None:

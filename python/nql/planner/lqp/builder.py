@@ -22,7 +22,14 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import default_catalog
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.cardinality import (
+    Alignment,
+    Axis,
+    Cardinality,
+    Minted,
+    same_cardinality,
+    without_directions,
+)
 from nql.types.catalog import TypeCatalog
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import (
@@ -280,9 +287,19 @@ class Builder:
         key = (producer, field_name)
         if key not in self._field_accesses:
             producer_struct = struct_element(producer.output_type)
+            field_type = effective_field_type(
+                producer_struct.get_field(field_name).field_type, producer.output_type
+            )
+            # The list of a field's values is a new list, so it drops the
+            # direction of the producer's lists; the field's own lists keep
+            # theirs.
             self._field_accesses[key] = lqp.FieldAccessNode(
-                output_type=effective_field_type(
-                    producer_struct.get_field(field_name).field_type, producer.output_type
+                output_type=NqlType(
+                    field_type.element,
+                    without_directions(
+                        field_type.cardinality, len(producer.output_type.cardinality)
+                    ),
+                    optional=field_type.optional,
                 ),
                 producer=producer,
                 field_name=field_name,
@@ -315,7 +332,9 @@ class Builder:
                 " write it inside a value projection, e.g. items.(count * price)",
                 node.span,
             )
-        cardinality = left_type.cardinality if left_is_list else right_type.cardinality
+        # An operator gives a new list, so its result is ascending.
+        list_cardinality = left_type.cardinality if left_is_list else right_type.cardinality
+        cardinality = without_directions(list_cardinality, len(list_cardinality))
         # The shorter operand is one value per row of the context: pair it
         # with those rows.
         lifted_left = self._lift_operand(left, right, node.left.span)
@@ -341,8 +360,11 @@ class Builder:
         if signature is None:
             raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
         return lqp.UnaryExprNode(
+            # An operator gives a new list, so its result is ascending.
             output_type=NqlType(
-                signature.result, operand_type.cardinality, optional=operand_type.optional
+                signature.result,
+                without_directions(operand_type.cardinality, len(operand_type.cardinality)),
+                optional=operand_type.optional,
             ),
             signature=signature,
             operand=operand,
@@ -391,7 +413,12 @@ class Builder:
             case _:
                 raise mismatch
         return lqp.CoalesceNode(
-            output_type=NqlType(element, value_type.cardinality, optional=fallback_type.optional),
+            # An operator gives a new list, so its result is ascending.
+            output_type=NqlType(
+                element,
+                without_directions(value_type.cardinality, len(value_type.cardinality)),
+                optional=fallback_type.optional,
+            ),
             value=value,
             fallback=fallback,
             to_float=to_float,
@@ -858,8 +885,11 @@ class Builder:
                         raise AnnotationError(f"duplicate field {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)
 
+        # The structs are new values, so their list is ascending.
         output_type = NqlType(
-            StructType(fields=tuple(out_fields)), input_cardinality, optional=False
+            StructType(fields=tuple(out_fields)),
+            without_directions(input_cardinality, len(input_cardinality)),
+            optional=False,
         )
         projection = lqp.ProjectionNode(
             output_type=output_type,

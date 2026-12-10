@@ -103,13 +103,21 @@ unless `desc` marked it.
   of the rows, the last axis of `K`. So `transactions.(desc(amount))` is
   `desc(transactions.amount)`, and `transactions.{a: desc(1)}`, whose `1`
   is lifted to each row, is accepted (the owner confirmed, Q18).
-- Only `sort` reads a direction. Whatever gives back the same list,
-  possibly with fewer elements, keeps it: a projection, a filter, `!`
-  and `sort` itself; so does `single` for the lists of the element it
-  picks. `sort(desc(transactions.amount)[it > 0])` is
-  `[100, 50, 20, 20]`. Whatever removes the list or makes a new one drops
-  it: `sum(desc(transactions.amount))` is `160 : int`, and `flatten` and
-  a list literal give a new list.
+- Only `sort` reads a direction. Whatever gives back the list's own
+  elements, possibly fewer of them, keeps it: a filter, `!` and `sort`
+  itself; so does `single` for the lists of the element it picks, and a
+  projection whose result is the element (`desc(xs).(it)`).
+  `sort(desc(transactions.amount)[it > 0])` is `[100, 50, 20, 20]`.
+- A value computed from the elements is a new list, so it is ascending:
+  an operator's result (`desc(transactions.amount) * 2`, and
+  `desc(amount) + 0` inside `by:`), a field's values
+  (`desc(transactions).amount`, so `sort(desc(transactions), by: {ts})`
+  sorts by `ts` ascending), and new structs (`desc(transactions).{ts}`).
+  To sort by a computed value descending, mark the whole value:
+  `by: {a: desc(amount + ts)}`. A field's own lists keep their direction.
+- Whatever removes the list or concatenates lists drops it:
+  `sum(desc(transactions.amount))` is `160 : int`, and `flatten` and a
+  list literal give a new list.
 
 The type text shows the mark in brackets after the axis's alignment:
 `desc(transactions.amount)` is `int @ (A[desc],)` (decision 15).
@@ -267,10 +275,18 @@ later one replaces keeps its number.
     at top level, `desc(courses.lectures.week)` are errors.
 23. **Decided (Q19). Only `desc` and `asc` set a direction, and only
     `sort` reads it**, so `max(desc(transactions.amount))` is `100`, as
-    `max(transactions.amount)` is. Whatever gives back the same list, possibly with fewer elements,
-    keeps it (a projection, a filter, `sort`); whatever removes the
-    list or makes a new one drops it (aggregates, `flatten`). The owner
-    asked only that this be consistent.
+    `max(transactions.amount)` is. Whatever gives back the list's own
+    elements, possibly fewer, keeps it (a filter, `!`, `sort`); whatever
+    removes the list or makes a new one drops it (aggregates, `flatten`).
+    The owner asked only that this be consistent.
+24. **Decided. A value computed from a marked list is ascending.** The
+    owner: operators drop the direction "for now - nothing becomes harder,
+    the language is actually simpler to understand"; field access drops it
+    too, as "re-adding later is cheap". So `desc(amount) + 0` and
+    `0 + desc(amount)` sort the same way, and a `by:` field read from a
+    marked input is ascending. The spike applies the same rule to new
+    structs (struct literals and struct projections): for the owner to
+    confirm.
 
 ## Open questions
 
