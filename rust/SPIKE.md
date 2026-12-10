@@ -31,60 +31,123 @@ rust/
 ### Shared design (every chunk follows it)
 
 - **Spans** count Unicode code points, as Python's do. The lexer works on
-  bytes and converts to code-point offsets when it builds a `Span { start, end }`.
-- **Errors.** `NqlError { kind: ErrorKind, message: String, span: Span }`,
+  bytes and converts to code-point offsets when it builds a
+  `Span { start: usize, end: usize }` (`syntax/span.rs`).
+- **Errors** (`error.rs`, core). `NqlError { kind: ErrorKind, message: String, span: Span }`,
   `ErrorKind = Parse | Annotation | Unsupported`. A user's error is a
   `Result<_, NqlError>`; an internal bug panics (`assert!`). Execution
   errors are `ExecutionError(String)`.
 - **AST.** An enum per Python class (`ast.py`), every node with a `span`
-  and an `AstId(u32)` the parser assigns in creation order. Boxes for
-  children.
+  and an `AstId(u32)` the parser assigns. A node the builder synthesizes
+  (a default argument, `arguments.py`) gets `AstId::SYNTHETIC`; it is never
+  recorded. Boxes for children.
+- **Literal values** (`types/value.rs`, core): `LiteralForm = Int | Float | Text | Bool`;
+  the parser stores the parsed value as a `Value` (`Int`, `Float`, `Text`, `Bool`).
+  `format_literal(&Value) -> String` is the one writer of a literal in
+  NQL syntax, as `tooling/plan_graph.py`'s `_nql_literal` does:
+  `true`/`false`, text as `json.dumps(value, ensure_ascii=False)` writes it,
+  numbers as Python's `repr`. `format_float(f64)` is Python's
+  `repr(float)`: shortest round-trip digits; positional when
+  `1e-4 <= |x| < 1e16`, with `.0` when integral (`1.0`, `-0.0`); otherwise
+  exponent form with a sign and at least two exponent digits (`1e+16`,
+  `1.5e-07`); `inf`, `-inf`, `nan`.
 - **Alignment** is an identity token: `Alignment { id: u64, origin: Origin }`,
   `Origin = Catalog(String) | Minted(Minted)`, equality and hashing by `id`
   only; ids from a process-wide `AtomicU64`. `Minted = Rows | Groups | Value | Literal | Picked`.
 - **Types.** `Axis { alignment, optional }`, `Cardinality = Vec<Axis>`,
-  `Element = Primitive(PrimitiveType(String)) | Struct(StructType { fields: Vec<FieldDef { name, ty: NqlType }> })`,
+  `Element = Primitive(PrimitiveType(Arc<str>)) | Struct(StructType { fields: Vec<FieldDef { name, ty: NqlType }> })`,
   `NqlType { element, cardinality, optional }`. Owned and cloned; no
   interning. The functions of `types/type.py`, `cardinality.py`,
   `alignments.py`, `walk.py` are ported one for one with the same names.
-- **Values.** `enum Value { Null, Bool(bool), Int(i64), Float(f64), Text(Rc<str>), Struct(Vec<Value>), List(Vec<Value>), Error(Rc<str>) }`.
+- **Values.** `enum Value { Null, Bool(bool), Int(i64), Float(f64), Text(Arc<str>), Struct(Vec<Value>), List(Vec<Value>), Error(Arc<str>) }`.
   A struct holds its fields' values in the order of its type's fields;
   field names come from the type. Ints are 64-bit; arithmetic out of range
-  gives an error value.
+  gives an error value. Everything shared is `Arc`, so catalogs and plans
+  are `Send + Sync`.
 - **Type catalog** (core trait, `plan/catalog.rs`): `primitives()`,
-  `conversions()`, `literal(form, value) -> (NqlType, Value)`,
+  `conversions()`, `literal(form, &Value) -> (NqlType, Value)`,
   `conversion(source, target)`, `implicit_conversion(source, target)`.
-  `Conversion { source, target, implicit, apply: fn(&Value) -> Result<Value, String> }`.
+  `Conversion { source, target, implicit, apply: fn(&Value) -> Result<Value, String> }`, `Clone`.
 - **Schema catalog** (core struct): ordered `(name, NqlType, Value)` entries.
-- **Function catalog** (core, `plan/functions.rs`): plain data where it can be.
+- **Function catalog** (core, `plan/functions.rs`), plain data where it can be:
   - `Signature<K> { parameters: Vec<PrimitiveType>, result: PrimitiveType, kernel: K }`.
-  - `BinaryOp { name, signatures: Vec<Signature<BinaryKernel>> }`,
+  - `BinaryOp { name, takes_nulls: bool, signatures: Vec<Signature<BinaryKernel>> }`,
     `UnaryOp { name, signatures: Vec<Signature<UnaryKernel>> }`, held as `Arc`.
-    `BinaryKernel = fn(&Value, &Value) -> Result<Value, String>` taking
-    present, non-error scalars; `takes_nulls: bool` on the op for `and`/`or`
-    (which see null and error operands themselves).
-  - A node holds `OpSignature { op: Arc<BinaryOp>, index: usize }`: the
-    operator and which of its signatures, so "the signature is one of the
-    operator's" holds by construction.
-  - `trait Aggregate { name(); takes_error_elements(); signature_for(&NqlType, &dyn TypeCatalog) -> Result<AggregateSignature, String> }`;
-    `AggregateSignature { declared_by: Arc<dyn Aggregate>, element: NqlType, result: NqlType, kernel: fn(&[Value]) -> Result<Value, String> }`.
-  - `trait ListFunction { parameters(); build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError> }`,
-    with `Call` as `declarations.py` has it. Defined by the builder chunk.
-  - `FunctionCatalog { functions: HashMap<String, Arc<dyn ListFunction>>, binary: HashMap<String, Arc<BinaryOp>>, unary: ... }`.
+    `BinaryKernel = fn(&Value, &Value) -> Result<Value, String>`: it gets
+    present, non-error scalars, except for an op with `takes_nulls`
+    (`and`, `or`), whose kernel sees null and error operands and decides
+    (`builtins.py` `_logical`). An `Err` becomes an error value.
+  - A node holds `OpSignature<Op> { op: Arc<Op>, index: usize }`: the
+    operator and which of its signatures.
+  - ```rust
+    pub trait Aggregate: Send + Sync {
+        fn name(&self) -> &str;
+        fn takes_error_elements(&self) -> bool;
+        fn signature_for(self: Arc<Self>, element: &NqlType, types: &dyn TypeCatalog)
+            -> Result<AggregateSignature, String>;
+    }
+    pub struct AggregateSignature { pub declared_by: Arc<dyn Aggregate>, pub element: NqlType,
+        pub result: NqlType, pub kernel: fn(&[Value]) -> Result<Value, String> }
+    ```
+  - List functions, as `declarations.py`, with plan access on `Call`:
+    ```rust
+    pub enum Scoping { Value, Function }
+    pub enum Default { AllFields, ItAsValue }
+    pub struct Parameter { pub name: &'static str, pub scoping: Scoping, pub example: &'static str }
+    pub struct NamedParameter { pub parameter: Parameter, pub default: Default }
+    pub struct Argument { pub node: NodeId, pub span: Span }
+    pub trait ListFunction: Send + Sync {
+        fn name(&self) -> &str;
+        fn positional_parameters(&self) -> &[Parameter];
+        fn named_parameters(&self) -> &[NamedParameter] { &[] }
+        fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError>;
+    }
+    pub trait Call {
+        fn span(&self) -> Span;
+        fn context(&self) -> Cardinality;
+        fn type_catalog(&self) -> &dyn TypeCatalog;
+        fn uses_default_argument(&self, name: &str) -> bool;
+        fn argument(&mut self, name: &str) -> Result<Argument, NqlError>;
+        fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId;
+        fn apply_argument(&mut self, name: &str, to: NodeId, it: Option<NodeId>) -> Result<NodeId, NqlError>;
+        fn set_span(&mut self, node: NodeId, span: Span);
+        fn function_span(&self, name: &str, field: &str) -> Span;
+        fn plan(&self) -> &Plan;
+        fn add(&mut self, kind: NodeKind, output_type: NqlType) -> NodeId;
+    }
+    ```
+  - `AggregateFunction(Arc<dyn Aggregate>)` in core implements
+    `ListFunction` with the body of Python's `AggregateFunction.build`;
+    `std` declares the aggregates (`ScalarAggregate`, `Count`, `Single`)
+    and registers each wrapped in it.
+  - `FunctionCatalog { functions: HashMap<String, Arc<dyn ListFunction>>, binary: HashMap<String, Arc<BinaryOp>>, unary: HashMap<String, Arc<UnaryOp>> }`;
+    `std::function_catalog()` assembles the standard one (C3, with
+    `group`/`flatten`/`has_value` added by C4).
   - `choose_signature` as `signatures.py`.
 - **Plan.** `Plan { nodes: Vec<Node> }`, `NodeId(u32)`, `Node { kind: NodeKind, output_type: NqlType }`.
   `NodeKind` has one variant per Python node class, edges as `NodeId`.
   `plan.add(kind, output_type) -> NodeId` runs the checks of that class's
   `__post_init__` (panics on violation). Children are always added before
-  parents, so id order is a topological order.
+  parents, so id order is a topological order. Nodes built and then not
+  used (a step's donor, anything built before an error) stay in the
+  vector, unreachable from the root.
 - **Text forms.** `TypeFormatter` (alignment names A, B, … in first-seen
   order), `format_lqp(plan, root, &mut TypeFormatter)` (post-order from the
-  root, `%N` is the position in that walk), `format_ast`, `format_error`
-  (message + snippet): all as Python writes them, except the rules of
-  "Departures" below.
+  root, `%N` is the position in that walk; iterative, not recursive),
+  `format_ast`, `format_error` (message + snippet): all as Python writes
+  them, except the rules of "Departures" below.
+- **Depth.** The parser limits the AST's depth (decision 5), so every
+  recursive pass after it (AST text, builder, type spans, `Drop`) has a
+  bounded stack. `nql-wasm` links with a larger stack.
 - **Executor.** Evaluates the nodes reachable from the root in id order
   into a `Vec<Option<Value>>`; each node's value is computed from its
   children's. The per-node functions are `executor.py`'s.
+- **`describe`** (`nql-cli`, also used by `nql-wasm`'s tests): Python's
+  `describe` in `python/tests/planner/snapshot/__init__.py`, one function
+  per stage in its own file (`describe/{ast,plan,result}.rs`), so chunks
+  extend it without editing each other's files. The plan text is
+  formatted before the type, so alignment names follow plan order. Indents
+  as `textwrap.indent`: a blank line stays empty.
 
 ## Chunks
 
@@ -93,142 +156,181 @@ reviewer when it lands. "After" names the chunks it needs.
 
 | Chunk | Delivers | After | Checked by |
 | --- | --- | --- | --- |
-| C0 workspace | Crates and features (done by the planner); `python/tools/export_corpus.py` writing `rust/corpus/corpus.json` | | `cargo build`, with and without features |
-| C1 syntax + harness | `syntax/`; `nql describe` printing the `query:`, `ast:` / `parse error:` sections; `nql conformance` comparing them with the `.ambr` snapshots | C0 | AST and parse-error sections of every corpus snapshot |
-| C2 types + plan nodes | `types/`, values, catalog interfaces (type, schema, function: operators and aggregates), `plan/` nodes with their checks, `TypeFormatter`, `format_lqp` | C0 | Unit tests on hand-built types and plans |
-| C3 std types, operators, aggregates | `std/`: default type catalog, every operator and aggregate of `builtins.py`/`declarations.py` with typed kernels; reading `corpus.json` catalogs into a `SchemaCatalog` | C2 | Unit tests; each corpus catalog's values conform to their types |
-| C4 builder | Scope, builder for every construct, `ListFunction`/`Call`, aggregates as calls, `group`/`flatten`/`has_value`, spans per node; `describe` gains `type:`, `plan:`, `annotation error:`, `unsupported:` | C1, C2, C3 | Type and plan of every snapshot |
-| C5 executor | `exec/`; `describe` gains `result:` / `execution error:` with Python's JSON text | C2, C3 (plans by hand), C4 for the corpus | Results of every snapshot |
-| C6 tooling + generated queries | `tooling/` (plan graph, type spans, schema display); `nql outcomes` reading generated queries; `python/tools/rust_diff.py` generating queries with `querydiff.py`'s generator and comparing Python's outcomes with Rust's | C4, C5 | Generated-query diff counts |
-| C7 nql-wasm + playground | `nql-wasm` exporting `runQuery`, `checkQuery`, `schema` as the Python bridge returns them; `web/` loading it in place of Pyodide; playground snapshot test and smoke test | C5, C6 | `npm test`, the playground snapshot, the smoke test |
+| C0 corpus | `python/tools/export_corpus.py` writing `rust/corpus/corpus.json` (done) | | its test |
+| C0b skeleton | The module tree; `span.rs`, `error.rs`; `Value`, `LiteralForm`, `format_float`, `format_literal`; `nql-cli` with `describe` (query section) and stage files; dependencies | | builds with and without features; unit tests of `format_float`, `format_literal` |
+| C1 syntax + harness | `syntax/`; `describe` `ast:` / `parse error:`; `nql conformance` | C0b | AST and parse-error sections of every corpus snapshot |
+| C2 types + plan nodes | `types/`, catalog interfaces (type, schema, function incl. `ListFunction`, `Call`, `AggregateFunction`), `plan/` nodes with their checks, `TypeFormatter`, `format_lqp` | C0b | Unit tests on hand-built types and plans |
+| C3 std types, operators, aggregates | `std/`: default type catalog, every operator and aggregate of `builtins.py`/`declarations.py` with typed kernels, `std::function_catalog()`; reading `corpus.json` catalogs | C2 | Unit tests; each corpus catalog's values conform to their types |
+| C4 builder | Scope, builder for every construct, `Call` for list functions, `group`/`flatten`/`has_value` in `std`, spans per node; `describe` `type:`, `plan:`, `annotation error:`, `unsupported:` | C1, C2, C3 | Type and plan of every snapshot |
+| C5 executor | `exec/`; `describe` `result:` / `execution error:` with Python's JSON text | C2, C3 (plans by hand), C4 for the corpus | Results of every snapshot |
+| C6 tooling + generated queries | `tooling/` (plan graph, type spans, schema display); `nql outcomes`; `python/tools/rust_diff.py` generating queries with `querydiff.py`'s generators and comparing Python's outcomes with Rust's | C4, C5 | Generated-query diff counts |
+| C7 nql-wasm + playground | `nql-wasm` with the bridge's `run_nql`, `nql_check`, `describe_schema` results; `web/` loading it in place of Pyodide; playground snapshot test and smoke test | C5, C6 | `npm test`, the playground snapshot, the smoke test |
 
-Waves: C1 ∥ C2; then C3 (∥ C1 if still running); then C4 ∥ C5; then C6; then C7.
+Waves: C0b; then C1 ∥ C2; then C3 (∥ C1 if still running); then C4 ∥ C5; then C6; then C7.
 
 ## Chunk plans
 
-### C0: corpus export
+### C0: corpus export (done)
 
-`python/tools/export_corpus.py` (run with `uv run python tools/export_corpus.py`)
-writes `rust/corpus/corpus.json`:
+`python/tools/export_corpus.py` writes `rust/corpus/corpus.json`:
+`{"catalogs": {name: [{"name", "type", "value"}]}, "families": [{"test", "catalog", "queries"}], "equivalences": {NAME: [[q1, q2], ...]}}`.
 
-```json
-{
-  "catalogs": {"<name>": [{"name": "...", "type": T, "value": V}, ...]},
-  "families": [{"test": "test_aggregates", "catalog": "<name>", "queries": ["..."]}]
-}
-```
+- Catalogs `university`, `optional`, `casts` (the `build_*_catalog`s) and
+  `sample` (`web/python/sample_catalog.py`).
+- A type is `{"element": E, "cardinality": [{"alignment": A, "optional": b}], "optional": b}`,
+  `E` = `{"primitive": "int"}` or `{"struct": [{"name", "type"}]}`.
+- An alignment `A` is a string that identifies one alignment within a
+  catalog: its `CatalogEntry` path, then `path#2`, `path#3`, … for further
+  distinct alignments with the same path (the `casts` and `optional`
+  catalogs make one per axis). Two axes with the same string share one
+  alignment; the origin is the string without `#N`.
+- A value is JSON, read by its type: a float is `{"float": x}` (or
+  `"inf"`, `"-inf"`, `"nan"`), so a struct field named `float` is not
+  confused with it; ints of any size are JSON integers (one is 2^53 + 1).
 
-- Catalog names: the `build_*_catalog` function name without `build_` and
-  `_catalog` (`university`, `optional`, …), plus `sample` for
-  `web/python/sample_catalog.py`'s `make_catalog()`.
-- A type `T` is `{"element": E, "cardinality": [{"alignment": "<path>", "optional": b}], "optional": b}`;
-  `E` is `{"primitive": "int"}` or `{"struct": [{"name": ..., "type": T}]}`.
-  An alignment is written as its `CatalogEntry.path`; two axes with the
-  same path are the same alignment (asserted by the tool: one Alignment
-  object per path within a catalog).
-- A value `V` is JSON, with floats marked so that `1.0` stays a float:
-  `{"float": 1.0}`; ints, text, bools, null, lists and objects as JSON.
-- `families` lists each snapshot test module of
-  `tests/planner/snapshot/` with the family it tests (found by importing
-  the module and reading the `Queries` it passes to `query_test`), its
-  catalog's name, and its queries in order.
-- A test (`tests/tools/test_export_corpus.py`) checks the committed file is current.
+### C0b: skeleton
+
+The shared items of "Shared design" that more than one chunk uses, so C1
+and C2 do not both write them: the module tree (`syntax/`, `types/`,
+`plan/`, `exec/`, `std/`, `tooling/` behind features, each a `mod.rs`),
+`syntax/span.rs`, `error.rs`, `types/value.rs` (`Value`, `LiteralForm`,
+`format_float`, `format_literal`, and `py_repr_str`: Python's `repr` of a
+str, with `isprintable` for non-ASCII), `syntax/error_format.rs`
+(`format_error`, `format_snippet`, as `error_format.py`), the
+dependencies (`lalrpop`, `serde_json`), and `nql-cli` with `describe`
+writing the `query:` section and empty stage files.
 
 ### C1: syntax and the harness
 
-Ports `parser.py`, `grammar.lark`, `ast.py`, `ast_format.py`,
-`error_format.py`, `span.py`, `errors.py`.
+Ports `parser.py`, `grammar.lark`, `ast.py`, `ast_format.py`.
 
-- **Lexer**: hand-written, feeding lalrpop an external token stream.
-  Tokens as `grammar.lark`'s terminals. It is a *basic* lexer: `true`,
-  `false`, `and`, `or`, `not` are always keywords (so `{and: 1}` is a
-  parse error in Rust; a departure). Longest match: `!=` over `!`, `//` over
-  `/`, `=>` over `=`, `--` comment to end of line, `??`. Numbers as Lark's
-  `common.INT` / `common.FLOAT` (`1e3`, `.5`, `1.`). Text literals: Lark's
-  `ESCAPED_STRING` (`"` … `"`, backslash escapes anything), then decoded:
-  `\\`, `\"`, `\n`, `\t`, `\r`, `\0`, `\xHH`, `\uHHHH`, `\UHHHHHHHH`, `\'`, `\a`, `\b`, `\f`, `\v`,
-  as Python's string literal syntax; an invalid escape (`"\x4"`) is a parse
-  error `invalid escape ...` spanning the literal (Python crashes; departure).
+- **Lexer**: hand-written, an iterator the lalrpop parser pulls (an
+  external lexer), so an error is found where Lark finds it: a later bad
+  character is not reported before an earlier unexpected token.
+  Terminals as `grammar.lark`'s, with Lark's `common` definitions:
+  `INT: DIGIT+`, `DECIMAL: INT "." INT? | "." INT`,
+  `FLOAT: INT _EXP | DECIMAL _EXP?`, `_EXP: ("e"|"E") ["+"|"-"] INT`,
+  `ESCAPED_STRING: "\"" /.*?(?<!\\)(\\\\)*?/ "\""` (no newline inside:
+  `"a⏎b"` is `unexpected character '"'` at the opening quote), longest
+  match with backtracking (`1e` is `INT` then `IDENT`), `!=` over `!`,
+  `//` over `/`, `=>` over `=`, `??`, `--` comment to end of line.
+  Whitespace is Python's `\\s` / `str.isspace` set (U+001C–U+001F, U+0085,
+  U+00A0 and Unicode spaces), not Rust's `is_whitespace`; so is
+  `source.strip()` for "empty input".
+- **Keywords** (decision 3): `true`, `false`, `and`, `or`, `not` are
+  keywords, except that such a word lexes as `IDENT` right after `.` or
+  when the next non-space character is `:` (a field name or named
+  argument). So `{x: 1}.not` and `{and: 1}` parse, as in Python, and
+  `{not: 1}` parses too (Python: parse error).
+- **Text escapes** (decision 4), as `ast.literal_eval` decodes them:
+  `\\` `\'` `\"` `\a` `\b` `\f` `\n` `\r` `\t` `\v`, octal `\o` `\oo`
+  `\ooo`, `\xHH`, `\uHHHH`, `\UHHHHHHHH`, `\N{NAME}` is a parse error
+  `unsupported escape \N{...}` (departure), an unknown escape is kept as
+  written (`"\d"` is backslash, `d`), a backslash-newline cannot occur. A
+  malformed `\x`/`\u`/`\U` or a code point that is a surrogate or past
+  U+10FFFF is a parse error `invalid escape in text literal` spanning the
+  literal (Python crashes or holds a lone surrogate; departure).
+- **Int literals** beyond 64 bits are a parse error `integer literal out of
+  range` spanning the literal (decision 7).
 - **Grammar**: `grammar.lalrpop` with the same rules and precedence as
-  `grammar.lark`; built by `lalrpop` in `build.rs`; must have no conflicts.
-  The transformer's actions (keyless field naming via `implied_name`,
-  rejecting `it` as a field/binder name, the span rules of `_meta_span`,
-  `_span_from`, `suffix_span`) are ported exactly.
-- **Nesting limit**: a parse error `nesting too deep` once brackets nest
-  deeper than 256 (Python hits its recursion limit near 165; departure).
-  Checked in the lexer by counting open `(`, `[`, `{`, so the recursive
-  passes after it never overflow the stack.
-- **Parse errors**: the messages and spans of `parser.py`
-  (`unexpected token 'x' at line L, column C`, `unexpected character 'x' ...`,
-  `unexpected end of input ...`, `empty input`), with the token's text
-  written as Python's `repr` of a str writes it.
-- **`format_ast`**: as `ast_format.py`. A literal is written in NQL
-  syntax: `literal 3`, `literal 2.5`, `literal "a\"b"`, `literal true`
-  (a departure by rule: Python's `repr`). Floats are written as Python's
-  `repr(float)` writes them (shortest round-trip digits, exponent form
-  below 1e-4 and from 1e16, `inf`): one shared function `format_float`
-  in `types/value.rs`.
-- **`nql describe [--catalog NAME] QUERY`** prints Python's `describe`
-  sections it can (`query:`, then `ast:` or `parse error:`).
-- **`nql conformance [--stages ast,...]`** reads `corpus.json` and every
-  `python/tests/planner/snapshot/__snapshots__/*.ambr` (syrupy format: a
-  `# name: test_x[...]` line, a `'''` block, `# ---`), finds each query's
-  snapshot by its family and query text, computes Rust's description, and
-  compares each section present in both, after applying the departure
-  rules (`rust/crates/nql-cli/src/rules.rs`) to Python's text. It prints,
-  per stage, matched / differing / not yet produced, and writes each
-  difference to `rust/target/conformance/<stage>.txt`. The query text in a
-  `# name:` line is escaped by pytest; the harness matches by the
-  `query:` section of the body instead.
+  `grammar.lark`; built by `lalrpop` in `build.rs`; no conflicts. The
+  transformer's actions (keyless field naming via `implied_name`,
+  rejecting `it` as a field name and as a function name — not as a binder —
+  the span rules of `_meta_span`, `_span_from`, `suffix_span`) are ported
+  exactly. As Lark runs its transformer after the whole parse, an action's
+  error (`it`, a keyless field without a name, an int out of range, an
+  invalid escape) is recorded, not raised: the first in post-order is
+  raised only once the parse succeeds.
+- **Depth limit** (decision 5): AST depth is counted in the actions; past
+  256 the first such node is recorded as a parse error `expression nested
+  too deeply`, raised as above.
+- **Parse errors**: messages and spans of `parser.py`:
+  `unexpected token 'x' at line L, column C`, `unexpected character 'x' at ...`,
+  `unexpected end of input at ...`, `empty input`; the token's text and
+  character written with `py_repr_str`; line and column count `\\n` only.
+- **`format_ast`** as `ast_format.py`, a literal by `format_literal` of
+  its parsed value (`007` is `literal 7`, `1.e3` is `literal 1000.0`).
+- **`describe`**: the `ast:` or `parse error:` section.
+- **`nql conformance [--stages ast,type,plan,result]`** reads `corpus.json`
+  and every `python/tests/planner/snapshot/__snapshots__/*.ambr`. Format
+  (syrupy, no escaping): `# name: test_x[...]` at column 0, then the body
+  lines, each two spaces plus the text (a blank line is two spaces), the
+  first and last body lines `'''`, then `# ---`. Each family's queries are
+  found in its test's file by rendering the `query:` section from the
+  corpus query (Python's rule: one line, or `query:` then the indented
+  text) and matching the body's start; the name line is not used. For
+  each query it computes Rust's description and compares stage by stage:
+  `ast` (the `ast:`/`parse error:` section), `type`, `plan`
+  (`annotation error:`/`unsupported:` count there), `result`
+  (`result:`/`execution error:`). A stage whose section name differs
+  (Rust `result:`, Python `execution error:`) differs. A stage Rust does
+  not produce yet is "not yet". Departure rules
+  (`nql-cli/src/rules.rs`) rewrite Python's text first. It prints per
+  stage matched / differing / not yet, and writes each difference (query,
+  Python text, Rust text) to `rust/target/conformance/<stage>.txt`.
 
 ### C2: types and plan nodes
 
-Ports `types/*.py`, `values.py`, `catalog.py`, `types/catalog.py`,
-`functions/signatures.py`, `functions/kernels.py` (the declarations only,
-no kernels), `functions/catalog.py`, `planner/lqp/__init__.py`,
-`planner/lqp/visitor.py` (as a slot walk used by the plan text),
-`planner/lqp/format.py`.
+Ports `types/*.py`, `catalog.py`, `types/catalog.py`,
+`functions/signatures.py`, `functions/kernels.py` (declarations only),
+`functions/catalog.py`, the `ListFunction`/`Call`/`AggregateFunction`
+parts of `functions/declarations.py`, `planner/lqp/__init__.py`,
+`planner/lqp/visitor.py` (slots, for the plan text and later the plan
+graph), `planner/lqp/format.py`.
 
 - As "Shared design". Every check of every `__post_init__` is ported,
   with the same message, as an `assert!`.
-- `format_lqp` writes `literal` values in NQL syntax as `format_ast` does,
-  and `scan "name"` with double quotes (Python: `scan 'name'`, by rule).
-- Unit tests build types and plans by hand: each node's check fires on
-  a broken node (`#[should_panic]`), and `format_lqp` output on a plan
-  equal to a corpus snapshot's (copied from `test_aggregates.ambr`).
+- `format_lqp` writes `literal` values by `format_literal`, and
+  `scan "name"` with double quotes (Python: `scan 'name'`, by rule).
+- `AggregateFunction::build` needs the builder's `Call`; C2 writes it
+  against the trait and tests it with a mock `Call`.
+- Unit tests build types and plans by hand: each node's check fires on a
+  broken node (`#[should_panic]`), and `format_lqp` output on a plan equal
+  to a corpus snapshot's (copied from `test_aggregates.ambr`).
 - Builds without features: nothing here uses `std`.
 
 ## Departures from Python
 
-Rules applied by the harness to Python's text before comparing. Each is
-recorded in the decisions log.
+Rules the harness applies to Python's text before comparing, and
+departures counted by query. Each is in the decisions log.
 
 | Rule | Python | Rust |
 | --- | --- | --- |
 | Literals in AST and plan | `literal True`, `literal 'a'` | `literal true`, `literal "a"` |
 | Scan key | `scan 'students'` | `scan "students"` |
+| Int literal beyond 64 bits (2 corpus queries) | AST, plan, `execution error: operand or result too large for a float` | `parse error: integer literal out of range` |
 
 ## Decisions log
-
-Numbered; each names what was undecided, the options, the choice and why,
-and what depends on it.
 
 1. **Harness reads the `.ambr` snapshots directly.** Options: a JSON
    export of each query's description (the plan's "corpus as JSON"), or
    the syrupy files. Chosen: the `.ambr` files, which already hold the full
-   description; the JSON export carries only catalogs and families. Depends:
-   C1's harness.
+   description; the JSON export carries only catalogs, families and
+   equivalences. Depends: the harness.
 2. **Literal text.** Options: copy Python's `repr` (`True`, `'a'`) or write
-   NQL literal syntax. Chosen: NQL syntax, as the plan doc asks ("Rust does
-   not copy these"), rewritten by rule. The owner's question of how the plan
-   writes a literal stays open; this is the spike's answer.
-3. **Basic lexer.** `true`, `false`, `and`, `or`, `not` are keywords
-   everywhere, so none can name a field. Python's contextual lexer accepts
-   some (`{and: 1}`) and not others (`{not: 1}`). Chosen: the consistent rule,
-   the plan doc's groundwork ("the lexer tries every token") not being on
-   `main`. Queries that differ are counted, not ruled.
-4. **Text escapes.** Python's string-literal escapes, with an invalid one a
-   parse error instead of a crash.
-5. **Nesting limit 256** for brackets, a parse error past it.
-6. **64-bit ints**, as the plan doc decides; an overflow is an error value
-   `integer overflow`.
+   NQL literal syntax. Chosen: NQL syntax, as `plan_graph.py`'s
+   `_nql_literal` already does, rewritten by rule; the plan doc asks Rust
+   not to copy `repr`. The owner's question of how the plan writes a
+   literal stays open; this is the spike's answer.
+3. **Keywords.** Options: a basic lexer (keywords never name a field; breaks
+   the corpus query `{x: 1}.not`), emulate Lark's contextual lexer
+   (depends on parser state), or keywords become `IDENT` after `.` or
+   before `:`. Chosen: the last, a rule stated on the text alone, which
+   keeps every corpus query and accepts `{not: 1}` too. Messages on some
+   invalid queries differ (`a => b`: Python `'>'` at column 4, Rust `'=>'`
+   at column 3); counted on generated queries. The owner's rule is open.
+4. **Text escapes**: Python's string-literal escapes; a malformed one, a
+   surrogate and `\N{...}` are parse errors instead of a crash or a lone
+   surrogate.
+5. **AST depth limit 256**, a parse error past it. Python crashes with
+   `RecursionError` near 165 nested structs and near 1000 terms of
+   `1+1+…`; Rust must not overflow its stack, natively or in wasm.
+6. **64-bit ints**, as the plan doc decides; arithmetic that leaves the
+   range is an error value `integer overflow`. Python's message
+   `operand or result too large for a float` for an int too large to
+   convert cannot occur.
+7. **Int literals beyond 64 bits** are a parse error. So
+   `-9223372036854775808` cannot be written (it is `-` applied to an
+   out-of-range literal). Departure on 2 corpus queries.
+8. **Corpus alignments** are named `path`, `path#2`, … in `corpus.json`,
+   since the test catalogs make several alignments with one path.
