@@ -333,8 +333,12 @@ the core interfaces as an outside catalog would be.
   signatures in the same order. Each kernel gets present, non-error
   scalars of its parameter types and panics on anything else (Python's
   `_typed` assertion). Arithmetic: checked `i64` (`integer overflow`);
-  `//` and `%` floored for ints and floats (float `%` takes the divisor's
-  sign, as Python's `math.fmod`-based float mod: `-7.5 % 2` is `0.5`);
+  `//` is declared for ints only, floored (`7.5 // 2` stays an annotation
+  error); `%` is floored for ints (`x % -1` is `0`, `i64::MIN % -1`
+  included: use `wrapping_rem`) and for floats by CPython's algorithm:
+  `m = fmod(a, b)`; if `m != 0` and its sign differs from `b`'s, `m += b`;
+  if `m == 0`, `m = copysign(0.0, b)` (`-4.0 % 2.0` is `0.0`, `4.0 % -2.0`
+  is `-0.0`, `5.0 % -inf` is `-inf`);
   `division by zero` / `modulo by zero` messages; `i64::MIN // -1` and
   `-i64::MIN` overflow; int `/` int is Python's true division, correctly
   rounded from the exact ints (exact when both fit in 2^53, otherwise
@@ -354,6 +358,7 @@ the core interfaces as an outside catalog would be.
 - `std::function_catalog()`: the `FunctionCatalog` with the operators and
   each aggregate wrapped in core's `AggregateFunction`; C4 adds `group`,
   `flatten`, `has_value`.
+- `serde_json` with `float_roundtrip`.
 - `std::corpus`: `load_catalogs(&str json) -> BTreeMap<String, SchemaCatalog>`
   reading `corpus.json` as C0 describes (alignment strings: one
   `Alignment` per distinct string per catalog, origin the path without
@@ -363,7 +368,9 @@ the core interfaces as an outside catalog would be.
   `conforms(value, type)` check ported from
   `tests/type_checked_executor.py`, kept in `std` for C5's checked
   executor too); kernel tests against values computed with `python3`
-  (floored division and mod signs, int `/` above 2^53, overflow);
+  (floored division and mod signs, the float `%` cases above with an
+  infinite or NaN dividend, int `/` above 2^53, overflow, `sum([-0.0])`
+  is `0.0`);
   `signature_for` messages; `choose_signature` with the real catalog.
 
 ### C4: builder
@@ -398,6 +405,22 @@ and `GroupFunction`, `FlattenFunction`, `HasValueFunction` of
   to `Describing` for C5. A port of `tests/plan_checks.py`'s `check_plan`
   runs on every plan the corpus builds (in the harness, not in
   `describe`'s output).
+- `resolve` returns `Node(id) | InputField(producer, field) | Catalog(name)`;
+  the builder adds a fresh `ScanNode` for every catalog lookup (one scan
+  per reference, never cached: the plan text shows each). Lookups that
+  read a node's type take `&Plan`.
+- `Binder` and every `Struct` carry an `AstId`: `_record_binder` and a
+  given function argument's struct are recorded in `_built` outside
+  `visit`; "built twice" is asserted in `visit` only and skips
+  `AstId::SYNTHETIC`.
+- `Call::add` does not go through the `_field_accesses` cache (`group`
+  builds its own `FieldAccessNode`s; a later read builds another).
+- Messages with `{name!r}` use `py_repr_str`; `singleton_message` is
+  ported with its suffix.
+- `check_plan`: C4 ports the span check (`0 <= start < end <= len` in code
+  points) and the minted-alignment check, over nodes reachable from the
+  root only; C6 adds the plan-graph check.
+- The harness catches a panic per query and counts it as differing.
 - Checked by the harness: `type` and `plan` stages on the whole corpus.
 
 ### C5: executor
@@ -411,13 +434,20 @@ Ports `exec/executor.py` into `exec/` (feature `exec`).
   in order) is raised. Every helper of `executor.py` (`_apply_per_row`,
   `_field_access` by field index from the producer's type, `_project`,
   `_lift`, `_filter`, `_group_by` with `_frozen` keys and
-  `_group_dropped_fields`, `_concatenate_axes`, `_flatten`, `_aggregate`
+  `_group_dropped_fields` (keys compare with `0.0` and `-0.0` equal, the
+  group showing the first key seen; NaN keys: decision 10), `_concatenate_axes`, `_flatten`, `_aggregate`
   with `takes_error_elements`, `_coalesce`, `_has_value`,
   `_assert_present`) with the same semantics; `per_element` for
   operators and casts as "Shared design" says.
 - A checked mode (as `tests/type_checked_executor.py`) asserting each
   node's value conforms to its type, used by the harness.
-- `describe/result.rs`: `result:` with Python's
+- Operators pointwise: the first error operand, left then right, wins
+  over a null one (`error_among`), also in `takes_nulls` kernels.
+- Hand-built tests of `_coalesce`/`_has_value` with a whole-list error or
+  null on either side.
+- `describe/result.rs`: a hand-written writer walking value and type
+  together (field names from the type; serde_json's pretty printer writes
+  `1e16` and refuses NaN): `result:` with Python's
   `json.dumps(result, indent=2, sort_keys=True)` text (a struct as an
   object whose keys are its field names sorted by code point; floats by
   `format_float`, `Infinity`, `-Infinity`, `NaN`; ints as integers;
@@ -483,8 +513,7 @@ writes `format_literal`; it applies only to `literal …` lines of the
 
 ## Notes for later chunks (from plan reviews)
 
-- C3: `//` and `%` are floored for ints and floats (float `%` takes the
-  divisor's sign); `i64::MIN // -1`, `-i64::MIN` are `integer overflow`;
+- C3: `//` is ints only; `%` floored for ints and floats (CPython's algorithm); `i64::MIN // -1`, `-i64::MIN` are `integer overflow`;
   int `/` int is correctly rounded from the exact ints (not
   `a as f64 / b as f64` above 2^53); `min`/`max` by comparison, so NaN
   depends on order; `sum` left to right.
@@ -498,3 +527,13 @@ writes `format_literal`; it applies only to `literal …` lines of the
 9. **Coding starts after review round 2.** Round 2's findings were
    narrow and their fixes are the reviewer's own wording; round 3 ran
    while C1 and C2 were coded, its findings sent to the coders.
+10. **NaN group keys.** Python groups NaN keys by object identity (one
+    NaN broadcast to every row is one group; NaNs computed per row are
+    separate groups), which Rust cannot reproduce. Options: NaN never
+    equal, or all NaN keys one group. Chosen: all NaN keys are one group,
+    as SQL's `GROUP BY` does; a language question for the owner. No corpus
+    catalog holds NaN and querydiff makes none, so it shows only on
+    hand-written probes.
+11. **C6 outcome values**: querydiff records Python's `repr` of a result
+    (dict keys in type order, `True`, `None`, `nan`); `nql outcomes` writes
+    that form too.
