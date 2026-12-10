@@ -47,7 +47,14 @@ pub fn format_float(x: f64) -> String {
     let shortest = format!("{:e}", x.abs());
     let digit_count =
         shortest.split('e').next().expect("a mantissa").len() - shortest.contains('.') as usize;
-    let sci = format!("{:.*e}", digit_count - 1, x.abs());
+    // Exactly rounded to `digit_count` digits, unless that does not round-trip
+    // (exact powers of two), in which case the shortest form stands.
+    let exact = format!("{:.*e}", digit_count - 1, x.abs());
+    let sci = if exact.parse::<f64>() == Ok(x.abs()) {
+        exact
+    } else {
+        shortest
+    };
     let (mantissa, exponent) = sci.split_once('e').expect("{:e} has an exponent");
     let exponent: i32 = exponent.parse().expect("exponent is an integer");
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
@@ -154,8 +161,11 @@ mod tests {
             // Shortest candidates tie: Python takes the even digit.
             (793_097_734_424_056.0 + 0.25, "793097734424056.2"),
             (874_789_834_572_022.0 + 0.25, "874789834572022.2"),
-            (2.5, "2.5"),
             (0.5, "0.5"),
+            // Exact powers of two where the exactly-rounded digits differ.
+            (5.960464477539063e-08, "5.960464477539063e-08"),
+            (6.189700196426902e+26, "6.189700196426902e+26"),
+            (7.678447687145631e-239, "7.678447687145631e-239"),
         ];
         for (x, expected) in cases {
             assert_eq!(format_float(*x), *expected, "{x:e}");

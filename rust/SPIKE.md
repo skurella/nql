@@ -665,7 +665,7 @@ writes `format_literal`; it applies only to `literal …` lines of the
   `a as f64 / b as f64` above 2^53); `min`/`max` by comparison, so NaN
   depends on order; `sum` left to right.
 - C4 owns the plan fields on `Describing`; C5 reads them.
-- C5: group keys: `0.0` and `-0.0` one group, NaN never equal. Result JSON
+- C5: group keys: `0.0` and `-0.0` one group, all NaN keys one group (decision 10). Result JSON
   is `json.dumps(indent=2, sort_keys=True)`: keys sorted by code point,
   `ensure_ascii` (`\uXXXX`, surrogate pairs), `[]`/`{}` for empties,
   `Infinity`/`NaN`.
