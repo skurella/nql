@@ -659,55 +659,6 @@ writes `format_literal`; it applies only to `literal …` lines of the
    out-of-range literal). Departure on 2 corpus queries.
 8. **Corpus alignments** are named `path`, `path#2`, … in `corpus.json`,
    since the test catalogs make several alignments with one path.
-
-14. **`exec` enables `std`.** The checked executor needs `conforms`, which
-    lives in `std`. A core that runs plans without `std` would move
-    `conforms` to core; left for the real port.
-15. **The builder's scope is a value**, a persistent `Rc` list whose
-    output frame is shared and grows in place as Python's does, not the
-    one stack the design doc decides: `apply_argument` enters a scope
-    inside a call, which a stack makes awkward. Depends: C4.
-16. **`sum` of ints checks only the result** (an `i128` accumulator), so
-    `[MAX, 1, -1]` is `MAX` as in Python; a found by review.
-
-17. **Unicode version.** `py_isprintable` uses the `unicode-general-category`
-    crate (Unicode 16); Python 3.13 uses 15.1, so ~1000 newly assigned code
-    points are written raw in Rust's `unexpected character` message and
-    escaped in Python's.
-18. **Line breaks inside a text literal** other than `\n`: only U+0085,
-    U+2028 and U+2029 are written raw by `format_literal` (JSON style);
-    Python's `repr` escapes them, and `describe`'s indent then splits the
-    AST line differently. 1–2 in 50,000 generated queries; left as a departure.
-21. **No recovery from a panic inside a stage.** `panic = "abort"` has no
-    `catch_unwind` in wasm, so a failing optional fact (graph, result type,
-    hovers) traps the call, where Python's bridge left the fact out; the
-    wrapper rebuilds the instance. Such a failure is a bug the corpus did
-    not find.
-22. **`corpus.json` gains `name` per family and top-level `order`**
-    (`export_corpus.py`); the test reads queries and catalogs from it for
-    both bridges.
-19. **Catalog text is sliced from `corpus.json`, not re-serialized**
-    (`web/scripts/corpusCatalogs.mjs`): a JS number loses the `casts`
-    catalog's 2^53 + 1.
-20. **The literal rewrite lives in the library** (`nql::syntax::pyrepr`) so
-    the harness and the wasm export share it.
-23. **wasm-bindgen `=0.2.130`**, profile `wasm` (opt-level `s`, LTO, no
-    wasm-opt, which is not installed). The struct nesting limit is 127
-    levels in queries (a struct adds two AST levels).
-
-## Notes for later chunks (from plan reviews)
-
-- C3: `//` is ints only; `%` floored for ints and floats (CPython's algorithm); `i64::MIN // -1`, `-i64::MIN` are `integer overflow`;
-  int `/` int is correctly rounded from the exact ints (not
-  `a as f64 / b as f64` above 2^53); `min`/`max` by comparison, so NaN
-  depends on order; `sum` left to right.
-- C4 owns the plan fields on `Describing`; C5 reads them.
-- C5: group keys: `0.0` and `-0.0` one group, all NaN keys one group (decision 10). Result JSON
-  is `json.dumps(indent=2, sort_keys=True)`: keys sorted by code point,
-  `ensure_ascii` (`\uXXXX`, surrogate pairs), `[]`/`{}` for empties,
-  `Infinity`/`NaN`.
-- C7: ints above 2^53 must not pass through JS numbers.
-
 9. **Coding starts after review round 2.** Round 2's findings were
    narrow and their fixes are the reviewer's own wording; round 3 ran
    while C1 and C2 were coded, its findings sent to the coders.
@@ -727,6 +678,52 @@ writes `format_literal`; it applies only to `literal …` lines of the
 13. **The wasm is served as a static asset** under a content-hashed name,
     not through a route as the design doc says: a route would put the
     binary in the worker bundle and lose streaming compilation.
+14. **`exec` enables `std`.** The checked executor needs `conforms`, which
+    lives in `std`. A core that runs plans without `std` would move
+    `conforms` to core; left for the real port.
+15. **The builder's scope is a value**, a persistent `Rc` list whose
+    output frame is shared and grows in place as Python's does, not the
+    one stack the design doc decides: `apply_argument` enters a scope
+    inside a call, which a stack makes awkward. Depends: C4.
+16. **`sum` of ints checks only the result** (an `i128` accumulator), so
+    `[MAX, 1, -1]` is `MAX` as in Python; a found by review.
+17. **Unicode version.** `py_isprintable` uses the `unicode-general-category`
+    crate (Unicode 16); Python 3.13 uses 15.1, so ~1000 newly assigned code
+    points are written raw in Rust's `unexpected character` message and
+    escaped in Python's.
+18. **Line breaks inside a text literal** other than `\n`: only U+0085,
+    U+2028 and U+2029 are written raw by `format_literal` (JSON style);
+    Python's `repr` escapes them, and `describe`'s indent then splits the
+    AST line differently. 1–2 in 50,000 generated queries; left as a departure.
+19. **No recovery from a panic inside a stage.** `panic = "abort"` has no
+    `catch_unwind` in wasm, so a failing optional fact (graph, result type,
+    hovers) traps the call, where Python's bridge left the fact out; the
+    wrapper rebuilds the instance. Such a failure is a bug the corpus did
+    not find.
+20. **`corpus.json` gains `name` per family and top-level `order`**
+    (`export_corpus.py`); the test reads queries and catalogs from it for
+    both bridges.
+21. **Catalog text is sliced from `corpus.json`, not re-serialized**
+    (`web/scripts/corpusCatalogs.mjs`): a JS number loses the `casts`
+    catalog's 2^53 + 1.
+22. **The literal rewrite lives in the library** (`nql::syntax::pyrepr`) so
+    the harness and the wasm export share it.
+23. **wasm-bindgen `=0.2.130`**, profile `wasm` (opt-level `s`, LTO, no
+    wasm-opt, which is not installed). The struct nesting limit is 127
+    levels in queries (a struct adds two AST levels).
+## Notes for later chunks (from plan reviews)
+
+- C3: `//` is ints only; `%` floored for ints and floats (CPython's algorithm); `i64::MIN // -1`, `-i64::MIN` are `integer overflow`;
+  int `/` int is correctly rounded from the exact ints (not
+  `a as f64 / b as f64` above 2^53); `min`/`max` by comparison, so NaN
+  depends on order; `sum` left to right.
+- C4 owns the plan fields on `Describing`; C5 reads them.
+- C5: group keys: `0.0` and `-0.0` one group, all NaN keys one group (decision 10). Result JSON
+  is `json.dumps(indent=2, sort_keys=True)`: keys sorted by code point,
+  `ensure_ascii` (`\uXXXX`, surrogate pairs), `[]`/`{}` for empties,
+  `Infinity`/`NaN`.
+- C7: ints above 2^53 must not pass through JS numbers.
+
 ## Results (measured)
 
 Corpus conformance, `cargo run --release -p nql-cli -- conformance`
