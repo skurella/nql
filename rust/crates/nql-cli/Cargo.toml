@@ -1,0 +1,11 @@
+[package]
+name = "nql-cli"
+version = "0.1.0"
+edition.workspace = true
+
+[[bin]]
+name = "nql"
+path = "src/main.rs"
+
+[dependencies]
+nql = { path = "../nql" }
