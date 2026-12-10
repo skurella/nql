@@ -40,8 +40,14 @@ pub fn format_float(x: f64) -> String {
     if x == 0.0 {
         return format!("{sign}0.0");
     }
-    // `{:e}` writes the shortest round-trip digits as `d.ddde<exp>`.
-    let sci = format!("{:e}", x.abs());
+    // `{:e}` writes the shortest round-trip digits as `d.ddde<exp>`. Where two
+    // candidates of that length are equally close to `x`, it takes the larger
+    // and Python the even one; formatting `x` exactly to that many digits
+    // rounds half to even, as Python does.
+    let shortest = format!("{:e}", x.abs());
+    let digit_count =
+        shortest.split('e').next().expect("a mantissa").len() - shortest.contains('.') as usize;
+    let sci = format!("{:.*e}", digit_count - 1, x.abs());
     let (mantissa, exponent) = sci.split_once('e').expect("{:e} has an exponent");
     let exponent: i32 = exponent.parse().expect("exponent is an integer");
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
@@ -145,6 +151,11 @@ mod tests {
             (1.7976931348623157e308, "1.7976931348623157e+308"),
             (123456.789, "123456.789"),
             (1e22, "1e+22"),
+            // Shortest candidates tie: Python takes the even digit.
+            (793_097_734_424_056.0 + 0.25, "793097734424056.2"),
+            (874_789_834_572_022.0 + 0.25, "874789834572022.2"),
+            (2.5, "2.5"),
+            (0.5, "0.5"),
         ];
         for (x, expected) in cases {
             assert_eq!(format_float(*x), *expected, "{x:e}");

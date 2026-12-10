@@ -65,6 +65,11 @@ impl StructType {
         self.fields.iter().find(|f| f.name == name)
     }
 
+    /// The position of the field called `name`, or None.
+    pub fn field_index(&self, name: &str) -> Option<usize> {
+        self.fields.iter().position(|f| f.name == name)
+    }
+
     /// The field called `name`, which must exist (Python's `get_field`
     /// raises `KeyError`).
     pub fn get_field(&self, name: &str) -> &FieldDef {

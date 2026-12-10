@@ -1,7 +1,7 @@
 //! The slots of a node: the nodes it reads, in the order the text plan
 //! numbers them (Python's `planner/lqp/visitor.py`).
 
-use crate::plan::node::{NodeId, NodeKind};
+use crate::plan::node::{NodeId, NodeKind, Plan};
 
 /// One slot of a node: the `attribute`, the name of the node's field holding
 /// the slot (`"fields"` for every projection field, `"elements"` for every
@@ -66,4 +66,30 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
         | NodeKind::HasValue { operand }
         | NodeKind::AssertPresent { operand, .. } => vec![slot("operand", *operand)],
     }
+}
+
+/// The nodes reachable from `root`, children before parents, each once: a
+/// depth-first walk visiting a node's children in slot order. Iterative, so
+/// a deep plan does not overflow the stack.
+pub fn post_order(plan: &Plan, root: NodeId) -> Vec<NodeId> {
+    let mut seen = vec![false; plan.len()];
+    let mut order = Vec::new();
+    // Each entry is a node and how many of its slots were visited so far.
+    let mut stack: Vec<(NodeId, Vec<Slot>, usize)> = Vec::new();
+    seen[root.index()] = true;
+    stack.push((root, slots(plan.kind(root)), 0));
+    while let Some((id, node_slots, next)) = stack.last_mut() {
+        if let Some(slot) = node_slots.get(*next) {
+            *next += 1;
+            let child = slot.child;
+            if !seen[child.index()] {
+                seen[child.index()] = true;
+                stack.push((child, slots(plan.kind(child)), 0));
+            }
+        } else {
+            order.push(*id);
+            stack.pop();
+        }
+    }
+    order
 }
