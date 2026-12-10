@@ -1,0 +1,4 @@
+# The wasm build links with an 8 MB stack (the default is 1 MB): the
+# parser limits the AST's depth, and every recursive pass after it fits.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=8388608"]

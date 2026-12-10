@@ -1,0 +1,259 @@
+//! What the playground's Python bridge (`compilerBridge`: `run_nql`,
+//! `nql_check`, `describe_schema`) returns, as plain data. `lib.rs` turns it
+//! into JS values; the tests here read it as JSON.
+//!
+//! Keys are in the order the bridge writes them. An optional key (`plan_graph`,
+//! `result_type`, and the keys of `tooling`) is left out where Python has
+//! none; `error.span`, `error.snippet`, `check.error` and `check.spans` are
+//! `null` as `web/lib/types.ts` says.
+
+use nql::error::{ErrorKind, NqlError};
+use nql::exec::Executor;
+use nql::plan::builder::Builder;
+use nql::plan::catalog::SchemaCatalog;
+use nql::plan::format::{format_lqp, TypeFormatter};
+use nql::plan::functions::FunctionCatalog;
+use nql::stdlib::types::DefaultTypeCatalog;
+use nql::syntax::error_format::format_snippet;
+use nql::syntax::parser::parse;
+use nql::syntax::span::Span;
+use nql::tooling::{describe_schema, describe_type, plan_graph, typed_spans};
+use nql::types::element::Element;
+use nql::types::ty::NqlType;
+use nql::types::value::Value;
+use serde_json::Value as Json;
+
+/// A value on its way to JS.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Data {
+    Null,
+    Bool(bool),
+    /// An int: a JS Number when `|n| <= 2^53 - 1`, else a BigInt.
+    Int(i64),
+    Float(f64),
+    Text(String),
+    List(Vec<Data>),
+    /// Fields in order; the JS object is made with `Object.fromEntries`.
+    Object(Vec<(String, Data)>),
+}
+
+fn object<const N: usize>(entries: [(&str, Data); N]) -> Data {
+    Data::Object(
+        entries
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value))
+            .collect(),
+    )
+}
+
+/// The catalog and function catalogs of one session.
+pub struct Bridge {
+    catalog: SchemaCatalog,
+    functions: FunctionCatalog,
+    types: DefaultTypeCatalog,
+}
+
+impl Bridge {
+    /// A bridge over the catalog written in `corpus.json`'s format.
+    pub fn new(catalog_json: &str) -> Bridge {
+        Bridge {
+            catalog: nql::stdlib::corpus::load_catalog_text(catalog_json),
+            functions: nql::stdlib::function_catalog(),
+            types: nql::stdlib::types::type_catalog(),
+        }
+    }
+
+    /// `describe_schema()`.
+    pub fn schema(&self) -> Data {
+        from_json(&describe_schema(&self.catalog))
+    }
+
+    /// `nql_check(query)`: the query's parse or annotation error, or its
+    /// hover types.
+    pub fn check(&self, query: &str) -> Data {
+        let ast = match parse(query) {
+            Ok(ast) => ast,
+            Err(error) => return check_error(&error, query),
+        };
+        let built = match Builder::new(&self.catalog, &self.functions, &self.types).build(&ast) {
+            Ok(built) => built,
+            Err(error) => return check_error(&error, query),
+        };
+        let mut formatter = TypeFormatter::new();
+        let spans = typed_spans(&ast, &built)
+            .into_iter()
+            .map(|(span, ty)| {
+                object([
+                    ("start", Data::Int(span.start as i64)),
+                    ("end", Data::Int(span.end as i64)),
+                    (
+                        "type_tree",
+                        from_json(&describe_type("", &ty, &mut formatter)),
+                    ),
+                ])
+            })
+            .collect();
+        object([("error", Data::Null), ("spans", Data::List(spans))])
+    }
+
+    /// `run_nql(query)`.
+    pub fn run(&self, query: &str) -> Data {
+        let ast = match parse(query) {
+            Ok(ast) => ast,
+            Err(error) => return run_error(&error, query),
+        };
+        let built = match Builder::new(&self.catalog, &self.functions, &self.types).build(&ast) {
+            Ok(built) => built,
+            Err(error) => return run_error(&error, query),
+        };
+        // One formatter per run names each alignment the same in every view;
+        // the text plan formats first, so its names match `format_lqp`'s own.
+        let mut formatter = TypeFormatter::new();
+        let plan = format_lqp(&built.plan, built.root, &mut formatter);
+        let value = match Executor::new(&self.catalog).execute(&built.plan, built.root) {
+            Ok(value) => value,
+            Err(error) => {
+                return object([
+                    ("ok", Data::Bool(false)),
+                    (
+                        "error",
+                        object([
+                            ("kind", Data::Text("execution".to_string())),
+                            ("message", Data::Text(error.to_string())),
+                            ("span", Data::Null),
+                            ("snippet", Data::Null),
+                        ]),
+                    ),
+                ]);
+            }
+        };
+        let result_type = built.plan.ty(built.root);
+        let graph = plan_graph(
+            &built.plan,
+            built.root,
+            |node| built.source_span(node),
+            &mut formatter,
+        );
+        let result_tree = describe_type("", result_type, &mut formatter);
+        object([
+            ("ok", Data::Bool(true)),
+            ("result", value_data(&value, result_type, 0)),
+            ("plan", Data::Text(plan)),
+            ("plan_graph", from_json(&graph)),
+            ("result_type", from_json(&result_tree)),
+        ])
+    }
+}
+
+fn kind_name(error: &NqlError) -> &'static str {
+    // An unsupported error is an annotation error to the playground.
+    match error.kind {
+        ErrorKind::Parse => "parse",
+        ErrorKind::Annotation | ErrorKind::Unsupported => "annotation",
+    }
+}
+
+fn error_data(error: &NqlError, query: &str) -> Data {
+    let Span { start, end } = error.span;
+    object([
+        ("kind", Data::Text(kind_name(error).to_string())),
+        ("message", Data::Text(error.message.clone())),
+        (
+            "span",
+            object([
+                ("start", Data::Int(start as i64)),
+                ("end", Data::Int(end as i64)),
+            ]),
+        ),
+        ("snippet", Data::Text(format_snippet(error.span, query))),
+    ])
+}
+
+fn run_error(error: &NqlError, query: &str) -> Data {
+    object([
+        ("ok", Data::Bool(false)),
+        ("error", error_data(error, query)),
+    ])
+}
+
+fn check_error(error: &NqlError, query: &str) -> Data {
+    object([("error", error_data(error, query)), ("spans", Data::Null)])
+}
+
+/// A tooling JSON value (keys in Python's order) as data.
+fn from_json(json: &Json) -> Data {
+    match json {
+        Json::Null => Data::Null,
+        Json::Bool(b) => Data::Bool(*b),
+        Json::Number(n) => match n.as_i64() {
+            Some(int) => Data::Int(int),
+            None => Data::Float(n.as_f64().expect("a JSON number is a float")),
+        },
+        Json::String(text) => Data::Text(text.clone()),
+        Json::Array(items) => Data::List(items.iter().map(from_json).collect()),
+        Json::Object(map) => Data::Object(
+            map.iter()
+                .map(|(key, value)| (key.clone(), from_json(value)))
+                .collect(),
+        ),
+    }
+}
+
+/// The value `value` has at `level` of `ty`, as data: a list for each axis
+/// from `level` on, then the element. Iterative over nothing: the depth is
+/// the type's, which the parser limits.
+fn value_data(value: &Value, ty: &NqlType, level: usize) -> Data {
+    if level < ty.cardinality.len() {
+        return match value {
+            Value::Null => Data::Null,
+            Value::List(items) => Data::List(
+                items
+                    .iter()
+                    .map(|item| value_data(item, ty, level + 1))
+                    .collect(),
+            ),
+            other => panic!("expected a list at level {level}, got {other:?}"),
+        };
+    }
+    match (value, &ty.element) {
+        (Value::Null, _) => Data::Null,
+        (Value::Struct(values), Element::Struct(struct_type)) => Data::Object(
+            struct_type
+                .fields
+                .iter()
+                .zip(values)
+                .map(|(field, value)| (field.name.clone(), value_data(value, &field.ty, 0)))
+                .collect(),
+        ),
+        (Value::Bool(b), _) => Data::Bool(*b),
+        (Value::Int(n), _) => Data::Int(*n),
+        (Value::Float(x), _) => Data::Float(*x),
+        (Value::Text(text), _) => Data::Text(text.to_string()),
+        (other, _) => panic!("cannot write {other:?} as a result"),
+    }
+}
+
+/// `data` as JSON text, for the tests: ints beyond 2^53 - 1 as a string
+/// `"<n>n"` (a BigInt), NaN and infinities as strings.
+#[cfg(test)]
+pub fn to_json(data: &Data) -> Json {
+    match data {
+        Data::Null => Json::Null,
+        Data::Bool(b) => Json::Bool(*b),
+        Data::Int(n) if n.unsigned_abs() <= (1 << 53) - 1 => Json::from(*n),
+        Data::Int(n) => Json::String(format!("{n}n")),
+        Data::Float(x) if x.is_finite() => Json::from(*x),
+        Data::Float(x) => Json::String(x.to_string()),
+        Data::Text(text) => Json::String(text.clone()),
+        Data::List(items) => Json::Array(items.iter().map(to_json).collect()),
+        Data::Object(entries) => Json::Object(
+            entries
+                .iter()
+                .map(|(key, value)| (key.clone(), to_json(value)))
+                .collect(),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests;

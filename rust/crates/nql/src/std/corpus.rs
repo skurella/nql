@@ -32,6 +32,13 @@ pub fn load_catalogs(json: &str) -> BTreeMap<String, SchemaCatalog> {
         .collect()
 }
 
+/// One catalog, from the text of its `corpus.json` entry (an array of
+/// `{"name", "type", "value"}`). Panics if the text is not one.
+pub fn load_catalog_text(json: &str) -> SchemaCatalog {
+    let entries: Json = serde_json::from_str(json).expect("a catalog is JSON");
+    load_catalog(&entries)
+}
+
 /// One catalog: its entries in order, with one `Alignment` per distinct
 /// alignment string.
 fn load_catalog(entries: &Json) -> SchemaCatalog {

@@ -8,3 +8,11 @@ license = "MIT"
 
 [profile.release]
 opt-level = 3
+
+# The profile of the wasm build (`web/scripts/stage-assets.mjs`).
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
