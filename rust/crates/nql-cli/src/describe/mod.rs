@@ -1,0 +1,94 @@
+//! `describe`: the query and what each stage makes of it, up to the first
+//! error, as Python's `describe` in `python/tests/planner/snapshot/__init__.py`.
+//!
+//! Each stage is a function in its own file, called in order. A stage returns
+//! `Some(Stage::Continue(section))` to add a section and go on,
+//! `Some(Stage::End(section))` to add the last section (an error or the
+//! result), or `None` when it is not implemented yet: the description stops.
+
+mod ast;
+mod plan;
+mod result;
+
+/// What a stage makes of the query.
+#[allow(dead_code)] // constructed by the stages C1, C4 and C5 fill
+pub enum Stage {
+    Continue(String),
+    End(String),
+}
+
+/// What every stage may read. Later chunks add the products of earlier
+/// stages here (the AST, the plan).
+#[allow(dead_code)] // read by the stages C1, C4 and C5 fill
+pub struct Describing<'a> {
+    pub source: &'a str,
+    pub catalog_name: &'a str,
+}
+
+/// The description of `source` on the catalog called `catalog_name`.
+pub fn describe(source: &str, catalog_name: &str) -> String {
+    let query = if source.contains('\n') {
+        format!("query:\n{}", indent(source))
+    } else {
+        format!("query: {source}")
+    };
+    let mut sections = vec![query];
+    let mut describing = Describing {
+        source,
+        catalog_name,
+    };
+    let stages: [fn(&mut Describing) -> Option<Stage>; 3] = [ast::run, plan::run, result::run];
+    for stage in stages {
+        match stage(&mut describing) {
+            Some(Stage::Continue(section)) => sections.push(section),
+            Some(Stage::End(section)) => {
+                sections.push(section);
+                break;
+            }
+            None => break,
+        }
+    }
+    sections.join("\n")
+}
+
+/// Python's `textwrap.indent(text.rstrip("\n"), "  ")`: a line that is blank
+/// or only whitespace is not indented.
+pub fn indent(text: &str) -> String {
+    let text = text.trim_end_matches('\n');
+    text.split_inclusive('\n')
+        .map(|line| {
+            if line
+                .trim_matches(nql::syntax::pychar::py_isspace)
+                .is_empty()
+            {
+                line.to_string()
+            } else {
+                format!("  {line}")
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_line_query() {
+        assert_eq!(describe("1 + 2", "university"), "query: 1 + 2");
+    }
+
+    #[test]
+    fn multi_line_query_is_indented() {
+        assert_eq!(
+            describe("a\n\n  \nb\n\n", "university"),
+            "query:\n  a\n\n  \n  b"
+        );
+    }
+
+    #[test]
+    fn indent_keeps_blank_lines_empty() {
+        assert_eq!(indent("x\n\ny\n"), "  x\n\n  y");
+        assert_eq!(indent(""), "");
+    }
+}

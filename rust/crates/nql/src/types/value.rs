@@ -1,0 +1,167 @@
+//! Runtime values, literal forms, and the writers of floats and literals.
+
+use std::fmt::Write;
+use std::sync::Arc;
+
+/// A value. A struct holds its fields' values in the order of its type's
+/// fields; field names come from the type.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Text(Arc<str>),
+    Struct(Vec<Value>),
+    List(Vec<Value>),
+    Error(Arc<str>),
+}
+
+/// The syntactic form of a literal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LiteralForm {
+    Int,
+    Float,
+    Text,
+    Bool,
+}
+
+/// Python's `repr(float)`: shortest round-trip digits; positional when
+/// `1e-4 <= |x| < 1e16` (with `.0` when integral), else exponent form with a
+/// sign and at least two exponent digits.
+pub fn format_float(x: f64) -> String {
+    if x.is_nan() {
+        return "nan".to_string();
+    }
+    if x.is_infinite() {
+        return if x < 0.0 { "-inf" } else { "inf" }.to_string();
+    }
+    let sign = if x.is_sign_negative() { "-" } else { "" };
+    if x == 0.0 {
+        return format!("{sign}0.0");
+    }
+    // `{:e}` writes the shortest round-trip digits as `d.ddde<exp>`.
+    let sci = format!("{:e}", x.abs());
+    let (mantissa, exponent) = sci.split_once('e').expect("{:e} has an exponent");
+    let exponent: i32 = exponent.parse().expect("exponent is an integer");
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let mut out = String::from(sign);
+    if (-4..16).contains(&exponent) {
+        if exponent < 0 {
+            out.push_str("0.");
+            for _ in 0..(-exponent - 1) {
+                out.push('0');
+            }
+            out.push_str(&digits);
+        } else {
+            let int_len = exponent as usize + 1;
+            if digits.len() <= int_len {
+                out.push_str(&digits);
+                for _ in 0..(int_len - digits.len()) {
+                    out.push('0');
+                }
+                out.push_str(".0");
+            } else {
+                out.push_str(&digits[..int_len]);
+                out.push('.');
+                out.push_str(&digits[int_len..]);
+            }
+        }
+    } else {
+        out.push_str(&digits[..1]);
+        if digits.len() > 1 {
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        let exp_sign = if exponent < 0 { '-' } else { '+' };
+        let _ = write!(out, "e{exp_sign}{:02}", exponent.abs());
+    }
+    out
+}
+
+/// Python's `json.dumps(text, ensure_ascii=False)`.
+fn json_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A literal as NQL source writes it, as `tooling/plan_graph.py`'s
+/// `_nql_literal`: `true`/`false`, double-quoted text, numbers as Python's
+/// `repr`. Panics on a value that is not a literal.
+pub fn format_literal(value: &Value) -> String {
+    match value {
+        Value::Bool(true) => "true".to_string(),
+        Value::Bool(false) => "false".to_string(),
+        Value::Text(text) => json_text(text),
+        Value::Int(n) => n.to_string(),
+        Value::Float(x) => format_float(*x),
+        other => panic!("not a literal: {other:?}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Expected strings come from python3 `repr`.
+    #[test]
+    fn format_float_matches_python() {
+        let cases: &[(f64, &str)] = &[
+            (0.1, "0.1"),
+            (1.0, "1.0"),
+            (-0.0, "-0.0"),
+            (1e16, "1e+16"),
+            (1e15, "1000000000000000.0"),
+            (123456789012345678.0, "1.2345678901234568e+17"),
+            (12345678901234567.0, "1.2345678901234568e+16"),
+            (1.5e-7, "1.5e-07"),
+            (0.0001, "0.0001"),
+            (0.00001, "1e-05"),
+            (0.00005, "5e-05"),
+            (2.5, "2.5"),
+            (1e300, "1e+300"),
+            (f64::INFINITY, "inf"),
+            (f64::NEG_INFINITY, "-inf"),
+            (f64::NAN, "nan"),
+            (9007199254740993.0, "9007199254740992.0"),
+            (5e-324, "5e-324"),
+            (1.7976931348623157e308, "1.7976931348623157e+308"),
+            (123456.789, "123456.789"),
+            (1e22, "1e+22"),
+        ];
+        for (x, expected) in cases {
+            assert_eq!(format_float(*x), *expected, "{x:e}");
+        }
+    }
+
+    #[test]
+    fn format_literal_matches_python() {
+        assert_eq!(format_literal(&Value::Bool(true)), "true");
+        assert_eq!(format_literal(&Value::Bool(false)), "false");
+        assert_eq!(format_literal(&Value::Int(-7)), "-7");
+        assert_eq!(format_literal(&Value::Float(1000.0)), "1000.0");
+        // json.dumps("a\"b\\c\n\r\t\b\f\x01\x1f\x7f é☃😀 ", ensure_ascii=False)
+        let text = Value::Text("a\"b\\c\n\r\t\u{8}\u{c}\u{1}\u{1f}\u{7f} é☃😀\u{2028}".into());
+        assert_eq!(
+            format_literal(&text),
+            "\"a\\\"b\\\\c\\n\\r\\t\\b\\f\\u0001\\u001f\u{7f} é☃😀\u{2028}\""
+        );
+    }
+}
