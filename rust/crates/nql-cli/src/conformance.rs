@@ -1,7 +1,7 @@
 //! `nql conformance`: Rust's description of every corpus query against the
 //! description in Python's syrupy snapshots, stage by stage.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -157,6 +157,7 @@ fn conformance(wanted: &[String]) -> ExitCode {
 
     let mut counts: Vec<Counts> = STAGES.iter().map(|_| Counts::default()).collect();
     let mut missing = 0usize;
+    let mut unused = 0usize;
     let mut total = 0usize;
     for family in &corpus.families {
         let bodies = read_snapshots(&snapshot_dir.join(format!("{}.ambr", family.test)));
@@ -165,6 +166,24 @@ fn conformance(wanted: &[String]) -> ExitCode {
             let sections = split_sections(&body.join("\n"));
             if let Some(query) = sections.first().filter(|s| s.name == "query") {
                 by_query.entry(query.text.clone()).or_insert(body);
+            }
+        }
+        let mut seen: HashSet<&str> = HashSet::new();
+        for source in &family.queries {
+            if !seen.insert(source) {
+                eprintln!("duplicate query {source:?} in {}", family.test);
+                return ExitCode::FAILURE;
+            }
+        }
+        let wanted_entries: HashSet<String> =
+            family.queries.iter().map(|q| query_section(q)).collect();
+        for entry in by_query.keys() {
+            if !wanted_entries.contains(entry) {
+                unused += 1;
+                eprintln!(
+                    "snapshot entry without a corpus query in {}: {entry:?}",
+                    family.test
+                );
             }
         }
         for source in &family.queries {
@@ -232,6 +251,9 @@ fn conformance(wanted: &[String]) -> ExitCode {
     if missing > 0 {
         println!("{missing} without a snapshot");
     }
+    if unused > 0 {
+        println!("{unused} snapshot entries without a corpus query");
+    }
     for (spec, count) in STAGES.iter().zip(&counts) {
         if !wanted.iter().any(|w| w == spec.name) {
             continue;
@@ -243,5 +265,15 @@ fn conformance(wanted: &[String]) -> ExitCode {
         let path = out_dir.join(format!("{}.txt", spec.name));
         std::fs::write(&path, &count.differences).expect("write the differences");
     }
-    ExitCode::SUCCESS
+    let differing: usize = STAGES
+        .iter()
+        .zip(&counts)
+        .filter(|(spec, _)| wanted.iter().any(|w| w == spec.name))
+        .map(|(_, count)| count.differing)
+        .sum();
+    if differing > 0 || missing > 0 || unused > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
