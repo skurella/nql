@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { nqlGlueUrl, nqlWasmUrl, sampleCatalogJson } from "../lib/.generated/nqlWasm.ts";
-import { WasmCompiler } from "../lib/nqlWasmRuntime.ts";
+import { WasmCompiler, glueImportUrl } from "../lib/nqlWasmRuntime.ts";
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -17,10 +17,7 @@ let compiledWasm = null;
 
 /** A `GlueLoader` that reads the staged files from disk. */
 export const nodeLoader = {
-  importGlue: (generation) => {
-    const url = pathToFileURL(join(webDir, "public", nqlGlueUrl)).href;
-    return import(generation === 0 ? url : `${url}?rebuild=${generation}`);
-  },
+  importGlue: () => import(glueImportUrl(pathToFileURL(join(webDir, "public", nqlGlueUrl)).href)),
   instantiate: (glue) => {
     compiledWasm ??= new WebAssembly.Module(readFileSync(join(webDir, "public", nqlWasmUrl)));
     glue.initSync({ module: compiledWasm });
@@ -57,7 +54,8 @@ export async function loadNql() {
      */
     describe: (query) => {
       const { result, result_type } = run(query);
-      if (result_type == null) throw new Error(`the result type of ${JSON.stringify(query)} is missing`);
+      // A fact the compiler left out after a trap in it is missing here, not null.
+      if (result_type === undefined) throw new Error(`the result type of ${JSON.stringify(query)} is missing`);
       const { error, spans } = compiler.checkQuery(query);
       if (error !== null) throw queryError(error);
       if (spans === null) throw new Error(`the hover types of ${JSON.stringify(query)} are missing`);
@@ -65,6 +63,7 @@ export async function loadNql() {
     },
     /** The sample catalog as the schema panel shows it. */
     schema: () => {
+      // Null when describing the schema trapped.
       if (compiler.schema === null) throw new Error("the schema is missing");
       return compiler.schema;
     },

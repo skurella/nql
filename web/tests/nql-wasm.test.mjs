@@ -48,47 +48,143 @@ test("a struct field named __proto__ is a field", () => {
   assert.equal(Object.getPrototypeOf(result), Object.prototype);
 });
 
-test("a panic is recovered from: the next query runs", async () => {
-  const fresh = await WasmCompiler.create(nodeLoader, sampleCatalogJson);
-  const glueBefore = fresh.currentGlue;
-  // A session whose calls panic in Rust, as a bug in the compiler would.
-  const real = fresh.session;
-  fresh.session = {
-    run: () => glueBefore.panic_for_test(),
-    check: () => glueBefore.panic_for_test(),
-    schema: () => real.schema(),
-  };
+/** Silences console.error while `fn` runs: a trap is reported there. */
+async function quietly(fn) {
   const originalError = console.error;
   console.error = () => {};
   try {
+    return await fn();
+  } finally {
+    console.error = originalError;
+  }
+}
+
+/** A session whose listed methods panic in Rust, as a bug in the compiler would; the rest are the real session's. */
+function panickingSession(real, glue, methods) {
+  const session = {};
+  for (const name of ["run", "run_facts", "check", "check_spans", "schema"]) {
+    session[name] = methods.includes(name) ? () => glue.panic_for_test() : (query) => real[name](query);
+  }
+  return session;
+}
+
+/** A compiler on its own new instance, never one an earlier compiler or rebuild used. */
+const instances = new Set([compiler.currentGlue]);
+async function freshCompiler(loader = nodeLoader) {
+  const fresh = await WasmCompiler.create(loader, sampleCatalogJson);
+  assert.equal(instances.has(fresh.currentGlue), false, "a new compiler starts on a new instance");
+  instances.add(fresh.currentGlue);
+  return fresh;
+}
+
+test("each compiler, and each rebuild, has an instance of its own", async () => {
+  const first = await freshCompiler();
+  const second = await freshCompiler();
+  assert.notEqual(first.currentGlue, second.currentGlue);
+  const glueBefore = first.currentGlue;
+  first.session = panickingSession(first.session, glueBefore, ["run"]);
+  await quietly(async () => {
+    assert.throws(() => first.runQuery("1"), WebAssembly.RuntimeError);
+    await first.ready();
+  });
+  instances.add(first.currentGlue);
+  assert.equal([glueBefore, second.currentGlue].includes(first.currentGlue), false, "a rebuild is a new instance");
+  // A compiler created after a trap starts on a new instance, not the trapped one.
+  const third = await freshCompiler();
+  assert.equal(third.runQuery("1 + 1").result, 2);
+  assert.equal(second.runQuery("1 + 1").result, 2);
+});
+
+test("a panic is recovered from: the next query runs", async () => {
+  const fresh = await freshCompiler();
+  const glueBefore = fresh.currentGlue;
+  fresh.session = panickingSession(fresh.session, glueBefore, ["run", "check"]);
+  await quietly(async () => {
     assert.throws(() => fresh.runQuery("1 + 1"), WebAssembly.RuntimeError);
     assert.equal(fresh.isBroken, true);
     // The check while typing finds nothing; a run throws while it rebuilds.
     assert.deepEqual(fresh.checkQuery("1"), { error: null, spans: null });
     assert.throws(() => fresh.runQuery("1 + 1"), /restarting/);
     await fresh.ready();
-  } finally {
-    console.error = originalError;
-  }
+  });
   assert.equal(fresh.isBroken, false);
   assert.notEqual(fresh.currentGlue, glueBefore, "a fresh glue instance");
+  instances.add(fresh.currentGlue);
   assert.equal(fresh.runQuery("1 + 1").result, 2);
   assert.equal(fresh.checkQuery("customers.{id}").error, null);
 });
 
+test("a panic in an optional fact of a run leaves the fact out, not the result", async () => {
+  const fresh = await freshCompiler();
+  const glueBefore = fresh.currentGlue;
+  fresh.session = panickingSession(fresh.session, glueBefore, ["run_facts"]);
+  await quietly(async () => {
+    const run = fresh.runQuery("customers.{id}");
+    assert.equal(run.ok, true);
+    assert.deepEqual(Object.keys(run), ["ok", "result", "plan"]);
+    assert.equal(fresh.isBroken, true);
+    await fresh.ready();
+  });
+  instances.add(fresh.currentGlue);
+  assert.deepEqual(Object.keys(fresh.runQuery("customers.{id}")), ["ok", "result", "plan", "plan_graph", "result_type"]);
+});
+
+test("a panic in the hover types leaves the check's error part, which is null for a query without one", async () => {
+  const fresh = await freshCompiler();
+  const glueBefore = fresh.currentGlue;
+  fresh.session = panickingSession(fresh.session, glueBefore, ["check_spans"]);
+  await quietly(async () => {
+    // A query with an error does not reach the hover types: its error is kept.
+    assert.equal(fresh.checkQuery("{x: 1").error?.kind, "parse");
+    assert.equal(fresh.isBroken, false);
+    assert.deepEqual(fresh.checkQuery("customers.{id}"), { error: null, spans: null });
+    assert.equal(fresh.isBroken, true);
+    await fresh.ready();
+  });
+  instances.add(fresh.currentGlue);
+  assert.notEqual(fresh.checkQuery("customers.{id}").spans, null);
+});
+
+test("a panic describing the schema leaves the compiler without a schema, on a new instance", async () => {
+  let imports = 0;
+  const loader = {
+    importGlue: async () => {
+      const glue = await nodeLoader.importGlue();
+      if (imports++ > 0) return glue;
+      // The first instance panics in `schema`, which traps it for good.
+      class Trapping extends glue.Session {
+        schema() {
+          glue.panic_for_test();
+        }
+      }
+      return { ...glue, Session: Trapping };
+    },
+    instantiate: (glue) => nodeLoader.instantiate(glue),
+  };
+  const fresh = await quietly(() => freshCompiler(loader));
+  assert.equal(imports, 2);
+  assert.equal(fresh.schema, null);
+  assert.equal(fresh.isBroken, false);
+  assert.equal(fresh.runQuery("1 + 1").result, 2);
+  assert.notEqual(fresh.checkQuery("customers.{id}").spans, null);
+});
+
 test("a RangeError from the engine's stack is handled as a trap", async () => {
-  const fresh = await WasmCompiler.create(nodeLoader, sampleCatalogJson);
+  const fresh = await freshCompiler();
   const real = fresh.session;
   fresh.session = { ...real, run: () => { throw new RangeError("Maximum call stack size exceeded"); }, check: real.check.bind(real) };
-  const originalError = console.error;
-  console.error = () => {};
-  try {
+  await quietly(async () => {
     assert.throws(() => fresh.runQuery("1"), RangeError);
     await fresh.ready();
-  } finally {
-    console.error = originalError;
-  }
+  });
+  instances.add(fresh.currentGlue);
   assert.equal(fresh.runQuery("1 + 1").result, 2);
+});
+
+test("a float result keeps NaN and the infinities, which JSON would write as null", () => {
+  assert.equal(compiler.runQuery("1e999").result, Infinity);
+  assert.equal(compiler.runQuery("-1e999").result, -Infinity);
+  assert.ok(Number.isNaN(compiler.runQuery("1e999 - 1e999").result));
 });
 
 /** The constructs that recurse, as in rust/crates/nql/src/plan/builder_tests.rs. */

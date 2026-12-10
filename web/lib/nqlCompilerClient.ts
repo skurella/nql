@@ -1,5 +1,5 @@
 import { nqlGlueUrl, nqlWasmUrl, sampleCatalogJson } from "@/lib/.generated/nqlWasm";
-import { WasmCompiler, type CompilerRuntime, type GlueLoader, type NqlGlue } from "@/lib/nqlWasmRuntime";
+import { WasmCompiler, glueImportUrl, type CompilerRuntime, type GlueLoader, type NqlGlue } from "@/lib/nqlWasmRuntime";
 import type { QueryCheck, RunResponse } from "@/lib/types";
 
 let runtimePromise: Promise<CompilerRuntime> | null = null;
@@ -23,9 +23,9 @@ function compileWasm(): Promise<WebAssembly.Module> {
 }
 
 const loader: GlueLoader = {
-  importGlue: (generation) => {
+  importGlue: () => {
     // A fresh URL makes the browser evaluate the glue anew: a new instance.
-    const url = generation === 0 ? nqlGlueUrl : `${nqlGlueUrl}?rebuild=${generation}`;
+    const url = glueImportUrl(nqlGlueUrl);
     return import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url) as Promise<NqlGlue>;
   },
   instantiate: async (glue) => {

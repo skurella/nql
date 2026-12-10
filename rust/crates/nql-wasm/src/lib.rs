@@ -4,8 +4,11 @@
 //! to JS).
 //!
 //! A panic is a trap (`panic = "abort"`), so a Rust bug stops the query, not
-//! the page: the JS wrapper (`web/lib/nqlCompilerClient.ts`) rebuilds the
-//! module and the session before the next call.
+//! the page: the JS wrapper (`web/lib/nqlWasmRuntime.ts`) rebuilds the
+//! module and the session before the next call. What a query needs is one
+//! call (`run`, `check`) and each optional fact another (`run_facts`,
+//! `check_spans`, `schema`), so a panic in a fact costs that fact, not the
+//! query's result or error.
 
 mod bridge;
 
@@ -64,15 +67,26 @@ impl Session {
         }
     }
 
-    /// `run_nql`: `{ok, result, plan, plan_graph?, result_type?}` or
+    /// `run_nql` without the optional facts: `{ok, result, plan}` or
     /// `{ok: false, error}`.
     pub fn run(&self, query: &str) -> JsValue {
-        to_js(&self.bridge.run(query))
+        to_js(&self.bridge.run_core(query))
     }
 
-    /// `nql_check`: `{error, spans}`.
+    /// The optional facts of a run, `{plan_graph, result_type}`; `null` if
+    /// the query does not build.
+    pub fn run_facts(&self, query: &str) -> JsValue {
+        to_js(&self.bridge.run_facts(query))
+    }
+
+    /// `nql_check` without the hover types: `{error, spans: null}`.
     pub fn check(&self, query: &str) -> JsValue {
-        to_js(&self.bridge.check(query))
+        to_js(&self.bridge.check_error(query))
+    }
+
+    /// The hover types of a query without an error, else `null`.
+    pub fn check_spans(&self, query: &str) -> JsValue {
+        to_js(&self.bridge.check_spans(query))
     }
 
     /// `describe_schema`: the catalog's type trees.

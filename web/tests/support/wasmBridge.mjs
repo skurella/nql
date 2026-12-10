@@ -9,7 +9,7 @@ import { nodeLoader } from "../../scripts/nqlNode.mjs";
 import { catalogJson, catalogOf } from "./corpus.mjs";
 
 export async function loadWasmBridge() {
-  const glue = await nodeLoader.importGlue(0);
+  const glue = await nodeLoader.importGlue();
   nodeLoader.instantiate(glue);
   const sessions = new Map();
   const session = (name) => {
@@ -19,8 +19,15 @@ export async function loadWasmBridge() {
   return {
     name: "wasm",
     glue,
-    run: (catalog, query) => session(catalog).run(query),
-    check: (catalog, query) => session(catalog).check(query),
+    // The two calls each, as WasmCompiler makes them, without its trap handling.
+    run: (catalog, query) => {
+      const run = session(catalog).run(query);
+      return run.ok ? { ...run, ...session(catalog).run_facts(query) } : run;
+    },
+    check: (catalog, query) => {
+      const check = session(catalog).check(query);
+      return check.error === null ? { error: null, spans: session(catalog).check_spans(query) } : check;
+    },
     schema: (catalog) => session(catalog).schema(),
   };
 }

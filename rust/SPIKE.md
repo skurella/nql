@@ -528,9 +528,12 @@ comparison with Python on generated queries.
   limit runs in the wasm build under Node.
 - Panics: the JS wrapper catches a trap, reports it as the playground
   reports a failed query, and re-instantiates the module before the next
-  call. The optional facts (plan graph, result type, hovers, schema) are
-  computed in Rust and a failure there leaves them `null`, as the Python
-  bridge does.
+  call. What a query needs is one call (`run`: `{ok, result, plan}` or the
+  error; `check`: `{error, spans: null}`) and each optional fact another
+  (`run_facts`: `plan_graph`, `result_type`; `check_spans`; `schema`), so a
+  trap in a fact leaves that fact out (a run without `plan_graph` and
+  `result_type`, `spans: null`, `schema: null`), as the Python bridge did,
+  and the instance is rebuilt before the next call.
 - `web/`: `lib/nqlCompilerClient.ts` loads the wasm glue by dynamic
   `import()` behind the same `CompilerRuntime`, over the sample catalog
   (from `rust/corpus/corpus.json`, staged); `scripts/nqlNode.mjs`'s
@@ -695,11 +698,15 @@ writes `format_literal`; it applies only to `literal …` lines of the
     U+2028 and U+2029 are written raw by `format_literal` (JSON style);
     Python's `repr` escapes them, and `describe`'s indent then splits the
     AST line differently. 1–2 in 50,000 generated queries; left as a departure.
-19. **No recovery from a panic inside a stage.** `panic = "abort"` has no
-    `catch_unwind` in wasm, so a failing optional fact (graph, result type,
-    hovers) traps the call, where Python's bridge left the fact out; the
-    wrapper rebuilds the instance. Such a failure is a bug the corpus did
-    not find.
+19. **A panic inside a stage traps the call it is in.** `panic = "abort"` has
+    no `catch_unwind` in wasm. So the optional facts are computed in calls of
+    their own (`run_facts`, `check_spans`, `schema`), which the wrapper lets
+    fail: the fact is left out (or `schema` and `spans` are `null`) where
+    Python's bridge returned `None`, the result or error of the query is
+    kept, and the wrapper rebuilds the instance. The facts' calls parse and
+    build the query again (cheap next to running it). A panic in the run
+    itself still throws, as an execution error. Such a failure is a bug the
+    corpus did not find.
 20. **`corpus.json` gains `name` per family and top-level `order`**
     (`export_corpus.py`); the test reads queries and catalogs from it for
     both bridges.

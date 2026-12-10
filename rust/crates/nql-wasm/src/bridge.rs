@@ -69,15 +69,38 @@ impl Bridge {
     }
 
     /// `nql_check(query)`: the query's parse or annotation error, or its
-    /// hover types.
+    /// hover types. The two calls the playground makes, in one (for tests).
+    #[cfg(test)]
     pub fn check(&self, query: &str) -> Data {
+        match self.check_error(query) {
+            Data::Object(entries) if matches!(entries[0].1, Data::Null) => {
+                object([("error", Data::Null), ("spans", self.check_spans(query))])
+            }
+            other => other,
+        }
+    }
+
+    /// `nql_check(query)` without the hover types: `{error, spans: null}`.
+    /// The playground calls this, then `check_spans` if there is no error.
+    pub fn check_error(&self, query: &str) -> Data {
         let ast = match parse(query) {
             Ok(ast) => ast,
             Err(error) => return check_error(&error, query),
         };
-        let built = match Builder::new(&self.catalog, &self.functions, &self.types).build(&ast) {
-            Ok(built) => built,
-            Err(error) => return check_error(&error, query),
+        match Builder::new(&self.catalog, &self.functions, &self.types).build(&ast) {
+            Ok(_) => object([("error", Data::Null), ("spans", Data::Null)]),
+            Err(error) => check_error(&error, query),
+        }
+    }
+
+    /// The hover types of a query that has no error; `Null` for one that has.
+    pub fn check_spans(&self, query: &str) -> Data {
+        let Ok(ast) = parse(query) else {
+            return Data::Null;
+        };
+        let Ok(built) = Builder::new(&self.catalog, &self.functions, &self.types).build(&ast)
+        else {
+            return Data::Null;
         };
         let mut formatter = TypeFormatter::new();
         let spans = typed_spans(&ast, &built)
@@ -93,11 +116,22 @@ impl Bridge {
                 ])
             })
             .collect();
-        object([("error", Data::Null), ("spans", Data::List(spans))])
+        Data::List(spans)
     }
 
-    /// `run_nql(query)`.
+    /// `run_nql(query)`: the two calls the playground makes, in one (for tests).
+    #[cfg(test)]
     pub fn run(&self, query: &str) -> Data {
+        let mut run = self.run_core(query);
+        if let (Data::Object(entries), Data::Object(facts)) = (&mut run, self.run_facts(query)) {
+            entries.extend(facts);
+        }
+        run
+    }
+
+    /// `run_nql(query)` without the optional facts: `{ok, result, plan}` or
+    /// `{ok: false, error}`.
+    pub fn run_core(&self, query: &str) -> Data {
         let ast = match parse(query) {
             Ok(ast) => ast,
             Err(error) => return run_error(&error, query),
@@ -106,8 +140,6 @@ impl Bridge {
             Ok(built) => built,
             Err(error) => return run_error(&error, query),
         };
-        // One formatter per run names each alignment the same in every view;
-        // the text plan formats first, so its names match `format_lqp`'s own.
         let mut formatter = TypeFormatter::new();
         let plan = format_lqp(&built.plan, built.root, &mut formatter);
         let value = match Executor::new(&self.catalog).execute(&built.plan, built.root) {
@@ -128,6 +160,27 @@ impl Bridge {
             }
         };
         let result_type = built.plan.ty(built.root);
+        object([
+            ("ok", Data::Bool(true)),
+            ("result", value_data(&value, result_type, 0)),
+            ("plan", Data::Text(plan)),
+        ])
+    }
+
+    /// The optional facts of a run, `{plan_graph, result_type}`, of a query
+    /// that builds; `Null` for one that does not. One formatter per query
+    /// names each alignment as the text plan does, which it formats first.
+    pub fn run_facts(&self, query: &str) -> Data {
+        let Ok(ast) = parse(query) else {
+            return Data::Null;
+        };
+        let Ok(built) = Builder::new(&self.catalog, &self.functions, &self.types).build(&ast)
+        else {
+            return Data::Null;
+        };
+        let mut formatter = TypeFormatter::new();
+        format_lqp(&built.plan, built.root, &mut formatter);
+        let result_type = built.plan.ty(built.root);
         let graph = plan_graph(
             &built.plan,
             built.root,
@@ -136,9 +189,6 @@ impl Bridge {
         );
         let result_tree = describe_type("", result_type, &mut formatter);
         object([
-            ("ok", Data::Bool(true)),
-            ("result", value_data(&value, result_type, 0)),
-            ("plan", Data::Text(plan)),
             ("plan_graph", from_json(&graph)),
             ("result_type", from_json(&result_tree)),
         ])

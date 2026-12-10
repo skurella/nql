@@ -30,9 +30,9 @@ export interface RunSuccess {
   ok: true;
   result: unknown;
   plan: string;
-  /** The plan as a DAG; undefined when it could not be drawn. */
+  /** The plan as a DAG; absent when it could not be computed (the compiler trapped while describing it). */
   plan_graph?: PlanGraph;
-  /** The result's type, for the Result tab; undefined when it could not be described. */
+  /** The result's type, for the Result tab; absent when it could not be computed. */
   result_type?: SchemaDisplayNode;
 }
 
