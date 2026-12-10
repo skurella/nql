@@ -88,15 +88,13 @@ mod tests {
 
     #[test]
     fn one_line_query() {
-        assert_eq!(describe("1 + 2", "university"), "query: 1 + 2");
+        assert!(describe("1 + 2", "university").starts_with("query: 1 + 2\nast:\n"));
     }
 
     #[test]
     fn multi_line_query_is_indented() {
-        assert_eq!(
-            describe("a\n\n  \nb\n\n", "university"),
-            "query:\n  a\n\n  \n  b"
-        );
+        assert!(describe("a\n\n  \nb\n\n", "university")
+            .starts_with("query:\n  a\n\n  \n  b\nparse error:\n"));
     }
 
     #[test]
