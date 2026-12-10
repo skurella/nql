@@ -1,0 +1,3521 @@
+{
+ "catalogs": {
+  "casts": [
+   {
+    "name": "rows",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "mark",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "weight",
+        "type": {
+         "element": {
+          "primitive": "float"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "bonus",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": true
+        }
+       },
+       {
+        "name": "code",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "casts",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "name": "Ann",
+      "mark": 7,
+      "weight": {
+       "float": 0.5
+      },
+      "bonus": 2,
+      "code": "12"
+     },
+     {
+      "name": "Bob",
+      "mark": 8,
+      "weight": {
+       "float": 1.5
+      },
+      "bonus": null,
+      "code": "x"
+     }
+    ]
+   },
+   {
+    "name": "big",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [],
+     "optional": false
+    },
+    "value": 9007199254740993
+   },
+   {
+    "name": "zs",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "casts#2",
+       "optional": true
+      }
+     ],
+     "optional": true
+    },
+    "value": [
+     1,
+     null
+    ]
+   },
+   {
+    "name": "zn",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "casts#3",
+       "optional": true
+      }
+     ],
+     "optional": true
+    },
+    "value": null
+   },
+   {
+    "name": "ys",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "casts#4",
+       "optional": true
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     1,
+     2
+    ]
+   },
+   {
+    "name": "xss",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "casts#5",
+       "optional": false
+      },
+      {
+       "alignment": "casts#6",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     [
+      1,
+      2
+     ],
+     [
+      3
+     ]
+    ]
+   },
+   {
+    "name": "posts",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "title",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "tags",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [
+          {
+           "alignment": "casts#7",
+           "optional": false
+          }
+         ],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "casts#8",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "title": "p1",
+      "tags": [
+       "x",
+       "y"
+      ]
+     },
+     {
+      "title": "p2",
+      "tags": [
+       "y"
+      ]
+     }
+    ]
+   },
+   {
+    "name": "visits",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "id",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "a",
+        "type": {
+         "element": {
+          "struct": [
+           {
+            "name": "b",
+            "type": {
+             "element": {
+              "struct": [
+               {
+                "name": "c",
+                "type": {
+                 "element": {
+                  "primitive": "float"
+                 },
+                 "cardinality": [],
+                 "optional": true
+                }
+               }
+              ]
+             },
+             "cardinality": [],
+             "optional": true
+            }
+           }
+          ]
+         },
+         "cardinality": [],
+         "optional": true
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "casts#9",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "id": 1,
+      "a": {
+       "b": {
+        "c": {
+         "float": 1.5
+        }
+       }
+      }
+     },
+     {
+      "id": 2,
+      "a": null
+     },
+     {
+      "id": 3,
+      "a": {
+       "b": null
+      }
+     },
+     {
+      "id": 4,
+      "a": {
+       "b": {
+        "c": null
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "optional": [
+   {
+    "name": "mark",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": null
+   },
+   {
+    "name": "five",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": 5
+   },
+   {
+    "name": "price",
+    "type": {
+     "element": {
+      "primitive": "float"
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": {
+     "float": 9.5
+    }
+   },
+   {
+    "name": "flag",
+    "type": {
+     "element": {
+      "primitive": "bool"
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": null
+   },
+   {
+    "name": "r",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "f",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": null
+   },
+   {
+    "name": "r5",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "f",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": {
+     "f": 5
+    }
+   },
+   {
+    "name": "s",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "g",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": true
+        }
+       },
+       {
+        "name": "marks",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [
+          {
+           "alignment": "optional",
+           "optional": false
+          }
+         ],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": {
+     "g": null,
+     "marks": [
+      1,
+      2
+     ]
+    }
+   },
+   {
+    "name": "s_null",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "g",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": true
+        }
+       },
+       {
+        "name": "marks",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [
+          {
+           "alignment": "optional",
+           "optional": false
+          }
+         ],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": null
+   },
+   {
+    "name": "rows",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "f",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#2",
+       "optional": false
+      }
+     ],
+     "optional": true
+    },
+    "value": [
+     {
+      "f": 5
+     },
+     null,
+     {
+      "f": -1
+     }
+    ]
+   },
+   {
+    "name": "marks",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#3",
+       "optional": false
+      }
+     ],
+     "optional": true
+    },
+    "value": [
+     6,
+     null,
+     8
+    ]
+   },
+   {
+    "name": "xs",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#4",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     1,
+     2,
+     3
+    ]
+   },
+   {
+    "name": "ys",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#5",
+       "optional": true
+      }
+     ],
+     "optional": false
+    },
+    "value": null
+   },
+   {
+    "name": "zs",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#6",
+       "optional": true
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     1,
+     2
+    ]
+   },
+   {
+    "name": "empty_zs",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#7",
+       "optional": true
+      }
+     ],
+     "optional": false
+    },
+    "value": []
+   },
+   {
+    "name": "grid",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#8",
+       "optional": true
+      },
+      {
+       "alignment": "optional#9",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     [
+      1
+     ],
+     [
+      2,
+      3
+     ]
+    ]
+   },
+   {
+    "name": "opt_rows",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "k",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#10",
+       "optional": true
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "k": 1
+     }
+    ]
+   },
+   {
+    "name": "nested",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#11",
+       "optional": false
+      },
+      {
+       "alignment": "optional#12",
+       "optional": true
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     [
+      1,
+      2
+     ],
+     null,
+     []
+    ]
+   },
+   {
+    "name": "deep",
+    "type": {
+     "element": {
+      "primitive": "int"
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#13",
+       "optional": false
+      },
+      {
+       "alignment": "optional#14",
+       "optional": false
+      },
+      {
+       "alignment": "optional#15",
+       "optional": true
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     [
+      [
+       1
+      ],
+      null
+     ],
+     [
+      null,
+      [
+       2,
+       3
+      ]
+     ],
+     []
+    ]
+   },
+   {
+    "name": "transcript",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "marks",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [
+          {
+           "alignment": "optional#16",
+           "optional": false
+          }
+         ],
+         "optional": true
+        }
+       }
+      ]
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": null
+   },
+   {
+    "name": "transcripts",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "marks",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [
+          {
+           "alignment": "optional#16",
+           "optional": false
+          }
+         ],
+         "optional": true
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#17",
+       "optional": false
+      }
+     ],
+     "optional": true
+    },
+    "value": [
+     null,
+     {
+      "marks": []
+     },
+     {
+      "marks": [
+       null,
+       8
+      ]
+     }
+    ]
+   },
+   {
+    "name": "customer",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "address",
+        "type": {
+         "element": {
+          "struct": [
+           {
+            "name": "city",
+            "type": {
+             "element": {
+              "primitive": "text"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           }
+          ]
+         },
+         "cardinality": [],
+         "optional": true
+        }
+       }
+      ]
+     },
+     "cardinality": [],
+     "optional": true
+    },
+    "value": {
+     "address": null
+    }
+   },
+   {
+    "name": "people",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "age",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": true
+        }
+       },
+       {
+        "name": "address",
+        "type": {
+         "element": {
+          "struct": [
+           {
+            "name": "city",
+            "type": {
+             "element": {
+              "primitive": "text"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           }
+          ]
+         },
+         "cardinality": [],
+         "optional": true
+        }
+       },
+       {
+        "name": "scores",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [
+          {
+           "alignment": "optional#18",
+           "optional": true
+          }
+         ],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "optional#19",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "name": "Ada",
+      "age": 36,
+      "address": {
+       "city": "London"
+      },
+      "scores": [
+       3,
+       4
+      ]
+     },
+     {
+      "name": "Bo",
+      "age": null,
+      "address": null,
+      "scores": null
+     },
+     {
+      "name": "Cy",
+      "age": 20,
+      "address": {
+       "city": "Paris"
+      },
+      "scores": []
+     }
+    ]
+   }
+  ],
+  "university": [
+   {
+    "name": "department",
+    "type": {
+     "element": {
+      "primitive": "text"
+     },
+     "cardinality": [],
+     "optional": false
+    },
+    "value": "Electronic Engineering"
+   },
+   {
+    "name": "term",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "weeks",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [],
+     "optional": false
+    },
+    "value": {
+     "name": "Spring 2026",
+     "weeks": 12
+    }
+   },
+   {
+    "name": "grading",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "pass_mark",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "distinction_mark",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [],
+     "optional": false
+    },
+    "value": {
+     "pass_mark": 50,
+     "distinction_mark": 70
+    }
+   },
+   {
+    "name": "students",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "cohort",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "students",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "name": "Ada",
+      "cohort": 2024
+     },
+     {
+      "name": "Grace",
+      "cohort": 2023
+     },
+     {
+      "name": "Katherine",
+      "cohort": 2024
+     }
+    ]
+   },
+   {
+    "name": "staff",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "title",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "staff",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "name": "Nyquist",
+      "title": "Professor"
+     },
+     {
+      "name": "Shannon",
+      "title": "Professor"
+     },
+     {
+      "name": "Mead",
+      "title": "Lecturer"
+     }
+    ]
+   },
+   {
+    "name": "courses",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "title",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "staff_name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "lectures",
+        "type": {
+         "element": {
+          "struct": [
+           {
+            "name": "week",
+            "type": {
+             "element": {
+              "primitive": "int"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           },
+           {
+            "name": "title",
+            "type": {
+             "element": {
+              "primitive": "text"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           }
+          ]
+         },
+         "cardinality": [
+          {
+           "alignment": "courses.lectures",
+           "optional": false
+          }
+         ],
+         "optional": false
+        }
+       },
+       {
+        "name": "labs",
+        "type": {
+         "element": {
+          "struct": [
+           {
+            "name": "week",
+            "type": {
+             "element": {
+              "primitive": "int"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           },
+           {
+            "name": "room",
+            "type": {
+             "element": {
+              "primitive": "text"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           }
+          ]
+         },
+         "cardinality": [
+          {
+           "alignment": "courses.labs",
+           "optional": false
+          }
+         ],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "courses",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "title": "Signals and Systems",
+      "staff_name": "Nyquist",
+      "lectures": [
+       {
+        "week": 1,
+        "title": "Continuous-Time Signals"
+       },
+       {
+        "week": 2,
+        "title": "Fourier Series"
+       },
+       {
+        "week": 3,
+        "title": "Laplace Transforms"
+       }
+      ],
+      "labs": [
+       {
+        "week": 1,
+        "room": "Analog Lab"
+       },
+       {
+        "week": 2,
+        "room": "Signals Lab"
+       }
+      ]
+     },
+     {
+      "title": "Information Theory",
+      "staff_name": "Shannon",
+      "lectures": [
+       {
+        "week": 1,
+        "title": "Entropy"
+       },
+       {
+        "week": 2,
+        "title": "Mutual Information"
+       },
+       {
+        "week": 3,
+        "title": "Channel Capacity"
+       }
+      ],
+      "labs": [
+       {
+        "week": 1,
+        "room": "Comms Lab"
+       },
+       {
+        "week": 2,
+        "room": "Networks Lab"
+       }
+      ]
+     },
+     {
+      "title": "VLSI Design",
+      "staff_name": "Mead",
+      "lectures": [
+       {
+        "week": 1,
+        "title": "CMOS Logic"
+       },
+       {
+        "week": 2,
+        "title": "Layout"
+       },
+       {
+        "week": 3,
+        "title": "Timing"
+       }
+      ],
+      "labs": [
+       {
+        "week": 1,
+        "room": "Clean Room"
+       },
+       {
+        "week": 2,
+        "room": "CAD Lab"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "results",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "student_name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "course_title",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "grade",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "results",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "student_name": "Ada",
+      "course_title": "Signals and Systems",
+      "grade": 91
+     },
+     {
+      "student_name": "Grace",
+      "course_title": "Information Theory",
+      "grade": 88
+     },
+     {
+      "student_name": "Katherine",
+      "course_title": "VLSI Design",
+      "grade": 94
+     },
+     {
+      "student_name": "Ada",
+      "course_title": "Information Theory",
+      "grade": 89
+     }
+    ]
+   },
+   {
+    "name": "degrees",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "years",
+        "type": {
+         "element": {
+          "struct": [
+           {
+            "name": "year",
+            "type": {
+             "element": {
+              "primitive": "int"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           },
+           {
+            "name": "modules",
+            "type": {
+             "element": {
+              "struct": [
+               {
+                "name": "code",
+                "type": {
+                 "element": {
+                  "primitive": "text"
+                 },
+                 "cardinality": [],
+                 "optional": false
+                }
+               },
+               {
+                "name": "credits",
+                "type": {
+                 "element": {
+                  "primitive": "int"
+                 },
+                 "cardinality": [],
+                 "optional": false
+                }
+               }
+              ]
+             },
+             "cardinality": [
+              {
+               "alignment": "degrees.years.modules",
+               "optional": false
+              }
+             ],
+             "optional": false
+            }
+           }
+          ]
+         },
+         "cardinality": [
+          {
+           "alignment": "degrees.years",
+           "optional": false
+          }
+         ],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "degrees",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "name": "MEng Electronic Engineering",
+      "years": [
+       {
+        "year": 1,
+        "modules": [
+         {
+          "code": "EE101",
+          "credits": 15
+         },
+         {
+          "code": "EE102",
+          "credits": 30
+         }
+        ]
+       },
+       {
+        "year": 2,
+        "modules": [
+         {
+          "code": "EE201",
+          "credits": 20
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "BEng Electrical Engineering",
+      "years": [
+       {
+        "year": 1,
+        "modules": [
+         {
+          "code": "EE103",
+          "credits": 15
+         }
+        ]
+       },
+       {
+        "year": 2,
+        "modules": []
+       }
+      ]
+     },
+     {
+      "name": "MSc Communications",
+      "years": []
+     }
+    ]
+   }
+  ],
+  "sample": [
+   {
+    "name": "customers",
+    "type": {
+     "element": {
+      "struct": [
+       {
+        "name": "id",
+        "type": {
+         "element": {
+          "primitive": "int"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "name",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "email",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "country",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": false
+        }
+       },
+       {
+        "name": "phone",
+        "type": {
+         "element": {
+          "primitive": "text"
+         },
+         "cardinality": [],
+         "optional": true
+        }
+       },
+       {
+        "name": "orders",
+        "type": {
+         "element": {
+          "struct": [
+           {
+            "name": "created",
+            "type": {
+             "element": {
+              "primitive": "text"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           },
+           {
+            "name": "status",
+            "type": {
+             "element": {
+              "primitive": "text"
+             },
+             "cardinality": [],
+             "optional": false
+            }
+           },
+           {
+            "name": "items",
+            "type": {
+             "element": {
+              "struct": [
+               {
+                "name": "name",
+                "type": {
+                 "element": {
+                  "primitive": "text"
+                 },
+                 "cardinality": [],
+                 "optional": false
+                }
+               },
+               {
+                "name": "quantity",
+                "type": {
+                 "element": {
+                  "primitive": "int"
+                 },
+                 "cardinality": [],
+                 "optional": false
+                }
+               },
+               {
+                "name": "price",
+                "type": {
+                 "element": {
+                  "primitive": "float"
+                 },
+                 "cardinality": [],
+                 "optional": false
+                }
+               },
+               {
+                "name": "discount",
+                "type": {
+                 "element": {
+                  "primitive": "float"
+                 },
+                 "cardinality": [],
+                 "optional": true
+                }
+               }
+              ]
+             },
+             "cardinality": [
+              {
+               "alignment": "customers.orders.items",
+               "optional": false
+              }
+             ],
+             "optional": false
+            }
+           },
+           {
+            "name": "shipments",
+            "type": {
+             "element": {
+              "struct": [
+               {
+                "name": "carrier",
+                "type": {
+                 "element": {
+                  "primitive": "text"
+                 },
+                 "cardinality": [],
+                 "optional": false
+                }
+               },
+               {
+                "name": "cost",
+                "type": {
+                 "element": {
+                  "primitive": "float"
+                 },
+                 "cardinality": [],
+                 "optional": false
+                }
+               }
+              ]
+             },
+             "cardinality": [
+              {
+               "alignment": "customers.orders.shipments",
+               "optional": false
+              }
+             ],
+             "optional": false
+            }
+           }
+          ]
+         },
+         "cardinality": [
+          {
+           "alignment": "customers.orders",
+           "optional": false
+          }
+         ],
+         "optional": false
+        }
+       }
+      ]
+     },
+     "cardinality": [
+      {
+       "alignment": "customers",
+       "optional": false
+      }
+     ],
+     "optional": false
+    },
+    "value": [
+     {
+      "id": 1,
+      "name": "Alice",
+      "email": "alice@example.com",
+      "country": "NL",
+      "phone": "+31 20 555 0101",
+      "orders": [
+       {
+        "created": "2024-01-15",
+        "status": "shipped",
+        "items": [
+         {
+          "name": "Headphones",
+          "quantity": 1,
+          "price": {
+           "float": 79.0
+          },
+          "discount": {
+           "float": 10.0
+          }
+         },
+         {
+          "name": "Cable",
+          "quantity": 2,
+          "price": {
+           "float": 9.5
+          },
+          "discount": null
+         }
+        ],
+        "shipments": [
+         {
+          "carrier": "DHL",
+          "cost": {
+           "float": 5.0
+          }
+         }
+        ]
+       },
+       {
+        "created": "2024-02-20",
+        "status": "pending",
+        "items": [
+         {
+          "name": "Keyboard",
+          "quantity": 1,
+          "price": {
+           "float": 129.0
+          },
+          "discount": null
+         }
+        ],
+        "shipments": [
+         {
+          "carrier": "DHL",
+          "cost": {
+           "float": 5.0
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 2,
+      "name": "Bob",
+      "email": "bob@example.com",
+      "country": "DE",
+      "phone": null,
+      "orders": [
+       {
+        "created": "2024-01-28",
+        "status": "shipped",
+        "items": [
+         {
+          "name": "Monitor",
+          "quantity": 1,
+          "price": {
+           "float": 349.0
+          },
+          "discount": {
+           "float": 25.0
+          }
+         },
+         {
+          "name": "Stand",
+          "quantity": 1,
+          "price": {
+           "float": 49.0
+          },
+          "discount": null
+         }
+        ],
+        "shipments": [
+         {
+          "carrier": "FedEx",
+          "cost": {
+           "float": 12.0
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 3,
+      "name": "Carol",
+      "email": "carol@example.com",
+      "country": "NL",
+      "phone": null,
+      "orders": [
+       {
+        "created": "2024-03-05",
+        "status": "delivered",
+        "items": [
+         {
+          "name": "Headphones",
+          "quantity": 2,
+          "price": {
+           "float": 79.0
+          },
+          "discount": null
+         }
+        ],
+        "shipments": [
+         {
+          "carrier": "DHL",
+          "cost": {
+           "float": 5.0
+          }
+         },
+         {
+          "carrier": "DHL",
+          "cost": {
+           "float": 3.0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "families": [
+  {
+   "test": "test_access_and_projection",
+   "catalog": "university",
+   "queries": [
+    "{x: 1}.x",
+    "{name: \"Alice\"}.name",
+    "{a: {b: 99}}.a.b",
+    "term.name",
+    "grading.pass_mark",
+    "{x: 1, y: 2}.{x}",
+    "{x: 1}.{x}",
+    "{x: 1}.{x: x}",
+    "{x: 2}.{z: x * 3}",
+    "{x: 1, y: 2}.{*}",
+    "{x: 1}.{*, y: x + 1}",
+    "{a: 1}.{b: a, c: b + 2}",
+    "{a: 1, b: 2}.{a, b}",
+    "{x: 1}.{a: 2, b: a * x}",
+    "{x: 1, y: 2}.{a: x + y}.{b: a * 2}",
+    "{x: 1}.{}",
+    "{x: 1, y: 2}.{x: 99, *}",
+    "{x: 1}.{x, y: x + 1}",
+    "{x: 1, y: 2}.{y, *}",
+    "{students: 1}.{students}",
+    "{a: {x: 1, y: 2}}.{a.{x, y}}",
+    "{a: {b: 1}}.{a.{b}, c: a.b + 1}",
+    "students.{term.{name}}",
+    "{a: {x: 1}}.{(a).{x}}",
+    "{count: 1}.count",
+    "{count: 1}.{count}",
+    "{count: 1}.{n: count + 1}",
+    "{group: 1}.{n: group}",
+    "{count: 1}.{count: count}",
+    "{counter: 1}.{x: counter}",
+    "students.{count: cohort}.{count}",
+    "students.{count: cohort, *}",
+    "{x: 1, y: x + 1}.y",
+    "students",
+    "students.name",
+    "students.cohort",
+    "students.{name, cohort}",
+    "students.{student: name}",
+    "students.{student: name, cohort_copy: cohort}",
+    "students.{next_cohort: cohort + 1}",
+    "students.{*}",
+    "students.{x: cohort}.{y: x}",
+    "students.{}",
+    "students.{name}.name",
+    "staff.{name, title}",
+    "courses.{title, staff_name}",
+    "results.{student_name, course_title, grade}"
+   ]
+  },
+  {
+   "test": "test_aggregates",
+   "catalog": "university",
+   "queries": [
+    "count(students)",
+    "count(students.cohort)",
+    "count(students.name)",
+    "count(courses.lectures)",
+    "count(flatten(courses.lectures))",
+    "sum(students.cohort)",
+    "sum(flatten(courses.lectures.week))",
+    "min(students.cohort)",
+    "max(students.cohort)",
+    "avg(students.cohort)",
+    "avg(students.cohort * 1.0)",
+    "courses.{lecture_count: count(lectures)}",
+    "courses.{total_weeks: sum(lectures.week)}",
+    "courses[count(lectures) > 2]",
+    "courses[count(lectures) > 2].{title}",
+    "sum(students.cohort) / count(students)",
+    "courses.{avg_week: sum(lectures.week) / count(lectures)}",
+    "count(students[false])",
+    "sum(students[false].cohort)",
+    "min(students[false].cohort)",
+    "max(students[false].cohort)",
+    "avg(students[false].cohort)",
+    "degrees.{name, low: min(flatten(years.modules.credits))}",
+    "degrees.{name, high: max(flatten(years.modules.credits))}",
+    "degrees.{name, mean: avg(flatten(years.modules.credits))}",
+    "count(degrees.years.modules)",
+    "degrees.{year_count: count(years.modules)}",
+    "count(flatten(degrees.years.modules))",
+    "sum(flatten(degrees.years.modules.credits))",
+    "max(flatten(degrees.years.modules.credits))",
+    "avg(flatten(degrees.years.modules.credits))",
+    "{total: sum(flatten(degrees.years.modules.credits))}",
+    "degrees.{name, credits: sum(flatten(years.modules.credits))}",
+    "degrees.{module_count: count(flatten(years.modules))}",
+    "degrees.{credits_plus_one: sum(flatten(years.modules.credits)) + 1}",
+    "degrees.years.{year, credits: sum(modules.credits)}",
+    "degrees[sum(flatten(years.modules.credits)) > 50].{name}",
+    "degrees[count(flatten(years.modules)) > 0].{name}",
+    "courses.{title, n: count(students)}",
+    "courses[count(students) > 2].{title}",
+    "courses.lectures.{week, n: count(flatten(courses.labs))}",
+    "courses.lectures.{week, n: count(courses.labs)}",
+    "courses.{x: {n: count(lectures)}}",
+    "courses.{x: {n: count(students)}}",
+    "degrees[{y: years}.{n: count(flatten(y.modules))}.n > 2].{name}",
+    "{c: courses}.{n: count(c.lectures)}",
+    "courses.{g: group(lectures, by: {week}).{week, n: count(value)}}",
+    "degrees.{x: count(years[count(modules) > 1])}",
+    "degrees[count(years[count(modules) > 0]) > 1].{name}",
+    "students[cohort = max(students.cohort)!].{name}",
+    "students[cohort = max(students.cohort)].{name}",
+    "students[cohort = max(students[true].cohort)!].{name}",
+    "students[any(students.cohort > 2000)]",
+    "courses.{n: count(courses)}",
+    "courses[true].{n: count(flatten(courses.lectures))}",
+    "count (students)",
+    "courses.{count: count(lectures)}",
+    "courses.{count: count(lectures), n: count}",
+    "count(students.{count: cohort}.count)",
+    "courses.{count: lectures}.{n: count(count)}",
+    "{sum: 1}.{total: sum(students.cohort) + sum}",
+    "any(students.cohort >= 2024)",
+    "any(students.cohort > 2024)",
+    "all(students.cohort >= 2024)",
+    "all(students.cohort >= 2023)",
+    "any(flatten(degrees.years.modules.credits) > 20)",
+    "degrees.{name, a: any(flatten(years.modules.credits) > 15), b: all(flatten(years.modules.credits) > 15)}",
+    "degrees[any(flatten(years.modules.credits) > 20)].{name}",
+    "degrees[all(flatten(years.modules.credits) >= 15)].{name}",
+    "degrees[all(flatten(years.modules.credits) > 15)].{name}",
+    "any(students[false].cohort > 0)",
+    "all(students[false].cohort > 0)",
+    "courses.{title, staff_title: single(staff[name = staff_name]).title}",
+    "group(results, by: {k: single(students[name = student_name].name)})",
+    "courses.(single(staff[title = \"Professor\"]).name)",
+    "courses[single(lectures[week = 1]).title = \"CMOS Logic\"].title",
+    "degrees[d => count(single(degrees[name = d.name]).years) > 0].{name}",
+    "single(degrees[name = \"MEng Electronic Engineering\"].years.year)",
+    "single(degrees[name = \"MSc Communications\"].years.year)",
+    "degrees[name = \"MSc Communications\"].(single(years))",
+    "degrees[count(years) > 0].(single(years[year = 1].modules)).code",
+    "degrees.(single(years[year = 1].modules)).code",
+    "single(single(degrees[name = \"MEng Electronic Engineering\"].years.year))",
+    "single(single(degrees[name = \"MEng Electronic Engineering\"].years[year = 1].year))",
+    "single(courses[title = \"VLSI Design\"].{all: courses}).all.title",
+    "single([1, 2])",
+    "single([[1, 2]])",
+    "[single([3]), 4]",
+    "degrees.years.(single(modules))",
+    "flatten(degrees.years.{year, n: count(modules), m: single(modules)})[n = 1]",
+    "degrees.years[count(modules) = 1].(single(modules)).code",
+    "degrees.{name, y: single(years)}.name",
+    "single(courses[title = \"nope\"]).{a: 1}",
+    "single(courses[title = \"VLSI Design\"]).lectures.title",
+    "single(courses[title = \"VLSI Design\"])",
+    "count(single(degrees[name = \"MEng Electronic Engineering\"]).years)",
+    "single(degrees[name = \"MEng Electronic Engineering\"]).years.modules.code",
+    "courses.{title, y: single(degrees[name = \"MEng Electronic Engineering\"]).years.year}",
+    "{a: single(degrees[name = \"MEng Electronic Engineering\"]).years.year, b: single(degrees[name = \"MSc Communications\"]).years.year}",
+    "single(degrees[name = \"MEng Electronic Engineering\"].{a: years.year, b: years.year})",
+    "single(degrees[name = \"MEng Electronic Engineering\"].{info: {y: years}, z: years})",
+    "single(degrees[name = \"MEng Electronic Engineering\"].{y: single(years[year = 1])})",
+    "courses.(single(courses.(courses))).title",
+    "courses.(o => single(courses[title = o.title])).lectures.title",
+    "sum(single(degrees[name = \"MSc Communications\"].years.year))",
+    "flatten(single(degrees[name = \"MEng Electronic Engineering\"].years).modules).code",
+    "{a: single(degrees[name = \"nope\"]).name, b: 1}.b",
+    "single(degrees[name = \"nope\"])",
+    "single(staff)",
+    "degrees.(single(years))",
+    "group(results, by: {student_name}, into: {g: single(grade)})",
+    "group(results, by: {grade}, into: {r: single(it)})",
+    "degrees[name = \"MSc Communications\"] | single(it)",
+    "degrees[name = \"MSc Communications\"] | d => single(d).years",
+    "single(5)",
+    "degrees.(single(name))",
+    "single(single(students))"
+   ]
+  },
+  {
+   "test": "test_binder",
+   "catalog": "university",
+   "queries": [
+    "courses.(c => count(c.lectures))",
+    "courses.(c => count(lectures))",
+    "results[r => r.grade > 90]",
+    "results[r => grade > 90].student_name",
+    "courses.lectures[l => l.week > 1].title",
+    "courses.lectures.(l => l.week * 2)",
+    "results | rs => count(rs)",
+    "courses.(it => count(it.lectures))",
+    "results[it => it.grade > 90]",
+    "results | it => count(it)",
+    "courses.(it => lectures.{w: it.week})",
+    "courses.(title => title.staff_name)",
+    "courses.(c => lectures.{title, staff_name})",
+    "courses.(c => lectures.{title, staff_name: c.staff_name})",
+    "courses.(c => lectures.{w: it.week, t: c.title})",
+    "courses.(c => lectures.(l => labs.(b => {course: c.title, week: l.week, room: b.room})))",
+    "courses.(lectures | ls => labs.(count(ls)))",
+    "courses.(c => group(lectures, by: {week}).{week, t: c.title})",
+    "students.(s => {name, best: results[r => r.student_name = s.name].grade})",
+    "results.(r => {row: r, rank: count(results[o => o.grade > r.grade]) + 1})",
+    "courses | cs => students.(count(cs))",
+    "courses.(c => lectures | ls => c.title)",
+    "courses.(c => lectures.(c => c.week))",
+    "courses.(title => lectures.{t: title})",
+    "courses.(c => {c: 1, d: c})",
+    "courses.(staff_name => lectures.{t: staff_name})",
+    "courses.(c => group(lectures, by: {week}).{week, n: count(value)})",
+    "courses.(c => lectures.{w: it.week})",
+    "courses.(c => lectures[it.week > 1].title)",
+    "results | rs => count(rs) | n => n + 1",
+    "courses | cs => count(cs) | cs => cs + 1",
+    "courses.(lectures | ls => count(ls))",
+    "results[r => grade > 90][r => r.grade > 93]",
+    "courses.{c => *, n: count(c.lectures)}",
+    "courses.{it => *, n: count(it.lectures)}",
+    "courses.{c => x: lectures.{t: c.title}}",
+    "courses.{title => *, n: count(lectures)}",
+    "courses.{c => title, n: count(c.lectures), l: c.lectures.{week}}",
+    "group(results, by: {student_name}, into: {g => n: count(g)})",
+    "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+    "group(results, by: {student_name}, into: {g => top: g[grade = max(g.grade)!].course_title})",
+    "group(results, by: {student_name}, into: {g => *})",
+    "group(results, by: {student_name}, into: {g => g})",
+    "group(results, by: {student_name}, into: {g => n: count(g), grade})",
+    "group(results, by: {student_name}, into: {grade => n: count(grade)})",
+    "group(results, by: {student_name}, into: {student_name => n: count(student_name)})",
+    "group(results, by: {g: grade}, into: {g => n: count(g)})",
+    "group(results, by: {student_name}, into: {g =>})",
+    "group(results, by: {student_name}, into: {it => n: count(it)})",
+    "group(results, by: {r => k: r.grade})",
+    "group(results, by: {r => grade: r.grade})",
+    "group(results, by: {r => r})",
+    "group(results, by: {r => *})",
+    "group(results, by: {r => k: r.grade}, into: {r => n: count(r)})",
+    "courses.(c => group(lectures, by: {week}, into: {g => t: c.title, n: count(g)}))",
+    "{g => x: g}",
+    "{g => }",
+    "courses.{x: {g => a: g, t: title}}",
+    "results | {g => n: count(results), e: g}",
+    "{it => a: 1}",
+    "courses.{x: {it => e: it}}",
+    "courses.(lectures | ls => {c: it, n: count(ls)})",
+    "group(results, by: {student_name}, into: {x: {g => e: g, n: count(grade)}})",
+    "courses.lectures.{x: {g => e: g, w: week}}",
+    "courses.(c => {g => e: g, t: c.title})",
+    "{g => *, a: g}",
+    "{g => *, *}",
+    "courses.{x: {g => l: lectures.{e: g, week}}}",
+    "courses[false].{x: {g => a: g}}",
+    "courses[false].{g => x: {a: g.title}}",
+    "courses.{x: {g => y: {h => a: g, b: h}}}",
+    "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g), t: c.title})}",
+    "{g => g: 1, h: g}",
+    "courses.{g => g: 1, h: g}",
+    "courses.{c => x: {c => a: c}}",
+    "courses.(c => it.title)",
+    "courses.(c => lectures[l => it.week > 1])",
+    "courses.lectures[l => it.week > 1]",
+    "results[r => it.grade > 90]",
+    "courses.{x: lectures.(l => it.week)}",
+    "courses.{c => t: it.title}",
+    "courses.(c => title).(c)",
+    "(results | rs => count(rs)) + count(rs)",
+    "results | rs => count(rs) | n => n + count(rs)",
+    "group(results, by: {student_name}, into: {g => n: count(it)})",
+    "group(results, by: {r => k: it.grade})",
+    "{g => a: it}",
+    "results | {g => n: count(it)}",
+    "courses.{x: {g => t: it.title}}",
+    "courses[c => {g => a: it.title}.a = \"x\"]",
+    "group(results, by: {student_name}, into: {x: {h => n: count(it)}})",
+    "group(results, by: {student_name}, into: {g => x: {n: count(it)}})",
+    "group(results, by: {student_name}, into: {g => n: count(g)}).{x: g}",
+    "{g => a: 1}.{b: g}",
+    "courses.{g => a: 1}.{b: g}",
+    "{g => a: 1, a: 2}",
+    "courses.{g => a: 1, a: 2}",
+    "group(results, by: {student_name}, into: {g => *, grade: 1})"
+   ]
+  },
+  {
+   "test": "test_casts",
+   "catalog": "casts",
+   "queries": [
+    "big = 9007199254740992.0",
+    "big != 9007199254740992.0",
+    "big < 9007199254740992.0",
+    "big <= 9007199254740992.0",
+    "big > 9007199254740992.0",
+    "big >= 9007199254740992.0",
+    "9007199254740993 = 9007199254740992.0",
+    "9007199254740995 < 9007199254740996.0",
+    "rows[big > 9007199254740992.0]",
+    "big + 0.5",
+    "big * 1.0",
+    "big / 3",
+    "big // 2",
+    "rows.(mark + big)",
+    "rows.(weight * 2)",
+    "rows.weight * 2",
+    "rows.(bonus ?? weight)",
+    "single(rows[mark = 7].mark) + 0.5",
+    "avg(single(xss[count(it) = 1]))",
+    "single(rows[mark = 7].bonus) ?? 1.5",
+    "rows.mark * 0.5",
+    "0.5 * rows.mark",
+    "2 * rows.weight",
+    "rows.(rows.weight * 2)",
+    "rows.(big * 0.5)",
+    "rows.(xss * weight)",
+    "xss * 0.5",
+    "xss.(it * 0.5)",
+    "rows.(mark * 0.5 + mark)",
+    "1 + 1.5",
+    "7 / 2",
+    "1 = 1.0",
+    "2.0 = 2",
+    "rows.(mark + weight)",
+    "rows.(mark - 0.5)",
+    "rows.(mark / 2)",
+    "rows.(mark // 2)",
+    "rows.(mark % 3)",
+    "rows.(weight % 1)",
+    "rows.(mark < weight)",
+    "rows.(mark = weight)",
+    "rows.(mark = 7.0)",
+    "rows.(weight != 0.5)",
+    "rows.(-weight)",
+    "rows.(weight // 2)",
+    "rows.(mark // 2.0)",
+    "{a: 1} = {a: 1.0}",
+    "rows.(bonus ?? code)",
+    "visits.(it.a ?? 0)",
+    "sum(rows.mark)",
+    "sum(rows.weight)",
+    "avg(rows.mark)",
+    "avg(rows.weight)",
+    "min(rows.weight)",
+    "max(rows.mark)",
+    "sum(rows[false].mark)",
+    "sum(rows[false].weight)",
+    "rows.(sum(rows[false].weight))",
+    "sum(rows[false].weight) = 0",
+    "avg(rows[false].mark)",
+    "xss.(avg(it))",
+    "count(rows) * 0.5",
+    "sum(rows.weight) / count(rows)",
+    "rows | sum(it.weight) + count(it)",
+    "rows.(mark * sum(rows.weight))",
+    "rows.mark | avg(it)",
+    "group(rows, by: {code}, into: {m: avg(mark)})",
+    "min(rows[false].weight) ?? 0",
+    "rows.(bonus ?? 0)",
+    "rows.(bonus ?? 0.5)",
+    "rows.((bonus * 1.0) ?? 1)",
+    "rows.((bonus * 1.0) ?? big)",
+    "rows.(bonus + 0.5)",
+    "rows.(bonus * weight)",
+    "rows.(bonus! * 0.5)",
+    "rows[weight > 1]",
+    "rows[mark > 7.5]",
+    "rows[mark < weight * 10]",
+    "xss.(it[it > 1.5])",
+    "group(rows, by: {weight})",
+    "group(rows, by: {k: mark * 1.0})",
+    "group(rows, by: {k: bonus ?? weight})",
+    "group(rows, by: {code}, into: {s: sum(weight) + count(it)})",
+    "{a: 1, b: a * 0.5}",
+    "rows.{name, w: weight + mark}",
+    "rows.(r => r.weight * 2)",
+    "xss.(it.(it * 0.5))",
+    "-xss",
+    "-zs",
+    "-zn",
+    "-ys",
+    "ys * 0.5",
+    "zn * 0.5",
+    "zs * 0.5",
+    "1e3",
+    "1.5e-3",
+    ".5",
+    "5.",
+    "007",
+    "-0.0",
+    "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 + 0.5",
+    "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 < 0.5",
+    "visits.(it.a.b.c ?? 0)",
+    "visits.(it.a.b.c!)",
+    "zs ?? ys"
+   ]
+  },
+  {
+   "test": "test_errors",
+   "catalog": "university",
+   "queries": [
+    "{x: 1, x: 2}",
+    "{x: 1}.y",
+    "{x: 1}.x.z",
+    "\"x\" + 1",
+    "true + 1",
+    "7 // 2.0",
+    "7.0 // 2",
+    "7 / 2 // 3",
+    "\"a\" * 2",
+    "\"a\" % 2",
+    "true % 2",
+    "1 % \"a\"",
+    "-\"x\"",
+    "x",
+    "{b: a, a: 1}",
+    "{x: 1}.{b: c, c: 1}",
+    "(42).{x}",
+    "{x: 1}.{y}",
+    "{x: 1}.{x: 1, x: 2}",
+    "{x: 1, y: {z: 2}}.{z}",
+    "{x: 1, y: 2}.{*, x: 99}",
+    "{x: 1}.{x, x}",
+    "{a: 1}.{}.{b: a}",
+    "{x: 1}.{a: x + 1}.{b: x}",
+    "{x: 1}.{a: x}.{x}",
+    "courses.lectures.{week, s: staff_name}",
+    "courses.lectures[week > count(labs)].{week}",
+    "{x: 1}.{y: 2, y}",
+    "{x: students, x[cohort > 0]}",
+    "students.{x: cohort, x[it > 0]}",
+    "{x: 1}.{*, x}",
+    "1 and true",
+    "1 or true",
+    "not 1",
+    "not \"x\"",
+    "1 < \"a\"",
+    "\"a\" < \"b\"",
+    "true < false",
+    "1 = \"a\"",
+    "1 = true",
+    "{x: 1} = {x: 1}",
+    "{x: 1}[x = 1]",
+    "students[cohort]",
+    "students.cohort + students[cohort >= 2024].cohort",
+    "courses.lectures.week + courses.lectures[week > 1].week",
+    "students.cohort + students.cohort",
+    "courses.{q: lectures.week + lectures.week}",
+    "sum(courses.lectures.week * courses.lectures.week)",
+    "degrees.{x: years.modules.credits + years.year}",
+    "group(results, by: {student_name}).{d: value.grade - value.grade}",
+    "group(courses, by: {k: lectures.week + lectures.week})",
+    "courses[any(lectures.week > 1 and lectures.week < 3)]",
+    "courses.{a: lectures.week, b: a + a}",
+    "courses.lectures.week + courses.title",
+    "students.cohort = students.cohort",
+    "students.cohort > 2023 and students.cohort < 2025",
+    "(students.cohort)[cohort >= 2024]",
+    "(students.cohort)[students.cohort >= 2024]",
+    "courses.lectures[courses.staff_name = \"Mead\"]",
+    "(students.cohort)[value >= 2024]",
+    "students[results.grade > 90]",
+    "students.{c: cohort}.c + students.cohort",
+    "degrees.{d: it, x: degrees.{a: d.years.year + years.year}}",
+    "courses.{x: title[title = \"VLSI Design\"]}",
+    "courses.{x: lectures.{y: it[week > 1]}}",
+    "courses.{x: lectures.{g: group(it)}}",
+    "group({x: 1}, by: {x})",
+    "group(students.cohort, by: {cohort})",
+    "group(staff, by: {missing})",
+    "group(staff, by: {title, title})",
+    "group(staff, by: {*, title})",
+    "group(results, by: {student_name}).{grade}",
+    "group(results, by: {student_name}).{student_name, names: value.student_name}",
+    "group(results, by: {student_name}).value.{student_name}",
+    "group(staff, by: {value})",
+    "group(staff, by: {name: title})",
+    "group(results, by: {grade: student_name})",
+    "group(results, by: {grade: grade + 1})",
+    "group(results, by: {g: grade + 1, grade: g})",
+    "group(group(results, by: {student_name}), by: {value: student_name})",
+    "group(staff, by: {title: name, title})",
+    "group(staff, by: {value: title})",
+    "group(courses, by: {lectures.{week}})",
+    "group(courses, by: {lectures[week > 1]})",
+    "group(group(results, by: {student_name}), by: {*})",
+    "group(results, by: {*, grade: grade})",
+    "group(results, by: {h: g + 1, g: grade})",
+    "group(staff, by: title)",
+    "group(staff, by: {title}, by: {name})",
+    "group(staff, staff, by: {title})",
+    "group(by: {title})",
+    "group(staff, key: {title})",
+    "group(results, by: {student_name}, into: {v: value})",
+    "group(results, by: {student_name}, into: {x: it.(r => it)})",
+    "group(results, by: {student_name}, into: {student_name: count(it)})",
+    "group(results, by: {student_name}, into: count(it))",
+    "group(results, by: {student_name}, into: {x: it.{d: grade - avg(it.grade)}})",
+    "group(results, by: {student_name}, into: {n: 1}, into: {m: 2})",
+    "group(staff, by: {value: title}, into: {n: count(it)})",
+    "count(42)",
+    "sum(42)",
+    "min(42)",
+    "max(42)",
+    "avg(42)",
+    "count({a: 1})",
+    "sum({a: 1})",
+    "min({a: 1})",
+    "max({a: 1})",
+    "avg({a: 1})",
+    "sum(students.name)",
+    "min(students.name)",
+    "max(students.name)",
+    "avg(students.name)",
+    "sum(students)",
+    "min(students)",
+    "max(students)",
+    "avg(students)",
+    "sum(students.{flag: cohort >= 2024}.flag)",
+    "min(students.{flag: cohort >= 2024}.flag)",
+    "max(students.{flag: cohort >= 2024}.flag)",
+    "avg(students.{flag: cohort >= 2024}.flag)",
+    "any(students.cohort)",
+    "all(students.name)",
+    "any(students)",
+    "any(true)",
+    "all(1 = 1)",
+    "any(any(students.cohort > 0))",
+    "count(lectures)",
+    "count(cohort)",
+    "sum(sum(students.cohort))",
+    "sum(sum(flatten(courses.lectures.week)))",
+    "courses.{n: sum(sum(lectures.week))}",
+    "sum(courses.lectures.week)",
+    "degrees.{c: sum(years.modules.credits)}",
+    "any(degrees.years.modules.credits > 20)",
+    "group(courses, by: {staff_name}, into: {t: sum(lectures.week)})",
+    "sum(courses.lectures.title)",
+    "sum(courses.lectures)",
+    "degrees.{n: count(years)}.{m: count(n)}",
+    "count",
+    "count.x",
+    "count[1]",
+    "{x: summary}",
+    "group",
+    "any",
+    "{count: 1}.{n: count(count)}",
+    "foo(1)",
+    "foo(missing)",
+    "COUNT(students)",
+    "group_by(x)",
+    "{x: 1}.{y: x(1)}",
+    "{x: 1, y: x (1)}",
+    "{f: 1}.{y: f\n(1)}",
+    "foo(bar(1))",
+    "{a: foo(1), b: bar(2)}",
+    "baz(1) + count(foo(2))",
+    "count()",
+    "sum()",
+    "foo()",
+    "count(students, students)",
+    "count(students, by: {cohort})",
+    "count(students, a: 1, a: 2)",
+    "count(a: 1)",
+    "foo(a: 1, a: 1)",
+    "courses.{x: {a: 1, a: 2}}",
+    "group(results, by: {student_name}, into: {n: 1, n: 2})",
+    "group(results, by: {student_name}, into: {x: {a: 1, a: 2}})",
+    "(degrees.years)[year > 1]",
+    "degrees.years.(count(it))",
+    "(degrees.years).(y => group(y.modules, by: {credits}))",
+    "-- no such table\nnope",
+    "students.{name, -- a comment\n  nope}"
+   ]
+  },
+  {
+   "test": "test_filter",
+   "catalog": "university",
+   "queries": [
+    "students[cohort >= 2024]",
+    "students[cohort >= 2024].{name}",
+    "students[name = \"Ada\"].{cohort}",
+    "courses.lectures[week > 1]",
+    "courses.lectures[week > 1].{title}",
+    "students[true]",
+    "students[cohort >= 2024 and name != \"Ada\"]",
+    "students[not (cohort < 2024)]",
+    "students[not cohort = 2024].name",
+    "students[cohort >= 2024].{name, next_cohort: cohort + 1}",
+    "students[cohort >= 2024][name = \"Ada\"]",
+    "(students.{n: name, c: cohort})[c >= 2024]",
+    "{filtered: students[cohort >= 2024]}",
+    "courses.{count: lectures}.count[week > 1]",
+    "(degrees.{name, count: count(flatten(years.modules))})[count > 2]",
+    "students[cohort % 2 = 0].{name}",
+    "courses.{title, lectures[week > 1]}",
+    "courses.{title, lectures[week > 1].{title}}",
+    "{students[cohort >= 2024]}",
+    "(students.cohort)[it >= 2024]",
+    "courses.(lectures.week)[it > 1]"
+   ]
+  },
+  {
+   "test": "test_flatten",
+   "catalog": "university",
+   "queries": [
+    "flatten(courses.lectures)",
+    "flatten(courses.lectures)[week = 1].title",
+    "flatten(degrees.years.modules).code",
+    "flatten(degrees.years).year",
+    "degrees.{name, codes: flatten(years.modules).code}",
+    "degrees.(flatten(years.modules).code)",
+    "courses.{title, n: count(flatten(courses.lectures))}",
+    "flatten(courses.(lectures.{title, staff_name}))",
+    "flatten(group(results, by: {course_title}).(value.{course_title, n: count(value), *}))",
+    "flatten(degrees.years).(modules.code)",
+    "group(flatten(courses.lectures), by: {week}).{week, n: count(value)}",
+    "flatten(degrees[false].years.modules)",
+    "flatten(degrees.years.modules[false])",
+    "flatten(flatten(degrees.years).modules)",
+    "degrees[count(flatten(years.modules)) > 2].name",
+    "degrees.years.modules | flatten(it).code",
+    "group(degrees, by: {n: count(flatten(years.modules))}).{n, d: value.name}",
+    "degrees.{y: years.{m: flatten(degrees.years.modules).code}}",
+    "flatten(students)",
+    "courses.{x: flatten(lectures)}",
+    "flatten(department)",
+    "flatten(courses.lectures, by: {week})",
+    "flatten(courses.lectures, degrees.years)",
+    "flatten(flatten(degrees.years.modules))",
+    "flatten(group(flatten(courses.lectures), by: {week}))",
+    "group(courses.lectures, by: {week})",
+    "degrees.{g: group(years.modules, by: {credits})}",
+    "group(courses.lectures.week)"
+   ]
+  },
+  {
+   "test": "test_group_by",
+   "catalog": "university",
+   "queries": [
+    "group(results, by: {student_name})",
+    "group(results, by: {student_name}).{student_name, value}",
+    "group(staff, by: {title: title})",
+    "group(results, by: {student_name, course_title})",
+    "group(students.{cohort}, by: {*})",
+    "group(students.{cohort})",
+    "group(students.{cohort}).{cohort, n: count(value)}",
+    "group(staff)",
+    "group(results, by: {student_name, *})",
+    "group(flatten(courses.lectures), by: {week})",
+    "group(staff, by: {})",
+    "group(results.{count: grade, student_name}, by: {count})",
+    "group(results.{count: grade, student_name}, by: {count}).{count, n: count(value)}",
+    "group(results, by: {student_name}).{v: value.{*}}",
+    "group(courses, by: {title})",
+    "group(group(results, by: {student_name}), by: {student_name})",
+    "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",
+    "group(results, by: {student_name}).{student_name, v: value[student_name = \"Ada\"]}",
+    "group(results, by: {passed: grade >= 90})",
+    "group(results, by: {passed: grade >= 90}).{passed, n: count(value)}",
+    "group(staff, by: {t: title})",
+    "group(results, by: {g: grade, h: g + 1})",
+    "group(results, by: {grade: it.grade})",
+    "group(results, by: {g: grade, grade: g})",
+    "group(results, by: {half: grade / 2.0})",
+    "group(results, by: {passed: grade >= 90, *})",
+    "group(flatten(courses.lectures), by: {late: week > 1})",
+    "courses.{x: group(lectures, by: {staff_name})}",
+    "{k: 1, g: group(staff, by: {k})}",
+    "group(courses, by: {n: count(lectures)})",
+    "degrees.{x: group(years, by: {n: count(modules)})}",
+    "group(courses, by: {lectures})",
+    "group(courses)",
+    "group(staff, by: {term})",
+    "group(results, by: {k: {s: student_name}})",
+    "group(courses.{w: lectures.week}).{w, n: count(value)}",
+    "students.{x: group(results, by: {name})}",
+    "group(courses, by: {lectures}).{n: count(lectures)}",
+    "group(courses, by: {lectures})[count(lectures) > 2]",
+    "group(group(courses, by: {lectures}), by: {lectures})",
+    "courses.{x: group(lectures, by: {l: labs.week})}",
+    "group(courses, by: {l: lectures[week > 5]}).{n: count(l), m: count(value)}",
+    "group(results, by: {e: {}})",
+    "group(courses, by: {k: {l: lectures, t: title}})",
+    "courses.{x: group(lectures, by: {title})}",
+    "courses.(group(lectures, by: {week}))",
+    "courses.{x: group(lectures[week > 1], by: {w: week})}",
+    "courses.{x: group(lectures, by: {})}",
+    "group(results, by: {n: count(results)})",
+    "group(results, by: {student_name}).{v: group(value, by: {passed: grade >= 90})}",
+    "group(flatten(degrees.years.modules), by: {credits}).{credits, n: count(value)}",
+    "degrees.{name, g: group(flatten(years.modules), by: {credits}).{credits, n: count(value)}}",
+    "group(flatten(courses.(lectures.{week, staff_name})), by: {week}).{week, s: value.staff_name}",
+    "degrees.{name, g: group(flatten(years.modules), by: {d: name, credits}).{d, credits, n: count(value)}}",
+    "courses.{title, g: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}}",
+    "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
+    "group(results, by: {student_name}, into: {value: it})",
+    "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
+    "group(results, by: {student_name}, into: {top: max(it.grade), n: count(it[grade >= 90])})",
+    "group(courses, by: {staff_name}, into: {n: count(lectures), m: count(flatten(lectures))})",
+    "group(courses, by: {staff_name}, into: {weeks: sum(flatten(lectures.week))})",
+    "group(students.{cohort}, into: {n: count(it)})",
+    "group(staff, by: {}, into: {n: count(it)})",
+    "group(results, by: {student_name}, into: {})",
+    "group(results, into: {n: count(it)}, by: {student_name})",
+    "group(results, by: {student_name}, into: {n: count(it), m: n + 1, k: student_name})",
+    "group(results, by: {student_name}, into: {value: count(it)})",
+    "group(students, by: {cohort}, into: {names: it.name})",
+    "students | group(it, by: {cohort}, into: {n: count(it)})",
+    "group(results, by: {student_name}, into: {n: count(it)}).{student_name, n}",
+    "group(results, by: {student_name}, into: {n: count(it)})[n > 1]",
+    "group(results, by: {student_name}, into: {n: it | count(it)})",
+    "group(results, into: {n: 1})",
+    "group(courses, by: {lectures}, into: {n: count(lectures)})",
+    "group(courses, by: {staff_name}, into: {a: count(it), b: it.{title, n: a}})",
+    "group(results, by: {student_name}, into: {a: group(it, by: {p: grade >= 90}, into: {n: count(it), s: student_name})})",
+    "courses[count(group(lectures, by: {w: week + count(labs)}, into: {n: count(it)})) > 2]",
+    "group(results, by: {student_name}, into: {all: it, x: it.{g: grade, d: grade - avg(all.grade)}})",
+    "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
+    "courses.{c => weeks: group(lectures, by: {late: week > 1}, into: {n: count(it), t: c.title})}",
+    "courses.(it => group(lectures, by: {late: week > 1}, into: {n: count(it)}))",
+    "group(results, by: {student_name}, into: {gs: it.(r => r.grade * 2)})",
+    "group(results, by: {student_name}, into: {n: it | xs => count(xs)})",
+    "group(results, by: {student_name}, into: {total: sum(grade)})",
+    "group(results, by: {student_name}, into: {*})",
+    "group(results, by: {student_name}, into: {n: count(it), *})",
+    "group(results, by: {student_name}, into: {grade: count(it), *})",
+    "group(results, by: {g: grade, *})",
+    "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
+    "group(results.{student_name, value: grade}, by: {student_name}, into: {*})",
+    "group(results.{student_name, value: grade}, by: {student_name}, into: {v: value})",
+    "courses.{title, weeks: group(lectures, by: {late: week > 1}, into: {n: count(it)})}",
+    "degrees.{name, by_n: group(years, by: {n: count(modules)}, into: {years: it.year})}",
+    "group(flatten(courses.lectures), by: {week}, into: {n: count(it), titles: it.title})",
+    "degrees.{name, g: group(flatten(years.modules), by: {big: credits >= 20}, into: {n: count(it)})}",
+    "group(results, by: {student_name}).{y: group(value, by: {p: grade >= 90}, into: {v: count(value)})}"
+   ]
+  },
+  {
+   "test": "test_it",
+   "catalog": "university",
+   "queries": [
+    "students.{name, s: it}",
+    "students.{n: it.name}",
+    "students.{*, me: it}",
+    "{x: 1}.{y: it}",
+    "term.{t: it, w: it.weeks}",
+    "(42).{x: it, y: it + 1}",
+    "students.cohort.{year: it, next: it + 1}",
+    "students.cohort.{}",
+    "courses.{x: title.{t: staff_name, u: it}}",
+    "students[it.cohort >= 2024]",
+    "(students.cohort)[it >= 2024]",
+    "(students.cohort)[it >= 2024][it > 0].{c: it}",
+    "students[it.cohort >= 2024].{s: it}",
+    "(students.{b: cohort > 2023}.b)[it]",
+    "courses.(lectures.week)[it > 1]",
+    "courses.{x: (lectures.week)[it > 1]}",
+    "courses.{x: lectures[week > 1].{w: it}}",
+    "group(students, by: {cohort}).{g: it, n: count(it.value)}",
+    "group(students, by: {c: it.cohort})",
+    "courses.{n: count(it.lectures)}",
+    "courses.{c: it.title, x: lectures.{w: it.week}}",
+    "courses.{c: it, x: lectures.{w: week, t: c.title}}",
+    "students.{a: it}.{b: it}",
+    "courses.{x: lectures[it.week > 1]}",
+    "degrees[count(years[count(it.modules) > 0]) > 1].{name}",
+    "{a: it}",
+    "{a: students.{s: it}, b: it}",
+    "{a: students.(it), b: it}",
+    "students.{st => r: {s: st, n: st.name}}",
+    "{item: 1, its: 2}.{item, its}",
+    "it",
+    "students.{r: {s: it, n: it.name}}",
+    "students | {a: it.name}",
+    "results | {n: count(it), top: max(it.grade)}",
+    "term | {a: it.name, w: it.weeks, d: it.weeks * 2}",
+    "courses.{x: lectures | {a: count(it)}}",
+    "courses.{x: {it => t: it.title}}",
+    "{g => a: (g | it).x}",
+    "students.it",
+    "students.cohort.{*}",
+    "(42).{*}",
+    "students.cohort.{c: cohort}",
+    "(42)[it > 1]",
+    "students.(cohort[it > 2023])",
+    "students.cohort[it > 2023]",
+    "students.(cohort)[it > 2023]",
+    "students.{n: name, c: cohort}[c >= 2024]",
+    "courses.lectures.week[it > 1]",
+    "students.cohort[it >= 2024][it > 0]"
+   ]
+  },
+  {
+   "test": "test_list_literals",
+   "catalog": "casts",
+   "queries": [
+    "[1, 2, 3]",
+    "[3, 1, 2]",
+    "[1, 2, 3][it > 1]",
+    "[1, 2, 3,]",
+    "[\"a\"]",
+    "[true, false]",
+    "[1, 2].(it * 10)",
+    "[1, 2] | count(it)",
+    "[1] [it > 0]",
+    "rows.([mark, bonus ?? 0])",
+    "rows.([mark, mark])",
+    "rows.([1, 2])",
+    "rows[false].([mark])",
+    "rows.{a: mark, b: [a, 1]}",
+    "rows.{xs: [mark, 1], inner: posts.{n: count(xs)}}",
+    "rows.(r => [r.mark, r.mark])",
+    "rows | [it, it]",
+    "rows.(xss | [count(it)])",
+    "posts.(tags.([it, title]))",
+    "posts.(tags[any([it, title] = \"p2\")])",
+    "rows.{l: [mark, 1], m: l.(it + mark), n: [l, l]}",
+    "group(rows, by: {code}, into: {g => n: [count(g), sum(g.mark)]})",
+    "zn!.([it, 1])",
+    "xss.([it, it])",
+    "xss.(it.([it, count(xss)]))",
+    "rows.([mark, bonus])",
+    "rows.([bonus, bonus])",
+    "rows.([1, bonus])",
+    "[{a: 1}, {a: big}]",
+    "rows.([{b: bonus}, {b: 0}])",
+    "[[1, 2], [3]]",
+    "[[1, 2], [3]].(count(it))",
+    "[[1, 2], [3][false]]",
+    "[xss, [[4]]]",
+    "[[[1]], [[2, 3], [4]]]",
+    "[rows.mark, [1]]",
+    "count([rows.mark, [1]])",
+    "flatten([rows.mark, [1]])",
+    "[ys, [3]]",
+    "count([ys, [3]])",
+    "flatten([ys, [3]])",
+    "[ys, [3]].(count(it))",
+    "[zn, [3]]",
+    "[{a: 1, b: 2}, {a: 3, b: 4}]",
+    "[{a: 1, b: 2}, {a: 3, b: 4}].a",
+    "rows.([{n: name, m: mark}, {n: \"x\", m: 0}])",
+    "posts.([{t: tags}, {t: tags[true]}])",
+    "posts.([{t: tags}, {t: tags[true]}]).t",
+    "[{l: [{m: [1]}]}, {l: [{m: [2, 3]}, {m: [4][false]}]}].l.m",
+    "visits.([a, {b: {c: 1.5}}])",
+    "[{a: 1}, {a: 2}].{*}",
+    "group([{a: 1}, {a: 1}, {a: 2}], by: {a})",
+    "group(rows, by: {k: [mark, 1]})",
+    "group(rows, by: {code}, into: {ms: [count(it), 1]})",
+    "group([1, 2], by: {v: it})",
+    "rows.(max([mark, bonus ?? 0]))",
+    "sum([1, 2, 3])",
+    "sum(rows.([mark, bonus]))",
+    "rows[any([7, 9] = mark)].name",
+    "[1, 2] + 1",
+    "-[1, 2]",
+    "[1, 2] + [3, 4]",
+    "xss.(it + it)",
+    "{a: rows.mark, b: [a, a].(it + a)}",
+    "[1, 2] = [1, 2]",
+    "[1]!",
+    "has_value([1])",
+    "ys ?? [0]",
+    "[1, 1 // 0]",
+    "{a: [1, 1 // 0], b: 2}.b",
+    "[1 // 0][false]",
+    "[1, 1 // 0][it > 0]",
+    "count([1, 1 // 0])",
+    "[zn!, [3]]",
+    "count([zn!, [3]])",
+    "[1, 2.5]",
+    "[1, \"a\"]",
+    "[1, [2]]",
+    "[xss, [1]]",
+    "[{a: 1}, {b: 1}]",
+    "[{a: 1, b: 2}, {b: 4, a: 3}]",
+    "[{a: 1}, {a: 1, b: 2}]",
+    "rows.([mark, rows.mark])",
+    "[]",
+    "rows.([])"
+   ]
+  },
+  {
+   "test": "test_nested_cardinality",
+   "catalog": "university",
+   "queries": [
+    "degrees.(years.(modules[false].(credits + year // 0)))",
+    "courses.(lectures[week > count(labs) // 0])",
+    "degrees.(count(flatten(years.modules.(credits // 0))))",
+    "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}.title",
+    "courses.{title, g: group(lectures.{w: week // 0}, by: {w})}",
+    "courses.(count(group(lectures, by: {k: week // 0})))",
+    "courses.lectures.title",
+    "courses.{lectures}",
+    "courses.lectures.{week, course_titles: courses.title}",
+    "courses.lectures.{week, lab_rooms: courses.labs.room}",
+    "courses.lectures.{meta: {week: week, course_title: title}}",
+    "courses.{x: labs.{t: title}}",
+    "courses.{t: title, x: labs.{n: t}}",
+    "courses.{x: labs.{n: count(lectures)}}",
+    "courses.{x: lectures[count(labs) > 1]}",
+    "courses.{x: lectures[week > count(labs)].{title}}",
+    "courses.{x: labs.{y: lectures.{c: staff_name}}}",
+    "courses.{x: labs.{t: {a: staff_name, b: room}}}",
+    "courses.{m: {t: title}, x: labs.{n: m}}",
+    "courses.{x: labs.{t: staff_name = \"Mead\" and week > 1}}",
+    "courses.{s: staff_name, x: labs[s = \"Mead\" or week > 1]}",
+    "courses.{x: lectures.{staff_name}}",
+    "courses.{t: title, x: labs.{t, room}}",
+    "courses.{title, lectures.{week}}",
+    "degrees.{name, years.{modules.{credits}}}",
+    "(degrees.years).year",
+    "(degrees.years).{year}",
+    "(degrees.years).{*}",
+    "(degrees.years).{n: count(it)}",
+    "(degrees.years).(count(it))",
+    "(degrees.years).(it[year > 1])",
+    "(degrees.years)[count(it) > 1]",
+    "(degrees.years)[count(it) > 1].(count(it))",
+    "(degrees.years)[count(it) > 0][count(it) > 1]",
+    "(degrees.years.modules)[count(it) > 1]",
+    "(degrees.years.modules).(count(it))",
+    "degrees.years | it.{n: count(it)}",
+    "{y: degrees.years}.y.(count(it))",
+    "(degrees.years).modules.{n: count(it)}",
+    "degrees.{y: (years.modules).(count(it))}"
+   ]
+  },
+  {
+   "test": "test_optional",
+   "catalog": "optional",
+   "queries": [
+    "mark + 1",
+    "five + 1",
+    "price * 2",
+    "five > 0",
+    "flag = flag",
+    "false and flag",
+    "flag and false",
+    "true or flag",
+    "flag or true",
+    "true and flag",
+    "false or flag",
+    "flag or xs.(it > 1)",
+    "not flag",
+    "-mark",
+    "marks + 1",
+    "-marks",
+    "empty_zs + 1",
+    "xs.(zs)",
+    "mark + xs",
+    "five + xs",
+    "ys + 1",
+    "zs + 1",
+    "mark + zs",
+    "xs.(mark)",
+    "rows.f",
+    "transcripts.marks",
+    "people.scores",
+    "rows.(f)",
+    "rows.(1)",
+    "rows[true]",
+    "rows.{*}",
+    "people.{name, n: age + 1}",
+    "group(people, by: {name}, into: {n: count(it)}).n",
+    "flatten(xs[it < 3].(marks))",
+    "count(marks)",
+    "count(people.scores)",
+    "xs.(count(marks))",
+    "flatten(nested)",
+    "flatten(deep)",
+    "flatten(transcripts.marks)",
+    "xs.(flatten(nested))",
+    "group(people, by: {age}, into: {n: count(it)})",
+    "group(people, by: {a: {b: age}}, into: {n: count(it)}).a",
+    "group(xs.{k: mark}, by: {k}, into: {n: count(it)})",
+    "group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})",
+    "group(people, by: {scores}, into: {n: count(it)})",
+    "group(people, by: {address}, into: {n: count(it)}).address",
+    "group(people, by: {name}, into: {c: count(age)}).c",
+    "people.scores + five",
+    "mark | it + 1",
+    "marks[true]",
+    "flatten(xs.(marks))",
+    "rows.{a: mark}",
+    "{a: mark}",
+    "mark ?? 0",
+    "five ?? 0",
+    "mark ?? 1.5",
+    "price ?? 1",
+    "mark ?? five",
+    "mark ?? five ?? 0",
+    "marks.(it ?? 0)",
+    "rows.(it ?? {f: 0}).f",
+    "people.(age ?? 0)",
+    "(people.age).(it ?? 0)",
+    "flag ?? false or true",
+    "flag ?? not 1 = 2",
+    "flag ?? (not 1 = 2)",
+    "five ?? 0 > 3",
+    "five ?? 0 = 5",
+    "3 < five ?? 0",
+    "marks.(it ?? 0 > 5)",
+    "marks[it ?? 0 > 5]",
+    "marks.(it ?? 0 = 0 or it ?? 0 > 7)",
+    "xs.(it > max(xs[it > 5]) ?? 0)",
+    "flag ?? true and false",
+    "not flag ?? false",
+    "flag ?? (not true)",
+    "five ?? 0 * 2",
+    "mark ?? five ?? 0 + 1",
+    "five ?? 0 | it + 1",
+    "has_value(mark)",
+    "has_value(five)",
+    "has_value(ys)",
+    "has_value(zs)",
+    "marks.(has_value(it))",
+    "people.(has_value(scores))",
+    "five!",
+    "five! + 1",
+    "zs!",
+    "r5!.f",
+    "(r5!).f",
+    "xs.(five!)",
+    "{five!}",
+    "{r5!.{f}}",
+    "five!=5",
+    "rows.(f ?? 0)",
+    "rows[(f ?? 0) > 0]",
+    "rows[has_value(it)]",
+    "marks[has_value(it)].(it!)",
+    "xs.(mark ?? it)",
+    "xs.(has_value(ys))",
+    "people.(marks.(it ?? age))",
+    "marks.(it ?? mark)",
+    "five ?? price",
+    "rows.(it ?? r)",
+    "s_null ?? s",
+    "mark | it ?? 0",
+    "zs | has_value(it)",
+    "zs | it!",
+    "group(people, by: {a: age ?? 0}, into: {n: count(it)})",
+    "people[has_value(scores)].(scores!)",
+    "grid!",
+    "flatten(grid!)",
+    "xs + marks",
+    "mark[true]",
+    "rows[f > 0]",
+    "sum(marks)",
+    "min(marks)",
+    "sum(people.age)",
+    "any(marks.(it > 0))",
+    "group(people, by: {name}, into: {s: sum(age)})",
+    "xs ?? 0",
+    "1 ?? 0",
+    "marks ?? 0",
+    "mark ?? \"none\"",
+    "has_value(1)",
+    "has_value(marks)",
+    "xs!",
+    "1!",
+    "marks!",
+    "five!!",
+    "has_value(mark!)",
+    "mark ?? 0 ?? 1",
+    "mark ?? xs",
+    "ys ?? 0",
+    "r5 ?? {f: mark}",
+    "r5 ?? {f: 1.5}",
+    "s_null ?? {g: mark, marks: xs}",
+    "group(people, by: {name}, into: {s: sum(age ?? 0)})",
+    "mark!",
+    "ys!",
+    "marks.(it!)",
+    "people.(age!)",
+    "false and 1 // 0 = 1",
+    "1 // 0 = 1 and false",
+    "true or 1 // 0 = 1",
+    "1 // 0 = 1 or true",
+    "1 // 0 = 1 and true",
+    "false or 1 // 0 = 1",
+    "flag and 1 // 0 = 1",
+    "true and (false or 1 // 0 = 1)",
+    "{a: false and 1 // 0 = 1}",
+    "{a: true, b: a and a}",
+    "has_value(flag) and flag!",
+    "mark | has_value(it) and it! > 0",
+    "five ?? 1 // 0",
+    "mark ?? 1 // 0",
+    "mark ?? five ?? 1 // 0",
+    "people.(age ?? 1 // 0)",
+    "xs.(it != 2 and 10 // (it - 2) > 0)",
+    "xs.(it = 2 or 10 // (it - 2) > 0)",
+    "xs.{a: it != 2, b: a and 10 // (it - 2) > 0}",
+    "xs.(it > 1 and (it | it > 2))",
+    "marks.(has_value(it) and it! > 6)",
+    "rows[has_value(it) and it!.f > 0]",
+    "people[has_value(age) and age! > 30].name",
+    "people.(has_value(age) and count(xs[it < age!]) > 0)",
+    "people.(has_value(age) and xs.(it < age!))",
+    "people.(has_value(scores) and count(scores!) > 1)",
+    "group(marks.{m: it}, by: {k: has_value(m) and m! > 6}, into: {n: count(it)})",
+    "xs.(it > 5) and 1 // 0 = 1",
+    "xs[false].(it > 1) and 1 // 0 = 1",
+    "true or xs.(1 // (it - 2) > 0)",
+    "has_value(ys) and ys!.(it > 0)",
+    "ys!.(it > 0) and false",
+    "people.(has_value(scores) and scores!.(it > 0))",
+    "people.(has_value(scores) and any(scores!.(it > 3)))",
+    "has_value(zs) and zs!.(it > 0)",
+    "(xs.(1 // (it - 2)))[false]",
+    "xs.(1 // (it - 2)).(5)",
+    "xs.{a: 1 // 0}.{b: 1}",
+    "{a: 1 // 0, b: 2}.b",
+    "people.{name, s: scores!}.name",
+    "group(xs.{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})",
+    "{n: count(xs), s: xs.(1 // (it - 2))}",
+    "(xs.(1 // (it - 2)))[it > 0]",
+    "rows.(it!).f",
+    "people.(scores!).(5)",
+    "flatten(people.(scores!))",
+    "group(rows.(it!), by: {k: 1})",
+    "mark + 1 // 0",
+    "marks.(it * 0 + (it ?? 0) // (it ?? 0))",
+    "people.(age * 0 + age!)",
+    "has_value(mark + 1 // 0)",
+    "people.(scores + age!)",
+    "ys + 1 // 0",
+    "xs[false] + 1 // 0",
+    "count(xs.(1 // (it - 2)))",
+    "count(xs.(xs.(1 // (it - 2))))",
+    "count(people.(age!))",
+    "people.(count(scores!))",
+    "any(xs.(1 // (it - 2) > -5))",
+    "any(xs.(10 // (it - 1) > 0))",
+    "all(xs.(1 // (it - 2) > 5))",
+    "any(xs.(1 // (it - 2) > 5))",
+    "sum(xs.(1 // (it - 2)))",
+    "max(xs.(1 // (it - 2)))",
+    "min(xs.(1 // (it - 2)))",
+    "avg(xs.(1 // (it - 2)))",
+    "count(xs[1 // (it - 2) > 0])",
+    "count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))",
+    "xs[it > 5][1 // 0 = 1]",
+    "count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))",
+    "(mark + 1 // 0) ?? 3",
+    "max(xs[false])",
+    "max(xs[false]) ?? 0",
+    "has_value(max(xs[false]))",
+    "max(xs[false])!",
+    "max(xs[false]) + 1",
+    "xs.(it + max(xs[false]))",
+    "sum(xs.(max(xs[it > 5])))",
+    "sum(xs.(max(xs[it > 5]) ?? 0))",
+    "count(zs)",
+    "any(zs)",
+    "sum(grid)",
+    "sum(opt_rows)",
+    "people.{s: any(scores)}",
+    "group(rows)",
+    "group(opt_rows)",
+    "flatten(grid)",
+    "zs ?? xs",
+    "ys ?? zs",
+    "zs ?? rows",
+    "zs ?? marks",
+    "zs ?? grid",
+    "customer.address.city",
+    "r5.f",
+    "s_null.g",
+    "transcript.marks",
+    "people.address.city",
+    "r.f",
+    "s.g",
+    "s_null.marks",
+    "customer.address.city ?? \"none\"",
+    "r.f ?? 0",
+    "has_value(transcript.marks)",
+    "r.(f)",
+    "r.{f}",
+    "ys.(it + 1)",
+    "ys[it > 1]",
+    "people.(scores.(it))",
+    "people.scores[it > 3]",
+    "transcripts.marks.{a: it}",
+    "people.address.{city}",
+    "people.age.(it ?? 0)",
+    "marks.(it).(it ?? 0)",
+    "nested.(it)",
+    "nested.(has_value(it))",
+    "single(marks[(it ?? 0) = 8])",
+    "single(marks[not has_value(it)])",
+    "single(marks[not has_value(it)]) ?? 3",
+    "has_value(single(marks[not has_value(it)]))",
+    "single(rows)",
+    "single(rows[not has_value(it)])",
+    "single(transcripts[not has_value(it)])",
+    "single(people[name = \"Bo\"]).scores",
+    "single(people[name = \"Bo\"].scores)",
+    "single(people[name = \"Ada\"].address)",
+    "single(nested)",
+    "people.(single(scores))",
+    "single(ys)",
+    "people.(single(people[name = \"Bo\"].scores))",
+    "has_value(single(people[name = \"Bo\"].scores))",
+    "single(people[name = \"Ada\"].scores)!"
+   ]
+  },
+  {
+   "test": "test_pipe",
+   "catalog": "university",
+   "queries": [
+    "students | count(it)",
+    "courses.lectures | count(it)",
+    "students | group(it, by: {cohort})",
+    "students | group(it)",
+    "students | s => {a: s.name}",
+    "students | group(it, by: {cohort}) | count(it)",
+    "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
+    "42 | it + 1",
+    "term.weeks | it * 2",
+    "(students | it).{name}",
+    "courses.{n: lectures | count(it)}",
+    "degrees[years | count(it) > 0]",
+    "count(students | it)",
+    "count(courses | it.lectures.week)",
+    "sum(flatten(courses | it.lectures.week))",
+    "group(students, by: {c: cohort | it})",
+    "courses.{x: lectures | title}",
+    "courses.{n: lectures | count(it) + count(labs)}",
+    "{a: 1, b: 2 | a}",
+    "courses.{x: lectures | ls => {a: count(ls)}}",
+    "courses.{x: {a: title} | it}",
+    "courses.{x: {a: title} | it.{b: a}}",
+    "1 | (2 | it) + it",
+    "students | count(it) > 1 or false",
+    "1 / 0 | 2",
+    "students | it.{s: it, n: name}",
+    "students[it | it.cohort > 2023]",
+    "courses.{c: it, n: lectures | count(it), t: c.title}",
+    "students.{x: it | it.name}",
+    "it | 1",
+    "students.{a: name} | a",
+    "term | weeks",
+    "students | count(name)",
+    "{a: 1} | a + 1",
+    "students.cohort | it + it"
+   ]
+  },
+  {
+   "test": "test_scalar_expressions",
+   "catalog": "university",
+   "queries": [
+    "1 + 2",
+    "1 + 2.0",
+    "10 - 3",
+    "2 * 3",
+    "2 * 3 + 1",
+    "(1 + 2) * 3",
+    "11 / 2",
+    "10 / -4.0",
+    "7 / 2",
+    "7 // 2",
+    "-7 // 2",
+    "7 // -2",
+    "-7 // -2",
+    "7 // 2 * 2 + 7 % 2",
+    "100 // 5 // 2",
+    "results.{grade, q: grade // 10}",
+    "-5",
+    "-(2 + 3)",
+    "{x: 3}.x * 2",
+    "term.weeks * 2",
+    "grading.pass_mark + grading.distinction_mark",
+    "grading.distinction_mark - grading.pass_mark",
+    "results.{adjusted: grade + 5}",
+    "1 = 1",
+    "1 != 2",
+    "1 < 2",
+    "2 <= 2",
+    "3 > 2",
+    "1 = 1.0",
+    "students.cohort >= 2024",
+    "results.grade > 90",
+    "\"hello\" = \"world\"",
+    "\"hello\" != \"world\"",
+    "true = false",
+    "true and false",
+    "true or false",
+    "not true",
+    "not (1 = 1)",
+    "not 1 = 2",
+    "not 1 = 1 and false",
+    "not true or true",
+    "not not true",
+    "true = not false",
+    "1 + not true",
+    "-not true",
+    "{x: 1}.not",
+    "(1 < 2) and (3 > 1)",
+    "1 < 2 or 3 > 4",
+    "7 % 3",
+    "-7 % 3",
+    "7 % -3",
+    "-7 % -3",
+    "7.5 % 2",
+    "-7.5 % 2",
+    "7 % 2.5",
+    "1 + 7 % 4",
+    "7 % 3 % 2",
+    "2 * 7 % 4",
+    "7 % 4 * 2",
+    "7 / 2 % 3",
+    "7 // 2 % 3",
+    "-(7 % 3)",
+    "results.{grade, r: grade % 10}",
+    "1 - 2",
+    "1.0 + 2",
+    "10 / 4.0",
+    "10.0 / 4",
+    "1 / 1",
+    "-1",
+    "-1.0"
+   ]
+  },
+  {
+   "test": "test_scope",
+   "catalog": "university",
+   "queries": [
+    "{x: 1}.({a: x + 1}.{b: x})",
+    "courses.(lectures.{week, s: staff_name})",
+    "courses.lectures.{title}",
+    "{students: students, results: results}",
+    "{student_names: students.name}",
+    "{a: students, b: students}",
+    "students.{department: department}",
+    "students.{term_name: term.name}",
+    "students.{report: {name: name, department: department}}",
+    "courses.{department: department, course: title}",
+    "courses.{report: {course: title, term: term.name}}",
+    "courses.{all_results: {grades: results.grade}}",
+    "courses.{all_results: {grades: results.grade, curved: results.grade + 5}}",
+    "courses.{all_results: {rows: results.{student_name, grade}}}",
+    "students.{name, department}",
+    "students.{name, term}",
+    "courses.{title, students}",
+    "{a: 1, b: {x: 2}.{x, a}}",
+    "{x: 1}.{y: {w: 2}.{w, x}}",
+    "courses.{t: title, x: students.{n: t}}",
+    "courses.{current: it, nested: courses}",
+    "students.{current: it, nested: students}.{d: nested.cohort - current.cohort}",
+    "count(courses)",
+    "courses.{x: students.{n: count(courses)}}",
+    "courses.{n: count(flatten(courses.lectures))}",
+    "courses.{n: count(courses.lectures)}",
+    "students.{share: cohort / sum(students.cohort)}",
+    "courses.{x: courses[title = \"VLSI Design\"]}",
+    "courses.lectures.{week, c: courses.title}",
+    "students.{name, x: results.{n: name}}",
+    "courses.{x: students.{n: count(lectures)}}",
+    "students.{name, n: count(results[student_name = name])}",
+    "students.{n: name, m: students[name = n]}",
+    "courses.{x: term.{n: name, t: title}}",
+    "courses.{x: term.(name)}",
+    "courses.{t: title, x: lectures.{week, c: t}}",
+    "courses.{x: lectures.{y: staff_name = students.name}}",
+    "courses.{x: lectures.{n: count(lectures)}}",
+    "courses.{p: lectures.week, q: lectures.(week + p)}",
+    "courses.{c: it, x: lectures.{y: c}}.x.y.lectures.week",
+    "students.(cohort + cohort)",
+    "courses.{q: lectures.(week + week)}",
+    "{x: 1}.{a: 1, b: a}",
+    "{a: 1, b: {c: a}}"
+   ]
+  },
+  {
+   "test": "test_value_projection",
+   "catalog": "university",
+   "queries": [
+    "students.(name)",
+    "students.(cohort + 1)",
+    "term.(weeks * 2)",
+    "{x: 1}.(x)",
+    "{count: 2, price: 3}.(count * price)",
+    "students.cohort.(it * 2)",
+    "courses.lectures.(week)",
+    "(42).(it + 1)",
+    "students.(it)",
+    "students.(it.name)",
+    "courses.(lectures.(it.week))",
+    "courses.(count(lectures))",
+    "degrees.(sum(flatten(years.modules.credits)))",
+    "degrees.years.(count(modules))",
+    "term.(count(students))",
+    "count(courses.(lectures))",
+    "sum(courses.(count(lectures)))",
+    "group(students, by: {cohort}).(count(value))",
+    "courses.(lectures)",
+    "courses.(lectures.week)",
+    "degrees.(years.(modules.(credits)))",
+    "students.(1)",
+    "students.(department)",
+    "courses.(count(students))",
+    "courses.(students.name)",
+    "term.(1)",
+    "students[cohort > 9999].(1)",
+    "courses.({t: title, n: count(lectures)})",
+    "courses.{title, w: lectures.(week * 2)}",
+    "courses.{x: lectures.(labs)}",
+    "courses.{t: title, x: lectures.(t)}",
+    "courses.{a: lectures.(week), b: sum(a)}",
+    "courses[any(labs.(room = \"CAD Lab\"))].{title}",
+    "courses.({t: title}).t",
+    "students.(it).{name}",
+    "(students.(cohort))[it > 2023]",
+    "students.(cohort).(it + 1)",
+    "students.(cohort + cohort)",
+    "courses.{q: lectures.(week + week)}",
+    "sum(flatten(courses.lectures.(week * week)))",
+    "degrees.{x: years.(modules.credits + year)}",
+    "group(results, by: {student_name}).{d: value.(grade - grade)}",
+    "students | it.(name)",
+    "students.(it | it.name)",
+    "courses.(lectures | count(it))",
+    "{a: students.cohort, b: students.cohort}.(a + b)",
+    "students.(nope)",
+    "students.(it.nope)",
+    "{x: 1}.(x + 1).(x)",
+    "term.(nope)",
+    "students.(count(it))"
+   ]
+  },
+  {
+   "test": "test_values",
+   "catalog": "university",
+   "queries": [
+    "42",
+    "0",
+    "3.14",
+    "0.5",
+    "\"hello\"",
+    "true",
+    "false",
+    "{}",
+    "{x: 1}",
+    "{name: \"Alice\", age: 42}",
+    "{outer: {inner: 1}}",
+    "{point: {x: 1, y: 2}}",
+    "{a: 1, b: a + 1}",
+    "{a: 1, b: {c: a + 1}}",
+    "{a: 1, b: {c: a}}",
+    "department",
+    "term",
+    "{department}",
+    "{department, term}",
+    "{department, summary: {term}}",
+    "{term.{name, weeks}}",
+    "{term.{name}, n: term.name}",
+    "{term.{name, weeks}.{weeks}}",
+    "{count: 1}",
+    "{sum: 1, x: sum}",
+    "{min: 1, max: 2, avg: min + max}",
+    "{minimum: 1, y: minimum}",
+    "{any: true, all: any}",
+    "{nothing: 1, not_a: 2, notes: 3}.{nothing, not_a, notes}",
+    "{*}",
+    "{a: 1, *}",
+    "courses.{x: {*}}",
+    "results.({*})",
+    "results | {*}",
+    "group(results, by: {k: {*}})",
+    "group(results, by: {student_name}, into: {x: {*}})"
+   ]
+  }
+ ],
+ "equivalences": {
+  "BINDER_EQUIVALENCES": [
+   [
+    "group(results, by: {student_name}, into: {g => n: count(g)})",
+    "group(results, by: {student_name}, into: {n: count(it)})"
+   ],
+   [
+    "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
+    "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})"
+   ],
+   [
+    "group(results, by: {r => k: r.grade})",
+    "group(results, by: {k: it.grade})"
+   ],
+   [
+    "courses.{c => x: c.title}",
+    "courses.{x: it.title}"
+   ]
+  ],
+  "GROUP_INTO_EQUIVALENCES": [
+   [
+    "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
+    "group(results, by: {student_name}).{student_name, n: count(value), total: sum(value.grade)}"
+   ],
+   [
+    "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
+    "group(results, by: {passed: grade >= 90}).{passed, who: value.student_name}"
+   ],
+   [
+    "group(students.{cohort}, into: {n: count(it)})",
+    "group(students.{cohort}).{cohort, n: count(value)}"
+   ],
+   [
+    "group(staff, by: {}, into: {n: count(it)})",
+    "group(staff, by: {}).{n: count(value)}"
+   ],
+   [
+    "group(results, by: {student_name}, into: {})",
+    "group(results, by: {student_name}).{student_name}"
+   ],
+   [
+    "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
+    "group(results, by: {student_name}).{student_name, who: value.{s: student_name}}"
+   ],
+   [
+    "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
+    "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}"
+   ],
+   [
+    "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+    "group(results, by: {student_name}).{student_name, x: value.{d: grade - avg(value.grade)}}"
+   ]
+  ],
+  "GROUP_INTO_RESULT_EQUIVALENCES": [
+   [
+    "group(results, by: {student_name}, into: {value: it})",
+    "group(results, by: {student_name})"
+   ],
+   [
+    "group(staff, into: {value: it})",
+    "group(staff)"
+   ],
+   [
+    "courses.{x: group(lectures, by: {late: week > 1}, into: {value: it})}",
+    "courses.{x: group(lectures, by: {late: week > 1})}"
+   ]
+  ],
+  "PIPE_EQUIVALENCES": [
+   [
+    "students | group(it, by: {cohort}) | count(it)",
+    "count(group(students, by: {cohort}))"
+   ],
+   [
+    "count(students | it)",
+    "count(students)"
+   ],
+   [
+    "group(students, by: {c: cohort | it})",
+    "group(students, by: {c: cohort})"
+   ],
+   [
+    "courses.{x: lectures | title}",
+    "courses.{x: title}"
+   ],
+   [
+    "students[it | it.cohort > 2023]",
+    "students[it.cohort > 2023]"
+   ],
+   [
+    "students.{x: it | it.name}",
+    "students.{x: it.name}"
+   ],
+   [
+    "(students | it).{name}",
+    "students.{name}"
+   ],
+   [
+    "courses.{x: {a: title} | it}",
+    "courses.{x: {a: title}}"
+   ],
+   [
+    "courses.{x: lectures | ls => {a: count(ls)}}",
+    "courses.{x: {a: count(lectures)}}"
+   ],
+   [
+    "courses.{n: lectures | count(it) + count(labs)}",
+    "courses.{n: count(lectures) + count(labs)}"
+   ],
+   [
+    "courses.{x: lectures | it[week > 1]}",
+    "courses.{x: lectures[week > 1]}"
+   ],
+   [
+    "courses.{x: lectures | group(it, by: {week})}",
+    "courses.{x: group(lectures, by: {week})}"
+   ],
+   [
+    "students | count(it) > 1 or false",
+    "count(students) > 1 or false"
+   ],
+   [
+    "students | count(it)",
+    "count(students)"
+   ],
+   [
+    "courses.lectures | count(it)",
+    "count(courses.lectures)"
+   ],
+   [
+    "courses.{n: lectures | count(it)}",
+    "courses.{n: count(lectures)}"
+   ],
+   [
+    "students | group(it, by: {cohort})",
+    "group(students, by: {cohort})"
+   ],
+   [
+    "students | group(it)",
+    "group(students)"
+   ],
+   [
+    "degrees[years | count(it) > 0]",
+    "degrees[count(years) > 0]"
+   ],
+   [
+    "42 | it + 1",
+    "42 + 1"
+   ],
+   [
+    "term.weeks | it * 2",
+    "term.weeks * 2"
+   ],
+   [
+    "students | it.{s: it, n: name}",
+    "students.{s: it, n: name}"
+   ],
+   [
+    "count(courses | it.lectures.week)",
+    "count(courses.lectures.week)"
+   ]
+  ],
+  "PIPE_RESULT_EQUIVALENCES": [
+   [
+    "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
+    "{a: term.name, w: term.weeks, d: term.weeks * 2}"
+   ]
+  ]
+ }
+}
