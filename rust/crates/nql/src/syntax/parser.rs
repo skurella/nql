@@ -68,11 +68,20 @@ impl Ctx {
 
     /// The leaf that takes the place of a node the depth limit dropped.
     fn placeholder(&self, span: Span) -> Expression {
-        Expression::Literal(Literal::new(self.id(), span, Value::Int(0), LiteralForm::Int))
+        Expression::Literal(Literal::new(
+            self.id(),
+            span,
+            Value::Int(0),
+            LiteralForm::Int,
+        ))
     }
 
     fn max_depth<'a>(children: impl IntoIterator<Item = &'a Expression>) -> u32 {
-        children.into_iter().map(Expression::depth).max().unwrap_or(0)
+        children
+            .into_iter()
+            .map(Expression::depth)
+            .max()
+            .unwrap_or(0)
     }
 
     // Leaves.
@@ -85,7 +94,12 @@ impl Ctx {
                 0
             }
         };
-        Expression::Literal(Literal::new(self.id(), span, Value::Int(value), LiteralForm::Int))
+        Expression::Literal(Literal::new(
+            self.id(),
+            span,
+            Value::Int(value),
+            LiteralForm::Int,
+        ))
     }
 
     pub fn float_literal(&self, span: Span, text: &str) -> Expression {
@@ -202,12 +216,7 @@ impl Ctx {
         Expression::ListLiteral(ListLiteral::new(self.id(), span, elements))
     }
 
-    pub fn named_argument(
-        &self,
-        span: Span,
-        name: &str,
-        expr: Expression,
-    ) -> NamedArgument {
+    pub fn named_argument(&self, span: Span, name: &str, expr: Expression) -> NamedArgument {
         let expr = if self.too_deep(span, expr.depth()) {
             self.placeholder(span)
         } else {
@@ -216,13 +225,7 @@ impl Ctx {
         NamedArgument::new(self.id(), span, name.to_string(), expr)
     }
 
-    pub fn call(
-        &self,
-        span: Span,
-        name: &str,
-        name_span: Span,
-        args: Vec<CallArg>,
-    ) -> Expression {
+    pub fn call(&self, span: Span, name: &str, name_span: Span, args: Vec<CallArg>) -> Expression {
         self.reject_it(name, name_span, "function");
         let mut positional = Vec::new();
         let mut named = Vec::new();
@@ -242,7 +245,13 @@ impl Ctx {
             positional.clear();
             named.clear();
         }
-        Expression::Call(Call::new(self.id(), span, name.to_string(), positional, named))
+        Expression::Call(Call::new(
+            self.id(),
+            span,
+            name.to_string(),
+            positional,
+            named,
+        ))
     }
 
     // Operators.
@@ -251,7 +260,13 @@ impl Ctx {
         if self.too_deep(span, left.depth().max(right.depth())) {
             return self.placeholder(span);
         }
-        Expression::BinaryExpr(BinaryExpr::new(self.id(), span, op.to_string(), left, right))
+        Expression::BinaryExpr(BinaryExpr::new(
+            self.id(),
+            span,
+            op.to_string(),
+            left,
+            right,
+        ))
     }
 
     pub fn unary(&self, span: Span, op: &str, operand: Expression) -> Expression {
@@ -475,9 +490,14 @@ pub fn parse(source: &str) -> Result<Expression, NqlError> {
                 return Err(parse_error("empty input", Span::new(0, 0)));
             }
             let end = state.last_end.get();
-            Err(at(Span::new(end, end), "unexpected end of input".to_string()))
+            Err(at(
+                Span::new(end, end),
+                "unexpected end of input".to_string(),
+            ))
         }
-        Err(ParseError::UnrecognizedToken { token: (l, _, r), .. })
+        Err(ParseError::UnrecognizedToken {
+            token: (l, _, r), ..
+        })
         | Err(ParseError::ExtraToken { token: (l, _, r) }) => Err(unexpected_token(l, r)),
         Err(ParseError::User { error }) => {
             let LexError { span, ch } = error;

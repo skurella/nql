@@ -80,11 +80,7 @@ pub struct Star {
 
 impl Star {
     pub fn new(id: AstId, span: Span) -> Star {
-        Star {
-            id,
-            span,
-            depth: 1,
-        }
+        Star { id, span, depth: 1 }
     }
 }
 
@@ -448,12 +444,7 @@ pub struct ValueProjection {
 }
 
 impl ValueProjection {
-    pub fn new(
-        id: AstId,
-        span: Span,
-        expr: Expression,
-        binder: Option<Binder>,
-    ) -> ValueProjection {
+    pub fn new(id: AstId, span: Span, expr: Expression, binder: Option<Binder>) -> ValueProjection {
         ValueProjection {
             id,
             span,

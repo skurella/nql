@@ -56,6 +56,9 @@ fn describe_command(args: &[String]) -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::FAILURE;
     };
-    println!("{}", with_big_stack(move || describe::describe(&query, &catalog)));
+    println!(
+        "{}",
+        with_big_stack(move || describe::describe(&query, &catalog))
+    );
     ExitCode::SUCCESS
 }

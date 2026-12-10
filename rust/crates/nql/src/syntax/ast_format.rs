@@ -120,11 +120,9 @@ fn walk_expression(lines: &mut Vec<String>, node: &Expression, indent: usize) {
                 walk_expression(lines, &arg.expr, indent + 4);
             }
         }
-        Expression::NameRef(n) => lines.push(format!(
-            "{prefix}name_ref \"{}\" {}",
-            n.name,
-            span(n.span)
-        )),
+        Expression::NameRef(n) => {
+            lines.push(format!("{prefix}name_ref \"{}\" {}", n.name, span(n.span)))
+        }
         Expression::Pipe(n) => {
             lines.push(format!("{prefix}pipe {}", span(n.span)));
             write_binder(lines, &n.binder, indent);

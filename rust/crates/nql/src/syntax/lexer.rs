@@ -74,6 +74,7 @@ pub struct Lexer<'a> {
     prev_ends_expression: bool,
     prev_is_dot: bool,
     prev_is_operator: bool,
+    failed: bool,
     state: &'a LexState,
 }
 
@@ -88,6 +89,7 @@ impl<'a> Lexer<'a> {
             prev_ends_expression: false,
             prev_is_dot: false,
             prev_is_operator: false,
+            failed: false,
             state,
         }
     }
@@ -135,6 +137,7 @@ impl<'a> Lexer<'a> {
             prev_ends_expression: false,
             prev_is_dot: false,
             prev_is_operator: false,
+            failed: true,
             state: self.state,
         };
         probe.skip_ignored();
@@ -192,7 +195,9 @@ impl<'a> Lexer<'a> {
         let tok = match keyword {
             Some(Tok::And | Tok::Or) if !self.prev_ends_expression => Tok::Ident(word),
             Some(Tok::Not) if self.prev_is_operator => Tok::Ident(word),
-            Some(_) if self.prev_is_dot || self.next_significant_is_colon(after) => Tok::Ident(word),
+            Some(_) if self.prev_is_dot || self.next_significant_is_colon(after) => {
+                Tok::Ident(word)
+            }
             Some(keyword) => keyword,
             None => Tok::Ident(word),
         };
@@ -205,7 +210,12 @@ impl<'a> Lexer<'a> {
     /// text here is not a number (a `.` not followed by a digit).
     fn number_len(&self) -> Option<(usize, bool)> {
         let bytes = self.rest().as_bytes();
-        let digits = |from: usize| bytes[from..].iter().take_while(|b| b.is_ascii_digit()).count();
+        let digits = |from: usize| {
+            bytes[from..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count()
+        };
         let exponent = |from: usize| -> usize {
             if !matches!(bytes.get(from), Some(b'e' | b'E')) {
                 return 0;
@@ -255,7 +265,7 @@ impl<'a> Lexer<'a> {
             count += 1;
             match c {
                 '\n' => return None,
-                '"' if backslashes % 2 == 0 => return Some((bytes, count)),
+                '"' if backslashes.is_multiple_of(2) => return Some((bytes, count)),
                 '\\' => backslashes += 1,
                 _ => backslashes = 0,
             }
@@ -268,6 +278,19 @@ impl<'a> Iterator for Lexer<'a> {
     type Item = Item<'a>;
 
     fn next(&mut self) -> Option<Item<'a>> {
+        let item = self.next_item();
+        if matches!(item, Some(Err(_))) {
+            self.failed = true;
+        }
+        item
+    }
+}
+
+impl<'a> Lexer<'a> {
+    fn next_item(&mut self) -> Option<Item<'a>> {
+        if self.failed {
+            return None;
+        }
         self.skip_ignored();
         let rest = self.rest();
         let first = rest.chars().next()?;
@@ -386,23 +409,35 @@ mod tests {
         assert_eq!(lex("a/ /b")[1..3], [Tok::Slash, Tok::Slash]);
         assert_eq!(lex("a=>b")[1], Tok::Arrow);
         assert_eq!(lex("a??b")[1], Tok::Coalesce);
-        assert_eq!(lex("<= >= < > ="), [
-            Tok::Compare("<="),
-            Tok::Compare(">="),
-            Tok::Compare("<"),
-            Tok::Compare(">"),
-            Tok::Compare("=")
-        ]);
+        assert_eq!(
+            lex("<= >= < > ="),
+            [
+                Tok::Compare("<="),
+                Tok::Compare(">="),
+                Tok::Compare("<"),
+                Tok::Compare(">"),
+                Tok::Compare("=")
+            ]
+        );
     }
 
     #[test]
     fn comments_and_whitespace() {
         assert_eq!(lex("1--1"), [Tok::Int("1")]);
-        assert_eq!(lex("1 -- c\n+ 2"), [Tok::Int("1"), Tok::Plus, Tok::Int("2")]);
-        assert_eq!(lex("1 -- c\r+ 2"), [Tok::Int("1"), Tok::Plus, Tok::Int("2")]);
+        assert_eq!(
+            lex("1 -- c\n+ 2"),
+            [Tok::Int("1"), Tok::Plus, Tok::Int("2")]
+        );
+        assert_eq!(
+            lex("1 -- c\r+ 2"),
+            [Tok::Int("1"), Tok::Plus, Tok::Int("2")]
+        );
         assert_eq!(lex("1 - -1")[1], Tok::Minus);
         // Python's whitespace: U+001C, U+0085, U+00A0, U+3000.
-        assert_eq!(lex("1\u{1c}+\u{85}2\u{a0}\u{3000}"), [Tok::Int("1"), Tok::Plus, Tok::Int("2")]);
+        assert_eq!(
+            lex("1\u{1c}+\u{85}2\u{a0}\u{3000}"),
+            [Tok::Int("1"), Tok::Plus, Tok::Int("2")]
+        );
         assert_eq!(lex_err("1 \u{200b} 2").ch, '\u{200b}');
     }
 
@@ -445,11 +480,13 @@ mod tests {
         assert_eq!(lex("x | and => and")[2], Ident("and"));
         // `not`, `true`, `false` stay keywords except after `.` or before `:`.
         assert_eq!(lex("not x")[0], Not);
-        for op in ["+", "-", "*", "/", "//", "%", "??", "=", "!=", "<", "<=", ">", ">="] {
+        for op in [
+            "+", "-", "*", "/", "//", "%", "??", "=", "!=", "<", "<=", ">", ">=",
+        ] {
             assert_eq!(lex(&format!("x {op} not"))[2], Ident("not"), "{op}");
         }
         assert_eq!(lex("x < not and y")[2..4], [Ident("not"), And]);
-        assert_eq!(lex("{x: 1}.not")[5], Ident("not"));
+        assert_eq!(lex("{x: 1}.not")[6], Ident("not"));
         assert_eq!(lex("x.true")[2], Ident("true"));
         assert_eq!(lex("{not: 1}")[1], Ident("not"));
         assert_eq!(lex("f(true : 1)")[2], Ident("true"));
@@ -463,20 +500,15 @@ mod tests {
     #[test]
     fn spans_count_code_points() {
         let state = LexState::default();
-        let items: Vec<_> = Lexer::new("é + \"é\" x", &state).collect();
-        let spans: Vec<(usize, usize)> = items
-            .iter()
-            .filter_map(|item| item.as_ref().ok().map(|(l, _, r)| (*l, *r)))
-            .collect();
-        // `é` is not an identifier character: an error ends the iteration's
-        // useful part, but the string and `x` after it have code-point spans.
-        assert_eq!(items[0].as_ref().unwrap_err().span, Span::new(0, 1));
-        let state = LexState::default();
-        let spans2: Vec<_> = Lexer::new("x + \"é\" y", &state)
+        let spans: Vec<_> = Lexer::new("x + \"é\" y", &state)
             .map(|item| item.unwrap())
             .map(|(l, _, r)| (l, r))
             .collect();
-        assert_eq!(spans2, [(0, 1), (2, 3), (4, 7), (8, 9)]);
-        assert!(spans.is_empty());
+        assert_eq!(spans, [(0, 1), (2, 3), (4, 7), (8, 9)]);
+        // An error ends the token stream.
+        let state = LexState::default();
+        let items: Vec<_> = Lexer::new("é + 1", &state).collect();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].unwrap_err().span, Span::new(0, 1));
     }
 }
