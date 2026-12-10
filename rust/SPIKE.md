@@ -136,12 +136,31 @@ rust/
   root, `%N` is the position in that walk; iterative, not recursive),
   `format_ast`, `format_error` (message + snippet): all as Python writes
   them, except the rules of "Departures" below.
-- **Depth.** The parser limits the AST's depth (decision 5), so every
-  recursive pass after it (AST text, builder, type spans, `Drop`) has a
-  bounded stack. `nql-wasm` links with a larger stack.
+- **Depth.** The parser limits the AST's depth (decision 5): no AST deeper
+  than the limit is ever built, so every recursive pass after it (AST
+  text, builder, type spans, `Drop`) has a bounded stack. The CLI and the
+  tests run a query on a thread with a 64 MB stack; `nql-wasm` links with
+  an 8 MB stack. A test builds a query at the limit for each recursive
+  construct (struct, dot, bracket, binary, unary, pipe, list) and runs
+  every stage on it in a debug build.
+- **Spans per node** (builder): a `Vec<Option<Span>>` indexed by `NodeId`.
+  The builder's `Call` ports `_visit_call` exactly: `_argument_inputs`
+  (the `to`/`it` given to `apply_argument`), the set of nodes that had a
+  span before the call, and `_CallSpanVisitor`, which walks from the
+  function's result giving the call's span to every node without one,
+  not entering nodes in that set. Recording a given argument's struct and
+  binder (`_built`), `function_spans` and the "must be a struct" error are
+  the builder's. `implicit_conversion` returns an owned `Conversion`;
+  anything a function reads through `call.plan()` is cloned before
+  `call.add`.
 - **Executor.** Evaluates the nodes reachable from the root in id order
   into a `Vec<Option<Value>>`; each node's value is computed from its
-  children's. The per-node functions are `executor.py`'s.
+  children's. The per-node functions are `executor.py`'s. Operators apply
+  pointwise as `per_element` does: an error operand wins over a null one,
+  and a whole list that is null or an error against a list gives that
+  value; for a `takes_nulls` op (`_logical`) the executor zips lists, and
+  where only one side is a list gives the error, else null, without
+  calling the kernel.
 - **`describe`** (`nql-cli`, also used by `nql-wasm`'s tests): Python's
   `describe` in `python/tests/planner/snapshot/__init__.py`, one function
   per stage in its own file (`describe/{ast,plan,result}.rs`), so chunks
@@ -217,16 +236,22 @@ Ports `parser.py`, `grammar.lark`, `ast.py`, `ast_format.py`.
   Whitespace is Python's `\\s` / `str.isspace` set (U+001C–U+001F, U+0085,
   U+00A0 and Unicode spaces), not Rust's `is_whitespace`; so is
   `source.strip()` for "empty input".
-- **Keywords** (decision 3): `true`, `false`, `and`, `or`, `not` are
-  keywords, except that such a word lexes as `IDENT` right after `.` or
-  when the next non-space character is `:` (a field name or named
-  argument). So `{x: 1}.not` and `{and: 1}` parse, as in Python, and
-  `{not: 1}` parses too (Python: parse error).
+- **Keywords** (decision 3), a rule on the token stream alone:
+  `and`/`or` are keywords only when the previous token can end an
+  expression (`IDENT`, a literal, `true`, `false`, `)`, `]`, `}`, `!`),
+  otherwise `IDENT` (so `and`, `[and, or]`, `x and and`, `or(1)`, `{and}`,
+  `x | and => and` parse, as in Python). Any of the five words lexes as
+  `IDENT` when the previous token is `.`, or when the next character
+  past whitespace and comments is `:`. So `{x: 1}.not`, `{and: 1}` parse,
+  as in Python, and `{not: 1}`, `{true: 1}`, `f(not: 1)` parse too
+  (Python: parse error).
 - **Text escapes** (decision 4), as `ast.literal_eval` decodes them:
   `\\` `\'` `\"` `\a` `\b` `\f` `\n` `\r` `\t` `\v`, octal `\o` `\oo`
   `\ooo`, `\xHH`, `\uHHHH`, `\UHHHHHHHH`, `\N{NAME}` is a parse error
-  `unsupported escape \N{...}` (departure), an unknown escape is kept as
-  written (`"\d"` is backslash, `d`), a backslash-newline cannot occur. A
+  `unsupported escape \N{...}` (departure), octal up to `\777` (U+01FF), an unknown escape is kept as
+  written (`"\d"` is backslash, `d`), backslash-CR is a line
+  continuation (nothing). A bare CR or a NUL inside a literal is a parse
+  error `invalid character in text literal` (Python crashes). A
   malformed `\x`/`\u`/`\U` or a code point that is a surrogate or past
   U+10FFFF is a parse error `invalid escape in text literal` spanning the
   literal (Python crashes or holds a lone surrogate; departure).
@@ -241,9 +266,11 @@ Ports `parser.py`, `grammar.lark`, `ast.py`, `ast_format.py`.
   error (`it`, a keyless field without a name, an int out of range, an
   invalid escape) is recorded, not raised: the first in post-order is
   raised only once the parse succeeds.
-- **Depth limit** (decision 5): AST depth is counted in the actions; past
-  256 the first such node is recorded as a parse error `expression nested
-  too deeply`, raised as above.
+- **Depth limit** (decision 5): every AST node stores its depth (1 + its
+  deepest child's; parentheses add none). An action whose child already
+  has depth 256 records a parse error `expression nested too deeply` and
+  returns a placeholder leaf, dropping the children, so no deeper AST
+  exists; the error is raised as above.
 - **Parse errors**: messages and spans of `parser.py`:
   `unexpected token 'x' at line L, column C`, `unexpected character 'x' at ...`,
   `unexpected end of input at ...`, `empty input`; the token's text and
@@ -262,9 +289,10 @@ Ports `parser.py`, `grammar.lark`, `ast.py`, `ast_format.py`.
   each query it computes Rust's description and compares stage by stage:
   `ast` (the `ast:`/`parse error:` section), `type`, `plan`
   (`annotation error:`/`unsupported:` count there), `result`
-  (`result:`/`execution error:`). A stage whose section name differs
-  (Rust `result:`, Python `execution error:`) differs. A stage Rust does
-  not produce yet is "not yet". Departure rules
+  (`result:`/`execution error:`). Outcomes per stage: matched; differing
+  (also when the section names differ, or Rust has a section Python
+  lacks); not yet (Rust does not produce the stage yet); not applicable
+  (neither has a section, the query having ended earlier). Departure rules
   (`nql-cli/src/rules.rs`) rewrite Python's text first. It prints per
   stage matched / differing / not yet, and writes each difference (query,
   Python text, Rust text) to `rust/target/conformance/<stage>.txt`.
@@ -299,6 +327,12 @@ departures counted by query. Each is in the decisions log.
 | Literals in AST and plan | `literal True`, `literal 'a'` | `literal true`, `literal "a"` |
 | Scan key | `scan 'students'` | `scan "students"` |
 | Int literal beyond 64 bits (2 corpus queries) | AST, plan, `execution error: operand or result too large for a float` | `parse error: integer literal out of range` |
+| Int arithmetic beyond 64 bits | a big int | `integer overflow` error value |
+| AST deeper than 256 (`1+1+…` of 257 terms) | a result up to ~1000 terms, then a crash | `parse error: expression nested too deeply` |
+
+The literal rule reads Python's `repr` (quote choice, `\x..` escapes) and
+writes `format_literal`; it applies only to `literal …` lines of the
+`ast:` and `plan:` sections, never the query, snippet or result.
 
 ## Decisions log
 
@@ -316,9 +350,13 @@ departures counted by query. Each is in the decisions log.
    the corpus query `{x: 1}.not`), emulate Lark's contextual lexer
    (depends on parser state), or keywords become `IDENT` after `.` or
    before `:`. Chosen: the last, a rule stated on the text alone, which
-   keeps every corpus query and accepts `{not: 1}` too. Messages on some
-   invalid queries differ (`a => b`: Python `'>'` at column 4, Rust `'=>'`
-   at column 3); counted on generated queries. The owner's rule is open.
+   keeps every corpus query, with `and`/`or` names in operand position as
+   Python has them, and accepts `{not: 1}`, `{true: 1}`, `f(not: 1)` too.
+   Differences counted on generated queries: Python lexes `1 andy` as
+   `1 and y` (its lexer has no `IDENT` there), Rust as `1` `andy`; messages
+   on invalid queries (`a => b`: Python `'>'` at column 4, Rust `'=>'` at
+   column 3; `x.1`: `'1'` at 3 against `'.1'` at 2). The owner's rule is
+   open.
 4. **Text escapes**: Python's string-literal escapes; a malformed one, a
    surrogate and `\N{...}` are parse errors instead of a crash or a lone
    surrogate.
@@ -334,3 +372,17 @@ departures counted by query. Each is in the decisions log.
    out-of-range literal). Departure on 2 corpus queries.
 8. **Corpus alignments** are named `path`, `path#2`, … in `corpus.json`,
    since the test catalogs make several alignments with one path.
+
+## Notes for later chunks (from plan reviews)
+
+- C3: `//` and `%` are floored for ints and floats (float `%` takes the
+  divisor's sign); `i64::MIN // -1`, `-i64::MIN` are `integer overflow`;
+  int `/` int is correctly rounded from the exact ints (not
+  `a as f64 / b as f64` above 2^53); `min`/`max` by comparison, so NaN
+  depends on order; `sum` left to right.
+- C4 owns the plan fields on `Describing`; C5 reads them.
+- C5: group keys: `0.0` and `-0.0` one group, NaN never equal. Result JSON
+  is `json.dumps(indent=2, sort_keys=True)`: keys sorted by code point,
+  `ensure_ascii` (`\uXXXX`, surrogate pairs), `[]`/`{}` for empties,
+  `Infinity`/`NaN`.
+- C7: ints above 2^53 must not pass through JS numbers.
