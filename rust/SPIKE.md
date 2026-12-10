@@ -743,3 +743,22 @@ Reviews by area (Fable), with the differential runs they made:
     `\x0b`, …) are written raw by `format_literal` (JSON style) and
     escaped by Python's `repr`; `describe`'s indent then splits the AST line
     differently. 1–2 in 50,000 generated queries; left as a departure.
+
+Generated queries against Python (`python/tools/rust_diff.py`: querydiff's
+corpus, university generator and casts numeric generator; Python with a
+64-bit oracle; Rust `nql outcomes`). Each numeric run also with `10^400`
+replaced by `9223372036854775807`. Before the `[1,,]` fix:
+
+| Run | Queries | Identical | 64-bit, explained | 64-bit, unexplained | `=>` (decision 3) | keyword before `:` | `[1,,]` | Other |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5000 + 2000, seed 1 | 9727 | 9537 | 180 | 0 | 8 | 1 | 1 | 0 |
+| same, `10^400` replaced | 9727 | 9671 | 46 | 0 | 8 | 1 | 1 | 0 |
+| 20000 + 5000, seed 3 | 27714 | 27183 | 521 | 0 | 8 | 1 | 1 | 0 |
+| same, `10^400` replaced | 27714 | 27575 | 129 | 0 | 8 | 1 | 1 | 0 |
+
+No crash or timeout on either side; types, plans (after the literal
+rule), hovers and plan graphs identical on every query where both
+succeed. Where Python raises another run-time error and Rust reaches
+`integer overflow` first, the report counts it as explained (which error
+is raised is the implementation's choice). Rust runs the larger set in
+15 s, Python in 34 s (2 workers each).
