@@ -1,5 +1,5 @@
 from nql.exec.executor import Executor
-from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
+from nql.functions import default_catalog, language
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import ScalarAggregateFunction
 from nql.functions.signatures import Signature
@@ -27,7 +27,11 @@ def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
         optional_result=False,
         takes_error_elements=False,
     )
-    functions = FunctionCatalog({**LIST_FUNCTIONS, "product": product}, BINARY_OPS, UNARY_OPS)
+    functions = FunctionCatalog(
+        {**default_catalog.LIST_FUNCTIONS, "product": product},
+        {**language.BINARY_OPS, **default_catalog.BINARY_OPS},
+        {**language.UNARY_OPS, **default_catalog.UNARY_OPS},
+    )
     catalog = build_university_catalog()
     query = Parser().parse("courses.{title, p: product(lectures.week)}")
 

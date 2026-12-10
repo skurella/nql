@@ -1,7 +1,6 @@
 """The catalog of functions and operators the LQP builder resolves names and
 symbols in."""
 
-from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import ListFunction
 from nql.functions.kernels import BinaryOp, UnaryOp
 
@@ -32,8 +31,3 @@ class FunctionCatalog:
     def unary_operator(self, symbol: str) -> UnaryOp:
         """The operator for `symbol`, which the grammar guarantees exists."""
         return self._unary_operators[symbol]
-
-
-def builtin_functions() -> FunctionCatalog:
-    """The catalog of the built-in functions and operators."""
-    return FunctionCatalog(LIST_FUNCTIONS, BINARY_OPS, UNARY_OPS)

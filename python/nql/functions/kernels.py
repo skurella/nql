@@ -7,7 +7,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import cast, overload
+from typing import Any, cast, overload
 
 from nql.errors import ExecutionError
 from nql.functions.signatures import Signature, bind_signatures, check_signatures
@@ -54,6 +54,25 @@ def per_element(scalar: Callable[..., Value]) -> Callable[..., Value]:
         return attempt(lambda: scalar(*operands))
 
     return wrapped
+
+
+@overload
+def typed(value_class: type, operation: Callable[[Any], Value]) -> UnaryApply: ...
+@overload
+def typed(value_class: type, operation: Callable[[Any, Any], Value]) -> BinaryApply: ...
+def typed(value_class: type, operation: Callable[..., Value]) -> Callable[..., Value]:
+    """`operation` applied pointwise (`per_element`) to operands that are
+    values of `value_class`, the Python class of its signature's parameter
+    types: `int` for `int`, `bool` for `bool`."""
+
+    def checked(*operands: Value) -> Value:
+        for operand in operands:
+            assert type(operand) is value_class, (
+                f"{operand!r} is not a value of {value_class.__name__}"
+            )
+        return operation(*operands)
+
+    return per_element(checked)
 
 
 type BinaryApply = Callable[[Value, Value], Value]
