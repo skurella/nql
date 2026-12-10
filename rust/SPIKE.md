@@ -462,6 +462,57 @@ Ports `exec/executor.py` into `exec/` (feature `exec`).
 - Tests on hand-built plans first (built with C2/C3 types and
   operators), then the `result` stage on the corpus once C4 lands.
 
+### C6: tooling and generated queries
+
+Ports `tooling/plan_graph.py`, `tooling/type_spans.py`,
+`tooling/schema_display.py` into `tooling/` (feature `tooling`), adds
+`nql outcomes` and the comparison with Python on generated queries.
+
+- `tooling::plan_graph(plan, root, spans, &mut TypeFormatter) -> serde_json::Value`,
+  `tooling::typed_spans(&Expr, &Builder) -> Vec<(Span, NqlType)>`,
+  `tooling::describe_schema(&SchemaCatalog)`, `tooling::describe_type(name, &NqlType, &mut TypeFormatter)`:
+  the same JSON shapes and key order as Python's dicts (the playground
+  reads them), node ids the `%N` of the text plan (`plan::post_order`).
+- `nql outcomes QUERIES.json OUT.json`: for each `[catalog, query]` pair
+  (`querydiff.py generate`'s format), the outcome as `querydiff.py`'s
+  `outcome` gives it: `["parse", text]`, `["error", text]`,
+  `["ok", type, plan, hovers, graph, value]` (hovers `[["[s:e]", type], …]`
+  with one formatter; graph as `json.dumps(lqp_graph(...), sort_keys=True)`
+  with Python's separators; value as Python's `repr` of the result, or
+  `run-time error: message`), `["crash", message]` for a panic (caught
+  per query), `["timeout"]` past 10 s.
+- `python/tools/rust_diff.py`: generates queries with `querydiff.py`'s
+  `all_queries` (corpus, university generator, casts numeric generator;
+  default 5000 + 2000, seed 1, and a larger run), runs `querydiff.py run`
+  for Python and `nql outcomes` for Rust, applies the departure rules to
+  Python's outcomes (the literal rule on plans; the 64-bit rules decided
+  by the query alone: a query whose Python value or literal leaves the
+  64-bit range is classed "64-bit departure"), and reports counts per
+  change of outcome kind and per differing part, with examples, as
+  `compare_outcomes` does. Output written incrementally to
+  `rust/target/querydiff/`.
+- The plan-graph check of `check_plan` joins the harness.
+
+### C7: nql-wasm and the playground
+
+- `nql-wasm` (wasm-bindgen): `run_query(q)`, `check_query(q)`,
+  `schema()` over the sample catalog, returning what the Python bridge's
+  `run_nql`, `nql_check` and `describe_schema` return (the same JSON
+  shapes, keys, `null`s, spans in code points). Ints with |n| ≥ 2^53 in
+  results reach JS as `BigInt`, as Pyodide gives them. Built with
+  `wasm-bindgen --target web` (and `--target nodejs` or the same module
+  under Node for tests); 8 MB stack.
+- `web/`: `lib/nqlCompilerClient.ts` loads `nql-wasm` behind the same
+  `CompilerRuntime` interface, in place of Pyodide; `scripts/nqlNode.mjs`
+  loads the same bridge under Node for the tests; `stage-assets` builds or
+  copies the wasm into `public/` instead of Pyodide and the Python files;
+  the route serving Python sources serves the wasm instead.
+- Checked by: `npm test` (the playground snapshot test gives the
+  committed snapshot apart from recorded divergences, which the test is
+  taught by rule), `npm run typecheck`, `npm run build`, and the smoke
+  test (`npm run test:smoke` with the throwaway config `web/AGENTS.md`
+  describes); load time measured, Pyodide against wasm.
+
 ## Departures from Python
 
 Rules the harness applies to Python's text before comparing, and
