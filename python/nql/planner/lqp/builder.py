@@ -4,7 +4,7 @@ from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, UnsupportedError
 from nql.functions import signatures
 from nql.functions.catalog import FunctionCatalog, builtin_functions
-from nql.functions.declarations import Call, Parameter, Scoping
+from nql.functions.declarations import Argument, Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
@@ -73,7 +73,7 @@ class Builder:
     declared implicit are the casts the builder inserts: where the signature
     chosen for an operator or aggregate takes another element type than an
     argument has, and on the side of `??` whose element converts to the
-    other's (`_implicit_cast`). The built-in signatures and `count` name the
+    other's (`_cast`). The built-in signatures and `count` name the
     default type catalog's constants, so another type catalog's literals
     would fit no operator.
 
@@ -424,9 +424,9 @@ class Builder:
                         node.span,
                     )
                 case Conversion() as conversion, None:
-                    value = self._implicit_cast(value, conversion, node.value.span)
+                    value = self._cast(value, conversion, node.value.span)
                 case None, Conversion() as conversion:
-                    fallback = self._implicit_cast(fallback, conversion, node.fallback.span)
+                    fallback = self._cast(fallback, conversion, node.fallback.span)
                 case _:
                     raise mismatch
         return lqp.CoalesceNode(
@@ -540,15 +540,13 @@ class Builder:
     def _converted(
         self, operand: lqp.LQPNode, conversion: Conversion | None, span: Span
     ) -> lqp.LQPNode:
-        """`operand` cast by `conversion` (`_implicit_cast`), or `operand`
+        """`operand` cast by `conversion` (`_cast`), or `operand`
         itself where a signature takes it as it is."""
         if conversion is None:
             return operand
-        return self._implicit_cast(operand, conversion, span)
+        return self._cast(operand, conversion, span)
 
-    def _implicit_cast(
-        self, operand: lqp.LQPNode, conversion: Conversion, span: Span
-    ) -> lqp.CastNode:
+    def _cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
         """`operand` converted by `conversion`, an implicit cast whose source
         is `span`, the operand as the query writes it at this use. The cast
         keeps the operand's axes, and its element is optional where the
@@ -638,14 +636,15 @@ class Builder:
             def type_catalog(self) -> TypeCatalog:
                 return builder._type_catalog
 
-            def argument(self, name: str) -> lqp.LQPNode:
-                assert parameters[name].scoping is Scoping.VALUE
-                return builder.visit(arguments[name], scope)
-
-            def implicit_cast(self, name: str, conversion: Conversion) -> lqp.CastNode:
+            def argument(self, name: str) -> Argument:
                 assert parameters[name].scoping is Scoping.VALUE
                 argument = arguments[name]
-                return builder._implicit_cast(builder.lqp_of(argument), conversion, argument.span)
+                return Argument(builder.visit(argument, scope), argument.span)
+
+            def cast(
+                self, operand: lqp.LQPNode, conversion: Conversion, span: Span
+            ) -> lqp.CastNode:
+                return builder._cast(operand, conversion, span)
 
             def uses_default_argument(self, name: str) -> bool:
                 return name not in given_parameters

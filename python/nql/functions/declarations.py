@@ -77,6 +77,15 @@ class NamedParameter(Parameter):
     default: Default
 
 
+@dataclass(frozen=True)
+class Argument:
+    """A `VALUE` argument of a call: its LQP, and its source span, the
+    argument as the query writes it."""
+
+    lqp: lqp.LQPNode
+    span: Span
+
+
 class Call(ABC):
     """A call of a list function, as the function's `build` sees it: the
     call's span and context K, the type catalog, and its arguments, each
@@ -104,14 +113,15 @@ class Call(ABC):
         takes the parameter's default."""
 
     @abstractmethod
-    def argument(self, name: str) -> lqp.LQPNode:
-        """The LQP of a `VALUE` argument."""
+    def argument(self, name: str) -> Argument:
+        """The `VALUE` argument `name`: its LQP and where the query writes
+        it."""
 
     @abstractmethod
-    def implicit_cast(self, name: str, conversion: Conversion) -> lqp.CastNode:
-        """The `VALUE` argument `name`, already built by `argument`,
-        converted by `conversion`: an implicit cast, which spans the
-        argument."""
+    def cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
+        """`operand` converted by `conversion`, a cast whose source is
+        `span`; a function casts an argument whose signature takes it
+        converted."""
 
     @abstractmethod
     def apply_argument(
@@ -190,7 +200,8 @@ class AggregateFunction(ListFunction, Aggregate):
         - `single(courses.lectures)`: `(C, L)` → `(L',)`, L' fresh
         """
         # Fold the operand's first axis past the enclosing context.
-        operand = call.argument("operand")
+        argument = call.argument("operand")
+        operand = argument.lqp
         operand_type = operand.output_type
         cardinality = call.context
         if len(operand_type.cardinality) <= len(cardinality):
@@ -225,7 +236,7 @@ class AggregateFunction(ListFunction, Aggregate):
             assert conversion is not None, (
                 f"no implicit conversion from {element} to {signature.element}"
             )
-            operand = call.implicit_cast("operand", conversion)
+            operand = call.cast(operand, conversion, argument.span)
 
         # The result's first lists leave the rows of the folded list they
         # were in, so they get fresh alignments
@@ -360,7 +371,7 @@ class GroupFunction(ListFunction):
         evaluated once per group, with the key fields in scope and kept
         before its own, `it` the group's elements, and the elements' fields
         in scope as lists (docs/language/group.md)."""
-        input_lqp = call.argument("input")
+        input_lqp = call.argument("input").lqp
         input_type = input_lqp.output_type
         if not isinstance(input_type.element, StructType):
             raise AnnotationError("group requires a struct", call.span)
@@ -522,7 +533,7 @@ class FlattenFunction(ListFunction):
         - `degrees.{m: flatten(years.modules)}`: K = `(D,)`, `(D, Y, M)` → `(D, F)`
         - error: `flatten(students)`, one axis past K
         """
-        input_lqp = call.argument("input")
+        input_lqp = call.argument("input").lqp
         input_type = input_lqp.output_type
         context = call.context
         if len(input_type.cardinality) - len(context) < 2:
@@ -556,7 +567,7 @@ class HasValueFunction(ListFunction):
         """`has_value(x)` tests `x` once per row of the enclosing context K,
         and does not lift over a list: for `ys: list(int)?`, `has_value(ys)`
         is one bool."""
-        operand = call.argument("operand")
+        operand = call.argument("operand").lqp
         if not is_optional_at(operand.output_type, len(call.context)):
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(
