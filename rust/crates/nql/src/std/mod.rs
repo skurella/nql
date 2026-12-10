@@ -4,6 +4,7 @@
 pub mod aggregates;
 pub mod conforms;
 pub mod corpus;
+pub mod list_functions;
 pub mod operators;
 pub mod types;
 
@@ -26,5 +27,16 @@ pub fn function_catalog() -> FunctionCatalog {
             Arc::new(AggregateFunction(aggregate)),
         );
     }
+    catalog
+        .functions
+        .insert("group".to_string(), Arc::new(list_functions::GroupFunction));
+    catalog.functions.insert(
+        "flatten".to_string(),
+        Arc::new(list_functions::FlattenFunction),
+    );
+    catalog.functions.insert(
+        "has_value".to_string(),
+        Arc::new(list_functions::HasValueFunction),
+    );
     catalog
 }

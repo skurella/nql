@@ -16,7 +16,7 @@ pub struct Section {
     pub text: String,
 }
 
-const SECTION_NAMES: [&str; 9] = [
+const SECTION_NAMES: [&str; 10] = [
     "query",
     "ast",
     "parse error",
@@ -26,6 +26,7 @@ const SECTION_NAMES: [&str; 9] = [
     "unsupported",
     "result",
     "execution error",
+    "panic",
 ];
 
 fn header_of(line: &str) -> Option<&'static str> {

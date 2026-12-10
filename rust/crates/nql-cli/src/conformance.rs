@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use serde::Deserialize;
 
-use crate::describe::{describe_stages, indent};
+use crate::describe::{describe_stages, indent, Described};
 use crate::rules::{apply_rules, split_sections, Section};
 
 #[derive(Deserialize)]
@@ -44,7 +44,7 @@ const STAGES: [StageSpec; 4] = [
     },
     StageSpec {
         name: "plan",
-        sections: &["plan", "annotation error", "unsupported"],
+        sections: &["plan", "annotation error", "unsupported", "panic"],
         describe_stage: 1,
     },
     StageSpec {
@@ -129,6 +129,8 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    // A panic is reported as a difference, not printed.
+    std::panic::set_hook(Box::new(|_| {}));
     // Describe on a thread with a large stack.
     let handle = std::thread::Builder::new()
         .stack_size(64 << 20)
@@ -149,7 +151,9 @@ fn conformance(wanted: &[String]) -> ExitCode {
     let snapshot_dir = root.join("../python/tests/planner/snapshot/__snapshots__");
 
     // The stages `describe` implements: those before the first that stops it.
-    let first_missing = describe_stages("1", "university").1.unwrap_or(usize::MAX);
+    let first_missing = describe_stages("1", "university")
+        .not_implemented
+        .unwrap_or(usize::MAX);
 
     let mut counts: Vec<Counts> = STAGES.iter().map(|_| Counts::default()).collect();
     let mut missing = 0usize;
@@ -173,9 +177,13 @@ fn conformance(wanted: &[String]) -> ExitCode {
             let python = apply_rules(split_sections(&body.join("\n")), source);
             let catalog = family.catalog.clone();
             let query = source.clone();
-            let rust_text = std::panic::catch_unwind(move || describe_stages(&query, &catalog).0)
-                .unwrap_or_else(|_| format!("query: {source}\npanic:"));
-            let rust = split_sections(&rust_text);
+            let described = std::panic::catch_unwind(move || describe_stages(&query, &catalog))
+                .unwrap_or_else(|_| Described {
+                    text: format!("query: {source}\npanic:"),
+                    not_implemented: None,
+                    plan_check: None,
+                });
+            let rust = split_sections(&described.text);
             for (spec, count) in STAGES.iter().zip(counts.iter_mut()) {
                 if !wanted.iter().any(|w| w == spec.name) {
                     continue;
@@ -186,6 +194,18 @@ fn conformance(wanted: &[String]) -> ExitCode {
                 }
                 let py = section_of(&python, spec.sections);
                 let rs = section_of(&rust, spec.sections);
+                // A plan that fails its checks counts as differing.
+                if let (Some(message), "plan") = (&described.plan_check, spec.name) {
+                    count.differing += 1;
+                    let _ = write!(
+                        count.differences,
+                        "== {} (family {}, catalog {})\n-- plan check failed:\n{message}\n\n",
+                        query_section(source),
+                        family.test,
+                        family.catalog,
+                    );
+                    continue;
+                }
                 match (py, rs) {
                     (None, None) => count.not_applicable += 1,
                     (Some(p), Some(r)) if p.text == r.text => count.matched += 1,

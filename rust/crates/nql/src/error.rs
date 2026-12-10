@@ -46,3 +46,14 @@ impl fmt::Display for ExecutionError {
 }
 
 impl std::error::Error for ExecutionError {}
+
+/// The error of a `group` whose input is not longer than the enclosing
+/// context `context`; inside a row, a value at exactly the context is one
+/// value per row.
+pub fn singleton_message(construct: &str, context: &[crate::types::cardinality::Axis]) -> String {
+    let mut message = format!("{construct} requires a non-singleton input");
+    if !context.is_empty() {
+        message.push_str("; this is a single value per enclosing row");
+    }
+    message
+}

@@ -8,7 +8,36 @@
 
 mod ast;
 mod plan;
+mod plan_checks;
 mod result;
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use nql::plan::builder::Built;
+use nql::plan::catalog::SchemaCatalog;
+use nql::plan::functions::FunctionCatalog;
+use nql::stdlib::types::DefaultTypeCatalog;
+
+/// The catalogs of `corpus.json`, by name.
+pub fn catalogs() -> &'static BTreeMap<String, SchemaCatalog> {
+    static CATALOGS: OnceLock<BTreeMap<String, SchemaCatalog>> = OnceLock::new();
+    CATALOGS.get_or_init(|| {
+        nql::stdlib::corpus::load_catalogs(include_str!("../../../../corpus/corpus.json"))
+    })
+}
+
+/// The standard function catalog.
+pub fn functions() -> &'static FunctionCatalog {
+    static FUNCTIONS: OnceLock<FunctionCatalog> = OnceLock::new();
+    FUNCTIONS.get_or_init(nql::stdlib::function_catalog)
+}
+
+/// The default type catalog.
+pub fn types() -> &'static DefaultTypeCatalog {
+    static TYPES: OnceLock<DefaultTypeCatalog> = OnceLock::new();
+    TYPES.get_or_init(nql::stdlib::types::type_catalog)
+}
 
 /// What a stage makes of the query.
 #[allow(dead_code)] // constructed by the stages C1, C4 and C5 fill
@@ -24,17 +53,30 @@ pub struct Describing<'a> {
     pub source: &'a str,
     pub catalog_name: &'a str,
     pub ast: Option<nql::syntax::ast::Expression>,
+    /// The plan the builder made, its root, and the source spans, once the
+    /// plan stage has built it.
+    pub built: Option<Built>,
+    /// Why the checks every built plan must pass failed (`plan_checks`).
+    pub plan_check: Option<String>,
+}
+
+/// A description, how many stages (of `ast`, `plan`, `result`) are
+/// implemented as far as it reached, and whether the plan checks failed.
+pub struct Described {
+    pub text: String,
+    /// A stage that returned `None` is not implemented, and the description
+    /// stops there.
+    pub not_implemented: Option<usize>,
+    pub plan_check: Option<String>,
 }
 
 /// The description of `source` on the catalog called `catalog_name`.
 pub fn describe(source: &str, catalog_name: &str) -> String {
-    describe_stages(source, catalog_name).0
+    describe_stages(source, catalog_name).text
 }
 
-/// The description, and how many stages (of `ast`, `plan`, `result`) are
-/// implemented as far as the description reached: a stage that returned
-/// `None` is not implemented, and the description stops there.
-pub fn describe_stages(source: &str, catalog_name: &str) -> (String, Option<usize>) {
+/// The description, and what the stages found besides.
+pub fn describe_stages(source: &str, catalog_name: &str) -> Described {
     let query = if source.contains('\n') {
         format!("query:\n{}", indent(source))
     } else {
@@ -45,6 +87,8 @@ pub fn describe_stages(source: &str, catalog_name: &str) -> (String, Option<usiz
         source,
         catalog_name,
         ast: None,
+        built: None,
+        plan_check: None,
     };
     let mut not_implemented = None;
     let stages: [fn(&mut Describing) -> Option<Stage>; 3] = [ast::run, plan::run, result::run];
@@ -61,7 +105,11 @@ pub fn describe_stages(source: &str, catalog_name: &str) -> (String, Option<usiz
             }
         }
     }
-    (sections.join("\n"), not_implemented)
+    Described {
+        text: sections.join("\n"),
+        not_implemented,
+        plan_check: describing.plan_check,
+    }
 }
 
 /// Python's `textwrap.indent(text.rstrip("\n"), "  ")`: a line that is blank
