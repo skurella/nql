@@ -2,11 +2,13 @@ import pytest
 
 from nql.errors import ExecutionError
 from nql.functions.builtins import LIST_FUNCTIONS
-from nql.functions.declarations import AggregateFunction
+from nql.functions.declarations import AggregateFunction, ScalarAggregateFunction
 from nql.functions.kernels import AggregateSignature
+from nql.functions.signatures import Signature
 from nql.types.cardinality import Axis
-from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
-from nql.types.element import BOOL, ElementType, StructType
+from nql.types.catalog import Conversion
+from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG, DefaultTypeCatalog
+from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
 from nql.types.type import NqlType
 from nql.values import ErrorValue, Value
 from tests.catalogs import table_alignment
@@ -34,7 +36,7 @@ def _one(element: ElementType, *, optional: bool = False) -> NqlType:
 def _result(op_name: str, element: NqlType) -> NqlType | str:
     """The result type of `op_name`'s signature for `element`, or why
     there is none."""
-    match _aggregate(op_name).signature_for(element):
+    match _aggregate(op_name).signature_for(element, TYPE_CATALOG):
         case AggregateSignature(result=result):
             return result
         case str(message):
@@ -44,7 +46,7 @@ def _result(op_name: str, element: NqlType) -> NqlType | str:
 def _apply(op_name: str, element: ElementType, values: list[Value]) -> Value:
     """`op_name` applied to `values`, through the signature it declares for
     `element`."""
-    match _aggregate(op_name).signature_for(_one(element)):
+    match _aggregate(op_name).signature_for(_one(element), TYPE_CATALOG):
         case AggregateSignature(apply=apply):
             return apply(values)
         case str(message):
@@ -93,6 +95,86 @@ def test_numeric_aggregates_reject_non_numeric(op_name: str, element: ElementTyp
 @pytest.mark.parametrize("element", [INT, FLOAT])
 def test_avg_gives_an_optional_float(element: ElementType) -> None:
     assert _result("avg", _one(element)) == NqlType(FLOAT, optional=True)
+
+
+# --- signature_for: implicit casts ---------------------------------------------------
+
+
+def test_avg_of_ints_takes_them_as_floats() -> None:
+    match _aggregate("avg").signature_for(_one(INT), TYPE_CATALOG):
+        case AggregateSignature(element=element, result=result):
+            assert element == _one(FLOAT)
+            assert result == _one(FLOAT, optional=True)
+        case other:
+            raise AssertionError(other)
+
+
+def test_sum_of_ints_takes_them_as_ints() -> None:
+    match _aggregate("sum").signature_for(_one(INT), TYPE_CATALOG):
+        case AggregateSignature(element=element):
+            assert element == _one(INT)
+        case other:
+            raise AssertionError(other)
+
+
+def test_count_takes_its_element_as_it_is() -> None:
+    match _aggregate("count").signature_for(_one(INT, optional=True), TYPE_CATALOG):
+        case AggregateSignature(element=element):
+            assert element == _one(INT, optional=True)
+        case other:
+            raise AssertionError(other)
+
+
+def test_signature_for_keeps_the_element_checks() -> None:
+    a_list = NqlType(INT, (Axis(table_alignment(), optional=False),), optional=False)
+    assert "takes a list of scalar elements" in str(
+        _aggregate("avg").signature_for(a_list, TYPE_CATALOG)
+    )
+    assert _aggregate("avg").signature_for(_one(INT, optional=True), TYPE_CATALOG) == (
+        "aggregate 'avg' takes a list of elements that are not optional"
+    )
+    assert _aggregate("avg").signature_for(_one(TEXT), TYPE_CATALOG) == (
+        "aggregate 'avg' not supported for this type"
+    )
+
+
+def _identity(value: Value) -> Value:
+    return value
+
+
+def test_a_tie_between_signatures_is_ambiguous() -> None:
+    """With `int -> float` and `int -> decimal` both implicit,
+    `avg` of ints fits the float and the decimal signature alike."""
+    decimal = PrimitiveType("decimal")
+    type_catalog = DefaultTypeCatalog(
+        primitives=(INT, FLOAT, TEXT, decimal),
+        conversions=(
+            Conversion(INT, FLOAT, implicit=True, apply=_identity),
+            Conversion(INT, decimal, implicit=True, apply=_identity),
+        ),
+    )
+    avg = ScalarAggregateFunction(
+        "avg",
+        signatures=(
+            Signature((FLOAT,), FLOAT, _identity_fold),
+            Signature((decimal,), decimal, _identity_fold),
+        ),
+        optional_result=True,
+        takes_error_elements=False,
+    )
+    assert avg.signature_for(_one(INT), type_catalog) == (
+        "aggregate 'avg' is ambiguous for this type:"
+        " several signatures need the same number of conversions"
+    )
+    match avg.signature_for(_one(decimal), type_catalog):
+        case AggregateSignature(element=element):
+            assert element == _one(decimal)
+        case other:
+            raise AssertionError(other)
+
+
+def _identity_fold(values: list[Value]) -> Value:
+    return None
 
 
 # --- signature_for: any / all -----------------------------------------------------
@@ -171,7 +253,12 @@ def test_single_apply_rejects_any_other_number_of_elements(
 
 
 def test_sum_apply_zero_for_empty() -> None:
-    assert _apply("sum", INT, []) == 0
+    int_zero = _apply("sum", INT, [])
+    assert int_zero == 0
+    assert type(int_zero) is int
+    float_zero = _apply("sum", FLOAT, [])
+    assert float_zero == 0.0
+    assert type(float_zero) is float
 
 
 def test_sum_apply_int_column() -> None:
@@ -220,28 +307,18 @@ def test_min_max_apply_rejects_bool_at_runtime(op_name: str) -> None:
 # --- apply: avg ---------------------------------------------------------------
 
 
-def test_avg_apply_int_column_returns_float() -> None:
-    result = _apply("avg", INT, [1, 2, 3])
-    assert result == 2.0
-    assert isinstance(result, float)
-
-
 def test_avg_apply_float_column() -> None:
     assert _apply("avg", FLOAT, [1.0, 2.0, 4.0]) == 7.0 / 3.0
-
-
-def test_avg_apply_int_column_does_not_truncate() -> None:
-    # `(1 + 2) / 2 = 1.5`, not `1`.
-    assert _apply("avg", INT, [1, 2]) == 1.5
 
 
 def test_avg_apply_gives_null_on_empty() -> None:
     assert _apply("avg", FLOAT, []) is None
 
 
-def test_avg_apply_rejects_bool_at_runtime() -> None:
-    with pytest.raises(AssertionError):
-        _apply("avg", INT, [True, False, True])
+def test_avg_apply_rejects_ints_at_runtime() -> None:
+    """`avg` of ints is cast to floats first, so an int reaching it is a bug."""
+    with pytest.raises(AssertionError, match="1 is not a value of float"):
+        _apply("avg", FLOAT, [1, 2])
 
 
 # --- apply: any / all ---------------------------------------------------------

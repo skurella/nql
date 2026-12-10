@@ -4,7 +4,7 @@ from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, UnsupportedError
 from nql.functions import signatures
 from nql.functions.catalog import FunctionCatalog, builtin_functions
-from nql.functions.declarations import Call, Parameter, Scoping
+from nql.functions.declarations import Argument, Call, Parameter, Scoping
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
@@ -23,8 +23,8 @@ from nql.planner.scope import (
 from nql.span import Span
 from nql.types import default_catalog
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
-from nql.types.catalog import TypeCatalog
-from nql.types.element import BOOL, ElementType, FieldDef, StructType
+from nql.types.catalog import Conversion, TypeCatalog
+from nql.types.element import BOOL, FieldDef, StructType
 from nql.types.type import (
     NqlType,
     common_type,
@@ -69,10 +69,13 @@ class Builder:
     described in the design doc. Static-shortcut and CSE passes belong
     in later passes (none implemented yet).
 
-    The type catalog gives literals their types. Only literals read it so
-    far: operators, aggregates, `??` and `count` still name the default
-    type catalog's constants, so another type catalog's literals would fit
-    no operator.
+    The type catalog gives literals their types and values, and its conversions
+    declared implicit are the casts the builder inserts: where the signature
+    chosen for an operator or aggregate takes another element type than an
+    argument has, and on the side of `??` whose element converts to the
+    other's (`_cast`). The built-in signatures and `count` name the
+    default type catalog's constants, so another type catalog's literals
+    would fit no operator.
 
     A Builder builds one query once: construct a fresh Builder per query."""
 
@@ -289,17 +292,34 @@ class Builder:
         """Both operands start with the context `K`. At least one must be at
         exactly `K`, one value per row; it is lifted to the other. Two
         operands that are both lists in each row are a type error: which of
-        their elements pair is not decided by their cardinalities."""
+        their elements pair is not decided by their cardinalities.
+
+        The operator's signature is chosen by the operands' element types
+        (`signatures.choose_signature`), and an operand it converts gets an
+        implicit cast before the lift, so it is converted once per row of
+        `K`; a literal or name lifted to `K` where it is read is cast after
+        that lift."""
         left = self.visit(node.left, scope)
         right = self.visit(node.right, scope)
         left_type = left.output_type
         right_type = right.output_type
         operator = self._functions.binary_operator(node.op)
-        signature = signatures.matching_signature(
-            operator.signatures, (left_type.element, right_type.element)
-        )
-        if signature is None:
-            raise AnnotationError(f"operator '{node.op}' not supported for these types", node.span)
+        match signatures.choose_signature(
+            operator.signatures, (left_type.element, right_type.element), self._type_catalog
+        ):
+            case signatures.NoSignature.NONE_FITS:
+                raise AnnotationError(
+                    f"operator '{node.op}' not supported for these types", node.span
+                )
+            case signatures.NoSignature.TIE:
+                raise AnnotationError(
+                    f"operator '{node.op}' is ambiguous for these types:"
+                    " several signatures need the same number of conversions",
+                    node.span,
+                )
+            case signatures.SignatureChoice(signature=signature, conversions=conversions):
+                pass
+        left_conversion, right_conversion = conversions
         depth = len(scope.context.cardinality)
         assert same_cardinality(left_type.cardinality[:depth], scope.context.cardinality)
         assert same_cardinality(right_type.cardinality[:depth], scope.context.cardinality)
@@ -312,10 +332,14 @@ class Builder:
                 node.span,
             )
         cardinality = left_type.cardinality if left_is_list else right_type.cardinality
+        # Each operand the signature converts is cast first, so one that is
+        # lifted below is converted once per row of the context.
+        converted_left = self._converted(left, left_conversion, node.left.span)
+        converted_right = self._converted(right, right_conversion, node.right.span)
         # The shorter operand is one value per row of the context: pair it
         # with those rows.
-        lifted_left = self._lift_operand(left, right, node.left.span)
-        lifted_right = self._lift_operand(right, lifted_left, node.right.span)
+        lifted_left = self._lift_operand(converted_left, converted_right, node.left.span)
+        lifted_right = self._lift_operand(converted_right, lifted_left, node.right.span)
         return lqp.BinaryExprNode(
             # A null operand gives null. The lifted operands share their axes,
             # so only the element can differ.
@@ -333,22 +357,35 @@ class Builder:
         operand = self.visit(node.operand, scope)
         operand_type = operand.output_type
         operator = self._functions.unary_operator(node.op)
-        signature = signatures.matching_signature(operator.signatures, (operand_type.element,))
-        if signature is None:
-            raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
+        match signatures.choose_signature(
+            operator.signatures, (operand_type.element,), self._type_catalog
+        ):
+            case signatures.NoSignature.NONE_FITS:
+                raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
+            case signatures.NoSignature.TIE:
+                raise AnnotationError(
+                    f"unary '{node.op}' is ambiguous for this type:"
+                    " several signatures need the same number of conversions",
+                    node.span,
+                )
+            case signatures.SignatureChoice(signature=signature, conversions=conversions):
+                pass
+        (conversion,) = conversions
+        converted_operand = self._converted(operand, conversion, node.operand.span)
         return lqp.UnaryExprNode(
             output_type=NqlType(
                 signature.result, operand_type.cardinality, optional=operand_type.optional
             ),
             signature=signature,
-            operand=operand,
+            operand=converted_operand,
         )
 
     def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:
         """`x ?? fallback` (docs/language/resolving-optional-values.md): per
-        row of the context `K`, `x`
-        is optional, and the fallback has `x`'s element type or the other of
-        int and float. The result is optional where the fallback is."""
+        row of the context `K`, `x` is optional, and the fallback has `x`'s
+        element type, or one side's element converts to the other's by a
+        conversion declared implicit, and that side is cast. The result is
+        optional where the fallback is."""
         value = self.visit(node.value, scope)
         fallback = self.visit(node.fallback, scope)
         value_type = value.output_type
@@ -373,24 +410,33 @@ class Builder:
         if value_is_list:
             raise UnsupportedError("'??' on lists is not supported yet", node.span)
 
-        # The element: the same on both sides, or float where one is int and the other float.
-        match value_type.element, fallback_type.element:
-            case (default_catalog.INT, default_catalog.FLOAT) | (
-                default_catalog.FLOAT,
-                default_catalog.INT,
-            ):
-                element: ElementType = default_catalog.FLOAT
-                to_float = True
-            case value_element, fallback_element if same_element(value_element, fallback_element):
-                element = value_element
-                to_float = False
-            case _:
-                raise mismatch
+        # The element: the same on both sides, or the side whose element
+        # converts to the other's by an implicit conversion is cast.
+        value_element = value_type.element
+        fallback_element = fallback_type.element
+        if not same_element(value_element, fallback_element):
+            to_fallback = self._type_catalog.implicit_conversion(value_element, fallback_element)
+            to_value = self._type_catalog.implicit_conversion(fallback_element, value_element)
+            match to_fallback, to_value:
+                case Conversion(), Conversion():
+                    raise AnnotationError(
+                        "'??' is ambiguous for these types: each side converts to the other",
+                        node.span,
+                    )
+                case Conversion() as conversion, None:
+                    value = self._cast(value, conversion, node.value.span)
+                case None, Conversion() as conversion:
+                    fallback = self._cast(fallback, conversion, node.fallback.span)
+                case _:
+                    raise mismatch
         return lqp.CoalesceNode(
-            output_type=NqlType(element, value_type.cardinality, optional=fallback_type.optional),
+            output_type=NqlType(
+                fallback.output_type.element,
+                value_type.cardinality,
+                optional=fallback_type.optional,
+            ),
             value=value,
             fallback=fallback,
-            to_float=to_float,
         )
 
     def _visit_assert_present(self, node: ast.AssertPresent, scope: Scope) -> lqp.LQPNode:
@@ -491,6 +537,32 @@ class Builder:
         assert context.input is not None
         return self._lift(stored, context.input, zip_depth, span)
 
+    def _converted(
+        self, operand: lqp.LQPNode, conversion: Conversion | None, span: Span
+    ) -> lqp.LQPNode:
+        """`operand` cast by `conversion` (`_cast`), or `operand`
+        itself where a signature takes it as it is."""
+        if conversion is None:
+            return operand
+        return self._cast(operand, conversion, span)
+
+    def _cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
+        """`operand` converted by `conversion`, an implicit cast whose source
+        is `span`, the operand as the query writes it at this use. The cast
+        keeps the operand's axes, and its element is optional where the
+        operand's is."""
+        operand_type = operand.output_type
+        cast = lqp.CastNode(
+            output_type=NqlType(
+                conversion.target, operand_type.cardinality, optional=operand_type.optional
+            ),
+            operand=operand,
+            conversion=conversion,
+            cast_if=False,
+        )
+        self._spans[cast] = span
+        return cast
+
     def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
         """`operand` lifted to `other` when it is shorter: it is one value per
         row of the context, so it is zipped with all its axes."""
@@ -560,9 +632,19 @@ class Builder:
             def context(self) -> Cardinality:
                 return scope.context.cardinality
 
-            def argument(self, name: str) -> lqp.LQPNode:
+            @property
+            def type_catalog(self) -> TypeCatalog:
+                return builder._type_catalog
+
+            def argument(self, name: str) -> Argument:
                 assert parameters[name].scoping is Scoping.VALUE
-                return builder.visit(arguments[name], scope)
+                argument = arguments[name]
+                return Argument(builder.visit(argument, scope), argument.span)
+
+            def cast(
+                self, operand: lqp.LQPNode, conversion: Conversion, span: Span
+            ) -> lqp.CastNode:
+                return builder._cast(operand, conversion, span)
 
             def uses_default_argument(self, name: str) -> bool:
                 return name not in given_parameters

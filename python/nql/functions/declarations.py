@@ -10,15 +10,18 @@ from typing import ClassVar
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import Aggregate, AggregateApply, AggregateSignature
 from nql.functions.signatures import (
+    NoSignature,
     Signature,
+    SignatureChoice,
     bind_signatures,
     check_signatures,
-    matching_signature,
+    choose_signature,
 )
 from nql.planner import lqp
 from nql.span import Span
 from nql.types.alignments import with_fresh_first_lists
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
 from nql.types.type import (
     NqlType,
@@ -74,11 +77,21 @@ class NamedParameter(Parameter):
     default: Default
 
 
+@dataclass(frozen=True)
+class Argument:
+    """A `VALUE` argument of a call: its LQP, and its source span, the
+    argument as the query writes it."""
+
+    lqp: lqp.LQPNode
+    span: Span
+
+
 class Call(ABC):
     """A call of a list function, as the function's `build` sees it: the
-    call's span and context K, and its arguments, each built when the
-    function asks for it, in the scoping its parameter declares. A function
-    asks for each argument the call gives exactly once."""
+    call's span and context K, the type catalog, and its arguments, each
+    built when the function asks for it, in the scoping its parameter
+    declares. A function asks for each argument the call gives exactly
+    once."""
 
     @property
     @abstractmethod
@@ -88,14 +101,27 @@ class Call(ABC):
     @abstractmethod
     def context(self) -> Cardinality: ...
 
+    @property
+    @abstractmethod
+    def type_catalog(self) -> TypeCatalog:
+        """The type catalog, whose implicit conversions a function chooses
+        its signature with."""
+
     @abstractmethod
     def uses_default_argument(self, name: str) -> bool:
         """Whether the call leaves out the argument for `name`, so that it
         takes the parameter's default."""
 
     @abstractmethod
-    def argument(self, name: str) -> lqp.LQPNode:
-        """The LQP of a `VALUE` argument."""
+    def argument(self, name: str) -> Argument:
+        """The `VALUE` argument `name`: its LQP and where the query writes
+        it."""
+
+    @abstractmethod
+    def cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
+        """`operand` converted by `conversion`, a cast whose source is
+        `span`; a function casts an argument whose signature takes it
+        converted."""
 
     @abstractmethod
     def apply_argument(
@@ -163,7 +189,8 @@ class AggregateFunction(ListFunction, Aggregate):
         it folds the first axis of the operand past K. The function's
         `signature_for` gives its signature for one element: only `count` and
         `single` take elements that are lists, and only `single` gives a list,
-        whose axes follow K.
+        whose axes follow K. Where the signature takes the element converted
+        (`avg` of ints), the operand gets an implicit cast.
 
         - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
         - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
@@ -173,7 +200,8 @@ class AggregateFunction(ListFunction, Aggregate):
         - `single(courses.lectures)`: `(C, L)` → `(L',)`, L' fresh
         """
         # Fold the operand's first axis past the enclosing context.
-        operand = call.argument("operand")
+        argument = call.argument("operand")
+        operand = argument.lqp
         operand_type = operand.output_type
         cardinality = call.context
         if len(operand_type.cardinality) <= len(cardinality):
@@ -194,25 +222,36 @@ class AggregateFunction(ListFunction, Aggregate):
             operand_type, operand_type.cardinality[: len(cardinality) + 1]
         )
 
-        # The aggregate's signature for that element folds the operand.
-        match self.signature_for(element):
-            case AggregateSignature(result=result) as signature:
-                # The result's first lists leave the rows of the folded list
-                # they were in, so they get fresh alignments
-                # (docs/implementation/alignments.md); a result that is a list keeps
-                # its axes after K.
-                output_per_row = with_fresh_first_lists(result, Minted.PICKED)
-                return lqp.AggregateNode(
-                    output_type=NqlType(
-                        output_per_row.element,
-                        (*cardinality, *output_per_row.cardinality),
-                        optional=output_per_row.optional,
-                    ),
-                    signature=signature,
-                    operand=operand,
-                )
+        # The aggregate's signature for that element folds the operand, cast
+        # where the signature takes the element converted.
+        match self.signature_for(element, call.type_catalog):
             case str(message):
                 raise AnnotationError(message, call.span)
+            case AggregateSignature() as signature:
+                pass
+        if signature.element.element != element.element:
+            conversion = call.type_catalog.implicit_conversion(
+                element.element, signature.element.element
+            )
+            assert conversion is not None, (
+                f"no implicit conversion from {element} to {signature.element}"
+            )
+            operand = call.cast(operand, conversion, argument.span)
+
+        # The result's first lists leave the rows of the folded list they
+        # were in, so they get fresh alignments
+        # (docs/implementation/alignments.md); a result that is a list keeps
+        # its axes after K.
+        output_per_row = with_fresh_first_lists(signature.result, Minted.PICKED)
+        return lqp.AggregateNode(
+            output_type=NqlType(
+                output_per_row.element,
+                (*cardinality, *output_per_row.cardinality),
+                optional=output_per_row.optional,
+            ),
+            signature=signature,
+            operand=operand,
+        )
 
 
 @dataclass(frozen=True)
@@ -229,10 +268,22 @@ class ScalarAggregateFunction(AggregateFunction):
         check_signatures(self.name, self.signatures, 1)
         bind_signatures(self, self.signatures)
 
-    def signature_for(self, element: NqlType) -> AggregateSignature | str:
-        declared = matching_signature(self.signatures, (element.element,))
-        if declared is None:
-            return f"aggregate '{self.name}' not supported for this type"
+    def signature_for(
+        self, element: NqlType, type_catalog: TypeCatalog
+    ) -> AggregateSignature | str:
+        # The declared signature for the element type, with the fewest
+        # implicit conversions.
+        match choose_signature(self.signatures, (element.element,), type_catalog):
+            case NoSignature.NONE_FITS:
+                return f"aggregate '{self.name}' not supported for this type"
+            case NoSignature.TIE:
+                return (
+                    f"aggregate '{self.name}' is ambiguous for this type:"
+                    " several signatures need the same number of conversions"
+                )
+            case SignatureChoice(signature=declared):
+                pass
+        # Each element is a scalar that is not optional.
         if element.cardinality:
             return (
                 f"aggregate '{self.name}' takes a list of scalar elements, but each element here"
@@ -240,9 +291,10 @@ class ScalarAggregateFunction(AggregateFunction):
             )
         if element.optional:
             return f"aggregate '{self.name}' takes a list of elements that are not optional"
+        (parameter,) = declared.parameters
         return AggregateSignature(
             declared_by=self,
-            element=element,
+            element=NqlType(parameter, optional=False),
             result=NqlType(declared.result, optional=self.optional_result),
             apply=declared.apply,
         )
@@ -257,7 +309,9 @@ class CountFunction(AggregateFunction):
     result: PrimitiveType
     apply: AggregateApply
 
-    def signature_for(self, element: NqlType) -> AggregateSignature | str:
+    def signature_for(
+        self, element: NqlType, type_catalog: TypeCatalog
+    ) -> AggregateSignature | str:
         return AggregateSignature(
             declared_by=self,
             element=element,
@@ -274,7 +328,9 @@ class SingleFunction(AggregateFunction):
 
     apply: AggregateApply
 
-    def signature_for(self, element: NqlType) -> AggregateSignature | str:
+    def signature_for(
+        self, element: NqlType, type_catalog: TypeCatalog
+    ) -> AggregateSignature | str:
         return AggregateSignature(
             declared_by=self, element=element, result=element, apply=self.apply
         )
@@ -315,7 +371,7 @@ class GroupFunction(ListFunction):
         evaluated once per group, with the key fields in scope and kept
         before its own, `it` the group's elements, and the elements' fields
         in scope as lists (docs/language/group.md)."""
-        input_lqp = call.argument("input")
+        input_lqp = call.argument("input").lqp
         input_type = input_lqp.output_type
         if not isinstance(input_type.element, StructType):
             raise AnnotationError("group requires a struct", call.span)
@@ -477,7 +533,7 @@ class FlattenFunction(ListFunction):
         - `degrees.{m: flatten(years.modules)}`: K = `(D,)`, `(D, Y, M)` → `(D, F)`
         - error: `flatten(students)`, one axis past K
         """
-        input_lqp = call.argument("input")
+        input_lqp = call.argument("input").lqp
         input_type = input_lqp.output_type
         context = call.context
         if len(input_type.cardinality) - len(context) < 2:
@@ -511,7 +567,7 @@ class HasValueFunction(ListFunction):
         """`has_value(x)` tests `x` once per row of the enclosing context K,
         and does not lift over a list: for `ys: list(int)?`, `has_value(ys)`
         is one bool."""
-        operand = call.argument("operand")
+        operand = call.argument("operand").lqp
         if not is_optional_at(operand.output_type, len(call.context)):
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(

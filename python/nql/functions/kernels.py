@@ -11,6 +11,7 @@ from typing import cast, overload
 
 from nql.errors import ExecutionError
 from nql.functions.signatures import Signature, bind_signatures, check_signatures
+from nql.types.catalog import TypeCatalog
 from nql.types.type import NqlType
 from nql.values import ErrorValue, Value, error_among
 
@@ -95,27 +96,32 @@ class Aggregate(ABC):
     (`signature_for`). `takes_error_elements` says whether the
     implementation gets elements that are error values and decides itself
     what they mean, as `count`, `any` and `all` do; otherwise an error
-    element makes the aggregate that error. An implementation may raise
-    OverflowError, as `avg` of a huge int does; the executor turns it into
-    an error value."""
+    element makes the aggregate that error. An implementation that raises
+    ExecutionError or OverflowError gives an error value."""
 
     name: str
     takes_error_elements: bool = field(kw_only=True)
 
     @abstractmethod
-    def signature_for(self, element: NqlType) -> AggregateSignature | str:
-        """The aggregate's signature for exactly `element`, the type of one
-        element of the folded list relative to it, or a message saying why
-        there is none."""
+    def signature_for(
+        self, element: NqlType, type_catalog: TypeCatalog
+    ) -> AggregateSignature | str:
+        """The aggregate's signature for `element`, the type of one element of
+        the folded list relative to it, or a message saying why there is
+        none. The signature's `element` is the one it takes: `element` itself,
+        or, where `element` must be converted first by a conversion
+        `type_catalog` declares implicit (`avg` of ints), the type it is
+        converted to."""
 
 
 @dataclass(frozen=True)
 class AggregateSignature:
     """An aggregate's signature for one type of element, which
     `Aggregate.signature_for` gives and an `AggregateNode` holds: the
-    aggregate that declares it, the type of one element of the folded list
-    relative to it, the type of the result, one per row of the enclosing
-    context, and the implementation. Unlike a declared `Signature` it holds
+    aggregate that declares it, the type of one element it folds, relative
+    to the folded list (after an implicit cast where there is one), the type
+    of the result, one per row of the enclosing context, and the
+    implementation. Unlike a declared `Signature` it holds
     whole types: the element may be a list, a struct or optional (`count`),
     and the result says whether it is optional (`min` of an empty list)."""
 
