@@ -54,7 +54,7 @@ test("playground runs queries", async ({ page }) => {
   const editor = page.locator(".cm-content").first();
 
   await test.step("a shared link opens the playground with its query", async () => {
-    // The editor chunk mounts while Pyodide starts on the main thread.
+    // The editor chunk mounts while the compiler loads.
     await expect(editor).toHaveText('customers.{name: "Zoë"}', { timeout: 30_000 });
     await expect(page).toHaveURL(/\/playground$/);
     // Feedback is about a run, so it waits for one.
@@ -66,7 +66,7 @@ test("playground runs queries", async ({ page }) => {
     // once the query has run, however the result is rendered.
     await replaceText(editor, "customers.{email}");
     const run = page.getByTestId("run-button");
-    // With a non-empty query, Run is enabled once the Pyodide runtime is ready.
+    // With a non-empty query, Run is enabled once the compiler is ready.
     await expect(run).toBeEnabled({ timeout: 90_000 });
     await editor.press("ControlOrMeta+Enter");
     await expect(page.getByText("carol@example.com").first()).toBeVisible();
@@ -131,6 +131,37 @@ test("playground runs queries", async ({ page }) => {
     await page.getByRole("button", { name: "Columns" }).click();
     await page.getByRole("checkbox", { name: "name" }).uncheck();
     await expect(page.getByText("Alice")).toHaveCount(0);
+  });
+
+  await test.step("queries at the parser's depth limit run, and one level more is an error", async () => {
+    const output = page.locator(".pgOutputBody");
+    const run = page.getByTestId("run-button");
+    // The deepest query the parser accepts is 256 levels, each recursive construct in its own
+    // stack: Rust's (an 8 MB wasm stack) and the browser's.
+    const struct = (n: number) => `${"{a: ".repeat(n)}1${"}".repeat(n)}`;
+    const binary = (n: number) => `1${" + 1".repeat(n)}`;
+    const list = (n: number) => `${"[".repeat(n)}1${"]".repeat(n)}`;
+
+    await replaceText(editor, binary(255));
+    await run.click();
+    await expect(output.getByText("256", { exact: true })).toBeVisible();
+
+    await replaceText(editor, list(255));
+    await run.click();
+    await expect(run).toBeEnabled();
+    await expect(page.locator(".pgErrorBadge")).toHaveCount(0);
+
+    await replaceText(editor, struct(127));
+    await run.click();
+    await expect(run).toBeEnabled();
+    await expect(page.locator(".pgErrorBadge")).toHaveCount(0);
+
+    for (const tooDeep of [binary(256), struct(128)]) {
+      await replaceText(editor, tooDeep);
+      await run.click();
+      await expect(page.locator(".pgErrorBadge")).toHaveText("parse");
+      await expect(output.getByText("expression nested too deeply")).toBeVisible();
+    }
   });
 
   await test.step("invalid query via the Run button shows an error", async () => {
