@@ -284,9 +284,9 @@ later one replaces keeps its number.
     the language is actually simpler to understand"; field access drops it
     too, as "re-adding later is cheap". So `desc(amount) + 0` and
     `0 + desc(amount)` sort the same way, and a `by:` field read from a
-    marked input is ascending. The spike applies the same rule to new
-    structs (struct literals and struct projections): for the owner to
-    confirm.
+    marked input is ascending. A struct projection reads fields, so it
+    drops the direction too (`desc(transactions).{ts}`), as the owner
+    noted.
 
 ## Open questions
 
