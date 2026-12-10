@@ -112,22 +112,42 @@ pub fn describe_stages(source: &str, catalog_name: &str) -> Described {
     }
 }
 
-/// Python's `textwrap.indent(text.rstrip("\n"), "  ")`: a line that is blank
-/// or only whitespace is not indented.
+/// Python's `textwrap.indent(text.rstrip("\n"), "  ")`: lines are split as
+/// `str.splitlines(keepends=True)` does, and a line that is blank or only
+/// whitespace (`str.isspace`) is not indented.
 pub fn indent(text: &str) -> String {
     let text = text.trim_end_matches('\n');
-    text.split_inclusive('\n')
-        .map(|line| {
-            if line
-                .trim_matches(nql::syntax::pychar::py_isspace)
-                .is_empty()
-            {
-                line.to_string()
-            } else {
-                format!("  {line}")
+    let mut out = String::new();
+    let mut line_start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let mut end = i + c.len_utf8();
+        if c == '\r' {
+            if let Some(&(j, '\n')) = chars.peek() {
+                chars.next();
+                end = j + 1;
             }
-        })
-        .collect()
+        } else if !matches!(
+            c,
+            '\n' | '\x0b' | '\x0c' | '\x1c' | '\x1d' | '\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        ) {
+            continue;
+        }
+        push_indented(&mut out, &text[line_start..end]);
+        line_start = end;
+    }
+    push_indented(&mut out, &text[line_start..]);
+    out
+}
+
+fn push_indented(out: &mut String, line: &str) {
+    if !line
+        .trim_matches(nql::syntax::pychar::py_isspace)
+        .is_empty()
+    {
+        out.push_str("  ");
+    }
+    out.push_str(line);
 }
 
 #[cfg(test)]
@@ -149,5 +169,11 @@ mod tests {
     fn indent_keeps_blank_lines_empty() {
         assert_eq!(indent("x\n\ny\n"), "  x\n\n  y");
         assert_eq!(indent(""), "");
+        assert_eq!(indent("x\r"), "  x\r");
+        assert_eq!(indent("x\r$"), "  x\r  $");
+        assert_eq!(
+            indent("a\r\nb\u{85}c\u{2028}\u{a0}\x0b d\x1ce"),
+            "  a\r\n  b\u{85}  c\u{2028}\u{a0}\x0b   d\x1c  e"
+        );
     }
 }

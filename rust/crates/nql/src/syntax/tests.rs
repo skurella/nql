@@ -265,3 +265,38 @@ fn depth_error_span_is_the_first_node_over_the_limit() {
     let e = parse(&source).unwrap_err();
     assert_eq!(e.span, Span::new(0, source.len()));
 }
+
+#[test]
+fn a_comma_run_is_a_parse_error_in_lists_structs_and_calls() {
+    for (source, at) in [
+        ("[1,,]", "line 1, column 4"),
+        ("[1,,,]", "line 1, column 4"),
+        ("[1,,2]", "line 1, column 4"),
+        ("[[1,,],]", "line 1, column 5"),
+        ("[,]", "line 1, column 2"),
+        ("{a,,}", "line 1, column 4"),
+        ("{,}", "line 1, column 2"),
+        ("f(1,,)", "line 1, column 5"),
+        ("f(a: 1,,)", "line 1, column 8"),
+        ("f(,)", "line 1, column 3"),
+    ] {
+        assert_eq!(
+            message(source),
+            format!("unexpected token ',' at {at}"),
+            "{source}"
+        );
+    }
+    assert!(parse("[1,]").is_ok());
+    assert!(parse("{a,}").is_ok());
+    assert!(parse("f(1,)").is_ok());
+}
+
+#[test]
+fn a_keyless_field_over_a_too_deep_expression_is_the_depth_error() {
+    for source in [
+        format!("{{x{}}}", ".{a}".repeat(255)),
+        format!("{{x.{{a}}{}}}", "[1]".repeat(255)),
+    ] {
+        assert_eq!(message(&source), "expression nested too deeply");
+    }
+}

@@ -575,6 +575,8 @@ fn keeps_name(body: &Expression) -> bool {
         Expression::FieldAccess(_) | Expression::ValueProjection(_) => false,
         Expression::Bracket(b) => keeps_name(&b.operand),
         Expression::Dot(d) => keeps_name(&d.source) && keeps_name(&d.body),
-        other => panic!("a dot's body is made of steps, brackets and dots, not {other:?}"),
+        // The depth limit replaces a too deep body by a placeholder leaf; the
+        // error recorded for it comes first, so the name no longer matters.
+        _ => false,
     }
 }

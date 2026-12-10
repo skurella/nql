@@ -175,9 +175,13 @@ NamedArg: NamedArgument = {
 
 // A list literal's elements.
 Elements: Vec<Expression> = {
+    <a:ElementList> => a,
+    <a:ElementList> "," => a,
+};
+
+ElementList: Vec<Expression> = {
     <e:PipeExpr> => vec![e],
-    <mut a:Elements> "," <e:PipeExpr> => { a.push(e); a },
-    <a:Elements> "," => a,
+    <mut a:ElementList> "," <e:PipeExpr> => { a.push(e); a },
 };
 
 // A struct: a struct literal, a projection's struct or a function argument.
