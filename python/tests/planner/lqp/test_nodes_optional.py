@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
+from nql.functions.default_catalog import FUNCTION_CATALOG
 from nql.functions.kernels import (
     AggregateSignature,
     BinaryApply,
@@ -33,7 +33,7 @@ def _axis(alignment: Alignment, *, optional: bool = False) -> Axis:
 
 
 def _aggregate(name: str) -> AggregateFunction:
-    function = LIST_FUNCTIONS[name]
+    function = FUNCTION_CATALOG.function(name)
     assert isinstance(function, AggregateFunction)
     return function
 
@@ -52,13 +52,13 @@ def _int_to_float() -> Conversion:
 def _binary_signature(
     name: str, left: ElementType, right: ElementType
 ) -> Signature[BinaryOp, BinaryApply]:
-    signature = declared_signature(BINARY_OPS[name].signatures, (left, right))
+    signature = declared_signature(FUNCTION_CATALOG.binary_operator(name).signatures, (left, right))
     assert signature is not None
     return signature
 
 
 def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, UnaryApply]:
-    signature = declared_signature(UNARY_OPS[name].signatures, (operand,))
+    signature = declared_signature(FUNCTION_CATALOG.unary_operator(name).signatures, (operand,))
     assert signature is not None
     return signature
 

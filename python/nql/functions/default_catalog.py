@@ -1,24 +1,23 @@
-"""The functions and operators of the default function catalog, in two kinds.
-
-Declared per primitive type, for the default type catalog
+"""The default function catalog, written for the default type catalog
 (`nql/types/default_catalog.py`): the arithmetic and comparison operators,
-`=` and `!=` (with their `bool` signature), unary `-`, and `sum`, `min`, `max`
-and `avg`. Another type catalog would come with its own.
-
-The language's own: `count`, `group`, `flatten` and `has_value`, whose typing
-is about lists and presence, and `and`, `or`, `not`, `any` and `all`, declared
-only on the language's `bool`.
+`=` and `!=` (with their `bool` signature), unary `-`, and the functions
+`count`, `single`, `sum`, `min`, `max`, `avg`, `any`, `all`, `group`,
+`flatten` and `has_value`. `FUNCTION_CATALOG` holds them beside the
+language's `and`, `or` and `not` (`nql/functions/language.py`).
 
 Each signature has its own implementation, built from the operation its
-types share and the Python class of its parameters' values (`_typed`,
-`_typed_fold`): an implementation asserts that it gets values of that class,
-so an operand the LQP builder failed to cast fails loudly."""
+types share and the Python class of its parameters' values
+(`kernels.typed`, `_typed_fold`): an implementation asserts that it gets
+values of that class, so an operand the LQP builder failed to cast fails
+loudly."""
 
 import operator
 from collections.abc import Callable
-from typing import Any, cast, overload
+from typing import Any, cast
 
 from nql.errors import ExecutionError
+from nql.functions import language
+from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
     CountFunction,
     FlattenFunction,
@@ -33,33 +32,13 @@ from nql.functions.kernels import (
     AggregateApply,
     BinaryApply,
     BinaryOp,
-    UnaryApply,
     UnaryOp,
-    per_element,
+    typed,
 )
 from nql.functions.signatures import Signature
 from nql.types.default_catalog import FLOAT, INT, TEXT
 from nql.types.element import BOOL, PrimitiveType
 from nql.values import Value, error_among
-
-
-@overload
-def _typed(value_class: type, operation: Callable[[Any], Value]) -> UnaryApply: ...
-@overload
-def _typed(value_class: type, operation: Callable[[Any, Any], Value]) -> BinaryApply: ...
-def _typed(value_class: type, operation: Callable[..., Value]) -> Callable[..., Value]:
-    """`operation` applied pointwise (`per_element`) to operands that are
-    values of `value_class`, the Python class of its signature's parameter
-    types: `int` for `int`, `bool` for `bool`."""
-
-    def checked(*operands: Value) -> Value:
-        for operand in operands:
-            assert type(operand) is value_class, (
-                f"{operand!r} is not a value of {value_class.__name__}"
-            )
-        return operation(*operands)
-
-    return per_element(checked)
 
 
 def _typed_fold(value_class: type, fold: Callable[[list[Value]], Value]) -> AggregateApply:
@@ -92,36 +71,13 @@ def _apply_mod(a: Value, b: Value) -> Value:
     return a % b  # type: ignore[operator]
 
 
-def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
-    """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
-    SQL's three-valued logic: a side equal to `deciding` gives it whatever
-    the other side is, even an error value; otherwise an error value on
-    either side gives that error, and a null side gives null
-    (docs/language/operators.md). A list that is an error value or null as a whole gives
-    that, since its elements are unknown."""
-
-    def wrapped(a: Value, b: Value) -> Value:
-        if isinstance(a, list) and isinstance(b, list):
-            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
-        if a is deciding or b is deciding:
-            return deciding
-        if (error := error_among((a, b))) is not None:
-            return error
-        if a is None or b is None:
-            return None
-        assert type(a) is bool and type(b) is bool
-        return not deciding
-
-    return wrapped
-
-
 def _arithmetic_signatures(
     operation: Callable[[Any, Any], Value],
 ) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
     """Two ints give an int, two floats a float."""
     return (
-        Signature((INT, INT), INT, _typed(int, operation)),
-        Signature((FLOAT, FLOAT), FLOAT, _typed(float, operation)),
+        Signature((INT, INT), INT, typed(int, operation)),
+        Signature((FLOAT, FLOAT), FLOAT, typed(float, operation)),
     )
 
 
@@ -130,8 +86,8 @@ def _comparison_signatures(
 ) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
     """Two ints or two floats give a bool."""
     return (
-        Signature((INT, INT), BOOL, _typed(int, operation)),
-        Signature((FLOAT, FLOAT), BOOL, _typed(float, operation)),
+        Signature((INT, INT), BOOL, typed(int, operation)),
+        Signature((FLOAT, FLOAT), BOOL, typed(float, operation)),
     )
 
 
@@ -141,8 +97,8 @@ def _equality_signatures(
     """Two ints, two floats, two texts or two bools give a bool."""
     return (
         *_comparison_signatures(operation),
-        Signature((TEXT, TEXT), BOOL, _typed(str, operation)),
-        Signature((BOOL, BOOL), BOOL, _typed(bool, operation)),
+        Signature((TEXT, TEXT), BOOL, typed(str, operation)),
+        Signature((BOOL, BOOL), BOOL, typed(bool, operation)),
     )
 
 
@@ -154,11 +110,11 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "/": BinaryOp(
         "/",
         (
-            Signature((INT, INT), FLOAT, _typed(int, _apply_div)),
-            Signature((FLOAT, FLOAT), FLOAT, _typed(float, _apply_div)),
+            Signature((INT, INT), FLOAT, typed(int, _apply_div)),
+            Signature((FLOAT, FLOAT), FLOAT, typed(float, _apply_div)),
         ),
     ),
-    "//": BinaryOp("//", (Signature((INT, INT), INT, _typed(int, _apply_floordiv)),)),
+    "//": BinaryOp("//", (Signature((INT, INT), INT, typed(int, _apply_floordiv)),)),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
     "%": BinaryOp("%", _arithmetic_signatures(_apply_mod)),
     "=": BinaryOp("=", _equality_signatures(operator.eq)),
@@ -167,19 +123,16 @@ BINARY_OPS: dict[str, BinaryOp] = {
     "<=": BinaryOp("<=", _comparison_signatures(operator.le)),
     ">": BinaryOp(">", _comparison_signatures(operator.gt)),
     ">=": BinaryOp(">=", _comparison_signatures(operator.ge)),
-    "and": BinaryOp("and", (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),)),
-    "or": BinaryOp("or", (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),)),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {
     "-": UnaryOp(
         "-",
         (
-            Signature((INT,), INT, _typed(int, operator.neg)),
-            Signature((FLOAT,), FLOAT, _typed(float, operator.neg)),
+            Signature((INT,), INT, typed(int, operator.neg)),
+            Signature((FLOAT,), FLOAT, typed(float, operator.neg)),
         ),
     ),
-    "not": UnaryOp("not", (Signature((BOOL,), BOOL, _typed(bool, operator.not_)),)),
 }
 
 
@@ -312,3 +265,11 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     "flatten": FlattenFunction("flatten"),
     "has_value": HasValueFunction("has_value"),
 }
+
+# What the LQP builder uses when given no function catalog. It holds the
+# language's operators too, because the builder does not add them itself.
+FUNCTION_CATALOG = FunctionCatalog(
+    LIST_FUNCTIONS,
+    {**language.BINARY_OPS, **BINARY_OPS},
+    {**language.UNARY_OPS, **UNARY_OPS},
+)
