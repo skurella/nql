@@ -246,8 +246,11 @@ later one replaces keeps its number.
     shows a descending axis as `A[desc]` and an ascending one as plain `A`;
     the owner chose brackets because they generalize to collations, as in
     `text[Polish_CI_AS]`. A list that may be null as well is `A[desc]?`.
-    A struct projection's type does not show its fields' directions: each
-    is on the node the field comes from. The plan graph gets kinds `sort`,
+    A struct projection's type does not show the direction of a field
+    that is one value per row (`transactions.{a: desc(amount)}` is
+    `{a: int} @ (A,)`): it is on the node the field comes from. A field
+    that holds a list shows that list's own direction:
+    `{a: desc(transactions.amount)}` is `{a: int @ (A[desc],)}`. The plan graph gets kinds `sort`,
     `prefix`, `desc` and `asc`. The spike leaves the playground and web
     examples untouched; the PR adds the playground's labels, with
     screenshots.
