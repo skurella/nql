@@ -240,7 +240,9 @@ Ports `parser.py`, `grammar.lark`, `ast.py`, `ast_format.py`.
   `and`/`or` are keywords only when the previous token can end an
   expression (`IDENT`, a literal, `true`, `false`, `)`, `]`, `}`, `!`),
   otherwise `IDENT` (so `and`, `[and, or]`, `x and and`, `or(1)`, `{and}`,
-  `x | and => and` parse, as in Python). Any of the five words lexes as
+  `x | and => and` parse, as in Python). `not` also lexes as `IDENT`
+  after `+ - * / // % ??` or a comparison token (`x + not`, `x = not`,
+  `- not`, as in Python). Any of the five words lexes as
   `IDENT` when the previous token is `.`, or when the next character
   past whitespace and comments is `:`. So `{x: 1}.not`, `{and: 1}` parse,
   as in Python, and `{not: 1}`, `{true: 1}`, `f(not: 1)` parse too
@@ -270,7 +272,10 @@ Ports `parser.py`, `grammar.lark`, `ast.py`, `ast_format.py`.
   deepest child's; parentheses add none). An action whose child already
   has depth 256 records a parse error `expression nested too deeply` and
   returns a placeholder leaf, dropping the children, so no deeper AST
-  exists; the error is raised as above.
+  exists; the error, spanning the node whose action hit the limit, is
+  raised as above. Every action tolerates a placeholder child
+  (`_span_from` treats it as a leaf). Tests: at the limit, limit + 1 and
+  100,000 deep, for every recursive construct.
 - **Parse errors**: messages and spans of `parser.py`:
   `unexpected token 'x' at line L, column C`, `unexpected character 'x' at ...`,
   `unexpected end of input at ...`, `empty input`; the token's text and
@@ -292,7 +297,9 @@ Ports `parser.py`, `grammar.lark`, `ast.py`, `ast_format.py`.
   (`result:`/`execution error:`). Outcomes per stage: matched; differing
   (also when the section names differ, or Rust has a section Python
   lacks); not yet (Rust does not produce the stage yet); not applicable
-  (neither has a section, the query having ended earlier). Departure rules
+  (neither has a section, the query having ended earlier). "Not yet" is
+  per stage, never per query: for an implemented stage a section on one
+  side only is differing. Departure rules
   (`nql-cli/src/rules.rs`) rewrite Python's text first. It prints per
   stage matched / differing / not yet, and writes each difference (query,
   Python text, Rust text) to `rust/target/conformance/<stage>.txt`.
