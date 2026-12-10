@@ -288,7 +288,8 @@ fn build_at_the_limit(make: impl Fn(usize) -> String) -> u32 {
 
 #[test]
 fn a_query_at_the_depth_limit_builds_for_each_recursive_construct() {
-    let constructs: Vec<(&str, Box<dyn Fn(usize) -> String>)> = vec![
+    type Make = Box<dyn Fn(usize) -> String>;
+    let constructs: Vec<(&str, Make)> = vec![
         (
             "struct",
             Box::new(|n| format!("{}1{}", "{a: ".repeat(n), "}".repeat(n))),

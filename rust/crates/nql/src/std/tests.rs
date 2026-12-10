@@ -443,7 +443,19 @@ fn function_catalog_holds_every_operator_and_aggregate() {
     functions.sort_unstable();
     assert_eq!(
         functions,
-        ["all", "any", "avg", "count", "max", "min", "single", "sum"]
+        [
+            "all",
+            "any",
+            "avg",
+            "count",
+            "flatten",
+            "group",
+            "has_value",
+            "max",
+            "min",
+            "single",
+            "sum"
+        ]
     );
     assert!(catalog.binary_operator("and").takes_nulls);
     assert!(catalog.binary_operator("or").takes_nulls);

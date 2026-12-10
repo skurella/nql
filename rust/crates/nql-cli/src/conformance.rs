@@ -49,7 +49,7 @@ const STAGES: [StageSpec; 4] = [
     },
     StageSpec {
         name: "result",
-        sections: &["result", "execution error"],
+        sections: &["result", "execution error", "execution panic"],
         describe_stage: 2,
     },
 ];
