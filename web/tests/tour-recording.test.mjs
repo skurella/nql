@@ -1,5 +1,5 @@
 /**
- * NQL ints are arbitrary-precision. Checks that the tour's recorded results
+ * NQL ints are 64-bit. Checks that the tour's recorded results
  * (scripts/tourRecording.mjs) read back with every int exact: one with
  * |n| >= 2^53 as the same `bigint` the playground gets.
  *

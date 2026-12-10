@@ -1,9 +1,8 @@
 /**
- * A query result as JSON text. NQL ints are arbitrary-precision; Pyodide hands
- * one with |n| >= 2^53 over as a `bigint`, which
- * `JSON.stringify` rejects. Here it is written as its exact digits, a plain
- * JSON number. A null is written as `null`, and so is `undefined`, which is
- * how Pyodide hands over a Python None outside `runQueryIn`.
+ * A query result as JSON text. NQL ints are 64-bit; the compiler hands one
+ * with |n| >= 2^53 over as a `bigint`, which `JSON.stringify` rejects. Here it
+ * is written as its exact digits, a plain JSON number. A null is written as
+ * `null`, and so is `undefined`.
  *
  * No runtime `@/` imports: `tests/result-json.test.mjs` imports this directly.
  */

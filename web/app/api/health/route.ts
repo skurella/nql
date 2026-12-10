@@ -9,7 +9,7 @@ export function GET() {
   return NextResponse.json({
     ok: true,
     git_sha: process.env.GIT_SHA ?? "dev",
-    compiler_runtime: "pyodide-wasm",
+    compiler_runtime: "rust-wasm",
     query_store: queryStoreMode(),
     d1_binding: hasD1Binding(),
   });

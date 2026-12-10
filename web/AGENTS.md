@@ -21,7 +21,7 @@ or a 4xx/5xx response from the site's own origin, except aborted ones; to simula
 API, use `route.abort("aborted")`, not a 4xx/5xx `route.fulfill`.
 
 In a Claude Code cloud session, where that browser download is not available, run
-`uv sync --extra dev` in `python/`, then `npm ci` and `npm run cf-typegen` in
+`uv sync --extra dev` in `python/` (for the tests), then `npm ci` and `npm run cf-typegen` in
 `web/`, then `npm run test:smoke -- --config <throwaway config>`. The throwaway config lives
 in `web/`, uncommitted, since `playwright.config.ts` resolves its paths from there; it
 spreads `playwright.config.ts`, and its `use`, and sets `use.launchOptions.executablePath`
@@ -32,16 +32,30 @@ Smoke steps set editor text with the `replaceText` helper (select all, then type
 append the text instead of replacing it. To reproduce a flake, loop inside one throwaway test
 with the CPU throttled through CDP (`Emulation.setCPUThrottlingRate`).
 
-`npm run stage-assets` copies Pyodide WASM files and packages the Python runtime into
-`public/pyodide/` and `lib/.generated/pythonRuntime.ts`, then runs the language tour's
-queries and records their results in `lib/.generated/tourResults.ts` (a failing tour
-query fails it). It runs automatically before `npm run dev` and `npm test` (`predev`,
-`pretest`) and before `next build` (`prebuild`, so `preview` and `deploy` too). After
-editing `lib/tourExamples.json` or a file under `python/nql/` or `web/python/`, rerun it or
-restart `npm run dev`; the browser does not see the change until then.
+The playground runs the Rust implementation (`rust/`, crate `nql-wasm`) built to WebAssembly.
+`npm run stage-assets` builds it (cargo from `rust/`, so `rust/.cargo/config.toml` applies),
+runs `wasm-bindgen`, and stages the wasm and its JS glue in `public/nql/` under content-hashed
+names, with `lib/.generated/nqlWasm.ts` holding their URLs and the sample catalog (from
+`rust/corpus/corpus.json`). It then runs the language tour's queries and records their results
+in `lib/.generated/tourResults.ts` (a failing tour query fails it). It needs a Rust toolchain
+with the `wasm32-unknown-unknown` target and `wasm-bindgen-cli` at the version `rust/Cargo.lock`
+pins; it says so when one is missing. It runs automatically before `npm run dev` and `npm test`
+(`predev`, `pretest`) and before `next build` (`prebuild`, so `preview` and `deploy` too). After
+editing `lib/tourExamples.json` or a file under `rust/`, rerun it or restart `npm run dev`; the
+browser does not see the change until then.
+`pretest` also runs `scripts/stage-test-assets.mjs`, which stages the Python implementation
+(`.generated/python`) for the tests that run it through Pyodide (`tests/support/pyodideBridge.mjs`,
+a devDependency): the playground snapshot (Python's output, committed) is compared with what the
+Rust compiler gives, and a few other tests run on both. The site's build and deploy need no Python.
 CI stages the assets once, in its own step, and runs the npm scripts with `--ignore-scripts`:
 a new `pre`/`post` script in `package.json` does not run in CI, so add its work to the
 workflow too.
+
+The playground snapshot test (`tests/playground-snapshots.test.mjs`) keeps Python's committed
+snapshot with `t.assert.snapshot`, and compares the Rust compiler's output for each query with
+it after one rule (literals and scan keys in the text plan are written as NQL writes them). A
+query that differs by design is in `tests/wasm-divergent-queries.json` with the kind of outcome
+Rust gives it (a 64-bit departure, `rust/SPIKE.md`); the test fails when a listed query matches.
 
 Snapshot tests are declared through `snapshots.test` / `snapshots.describe`
 (`tests/snapshotEntries.mjs`), one snapshot per test; a final test fails on snapshot entries
@@ -151,7 +165,6 @@ session needs `nql.dev` in its environment's allowed hosts.
 
 | Route | Notes |
 |---|---|
-| `GET  /api/python` | Serves Python runtime files for client-side WASM |
 | `POST /api/feedback` | Records feedback with its run's query and outcome; checks a Turnstile token |
 | `GET  /api/health` | Liveness check |
 

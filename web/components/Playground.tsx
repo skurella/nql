@@ -219,7 +219,7 @@ export default function Playground({ examples, linkable = false, turnstileSiteKe
     : "Run";
 
   const statusNote =
-    compilerStatus === "loading" ? "Downloading Pyodide runtime…"
+    compilerStatus === "loading" ? "Downloading the NQL compiler…"
     : compilerStatus === "error" ? `Runtime error${compilerError ? `: ${compilerError}` : ""}`
     : compilerStatus === "ready" ? `${isMac ? "⌘" : "Ctrl"}+Enter to run`
     : null;
@@ -268,7 +268,7 @@ export default function Playground({ examples, linkable = false, turnstileSiteKe
       </div>
 
       {compilerStatus === "loading" ? (
-        <div className="pgLoadingPanel">Downloading Pyodide and the NQL compiler. First load takes a few seconds.</div>
+        <div className="pgLoadingPanel">Downloading the NQL compiler.</div>
       ) : compilerStatus === "error" ? (
         <div className="pgErrorPanel">Failed to load the compiler runtime{compilerError ? `: ${compilerError}` : "."}</div>
       ) : null}
