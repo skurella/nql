@@ -787,6 +787,8 @@ Reviews by area (Fable), with the differential runs they made:
 | C3 std | 1 (+ fix) | int `sum` checked each step (fixed) | 660,742 kernel cases against Python's kernels; 268,871 big-int divisions |
 | C4 builder | 1 | none | ~255,000 queries (generated, mutated, templated): plans, errors, per-node spans, per-AST types |
 | C5 executor | 1 (+ fix) | `format_float` tie fix broke 46 powers of two (fixed; 0 differences on 306,153 doubles) | 63,000 fuzzed result values against `json.dumps`; 3.2M doubles |
+| C6 tooling, outcomes | 1 (+ fix) | stale chunk parts reused; a worker dying mid-line aborts the run (both fixed) | raw unsorted tooling JSON byte-identical to Python on 5,728 queries and 3 schemas |
+| C7 wasm, playground | 2 (+ fixes) | rebuild counter per compiler; snapshot comparison blind to NaN/bigint/key order; a failing optional fact failed the call (fixed); then no NaN/bigint case compared, test helper shape (fixed) | strict raw comparison of both bridges on the corpus and ~200 probes; bundle scanned for Python |
 Generated queries against Python (`python/tools/rust_diff.py`: querydiff's
 corpus, university generator and casts numeric generator; Python with a
 64-bit oracle; Rust `nql outcomes`). Each numeric run also with `10^400`
@@ -821,3 +823,50 @@ cache, `next start`, query typed and run until the first result is shown
 | --- | --- | --- |
 | unthrottled | 4,357 ms (6.9 MB transferred) | 671 ms (0.5 MB) |
 | throttled | 20,730 ms | 2,490 ms |
+
+Final state (branch head): `cargo test --workspace` passes; `nql
+conformance` 1368/1368 matching on every stage; `npm test` 336 pass, the
+wasm bridge against Python's committed snapshot 1,485 matched + 2 listed
+divergent (the `10^400` queries), raw values compared strictly with
+Pyodide on 1,495 queries and both schemas; `npm run typecheck`, `npm run
+build` and the smoke test (2 of 2, Chromium) pass.
+
+## Python bugs found
+
+1. A malformed text escape (`"\x4"`, `"\u12"`, `"\N"`, `"\N{}"`), a bare
+   CR or a NUL inside a text literal crash the parser with `VisitError`
+   instead of a `ParseError`.
+2. `"\ud800"` is accepted and holds a lone surrogate (Pyodide crashes on it).
+3. Deep nesting crashes with `RecursionError`: about 165 nested structs,
+   248 nested lists, 331 unary `-`, 332 terms of `1+1+…`.
+4. Lark's contextual lexer: `{and: 1}` parses and `{not: 1}` does not;
+   `1 andy` lexes as `1 and y`; `x.true` is a field access.
+5. NaN group keys group by object identity (decision 10).
+6. `parser.py` `_end_of_tokens`' docstring says "past trailing whitespace
+   and comments"; the code returns the end of the last token.
+
+## Found and not done
+
+- CI: a `rust` job (fmt, clippy, tests with and without features,
+  conformance, the wasm build) and, in the `web` and `deploy-web` jobs,
+  a Rust toolchain, the wasm target and `wasm-bindgen-cli 0.2.130`, a cargo
+  cache, `node scripts/stage-test-assets.mjs` beside `stage-assets`, and
+  `rust/`, `rust/corpus/` and `export_corpus.py` in the `changes`
+  classification. `npm test` now needs cargo and `uv sync` for the
+  Pyodide side.
+- Before and after screenshots of the loading-text change are owed at the
+  real PR (`web/AGENTS.md`).
+- `wasm-opt` is not installed: size and speed with it, and with opt-level
+  3, not compared.
+- Depth-limit queries ran on V8 only (Node, Chromium), not Firefox or
+  Safari.
+- The three "ambiguous signature" builder messages cannot be reached with
+  the default type catalog; no test with a custom type catalog covers them.
+- A `TypeCatalog` is checked only when its constructor calls
+  `check_type_catalog`.
+- The plan doc's "generated list of snapshots Rust does not match yet"
+  was not built: nothing is unmatched.
+- Dev only: after Fast Refresh the glue counter restarts and may reuse a
+  trapped instance; a deterministic schema trap is retried on each rebuild.
+- The design doc says the Python sources are served by an auth-gated
+  route; no auth exists in `web/`.
