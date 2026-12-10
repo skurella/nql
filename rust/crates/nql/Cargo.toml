@@ -12,7 +12,7 @@ tooling = []
 [dependencies]
 lalrpop-util = "0.23.2"
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = { version = "1.0.157", optional = true }
+serde_json = { version = "1.0.157", optional = true, features = ["float_roundtrip"] }
 unicode-general-category = "1.1.0"
 
 [build-dependencies]

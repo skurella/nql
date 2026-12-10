@@ -1,0 +1,376 @@
+//! The aggregates of `python/nql/functions/builtins.py` (`count`, `single`,
+//! `sum`, `min`, `max`, `avg`, `any`, `all`) and the declarations they are
+//! made with (`ScalarAggregateFunction`, `CountFunction`, `SingleFunction` of
+//! `declarations.py`).
+
+use std::sync::Arc;
+
+use crate::plan::catalog::TypeCatalog;
+use crate::plan::functions::{
+    check_signatures, choose_signature, Aggregate, AggregateKernel, AggregateSignature,
+    NoSignature, Signature,
+};
+use crate::types::element::PrimitiveType;
+use crate::types::ty::NqlType;
+use crate::types::value::Value;
+
+use super::types::{float, int};
+
+type KernelResult = Result<Value, String>;
+
+// --- Declarations -------------------------------------------------------------
+
+/// An aggregate declared by signatures: it takes a list of scalar elements
+/// that are not optional, and each signature declares one element type it
+/// takes. `optional_result` says whether the result may be null (`min` of an
+/// empty list).
+#[derive(Clone, Debug)]
+pub struct ScalarAggregate {
+    pub name: String,
+    pub signatures: Vec<Signature<AggregateKernel>>,
+    pub optional_result: bool,
+    pub takes_error_elements: bool,
+}
+
+impl ScalarAggregate {
+    pub fn new(
+        name: &str,
+        signatures: Vec<Signature<AggregateKernel>>,
+        optional_result: bool,
+        takes_error_elements: bool,
+    ) -> ScalarAggregate {
+        check_signatures(name, &signatures, 1);
+        ScalarAggregate {
+            name: name.to_string(),
+            signatures,
+            optional_result,
+            takes_error_elements,
+        }
+    }
+}
+
+impl Aggregate for ScalarAggregate {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn takes_error_elements(&self) -> bool {
+        self.takes_error_elements
+    }
+
+    fn signature_for(
+        self: Arc<Self>,
+        element: &NqlType,
+        types: &dyn TypeCatalog,
+    ) -> Result<AggregateSignature, String> {
+        // The declared signature for the element type, with the fewest
+        // implicit conversions.
+        let declared = match choose_signature(
+            &self.signatures,
+            std::slice::from_ref(&element.element),
+            types,
+        ) {
+            Ok(choice) => &self.signatures[choice.index],
+            Err(NoSignature::NoneFits) => {
+                return Err(format!(
+                    "aggregate '{}' not supported for this type",
+                    self.name
+                ));
+            }
+            Err(NoSignature::Tie) => {
+                return Err(format!(
+                    "aggregate '{}' is ambiguous for this type: several signatures need the \
+                     same number of conversions",
+                    self.name
+                ));
+            }
+        };
+        // Each element is a scalar that is not optional.
+        if !element.cardinality.is_empty() {
+            return Err(format!(
+                "aggregate '{name}' takes a list of scalar elements, but each element here is \
+                 a list; flatten first: {name}(flatten(...))",
+                name = self.name
+            ));
+        }
+        if element.optional {
+            return Err(format!(
+                "aggregate '{}' takes a list of elements that are not optional",
+                self.name
+            ));
+        }
+        let parameter = &declared.parameters[0];
+        let element = NqlType::primitive(parameter, false);
+        let result = NqlType::primitive(&declared.result, self.optional_result);
+        let kernel = declared.kernel;
+        Ok(AggregateSignature {
+            declared_by: self,
+            element,
+            result,
+            kernel,
+        })
+    }
+}
+
+/// `count`, which counts any elements, lists, structs and null ones
+/// included: its signature for an element takes that element and gives
+/// `result`, which is never null.
+#[derive(Clone, Debug)]
+pub struct Count {
+    pub name: String,
+    pub result: PrimitiveType,
+    pub kernel: AggregateKernel,
+    pub takes_error_elements: bool,
+}
+
+impl Aggregate for Count {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn takes_error_elements(&self) -> bool {
+        self.takes_error_elements
+    }
+
+    fn signature_for(
+        self: Arc<Self>,
+        element: &NqlType,
+        _types: &dyn TypeCatalog,
+    ) -> Result<AggregateSignature, String> {
+        Ok(AggregateSignature {
+            result: NqlType::primitive(&self.result, false),
+            kernel: self.kernel,
+            element: element.clone(),
+            declared_by: self,
+        })
+    }
+}
+
+/// `single`, which gives its one element, whatever it is, a list included:
+/// its signature for an element takes that element and gives it.
+#[derive(Clone, Debug)]
+pub struct Single {
+    pub name: String,
+    pub kernel: AggregateKernel,
+    pub takes_error_elements: bool,
+}
+
+impl Aggregate for Single {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn takes_error_elements(&self) -> bool {
+        self.takes_error_elements
+    }
+
+    fn signature_for(
+        self: Arc<Self>,
+        element: &NqlType,
+        _types: &dyn TypeCatalog,
+    ) -> Result<AggregateSignature, String> {
+        Ok(AggregateSignature {
+            kernel: self.kernel,
+            element: element.clone(),
+            result: element.clone(),
+            declared_by: self,
+        })
+    }
+}
+
+// --- Folds ------------------------------------------------------------------------
+
+pub fn count(values: &[Value]) -> KernelResult {
+    Ok(Value::Int(values.len() as i64))
+}
+
+/// The one element, whatever it is, an error value included.
+pub fn single(values: &[Value]) -> KernelResult {
+    match values {
+        [value] => Ok(value.clone()),
+        _ => Err(format!(
+            "single needs exactly one element, got {} elements",
+            values.len()
+        )),
+    }
+}
+
+fn int_elements(values: &[Value]) -> impl Iterator<Item = i64> + '_ {
+    values.iter().map(|value| match value {
+        Value::Int(n) => *n,
+        other => panic!("{other:?} is not a value of int"),
+    })
+}
+
+fn float_elements(values: &[Value]) -> impl Iterator<Item = f64> + '_ {
+    values.iter().map(|value| match value {
+        Value::Float(x) => *x,
+        other => panic!("{other:?} is not a value of float"),
+    })
+}
+
+/// Left to right from `0`, checked.
+pub fn sum_int(values: &[Value]) -> KernelResult {
+    let mut total: i64 = 0;
+    for n in int_elements(values) {
+        total = total
+            .checked_add(n)
+            .ok_or_else(|| "integer overflow".to_string())?;
+    }
+    Ok(Value::Int(total))
+}
+
+/// Left to right from `0.0`, one addition at a time: Python's `sum` of
+/// floats compensates for rounding, which would change results.
+pub fn sum_float(values: &[Value]) -> KernelResult {
+    let mut total = 0.0;
+    for x in float_elements(values) {
+        total += x;
+    }
+    Ok(Value::Float(total))
+}
+
+/// Python's `min`: the first of equal elements; a later element replaces the
+/// current one only when it is less, so NaN follows the order of the list.
+pub fn min_int(values: &[Value]) -> KernelResult {
+    Ok(int_elements(values)
+        .reduce(|current, n| if n < current { n } else { current })
+        .map_or(Value::Null, Value::Int))
+}
+
+pub fn min_float(values: &[Value]) -> KernelResult {
+    Ok(float_elements(values)
+        .reduce(|current, x| if x < current { x } else { current })
+        .map_or(Value::Null, Value::Float))
+}
+
+pub fn max_int(values: &[Value]) -> KernelResult {
+    Ok(int_elements(values)
+        .reduce(|current, n| if n > current { n } else { current })
+        .map_or(Value::Null, Value::Int))
+}
+
+pub fn max_float(values: &[Value]) -> KernelResult {
+    Ok(float_elements(values)
+        .reduce(|current, x| if x > current { x } else { current })
+        .map_or(Value::Null, Value::Float))
+}
+
+/// The sum from `0.0`, left to right, divided by the count.
+pub fn avg(values: &[Value]) -> KernelResult {
+    if values.is_empty() {
+        return Ok(Value::Null);
+    }
+    let mut total = 0.0;
+    for x in float_elements(values) {
+        total += x;
+    }
+    Ok(Value::Float(total / values.len() as f64))
+}
+
+/// `any` (`deciding` true) or `all` (`deciding` false): the elements joined
+/// by `or` or `and`, so an element equal to `deciding` decides even where
+/// another element is an error value.
+pub fn fold_logical(values: &[Value], deciding: bool) -> KernelResult {
+    if values.contains(&Value::Bool(deciding)) {
+        return Ok(Value::Bool(deciding));
+    }
+    if let Some(error) = values.iter().find(|v| matches!(v, Value::Error(_))) {
+        return Ok(error.clone());
+    }
+    for value in values {
+        assert!(
+            matches!(value, Value::Bool(_)),
+            "{value:?} is not a value of bool"
+        );
+    }
+    Ok(Value::Bool(!deciding))
+}
+
+pub fn any(values: &[Value]) -> KernelResult {
+    fold_logical(values, true)
+}
+
+pub fn all(values: &[Value]) -> KernelResult {
+    fold_logical(values, false)
+}
+
+// --- The aggregates ---------------------------------------------------------------
+
+fn signature(
+    parameter: PrimitiveType,
+    result: PrimitiveType,
+    kernel: AggregateKernel,
+) -> Signature<AggregateKernel> {
+    Signature {
+        parameters: vec![parameter],
+        result,
+        kernel,
+    }
+}
+
+/// A list of ints gives an int, a list of floats a float.
+fn same_numeric(
+    int_kernel: AggregateKernel,
+    float_kernel: AggregateKernel,
+) -> Vec<Signature<AggregateKernel>> {
+    vec![
+        signature(int(), int(), int_kernel),
+        signature(float(), float(), float_kernel),
+    ]
+}
+
+/// Every aggregate, in the order of `LIST_FUNCTIONS`.
+pub fn aggregates() -> Vec<Arc<dyn Aggregate>> {
+    let bool_primitive = PrimitiveType::bool;
+    vec![
+        Arc::new(Count {
+            name: "count".to_string(),
+            result: int(),
+            kernel: count,
+            takes_error_elements: true,
+        }),
+        Arc::new(Single {
+            name: "single".to_string(),
+            kernel: single,
+            takes_error_elements: true,
+        }),
+        Arc::new(ScalarAggregate::new(
+            "sum",
+            same_numeric(sum_int, sum_float),
+            false,
+            false,
+        )),
+        Arc::new(ScalarAggregate::new(
+            "min",
+            same_numeric(min_int, min_float),
+            true,
+            false,
+        )),
+        Arc::new(ScalarAggregate::new(
+            "max",
+            same_numeric(max_int, max_float),
+            true,
+            false,
+        )),
+        // A list of ints gets an implicit cast to float.
+        Arc::new(ScalarAggregate::new(
+            "avg",
+            vec![signature(float(), float(), avg)],
+            true,
+            false,
+        )),
+        Arc::new(ScalarAggregate::new(
+            "any",
+            vec![signature(bool_primitive(), bool_primitive(), any)],
+            false,
+            true,
+        )),
+        Arc::new(ScalarAggregate::new(
+            "all",
+            vec![signature(bool_primitive(), bool_primitive(), all)],
+            false,
+            true,
+        )),
+    ]
+}
