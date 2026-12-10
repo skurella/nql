@@ -631,7 +631,9 @@ writes `format_literal`; it applies only to `literal …` lines of the
    `_nql_literal` already does, rewritten by rule; the plan doc asks Rust
    not to copy `repr`. The owner's question of how the plan writes a
    literal stays open; this is the spike's answer.
-3. **Keywords.** Options: a basic lexer (keywords never name a field; breaks
+3. **Keywords.** (Also counted: a keyword where only a name fits, e.g.
+   `f(a: 0, true)`: Python fails at `)`, Rust at `true`; a digit before a
+   keyword, `20and24`.) Options: a basic lexer (keywords never name a field; breaks
    the corpus query `{x: 1}.not`), emulate Lark's contextual lexer
    (depends on parser state), or keywords become `IDENT` after `.` or
    before `:`. Chosen: the last, a rule stated on the text alone, which
@@ -703,7 +705,9 @@ writes `format_literal`; it applies only to `literal …` lines of the
 ## Results (measured)
 
 Corpus conformance, `cargo run --release -p nql-cli -- conformance`
-(1368 queries, 0.2 s), after C4:
+(1368 queries, 0.2 s), after C4. The corpus holds only 4 parse errors, no
+non-ASCII, tab or CR, and 3 multi-line queries, so the lexer, parse
+errors and snippets rest on the generated-query comparisons below:
 
 | Stage | Matched | Differing | Not applicable |
 | --- | --- | --- | --- |
@@ -714,7 +718,28 @@ Corpus conformance, `cargo run --release -p nql-cli -- conformance`
 
 Two corpus queries match only through the int-literal departure rule.
 
-Parse comparison on 24,000 generated token-level queries (C1): 599
-differ, all in recorded categories: `=>` one token (205), `1 andy`
-(208), `x.5` (137), escape and int departures (35), Python crashes (10),
-`x and :` (4).
+Parse comparison, `python/tools/parse_diff.py` (random tokens, grammar
+built, mutations; classified by both sides, unclassified printed), seed 4,
+50,000 queries: 48,576 identical, 1,424 differ, 0 unclassified: `=>` one
+token 735, keyword before `:` 310, `x.1` split 219, Python crashes 60,
+keyword prefix of a name (`1 andy`, `20and24`) 35, int literal past 64
+bits 33, keyword where only a name fits (`f(a: 0, true)`) 22, text escapes
+7, depth limit 3. Seeds 2, 3, 5 (160,000 more): 0 unclassified.
+
+Reviews by area (Fable), with the differential runs they made:
+
+| Chunk | Rounds | Substantive findings | Evidence |
+| --- | --- | --- | --- |
+| C1 syntax, harness | 2 (2nd running) | `[1,,]` accepted; panic on depth placeholder in a keyless field; `indent` not `textwrap.indent`; comparison driver not committed (all fixed) | ~150k generated and mutated queries, every BMP code point, depth probes to 2,000,000, 14 snapshot mutations |
+| C2 types, nodes | 1 | none | line-by-line |
+| C3 std | 1 (+ fix) | int `sum` checked each step (fixed) | 660,742 kernel cases against Python's kernels; 268,871 big-int divisions |
+| C4 builder | 1 | none | ~255,000 queries (generated, mutated, templated): plans, errors, per-node spans, per-AST types |
+| C5 executor | 1 (+ fix) | `format_float` tie fix broke 46 powers of two (fixed; 0 differences on 306,153 doubles) | 63,000 fuzzed result values against `json.dumps`; 3.2M doubles |
+17. **Unicode version.** `py_isprintable` uses the `unicode-general-category`
+    crate (Unicode 16); Python 3.13 uses 15.1, so ~1000 newly assigned code
+    points are written raw in Rust's `unexpected character` message and
+    escaped in Python's.
+18. **Line breaks inside a text literal** other than `\n` (`\x85`, U+2028,
+    `\x0b`, …) are written raw by `format_literal` (JSON style) and
+    escaped by Python's `repr`; `describe`'s indent then splits the AST line
+    differently. 1–2 in 50,000 generated queries; left as a departure.
