@@ -14,7 +14,10 @@
 //! `WATCHDOG` (the query it was running is a `["timeout"]`), and records a
 //! worker that dies on its own as a `["crash", ...]` of the query it was
 //! running. Each chunk's rows are written to `OUT.json.parts/` as soon as
-//! the chunk is done, and a rerun skips the chunks already written.
+//! the chunk is done, together with the chunk's queries and the worker
+//! executable's identity, and a rerun skips the chunks already written for
+//! the same queries and executable. The parts directory goes once `OUT.json`
+//! is written.
 
 use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -56,16 +59,21 @@ pub fn run(args: &[String]) -> ExitCode {
     let parts = PathBuf::from(format!("{out}.parts"));
     std::fs::create_dir_all(&parts).expect("create the parts directory");
     let exe = std::env::current_exe().expect("the current executable");
+    let identity = exe_identity(&exe);
 
     let mut rows: Vec<Json> = Vec::with_capacity(pairs.len());
     for (index, chunk) in pairs.chunks(CHUNK).enumerate() {
         let part = parts.join(format!("chunk-{index:06}.json"));
-        let done = read_part(&part, chunk);
+        let done = read_part(&part, chunk, &identity);
         let outcomes = match done {
             Some(outcomes) => outcomes,
             None => {
                 let outcomes = run_chunk(&exe, chunk, WATCHDOG);
-                let json = Json::Array(outcomes.clone());
+                let json = serde_json::json!({
+                    "exe": identity,
+                    "pairs": chunk,
+                    "rows": outcomes,
+                });
                 let tmp = part.with_extension("tmp");
                 std::fs::write(&tmp, serde_json::to_string(&json).expect("serialise"))
                     .expect("write a part");
@@ -84,14 +92,34 @@ pub fn run(args: &[String]) -> ExitCode {
     }
     std::fs::write(out, serde_json::to_string(&rows).expect("serialise"))
         .expect("write the output");
+    let _ = std::fs::remove_dir_all(&parts);
     ExitCode::SUCCESS
 }
 
-/// The outcomes of a chunk written earlier, if the file holds this chunk's.
-fn read_part(path: &Path, chunk: &[(String, String)]) -> Option<Vec<Json>> {
+/// Which executable a part's outcomes came from: path, mtime and size.
+fn exe_identity(exe: &Path) -> String {
+    let meta = std::fs::metadata(exe).expect("stat the executable");
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    format!("{}:{mtime}:{}", exe.display(), meta.len())
+}
+
+/// The outcomes of a chunk written earlier, if the file holds this chunk's
+/// queries, run by the same worker executable.
+fn read_part(path: &Path, chunk: &[(String, String)], identity: &str) -> Option<Vec<Json>> {
     let text = std::fs::read_to_string(path).ok()?;
-    let outcomes: Vec<Json> = serde_json::from_str(&text).ok()?;
-    (outcomes.len() == chunk.len()).then_some(outcomes)
+    let part: Json = serde_json::from_str(&text).ok()?;
+    if part["exe"] != identity {
+        return None;
+    }
+    if part["pairs"] != serde_json::json!(chunk) {
+        return None;
+    }
+    let rows = part["rows"].as_array()?;
+    (rows.len() == chunk.len()).then(|| rows.clone())
 }
 
 /// The outcomes of `chunk`, from worker processes.
@@ -126,7 +154,7 @@ fn run_worker(exe: &Path, pending: &[(String, String)], watchdog: Duration) -> (
         .arg("outcomes-worker")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("spawn a worker");
     let input = serde_json::to_string(pending).expect("serialise");
@@ -135,6 +163,18 @@ fn run_worker(exe: &Path, pending: &[(String, String)], watchdog: Duration) -> (
         let _ = stdin.write_all(input.as_bytes());
     });
     let stdout = child.stdout.take().expect("stdout");
+    // The worker's last stderr line, for the message of a crash.
+    let stderr = child.stderr.take().expect("stderr");
+    let last_error = std::thread::spawn(move || {
+        let mut last = String::new();
+        for line in BufReader::new(stderr).lines() {
+            let Ok(line) = line else { break };
+            if !line.trim().is_empty() {
+                last = line;
+            }
+        }
+        last
+    });
     let (sender, receiver) = mpsc::channel::<String>();
     let reader = std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
@@ -154,14 +194,24 @@ fn run_worker(exe: &Path, pending: &[(String, String)], watchdog: Duration) -> (
             break Ending::Finished;
         }
         match receiver.recv_timeout(watchdog) {
-            Ok(line) => outcomes.push(serde_json::from_str(&line).expect("a worker's line")),
+            Ok(line) => match serde_json::from_str(&line) {
+                Ok(outcome) => outcomes.push(outcome),
+                Err(_) => {
+                    // A line cut short by the worker's death.
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let how = died_message("worker died mid-line".to_string(), last_error);
+                    return (outcomes, Ending::Died(how));
+                }
+            },
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 let _ = child.kill();
                 break Ending::TimedOut;
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 let status = child.wait().expect("wait");
-                break Ending::Died(format!("worker died: {status}"));
+                let how = died_message(format!("worker died: {status}"), last_error);
+                return (outcomes, Ending::Died(how));
             }
         }
     };
@@ -171,9 +221,34 @@ fn run_worker(exe: &Path, pending: &[(String, String)], watchdog: Duration) -> (
     (outcomes, ending)
 }
 
+/// `how`, with the last line the worker wrote to stderr, truncated.
+fn died_message(how: String, last_error: std::thread::JoinHandle<String>) -> String {
+    let last = last_error.join().unwrap_or_default();
+    let last: String = last.chars().take(200).collect();
+    if last.is_empty() {
+        how
+    } else {
+        format!("{how}: {last}")
+    }
+}
+
+/// Makes the worker die with its parent.
+fn die_with_parent() {
+    // SAFETY: `prctl` with `PR_SET_PDEATHSIG` only sets a signal for this process.
+    unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+    }
+}
+
 /// The hidden subcommand: reads `[catalog, query]` pairs as JSON on stdin and
 /// prints each query's outcome as one JSON line.
 pub fn worker() -> ExitCode {
+    let parent = std::os::unix::process::parent_id();
+    die_with_parent();
+    // The parent may have died before the signal was set.
+    if std::os::unix::process::parent_id() != parent {
+        return ExitCode::FAILURE;
+    }
     let mut input = String::new();
     std::io::stdin()
         .read_to_string(&mut input)
@@ -414,6 +489,34 @@ mod tests {
         assert_eq!(outcomes.len(), 2);
         assert_eq!(outcomes[0], serde_json::json!(["ok"]));
         assert_eq!(outcomes[1][0], "crash");
+    }
+
+    #[test]
+    fn a_worker_dying_mid_line_is_a_crash() {
+        let exe = fake_worker("midline", "printf '[\"ok'; echo boom >&2");
+        let outcomes = run_chunk(&exe, &queries(2), Duration::from_secs(5));
+        assert_eq!(outcomes.len(), 2);
+        assert_eq!(outcomes[0], serde_json::json!(["ok"]));
+        assert_eq!(outcomes[1][0], "crash");
+        assert!(outcomes[1][1].as_str().unwrap().contains("boom"));
+    }
+
+    #[test]
+    fn a_part_is_reused_only_for_the_same_queries_and_executable() {
+        let path = std::env::temp_dir().join(format!("nql-part-{}.json", std::process::id()));
+        let chunk = queries(2);
+        let rows = vec![serde_json::json!(["ok"]), serde_json::json!(["ok"])];
+        let part = serde_json::json!({"exe": "a", "pairs": chunk, "rows": rows});
+        std::fs::write(&path, part.to_string()).expect("write");
+        assert_eq!(read_part(&path, &chunk, "a"), Some(rows));
+        assert_eq!(read_part(&path, &chunk, "b"), None);
+        let mut other = chunk.clone();
+        other[1].1 = "changed".to_string();
+        assert_eq!(read_part(&path, &other, "a"), None);
+        // The old format, a bare array of the right length.
+        std::fs::write(&path, "[[\"ok\"], [\"ok\"]]").expect("write");
+        assert_eq!(read_part(&path, &chunk, "a"), None);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

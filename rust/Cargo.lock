@@ -251,6 +251,7 @@ dependencies = [
 name = "nql-cli"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "nql",
  "serde",
  "serde_json",
