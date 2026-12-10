@@ -561,6 +561,47 @@ comparison with Python on generated queries.
 - Checked, no change needed: `web/` has no CSP and no auth middleware
   (the design doc's "auth-gated route" is not true today).
 
+### C6/C7 amendments (plan review round 2)
+
+These override the two sections above where they differ.
+
+- **Absent values.** `plan_graph` and `result_type` are omitted when they
+  cannot be computed (Pyodide gives `undefined`); `check.spans` and
+  `schema` are `null`. A null inside a result is JS `null`. The snapshot
+  renderer and `loadNql` treat `null` and `undefined` alike for `span`,
+  `snippet` and absent facts.
+- **Recovery after a trap.** The wrapper re-imports the glue module under
+  a fresh URL (browser and Node) and rebuilds the `Session` from the kept
+  catalog JSON; a test forces a panic and then runs a query. `check`
+  returns `{error: null, spans: null}` and logs on a trap; `run` throws,
+  which `Playground.tsx` shows as an execution error. A JS `RangeError`
+  (the engine's native stack) is handled as a trap. The depth-limit
+  queries also run in the smoke test (Chromium).
+- **Hashed asset names** reach the client through a generated module of
+  URLs; the glue is loaded by `import(/* webpackIgnore: true */ url)` and
+  given the wasm URL explicitly. `stage-assets` runs cargo from `rust/` so
+  `.cargo/config.toml` applies. `compilerBridge` and the Pyodide loader
+  move to test-only modules, staged only by the tests (`pretest`), so the
+  build and deploy need no Python.
+- **Snapshot test, wasm run.** The graph's literal `detail` needs no rule
+  (`_nql_literal` is `format_literal`). Each listed divergent query states
+  its expected Rust outcome kind; the test fails when a listed query
+  matches, so the list cannot go stale. Struct objects are built with
+  `Object.fromEntries` semantics (a field `__proto__` stays a field).
+- **C6 oracle.** Python's run in its own guarded function returning
+  `(outcome, flags)`: literals flagged at parse time, kernels (and the
+  `sum` fold per step) wrapped. A flagged literal query must be a Rust
+  parse error; a flagged arithmetic query must be `ok` with type, plan,
+  hovers and graph equal to Python's and only the value
+  `run-time error: integer overflow`; a flagged query where Python raises
+  another run-time error first is its own bucket. The rules touch only the
+  `plan` part. `nql outcomes` writes `[catalog, query, outcome]` rows,
+  `["timeout"]` from a 10 s watchdog killing the chunk worker; the
+  `error: …` value branch of `outcome` is unreachable in both.
+- **Corpus order.** `export_corpus.py` gains each family's Python variable
+  name and one definition order across families and equivalences (the
+  test iterates `vars(queries)`); C0's format changes accordingly.
+
 ## Departures from Python
 
 Rules the harness applies to Python's text before comparing, and
