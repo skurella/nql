@@ -465,53 +465,101 @@ Ports `exec/executor.py` into `exec/` (feature `exec`).
 ### C6: tooling and generated queries
 
 Ports `tooling/plan_graph.py`, `tooling/type_spans.py`,
-`tooling/schema_display.py` into `tooling/` (feature `tooling`), adds
-`nql outcomes` and the comparison with Python on generated queries.
+`tooling/schema_display.py` into `tooling/` (feature `tooling`, which
+enables `serde_json` with `preserve_order`), adds `nql outcomes` and the
+comparison with Python on generated queries.
 
-- `tooling::plan_graph(plan, root, spans, &mut TypeFormatter) -> serde_json::Value`,
+- `tooling::plan_graph(plan, root, spans, &mut TypeFormatter)`,
   `tooling::typed_spans(&Expr, &Builder) -> Vec<(Span, NqlType)>`,
   `tooling::describe_schema(&SchemaCatalog)`, `tooling::describe_type(name, &NqlType, &mut TypeFormatter)`:
-  the same JSON shapes and key order as Python's dicts (the playground
-  reads them), node ids the `%N` of the text plan (`plan::post_order`).
+  JSON values with Python's dict insertion order (node: `id, kind,
+  detail?, zip_depth?/depth?, type, alignments, type_tree, span?`; type
+  tree: `name, type, optional, axes, fields?`), optional keys omitted,
+  never null; node ids the `%N` of the text plan (`plan::post_order`).
+- `ErrorKind::Unsupported` is an annotation error to every outside
+  consumer (querydiff's `["error", …]`, the bridge's `kind: "annotation"`),
+  as Python's `UnsupportedError` subclasses `AnnotationError`.
 - `nql outcomes QUERIES.json OUT.json`: for each `[catalog, query]` pair
   (`querydiff.py generate`'s format), the outcome as `querydiff.py`'s
   `outcome` gives it: `["parse", text]`, `["error", text]`,
-  `["ok", type, plan, hovers, graph, value]` (hovers `[["[s:e]", type], …]`
-  with one formatter; graph as `json.dumps(lqp_graph(...), sort_keys=True)`
-  with Python's separators; value as Python's `repr` of the result, or
-  `run-time error: message`), `["crash", message]` for a panic (caught
-  per query), `["timeout"]` past 10 s.
-- `python/tools/rust_diff.py`: generates queries with `querydiff.py`'s
-  `all_queries` (corpus, university generator, casts numeric generator;
-  default 5000 + 2000, seed 1, and a larger run), runs `querydiff.py run`
-  for Python and `nql outcomes` for Rust, applies the departure rules to
-  Python's outcomes (the literal rule on plans; the 64-bit rules decided
-  by the query alone: a query whose Python value or literal leaves the
-  64-bit range is classed "64-bit departure"), and reports counts per
-  change of outcome kind and per differing part, with examples, as
-  `compare_outcomes` does. Output written incrementally to
-  `rust/target/querydiff/`.
+  `["ok", type, plan, hovers, graph, value]`, `["crash", msg]`,
+  `["timeout"]`. Formatters as `outcome` uses them: one formatter for the
+  hovers (`[["[s:e]", type], …]`) and then the root type; `format_lqp` with
+  a fresh one; the graph with a third, written as
+  `json.dumps(graph, sort_keys=True)` (recursive key sort, `", "`/`": "`
+  separators, `ensure_ascii`). The value is Python's `repr` of the result
+  (struct as a dict in type order, `True`, `None`, `nan`, str by
+  `py_repr_str`) or `run-time error: message`. Queries run in chunks in
+  worker subprocesses (`nql outcomes` re-spawns itself per chunk), so a
+  stack overflow or abort loses one chunk, which is retried query by
+  query; output is written per chunk and resumable.
+- `python/tools/rust_diff.py` imports `all_queries`, `run` and
+  `compare_outcomes` from `querydiff.py`, runs Python and `nql outcomes`
+  on the same queries, applies the literal rule to Python's plans and
+  graph-free parts, and classifies:
+  - **64-bit departures** by a Python oracle: Python re-run with its int
+    kernels and literals wrapped to flag any operand, result or literal
+    outside i64; Rust's outcome on a flagged query must be `integer
+    overflow` or the literal's parse error.
+  - `parse -> parse` split into same span / different message,
+    different span, and the decision-3 patterns.
+  - `crash` on either side its own bucket.
+  - every other change by kind and differing part, as `compare_outcomes`.
+  Two numeric runs: querydiff's literals, and the same with `10^400`
+  replaced by `9223372036854775807`. Default 5000 + 2000, seed 1, and a
+  larger run.
 - The plan-graph check of `check_plan` joins the harness.
 
 ### C7: nql-wasm and the playground
 
-- `nql-wasm` (wasm-bindgen): `run_query(q)`, `check_query(q)`,
-  `schema()` over the sample catalog, returning what the Python bridge's
-  `run_nql`, `nql_check` and `describe_schema` return (the same JSON
-  shapes, keys, `null`s, spans in code points). Ints with |n| ≥ 2^53 in
-  results reach JS as `BigInt`, as Pyodide gives them. Built with
-  `wasm-bindgen --target web` (and `--target nodejs` or the same module
-  under Node for tests); 8 MB stack.
-- `web/`: `lib/nqlCompilerClient.ts` loads `nql-wasm` behind the same
-  `CompilerRuntime` interface, in place of Pyodide; `scripts/nqlNode.mjs`
-  loads the same bridge under Node for the tests; `stage-assets` builds or
-  copies the wasm into `public/` instead of Pyodide and the Python files;
-  the route serving Python sources serves the wasm instead.
-- Checked by: `npm test` (the playground snapshot test gives the
-  committed snapshot apart from recorded divergences, which the test is
-  taught by rule), `npm run typecheck`, `npm run build`, and the smoke
-  test (`npm run test:smoke` with the throwaway config `web/AGENTS.md`
-  describes); load time measured, Pyodide against wasm.
+- `nql-wasm` (wasm-bindgen, pinned `=X.Y.Z` with the matching
+  `wasm-bindgen-cli` installed by `cargo install --locked`; one
+  `--target web` build used by the browser and by Node through
+  `initSync`): a `Session` built from a catalog's `corpus.json` entry,
+  with `run(query)`, `check(query)` and `schema()` returning what the
+  Python bridge's `run_nql`, `nql_check` and `describe_schema` return.
+  Contract: optional keys (`detail`, `zip_depth`, `depth`, `span`,
+  `shape`, `fields`) omitted; `error.span`, `error.snippet`,
+  `check.error`, `check.spans` `null` per `types.ts`; results written by
+  a hand-written `Value` → `JsValue` walk with the type: an int is a
+  Number when |n| ≤ 2^53 − 1, else a `BigInt`; floats Numbers (NaN and
+  infinities included); struct objects in field order. Stack: 8 MB
+  (`rust/.cargo/config.toml`, `-zstack-size`); the depth test at the
+  limit runs in the wasm build under Node.
+- Panics: the JS wrapper catches a trap, reports it as the playground
+  reports a failed query, and re-instantiates the module before the next
+  call. The optional facts (plan graph, result type, hovers, schema) are
+  computed in Rust and a failure there leaves them `null`, as the Python
+  bridge does.
+- `web/`: `lib/nqlCompilerClient.ts` loads the wasm glue by dynamic
+  `import()` behind the same `CompilerRuntime`, over the sample catalog
+  (from `rust/corpus/corpus.json`, staged); `scripts/nqlNode.mjs`'s
+  `loadNql` (`run`, `describe`, `schema`, failures) runs on wasm;
+  `stage-assets.mjs` builds the wasm and stages it and its glue in
+  `public/` under a content-hashed name; `tour-results.mjs` runs on it;
+  `app/api/python/route.ts` and `lib/.generated/pythonRuntime.ts` go;
+  `app/api/health/route.ts`, `Playground.tsx`'s loading text,
+  `web/AGENTS.md`, `web/README.md` follow. Tests that call Pyodide
+  directly (`result-json`, `query-check`, `examples`,
+  `tour-recording`) take the bridge.
+- The playground snapshot test runs both bridges, through one interface
+  `{run(catalog, query), check(catalog, query), schema(catalog)}`: the
+  Pyodide one (Pyodide kept as a devDependency, Python staged for tests
+  only) keeps `t.assert.snapshot`; the wasm one compares each query's
+  block with the committed entry after the literal and scan rules
+  (applied to `plan` blocks' `%N = literal …` and `%N = scan '…'` lines,
+  by a Python-repr reader exported from `nql-wasm`), with a committed
+  list of divergent queries (the 64-bit ones). The test's entry names
+  and order need each family's Python variable name and the definition
+  order of families and equivalences: `export_corpus.py` adds them.
+- Checked by: `npm test`, `npm run typecheck`, `npm run build`, and the
+  smoke test (throwaway config, `web/AGENTS.md`); load time measured, the
+  Pyodide number on the commit before C7. CI and deploy are left as they
+  are; the report lists what they need (a Rust toolchain, the wasm target
+  and wasm-bindgen CLI in the `web` and `deploy-web` jobs, `rust/` in the
+  `changes` classification).
+- Checked, no change needed: `web/` has no CSP and no auth middleware
+  (the design doc's "auth-gated route" is not true today).
 
 ## Departures from Python
 
@@ -595,3 +643,9 @@ writes `format_literal`; it applies only to `literal …` lines of the
 11. **C6 outcome values**: querydiff records Python's `repr` of a result
     (dict keys in type order, `True`, `None`, `nan`); `nql outcomes` writes
     that form too.
+12. **C7 snapshot test, both bridges.** As the design doc asks; the wasm
+    run compares by rule against the committed snapshot rather than its
+    own snapshot file, so one committed snapshot stays Python's.
+13. **The wasm is served as a static asset** under a content-hashed name,
+    not through a route as the design doc says: a route would put the
+    binary in the worker bundle and lose streaming compilation.
