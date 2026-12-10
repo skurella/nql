@@ -1,6 +1,8 @@
 """Compare Python's parse with the Rust spike's `nql parse-probe` on generated queries.
 
-Run from `python/` after `cargo build --release` in `rust/`:
+Run from `python/` after `cargo build --release -p nql-cli` in `rust/` (the
+script stops if the binary is missing or older than a file under
+`rust/crates`):
 
     uv run python tools/parse_diff.py [--count 50000] [--seed 1] [--show 3]
 
@@ -8,10 +10,13 @@ Queries come from three sources: random token sequences (including `,,`,
 non-ASCII, tabs, CR, NBSP and other line breaks, comments, escapes), queries
 built from the grammar, and mutations of the corpus queries and of both. Both
 tools are run on all of them; after the literal rule (Python `True` / `'a'`,
-Rust `true` / `"a"`), each remaining difference is classified into the
-recorded categories of `rust/SPIKE.md` (decision 3, "Departures", decisions 4,
-5 and 7) from both sides' sections and the query. Differences matching no
-category are printed verbatim; the exit status is 1 if there are any.
+Rust `true` / `"a"`), each remaining difference is matched against the
+recorded departures of `rust/SPIKE.md` (decisions 3, 4, 5, 7 and 18). A rule
+accepts a difference only if both sides' texts (sections, messages, tokens,
+positions, and the query at those positions) are exactly what the departure
+produces. Recorded categories are counted and print up to `--show` examples
+each; every other difference is printed verbatim, and the exit status is 1 if
+there is any.
 """
 
 import argparse
@@ -23,6 +28,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, TypedDict
 
 PYTHON_DIR = Path(__file__).resolve().parent.parent
 ROOT = PYTHON_DIR.parent
@@ -137,12 +143,12 @@ SPACES = [
 COMMENTS = ["-- c\n", "--c", "-- é\n", "--\r", "--\r\n"]
 
 
-def space(rng):
+def space(rng: random.Random) -> str:
     return rng.choice(SPACES)
 
 
-def random_tokens(rng):
-    parts = []
+def random_tokens(rng: random.Random) -> str:
+    parts: list[str] = []
     for _ in range(rng.randint(1, 12)):
         kind = rng.random()
         if kind < 0.3:
@@ -161,16 +167,19 @@ def random_tokens(rng):
     return "".join(parts)
 
 
-def sp(rng):
+def sp(rng: random.Random) -> str:
     return rng.choice([" ", "", "\t", "\n", "  ", "\r\n", " "])
 
 
-def expr(rng, depth):
+def expr(rng: random.Random, depth: int) -> str:
     """A query built from the grammar (mostly valid, sometimes not)."""
     if depth <= 0:
         return rng.choice(IDENTS[:7] + NUMBERS[:9] + STRINGS[:5] + ["true", "false"])
     choice = rng.randrange(18)
-    sub = lambda: expr(rng, depth - 1)  # noqa: E731
+
+    def sub() -> str:
+        return expr(rng, depth - 1)
+
     match choice:
         case 0:
             return f"{sub()}{sp(rng)}{rng.choice(['+', '-', '*', '/', '//', '%'])}{sp(rng)}{sub()}"
@@ -210,19 +219,19 @@ def expr(rng, depth):
             return f"{sub()}{rng.choice(['', ' -- c\n'])}"
 
 
-def comma(rng):
+def comma(rng: random.Random) -> str:
     return rng.choice([",", ",", ",", ", ", " , ", ",,", ",\n"])
 
 
-def elements(rng, depth):
+def elements(rng: random.Random, depth: int) -> str:
     n = rng.randint(0, 3)
     return "".join(expr(rng, depth) + comma(rng) for _ in range(n))[
         : -1 if n and rng.random() < 0.5 else None
     ]
 
 
-def fields(rng, depth):
-    out = []
+def fields(rng: random.Random, depth: int) -> str:
+    out: list[str] = []
     for _ in range(rng.randint(0, 3)):
         match rng.randrange(4):
             case 0:
@@ -234,7 +243,7 @@ def fields(rng, depth):
     return "".join(f + comma(rng) for f in out).rstrip(", ") + rng.choice(["", ",", ",,"])
 
 
-def args(rng, depth):
+def args(rng: random.Random, depth: int) -> str:
     out = [expr(rng, depth) for _ in range(rng.randint(0, 2))]
     out += [
         f"{rng.choice(IDENTS[:4] + KEYWORDS)}: {expr(rng, depth)}" for _ in range(rng.randint(0, 2))
@@ -244,7 +253,7 @@ def args(rng, depth):
     return rng.choice([", ", ",", ",,"]).join(out) + rng.choice(["", ",", ",,"])
 
 
-def mutate(rng, query):
+def mutate(rng: random.Random, query: str) -> str:
     """Delete, duplicate, insert or swap characters or tokens."""
     if not query:
         return rng.choice(OPERATORS)
@@ -273,7 +282,7 @@ def mutate(rng, query):
     return query
 
 
-def deep_queries():
+def deep_queries() -> list[str]:
     return [
         "{x" + ".{a}" * 255 + "}",
         "{x.{a}" + "[1]" * 255 + "}",
@@ -282,9 +291,10 @@ def deep_queries():
     ]
 
 
-def generate(count, seed):
+def generate(count: int, seed: int) -> list[str]:
     rng = random.Random(seed)
-    corpus = [q for family in json.loads(CORPUS.read_text())["families"] for q in family["queries"]]
+    families: list[dict[str, Any]] = json.loads(CORPUS.read_text())["families"]
+    corpus: list[str] = [q for family in families for q in family["queries"]]
     queries = deep_queries()
     while len(queries) < count:
         source = rng.random()
@@ -302,12 +312,17 @@ def generate(count, seed):
     return queries
 
 
-def probe(command, cwd, queries):
+class Outcome(TypedDict):
+    section: str
+    text: str
+
+
+def probe(command: list[str], cwd: Path, queries: list[str]) -> list[Outcome]:
     stdin = "".join(json.dumps(q) + "\n" for q in queries)
     done = subprocess.run(
         command, cwd=cwd, input=stdin, capture_output=True, text=True, check=False
     )
-    lines = [json.loads(line) for line in done.stdout.split("\n") if line.strip()]
+    lines: list[Outcome] = [json.loads(line) for line in done.stdout.split("\n") if line.strip()]
     if len(lines) != len(queries):
         sys.exit(
             f"{command}: {len(lines)} outputs for {len(queries)} queries\n{done.stderr[-2000:]}"
@@ -315,14 +330,14 @@ def probe(command, cwd, queries):
     return lines
 
 
-def literal_rule(text):
+def literal_rule(text: str) -> str:
     """Python's `literal 'a'` / `True` as the Rust AST writes them."""
-    out = []
+    out: list[str] = []
     for line in text.split("\n"):
         m = re.match(r"^(\s*literal )(.*)( @\d+:\d+)$", line, re.S)
         if m:
             try:
-                value = ast.literal_eval(m.group(2))
+                value: object = ast.literal_eval(m.group(2))
             except (ValueError, SyntaxError):
                 out.append(line)
                 continue
@@ -337,77 +352,269 @@ def literal_rule(text):
     return "\n".join(out)
 
 
-def head(side):
-    first = side["text"].split("\n")[0].strip()
-    return re.sub(r" at line \d+, column \d+", "", first)
+KEYWORD_WORDS = ("and", "or", "not", "true", "false")
+KEYWORD_PREFIXED = re.compile(r"(?:and|or|not|true|false)\w+")
+# A keyword, then only whitespace and comments (Lark's `%ignore`d terminals).
+KEYWORD_THEN_SKIPPED = re.compile(r"(?<![\w.])(?:and|or|not|true|false)(?:\s+|--[^\r\n]*)*\Z")
+ESCAPE_ERRORS = (
+    "invalid escape in text literal",
+    "unsupported escape \\N{...}",
+    "invalid character in text literal",
+)
+DEPTH_ERROR = "expression nested too deeply"
+BIG_INT_ERROR = "integer literal out of range"
+TEXT_LITERAL_CRASH = 'VisitError: Error trying to process rule "text_literal"'
+I64_MAX = 2**63 - 1
+# Characters Rust writes raw inside a text literal that Python's `repr` escapes
+# and Rust's `indent` then breaks a line at (decision 18).
+RAW_LINE_BREAKS = "\x85  "
+
+LOCATED = re.compile(
+    r"unexpected (?:token|character) '(.*)' at line (\d+), column (\d+)"
+    r"|unexpected end of input at line (\d+), column (\d+)"
+)
 
 
-KEYWORD_PREFIX = re.compile(r"(?<![A-Za-z_])(and|or|not|true|false)[A-Za-z0-9_]")
-KEYWORD_COLON = re.compile(r"\b(and|or|not|true|false)\s*(--[^\r\n]*[\r\n]\s*)*:")
-BIG_INT = re.compile(r"(?<![A-Za-z0-9_.])\d{19,}")
+class Located:
+    """A parse error with a position: `unexpected token 'T' at line L, column C`,
+    `unexpected character 'C' at ...` (the token is the character) or
+    `unexpected end of input at ...` (the token is empty)."""
+
+    def __init__(self, token: str, line: int, column: int) -> None:
+        self.token = token
+        self.line = line
+        self.column = column
+
+    @property
+    def position(self) -> tuple[int, int]:
+        return (self.line, self.column)
 
 
-LINE_BREAKS = "\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
+def message(outcome: Outcome) -> str:
+    """The first line of a parse error without its location."""
+    first = outcome["text"].split("\n")[0].strip()
+    return re.sub(r" at line \d+, column \d+$", "", first)
 
 
-def classify(query, py, rs, python_text):
-    """The recorded category of a difference, or None."""
-    p, r = py["section"], rs["section"]
-    if (
-        p == r == "ast"
-        and any(c in query for c in LINE_BREAKS)
-        and python_text.replace(" ", "") == rs["text"].replace(" ", "")
-    ):
-        return (
-            "line break inside a literal: Rust writes it raw, Python's repr escapes it (decision 2)"
-        )
-    if p == "crash":
-        return "python crash (decision 5)"
-    if r == "parse error" and rs["text"].lstrip().startswith("expression nested too deeply"):
-        return "depth limit 256 (decision 5)"
-    if (
-        p == r == "parse error"
-        and head(rs) in {f"unexpected token '{k}'" for k in ("and", "or", "not", "true", "false")}
-        and head(py) != head(rs)
-    ):
-        return "keyword where only a name fits, Lark's contextual lexer (decision 3)"
-    if p == "parse error" and r == "parse error" and "=>" in query:
+def located(outcome: Outcome) -> Located | None:
+    """The unexpected token of a parse error, or None for any other outcome."""
+    if outcome["section"] != "parse error":
+        return None
+    m = LOCATED.fullmatch(outcome["text"].split("\n")[0].strip())
+    if m is None:
+        return None
+    if m.group(2) is None:
+        return Located("", int(m.group(4)), int(m.group(5)))
+    return Located(m.group(1), int(m.group(2)), int(m.group(3)))
+
+
+def deferred(outcome: Outcome) -> bool:
+    """A parse error without a position: raised by the transformer (Python) or the
+    deferred check (Rust), so only for a query whose parse succeeded."""
+    first = outcome["text"].split("\n")[0].strip()
+    return (
+        outcome["section"] == "parse error" and located(outcome) is None and first != "empty input"
+    )
+
+
+def source_at(query: str, line: int, column: int) -> str:
+    """The query from a 1-based line (counting `\\n` only) and code-point column."""
+    lines = query.split("\n")
+    if not 1 <= line <= len(lines):
+        return ""
+    return lines[line - 1][column - 1 :] + "".join("\n" + rest for rest in lines[line:])
+
+
+def source_before(query: str, line: int, column: int) -> str:
+    lines = query.split("\n")
+    if not 1 <= line <= len(lines):
+        return ""
+    return "\n".join([*lines[: line - 1], lines[line - 1][: column - 1]])
+
+
+def arrow_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+    """`=>` is one token in Rust; Python reads `=` then `>`."""
+    p, r = located(py), located(rs)
+    if p is None or r is None or r.token != "=>":
+        return False
+    if not source_at(query, r.line, r.column).startswith("=>"):
+        return False
+    if p.token == ">":
+        return p.line == r.line and p.column == r.column + 1
+    if p.token == "=":
+        return p.line == r.line and p.column == r.column
+    return False
+
+
+def number_split_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+    """Rust lexes `.1` as one number; Python lexes `.` then `1`."""
+    p, r = located(py), located(rs)
+    if p is None or r is None:
+        return False
+    if len(r.token) < 2 or r.token[0] != "." or not r.token[1].isdigit():
+        return False
+    # Python's token is Rust's without the dot (or that and more: `5.` for `.5`).
+    if not p.token.startswith(r.token[1:]) or p.line != r.line or p.column != r.column + 1:
+        return False
+    return source_at(query, p.line, p.column).startswith(p.token)
+
+
+def keyword_before_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+    """Rust reads a keyword as a name before `:`. Python fails at that `:`; Rust
+    parses, or fails later (past Python's `:`, or with a deferred error, which
+    Rust reports only for a query that parsed)."""
+    p = located(py)
+    if p is None or p.token != ":":
+        return False
+    if not source_at(query, p.line, p.column).startswith(":"):
+        return False
+    if KEYWORD_THEN_SKIPPED.search(source_before(query, p.line, p.column)) is None:
+        return False
+    if rs["section"] == "ast":
+        return True
+    if rs["section"] != "parse error":
+        return False
+    if deferred(rs):
+        return True
+    r = located(rs)
+    return r is not None and r.position > p.position
+
+
+def keyword_prefix_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+    """Python lexes `1 andy` as `1 and y`; Rust lexes the name `andy`. Rust fails
+    at that name; Python parses, or fails later."""
+    r = located(rs)
+    if r is None or KEYWORD_PREFIXED.fullmatch(r.token) is None:
+        return False
+    if not source_at(query, r.line, r.column).startswith(r.token):
+        return False
+    if py["section"] == "ast" or deferred(py):
+        return True
+    if py["section"] == "crash" and py["text"].strip().startswith(TEXT_LITERAL_CRASH):
+        return True
+    p = located(py)
+    return p is not None and p.position > r.position
+
+
+def keyword_for_name_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+    """Where only a name fits (`f(a: 0, true)`), Python reads a keyword as a name
+    and fails later; Rust fails at the keyword (decision 3)."""
+    p, r = located(py), located(rs)
+    if p is None or r is None or r.token not in KEYWORD_WORDS:
+        return False
+    if not source_at(query, r.line, r.column).startswith(r.token):
+        return False
+    return p.position > r.position
+
+
+def text_decode_departure(py: Outcome, rs: Outcome) -> bool:
+    """A text literal Python accepts (a surrogate, `\\N{NAME}`) or crashes on
+    (`VisitError` in `text_literal`); Rust gives a decode error (decision 4)."""
+    if rs["section"] != "parse error" or message(rs) not in ESCAPE_ERRORS:
+        return False
+    if py["section"] == "ast":
+        return True
+    return py["section"] == "crash" and py["text"].strip().startswith(TEXT_LITERAL_CRASH)
+
+
+def big_int_departure(py: Outcome, rs: Outcome) -> bool:
+    """Python accepts an int beyond 64 bits (decision 7)."""
+    if rs["section"] != "parse error" or message(rs) != BIG_INT_ERROR:
+        return False
+    if py["section"] != "ast":
+        return False
+    for m in re.finditer(r"^\s*literal (\d+) @", py["text"], re.M):
+        if int(m.group(1)) > I64_MAX:
+            return True
+    return False
+
+
+def depth_departure(py: Outcome, rs: Outcome) -> bool:
+    """Rust's depth limit of 256 (decision 5); Python parses or hits RecursionError."""
+    if rs["section"] != "parse error" or message(rs) != DEPTH_ERROR:
+        return False
+    if py["section"] == "ast":
+        return True
+    return py["section"] == "crash" and py["text"].strip() == "RecursionError"
+
+
+def raw_line_break_departure(py_text: str, py: Outcome, rs: Outcome) -> bool:
+    """Rust writes U+0085, U+2028 and U+2029 raw in a literal and `indent` then
+    adds two spaces after each; Python's repr escapes them (decision 18)."""
+    if py["section"] != "ast" or rs["section"] != "ast":
+        return False
+    if not any(c in rs["text"] for c in RAW_LINE_BREAKS):
+        return False
+    undone = rs["text"]
+    for c in RAW_LINE_BREAKS:
+        undone = undone.replace(c + "  ", c)
+    return undone == py_text
+
+
+def classify(query: str, py: Outcome, rs: Outcome, py_text: str) -> str | None:
+    """The recorded category of a difference, or None. Each rule checks both
+    sides' texts."""
+    if raw_line_break_departure(py_text, py, rs):
+        return "raw line break in a text literal (decision 18)"
+    if arrow_departure(query, py, rs):
         return "=> one token (decision 3)"
-    if p == "parse error" and r == "parse error" and re.search(r"\.\d", query):
+    if number_split_departure(query, py, rs):
         return "x.1 token split (decision 3)"
-    if KEYWORD_PREFIX.search(query):
-        return "keyword prefix of a name: `1 andy` (decision 3)"
-    if KEYWORD_COLON.search(query):
+    if keyword_before_colon_departure(query, py, rs):
         return "keyword before ':' (decision 3)"
-    if "\\" in query and (
-        (p == "ast" and r == "parse error")
-        or (p == "parse error" and r == "ast")
-        or (p == r == "parse error")
-    ):
+    if keyword_prefix_departure(query, py, rs):
+        return "keyword prefix of a name: `1 andy` (decision 3)"
+    if keyword_for_name_departure(query, py, rs):
+        return "keyword where only a name fits (decision 3)"
+    if depth_departure(py, rs):
+        return "depth limit 256 (decision 5)"
+    if text_decode_departure(py, rs):
         return "text escapes (decision 4)"
-    if BIG_INT.search(query) and (p == "ast" or p == "parse error") and r == "parse error":
+    if big_int_departure(py, rs):
         return "int literal beyond 64 bits (decision 7)"
     return None
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+def check_binary() -> None:
+    """Stop unless the Rust binary exists and is newer than every Rust source."""
+    if not RUST_BIN.exists():
+        sys.exit(f"{RUST_BIN} does not exist: run `cd rust && cargo build --release -p nql-cli`")
+    built = RUST_BIN.stat().st_mtime
+    newer = [
+        path
+        for path in (ROOT / "rust/crates").rglob("*")
+        if path.is_file() and path.stat().st_mtime > built
+    ]
+    if newer:
+        sys.exit(
+            f"{RUST_BIN} is older than {newer[0]} (and {len(newer) - 1} more): "
+            "run `cd rust && cargo build --release -p nql-cli`"
+        )
+
+
+Entry = tuple[str, str, str]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--count", type=int, default=50000)
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--show", type=int, default=2, help="examples per category")
+    parser.add_argument("--show", type=int, default=2, help="examples per recorded category")
     parser.add_argument("--chunk", type=int, default=5000)
     args = parser.parse_args()
 
+    check_binary()
     queries = generate(args.count, args.seed)
-    py, rs = [], []
+    py: list[Outcome] = []
+    rs: list[Outcome] = []
     for start in range(0, len(queries), args.chunk):
         chunk = queries[start : start + args.chunk]
         py += probe(["uv", "run", "python", "tools/parse_probe.py"], PYTHON_DIR, chunk)
         rs += probe([str(RUST_BIN), "parse-probe"], ROOT, chunk)
 
     same = both_ok = 0
-    categories = collections.defaultdict(list)
-    unclassified = collections.defaultdict(list)
+    categories: dict[str, list[Entry]] = collections.defaultdict(list)
+    unclassified: list[tuple[str, Entry]] = []
     for query, p, r in zip(queries, py, rs, strict=True):
         if p["section"] == "ast" and r["section"] == "ast":
             both_ok += 1
@@ -417,25 +624,27 @@ def main():
             continue
         category = classify(query, p, r, text)
         entry = (query, text, r["text"])
-        key = f"{p['section']} / {r['section']}"
         if category is None:
-            unclassified[key].append(entry)
+            unclassified.append((f"{p['section']} / {r['section']}", entry))
         else:
             categories[category].append(entry)
 
     print(
         f"{len(queries)} queries: {same} identical ({both_ok} parse in both), "
         f"{sum(map(len, categories.values()))} in recorded categories, "
-        f"{sum(map(len, unclassified.values()))} unclassified"
+        f"{len(unclassified)} unclassified"
     )
     for category, entries in sorted(categories.items(), key=lambda kv: -len(kv[1])):
         print(f"  {len(entries):6}  {category}")
-    for key, entries in sorted(unclassified.items(), key=lambda kv: -len(kv[1])):
-        print(f"UNCLASSIFIED {len(entries)} (python / rust: {key})")
-        for query, python_text, rust_text in entries[: args.show * 5]:
-            print(f"  query  {json.dumps(query)}")
-            print(f"  python {json.dumps(python_text)}")
-            print(f"  rust   {json.dumps(rust_text)}")
+        for query, python_text, rust_text in entries[: args.show]:
+            print(f"          query  {json.dumps(query)}")
+            print(f"          python {json.dumps(python_text)}")
+            print(f"          rust   {json.dumps(rust_text)}")
+    for key, (query, python_text, rust_text) in unclassified:
+        print(f"UNCLASSIFIED (python / rust: {key})")
+        print(f"  query  {json.dumps(query)}")
+        print(f"  python {json.dumps(python_text)}")
+        print(f"  rust   {json.dumps(rust_text)}")
     sys.exit(1 if unclassified else 0)
 
 

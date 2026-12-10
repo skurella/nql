@@ -739,10 +739,10 @@ Reviews by area (Fable), with the differential runs they made:
     crate (Unicode 16); Python 3.13 uses 15.1, so ~1000 newly assigned code
     points are written raw in Rust's `unexpected character` message and
     escaped in Python's.
-18. **Line breaks inside a text literal** other than `\n` (`\x85`, U+2028,
-    `\x0b`, …) are written raw by `format_literal` (JSON style) and
-    escaped by Python's `repr`; `describe`'s indent then splits the AST line
-    differently. 1–2 in 50,000 generated queries; left as a departure.
+18. **Line breaks inside a text literal** other than `\n`: only U+0085,
+    U+2028 and U+2029 are written raw by `format_literal` (JSON style);
+    Python's `repr` escapes them, and `describe`'s indent then splits the
+    AST line differently. 1–2 in 50,000 generated queries; left as a departure.
 
 Generated queries against Python (`python/tools/rust_diff.py`: querydiff's
 corpus, university generator and casts numeric generator; Python with a

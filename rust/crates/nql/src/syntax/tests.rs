@@ -300,3 +300,24 @@ fn a_keyless_field_over_a_too_deep_expression_is_the_depth_error() {
         assert_eq!(message(&source), "expression nested too deeply");
     }
 }
+
+#[test]
+fn keyless_fields_over_dot_bodies_and_the_depth_limit() {
+    let no_name = |source: &str| message(source);
+    assert!(
+        no_name("{x.{a}.(a)}").contains("name"),
+        "{}",
+        no_name("{x.{a}.(a)}")
+    );
+    // `!` at, just under and past the limit, inside a keyless field.
+    let mut saw_depth_error = false;
+    for k in 245..=258 {
+        let source = format!("{{x{}!}}", ".{a}".repeat(k));
+        if let Err(e) = parse(&source) {
+            saw_depth_error |= e.message == "expression nested too deeply";
+        }
+        let source = format!("{{x{}.(a)!}}", ".{a}".repeat(k));
+        let _ = parse(&source);
+    }
+    assert!(saw_depth_error);
+}

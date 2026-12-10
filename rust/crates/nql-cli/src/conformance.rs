@@ -158,15 +158,47 @@ fn conformance(wanted: &[String]) -> ExitCode {
     let mut counts: Vec<Counts> = STAGES.iter().map(|_| Counts::default()).collect();
     let mut missing = 0usize;
     let mut unused = 0usize;
+    // Snapshot files and entries the corpus cannot account for.
+    let mut malformed = 0usize;
     let mut total = 0usize;
+    // Every .ambr file belongs to a corpus family.
+    let tests: HashSet<String> = corpus.families.iter().map(|f| f.test.clone()).collect();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&snapshot_dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", snapshot_dir.display()))
+        .map(|entry| entry.expect("read the snapshot directory").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "ambr"))
+        .collect();
+    files.sort();
+    for file in &files {
+        let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        if !tests.contains(stem) {
+            malformed += 1;
+            eprintln!("snapshot file without a corpus family: {}", file.display());
+        }
+    }
     for family in &corpus.families {
         let bodies = read_snapshots(&snapshot_dir.join(format!("{}.ambr", family.test)));
         let mut by_query: HashMap<String, Vec<String>> = HashMap::new();
         for body in bodies {
             let sections = split_sections(&body.join("\n"));
-            if let Some(query) = sections.first().filter(|s| s.name == "query") {
-                by_query.entry(query.text.clone()).or_insert(body);
+            let Some(query) = sections.first().filter(|s| s.name == "query") else {
+                malformed += 1;
+                eprintln!(
+                    "snapshot entry in {} whose first section is not `query:`: {:?}",
+                    family.test,
+                    body.first()
+                );
+                continue;
+            };
+            if by_query.contains_key(&query.text) {
+                malformed += 1;
+                eprintln!(
+                    "duplicate snapshot entry in {}: {:?}",
+                    family.test, query.text
+                );
+                continue;
             }
+            by_query.insert(query.text.clone(), body);
         }
         let mut seen: HashSet<&str> = HashSet::new();
         for source in &family.queries {
@@ -254,6 +286,9 @@ fn conformance(wanted: &[String]) -> ExitCode {
     if unused > 0 {
         println!("{unused} snapshot entries without a corpus query");
     }
+    if malformed > 0 {
+        println!("{malformed} snapshot files or entries that are malformed or duplicated");
+    }
     for (spec, count) in STAGES.iter().zip(&counts) {
         if !wanted.iter().any(|w| w == spec.name) {
             continue;
@@ -271,7 +306,7 @@ fn conformance(wanted: &[String]) -> ExitCode {
         .filter(|(spec, _)| wanted.iter().any(|w| w == spec.name))
         .map(|(_, count)| count.differing)
         .sum();
-    if differing > 0 || missing > 0 || unused > 0 {
+    if differing > 0 || missing > 0 || unused > 0 || malformed > 0 {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
