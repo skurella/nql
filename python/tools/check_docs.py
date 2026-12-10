@@ -6,8 +6,9 @@ paths the rest of the repo cites.
 - Every relative link in a page leads to an existing file, and a link to a
   heading of a page to one of its headings.
 - Exactly the `partial` language pages have a "Not implemented yet" section.
-- Every page is linked from a page other than `docs/README.md`, which
-  lists it once, with its title, summary, and status or date.
+- Every page except a direction doc is linked from a page other than
+  `docs/README.md`, which lists every page once, with its title, summary,
+  and status or date.
 - Every `docs/….md` path cited outside `docs/` exists, and every Markdown
   file an `AGENTS.md` names is the name of a file somewhere in the repo.
 
@@ -162,7 +163,9 @@ def check() -> list[str]:
             linked.update(targets - {None, path})
     problems.extend(
         f"{path.relative_to(DOCS)}: no page other than README.md links here"
-        for path in pages
+        for path, (front, _) in pages.items()
+        # A direction doc may land before any page cites it.
+        if front.get("type") != "direction"
         if path not in linked
     )
 
