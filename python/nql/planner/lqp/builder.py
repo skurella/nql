@@ -258,12 +258,19 @@ class Builder:
         dot's body or a filter predicate. Its input is `input_lqp` when that
         is all of its cardinality, and otherwise a donor, a projection
         without fields at that cardinality, one `{}` per row, so each field of
-        the element is a list."""
+        the element is a list. The context's lists are ascending: what is
+        built per row is a new value, and it takes its cardinality from the
+        context, so the donor drops the direction of a marked input."""
         cardinality = input_lqp.output_type.cardinality
-        if depth == len(cardinality):
+        is_marked = any(axis.descending for axis in cardinality[:depth])
+        if depth == len(cardinality) and not is_marked:
             return Context(input_lqp)
         donor = lqp.ProjectionNode(
-            output_type=NqlType(StructType(fields=()), cardinality[:depth], optional=False),
+            output_type=NqlType(
+                StructType(fields=()),
+                without_directions(cardinality[:depth], depth),
+                optional=False,
+            ),
             fields=(),
             input=input_lqp,
         )

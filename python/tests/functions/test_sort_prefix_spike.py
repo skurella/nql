@@ -88,6 +88,8 @@ def _type(query: str, catalog: SchemaCatalog | None = None) -> str:
         ("sort(asc(desc(transactions.amount)))", [-30, 20, 20, 50, 100]),
         # `by:` fields read from a marked list are new lists, ascending.
         ("sort(desc(transactions), by: {ts}).ts", [1, 2, 3, 4, 5]),
+        ("sort(desc(transactions), by: {a: sum([amount])}).ts", [3, 4, 5, 2, 1]),
+        ("sort(transactions.(desc(amount)).(max([it, 0])!))", [0, 20, 20, 50, 100]),
         ("sort(transactions, by: {a: desc(amount) + 0}).ts", [3, 4, 5, 2, 1]),
         ("sort(transactions, by: {a: desc(amount + ts)}).ts", [1, 2, 5, 4, 3]),
         ("sort(transactions, by: {account: desc(account), a: asc(amount)}).ts", [4, 2, 3, 5, 1]),
@@ -182,6 +184,15 @@ def test_sort_plan_text() -> None:
         ("transactions.(-desc(amount))", "int @ (A,)", [30, -100, -20, -50, -20]),
         ("desc(transactions).amount", "int @ (A,)", [-30, 100, 20, 50, 20]),
         ("desc(transactions).{ts}.ts", "int @ (A,)", [3, 1, 4, 2, 5]),
+        # So is anything else built per row of a marked list: an aggregate,
+        # a literal, a list.
+        ("desc(transactions.amount).(sum([it]))", "int @ (A,)", [-30, 100, 20, 50, 20]),
+        ("desc(transactions.amount).(1)", "int @ (A,)", [1, 1, 1, 1, 1]),
+        (
+            "desc(transactions.amount).([it])",
+            "int @ (A, B)",
+            [[-30], [100], [20], [50], [20]],
+        ),
         # The elements themselves keep it.
         ("desc(transactions.amount).(it)", "int @ (A[desc],)", [-30, 100, 20, 50, 20]),
     ],
