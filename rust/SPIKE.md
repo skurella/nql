@@ -690,3 +690,31 @@ writes `format_literal`; it applies only to `literal …` lines of the
 13. **The wasm is served as a static asset** under a content-hashed name,
     not through a route as the design doc says: a route would put the
     binary in the worker bundle and lose streaming compilation.
+14. **`exec` enables `std`.** The checked executor needs `conforms`, which
+    lives in `std`. A core that runs plans without `std` would move
+    `conforms` to core; left for the real port.
+15. **The builder's scope is a value**, a persistent `Rc` list whose
+    output frame is shared and grows in place as Python's does, not the
+    one stack the design doc decides: `apply_argument` enters a scope
+    inside a call, which a stack makes awkward. Depends: C4.
+16. **`sum` of ints checks only the result** (an `i128` accumulator), so
+    `[MAX, 1, -1]` is `MAX` as in Python; a found by review.
+
+## Results (measured)
+
+Corpus conformance, `cargo run --release -p nql-cli -- conformance`
+(1368 queries, 0.2 s), after C4:
+
+| Stage | Matched | Differing | Not applicable |
+| --- | --- | --- | --- |
+| ast (incl. parse errors) | 1368 | 0 | 0 |
+| type | 1011 | 0 | 357 |
+| plan (incl. annotation / unsupported errors) | 1362 | 0 | 6 |
+| result (incl. execution errors) | 1011 | 0 | 357 |
+
+Two corpus queries match only through the int-literal departure rule.
+
+Parse comparison on 24,000 generated token-level queries (C1): 599
+differ, all in recorded categories: `=>` one token (205), `1 andy`
+(208), `x.5` (137), escape and int departures (35), Python crashes (10),
+`x and :` (4).
