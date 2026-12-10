@@ -317,6 +317,114 @@ graph), `planner/lqp/format.py`.
   to a corpus snapshot's (copied from `test_aggregates.ambr`).
 - Builds without features: nothing here uses `std`.
 
+### C3: std types, operators, aggregates
+
+Ports `types/default_catalog.py`, `functions/builtins.py` (operators and
+aggregates; not `group`/`flatten`/`has_value`), the `ScalarAggregateFunction`,
+`CountFunction`, `SingleFunction` parts of `functions/declarations.py`, and
+the corpus catalog reader. All in `std/` (feature `std`), written against
+the core interfaces as an outside catalog would be.
+
+- `std::types`: `INT`, `FLOAT`, `TEXT`, `TIMESTAMP` primitives,
+  `DefaultTypeCatalog` (`literal`: int → `Int`, float → `Float`, text →
+  `Text`), the implicit `int -> float` conversion (exact `i64 as f64`
+  rounding to nearest, as Python's `float(int)`).
+- `std::operators`: every `BINARY_OPS` / `UNARY_OPS` entry with the same
+  signatures in the same order. Each kernel gets present, non-error
+  scalars of its parameter types and panics on anything else (Python's
+  `_typed` assertion). Arithmetic: checked `i64` (`integer overflow`);
+  `//` and `%` floored for ints and floats (float `%` takes the divisor's
+  sign, as Python's `math.fmod`-based float mod: `-7.5 % 2` is `0.5`);
+  `division by zero` / `modulo by zero` messages; `i64::MIN // -1` and
+  `-i64::MIN` overflow; int `/` int is Python's true division, correctly
+  rounded from the exact ints (exact when both fit in 2^53, otherwise
+  computed exactly, e.g. with `i128`/u128 long division and round-half-even);
+  float ops as IEEE (`1.0 / 0.0` cannot occur: `division by zero`).
+  Comparisons on ints, floats; `=`/`!=` also on text and bool. `and`/`or`
+  have `takes_nulls` and a kernel deciding on null/error operands as
+  `_logical` does for scalars (the executor walks lists).
+- `std::aggregates`: `ScalarAggregate { name, signatures, optional_result, takes_error_elements }`
+  with `signature_for` exactly as `ScalarAggregateFunction.signature_for`
+  (messages included), `Count`, `Single`, and the folds of `builtins.py`:
+  `count` (any elements), `single` (`single needs exactly one element, got N elements`),
+  `sum` (left to right, from `0` / `0.0`, checked for ints), `min`/`max`
+  (by `<`/`>` as Python's `min`/`max`: the first of equal elements, NaN by
+  order; `null` on empty), `avg` (float, sum left to right then `/ len`;
+  `null` on empty), `any`/`all` (`_fold_logical`).
+- `std::function_catalog()`: the `FunctionCatalog` with the operators and
+  each aggregate wrapped in core's `AggregateFunction`; C4 adds `group`,
+  `flatten`, `has_value`.
+- `std::corpus`: `load_catalogs(&str json) -> BTreeMap<String, SchemaCatalog>`
+  reading `corpus.json` as C0 describes (alignment strings: one
+  `Alignment` per distinct string per catalog, origin the path without
+  `#N`; values read by their type; a struct's JSON object gives the fields
+  in type order).
+- Tests: each corpus catalog's values conform to their types (a
+  `conforms(value, type)` check ported from
+  `tests/type_checked_executor.py`, kept in `std` for C5's checked
+  executor too); kernel tests against values computed with `python3`
+  (floored division and mod signs, int `/` above 2^53, overflow);
+  `signature_for` messages; `choose_signature` with the real catalog.
+
+### C4: builder
+
+Ports `planner/scope.py`, `planner/lqp/builder.py`, `planner/arguments.py`,
+and `GroupFunction`, `FlattenFunction`, `HasValueFunction` of
+`functions/declarations.py` (into `std`, registered in
+`std::function_catalog()`).
+
+- `plan/scope.rs`: frames as `scope.py` (`Context`, `OutputFrame`,
+  `InputFrame`, `InputField`, `BoundNameFrame`, `SchemaFrame`), `resolve`,
+  `bound_name`, `innermost_bound_*`. Python's scope is an immutable tuple
+  passed down; Rust may keep it as a persistent value (a `Vec` cloned on
+  `enter`/`push`, or `Rc` frames) where a stack would need care with
+  `OutputFrame` being changed in place while siblings are visited. The
+  owner decided "one stack"; the coder may use a value-like scope if a
+  stack makes `apply_argument` (which enters a scope inside a call)
+  awkward, and records which.
+- `plan/builder.rs`: `Builder::new(&SchemaCatalog, &FunctionCatalog, &dyn TypeCatalog)`,
+  `build(&Expr) -> Result<(Plan, NodeId), NqlError>`, with `lqp_of(AstId)`,
+  `type_of(AstId)`, `source_span(NodeId)` kept for tooling. Every visit,
+  check and message of `builder.py`, in the same order, so the same
+  error is raised first. `_field_accesses` keyed by `(NodeId, field)`.
+  `_built` keyed by `AstId` (asserting "AST node built twice"). The `Call`
+  implementation as "Shared design" says (spans, `_argument_inputs`,
+  `_CallSpanVisitor`).
+- `bind_arguments` and `_default_argument` from `arguments.py`
+  (synthesized nodes get `AstId::SYNTHETIC`).
+- `describe/plan.rs`: `type:` and `plan:` (plan formatted first with one
+  `TypeFormatter`, then the type), or `annotation error:` /
+  `unsupported:` with `format_error`. C4 adds the plan, root and catalog
+  to `Describing` for C5. A port of `tests/plan_checks.py`'s `check_plan`
+  runs on every plan the corpus builds (in the harness, not in
+  `describe`'s output).
+- Checked by the harness: `type` and `plan` stages on the whole corpus.
+
+### C5: executor
+
+Ports `exec/executor.py` into `exec/` (feature `exec`).
+
+- `Executor::new(&SchemaCatalog).execute(&Plan, NodeId) -> Result<Value, ExecutionError>`:
+  the nodes reachable from the root, in id order, into a
+  `Vec<Option<Value>>`; then the first error in the result
+  (`first_error`, walking struct fields in type order and list elements
+  in order) is raised. Every helper of `executor.py` (`_apply_per_row`,
+  `_field_access` by field index from the producer's type, `_project`,
+  `_lift`, `_filter`, `_group_by` with `_frozen` keys and
+  `_group_dropped_fields`, `_concatenate_axes`, `_flatten`, `_aggregate`
+  with `takes_error_elements`, `_coalesce`, `_has_value`,
+  `_assert_present`) with the same semantics; `per_element` for
+  operators and casts as "Shared design" says.
+- A checked mode (as `tests/type_checked_executor.py`) asserting each
+  node's value conforms to its type, used by the harness.
+- `describe/result.rs`: `result:` with Python's
+  `json.dumps(result, indent=2, sort_keys=True)` text (a struct as an
+  object whose keys are its field names sorted by code point; floats by
+  `format_float`, `Infinity`, `-Infinity`, `NaN`; ints as integers;
+  `ensure_ascii` escaping), or `execution error:` with the message.
+- Tests on hand-built plans first (built with C2/C3 types and
+  operators), then the `result` stage on the corpus once C4 lands.
+
 ## Departures from Python
 
 Rules the harness applies to Python's text before comparing, and
@@ -386,3 +494,7 @@ writes `format_literal`; it applies only to `literal …` lines of the
   `ensure_ascii` (`\uXXXX`, surrogate pairs), `[]`/`{}` for empties,
   `Infinity`/`NaN`.
 - C7: ints above 2^53 must not pass through JS numbers.
+
+9. **Coding starts after review round 2.** Round 2's findings were
+   narrow and their fixes are the reviewer's own wording; round 3 ran
+   while C1 and C2 were coded, its findings sent to the coders.
