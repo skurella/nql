@@ -1881,6 +1881,7 @@
  "families": [
   {
    "test": "test_access_and_projection",
+   "name": "ACCESS_AND_PROJECTION_QUERIES",
    "catalog": "university",
    "queries": [
     "{x: 1}.x",
@@ -1934,6 +1935,7 @@
   },
   {
    "test": "test_aggregates",
+   "name": "AGGREGATE_QUERIES",
    "catalog": "university",
    "queries": [
     "count(students)",
@@ -2057,6 +2059,7 @@
   },
   {
    "test": "test_binder",
+   "name": "BINDER_QUERIES",
    "catalog": "university",
    "queries": [
     "courses.(c => count(c.lectures))",
@@ -2161,6 +2164,7 @@
   },
   {
    "test": "test_casts",
+   "name": "CAST_QUERIES",
    "catalog": "casts",
    "queries": [
     "big = 9007199254740992.0",
@@ -2272,6 +2276,7 @@
   },
   {
    "test": "test_errors",
+   "name": "ERROR_QUERIES",
    "catalog": "university",
    "queries": [
     "{x: 1, x: 2}",
@@ -2450,6 +2455,7 @@
   },
   {
    "test": "test_filter",
+   "name": "FILTER_QUERIES",
    "catalog": "university",
    "queries": [
     "students[cohort >= 2024]",
@@ -2477,6 +2483,7 @@
   },
   {
    "test": "test_flatten",
+   "name": "FLATTEN_QUERIES",
    "catalog": "university",
    "queries": [
     "flatten(courses.lectures)",
@@ -2511,6 +2518,7 @@
   },
   {
    "test": "test_group_by",
+   "name": "GROUP_BY_QUERIES",
    "catalog": "university",
    "queries": [
     "group(results, by: {student_name})",
@@ -2613,6 +2621,7 @@
   },
   {
    "test": "test_it",
+   "name": "IT_QUERIES",
    "catalog": "university",
    "queries": [
     "students.{name, s: it}",
@@ -2668,6 +2677,7 @@
   },
   {
    "test": "test_list_literals",
+   "name": "LIST_LITERAL_QUERIES",
    "catalog": "casts",
    "queries": [
     "[1, 2, 3]",
@@ -2759,6 +2769,7 @@
   },
   {
    "test": "test_nested_cardinality",
+   "name": "NESTED_CARDINALITY_QUERIES",
    "catalog": "university",
    "queries": [
     "degrees.(years.(modules[false].(credits + year // 0)))",
@@ -2805,6 +2816,7 @@
   },
   {
    "test": "test_optional",
+   "name": "OPTIONAL_QUERIES",
    "catalog": "optional",
    "queries": [
     "mark + 1",
@@ -3085,6 +3097,7 @@
   },
   {
    "test": "test_pipe",
+   "name": "PIPE_QUERIES",
    "catalog": "university",
    "queries": [
     "students | count(it)",
@@ -3126,6 +3139,7 @@
   },
   {
    "test": "test_scalar_expressions",
+   "name": "SCALAR_EXPRESSION_QUERIES",
    "catalog": "university",
    "queries": [
     "1 + 2",
@@ -3202,6 +3216,7 @@
   },
   {
    "test": "test_scope",
+   "name": "SCOPE_QUERIES",
    "catalog": "university",
    "queries": [
     "{x: 1}.({a: x + 1}.{b: x})",
@@ -3252,6 +3267,7 @@
   },
   {
    "test": "test_value_projection",
+   "name": "VALUE_PROJECTION_QUERIES",
    "catalog": "university",
    "queries": [
     "students.(name)",
@@ -3309,6 +3325,7 @@
   },
   {
    "test": "test_values",
+   "name": "VALUE_CONSTRUCTION_QUERIES",
    "catalog": "university",
    "queries": [
     "42",
@@ -3517,5 +3534,29 @@
     "{a: term.name, w: term.weeks, d: term.weeks * 2}"
    ]
   ]
- }
+ },
+ "order": [
+  "VALUE_CONSTRUCTION_QUERIES",
+  "SCALAR_EXPRESSION_QUERIES",
+  "FILTER_QUERIES",
+  "GROUP_BY_QUERIES",
+  "FLATTEN_QUERIES",
+  "AGGREGATE_QUERIES",
+  "ACCESS_AND_PROJECTION_QUERIES",
+  "SCOPE_QUERIES",
+  "NESTED_CARDINALITY_QUERIES",
+  "IT_QUERIES",
+  "PIPE_QUERIES",
+  "PIPE_EQUIVALENCES",
+  "PIPE_RESULT_EQUIVALENCES",
+  "GROUP_INTO_EQUIVALENCES",
+  "GROUP_INTO_RESULT_EQUIVALENCES",
+  "VALUE_PROJECTION_QUERIES",
+  "BINDER_QUERIES",
+  "BINDER_EQUIVALENCES",
+  "OPTIONAL_QUERIES",
+  "CAST_QUERIES",
+  "LIST_LITERAL_QUERIES",
+  "ERROR_QUERIES"
+ ]
 }

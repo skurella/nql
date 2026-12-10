@@ -113,6 +113,9 @@ def catalog_builders() -> dict[str, CatalogBuilder]:
 
 def families(builders: dict[str, CatalogBuilder]) -> list[dict[str, Any]]:
     name_of = {fn: name for name, fn in builders.items()}
+    variable_of = {
+        id(v): name for name, v in vars(queries).items() if isinstance(v, queries.Queries)
+    }
     result: list[dict[str, Any]] = []
     for path in sorted(SNAPSHOT_DIR.glob("test_*.py")):
         if path.stem == "test_every_family_has_a_test":
@@ -126,6 +129,7 @@ def families(builders: dict[str, CatalogBuilder]) -> list[dict[str, Any]]:
         result.append(
             {
                 "test": path.stem,
+                "name": variable_of[id(family)],
                 "catalog": name_of[family.catalog],
                 "queries": list(family.queries),
             }
@@ -141,6 +145,18 @@ def equivalences() -> dict[str, Any]:
     return result
 
 
+def definition_order() -> list[str]:
+    """The names of the families (their variables in tests/queries.py) and of
+    the equivalence lists, in the order the module defines them: the order
+    the playground snapshot test iterates `vars(queries)` in."""
+    return [
+        name
+        for name, value in vars(queries).items()
+        if isinstance(value, queries.Queries)
+        or (name.endswith("_EQUIVALENCES") and isinstance(value, list))
+    ]
+
+
 def build_corpus() -> dict[str, Any]:
     sys.path.insert(0, str(REPO_DIR / "web" / "python"))
     builders = catalog_builders()
@@ -151,6 +167,7 @@ def build_corpus() -> dict[str, Any]:
         "catalogs": catalog_map,
         "families": families(builders),
         "equivalences": equivalences(),
+        "order": definition_order(),
     }
 
 
