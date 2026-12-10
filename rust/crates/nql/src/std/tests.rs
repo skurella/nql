@@ -257,10 +257,19 @@ fn int_folds() {
         sum_int(&[Value::Int(i64::MAX), Value::Int(1)]),
         Err("integer overflow".to_string())
     );
-    // Not left-to-right-checked: the running total overflows even though the
-    // exact sum would fit, as Rust checks each step (Python has no limit).
+    // Only the final sum is checked, as in Python: an intermediate total
+    // beyond i64 is fine when the result fits.
     assert_eq!(
         sum_int(&[Value::Int(i64::MAX), Value::Int(1), Value::Int(-1)]),
+        Ok(Value::Int(i64::MAX))
+    );
+    assert_eq!(
+        sum_int(&[
+            Value::Int(i64::MAX),
+            Value::Int(1),
+            Value::Int(1),
+            Value::Int(-1)
+        ]),
         Err("integer overflow".to_string())
     );
 }
@@ -547,8 +556,7 @@ fn corpus_values_are_read_by_their_type() {
     let casts = &catalogs["casts"];
     // The int beyond 2^53 survives, and a null stays a null.
     let big = casts.get_value("big").unwrap();
-    let text = format!("{big:?}");
-    assert!(text.contains("9007199254740993"), "{text}");
+    assert_eq!(big, &Value::Int(9007199254740993));
     let optional = &catalogs["optional"];
     assert_eq!(optional.get_value("mark"), Some(&Value::Null));
     assert_eq!(

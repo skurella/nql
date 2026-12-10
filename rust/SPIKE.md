@@ -358,7 +358,7 @@ the core interfaces as an outside catalog would be.
   with `signature_for` exactly as `ScalarAggregateFunction.signature_for`
   (messages included), `Count`, `Single`, and the folds of `builtins.py`:
   `count` (any elements), `single` (`single needs exactly one element, got N elements`),
-  `sum` (left to right, from `0` / `0.0`, checked for ints), `min`/`max`
+  `sum` (left to right, from `0` / `0.0`; for ints the result checked, not each step), `min`/`max`
   (by `<`/`>` as Python's `min`/`max`: the first of equal elements, NaN by
   order; `null` on empty), `avg` (float, sum left to right then `/ len`;
   `null` on empty), `any`/`all` (`_fold_logical`).

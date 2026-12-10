@@ -209,15 +209,15 @@ fn float_elements(values: &[Value]) -> impl Iterator<Item = f64> + '_ {
     })
 }
 
-/// Left to right from `0`, checked.
+/// Left to right from `0`; only the final sum is checked.
 pub fn sum_int(values: &[Value]) -> KernelResult {
-    let mut total: i64 = 0;
+    let mut total: i128 = 0;
     for n in int_elements(values) {
-        total = total
-            .checked_add(n)
-            .ok_or_else(|| "integer overflow".to_string())?;
+        total += i128::from(n);
     }
-    Ok(Value::Int(total))
+    i64::try_from(total)
+        .map(Value::Int)
+        .map_err(|_| "integer overflow".to_string())
 }
 
 /// Left to right from `0.0`, one addition at a time: Python's `sum` of
