@@ -660,6 +660,41 @@ writes `format_literal`; it applies only to `literal …` lines of the
 8. **Corpus alignments** are named `path`, `path#2`, … in `corpus.json`,
    since the test catalogs make several alignments with one path.
 
+14. **`exec` enables `std`.** The checked executor needs `conforms`, which
+    lives in `std`. A core that runs plans without `std` would move
+    `conforms` to core; left for the real port.
+15. **The builder's scope is a value**, a persistent `Rc` list whose
+    output frame is shared and grows in place as Python's does, not the
+    one stack the design doc decides: `apply_argument` enters a scope
+    inside a call, which a stack makes awkward. Depends: C4.
+16. **`sum` of ints checks only the result** (an `i128` accumulator), so
+    `[MAX, 1, -1]` is `MAX` as in Python; a found by review.
+
+17. **Unicode version.** `py_isprintable` uses the `unicode-general-category`
+    crate (Unicode 16); Python 3.13 uses 15.1, so ~1000 newly assigned code
+    points are written raw in Rust's `unexpected character` message and
+    escaped in Python's.
+18. **Line breaks inside a text literal** other than `\n`: only U+0085,
+    U+2028 and U+2029 are written raw by `format_literal` (JSON style);
+    Python's `repr` escapes them, and `describe`'s indent then splits the
+    AST line differently. 1–2 in 50,000 generated queries; left as a departure.
+21. **No recovery from a panic inside a stage.** `panic = "abort"` has no
+    `catch_unwind` in wasm, so a failing optional fact (graph, result type,
+    hovers) traps the call, where Python's bridge left the fact out; the
+    wrapper rebuilds the instance. Such a failure is a bug the corpus did
+    not find.
+22. **`corpus.json` gains `name` per family and top-level `order`**
+    (`export_corpus.py`); the test reads queries and catalogs from it for
+    both bridges.
+19. **Catalog text is sliced from `corpus.json`, not re-serialized**
+    (`web/scripts/corpusCatalogs.mjs`): a JS number loses the `casts`
+    catalog's 2^53 + 1.
+20. **The literal rewrite lives in the library** (`nql::syntax::pyrepr`) so
+    the harness and the wasm export share it.
+23. **wasm-bindgen `=0.2.130`**, profile `wasm` (opt-level `s`, LTO, no
+    wasm-opt, which is not installed). The struct nesting limit is 127
+    levels in queries (a struct adds two AST levels).
+
 ## Notes for later chunks (from plan reviews)
 
 - C3: `//` is ints only; `%` floored for ints and floats (CPython's algorithm); `i64::MIN // -1`, `-i64::MIN` are `integer overflow`;
@@ -692,16 +727,6 @@ writes `format_literal`; it applies only to `literal …` lines of the
 13. **The wasm is served as a static asset** under a content-hashed name,
     not through a route as the design doc says: a route would put the
     binary in the worker bundle and lose streaming compilation.
-14. **`exec` enables `std`.** The checked executor needs `conforms`, which
-    lives in `std`. A core that runs plans without `std` would move
-    `conforms` to core; left for the real port.
-15. **The builder's scope is a value**, a persistent `Rc` list whose
-    output frame is shared and grows in place as Python's does, not the
-    one stack the design doc decides: `apply_argument` enters a scope
-    inside a call, which a stack makes awkward. Depends: C4.
-16. **`sum` of ints checks only the result** (an `i128` accumulator), so
-    `[MAX, 1, -1]` is `MAX` as in Python; a found by review.
-
 ## Results (measured)
 
 Corpus conformance, `cargo run --release -p nql-cli -- conformance`
@@ -740,20 +765,11 @@ Reviews by area (Fable), with the differential runs they made:
 
 | Chunk | Rounds | Substantive findings | Evidence |
 | --- | --- | --- | --- |
-| C1 syntax, harness | 2 (2nd running) | `[1,,]` accepted; panic on depth placeholder in a keyless field; `indent` not `textwrap.indent`; comparison driver not committed (all fixed) | ~150k generated and mutated queries, every BMP code point, depth probes to 2,000,000, 14 snapshot mutations |
+| C1 syntax, harness | 2 (+ classifier fix) | `[1,,]` accepted; panic on depth placeholder in a keyless field; `indent` not `textwrap.indent`; comparison driver not committed (all fixed) | ~150k generated and mutated queries, every BMP code point, depth probes to 2,000,000, 14 snapshot mutations |
 | C2 types, nodes | 1 | none | line-by-line |
 | C3 std | 1 (+ fix) | int `sum` checked each step (fixed) | 660,742 kernel cases against Python's kernels; 268,871 big-int divisions |
 | C4 builder | 1 | none | ~255,000 queries (generated, mutated, templated): plans, errors, per-node spans, per-AST types |
 | C5 executor | 1 (+ fix) | `format_float` tie fix broke 46 powers of two (fixed; 0 differences on 306,153 doubles) | 63,000 fuzzed result values against `json.dumps`; 3.2M doubles |
-17. **Unicode version.** `py_isprintable` uses the `unicode-general-category`
-    crate (Unicode 16); Python 3.13 uses 15.1, so ~1000 newly assigned code
-    points are written raw in Rust's `unexpected character` message and
-    escaped in Python's.
-18. **Line breaks inside a text literal** other than `\n`: only U+0085,
-    U+2028 and U+2029 are written raw by `format_literal` (JSON style);
-    Python's `repr` escapes them, and `describe`'s indent then splits the
-    AST line differently. 1–2 in 50,000 generated queries; left as a departure.
-
 Generated queries against Python (`python/tools/rust_diff.py`: querydiff's
 corpus, university generator and casts numeric generator; Python with a
 64-bit oracle; Rust `nql outcomes`). Each numeric run also with `10^400`
@@ -772,3 +788,19 @@ succeed. Where Python raises another run-time error and Rust reaches
 `integer overflow` first, the report counts it as explained (which error
 is raised is the implementation's choice). Rust runs the larger set in
 15 s, Python in 34 s (2 workers each).
+
+### C7 (measured)
+
+Playground snapshot, wasm against Python's committed snapshot
+(`web/tests/playground-snapshots.test.mjs`, 1,487 query blocks and both
+schema panels): 1,485 matched after the literal and scan rule, 2 divergent
+and listed (the two `10^400` casts queries, a parse error in Rust), 0
+failing. `npm test`: 329 pass. Wasm (`--profile wasm`, opt-level `s`, LTO):
+831,291 bytes raw, 207,232 gzip (glue 14 KB, 4 KB gzip). Load time, cold
+cache, `next start`, query typed and run until the first result is shown
+(median of 3; throttled is 12 Mbit/s, 40 ms, 4x CPU slowdown):
+
+| | Pyodide (base commit) | Rust wasm |
+| --- | --- | --- |
+| unthrottled | 4,357 ms (6.9 MB transferred) | 671 ms (0.5 MB) |
+| throttled | 20,730 ms | 2,490 ms |
