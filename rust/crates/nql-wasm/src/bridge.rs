@@ -290,7 +290,7 @@ pub fn to_json(data: &Data) -> Json {
     match data {
         Data::Null => Json::Null,
         Data::Bool(b) => Json::Bool(*b),
-        Data::Int(n) if n.unsigned_abs() <= (1 << 53) - 1 => Json::from(*n),
+        Data::Int(n) if n.unsigned_abs() < (1 << 53) => Json::from(*n),
         Data::Int(n) => Json::String(format!("{n}n")),
         Data::Float(x) if x.is_finite() => Json::from(*x),
         Data::Float(x) => Json::String(x.to_string()),
