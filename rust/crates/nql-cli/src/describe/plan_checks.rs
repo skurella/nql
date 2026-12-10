@@ -1,5 +1,5 @@
 //! Checks that hold for every plan the builder makes: a port of
-//! `python/tests/plan_checks.py` without the plan-graph check (C6 adds it).
+//! `python/tests/plan_checks.py`.
 //! They look at the nodes reachable from the root only: the builder leaves
 //! unused nodes (a step's donor, anything built before an error) in the
 //! plan.
@@ -7,8 +7,10 @@
 use std::collections::{HashMap, HashSet};
 
 use nql::plan::builder::Built;
+use nql::plan::format::{format_lqp, TypeFormatter};
 use nql::plan::node::{NodeId, NodeKind, Plan};
 use nql::plan::slots::slots;
+use nql::tooling::plan_graph;
 use nql::types::alignments::{alignments_of, first_lists};
 use nql::types::cardinality::{Alignment, Minted, Origin};
 use nql::types::element::Element;
@@ -16,9 +18,112 @@ use nql::types::ty::relative_field_type;
 
 /// Run every check on `built`, which was built from `source`.
 pub fn check_plan(source: &str, built: &Built) -> Result<(), String> {
+    check_graph_matches_text_plan(built)?;
     let nodes = reachable(&built.plan, built.root);
     check_every_node_has_a_span_in_the_query(source, built, &nodes)?;
     check_every_minted_alignment_is_introduced_by_exactly_one_node(source, &built.plan, &nodes)
+}
+
+/// Node %N of the graph is line %N of `format_lqp`: same kind, same type,
+/// and its edges come from the line's references in order.
+fn check_graph_matches_text_plan(built: &Built) -> Result<(), String> {
+    let mut graph_formatter = TypeFormatter::new();
+    let graph = plan_graph(
+        &built.plan,
+        built.root,
+        |n| built.source_span(n),
+        &mut graph_formatter,
+    );
+    let text = format_lqp(&built.plan, built.root, &mut TypeFormatter::new());
+    let lines: Vec<&str> = text.lines().collect();
+    let nodes = graph["nodes"].as_array().expect("nodes");
+    let edges = graph["edges"].as_array().expect("edges");
+    let ids: Vec<u64> = nodes
+        .iter()
+        .map(|n| n["id"].as_u64().expect("id"))
+        .collect();
+    if ids != (0..lines.len() as u64).collect::<Vec<_>>() {
+        return Err("the graph's node ids are not the text plan's line numbers".to_string());
+    }
+    if graph["root"].as_u64() != Some(lines.len() as u64 - 1) {
+        return Err("the graph's root is not the text plan's last line".to_string());
+    }
+    for (node, line) in nodes.iter().zip(&lines) {
+        let id = node["id"].as_u64().expect("id");
+        let (head, type_text) = line.rsplit_once(" : ").expect("a line has a type");
+        let (_, expression) = head.split_once(" = ").expect("a line has an expression");
+        let kind = expression.split(' ').next().expect("a kind");
+        if node["kind"].as_str() != Some(kind) || node["type"].as_str() != Some(type_text) {
+            return Err(format!(
+                "graph node {id} is {} : {} but the text plan says {kind} : {type_text}",
+                node["kind"], node["type"]
+            ));
+        }
+        let alignments = if type_text.ends_with(')') {
+            type_text.rsplit_once(" @ ").expect("a cardinality").1
+        } else {
+            "()"
+        };
+        let names: Vec<String> = uppercase_runs(alignments);
+        let node_names: Vec<String> = node["alignments"]
+            .as_array()
+            .expect("alignments")
+            .iter()
+            .map(|n| n.as_str().expect("a name").to_string())
+            .collect();
+        if node_names != names {
+            return Err(format!(
+                "graph node {id} has alignments {node_names:?}, the text plan {names:?}"
+            ));
+        }
+        let sources: Vec<u64> = edges
+            .iter()
+            .filter(|edge| edge["target"].as_u64() == Some(id))
+            .map(|edge| edge["source"].as_u64().expect("source"))
+            .collect();
+        let expected: Vec<u64> = if kind == "literal" || kind == "scan" {
+            Vec::new()
+        } else {
+            references(expression)
+        };
+        if sources != expected {
+            return Err(format!(
+                "graph node {id} reads {sources:?}, the text plan {expected:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Python's `re.findall(r"[A-Z]+", text)`.
+fn uppercase_runs(text: &str) -> Vec<String> {
+    let mut runs = Vec::new();
+    let mut current = String::new();
+    for c in text.chars() {
+        if c.is_ascii_uppercase() {
+            current.push(c);
+        } else if !current.is_empty() {
+            runs.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        runs.push(current);
+    }
+    runs
+}
+
+/// Python's `[int(ref) for ref in re.findall(r"%(\d+)", text)]`.
+fn references(text: &str) -> Vec<u64> {
+    let mut refs = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('%') {
+        rest = &rest[at + 1..];
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if !digits.is_empty() {
+            refs.push(digits.parse().expect("digits"));
+        }
+    }
+    refs
 }
 
 /// The nodes reachable from `root`, in id order.

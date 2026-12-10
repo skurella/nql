@@ -2,18 +2,22 @@
 
 mod conformance;
 mod describe;
+mod outcomes;
 mod probe;
 mod rules;
 
 use std::process::ExitCode;
 
-const USAGE: &str = "usage:\n  nql describe [--catalog NAME] QUERY\n  nql conformance [--stages ast,type,plan,result]\n  nql parse-probe   (queries as JSON strings, one per line, on stdin)";
+const USAGE: &str = "usage:\n  nql describe [--catalog NAME] QUERY\n  nql conformance [--stages ast,type,plan,result]\n  nql outcomes QUERIES.json OUT.json
+  nql parse-probe   (queries as JSON strings, one per line, on stdin)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("describe") => describe_command(&args[1..]),
         Some("conformance") => conformance::run(&args[1..]),
+        Some("outcomes") => outcomes::run(&args[1..]),
+        Some("outcomes-worker") => outcomes::worker(),
         Some("parse-probe") => probe::run(),
         _ => {
             eprintln!("{USAGE}");

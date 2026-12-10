@@ -1,0 +1,428 @@
+//! `nql outcomes QUERIES.json OUT.json`: what each generated query does, in
+//! the form `python/tools/querydiff.py`'s `outcome` records.
+//!
+//! The input is `querydiff.py generate`'s JSON list of `[catalog, query]`;
+//! the output is a list of `[catalog, query, outcome]` rows, where the
+//! outcome is `["parse", text]`, `["error", text]`,
+//! `["ok", type, plan, hovers, graph, value]`, `["crash", message]` or
+//! `["timeout"]`.
+//!
+//! Queries run in chunks in worker child processes (this executable,
+//! re-spawned with a hidden subcommand), so a stack overflow or an abort
+//! loses no more than the query that caused it. A worker prints one outcome
+//! line per query; the parent kills a worker that is silent for
+//! `WATCHDOG` (the query it was running is a `["timeout"]`), and records a
+//! worker that dies on its own as a `["crash", ...]` of the query it was
+//! running. Each chunk's rows are written to `OUT.json.parts/` as soon as
+//! the chunk is done, and a rerun skips the chunks already written.
+
+use std::fmt::Write as _;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use nql::exec::Executor;
+use nql::plan::builder::Builder;
+use nql::plan::format::{format_lqp, TypeFormatter};
+use nql::syntax::error_format::format_error;
+use nql::syntax::parser::parse;
+use nql::syntax::pychar::py_repr_str;
+use nql::tooling::{plan_graph, typed_spans};
+use nql::types::element::Element;
+use nql::types::ty::NqlType;
+use nql::types::value::{format_float, Value};
+use serde_json::Value as Json;
+
+use crate::describe::{catalogs, functions, types};
+
+/// Queries per worker process.
+const CHUNK: usize = 200;
+/// How long a worker may take on one query.
+const WATCHDOG: Duration = Duration::from_secs(10);
+
+const USAGE: &str = "usage: nql outcomes QUERIES.json OUT.json";
+
+pub fn run(args: &[String]) -> ExitCode {
+    let [queries, out] = args else {
+        eprintln!("{USAGE}");
+        return ExitCode::FAILURE;
+    };
+    let text = std::fs::read_to_string(queries).unwrap_or_else(|e| panic!("{queries}: {e}"));
+    let pairs: Vec<(String, String)> =
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{queries}: {e}"));
+    let parts = PathBuf::from(format!("{out}.parts"));
+    std::fs::create_dir_all(&parts).expect("create the parts directory");
+    let exe = std::env::current_exe().expect("the current executable");
+
+    let mut rows: Vec<Json> = Vec::with_capacity(pairs.len());
+    for (index, chunk) in pairs.chunks(CHUNK).enumerate() {
+        let part = parts.join(format!("chunk-{index:06}.json"));
+        let done = read_part(&part, chunk);
+        let outcomes = match done {
+            Some(outcomes) => outcomes,
+            None => {
+                let outcomes = run_chunk(&exe, chunk, WATCHDOG);
+                let json = Json::Array(outcomes.clone());
+                let tmp = part.with_extension("tmp");
+                std::fs::write(&tmp, serde_json::to_string(&json).expect("serialise"))
+                    .expect("write a part");
+                std::fs::rename(&tmp, &part).expect("rename a part");
+                eprintln!("chunk {}/{} done", index + 1, pairs.len().div_ceil(CHUNK));
+                outcomes
+            }
+        };
+        for ((catalog, query), outcome) in chunk.iter().zip(outcomes) {
+            rows.push(Json::Array(vec![
+                Json::from(catalog.clone()),
+                Json::from(query.clone()),
+                outcome,
+            ]));
+        }
+    }
+    std::fs::write(out, serde_json::to_string(&rows).expect("serialise"))
+        .expect("write the output");
+    ExitCode::SUCCESS
+}
+
+/// The outcomes of a chunk written earlier, if the file holds this chunk's.
+fn read_part(path: &Path, chunk: &[(String, String)]) -> Option<Vec<Json>> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let outcomes: Vec<Json> = serde_json::from_str(&text).ok()?;
+    (outcomes.len() == chunk.len()).then_some(outcomes)
+}
+
+/// The outcomes of `chunk`, from worker processes.
+fn run_chunk(exe: &Path, chunk: &[(String, String)], watchdog: Duration) -> Vec<Json> {
+    let mut outcomes: Vec<Json> = Vec::with_capacity(chunk.len());
+    while outcomes.len() < chunk.len() {
+        let pending = &chunk[outcomes.len()..];
+        let (mut finished, ending) = run_worker(exe, pending, watchdog);
+        outcomes.append(&mut finished);
+        match ending {
+            Ending::Finished => {}
+            // The query the worker was on is the one that went wrong.
+            Ending::TimedOut => outcomes.push(serde_json::json!(["timeout"])),
+            Ending::Died(how) => outcomes.push(serde_json::json!(["crash", how])),
+        }
+    }
+    outcomes
+}
+
+enum Ending {
+    /// The worker answered every query it was given.
+    Finished,
+    /// It was silent for `WATCHDOG` and was killed.
+    TimedOut,
+    /// It exited early; how.
+    Died(String),
+}
+
+/// Runs `pending` in one worker: the outcomes it printed, and how it ended.
+fn run_worker(exe: &Path, pending: &[(String, String)], watchdog: Duration) -> (Vec<Json>, Ending) {
+    let mut child = Command::new(exe)
+        .arg("outcomes-worker")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn a worker");
+    let input = serde_json::to_string(pending).expect("serialise");
+    let mut stdin = child.stdin.take().expect("stdin");
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(input.as_bytes());
+    });
+    let stdout = child.stdout.take().expect("stdout");
+    let (sender, receiver) = mpsc::channel::<String>();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            match line {
+                Ok(line) => {
+                    if sender.send(line).is_err() {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    });
+    let mut outcomes: Vec<Json> = Vec::new();
+    let ending = loop {
+        if outcomes.len() == pending.len() {
+            break Ending::Finished;
+        }
+        match receiver.recv_timeout(watchdog) {
+            Ok(line) => outcomes.push(serde_json::from_str(&line).expect("a worker's line")),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let _ = child.kill();
+                break Ending::TimedOut;
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                let status = child.wait().expect("wait");
+                break Ending::Died(format!("worker died: {status}"));
+            }
+        }
+    };
+    let _ = child.wait();
+    // The helper threads end by themselves when the worker's pipes close.
+    drop((writer, reader));
+    (outcomes, ending)
+}
+
+/// The hidden subcommand: reads `[catalog, query]` pairs as JSON on stdin and
+/// prints each query's outcome as one JSON line.
+pub fn worker() -> ExitCode {
+    let mut input = String::new();
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .expect("read stdin");
+    let pairs: Vec<(String, String)> = serde_json::from_str(&input).expect("pairs as JSON");
+    // A panic is a crash outcome, not noise on stderr.
+    std::panic::set_hook(Box::new(|_| {}));
+    crate::with_big_stack(move || {
+        let mut out = std::io::stdout().lock();
+        for (catalog, query) in pairs {
+            let outcome = match catch_unwind(AssertUnwindSafe(|| outcome(&catalog, &query))) {
+                Ok(outcome) => outcome,
+                Err(panic) => {
+                    serde_json::json!(["crash", format!("panic: {}", panic_text(&*panic))])
+                }
+            };
+            writeln!(out, "{outcome}").expect("write stdout");
+            out.flush().expect("flush stdout");
+        }
+    });
+    ExitCode::SUCCESS
+}
+
+fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
+    if let Some(message) = panic.downcast_ref::<String>() {
+        message.clone()
+    } else if let Some(message) = panic.downcast_ref::<&str>() {
+        (*message).to_string()
+    } else {
+        "a panic".to_string()
+    }
+}
+
+/// What one query does on the named catalog (`querydiff.py`'s `outcome`).
+pub fn outcome(catalog_name: &str, query: &str) -> Json {
+    let schema = catalogs()
+        .get(catalog_name)
+        .unwrap_or_else(|| panic!("no catalog {catalog_name:?}"));
+    // Parse and build; a failure there is the outcome. An unsupported error
+    // is an annotation error to every outside consumer.
+    let ast = match parse(query) {
+        Ok(ast) => ast,
+        Err(error) => return serde_json::json!(["parse", format_error(&error, query)]),
+    };
+    let built = match Builder::new(schema, functions(), types()).build(&ast) {
+        Ok(built) => built,
+        Err(error) => return serde_json::json!(["error", format_error(&error, query)]),
+    };
+    // What the playground shows: hovers, then the root type with the hovers'
+    // formatter, and the plan graph with a formatter of its own.
+    let mut formatter = TypeFormatter::new();
+    let hovers: Vec<Json> = typed_spans(&ast, &built)
+        .into_iter()
+        .map(|(span, ty)| serde_json::json!([format!("{span:?}"), formatter.format(&ty)]))
+        .collect();
+    let graph = plan_graph(
+        &built.plan,
+        built.root,
+        |node| built.source_span(node),
+        &mut TypeFormatter::new(),
+    );
+    let graph = python_json(&graph);
+    // Execute; a run-time error is part of an `ok` outcome.
+    let root_type = built.plan.ty(built.root);
+    let value = match Executor::new(schema).execute(&built.plan, built.root) {
+        Ok(value) => py_repr(&value, root_type),
+        Err(error) => format!("run-time error: {error}"),
+    };
+    let type_text = formatter.format(root_type);
+    let plan_text = format_lqp(&built.plan, built.root, &mut TypeFormatter::new());
+    serde_json::json!(["ok", type_text, plan_text, hovers, graph, value])
+}
+
+/// Python's `repr` of a query result: a struct is a dict in type order,
+/// a list a list, `None`, `True`, `False`, floats by `repr`, text by `repr`.
+pub fn py_repr(value: &Value, ty: &NqlType) -> String {
+    let mut out = String::new();
+    write_repr(&mut out, value, ty, 0);
+    out
+}
+
+fn write_repr(out: &mut String, value: &Value, ty: &NqlType, level: usize) {
+    if level < ty.cardinality.len() {
+        match value {
+            Value::Null => out.push_str("None"),
+            Value::List(items) => {
+                out.push('[');
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        out.push_str(", ");
+                    }
+                    write_repr(out, item, ty, level + 1);
+                }
+                out.push(']');
+            }
+            other => panic!("expected a list at level {level}, got {other:?}"),
+        }
+        return;
+    }
+    match (value, &ty.element) {
+        (Value::Null, _) => out.push_str("None"),
+        (Value::Struct(values), Element::Struct(struct_type)) => {
+            out.push('{');
+            for (index, (field, value)) in struct_type.fields.iter().zip(values).enumerate() {
+                if index > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(&py_repr_str(&field.name));
+                out.push_str(": ");
+                write_repr(out, value, &field.ty, 0);
+            }
+            out.push('}');
+        }
+        (Value::Bool(b), _) => out.push_str(if *b { "True" } else { "False" }),
+        (Value::Int(n), _) => {
+            let _ = write!(out, "{n}");
+        }
+        (Value::Float(x), _) => out.push_str(&format_float(*x)),
+        (Value::Text(text), _) => out.push_str(&py_repr_str(text)),
+        (other, _) => panic!("cannot write {other:?} as a Python repr"),
+    }
+}
+
+/// Python's `json.dumps(value, sort_keys=True)`: keys sorted by code point at
+/// every level, `", "` and `": "` separators, `ensure_ascii`.
+pub fn python_json(value: &Json) -> String {
+    let mut out = String::new();
+    write_json(&mut out, value);
+    out
+}
+
+fn write_json(out: &mut String, value: &Json) {
+    match value {
+        Json::Null => out.push_str("null"),
+        Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Json::Number(n) => {
+            let _ = write!(out, "{n}");
+        }
+        Json::String(text) => write_json_text(out, text),
+        Json::Array(items) => {
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push_str(", ");
+                }
+                write_json(out, item);
+            }
+            out.push(']');
+        }
+        Json::Object(map) => {
+            let mut entries: Vec<(&String, &Json)> = map.iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(b.0));
+            out.push('{');
+            for (index, (key, item)) in entries.into_iter().enumerate() {
+                if index > 0 {
+                    out.push_str(", ");
+                }
+                write_json_text(out, key);
+                out.push_str(": ");
+                write_json(out, item);
+            }
+            out.push('}');
+        }
+    }
+}
+
+/// Python's `json.dumps(text)` with `ensure_ascii`.
+fn write_json_text(out: &mut String, text: &str) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            ' '..='~' => out.push(c),
+            c => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    let _ = write!(out, "\\u{unit:04x}");
+                }
+            }
+        }
+    }
+    out.push('"');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_json_sorts_keys_and_escapes() {
+        let value =
+            serde_json::json!({"b": [1, true, null], "a": "é😀\u{7f}\"", "c": {"z": 1, "y": []}});
+        assert_eq!(
+            python_json(&value),
+            r#"{"a": "\u00e9\ud83d\ude00\u007f\"", "b": [1, true, null], "c": {"y": [], "z": 1}}"#
+        );
+    }
+
+    /// A worker that is a shell script: it answers the first query, then
+    /// does what `then` says.
+    fn fake_worker(name: &str, then: &str) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("nql-fake-worker-{}-{name}", std::process::id()));
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\ncat > /dev/null\necho '[\"ok\"]'\n{then}\n"),
+        )
+        .expect("write the script");
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        path
+    }
+
+    fn queries(n: usize) -> Vec<(String, String)> {
+        (0..n)
+            .map(|i| ("university".to_string(), format!("{i}")))
+            .collect()
+    }
+
+    #[test]
+    fn a_silent_worker_is_a_timeout() {
+        let exe = fake_worker("hang", "sleep 30");
+        let (done, ending) = run_worker(&exe, &queries(3), Duration::from_millis(500));
+        assert_eq!(done, vec![serde_json::json!(["ok"])]);
+        assert!(matches!(ending, Ending::TimedOut));
+    }
+
+    #[test]
+    fn a_dying_worker_is_a_crash_and_the_chunk_goes_on() {
+        let exe = fake_worker("die", "kill -ABRT $$");
+        let outcomes = run_chunk(&exe, &queries(2), Duration::from_secs(5));
+        assert_eq!(outcomes.len(), 2);
+        assert_eq!(outcomes[0], serde_json::json!(["ok"]));
+        assert_eq!(outcomes[1][0], "crash");
+    }
+
+    #[test]
+    fn outcome_kinds() {
+        assert_eq!(outcome("university", "1 +")[0], "parse");
+        assert_eq!(outcome("university", "nope")[0], "error");
+        let ok = outcome("university", "1 + 2");
+        assert_eq!(ok[0], "ok");
+        assert_eq!(ok[1], "int");
+        assert_eq!(ok[5], "3");
+    }
+}

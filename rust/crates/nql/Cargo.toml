@@ -7,7 +7,7 @@ edition.workspace = true
 default = ["exec", "std", "tooling"]
 exec = ["std"]
 std = ["dep:serde_json"]
-tooling = []
+tooling = ["dep:serde_json", "serde_json/preserve_order"]
 
 [dependencies]
 lalrpop-util = "0.23.2"
